@@ -18,6 +18,7 @@
 #include <strings.h>
 #include <time.h>
 #include <unistd.h>
+#include "clock.h"
 #include "core.h"
 #include "direct.h"
 #include "http.h"
@@ -587,11 +588,19 @@ out:
 static struct { int busy, seq; char what[16]; enum trouble t; char text[300]; long ms; } try_;     /* note_lock */
 
 static int count(void *arg, const void *d, size_t n) { (void)d; *(size_t *)arg += n; return 0; }
+/* Before the first switch to this mode nobody may have set the clock, and then no certificate is valid yet */
+static void clock_wait(void)
+{
+    if (clock_synced()) return;
+    sntp_enabled(1);
+    for (int i = 0; i < 150 && !clock_synced(); i++) usleep(100000);
+}
 static void *try_thread(void *arg)
 {
     char what[16], text[300] = ""; enum trouble t = T_ODD; struct timespec a, b; static const int never = 0; int e; size_t bytes = 0;
     snprintf(what, sizeof what, "%s", (char *)arg); free(arg);
     stopper = &never; said[0] = 0;
+    clock_wait();
     clock_gettime(CLOCK_MONOTONIC, &a);
     if (conf_load() || (e = entry(what)) < 0) snprintf(said, sizeof said, "save it first");
     else if (!strcmp(what, "listen")) {

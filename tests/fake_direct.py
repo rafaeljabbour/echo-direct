@@ -95,6 +95,11 @@ def page(proc, state, at):
     assert t["what"] == "key" and t["text"] == "invalid x-api-key", t
     assert tried("9")["what"] == "odd"
     print("ok   page: a test of each, and what is wrong with it")
+    clock = os.path.join(state, "clock-from")
+    open(clock, "w").close(); seen.clear(); st, _ = post(b"test 0"); time.sleep(1); assert st == 200 and get()["test"]["busy"] and not seen, "asked before the clock was set"
+    with open(clock, "w") as f: f.write("ha")
+    until(lambda: not get()["test"]["busy"], "the test once the clock is set"); assert get()["test"]["what"] == "none"
+    print("ok   page: a test waits for the clock, which certificates need")
     word = lambda f: open(os.path.join(state, f)).read()
     st, _ = post(b"connect ha"); assert st == 200 and word("connect") == "home-assistant\n" and word("restart") == "connection\n"
     st, _ = post(b"connect direct"); assert st == 200 and word("connect") == "direct\n"
@@ -115,6 +120,7 @@ def main():
                        {"title": "Gemini", "names": ["scout"], "url": at("gemini") + "/", "key": "K-gemini", "model": "gemini-x"},
                        {"title": "the workstation", "names": ["local"], "url": "http://127.0.0.1:9", "model": "qwen"}]}
     with open(os.path.join(state, "direct.json"), "w") as f: json.dump(conf, f)
+    with open(os.path.join(state, "clock-from"), "w") as f: f.write("ha")
 
     def talk(speech):                                       # a second of voice every four, or a silent room
         voice = array.array("h", (int(9000 * math.sin(i * 0.15) * (0.6 + 0.4 * math.sin(i * 0.002))) if speech and i < 24000 else 0 for i in range(64000)))
@@ -122,7 +128,7 @@ def main():
     talk(True)
     def run():
         p = subprocess.Popen([f"{ROOT}/build/hassmic-host", "-P", "direct", "-p", str(PORT), "-n", "Test Echo", "-B", "-W", str(WEB), "-z", "0"],
-                             env=dict(os.environ, HASSMIC_STATE=state, HASSMIC_PLAY=play, HASSMIC_CAP=cap), stderr=open(log, "a"), start_new_session=True)
+                             env=dict(os.environ, HASSMIC_STATE=state, HASSMIC_PLAY=play, HASSMIC_CAP=cap, HASSMIC_CLOCK_FROM=os.path.join(state, "clock-from")), stderr=open(log, "a"), start_new_session=True)
         wait_port(PORT, secs=20); time.sleep(0.3)
         return p
     proc = run()

@@ -97,6 +97,7 @@
 #include <ctype.h>
 #include "mass.h"
 #include "screen.h"
+#include "sendspin.h"
 #include <errno.h>
 #include <limits.h>
 #include <fcntl.h>
@@ -2289,6 +2290,9 @@ static void mass_api(int fd, struct req *r)
  *                    "cancel <number>"   a timer or reminder ("timers" of GET); 0: all
  *                    "disconnect"      the phones connected by Bluetooth let go (a2dp_leave)
  *                    "wake <id>"       the wake word ("wake" of GET)
+ *                    "pairing"         this Echo's Sendspin pairing token, for Music Assistant, sealed for this browser alone
+ *                                      (seal2 "hassmic seal back 3") -> {"pairing": {"nonce", "sealed"}}; direct mode only: with
+ *                                      Home Assistant that hands it over (proto_esphome.c)
  *                    "connect direct" | "connect ha"   how the Echo answers; it starts again.  All signed */
 static void direct_api(int fd, struct req *r)
 {
@@ -2311,6 +2315,17 @@ static void direct_api(int fd, struct req *r)
         if (!tools_cancel(atoi(r->body + 7))) snprintf(err, sizeof err, "it is over already");
     } else if (post && !strcmp(r->body, "disconnect")) {
         if (a2dp_leave() < 0) snprintf(err, sizeof err, "Bluetooth audio is not available");
+    } else if (post && !strcmp(r->body, "pairing")) {
+        char token[160]; uint8_t nonce[16]; char nh[33], sh[2 * sizeof token + 1];
+        if (!direct_running() || !core_sendspin_port) { respond_sjson(fd, r, 404, "{\"error\":\"not found\"}"); return; }
+        sendspin_pairing_token(token, sizeof token); size_t tl = strlen(token); ws_random(nonce, sizeof nonce);
+        if (unhex(pub, r->pub, 32) || seal2(pub, r->ctr, nonce, "hassmic seal back 3", (uint8_t *)token, tl)) {
+            crypto_wipe(token, sizeof token); respond_sjson(fd, r, 401, "{\"error\":\"not logged in\"}"); return;
+        }
+        hex(nh, nonce, 16); hex(sh, (uint8_t *)token, tl);
+        snprintf(o, sizeof o, "{\"pairing\":{\"nonce\":\"%s\",\"sealed\":\"%s\"}}", nh, sh);
+        fprintf(stderr, "web: the pairing token was shown on the settings page\n");
+        respond_sjson(fd, r, 200, o); return;
     } else if (post && !strncmp(r->body, "wake ", 5)) {
         if (direct_wake(r->body + 5)) snprintf(err, sizeof err, "this Echo has no such wake word");
     } else if (post) snprintf(err, sizeof err, "bad request");

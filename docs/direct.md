@@ -97,6 +97,12 @@ the alerts, so choose a long name nobody can guess.
 All of this is a convenience, **not a safety device**: it can miss an alarm, be wrong, or be offline. Keep real smoke and
 CO alarms.
 
+## Music Assistant
+
+[Music Assistant](https://www.music-assistant.io) (Spotify and other services, your own files) finds the Echo by itself and
+asks once for its pairing token. **Music & Bluetooth > Pair with Music Assistant > Show token** has it. Whoever has the
+token can play music on the Echo.
+
 ## Connections
 
 The **Connections** card on the AI page gives the AIs hands: tools of other services on your network or online. With Home

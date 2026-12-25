@@ -7,7 +7,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from webclient import Browser, req, wait_port
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PORT, WEB = 26158, 26159
+PORT, WEB, MUSIC = 26158, 26159, 26157
 HOME, CLOUD = "http://127.0.0.1:9/v1", "https://cloud.example/v1"       # (nothing here asks them anything)
 
 
@@ -17,7 +17,7 @@ def main():
     def write(n, t):
         with open(f(n), "w") as g: g.write(t)
     def run(mode):
-        p = subprocess.Popen([f"{ROOT}/build/hassmic-host", "-P", mode, "-p", str(PORT), "-n", "Test Echo", "-B", "-W", str(WEB), "-z", "0", "-a", "0", "-o", "0"],
+        p = subprocess.Popen([f"{ROOT}/build/hassmic-host", "-P", mode, "-p", str(PORT), "-n", "Test Echo", "-B", "-W", str(WEB), "-z", str(MUSIC), "-a", "0", "-o", "0"],
                              env=dict(os.environ, HASSMIC_STATE=state, HASSMIC_PLAY="/dev/null", HASSMIC_CAP="/dev/zero", HASSMIC_CLOCK_FROM=f("clock-from")), stderr=open(log, "a"), start_new_session=True)
         wait_port(WEB); return p
     write("config", "wake_sound=off\n"); write("clock-from", "ha")
@@ -27,7 +27,7 @@ def main():
     write("direct-timers.json", json.dumps([item(1, "pasta", 500, total=540), item(2, 'the "bins" <b>\nout', 50000, reminder=1, repeat=1), item(3, "", 900, total=900), item(4, "call", 7000, reminder=1)]))
     try:
         proc = run("direct"); b = Browser(WEB); kept = lambda: [x["number"] for x in json.loads(word("direct-timers.json"))]
-        for body in (b"cancel 1", b"cancel 0", b"wake alexa"): assert req(WEB, "POST", "/api/direct", body)[0] == 401
+        for body in (b"cancel 1", b"cancel 0", b"wake alexa", b"pairing"): assert req(WEB, "POST", "/api/direct", body)[0] == 401
         assert req(WEB, "GET", "/api/direct")[0] == 401 and kept() == [1, 2, 3, 4], "unsigned: let in"
         stranger = b.headers("POST", "/api/direct", b"cancel 1"); assert req(WEB, "POST", "/api/direct", b"cancel 1", stranger)[0] == 401 and kept() == [1, 2, 3, 4], "a browser nobody approved: let in"
         assert b.login_with_button(proc), "no login"
@@ -55,6 +55,11 @@ def main():
         other = next((x["id"] for x in w if not x["on"]), w[0]["id"]); st, a = post(b"wake " + other.encode()); assert st == 200 and [x["id"] for x in a["wake"] if x["on"]] == [other], a
         for bad in (b"wake ", b"wake nobody", b"wake ../x", b"wake " + b"x" * 900): st, a = post(bad); assert st == 400 and a["error"] and [x["id"] for x in get()["wake"] if x["on"]] == [other], (bad, a)
         print(f"ok   the wake word is picked here ({len(w)} to pick from); an unknown one is refused")
+        st, a = post(b"pairing"); sealed, nonce = bytes.fromhex(a["pairing"]["sealed"]), bytes.fromhex(a["pairing"]["nonce"])
+        token = b.seal2(b.ctr, sealed, b"hassmic seal back 3", nonce).decode(); logged = re.search(r"pairing token (SP:0\S+)", word("log"))[1]
+        assert st == 200 and token == logged and token not in json.dumps(a) and b"SP:0" not in sealed, "not the token, or in clear"
+        assert post(b"pairing")[1]["pairing"]["nonce"] != nonce.hex() and token not in raw() and token not in json.dumps(b.state()), "one nonce twice, or the token in the status"
+        print("ok   Music Assistant's pairing token: sealed for this browser, only when asked for")
         s = b.state(); assert s["direct"] is True and not any("only Alexa" in x or "whisper" in x.lower() for x in s["warnings"]), s["warnings"]
         plain = lambda r: gzip.decompress(r[2]) if r[2][:2] == b"\x1f\x8b" else r[2]
         html = plain(req(WEB, "GET", "/")).decode()
@@ -64,7 +69,8 @@ def main():
         print("ok   the page knows the mode by one flag, and every script of it is served")
         proc.terminate(); proc.wait(5); proc = run("esphome"); b = Browser(WEB, b.sk); assert b.login() == "approved", "the browser forgotten"
         s = b.state(); d = json.loads(b.call("GET", "/api/direct")[2]); assert s["direct"] is False and d["direct"] is False, (s["direct"], d["direct"])
-        print("ok   Home Assistant mode: the flag is off")
+        assert post(b"pairing")[0] == 404, "the token in Home Assistant mode"
+        print("ok   Home Assistant mode: the flag is off, and the token is Home Assistant's to hand over")
         text = word("log"); assert not any(k in text for k in ("K-stt", "K-tts", "K-claude")), "a key in the log"
         print("PASS")
     except BaseException:

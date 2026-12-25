@@ -129,3 +129,28 @@ function directWakePaint() {
   keepFocus(wakeWordBox, () => wakeWordBox.replaceChildren(titled('Wake word', h('div', { class: 'row val' }, h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, h('label', { for: 'wake-pick' }, 'The Echo listens for')),
     h('p', { class: 'help' }, !dir ? 'Reading…' : words.length > 1 ? 'Say this word first, then your question' : amazon ? ['This is the only one on the Echo. Amazon\'s others (Echo, Computer, …) come with ', h('a', { href: '#/models/davs' }, 'Download from Amazon'), '.'] : 'This is the only one its engine has.')), h('div', { class: 'ctl' }, sel)))));
 }
+
+// ---------------------------------------------------------------- Music Assistant's pairing token (the Music page)
+
+// Home Assistant hands Music Assistant this token by itself; without it, it is copied from here (web.c direct_api "pairing")
+function pairRow() {
+  return infoRow('Pair with Music Assistant', 'Music Assistant asks for this Echo\'s pairing token once',
+    'Music Assistant finds the Echo by itself. When you add it there, it asks for the token "printed on the device": this is it. Whoever has the token can play music on this Echo, so give it to your own Music Assistant only.',
+    h('button', { id: 'pair-token', onclick: pairShow }, 'Show token'));
+}
+
+async function pairShow() {
+  let res;
+  try { res = await echo.call('POST', '/api/direct', 'pairing'); } catch (e) { toast(errText(e)); return; }
+  const j = res.json().pairing;
+  // sealed for this browser: opened under the counter of this request and the answer's nonce
+  const token = new TextDecoder().decode(seal2(echo.k, res.ctr, unhex(j.sealed), 'hassmic seal back 3', unhex(j.nonce)));
+  const m = modal('Pair with Music Assistant', 'pair');
+  const box = h('textarea', { id: 'pair-text', rows: 4, style: 'width: 100%', readonly: '', spellcheck: 'false', 'aria-label': 'Pairing token', onfocus: () => box.select() });
+  box.value = token;
+  m.body.append(h('p', {}, 'Copy this and paste it where Music Assistant asks for the pairing token.'), h('div', { class: 'field' }, box));
+  // (a page over plain HTTP has no navigator.clipboard)
+  m.foot.append(h('button', { class: 'primary', onclick: () => { box.focus(); box.select(); toast(document.execCommand('copy') ? 'Copied' : 'Press Ctrl+C to copy it'); } }, 'Copy'),
+    h('button', { onclick: () => m.dlg.close() }, 'Done'));
+  m.show(); box.focus();
+}

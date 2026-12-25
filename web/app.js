@@ -1438,7 +1438,7 @@ const PAGE_BUILD = {
     const music = plain.filter((x) => x.group === 'Music'), bt = plain.filter((x) => x.group !== 'Music' && !own.includes(x.name));
     const btName = plain.find((x) => x.name === 'bluetooth_note_name'), btBack = plain.find((x) => x.name === 'bluetooth_reconnect');
     const api = state.mass ? h('div', { id: 'mass' }, massRow()) : null;     // models with a screen: its music pages
-    el.append(flow([music.length || api ? titled('Music Assistant', api, music.map(settingRow)) : null, bt.length ? titled('Announcements', bt.map(settingRow)) : null,
+    el.append(flow([music.length || api ? titled('Music Assistant', api, state.direct && music.some((x) => x.name === 'sendspin_unpaired') ? pairRow() : null, music.map(settingRow)) : null, bt.length ? titled('Announcements', bt.map(settingRow)) : null,
       btBack ? titled('Connections', settingRow(btBack)) : null,
       btName ? titled('Bluetooth discovery', settingRow(btName)) : null,
       ...list.filter((x) => x.feature).map((s) => featureCard(s, list.filter((k) => parent(k) === s.name)))].filter(Boolean)));
@@ -1480,7 +1480,7 @@ function build() {
     if (pg.nav && pg.nav !== head) nav.append(h('div', { class: 'nav-h' }, head = pg.nav));
     nav.append(h('a', { href: '#/' + pg.id, 'data-page': pg.id }, icon(pg.icon), h('span', { class: 'nav-t' }, pg.title), h('span', { class: 'nav-n hidden' })));
   }
-  $('foot').textContent = `hassmic ${state.device.version} · This page is plain HTTP, so it never shows keys or tokens; every change is signed by this browser.`;
+  $('foot').textContent = `hassmic ${state.device.version} · This page is plain HTTP, so keys and tokens never cross your network in the open; every change is signed by this browser.`;
   curPage = '';
 }
 

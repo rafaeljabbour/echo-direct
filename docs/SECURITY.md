@@ -38,7 +38,8 @@ Put the Echo on a network without internet as a second layer.
 
 Plain HTTP: an Echo has no certificate a browser accepts. So:
 
-- It never shows a secret (API key, Sendspin token, network keys).
+- It never shows a secret (API key, Sendspin token, network keys). One exception, in direct mode, where no Home Assistant
+  hands it over: the Sendspin token, when a logged-in browser asks for it, sealed for that browser alone.
 - A browser gets in only by a press of the Echo's action button while its login waits (or through another Echo of
   the same network it is approved on).
 - **One thing waits for the button at a time, and a press is not turned from the wait it was armed for to

@@ -63,9 +63,10 @@ static const struct { const char *name, *about, *params; } tools[] = {
     { "set_reminder", "Says something aloud on this speaker at a later time, today or on another day.",
       "{\"type\":\"object\",\"properties\":{\"text\":{\"type\":\"string\",\"description\":\"What to say, such as: take the bins out\"},"
       "\"at\":{\"type\":\"string\",\"description\":\"Local date and time, YYYY-MM-DDTHH:MM. Work it out from the current time\"},"
-      "\"repeat\":{\"type\":\"string\",\"enum\":[\"no\",\"daily\",\"weekdays\",\"weekly\"]}},\"required\":[\"text\",\"at\"]}" },
+      "\"repeat\":{\"type\":\"string\",\"enum\":[\"no\",\"daily\",\"weekdays\",\"weekly\"],"
+      "\"description\":\"daily: every day. weekdays: Monday to Friday, for \\\"every weekday\\\" or work days. weekly: once a week, on the day of the week of at\"}},\"required\":[\"text\",\"at\"]}" },
     { "list_timers", "All running timers and coming reminders, with their numbers and the time left.", "{\"type\":\"object\",\"properties\":{}}" },
-    { "cancel_timer", "Cancels a timer or a reminder. Look up its number with list_timers first.",
+    { "cancel_timer", "Cancels a timer or a reminder. For all of them use 0 straight away; for one, look up its number with list_timers first.",
       "{\"type\":\"object\",\"properties\":{\"number\":{\"type\":\"integer\",\"description\":\"Its number; 0 for all timers and reminders\"}},\"required\":[\"number\"]}" },
     { "get_weather", "The weather now, by the hour today, and for the next days.",
       "{\"type\":\"object\",\"properties\":{\"place\":{\"type\":\"string\",\"description\":\"A town or city. Leave out for the user's home\"}}}" },
@@ -257,6 +258,9 @@ static void set_reminder(const struct json *j, int a, struct buf *b)
     if (t.due <= time(NULL)) {
         if (!t.repeat) { no(b, "that time is over already"); return; }
         t.due = following(t.due, t.repeat, time(NULL));
+    } else if (t.repeat == WEEKDAYS) { /* a first day on a weekend waits for Monday */
+        struct tm first; local(t.due, &first);
+        if (first.tm_wday == 0 || first.tm_wday == 6) t.due = following(t.due, WEEKDAYS, time(NULL));
     }
     if (add(&t, b)) { putf(b, "{\"set\":true,\"number\":%d,\"repeat\":\"%s\",\"at\":", t.number, again[t.repeat]); when(b, t.due); puts_(b, "}"); }
 }

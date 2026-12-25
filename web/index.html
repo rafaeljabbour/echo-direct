@@ -931,7 +931,11 @@ button.ringd-shotpick.on { border-color: var(--accent); box-shadow: inset 0 0 0 
 dialog.modal.ringd-details { width: min(520px, calc(100% - 24px)); }
 .ringd-details-fields { display: grid; gap: 12px; margin-top: 14px; }
 .ringd-details-fields .field { justify-items: stretch; }
+.dir-test.ok b { color: var(--ok); }
+.dir-test.bad b { color: var(--bad); }
+#direct > .card, #direct > .callout { max-width: 860px; margin: 0 0 14px; }
 dialog.modal.mass .field { justify-items: stretch; margin-top: 12px; }
+dialog.modal.mass .field input { width: 100%; }
 dialog.modal.mass textarea { font: 13px/1.4 ui-monospace, monospace; color: var(--fg); background: var(--surface); border: 1px solid var(--line-2); border-radius: 9px; padding: 7px 10px; resize: vertical; word-break: break-all; }
 .ringd-details-fields input[type=text], .ringd-details-fields textarea { width: 100%; }
 .ringd-details-fields textarea { font: inherit; font-size: 14px; color: var(--fg); background: var(--surface); border: 1px solid var(--line-2); border-radius: 9px; padding: 7px 10px; resize: vertical; }
@@ -1175,5 +1179,6 @@ footer { color: var(--faint); font-size: 12.5px; padding-top: 8px; border-top: 1
 <script src="/ring.js"></script>
 <script src="/plugins.js"></script>
 <script src="/radio.js"></script>
+<script src="/direct.js"></script>
 </body>
 </html>

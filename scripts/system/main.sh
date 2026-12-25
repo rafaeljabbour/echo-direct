@@ -71,6 +71,15 @@ fi
 # writable for everyone (seen on two of three Echos), and hassmic faces the network.
 chown root:root $CONF; chmod 644 $CONF
 . $CONF
+# How the Echo answers, as picked on the settings page (proto_direct.c direct_connect), over PROTO.  hassmic's own file:
+# never through a link, and only these two words of it.  Back from direct mode is what PROTO says, or ESPHome
+f=/data/local/hassmic/state/connect
+if [ -f $f ] && [ ! -L $f ]; then
+    case $(dd if=$f bs=20 count=1 2>/dev/null) in
+        direct) PROTO=direct;;
+        home-assistant) [ "$PROTO" != direct ] || PROTO=esphome;;
+    esac
+fi
 
 # uxeventd plays the "ready for setup" voice prompts and the orange setup spinner on an unregistered device.  hassmic drives
 # LEDs (ledctrl) and earcons itself, so it goes.  Stopped before "class_start main" it never starts (SVC_DISABLED).

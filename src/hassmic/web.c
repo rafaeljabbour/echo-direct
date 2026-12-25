@@ -53,6 +53,7 @@
  */
 #include "web.h"
 #include "core.h"
+#include "direct.h"
 #include "clock.h"
 #include "sntp.h"
 #include "adbwifi.h"
@@ -1462,7 +1463,7 @@ static void state_json(int fd, const struct req *r, const uint8_t me[32])
     pthread_mutex_lock(&core_lock);
     /* volume: the main one, for the page's Volume card to say what each kind of audio plays at now */
     /* log_left: seconds until the log's detail goes off again (settings.c, issue #363), -1 none on, -2 once the clock is set */
-    n = app(o, n, cap, ",\"ha\":%s,\"volume\":%d,\"kiosk_app\":%s,\"log_left\":%ld,\"settings\":[", core_ha_linked() ? "true" : "false", core_volume(), kiosk_app() ? "true" : "false", settings_log_left());
+    n = app(o, n, cap, ",\"direct\":%s,\"ha\":%s,\"volume\":%d,\"kiosk_app\":%s,\"log_left\":%ld,\"settings\":[", direct_running() ? "true" : "false", core_ha_linked() ? "true" : "false", core_volume(), kiosk_app() ? "true" : "false", settings_log_left());
     for (int i = 0, k = settings_count(); i < k && n < cap - 600; i++) {
         const struct setting *s = settings_at(i); const char *const *names; int nc = settings_choices(s, &names);
         n = app(o, n, cap, "%s{\"name\":\"%s\",\"label\":\"%s\",\"group\":\"%s\",\"type\":\"%s\",\"value\":%d,\"min\":%d,\"max\":%d,\"export\":%s,\"feature\":%s,\"unit\":\"%s\",\"choices\":[",
@@ -2276,6 +2277,32 @@ static void mass_api(int fd, struct req *r)
     if (rc == -3) { respond_sjson(fd, r, 409, "{\"error\":\"A new address takes the token again: it only ever goes where it was given\"}"); return; }
     char o[4096]; size_t n = mass_status_json(o, sizeof o);
     respond_s(fd, r, rc ? 500 : 200, "application/json", NULL, o, n);
+}
+
+/* /api/direct  GET   direct mode's settings, never a key (only whether there is one), its last trouble and test
+ *              POST  "save <hex>"      the settings as JSON, sealed (seal2: they hold keys) -> as GET
+ *                    "test <what>"     listen, speak or an AI's number, in the background: GET has the outcome
+ *                    "connect direct" | "connect ha"   how the Echo answers; it starts again.  All signed */
+static void direct_api(int fd, struct req *r)
+{
+    int post = !strcmp(r->method, "POST"); char err[300] = "", ej[640], o[700], what[16] = ""; uint8_t pub[32];
+    if (!signed_ok(r, post)) { respond_json(fd, 401, "{\"error\":\"not logged in\"}"); return; }
+    if (post && !strncmp(r->body, "save ", 5)) {
+        size_t cap = strlen(r->body + 5) / 2 + 1; char *t = calloc(1, cap); int n = -1;
+        if (!t) { respond_sjson(fd, r, 503, "{\"error\":\"no memory\"}"); return; }
+        if ((n = unhex_any((uint8_t *)t, cap - 1, r->body + 5)) < 0 || unhex(pub, r->pub, 32) || seal2(pub, r->ctr, NULL, "hassmic seal 2", (uint8_t *)t, (size_t)n)) snprintf(err, sizeof err, "bad request");
+        else direct_save(t, err, sizeof err);
+        crypto_wipe(t, cap); free(t);
+    } else if (post && sscanf(r->body, "test %15s", what) == 1) {
+        if (direct_try(what)) snprintf(err, sizeof err, "another test is still running");
+    } else if (post && (!strcmp(r->body, "connect direct") || !strcmp(r->body, "connect ha"))) {
+        int rc = direct_connect(r->body[8] == 'd');
+        if (rc) snprintf(err, sizeof err, "%s", rc == -2 ? "add an AI first" : "the Echo could not be asked to start again");
+    } else if (post) snprintf(err, sizeof err, "bad request");
+    if (err[0]) { jesc(ej, sizeof ej, err); snprintf(o, sizeof o, "{\"error\":\"%s\"}", ej); respond_sjson(fd, r, 400, o); return; }
+    char *s = direct_status();
+    if (!s) { respond_sjson(fd, r, 503, "{\"error\":\"no memory\"}"); return; }
+    respond_sjson(fd, r, 200, s); free(s);
 }
 
 /* /api/wifi        GET   the network now, the last scan, the last switch (wifi.c)
@@ -4218,6 +4245,7 @@ static void handle(int fd)
     else if (!strcmp(r.path, "/api/radio")) radio_api(fd, &r);
     else if (!strcmp(r.path, "/api/mass")) mass_api(fd, &r);
     else if (!strcmp(r.path, "/api/screen")) screen_api(fd, &r);
+    else if (!strcmp(r.path, "/api/direct")) direct_api(fd, &r);
     else if (!strncmp(r.path, "/api/timer-sound", 16)) timer_sound_api(fd, &r);
     else if (!strncmp(r.path, "/api/sound/", 11)) sound_api(fd, &r);
     else if (!strncmp(r.path, "/api/sound-pack", 15)) sound_pack_api(fd, &r);

@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
 """Direct mode (src/hassmic/proto_direct.c) on build/hassmic-host against stand-ins of the cloud services: which AI a
-request goes to, what each is sent, the reply on the speaker, and what never leaves the Echo."""
+request goes to, what each is sent, the reply on the speaker, what is said when one fails, what never leaves the Echo,
+and the settings page's side of it (/api/direct)."""
 import array, json, math, os, signal, subprocess, sys, tempfile, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from webclient import wait_port
+from webclient import Browser, req, wait_port
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PORT = 26155
+PORT, WEB = 26155, 26156
 SPEECH = array.array("h", (int(6000 * math.sin(i * 0.1)) for i in range(12000))).tobytes()     # 0.5 s at 24 kHz
 seen, said, delay, long_speech = [], [""], [0], [False]
+fail = {}                                                   # service: (status, body) it answers with instead
 
 
 class Cloud(BaseHTTPRequestHandler):
@@ -26,7 +28,7 @@ class Cloud(BaseHTTPRequestHandler):
             out = json.dumps({"content": [{"type": "thinking", "thinking": ""}, {"type": "text", "text": 'It is "4".\nEasy.'}], "stop_reason": "end_turn"}).encode()
         elif path == "chat/completions": out = json.dumps({"choices": [{"message": {"role": "assistant", "content": "Gemini here."}}]}).encode()
         elif path == "audio/speech": out = SPEECH * (40 if long_speech[0] else 1)
-        if service == "broken": code, out = 503, b'{"error":"down"}'
+        if service in fail: code, out = fail[service][0], json.dumps(fail[service][1]).encode()
         try:
             self.send_response(code); self.send_header("Content-Length", str(len(out))); self.end_headers()
             for i in range(0, len(out), 4097): self.wfile.write(out[i:i + 4097])            # odd pieces: samples cut in two
@@ -44,6 +46,64 @@ def until(pred, what, timeout=8):
 def paths(): return [s[1] for s in seen]
 
 
+def page(proc, state, at):
+    """The settings page's side, with hassmic running: what it shows, what it takes, what it refuses"""
+    b = Browser(WEB); path = os.path.join(state, "direct.json"); saved = lambda: json.load(open(path))
+    assert req(WEB, "GET", "/api/direct")[0] == 401 and req(WEB, "POST", "/api/direct", b"connect ha")[0] == 401, "unsigned: let in"
+    assert b.login_with_button(proc), "no login"
+    def post(body):
+        st, _, out = b.call("POST", "/api/direct", body); return st, json.loads(out)
+    save = lambda conf: post(lambda c: b"save " + b.seal2(c, json.dumps(conf).encode()).hex().encode())
+    get = lambda: json.loads(b.call("GET", "/api/direct")[2])
+    raw = b.call("GET", "/api/direct")[2].decode(); d = json.loads(raw)
+    assert "K-" not in raw and d["direct"] is True and [r["has_key"] for r in d["routes"]] == [True, True, True, False] and d["listen"]["has_key"], raw
+    assert d["trouble"]["who"] == "Speaking" and d["trouble"]["what"] == "key", d["trouble"]
+    print("ok   page: everything but the keys, and what went wrong last")
+    before = saved()
+    conf = {"listen": {"url": at("stt"), "keep": "listen", "language": "en"}, "speak": {"url": at("tts"), "keep": "speak", "voice": "nova"},
+            "routes": [{"title": "Scout", "names": ["scout", "my \"pal\""], "api": "openai", "url": at("gemini"), "keep": "2", "model": "g"},
+                       {"title": "Haiku", "names": [], "api": "anthropic", "url": at("claude") + "/", "keep": "0", "model": "claude-haiku-5-5", "effort": "low"},
+                       {"title": "New", "names": ["new"], "api": "openai", "url": at("gemini"), "key": "K-new", "model": "n"}]}
+    st, d = save(conf); s = saved()
+    assert st == 200 and [r.get("key") for r in s["routes"]] == ["K-gemini", "K-claude", "K-new"] and s["listen"]["key"] == "K-stt" and s["listen"]["language"] == "en", (st, d, s)
+    assert s["routes"][0]["names"] == ["scout", 'my "pal"'] and "keep" not in json.dumps(s) and os.stat(path).st_mode & 0o777 == 0o600 and d["trouble"] is None, s
+    print("ok   page: saved, the keys moved with their AIs, the file for hassmic alone")
+    conf["routes"][0]["keep"], conf["routes"][1]["keep"] = "0", "1"       # by their places now
+    def refused(change, words):
+        c = json.loads(json.dumps(conf)); change(c); st, d = save(c)
+        assert st == 400 and words in d["error"] and saved() == s and "K-" not in json.dumps(d), (words, st, d)
+    refused(lambda c: c["routes"][0].update(url="https://elsewhere.example/v1"), "takes its key again")
+    refused(lambda c: c["speak"].update(url="https://elsewhere.example/v1"), "takes its key again")
+    refused(lambda c: c["routes"][0].update(url="file:///etc/passwd"), "must start with")
+    refused(lambda c: c["routes"][2].update(key="a\r\nX: y"), "not a key")
+    refused(lambda c: c["routes"][2].update(key="k" * 500), "not a key")
+    refused(lambda c: c["routes"][2].update(names=["Scout!"]), "two AIs have the name")
+    refused(lambda c: c["routes"][2].update(names=["..."]), "a name must be")
+    refused(lambda c: c["routes"][2].update(model=""), "which model")
+    refused(lambda c: c["routes"][2].update(title=""), "needs a title")
+    refused(lambda c: c.update(routes=[dict(c["routes"][2], names=[])] * 13), "at most 12")
+    st, d = post(b"save zz"); assert st == 400 and saved() == s
+    st, d = post(b"save " + json.dumps(conf).encode().hex().encode()); assert st == 400 and saved() == s, "unsealed: taken"
+    print("ok   page: a key goes to no new address; bad addresses, keys, names and unsealed settings refused, the old ones kept")
+    def tried(what):
+        seen.clear(); st, d = post(f"test {what}".encode()); assert st == 200, d
+        until(lambda: not get()["test"]["busy"], f"the test of {what}"); return get()["test"]
+    t = tried("0"); assert t["what"] == "none" and t["text"] == "Gemini here." and t["on"] == "0" and seen[0][2]["Authorization"] == "Bearer K-gemini", t
+    assert len(json.loads(seen[0][3])["messages"]) == 2, "a test sent the conversation along"
+    assert tried("listen")["what"] == "none" and tried("speak")["what"] == "none"
+    fail["claude"] = (401, {"error": {"message": "invalid x-api-key"}}); t = tried("1"); fail.clear()
+    assert t["what"] == "key" and t["text"] == "invalid x-api-key", t
+    assert tried("9")["what"] == "odd"
+    print("ok   page: a test of each, and what is wrong with it")
+    word = lambda f: open(os.path.join(state, f)).read()
+    st, _ = post(b"connect ha"); assert st == 200 and word("connect") == "home-assistant\n" and word("restart") == "connection\n"
+    st, _ = post(b"connect direct"); assert st == 200 and word("connect") == "direct\n"
+    assert save({"routes": []})[0] == 200
+    st, d = post(b"connect direct"); assert st == 400 and "add an AI" in d["error"], d
+    with open(path, "w") as f: json.dump(before, f)
+    print("ok   page: direct or Home Assistant, from the next start; not direct without an AI")
+
+
 def main():
     server = ThreadingHTTPServer(("127.0.0.1", 0), Cloud); threading.Thread(target=server.serve_forever, daemon=True).start()
     at = lambda s: f"http://127.0.0.1:{server.server_port}/{s}"
@@ -52,8 +112,8 @@ def main():
     conf = {"listen": {"url": at("stt"), "key": "K-stt"}, "speak": {"url": at("tts"), "key": "K-tts", "voice": "nova"},
             "routes": [{"title": "Haiku", "names": [], "api": "anthropic", "url": at("claude"), "key": "K-claude", "model": "claude-haiku-5-5"},
                        {"title": "Sonnet", "names": ["smart", "think hard"], "api": "anthropic", "url": at("claude"), "key": "K-claude", "model": "claude-sonnet-5-6"},
-                       {"title": "Gemini", "names": ["Paul"], "url": at("gemini") + "/", "key": "K-gemini", "model": "gemini-x"},
-                       {"title": "the workstation", "names": ["local"], "url": at("broken"), "model": "qwen"}]}
+                       {"title": "Gemini", "names": ["scout"], "url": at("gemini") + "/", "key": "K-gemini", "model": "gemini-x"},
+                       {"title": "the workstation", "names": ["local"], "url": "http://127.0.0.1:9", "model": "qwen"}]}
     with open(os.path.join(state, "direct.json"), "w") as f: json.dump(conf, f)
 
     def talk(speech):                                       # a second of voice every four, or a silent room
@@ -61,7 +121,7 @@ def main():
         with open(cap, "wb") as f: f.write(voice.tobytes())
     talk(True)
     def run():
-        p = subprocess.Popen([f"{ROOT}/build/hassmic-host", "-P", "direct", "-p", str(PORT), "-n", "Test Echo", "-B", "-W", "0", "-z", "0"],
+        p = subprocess.Popen([f"{ROOT}/build/hassmic-host", "-P", "direct", "-p", str(PORT), "-n", "Test Echo", "-B", "-W", str(WEB), "-z", "0"],
                              env=dict(os.environ, HASSMIC_STATE=state, HASSMIC_PLAY=play, HASSMIC_CAP=cap), stderr=open(log, "a"), start_new_session=True)
         wait_port(PORT, secs=20); time.sleep(0.3)
         return p
@@ -98,13 +158,36 @@ def main():
         _, b, _ = request("Alexa, think hard: is seven prime", "claude")
         assert b["model"] == "claude-sonnet-5-6" and b["messages"][-1]["content"] == "is seven prime", b
         print("ok   'smartphones' is no name; a name of two words is")
-        h, b, s = request("Hey Paul, tell me a joke.", "gemini")
+        h, b, s = request("Hey Scout, tell me a joke.", "gemini")
         assert h["Authorization"] == "Bearer K-gemini" and "x-api-key" not in h and b["messages"][0]["role"] == "system" and b["messages"][-1]["content"] == "tell me a joke.", (h, b)
         assert s["input"] == "Gemini here.", s
-        print("ok   'Paul': Gemini, with its own key only")
-        _, _, s = request("local what's up", "broken")
-        assert s["input"] == "Sorry, I can't reach the workstation right now.", s
-        print("ok   an AI that is off: said aloud")
+        print("ok   'Scout': Gemini, with its own key only")
+
+        def told(words):                                    # what is said to WORDS where nothing answers them
+            seen.clear(); said[0] = words; open(play, "wb").close(); proc.send_signal(signal.SIGUSR1)
+            until(lambda: "audio/speech" in paths(), f"something said to {words!r}", 14)
+            until(lambda: os.path.getsize(play) >= len(SPEECH), "it on the speaker"); time.sleep(0.4)
+            return json.loads(next(s for s in seen if s[1] == "audio/speech")[3])["input"]
+        assert told("local what's up") == "Sorry, I can't reach the workstation right now."
+        for service, status, body, words in (
+                ("claude", 401, {"type": "error", "error": {"type": "authentication_error", "message": "invalid x-api-key"}}, "Haiku doesn't accept its key."),
+                ("claude", 400, {"type": "error", "error": {"type": "invalid_request_error", "message": "Your credit balance is too low to access the Anthropic API."}}, "Haiku has no credit left"),
+                ("claude", 400, {"type": "error", "error": {"type": "invalid_request_error", "message": "You have reached your specified API usage limits."}}, "Haiku has no credit left"),
+                ("claude", 404, {"type": "error", "error": {"type": "not_found_error", "message": "model: x"}}, "Haiku doesn't know the model"),
+                ("claude", 529, {"type": "error", "error": {"type": "overloaded_error", "message": "Overloaded"}}, "Haiku is having trouble"),
+                ("gemini", 429, {"error": {"message": "You exceeded your current quota, please check your plan and billing details.", "code": "insufficient_quota"}}, "Gemini has no credit left"),
+                ("gemini", 429, {"error": {"message": "Rate limit reached", "code": "rate_limit_exceeded"}}, "Gemini is getting too many requests."),
+                ("gemini", 400, [{"error": {"code": 400, "message": "API key not valid. Please pass a valid API key.", "status": "INVALID_ARGUMENT"}}], "Gemini doesn't accept its key."),
+                ("stt", 429, {"error": {"message": "no", "code": "insufficient_quota"}}, "the speech recognition has no credit left")):
+            fail[service] = (status, body)
+            got = told("scout hello" if service == "gemini" else "hello"); fail.clear()
+            assert got.startswith(words), (service, status, got)
+        print("ok   why it cannot answer, said aloud: unreachable, key, credit, model, busy, trouble of its own; speech to text's too")
+        fail["tts"] = (401, {"error": {"message": "x" * 3000}}); seen.clear(); said[0] = "hello"; open(play, "wb").close(); proc.send_signal(signal.SIGUSR1)
+        until(lambda: "audio/speech" in paths(), "the try to speak", 14); time.sleep(1); fail.clear()
+        assert b"xxxx" not in open(play, "rb").read(), "an error's text played as sound"
+        print("ok   an error of text to speech is not played as sound")
+        page(proc, state, at)
 
         seen.clear(); said[0] = "a question"; delay[0] = 2; proc.send_signal(signal.SIGUSR1)
         until(lambda: "messages" in paths(), "the question", 14)
@@ -114,7 +197,7 @@ def main():
 
         long_speech[0] = True; seen.clear(); open(play, "wb").close(); proc.send_signal(signal.SIGUSR1)
         until(lambda: os.path.getsize(play) > 20000, "a long reply", 14); long_speech[0] = False; seen.clear()
-        said[0] = "Paul again"; proc.send_signal(signal.SIGUSR1)
+        said[0] = "Scout again"; proc.send_signal(signal.SIGUSR1)
         until(lambda: any(s[0] == "gemini" for s in seen), "the request that cut the reply", 14)
         until(lambda: "audio/speech" in paths(), "its answer"); time.sleep(0.8)
         print("ok   the wake word during a reply: cut, and the next question answered")
@@ -124,7 +207,7 @@ def main():
         assert not seen, paths()
         print("ok   nobody speaks: nothing is uploaded")
         text = open(log).read()
-        assert not any(k in text for k in ("K-stt", "K-tts", "K-claude", "K-gemini")), "a key in the log"
+        assert not any(k in text for k in ("K-stt", "K-tts", "K-claude", "K-gemini", "K-new")), "a key in the log"
         print("ok   no key in the log\nPASS")
     except BaseException:
         print("".join(open(log).readlines()[-40:]), file=sys.stderr); raise

@@ -201,6 +201,7 @@ const errText = (e) => e.message === 'login' ? 'Not logged in any more: reload t
 // left, which marks the parent while it shows
 const PAGES = [
   { id: 'overview', title: 'Overview', icon: 'home', always: true, intro: 'How this Echo is doing, and what you reach for most.' },
+  { id: 'ai', title: 'AI', icon: 'talk', always: true, intro: 'The Echo can ask Claude, OpenAI, Gemini or a server of your own by itself. A name said after the wake word picks which one.' },
   { id: 'voice', title: 'Voice', icon: 'mic', nav: 'This Echo', groups: ['Voice'], intro: 'How the Echo hears you, and how it sounds when it does.' },
   { id: 'wake', title: 'Wake word', icon: 'ear', nav: 'This Echo', groups: ['Wake word'], intro: 'Which engine listens for the wake word. Home Assistant picks the wake word itself, from the engine\'s list (the satellite\'s "Wake word" select), and a second one in "Wake word 2" if you like: each starts its own assistant ("Assistant", "Assistant 2").' },
   { id: 'sound', title: 'Sound', icon: 'speaker', nav: 'This Echo', groups: ['Sound'], intro: 'How the Echo\'s speaker sounds. The equalizer is Amazon\'s own, applied to everything the Echo plays: replies, timers, music, Bluetooth.' },
@@ -1402,6 +1403,7 @@ function settingCards(list, id) {
 // What only some pages have, beside their settings cards
 const PAGE_BUILD = {
   overview: (el) => buildOverview(el),
+  ai: (el) => buildDirect(el),                            // direct.js
   voice: (el, list) => { el.append(flow(settingCards(list.filter((s) => !soundSwitch(s.name) || s.name === 'wake_sound'), 'voice'))); el.append(h('div', { class: 'ringd' }, soundsCard(), packsCard())); },   // laid out as lights' ring designs
   wake: (el, list) => {
     const clipSet = list.find((x) => x.name === 'wake_clips');
@@ -1610,6 +1612,7 @@ $('identify').onclick = () => identify(echo, echo.hello.name);
 
 // Anything on the pages that is no setting: [what it is called, page, id to go to, other words for it, (where it is)]
 const FINDABLE = [
+  ['AIs, names, models and keys', 'ai', '', 'claude anthropic openai chatgpt gemini google ollama local direct mode prompt instructions voice speech api key'],
   ['Compare and copy settings', 'compare', '', 'matrix sync differences other echos same'],
   ['Your Echos', 'echos', '', 'network arbitration key pairing'],
   ['Download from Amazon', 'models', 'davs', 'wake words whisper sound detection model'],
@@ -1772,9 +1775,10 @@ function render() {
 
 function renderTop() {
   const p = $('pills');
-  p.replaceChildren(h('span', { class: 'pill ' + (state.ha ? 'ok' : 'bad') }, h('span', { class: 'd' }), state.ha ? 'Home Assistant connected' : 'Home Assistant not connected'));
+  const how = state.direct ? 'Answers directly' : state.ha ? 'Home Assistant connected' : 'Home Assistant not connected';
+  p.replaceChildren(h('span', { class: 'pill ' + (state.ha ? 'ok' : 'bad') }, h('span', { class: 'd' }), how));
   $('mdot').className = 'mdot ' + (state.ha ? 'ok' : 'bad');
-  $('mdot').title = state.ha ? 'Home Assistant connected' : 'Home Assistant not connected';
+  $('mdot').title = how;
   renderOverview();
 }
 
@@ -1894,7 +1898,7 @@ function renderOverview() {
     h('span', { class: 'tile-l' }, h('span', { class: 'tile-ic' }, icon(ic)), name), h('span', { class: 'tile-v' }, value), sub ? h('span', { class: 'tile-s' }, sub) : null);
   const d = state.diag, w = state.wifi, engine = settingValue('wake_engine'), up = settingValue('online_updates');
   keepFocus(ovTiles, () => ovTiles.replaceChildren(...[
-    tile('ha', 'Home Assistant', state.ha ? 'Connected' : 'Not connected', state.ha ? 'Requests go through' : 'The Echo cannot answer requests', null, state.ha ? 'ok' : 'bad'),
+    state.direct ? tile('talk', 'Answers', 'Directly', 'With the AIs you set up', '#/ai', 'ok') : tile('ha', 'Home Assistant', state.ha ? 'Connected' : 'Not connected', state.ha ? 'Requests go through' : 'The Echo cannot answer requests', null, state.ha ? 'ok' : 'bad'),
     engine !== undefined ? tile('ear', 'Wake word engine', (CHOICE_NAMES.wake_engine || {})[engine] || engine, null, '#/wake') : null,
     tile('wifi', 'Wi-Fi', w && w.ssid ? w.ssid : 'Not known yet', (w && w.ip) || location.hostname, '#/system/wifi'),
     tile('sliders', 'Firmware', state.device.version, up !== undefined ? `Online updates: ${(CHOICE_NAMES.online_updates || {})[up] || up}` : null, '#/system/online_updates'),

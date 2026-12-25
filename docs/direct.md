@@ -15,53 +15,49 @@ are.
 It is a third way for `hassmic` to connect, beside ESPHome and Wyoming ([`proto_direct.c`](../src/hassmic/proto_direct.c)
 behind `struct proto`, [`core.h`](../src/hassmic/core.h)).
 
-## Settings: `direct.json`
+## Setting it up
 
-`/data/local/hassmic/state/direct.json` on the Echo. It is read for every request, so a change needs no restart.
+Everything is on the **AI** page of the Echo's settings page, `http://<the Echo's address>:28931/#/ai`.
 
-```json
-{
-  "listen": { "key": "OPENAI-KEY", "language": "en" },
-  "speak":  { "key": "OPENAI-KEY", "voice": "alloy" },
-  "routes": [
-    { "title": "Claude Haiku", "names": [], "api": "anthropic",
-      "key": "ANTHROPIC-KEY", "model": "claude-haiku-5-5" },
-    { "title": "Claude Sonnet", "names": ["smart"], "api": "anthropic",
-      "key": "ANTHROPIC-KEY", "model": "claude-sonnet-5-6" },
-    { "title": "Gemini", "names": ["Paul"],
-      "url": "https://generativelanguage.googleapis.com/v1beta/openai",
-      "key": "GEMINI-KEY", "model": "A-GEMINI-MODEL" },
-    { "title": "the workstation", "names": ["local"],
-      "url": "http://192.168.1.20:11434/v1", "model": "A-LOCAL-MODEL" }
-  ]
-}
-```
+- **AIs**: the one marked Default answers when no name is said. The others answer to their **names**, said at the start
+  of a request ("Alexa, smart ...", "Alexa, ask smart ..."). A name may be several words, and an AI may have several.
+- **Service**: Claude, OpenAI, Gemini, or any server with an OpenAI-style API (Ollama, LM Studio, vLLM and others).
+- **Listening** and **Speaking**: OpenAI, or a server with the same audio API.
+- **Instructions**: what every AI is told before your question.
+- **Test** asks that one service and says what is wrong with it.
+- **Answer directly** and **Use Home Assistant** switch between the two. The Echo's software starts again for it.
 
-- **`routes`**: the AIs. The **first** one answers when no name is said. The names count only at the start of a request
-  ("Alexa, ask Paul ..." works too), and may be several words. Adding an AI is adding an entry.
-- **`api`**: `anthropic`, or `openai` (the default) for everything that speaks OpenAI's chat completions: OpenAI, Gemini,
-  Ollama, LM Studio, vLLM.
-- **`effort`**: how long the model thinks. `low` for Claude unless you say otherwise; for the others it is sent only when
-  set.
-- **`listen`, `speak`**: OpenAI's audio API at `url` (default OpenAI itself), `model`, `key`; `language` and `voice`.
-- **`prompt`**: replaces the built-in instructions for spoken answers.
+## When something fails
 
-An AI that cannot be reached is said aloud ("Sorry, I can't reach the workstation right now").
+The Echo says why, and the AI page keeps the last reason with the service's own words.
+
+| The Echo says | Usually |
+|---|---|
+| "can't reach ..." | the server is off, or the Echo is offline |
+| "... doesn't accept its key" | the key is wrong or was deleted |
+| "... has no credit left, or has reached its spending limit" | top up, or raise the limit, at the service |
+| "... is getting too many requests" | wait a minute |
+| "... doesn't know the model" | the model's name is misspelled or retired |
+| "... is having trouble right now" | the service itself is down |
+
+If the speaking service fails there is no voice to say it: the ring shows an error, and the page has the reason.
 
 ## What leaves the Echo
 
 - Audio goes to the `listen` service, only after the wake word or the button, and only when somebody spoke.
 - The words go to the AI that was named. The last six questions and answers of five minutes go along, whichever AI
   answered them. They are kept in memory only.
-- Each key goes only to its own entry's address, and is never logged. The file holds the keys readable for the Echo's
-  root and `hassmic`: whoever gets a root shell on the Echo has them.
+- Each key goes only to its own service, and is never logged. The settings page seals it on the way to the Echo and
+  never shows it again; a new address takes its key again. On the Echo the keys are in a file that root and `hassmic`
+  can read: whoever gets a root shell there has them.
 
-## Switching it on
+## Under the hood
 
-`PROTO=direct` in [`hassmic.conf`](wiki/Advanced.md#hassmicconf), then a restart. `PROTO=esphome` goes back.
+The page writes `/data/local/hassmic/state/direct.json`, read again for every request, and `state/connect` for the mode,
+which goes over `PROTO` in [`hassmic.conf`](wiki/Advanced.md#hassmicconf).
 
 Keep **Online updates** off: they install the original project's builds, which have no direct mode.
 
 ## Tests
 
-`tests/fake_direct.py` runs it on a PC against stand-ins of the services.
+`tests/fake_direct.py` runs it on a PC against stand-ins of the services, the settings page included.

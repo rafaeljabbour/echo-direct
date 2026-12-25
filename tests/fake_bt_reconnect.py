@@ -27,6 +27,7 @@ os.environ.setdefault("HASSMIC_LOG_TOPICS", "all")     # every topic of the log 
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from fake_hfp import Phone, check, wait, fcs
+from webclient import Browser
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PORT, WEB = 17095, 17096
@@ -361,6 +362,23 @@ def main():
         t0 = time.time(); box.drop(0x08)
         time.sleep(1.5)
         check(not pages_of(chip, box, t0), "then out of range: not called back")
+    finally:
+        stop(proc)
+
+    # let go here (a2dp_leave: direct mode's "disconnect my phone"): both disconnected, still paired, not called back
+    with open(os.path.join(state, "bt_sources"), "w") as f:
+        f.write(f"{PHONE[::-1].hex()} 5a020c 1 1 1\n{BOX[::-1].hex()} 240424 1 1 0\n")
+    proc, chip, phone, box, log = echo(state, "bluetooth_calls=on\n")
+    phone.present = box.present = True
+    try:
+        check(wait(lambda: phone.linked and box.linked, 5), "both connected")
+        b = Browser(WEB); check(b.login_with_button(proc), "the page's browser let in")
+        t0 = time.time(); st = b.call("POST", "/api/direct", b"disconnect")[0]
+        check(st == 200 and time.time() - t0 < 2.5, f"let go here ({st})")
+        check(wait(lambda: not phone.linked and not box.linked, 3), "both disconnected")
+        t0 = time.time(); time.sleep(1.5)
+        check(not pages_of(chip, phone, t0) and not pages_of(chip, box, t0), "not called back")
+        check(all(v[1] == "0" for v in sources(state).values()) and PHONE[::-1].hex() in open(os.path.join(state, "bt_keys")).read(), "not wanted, still paired")
     finally:
         stop(proc)
 

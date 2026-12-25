@@ -2287,6 +2287,7 @@ static void mass_api(int fd, struct req *r)
  *                    "test <what>"     listen, speak, an AI's number or connection-<number>, in the background: GET has the outcome
  *                    "speech home" | "speech cloud" | "speech saved"   which speech service comes first
  *                    "cancel <number>"   a timer or reminder ("timers" of GET); 0: all
+ *                    "disconnect"      the phones connected by Bluetooth let go (a2dp_leave)
  *                    "wake <id>"       the wake word ("wake" of GET)
  *                    "connect direct" | "connect ha"   how the Echo answers; it starts again.  All signed */
 static void direct_api(int fd, struct req *r)
@@ -2308,6 +2309,8 @@ static void direct_api(int fd, struct req *r)
         if (direct_speech(what)) snprintf(err, sizeof err, "bad request");
     } else if (post && !strncmp(r->body, "cancel ", 7) && isdigit((unsigned char)r->body[7]) && strspn(r->body + 7, "0123456789") == strlen(r->body + 7) && strlen(r->body + 7) < 10) {
         if (!tools_cancel(atoi(r->body + 7))) snprintf(err, sizeof err, "it is over already");
+    } else if (post && !strcmp(r->body, "disconnect")) {
+        if (a2dp_leave() < 0) snprintf(err, sizeof err, "Bluetooth audio is not available");
     } else if (post && !strncmp(r->body, "wake ", 5)) {
         if (direct_wake(r->body + 5)) snprintf(err, sizeof err, "this Echo has no such wake word");
     } else if (post) snprintf(err, sizeof err, "bad request");

@@ -50,7 +50,7 @@ The AI chooses these by itself; just ask. They run on the Echo ([`direct_tools.c
 | Volume | "A bit louder" |
 | Internet radio (below) | "Play some jazz radio", "Play CBC Radio One", "Next station", "Stop the radio" |
 | Music that already plays, from a phone or Music Assistant | "Skip this one" |
-| Bluetooth pairing | "Let my phone connect" |
+| Bluetooth: pairing and disconnecting | "Let my phone connect", "Disconnect my phone" |
 | The Echo's senses (below) | "Is it dark in here?", "Did anything move?", "What did you hear?" |
 | Movement, told once | "Tell me when something moves" |
 | Where speech goes | "Use home speech" |

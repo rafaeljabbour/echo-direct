@@ -135,6 +135,7 @@ static void key_forget(uint64_t a)
 
 /* ---------------------------------------------------------------- pairing window, scan mode */
 
+static atomic_int leave_req, left_n;           /* a2dp_leave: asked; links let go + 1, 0 not done yet */
 static atomic_int pair_req = -1, pairing_on;    /* request from other threads (-1 none); current state */
 static long long pair_until;
 static int scan_mode = -1;                      /* Write Scan Enable as sent: 0 off, 2 page, 3 inquiry + page */
@@ -2167,8 +2168,23 @@ int a2dp_event(const unsigned char *e, size_t n)
     return 0;
 }
 
+/* every phone or other source let go, as if its user had: not called back, still paired */
+static void leave_all(void)
+{
+    int n = 0;
+    for (int i = 0; i < MAX_LINKS; i++) {
+        struct link *l = &links[i]; struct src *s;
+        if (!l->used || l->dropping || is_speaker(l)) continue;
+        if ((s = src_of(l->addr))) src_left(s, "let go here");
+        link_drop(l, 0x13); n++;
+    }
+    for (int i = 0; i < nsrcs; i++) src_left(&srcs[i], "let go here");      /* (one being called back too) */
+    atomic_store(&left_n, n + 1);
+}
+
 int a2dp_upkeep(void)
 {
+    if (atomic_exchange(&leave_req, 0)) leave_all();
     avrcp_upkeep();
     if (hfp_upkeep() < 0 || class_eir() < 0) return -1;
     if (out_upkeep() < 0) return -1;
@@ -2295,6 +2311,16 @@ void a2dp_rfcomm_close(int link)
 /* ---------------------------------------------------------------- API */
 
 void a2dp_pair(int on) { atomic_store(&pair_req, on != 0); hci_poke(); }
+int a2dp_leave(void)
+{
+    static pthread_mutex_t one = PTHREAD_MUTEX_INITIALIZER; int n = 0;
+    pthread_mutex_lock(&one);
+    atomic_store(&left_n, 0); atomic_store(&leave_req, 1); hci_poke();
+    for (int i = 0; i < 30 && !(n = atomic_load(&left_n)); i++) usleep(100000);
+    atomic_store(&leave_req, 0);
+    pthread_mutex_unlock(&one);
+    return n - 1;
+}
 void a2dp_name_changed(void) { hci_poke(); }            /* a2dp_upkeep's class_eir compares the name */
 int a2dp_reconnect(int set)
 {

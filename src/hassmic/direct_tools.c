@@ -85,6 +85,7 @@ static const struct { const char *name, *about, *params; } tools[] = {
     { "music", "Controls what plays on this speaker, whether from a phone over Bluetooth, Music Assistant or the radio: pause and going on. It cannot search for or start new music.",
       "{\"type\":\"object\",\"properties\":{\"do\":{\"type\":\"string\",\"enum\":[\"pause\",\"play\",\"next\",\"previous\"]}},\"required\":[\"do\"]}" },
     { "bluetooth_pairing", "Lets a phone or computer nearby pair with this speaker for a few minutes, to play its music here.", "{\"type\":\"object\",\"properties\":{}}" },
+    { "bluetooth_disconnect", "Disconnects the phones and computers connected to this speaker by Bluetooth. They stay paired and can connect again from their own Bluetooth settings.", "{\"type\":\"object\",\"properties\":{}}" },
     { "room_sense", "What this speaker notices around it: how bright it is (lux: below 5 dark, 50 dim, 300 a lit room, 1000 and more daylight), whether something "
       "moves now or when it last did, the sounds it recognised lately (smoke or CO alarm, breaking glass, barking, a crying baby, snoring, coughing, running water, "
       "beeping appliances), the temperature and its Wi-Fi signal. Motion is not presence: Wi-Fi motion sees movement between the speaker and the router, also behind walls, misses "
@@ -396,6 +397,11 @@ static void bluetooth_pairing(struct buf *b)
     if (a2dp_pairing()) { puts_(b, "{\"pairing\":true,\"appears_as\":"); put_json(b, core_name); puts_(b, "}"); }
     else no(b, "Bluetooth audio is not available; it is switched on under Music & Bluetooth on the settings page");
 }
+static void bluetooth_disconnect(struct buf *b)
+{
+    int n = a2dp_leave();
+    if (n < 0) no(b, "Bluetooth audio is not available"); else if (!n) puts_(b, "{\"disconnected\":0,\"note\":\"nothing was connected\"}"); else putf(b, "{\"disconnected\":%d}", n);
+}
 static void speech_service(const struct json *j, int a, struct buf *b)
 {
     char use[20], s[300]; json_str(j, json_get(j, a, "use"), use, sizeof use);
@@ -416,6 +422,7 @@ void tools_run(const char *name, const struct json *j, int a, const char *place,
     else if (!strcmp(name, "radio")) radio_tool(j, a, stop, b);
     else if (!strcmp(name, "music")) music(j, a, b);
     else if (!strcmp(name, "bluetooth_pairing")) bluetooth_pairing(b);
+    else if (!strcmp(name, "bluetooth_disconnect")) bluetooth_disconnect(b);
     else if (!strcmp(name, "room_sense")) sense_room(b);
     else if (!strcmp(name, "notify_on_motion")) sense_notify(j, a, b);
     else if (!strcmp(name, "speech_service")) speech_service(j, a, b);

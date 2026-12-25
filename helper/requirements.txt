@@ -1,0 +1,5 @@
+numpy==2.5.5
+onnx-asr==0.13.0
+onnxruntime==1.32.0
+piper-tts==1.9.2
+soxr==1.2.0

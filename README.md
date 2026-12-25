@@ -8,6 +8,7 @@ your own server. No Alexa, no hub and no PC needed.**
 - **Set up in the browser.** The Echo serves its own settings page: add an AI, paste its key, press Test.
 - **Keeps the good hardware.** Amazon's microphone processing and wake word engine stay, so it still hears you across
   the room and over its own music.
+- **Your voice can stay at home.** An old PC can turn speech into words, so no recording leaves the house.
 - **A real conversation.** It remembers the last few questions, and you can interrupt it.
 - **Says what is wrong**, aloud: no credit left, a key that is not accepted, a service that is down.
 - **Home Assistant if you want it.** One button switches between answering directly and being a Home Assistant voice
@@ -75,14 +76,15 @@ rest: [the original's help](docs/echo-dot-assist.md#when-something-is-wrong).
 
 - [x] Several AIs by name, conversation memory, interrupting
 - [x] The AI settings page, a test for each service, spoken error messages
-- [ ] Tried on an Echo 2 (`radar`)
+- [x] Tried on an Echo 2 (`radar`)
 - [ ] Lights and curtains
 - [ ] MCP servers, timers, the time and the weather
-- [ ] An optional helper on a PC, for bigger jobs
+- [x] An optional helper on a PC: [speech at home](docs/helper.md)
 
 ## Documentation
 
 - [Direct mode](docs/direct.md)
+- [Speech at home](docs/helper.md): your voice stays in your own network
 - [Everything else the Echo can do](docs/echo-dot-assist.md), and the original [wiki](docs/wiki/Home.md)
 - [Development](DEVELOPMENT.md)
 

@@ -1,0 +1,27 @@
+[Unit]
+Description=Echo Direct: speech on this computer
+After=network.target
+
+[Service]
+ExecStart=/opt/echo-direct/venv/bin/python /opt/echo-direct/speech.py /opt/echo-direct/models
+Restart=on-failure
+RestartSec=5
+Nice=-5
+
+# It only ever talks to the home network
+IPAddressDeny=any
+IPAddressAllow=localhost 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 fe80::/10 fd00::/8
+
+DynamicUser=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_INET AF_INET6
+CapabilityBoundingSet=
+SystemCallFilter=@system-service
+MemoryMax=3G
+
+[Install]
+WantedBy=multi-user.target

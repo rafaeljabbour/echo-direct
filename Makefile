@@ -517,7 +517,7 @@ UNIT := $(MBEDTLS_INC) src/hassmic/hash.c src/hassmic/ws.c src/hassmic/tls.c src
 UNIT_TESTS := hash http ws noise ble_crypto micgain micend wakeauto afemeta wordtail scorebias stopcheck wakealign wifimotion wifirssi ultrasound ambtemp jack spkgain tz apcountry geo statefile ledq micdenoise earsup dha_jwt a2dp_codecs cvsd msbc scoaudio \
 	sbc web_crypto web_tar web_soundpack web_matrix web_loudness ring_pack mww blueprint_dropin buttons buttons_privacy buttons_grab afe_parcel lux ring_band ringlive ringviz sounds wifictl ringbar volcurve band_map setup_wipe setup_fixed firmware kiosk backlight avahi hasslink ledc alexaoff trial \
 	screen ui touch json pb uninstall_boot sysinstall_aligners resample mixsteer tsguard playclose fork_release plugrun plugmsg hmplugin plugin_store plugin_broker plugin_index logread ha_names call dropin web_browse web_rows web_wall netio \
-	zb_crypto notice triage esphome_version wiki web_peer_labels
+	zb_crypto notice triage esphome_version wiki web_peer_labels helper_speech
 unit: $(addprefix unit-,$(UNIT_TESTS))
 unit-list:                              # CI splits make unit by these
 	@echo $(UNIT_TESTS)
@@ -723,6 +723,9 @@ unit-ha_names:
 	python3 tests/unit/ha_names_test.py
 unit-backlight:
 	.venv/bin/python tests/unit/backlight_test.py
+# speech on a computer of one's own (docs/helper.md), without its models
+unit-helper_speech:
+	.venv/bin/python tests/unit/helper_speech_test.py
 # avahi announces IPv4 only (issue #386): main.sh avahi_conf
 unit-avahi:
 	.venv/bin/python tests/unit/avahi_test.py

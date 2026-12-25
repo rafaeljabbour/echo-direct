@@ -2282,10 +2282,11 @@ static void mass_api(int fd, struct req *r)
 /* /api/direct  GET   direct mode's settings, never a key (only whether there is one), its last trouble and test
  *              POST  "save <hex>"      the settings as JSON, sealed (seal2: they hold keys) -> as GET
  *                    "test <what>"     listen, speak or an AI's number, in the background: GET has the outcome
+ *                    "speech home" | "speech cloud" | "speech saved"   which speech service comes first
  *                    "connect direct" | "connect ha"   how the Echo answers; it starts again.  All signed */
 static void direct_api(int fd, struct req *r)
 {
-    int post = !strcmp(r->method, "POST"); char err[300] = "", ej[640], o[700], what[16] = ""; uint8_t pub[32];
+    int post = !strcmp(r->method, "POST"); char err[300] = "", ej[640], o[700], what[20] = ""; uint8_t pub[32];
     if (!signed_ok(r, post)) { respond_json(fd, 401, "{\"error\":\"not logged in\"}"); return; }
     if (post && !strncmp(r->body, "save ", 5)) {
         size_t cap = strlen(r->body + 5) / 2 + 1; char *t = calloc(1, cap); int n = -1;
@@ -2293,11 +2294,13 @@ static void direct_api(int fd, struct req *r)
         if ((n = unhex_any((uint8_t *)t, cap - 1, r->body + 5)) < 0 || unhex(pub, r->pub, 32) || seal2(pub, r->ctr, NULL, "hassmic seal 2", (uint8_t *)t, (size_t)n)) snprintf(err, sizeof err, "bad request");
         else direct_save(t, err, sizeof err);
         crypto_wipe(t, cap); free(t);
-    } else if (post && sscanf(r->body, "test %15s", what) == 1) {
+    } else if (post && sscanf(r->body, "test %19s", what) == 1) {
         if (direct_try(what)) snprintf(err, sizeof err, "another test is still running");
     } else if (post && (!strcmp(r->body, "connect direct") || !strcmp(r->body, "connect ha"))) {
         int rc = direct_connect(r->body[8] == 'd');
         if (rc) snprintf(err, sizeof err, "%s", rc == -2 ? "add an AI first" : "the Echo could not be asked to start again");
+    } else if (post && sscanf(r->body, "speech %19s", what) == 1) {
+        if (direct_speech(what)) snprintf(err, sizeof err, "bad request");
     } else if (post) snprintf(err, sizeof err, "bad request");
     if (err[0]) { jesc(ej, sizeof ej, err); snprintf(o, sizeof o, "{\"error\":\"%s\"}", ej); respond_sjson(fd, r, 400, o); return; }
     char *s = direct_status();

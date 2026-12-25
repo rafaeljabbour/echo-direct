@@ -9,6 +9,7 @@ your own server. No Alexa, no hub and no PC needed.**
 - **Keeps the good hardware.** Amazon's microphone processing and wake word engine stay, so it still hears you across
   the room and over its own music.
 - **Your voice can stay at home.** An old PC can turn speech into words, so no recording leaves the house.
+- **Timers, reminders, the weather, the volume, the time**: the AI does them on the Echo itself.
 - **A real conversation.** It remembers the last few questions, and you can interrupt it.
 - **Says what is wrong**, aloud: no credit left, a key that is not accepted, a service that is down.
 - **Home Assistant if you want it.** One button switches between answering directly and being a Home Assistant voice
@@ -25,8 +26,8 @@ your own server. No Alexa, no hub and no PC needed.**
 > [kaeru](https://github.com/R0rt1z2/kaeru) and the XDA threads). Without them none of this would run.
 
 > [!WARNING]
-> **Early.** Direct mode passes its tests on a PC against stand-ins of the cloud services. It has not been tried on an
-> Echo yet. Installing means unlocking the Echo, which can break it: read the original project's
+> **Early.** Direct mode runs on one Echo 2 so far, besides its tests on a PC. It gives up some of what the original
+> does with Home Assistant: [the list](docs/direct.md#what-direct-mode-does-not-do). Installing means unlocking the Echo, which can break it: read the original project's
 > [warnings](docs/echo-dot-assist.md) first. No warranty.
 
 ## How it works
@@ -64,8 +65,8 @@ The AI services bill you for what you use. Set a spending limit with each.
 
 ## Updating
 
-[From your PC over Wi-Fi](docs/echo-dot-assist.md#updating). Leave **Online updates** off: they bring the original
-project's builds, which have no direct mode.
+[From your PC over Wi-Fi](docs/echo-dot-assist.md#updating). Leave **Online updates** off: with Home Assistant they
+bring the original project's builds, which have no direct mode.
 
 ## When something is wrong
 
@@ -77,15 +78,17 @@ rest: [the original's help](docs/echo-dot-assist.md#when-something-is-wrong).
 - [x] Several AIs by name, conversation memory, interrupting
 - [x] The AI settings page, a test for each service, spoken error messages
 - [x] Tried on an Echo 2 (`radar`)
-- [ ] Lights and curtains
-- [ ] MCP servers, timers, the time and the weather
+- [x] Timers, reminders, the time, the weather, music controls
+- [x] A second speech service that stands in when the first is down
+- [ ] Home Assistant and direct mode at the same time: lights, TV, music, sensors
+- [ ] MCP servers
 - [x] An optional helper on a PC: [speech at home](docs/helper.md)
 
 ## Documentation
 
 - [Direct mode](docs/direct.md)
 - [Speech at home](docs/helper.md): your voice stays in your own network
-- [Everything else the Echo can do](docs/echo-dot-assist.md), and the original [wiki](docs/wiki/Home.md)
+- [Everything the original does](docs/echo-dot-assist.md), and the original [wiki](docs/wiki/Home.md)
 - [Development](DEVELOPMENT.md)
 
 ## License

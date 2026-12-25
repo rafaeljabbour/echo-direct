@@ -21,9 +21,12 @@
 #include "clock.h"
 #include "core.h"
 #include "direct.h"
+#include "direct_buf.h"
+#include "direct_tools.h"
 #include "http.h"
 #include "json.h"
 #include "logread.h"
+#include "sendspin.h"
 #include "sntp.h"
 #include "statefile.h"
 
@@ -36,29 +39,8 @@
 #define SAY_MAX 3000                        /* bytes of an answer that are spoken */
 #define TURNS 6                             /* earlier questions and answers sent along */
 #define FORGET_S 300
-
-/* ---------------------------------------------------------------- text that grows */
-
-struct buf { char *p; size_t n, cap; int bad; };
-
-static void put(struct buf *b, const void *d, size_t n)
-{
-    if (b->bad) return;
-    if (b->n + n + 1 > b->cap) {
-        size_t c = (b->n + n + 1) * 2; char *p = realloc(b->p, c);
-        if (!p) { b->bad = 1; return; }
-        b->p = p; b->cap = c;
-    }
-    memcpy(b->p + b->n, d, n); b->n += n; b->p[b->n] = 0;
-}
-static void puts_(struct buf *b, const char *s) { put(b, s, strlen(s)); }
-static void put_json(struct buf *b, const char *s)      /* as a JSON string, quotes included */
-{
-    size_t cap = strlen(s) * 6 + 3; char *t = malloc(cap);
-    if (!t || json_esc(t, cap, s) < 0) b->bad = 1; else puts_(b, t);
-    free(t);
-}
-static void buf_free(struct buf *b) { free(b->p); memset(b, 0, sizeof *b); }
+#define ROUNDS 6                            /* times an AI may use its tools for one question */
+#define DOWN_S 60                           /* a speech service that failed is not asked first again for so long */
 
 /* ---------------------------------------------------------------- the run (core_lock held) */
 
@@ -193,6 +175,8 @@ static time_t mono(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t)
 static __thread char said[240];             /* what the service itself said of this thread's last failure */
 static __thread const volatile int *stopper = &stop_run;       /* ends this thread's request (a test has none) */
 
+static __thread int hurry;                  /* another service stands by: this one gets two seconds to pick up */
+
 static void noted(enum trouble what, const char *who)
 {
     if (what == T_CUT) return;
@@ -221,6 +205,80 @@ static enum trouble trouble_of(int status, const struct buf *b)
     return status >= 500 ? T_DOWN : T_REFUSED;
 }
 
+/* ---------------------------------------------------------------- which speech service */
+
+/* Listening and speaking each have a service and may have a second one ("backup"), which stands in when the first
+ * fails.  Which comes first is as saved, or the one at home or in the cloud when somebody asked for that (state/speech) */
+enum { HEAR, SAY };
+static const char *const parts[] = { "listen", "speak" };
+static struct { char base[256]; time_t until; } down[4]; static int down_at;        /* note_lock */
+
+/* a server in this home: a private address, or a name only the home network knows */
+static int at_home(int o)
+{
+    char u[256]; unsigned a, b; service_url(&conf, o, u, sizeof u);
+    const char *h = strstr(u, "://"); if (!h) return 0;
+    h += 3; size_t l = strcspn(h, ":/");
+    if (sscanf(h, "%u.%u.%*u.%*u", &a, &b) == 2 && strspn(h, "0123456789.") == l) return a == 10 || a == 127 || (a == 192 && b == 168) || (a == 172 && b >= 16 && b < 32);
+    return !memchr(h, '.', l) || (l > 6 && !strncmp(h + l - 6, ".local", 6));
+}
+static int speech_wish(void)                /* 1 home, 0 cloud, -1 as saved */
+{
+    char p[300], w[12] = ""; FILE *f; state_path(p, sizeof p, "speech");
+    if ((f = fopen(p, "r"))) { if (!fgets(w, sizeof w, f)) w[0] = 0; fclose(f); }
+    return !strncmp(w, "home", 4) ? 1 : !strncmp(w, "cloud", 5) ? 0 : -1;
+}
+static int is_down(int o)
+{
+    char u[256]; int is = 0; service_url(&conf, o, u, sizeof u);
+    pthread_mutex_lock(&note_lock);
+    for (int i = 0; i < 4; i++) is |= down[i].until > mono() && !strcmp(down[i].base, u);
+    pthread_mutex_unlock(&note_lock);
+    return is;
+}
+static void went(int o, int well)           /* O's service answered, or did not */
+{
+    char u[256]; int i = 0; service_url(&conf, o, u, sizeof u);
+    pthread_mutex_lock(&note_lock);
+    while (i < 4 && strcmp(down[i].base, u)) i++;
+    if (i == 4 && !well) { i = down_at++ % 4; snprintf(down[i].base, sizeof down[i].base, "%s", u); }
+    if (i < 4) down[i].until = well ? 0 : mono() + DOWN_S;
+    pthread_mutex_unlock(&note_lock);
+}
+/* PART's services in the order to try them: the first's token, the other's in *THEN (-1 none) */
+static int service_of(int part, int *then)
+{
+    int a = json_get(&conf, 0, parts[part]), b = json_get(&conf, a, "backup"), wish = speech_wish(), t;
+    if (b >= 0 && wish >= 0 && at_home(a) != wish && at_home(b) == wish) { t = a; a = b; b = t; }
+    if (b >= 0 && is_down(a) && !is_down(b)) { t = a; a = b; b = t; }
+    *then = b;
+    return a;
+}
+/* the ring's colour while the Echo thinks and speaks: where speech goes; -1 the usual look */
+static int colour_of(int home)
+{
+    char c[16]; unsigned v; conf_str(json_get(&conf, 0, "ring"), home ? "home" : "cloud", "", c, sizeof c);
+    return c[0] == '#' && sscanf(c + 1, "%6x", &v) == 1 ? (int)v : -1;
+}
+static void colour(unsigned run, int home) { int c = colour_of(home); pthread_mutex_lock(&core_lock); if (run == gen) core_tint(c); pthread_mutex_unlock(&core_lock); }
+
+/* The tools' (direct_tools.c): what is used now, after a change to WHERE when given */
+static int speech_choice(const char *where, char *out, size_t cap)
+{
+    char p[300], w[16];
+    if (where) {
+        int want = !strcmp(where, "home"), ok = 1;
+        for (int i = 0; i < 2; i++) { int a = json_get(&conf, 0, parts[i]), b = json_get(&conf, a, "backup"); ok &= at_home(a) == want || (b >= 0 && at_home(b) == want); }
+        if (!ok) { snprintf(out, cap, "no %s speech service is set up for both listening and speaking; it can be added on the AI page", where); return -1; }
+        state_path(p, sizeof p, "speech"); snprintf(w, sizeof w, "%s\n", where);
+        if (statefile_write(p, 0644, w, strlen(w))) { snprintf(out, cap, "it could not be saved"); return -1; }
+        pthread_mutex_lock(&note_lock); memset(down, 0, sizeof down); pthread_mutex_unlock(&note_lock);      /* asked for by name: tried at once */
+    }
+    int x, l = at_home(service_of(HEAR, &x)), s = at_home(service_of(SAY, &x));
+    snprintf(out, cap, "listening: %s, speaking: %s", l ? "home" : "cloud", s ? "home" : "cloud");
+    return 0;
+}
+
 /* an answer on its way: its body to DATA only when it is one, an error's kept */
 struct answer { int status; struct buf *out; int (*data)(void *, const void *, size_t); void *arg; };
 static int answer_head(void *arg, int status, long long length) { (void)length; ((struct answer *)arg)->status = status; return 0; }
@@ -247,7 +305,7 @@ static enum trouble ask(const char *what, const char *base, const char *path, co
     if (anthropic) hdr[h++] = "anthropic-version: 2026-10-21";
     hdr[h] = NULL;
     struct http r = { .url = url, .headers = hdr, .body = body->p, .body_len = body->n, .agent = "hassmic", .verify = 1,
-                      .connect_s = 8, .total_s = 90, .stop = stopper, .head = answer_head, .data = answer_data, .arg = &a };
+                      .connect_s = hurry ? 2 : 8, .total_s = 90, .stop = stopper, .head = answer_head, .data = answer_data, .arg = &a };
     int rc = http_run(&r, err, sizeof err);
     if (rc == HTTP_OK && r.status >= 200 && r.status < 300) return T_NONE;
     if (rc == HTTP_CANCELLED || rc == HTTP_ENDED) return T_CUT;
@@ -261,10 +319,10 @@ static enum trouble ask(const char *what, const char *base, const char *path, co
 static void le(struct buf *b, uint32_t v, int bytes) { while (bytes--) { char c = (char)(v & 255); put(b, &c, 1); v >>= 8; } }
 
 /* The request's words, "" for none.  OpenAI's /audio/transcriptions, which others speak too (Groq, local Whispers) */
-static enum trouble transcribe(const int16_t *pcm, size_t n, char *text, size_t cap)
+static enum trouble transcribe(int o, const int16_t *pcm, size_t n, char *text, size_t cap)
 {
     static const char edge[] = "hassmic7d1f0c52e9";
-    char base[256], key[400], model[100], lang[16]; struct buf b = { 0 }, out = { 0 }; struct json j = { 0 }; int o = json_get(&conf, 0, "listen");
+    char base[256], key[400], model[100], lang[16]; struct buf b = { 0 }, out = { 0 }; struct json j = { 0 };
     service_url(&conf, o, base, sizeof base); conf_str(o, "key", "", key, sizeof key);
     conf_str(o, "model", "gpt-4o-mini-transcribe", model, sizeof model); conf_str(o, "language", "", lang, sizeof lang);
     const char *const part[][2] = { { "model", model }, { "response_format", "json" }, { "language", lang } };
@@ -286,6 +344,22 @@ static enum trouble transcribe(const int16_t *pcm, size_t n, char *text, size_t 
     return rc;
 }
 
+/* The request's words from the first service that has them; *USED the one that did */
+static enum trouble hear(const int16_t *pcm, size_t n, char *text, size_t cap, int *used)
+{
+    int then, o = service_of(HEAR, &then); enum trouble t;
+    hurry = then >= 0; t = transcribe(o, pcm, n, text, cap); hurry = 0; *used = o;
+    if (t == T_CUT) return t;
+    went(o, !t);
+    if (t && then >= 0) {
+        fprintf(stderr, "direct: listening: the other service instead\n");
+        enum trouble u = transcribe(then, pcm, n, text, cap); *used = then;
+        if (u != T_CUT) went(then, !u);
+        if (!u || u == T_CUT) return u;
+    }
+    return t;
+}
+
 /* What was said in the last minutes: the worker's.  Kept in memory only */
 static struct { char *q, *a; } turn[TURNS]; static int turns; static time_t turn_at;
 static void forget(int n)                   /* the N oldest */
@@ -303,54 +377,104 @@ static void remember(const char *q, const char *a)
 
 static const char prompt[] =
     "You are the voice assistant in a smart speaker. Your answer is read aloud: reply in one to three short spoken "
-    "sentences unless asked for more, in plain words, without markdown, lists, links or emoji. You cannot control "
-    "devices, set timers or look things up yet: say so instead of pretending. The question comes from speech "
-    "recognition, so allow for misheard words.";
+    "sentences unless asked for more, in plain words, without markdown, lists, links or emoji. Use your tools when a "
+    "request needs one, and say only that something was done after its tool said so. What no tool of yours can do, such as "
+    "looking things up online or controlling devices, you cannot do: say so. The question comes from speech recognition, so allow for "
+    "misheard words.";
 
 static void message(struct buf *b, const char *role, const char *text, int first)
 {
     puts_(b, first ? "{\"role\":\"" : ",{\"role\":\""); puts_(b, role); puts_(b, "\",\"content\":"); put_json(b, text); puts_(b, "}");
 }
 
-/* ROUTE's answer to Q, the last turns sent along with EARLIER: to be freed, or NULL and *WHY */
+/* a value of J as it was written, such as the AI's own turn, which goes back to it untouched */
+static void raw(struct buf *b, const struct json *j, int t)
+{
+    if (t < 0) { puts_(b, "null"); return; }
+    int str = json_type(j, t) == J_STR;
+    put(b, j->s + j->t[t].start - str, (size_t)(j->t[t].end - j->t[t].start) + 2 * (size_t)str);
+}
+/* The tools the AI asked for in J (ITS message), run, and all of it added to the conversation TALK: how many */
+static int use_tools(int claude, const struct json *j, int its, const char *place, struct buf *talk)
+{
+    int n = 0; char name[64], id[200];
+    puts_(talk, ",{\"role\":\"assistant\",\"content\":"); raw(talk, j, json_get(j, its, "content"));
+    if (claude) puts_(talk, "},{\"role\":\"user\",\"content\":[");
+    else { puts_(talk, ",\"tool_calls\":"); raw(talk, j, json_get(j, its, "tool_calls")); puts_(talk, "}"); }
+    JSON_EACH(j, json_get(j, its, claude ? "content" : "tool_calls"), k) {
+        struct buf told = { 0 }; int f = claude ? k : json_get(j, k, "function");
+        if (claude && !json_streq(j, json_get(j, k, "type"), "tool_use")) continue;
+        json_str(j, json_get(j, f, "name"), name, sizeof name); json_str(j, json_get(j, k, "id"), id, sizeof id);
+        if (stop_run) puts_(&told, "{\"error\":\"the user interrupted\"}");
+        else if (claude) tools_run(name, j, json_get(j, f, "input"), place, stopper, &told);
+        else {                              /* its arguments are JSON in a string */
+            int a = json_get(j, f, "arguments"); struct json args = { 0 }; size_t cap = a < 0 ? 3 : (size_t)(j->t[a].end - j->t[a].start) + 3; char *t = malloc(cap);
+            if (t && (!json_str(j, a, t, cap) || !t[0])) strcpy(t, "{}");
+            if (!t || json_parse(&args, t, strlen(t)) || json_type(&args, 0) != J_OBJ) puts_(&told, "{\"error\":\"the arguments were not valid JSON\"}");
+            else tools_run(name, &args, 0, place, stopper, &told);
+            json_free(&args); free(t);
+        }
+        if (claude) { puts_(talk, n ? "," : ""); puts_(talk, "{\"type\":\"tool_result\",\"tool_use_id\":"); }
+        else puts_(talk, ",{\"role\":\"tool\",\"tool_call_id\":");
+        put_json(talk, id); puts_(talk, ",\"content\":"); put_json(talk, told.p ? told.p : "{}"); puts_(talk, "}");
+        talk->bad |= told.bad; buf_free(&told); n++;
+    }
+    if (claude) puts_(talk, "]}");
+    return n;
+}
+
+/* ROUTE's answer to Q, the last turns sent along with EARLIER, and with its tools: to be freed, or NULL and *WHY */
 static char *think(int route, const char *q, int earlier, enum trouble *why)
 {
-    char kind[24], base[256], key[400], model[100], effort[16]; static char sys[4096]; struct buf b = { 0 }, out = { 0 }, say = { 0 }; struct json j = { 0 };
+    static char no_effort[100], no_tools[100];      /* a model that said so (the worker's: only it has EARLIER) */
+    char kind[24], base[256], key[400], model[100], effort[16], place[100]; static __thread char sys[4096]; struct buf talk = { 0 }, about = { 0 }, say = { 0 };
     conf_str(route, "api", "openai", kind, sizeof kind);
-    int claude = !strcmp(kind, "anthropic");
+    int claude = !strcmp(kind, "anthropic"), retry = 0;
     service_url(&conf, route, base, sizeof base);
     conf_str(route, "key", "", key, sizeof key); conf_str(route, "model", "", model, sizeof model);
     conf_str(route, "effort", claude ? "low" : "", effort, sizeof effort);     /* a spoken answer is waited for */
-    conf_str(0, "prompt", prompt, sys, sizeof sys);
+    conf_str(0, "prompt", prompt, sys, sizeof sys); conf_str(0, "place", "", place, sizeof place);
     if (earlier && turns && mono() - turn_at > FORGET_S) forget(turns);
     int past = earlier ? turns : 0;
-    puts_(&b, "{\"model\":"); put_json(&b, model);
-    if (claude) {
-        puts_(&b, ",\"max_tokens\":4096,\"output_config\":{\"effort\":"); put_json(&b, effort);     /* (thinking counts too) */
-        puts_(&b, "},\"system\":"); put_json(&b, sys); puts_(&b, ",\"messages\":[");
-    } else {
-        if (effort[0]) { puts_(&b, ",\"reasoning_effort\":"); put_json(&b, effort); }
-        puts_(&b, ",\"messages\":["); message(&b, "system", sys, 1);
-    }
-    for (int i = 0; i < past; i++) { message(&b, "user", turn[i].q, claude && !i); message(&b, "assistant", turn[i].a, 0); }
-    message(&b, "user", q, claude && !past);
-    puts_(&b, "]}");
-    if (!(*why = ask(model, base, claude ? "/messages" : "/chat/completions", key, claude, "Content-Type: application/json", &b, &out, NULL, NULL))) {
-        *why = T_ODD;
-        if (out.p && json_parse(&j, out.p, out.n)) json_free(&j), memset(&j, 0, sizeof j);
-        char *t = malloc(out.n + 1);        /* (unescaped it is never longer) */
-        if (t && claude) {
-            if (json_streq(&j, json_get(&j, 0, "stop_reason"), "refusal")) puts_(&say, "Sorry, I can't help with that one.");
-            else JSON_EACH(&j, json_get(&j, 0, "content"), k)
-                if (json_streq(&j, json_get(&j, k, "type"), "text") && json_str(&j, json_get(&j, k, "text"), t, out.n + 1)) puts_(&say, t);
-        } else if (t) {
-            int m = json_get(&j, json_first(&j, json_get(&j, 0, "choices")), "message");
-            if (json_str(&j, json_get(&j, m, "content"), t, out.n + 1)) puts_(&say, t);
+    puts_(&about, sys); puts_(&about, "\n\n"); tools_now(&about);
+    if (place[0]) { puts_(&about, " The speaker is in "); puts_(&about, place); puts_(&about, "."); }
+    for (int i = 0; i < past; i++) { message(&talk, "user", turn[i].q, !i); message(&talk, "assistant", turn[i].a, 0); }
+    message(&talk, "user", q, !past);
+    *why = T_ODD;
+    for (int round = 0; round < ROUNDS && !say.n; round++) {
+        struct buf b = { 0 }, out = { 0 }; struct json j = { 0 }; int used = 0, tools = earlier && strcmp(no_tools, model);
+        const char *e = !claude && tools && !strcmp(no_effort, model) ? "none" : effort;
+        puts_(&b, "{\"model\":"); put_json(&b, model);
+        if (claude) { puts_(&b, ",\"max_tokens\":4096,\"output_config\":{\"effort\":"); put_json(&b, e); puts_(&b, "},\"system\":"); put_json(&b, about.p ? about.p : ""); }   /* (thinking counts too) */
+        else if (e[0]) { puts_(&b, ",\"reasoning_effort\":"); put_json(&b, e); }
+        if (tools) tools_list(&b, claude);
+        puts_(&b, ",\"messages\":[");
+        if (!claude) { message(&b, "system", about.p ? about.p : "", 1); puts_(&b, ","); }
+        put(&b, talk.p ? talk.p : "", talk.n); puts_(&b, "]}"); b.bad |= talk.bad | about.bad;
+        *why = ask(model, base, claude ? "/messages" : "/chat/completions", key, claude, "Content-Type: application/json", &b, &out, NULL, NULL);
+        if (*why == T_REFUSED && tools && !claude && retry < 2) {
+            /* OpenAI's newer models take tools here only without reasoning; some local models take none at all */
+            char *no = strstr(said, "reasoning_effort") && strcmp(no_effort, model) ? no_effort : strcasestr(said, "tool") ? no_tools : NULL;
+            if (no) { snprintf(no, sizeof no_tools, "%s", model); retry++; round--; buf_free(&b); buf_free(&out); continue; }
         }
-        free(t);
-        if (!say.n) fprintf(stderr, "direct: %s: an answer without text\n", model);
+        if (!*why) {
+            *why = T_ODD;
+            if (out.p && json_parse(&j, out.p, out.n)) json_free(&j), memset(&j, 0, sizeof j);
+            int its = claude ? 0 : json_get(&j, json_first(&j, json_get(&j, 0, "choices")), "message");
+            char *t = malloc(out.n + 1);    /* (unescaped it is never longer) */
+            if (j.t && (claude ? json_streq(&j, json_get(&j, 0, "stop_reason"), "tool_use") : json_len(&j, json_get(&j, its, "tool_calls")) > 0)) used = use_tools(claude, &j, its, place, &talk);
+            else if (t && j.t && claude) {
+                if (json_streq(&j, json_get(&j, 0, "stop_reason"), "refusal")) puts_(&say, "Sorry, I can't help with that one.");
+                else JSON_EACH(&j, json_get(&j, 0, "content"), k)
+                    if (json_streq(&j, json_get(&j, k, "type"), "text") && json_str(&j, json_get(&j, k, "text"), t, out.n + 1)) puts_(&say, t);
+            } else if (t && j.t && json_str(&j, json_get(&j, its, "content"), t, out.n + 1)) puts_(&say, t);
+            free(t);
+            if (!say.n && !used) fprintf(stderr, "direct: %s: an answer without text\n", model);
+        }
+        json_free(&j); buf_free(&b); buf_free(&out);
+        if (!used) break;
     }
-    json_free(&j); buf_free(&b); buf_free(&out);
+    buf_free(&talk); buf_free(&about);
     if (say.bad || !say.n) { buf_free(&say); return NULL; }
     *why = T_NONE;
     return say.p;
@@ -379,9 +503,9 @@ static int speech_data(void *arg, const void *d, size_t n)
 }
 
 /* TEXT as speech, piece by piece to DATA */
-static enum trouble voice_it(const char *text, int (*data)(void *, const void *, size_t), void *arg)
+static enum trouble voice_it(int o, const char *text, int (*data)(void *, const void *, size_t), void *arg)
 {
-    char base[256], key[400], model[100], voice[100], cut[SAY_MAX + 1]; struct buf b = { 0 }, out = { 0 }; int o = json_get(&conf, 0, "speak");
+    char base[256], key[400], model[100], voice[100], cut[SAY_MAX + 1]; struct buf b = { 0 }, out = { 0 };
     size_t n = strlen(text);
     if (n > SAY_MAX) { n = SAY_MAX; while (n && ((unsigned char)text[n] & 0xc0) == 0x80) n--; }     /* a whole character */
     memcpy(cut, text, n); cut[n] = 0;
@@ -397,7 +521,15 @@ static enum trouble voice_it(const char *text, int (*data)(void *, const void *,
 /* 1: TEXT is (being) spoken, and the run ends with the playback */
 static int speak(unsigned run, const char *text)
 {
-    struct speech s = { .gen = run }; enum trouble t = voice_it(text, speech_data, &s);
+    struct speech s = { .gen = run }; int then, o = service_of(SAY, &then); enum trouble t;
+    if (!at_home(o)) colour(run, 0);
+    hurry = then >= 0; t = voice_it(o, text, speech_data, &s); hurry = 0;
+    if (t != T_CUT) went(o, !t);
+    if (t && t != T_CUT && !s.began && then >= 0) {
+        fprintf(stderr, "direct: speaking: the other service instead\n");
+        colour(run, at_home(then));
+        if ((t = voice_it(then, text, speech_data, &s)) != T_CUT) went(then, !t);
+    }
     if (t) noted(t, "Speaking");
     if (s.began) core_tts_end();            /* also for one cut short: main.c waits for it before the next run */
     return s.began;
@@ -410,15 +542,17 @@ static void failed(unsigned run) { pthread_mutex_lock(&core_lock); if (run == ge
 
 static void answer(unsigned run, const int16_t *pcm, size_t n)
 {
-    char text[2048], name[80], sorry[240]; const char *q; enum trouble t;
+    char text[2048], name[80], sorry[240]; const char *q; enum trouble t; int used, then;
     if (conf_load()) { failed(run); return; }
-    if ((t = transcribe(pcm, n, text, sizeof text))) {
+    colour(run, at_home(service_of(HEAR, &then)));
+    if ((t = hear(pcm, n, text, sizeof text, &used))) {
         noted(t, "Listening");
         if (t == T_CUT || !mine(run)) return;
         snprintf(sorry, sizeof sorry, troubles[t].say, "the speech recognition");       /* (the voice may be another service) */
         if (!speak(run, sorry)) failed(run);
         return;
     }
+    colour(run, at_home(used));
     pthread_mutex_lock(&core_lock);
     int go = run == gen;
     if (go && !*skip(text)) { core_no_speech(); go = 0; }
@@ -439,12 +573,42 @@ static void answer(unsigned run, const int16_t *pcm, size_t n)
     free(a);
 }
 
+/* Reminders that came due (direct_tools.c), spoken once the Echo is free.  core_lock */
+static struct { char id[24], text[200]; } due[4]; static int ndue;
+static void say_later(const char *id, const char *text)
+{
+    pthread_mutex_lock(&core_lock);
+    if (ndue == 4) memmove(due, due + 1, sizeof *due * (size_t)--ndue);
+    snprintf(due[ndue].id, sizeof due[ndue].id, "%s", id); snprintf(due[ndue].text, sizeof due[ndue].text, "%s", text); ndue++;
+    pthread_cond_signal(&wake_worker);
+    pthread_mutex_unlock(&core_lock);
+}
+static void remind(void)
+{
+    char id[24], text[200], words[480]; unsigned run;
+    pthread_mutex_lock(&core_lock);
+    snprintf(id, sizeof id, "%s", due[0].id); snprintf(text, sizeof text, "%s", due[0].text);
+    memmove(due, due + 1, sizeof *due * (size_t)--ndue);
+    run = gen; stop_run = 0;
+    pthread_mutex_unlock(&core_lock);
+    snprintf(words, sizeof words, "Here's your reminder: %s. Again: %s.", text, text);
+    if (!conf_load() && speak(run, words)) return;
+    pthread_mutex_lock(&core_lock);         /* no voice for it: it rings, with its words on the page and the screen */
+    if (run == gen) core_timer_finished(id, text, 0);
+    else if (ndue < 4) { snprintf(due[ndue].id, sizeof due[ndue].id, "%s", id); snprintf(due[ndue].text, sizeof due[ndue].text, "%s", text); ndue++; }     /* a request came first: after it */
+    pthread_mutex_unlock(&core_lock);
+}
+
 static void *worker(void *arg)
 {
     int16_t *pcm = arg;
     for (;;) {
         pthread_mutex_lock(&core_lock);
-        while (!job) pthread_cond_wait(&wake_worker, &core_lock);
+        while (!job && !(ndue && core_state() == IDLE)) {
+            struct timespec t; clock_gettime(CLOCK_REALTIME, &t); t.tv_sec++;
+            if (ndue) pthread_cond_timedwait(&wake_worker, &core_lock, &t); else pthread_cond_wait(&wake_worker, &core_lock);
+        }
+        if (!job) { pthread_mutex_unlock(&core_lock); remind(); continue; }
         int what = job; unsigned run = gen; size_t n = mic_n;
         job = JOB_NONE; stop_run = 0;
         memcpy(pcm, mic, n * 2);            /* the next request may begin meanwhile */
@@ -483,10 +647,12 @@ static int take(const struct json *j, int obj, const char *key, int plain, char 
     return bad ? -1 : 0;
 }
 
-/* The entry of the saved settings that WHAT names ("listen", "speak", a route's number), -1 none */
+/* The entry of the saved settings that WHAT names ("listen", "speak", either with "-backup", a route's number), -1 none */
 static int entry(const char *what)
 {
     if (!strcmp(what, "listen") || !strcmp(what, "speak")) return json_get(&conf, 0, what);
+    if (!strcmp(what, "listen-backup")) return json_get(&conf, json_get(&conf, 0, "listen"), "backup");
+    if (!strcmp(what, "speak-backup")) return json_get(&conf, json_get(&conf, 0, "speak"), "backup");
     if (!isdigit((unsigned char)what[0])) return -1;
     int n = atoi(what), i = 0;
     JSON_EACH(&conf, json_get(&conf, 0, "routes"), r) if (i++ == n) return r;
@@ -498,7 +664,7 @@ static int entry(const char *what)
  * Echo send a key it holds somewhere else.  0, or -1 and why in ERR */
 static int put_service(struct buf *b, const struct json *j, int obj, const char *who, char *err, size_t cap)
 {
-    char url[256], key[400], model[100], keep_[16], now[256], was[256];
+    char url[256], key[400], model[100], keep_[20], now[256], was[256];
     if (take(j, obj, "url", 1, url, sizeof url) || (url[0] && strncmp(url, "http://", 7) && strncmp(url, "https://", 8)) || strpbrk(url, "@?#")) {
         snprintf(err, cap, "%s: the address must start with https:// or http://", who); return -1; }
     if (take(j, obj, "model", 1, model, sizeof model)) { snprintf(err, cap, "%s: that is not a model's name", who); return -1; }
@@ -540,6 +706,15 @@ static int put_route(struct buf *b, const struct json *j, int r, char names[][64
     return 0;
 }
 
+#define ZONE_SET "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789/_+-"
+static int colour_ok(const char *c) { return !c[0] || (c[0] == '#' && strlen(c) == 7 && strspn(c + 1, "0123456789abcdefABCDEF") == 6); }
+/* The time zone, to root's main.sh as clock.c hands it Home Assistant's: here the browser knew it when it saved */
+static void zone_tell(void)
+{
+    char zone[80], line[90], p[300];
+    if (!direct_running() || !conf_str(0, "zone", "", zone, sizeof zone)[0]) return;
+    state_path(p, sizeof p, "timezone"); snprintf(line, sizeof line, "%s\n", zone); statefile_write(p, 0644, line, strlen(line));
+}
 int direct_save(const char *text, char *err, size_t cap)
 {
     struct json j = { 0 }; struct buf b = { 0 }; char p[300], sys[4096], v[64]; int n = 0, nn = 0, rc = -1; static char names[ROUTES_MAX * NAMES_MAX + 1][64];
@@ -556,6 +731,25 @@ int direct_save(const char *text, char *err, size_t cap)
         puts_(&b, ",\""); puts_(&b, part[i]); puts_(&b, "\":{\"api\":\"openai\"");
         if (v[0]) put_pair(&b, extra[i], v);
         if (put_service(&b, &j, o, who[i], err, cap)) goto out;
+        if ((o = json_get(&j, o, "backup")) >= 0) {
+            if (take(&j, o, extra[i], 1, v, sizeof v)) { snprintf(err, cap, "%s: that is not a %s", who[i], extra[i]); goto out; }
+            puts_(&b, ",\"backup\":{\"api\":\"openai\"");
+            if (v[0]) put_pair(&b, extra[i], v);
+            if (put_service(&b, &j, o, who[i], err, cap)) goto out;
+            puts_(&b, "}");
+        }
+        puts_(&b, "}");
+    }
+    if (take(&j, 0, "zone", 1, v, sizeof v) || strspn(v, ZONE_SET) != strlen(v)) { snprintf(err, cap, "that is not a time zone"); goto out; }
+    if (v[0]) put_pair(&b, "zone", v);
+    if (take(&j, 0, "place", 0, sys, 100)) { snprintf(err, cap, "the town is too long"); goto out; }
+    if (sys[0]) put_pair(&b, "place", sys);
+    int ring = json_get(&j, 0, "ring");
+    if (json_type(&j, ring) == J_OBJ) {
+        char h[16], c[16];
+        if (take(&j, ring, "home", 1, h, sizeof h) || take(&j, ring, "cloud", 1, c, sizeof c) || !colour_ok(h) || !colour_ok(c)) { snprintf(err, cap, "a colour is written like #00ff40"); goto out; }
+        puts_(&b, ",\"ring\":{\"v\":1"); if (h[0]) put_pair(&b, "home", h);
+        if (c[0]) put_pair(&b, "cloud", c);
         puts_(&b, "}");
     }
     int pt = json_get(&j, 0, "prompt");
@@ -574,6 +768,7 @@ int direct_save(const char *text, char *err, size_t cap)
     if (statefile_write(p, 0600, b.p, b.n)) { snprintf(err, cap, "could not be saved: %s", strerror(errno)); goto out; }
     fprintf(stderr, "direct: settings saved, %d AI%s\n", n, n == 1 ? "" : "s");
     pthread_mutex_lock(&note_lock); note.what = T_NONE; pthread_mutex_unlock(&note_lock);      /* it may be what was just put right */
+    if (!conf_load()) zone_tell();
     rc = 0;
 out:
     conf_free();
@@ -585,7 +780,7 @@ out:
 }
 
 /* A try of one entry, asked for on the page: without the speaker, the microphones or the memory of a conversation */
-static struct { int busy, seq; char what[16]; enum trouble t; char text[300]; long ms; } try_;     /* note_lock */
+static struct { int busy, seq; char what[20]; enum trouble t; char text[300]; long ms; } try_;     /* note_lock */
 
 static int count(void *arg, const void *d, size_t n) { (void)d; *(size_t *)arg += n; return 0; }
 /* Before the first switch to this mode nobody may have set the clock, and then no certificate is valid yet */
@@ -597,18 +792,18 @@ static void clock_wait(void)
 }
 static void *try_thread(void *arg)
 {
-    char what[16], text[300] = ""; enum trouble t = T_ODD; struct timespec a, b; static const int never = 0; int e; size_t bytes = 0;
+    char what[20], text[300] = ""; enum trouble t = T_ODD; struct timespec a, b; static const int never = 0; int e; size_t bytes = 0;
     snprintf(what, sizeof what, "%s", (char *)arg); free(arg);
     stopper = &never; said[0] = 0;
     clock_wait();
     clock_gettime(CLOCK_MONOTONIC, &a);
     if (conf_load() || (e = entry(what)) < 0) snprintf(said, sizeof said, "save it first");
-    else if (!strcmp(what, "listen")) {
+    else if (!strncmp(what, "listen", 6)) {
         int16_t *pcm = calloc(RATE, sizeof *pcm);       /* a second of silence: whether it answers, not what it hears */
-        if (pcm) t = transcribe(pcm, RATE, text, sizeof text);
+        if (pcm) t = transcribe(e, pcm, RATE, text, sizeof text);
         free(pcm); text[0] = 0;
-    } else if (!strcmp(what, "speak")) {
-        t = voice_it("Hello.", count, &bytes);
+    } else if (!strncmp(what, "speak", 5)) {
+        t = voice_it(e, "Hello.", count, &bytes);
         if (!t && bytes < TTS_RATE / 10) t = T_ODD;
     } else {
         char *s = think(e, "Say hello in one short sentence.", 0, &t);
@@ -634,6 +829,14 @@ int direct_try(const char *what)
     pthread_mutex_unlock(&note_lock);
     free(w);
     return rc;
+}
+
+int direct_speech(const char *where)
+{
+    char p[300], w[16];
+    if (strcmp(where, "home") && strcmp(where, "cloud") && strcmp(where, "saved")) return -1;
+    state_path(p, sizeof p, "speech"); snprintf(w, sizeof w, "%s\n", where);
+    return statefile_write(p, 0644, w, strlen(w)) ? -1 : 0;
 }
 
 int direct_connect(int direct)
@@ -667,9 +870,17 @@ char *direct_status(void)
     put_pair(&b, "usual_prompt", prompt);
     int any = conf.t != NULL;
     put_pair(&b, "prompt", any ? conf_str(0, "prompt", "", v, sizeof v) : "");
-    puts_(&b, ",\"listen\":"); status_service(&b, any ? json_get(&conf, 0, "listen") : -1);
-    puts_(&b, "},\"speak\":"); status_service(&b, any ? json_get(&conf, 0, "speak") : -1);
-    puts_(&b, "},\"routes\":[");
+    put_pair(&b, "zone", any ? conf_str(0, "zone", "", v, sizeof v) : ""); put_pair(&b, "place", any ? conf_str(0, "place", "", v, sizeof v) : "");
+    int ring = any ? json_get(&conf, 0, "ring") : -1;
+    puts_(&b, ",\"ring\":"); if (ring < 0) puts_(&b, "null"); else { puts_(&b, "{\"v\":1"); put_pair(&b, "home", conf_str(ring, "home", "", v, sizeof v)); put_pair(&b, "cloud", conf_str(ring, "cloud", "", v, sizeof v)); puts_(&b, "}"); }
+    put_pair(&b, "wish", speech_wish() == 1 ? "home" : speech_wish() == 0 ? "cloud" : "");
+    for (int i = 0; i < 2; i++) {
+        int o = any ? json_get(&conf, 0, parts[i]) : -1, k = any ? json_get(&conf, o, "backup") : -1;
+        puts_(&b, i ? ",\"speak\":" : ",\"listen\":"); status_service(&b, o); puts_(&b, at_home(o) ? ",\"home\":true" : ",\"home\":false");
+        if (k >= 0) { puts_(&b, ",\"backup\":"); status_service(&b, k); puts_(&b, at_home(k) ? ",\"home\":true}" : ",\"home\":false}"); }
+        puts_(&b, "}");
+    }
+    puts_(&b, ",\"routes\":[");
     if (any) JSON_EACH(&conf, json_get(&conf, 0, "routes"), r) {
         int k = 0;
         if (n++) puts_(&b, ",");
@@ -704,7 +915,9 @@ void direct_start(void)
     mic = malloc(REQUEST_S * RATE * 2);
     if (!mic || !copy || pthread_create(&t, NULL, worker, copy)) { fprintf(stderr, "direct: not available\n"); return; }
     pthread_detach(t);
-    conf_load();                            /* only to say at once what is wrong with it */
+    if (!conf_load()) zone_tell();          /* (said at once what is wrong with it) */
+    conf_free();
+    tools_start(&(struct tool_hooks){ say_later, speech_choice });
     pthread_mutex_lock(&core_lock);
     sntp_enabled(1);                        /* no Home Assistant gives the time, and certificates need it */
     core_link(1, 1);                        /* the way in main.c starts runs: there is always someone to ask */
@@ -714,11 +927,13 @@ void direct_start(void)
 /* Nobody connects to this mode: the port is there because main.c's loop listens on one */
 static void serve(int fd) { (void)fd; }
 
-static void print_mdns(void)                /* the settings page, for a browser that looks */
+static void print_mdns(void)                /* the settings page, for a browser that looks, and the player for Music Assistant */
 {
+    char ss[512] = "";
+    if (core_sendspin_port) sendspin_mdns(core_sendspin_port, ss, sizeof ss);
     printf("<?xml version=\"1.0\" standalone='no'?>\n<!DOCTYPE service-group SYSTEM \"avahi-service.dtd\">\n"
            "<service-group>\n  <name replace-wildcards=\"yes\">%s %%h</name>\n"
-           "  <service><type>_http._tcp</type><port>%d</port></service>\n</service-group>\n", core_name, core_web_port);
+           "  <service><type>_http._tcp</type><port>%d</port></service>\n%s</service-group>\n", core_name, core_web_port, ss);
 }
 
 const struct proto proto_direct = { .id = "direct", .port = 26055, .serve = serve, .start = start, .audio = audio, .stop = drop,

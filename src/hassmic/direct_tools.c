@@ -1,0 +1,387 @@
+/* What the AIs of direct mode can do on the Echo itself, without another computer: the time, timers, reminders, the
+ * weather, the volume, and which speech services are used.  The AI asks for a tool by name with JSON arguments and is
+ * told in JSON what came of it (proto_direct.c think).
+ *
+ * Timers and reminders are kept here and in state/direct-timers.json, by the wall clock, so that a restart or a power cut
+ * loses none.  A timer rings as Home Assistant's do (core_timer_running, core_timer_finished): the ring's animation,
+ * "stop", the button and the screen are main.c's.  A reminder is spoken. */
+#include <ctype.h>
+#include <errno.h>
+#include <math.h>
+#include <pthread.h>
+#include <stdarg.h>
+#include <stdatomic.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <strings.h>
+#include <time.h>
+#include <unistd.h>
+#include "a2dp.h"
+#include "clock.h"
+#include "core.h"
+#include "direct_tools.h"
+#include "http.h"
+#include "logread.h"
+#include "statefile.h"
+
+/* ---------------------------------------------------------------- text that grows */
+
+void put(struct buf *b, const void *d, size_t n)
+{
+    if (b->bad) return;
+    if (b->n + n + 1 > b->cap) {
+        size_t c = (b->n + n + 1) * 2; char *p = realloc(b->p, c);
+        if (!p) { b->bad = 1; return; }
+        b->p = p; b->cap = c;
+    }
+    memcpy(b->p + b->n, d, n); b->n += n; b->p[b->n] = 0;
+}
+void puts_(struct buf *b, const char *s) { put(b, s, strlen(s)); }
+void put_json(struct buf *b, const char *s)
+{
+    size_t cap = strlen(s) * 6 + 3; char *t = malloc(cap);
+    if (!t || json_esc(t, cap, s) < 0) b->bad = 1; else puts_(b, t);
+    free(t);
+}
+void putf(struct buf *b, const char *fmt, ...)
+{
+    char t[500]; va_list a;
+    va_start(a, fmt); vsnprintf(t, sizeof t, fmt, a); va_end(a);
+    puts_(b, t);
+}
+void buf_free(struct buf *b) { free(b->p); memset(b, 0, sizeof *b); }
+
+/* ---------------------------------------------------------------- the list */
+
+/* parameters: JSON Schema.  Descriptions are the AI's only manual: what for, and what to do in doubt */
+static const struct { const char *name, *about, *params; } tools[] = {
+    { "set_timer", "Starts a countdown that rings at its end. For anything counted from now (\"in 10 minutes\", \"for the pasta\"). "
+      "Use set_reminder instead when the user wants to be told something.",
+      "{\"type\":\"object\",\"properties\":{\"seconds\":{\"type\":\"integer\",\"description\":\"How long, 1 to 86400\"},"
+      "\"label\":{\"type\":\"string\",\"description\":\"What it is for, in a word or two, such as pasta. Leave out if not said\"}},\"required\":[\"seconds\"]}" },
+    { "set_reminder", "Says something aloud on this speaker at a later time, today or on another day.",
+      "{\"type\":\"object\",\"properties\":{\"text\":{\"type\":\"string\",\"description\":\"What to say, such as: take the bins out\"},"
+      "\"at\":{\"type\":\"string\",\"description\":\"Local date and time, YYYY-MM-DDTHH:MM. Work it out from the current time\"},"
+      "\"repeat\":{\"type\":\"string\",\"enum\":[\"no\",\"daily\",\"weekdays\",\"weekly\"]}},\"required\":[\"text\",\"at\"]}" },
+    { "list_timers", "All running timers and coming reminders, with their numbers and the time left.", "{\"type\":\"object\",\"properties\":{}}" },
+    { "cancel_timer", "Cancels a timer or a reminder. Look up its number with list_timers first.",
+      "{\"type\":\"object\",\"properties\":{\"number\":{\"type\":\"integer\",\"description\":\"Its number; 0 for all timers and reminders\"}},\"required\":[\"number\"]}" },
+    { "get_weather", "The weather now, by the hour today, and for the next days.",
+      "{\"type\":\"object\",\"properties\":{\"place\":{\"type\":\"string\",\"description\":\"A town or city. Leave out for the user's home\"}}}" },
+    { "set_volume", "Changes how loud this speaker is.",
+      "{\"type\":\"object\",\"properties\":{\"percent\":{\"type\":\"integer\",\"description\":\"0 to 100\"},"
+      "\"change\":{\"type\":\"integer\",\"description\":\"Instead of percent: by how much, such as 10 or -10\"}}}" },
+    { "music", "Controls music that plays on this speaker from a phone over Bluetooth or from Music Assistant. It cannot search for or start new music.",
+      "{\"type\":\"object\",\"properties\":{\"do\":{\"type\":\"string\",\"enum\":[\"pause\",\"play\",\"next\",\"previous\"]}},\"required\":[\"do\"]}" },
+    { "bluetooth_pairing", "Lets a phone or computer nearby pair with this speaker for a few minutes, to play its music here.", "{\"type\":\"object\",\"properties\":{}}" },
+    { "room_light", "How bright it is at the speaker, in lux: below 5 dark, 50 dim, 300 a lit room, 1000 and more daylight.", "{\"type\":\"object\",\"properties\":{}}" },
+    { "speech_service", "Reads or changes where speech is processed: \"home\" is the user's own computer (private, local), \"cloud\" is the online "
+      "service (OpenAI). Changes both listening and the voice, from the next sentence on. Only when the user asks for it.",
+      "{\"type\":\"object\",\"properties\":{\"use\":{\"type\":\"string\",\"enum\":[\"home\",\"cloud\",\"just tell me\"]}},\"required\":[\"use\"]}" },
+};
+
+void tools_list(struct buf *b, int anthropic)
+{
+    puts_(b, ",\"tools\":[");
+    for (size_t i = 0; i < sizeof tools / sizeof *tools; i++) {
+        puts_(b, i ? "," : ""); puts_(b, anthropic ? "{\"name\":" : "{\"type\":\"function\",\"function\":{\"name\":"); put_json(b, tools[i].name);
+        puts_(b, ",\"description\":"); put_json(b, tools[i].about);
+        puts_(b, anthropic ? ",\"input_schema\":" : ",\"parameters\":"); puts_(b, tools[i].params); puts_(b, anthropic ? "}" : "}}");
+    }
+    puts_(b, "]");
+}
+
+/* ---------------------------------------------------------------- the time */
+
+static void local(time_t t, struct tm *tm) { tzset(); localtime_r(&t, tm); }       /* (the zone may have come since) */
+
+void tools_now(struct buf *b)
+{
+    time_t t = time(NULL); struct tm tm; char s[100];
+    if (!clock_synced()) { puts_(b, "The speaker does not know the current time yet."); return; }
+    local(t, &tm); strftime(s, sizeof s, "It is %A, %d %B %Y, %H:%M (%Z).", &tm); puts_(b, s);
+}
+
+/* ---------------------------------------------------------------- timers and reminders */
+
+enum { NOT_AGAIN, DAILY, WEEKDAYS, WEEKLY };
+static const char *const again[] = { "no", "daily", "weekdays", "weekly" };
+#define ITEMS_MAX 40
+#define TIMERS_MAX 8                        /* main.c shows and rings that many */
+#define LATE_S (12 * 3600)                  /* due while the Echo was off: said late, but not days late */
+struct item { int number, reminder, repeat; unsigned total; time_t due; char text[200]; };
+static struct item items[ITEMS_MAX]; static int nitems, last_number, loaded;     /* items_lock; core_lock may be taken under it, never the other way */
+static pthread_mutex_t items_lock = PTHREAD_MUTEX_INITIALIZER;
+static struct tool_hooks hook;
+
+static void path(char *out, size_t cap)
+{
+    const char *d = getenv("HASSMIC_STATE");
+    snprintf(out, cap, "%s/direct-timers.json", d ? d : "/data/local/hassmic/state");
+}
+static int save(void)
+{
+    struct buf b = { 0 }; char p[300]; int rc = -1;
+    puts_(&b, "[");
+    for (int i = 0; i < nitems; i++) {
+        struct item *t = &items[i];
+        putf(&b, "%s\n{\"number\":%d,\"reminder\":%d,\"repeat\":%d,\"total\":%u,\"due\":%lld,\"text\":", i ? "," : "", t->number, t->reminder, t->repeat, t->total, (long long)t->due);
+        put_json(&b, t->text); puts_(&b, "}");
+    }
+    puts_(&b, "]\n"); path(p, sizeof p);
+    if (!b.bad) rc = statefile_write(p, 0600, b.p, b.n);
+    if (rc) fprintf(stderr, "direct: timers not saved: %s\n", strerror(errno));
+    buf_free(&b);
+    return rc;
+}
+static void load(void)
+{
+    char p[300], *t = malloc(65536); FILE *f; struct json j = { 0 };
+    path(p, sizeof p);
+    if (t && (f = fopen(p, "r"))) {
+        size_t n = fread(t, 1, 65535, f); t[n] = 0; fclose(f);
+        if (!json_parse(&j, t, n)) JSON_EACH(&j, 0, k) {
+            struct item *i = &items[nitems];
+            if (nitems == ITEMS_MAX) break;
+            i->number = (int)json_int(&j, json_get(&j, k, "number"), 0); i->reminder = !!json_int(&j, json_get(&j, k, "reminder"), 0);
+            i->repeat = (int)json_int(&j, json_get(&j, k, "repeat"), 0) & 3; i->total = (unsigned)json_int(&j, json_get(&j, k, "total"), 0);
+            i->due = (time_t)json_int(&j, json_get(&j, k, "due"), 0); json_str(&j, json_get(&j, k, "text"), i->text, sizeof i->text);
+            if (i->number <= 0 || i->due <= 0) continue;
+            if (i->number > last_number) last_number = i->number;
+            nitems++;
+        }
+        json_free(&j);
+    }
+    free(t);
+}
+static void item_id(const struct item *t, char out[24]) { snprintf(out, 24, "direct-%d", t->number); }
+static void show(const struct item *t)      /* on the screen and in "next timer" */
+{
+    char id[24]; time_t now = time(NULL); item_id(t, id);
+    if (t->reminder) return;
+    pthread_mutex_lock(&core_lock); core_timer_running(id, t->text, t->total, t->due > now ? (unsigned)(t->due - now) : 0, 1); pthread_mutex_unlock(&core_lock);
+}
+static void drop(int i, int cancelled)
+{
+    char id[24]; item_id(&items[i], id);
+    if (cancelled && !items[i].reminder) { pthread_mutex_lock(&core_lock); core_timer_cancelled(id); pthread_mutex_unlock(&core_lock); }
+    memmove(items + i, items + i + 1, sizeof *items * (size_t)(--nitems - i));
+}
+/* the same time of day on the next day that REPEAT means, summer time and all */
+static time_t following(time_t due, int repeat, time_t now)
+{
+    struct tm tm; local(due, &tm);
+    do {
+        tm.tm_mday += repeat == WEEKLY ? 7 : 1; tm.tm_isdst = -1; due = mktime(&tm);
+    } while (due != (time_t)-1 && (due <= now || (repeat == WEEKDAYS && (tm.tm_wday == 0 || tm.tm_wday == 6))));
+    return due;
+}
+
+static void *watch(void *arg)
+{
+    (void)arg;
+    while (!clock_synced()) usleep(500000);
+    pthread_mutex_lock(&items_lock);
+    load(); loaded = 1;
+    for (int i = 0; i < nitems; i++) show(&items[i]);
+    pthread_mutex_unlock(&items_lock);
+    for (;;) {
+        time_t now = time(NULL); int changed = 0;
+        pthread_mutex_lock(&items_lock);
+        for (int i = 0; i < nitems; i++) {
+            struct item t = items[i]; char id[24];
+            if (t.due > now) continue;
+            item_id(&t, id);
+            if (t.reminder && t.repeat) items[i].due = following(t.due, t.repeat, now);
+            if (!t.reminder || !t.repeat || items[i].due == (time_t)-1) { drop(i, 0); i--; }
+            changed = 1;
+            if (now - t.due > LATE_S) { pthread_mutex_lock(&core_lock); core_timer_cancelled(id); pthread_mutex_unlock(&core_lock); fprintf(stderr, "direct: a timer was due long ago: let go\n"); continue; }
+            if (t.reminder) hook.say(id, t.text);
+            else { pthread_mutex_lock(&core_lock); core_timer_finished(id, t.text, t.total); pthread_mutex_unlock(&core_lock); }
+        }
+        if (changed) save();
+        pthread_mutex_unlock(&items_lock);
+        usleep(200000);
+    }
+    return NULL;
+}
+void tools_start(const struct tool_hooks *h)
+{
+    pthread_t t; hook = *h;
+    if (pthread_create(&t, NULL, watch, NULL)) fprintf(stderr, "direct: no timers\n"); else pthread_detach(t);
+}
+
+static void no(struct buf *b, const char *why) { puts_(b, "{\"error\":"); put_json(b, why); puts_(b, "}"); }
+static void when(struct buf *b, time_t t) { struct tm tm; char s[60]; local(t, &tm); strftime(s, sizeof s, "%A %Y-%m-%d %H:%M", &tm); put_json(b, s); }
+static void text_of(const struct json *j, int t, char *out, size_t cap)
+{
+    json_str(j, t, out, cap);
+    for (char *c = out; *c; c++) if ((unsigned char)*c < 0x20) *c = ' ';
+}
+
+/* T into the table: its number, or 0 and why in B */
+static int add(struct item *t, struct buf *b)
+{
+    int timers = 0, ok = 0;
+    pthread_mutex_lock(&items_lock);
+    for (int i = 0; i < nitems; i++) timers += !items[i].reminder;
+    if (!loaded) no(b, "the speaker does not know the time yet; try again in a minute");
+    else if (nitems == ITEMS_MAX || (!t->reminder && timers == TIMERS_MAX)) no(b, "too many already: cancel one first");
+    else {
+        if (!nitems) last_number = 0;       /* small numbers, as long as none is in use */
+        t->number = ++last_number; items[nitems++] = *t; ok = t->number;
+        if (save()) { nitems--; ok = 0; no(b, "it could not be saved"); }
+        else show(t);
+    }
+    pthread_mutex_unlock(&items_lock);
+    return ok;
+}
+
+static void set_timer(const struct json *j, int a, struct buf *b)
+{
+    struct item t = { 0 }; long long s = json_int(j, json_get(j, a, "seconds"), 0);
+    if (s < 1 || s > 86400) { no(b, "a timer is between 1 second and 24 hours; use a reminder for later"); return; }
+    t.total = (unsigned)s; t.due = time(NULL) + (time_t)s; text_of(j, json_get(j, a, "label"), t.text, 60);
+    if (add(&t, b)) { putf(b, "{\"started\":true,\"number\":%d,\"rings_at\":", t.number); when(b, t.due); puts_(b, "}"); }
+}
+static void set_reminder(const struct json *j, int a, struct buf *b)
+{
+    struct item t = { .reminder = 1 }; struct tm tm = { .tm_isdst = -1 }; char at[40]; int y, mo;
+    json_str(j, json_get(j, a, "at"), at, sizeof at); text_of(j, json_get(j, a, "text"), t.text, sizeof t.text);
+    if (!t.text[0]) { no(b, "what should be said?"); return; }
+    if (sscanf(at, "%4d-%2d-%2d%*[T ]%2d:%2d", &y, &mo, &tm.tm_mday, &tm.tm_hour, &tm.tm_min) != 5 || mo < 1 || mo > 12 || tm.tm_mday < 1 || tm.tm_mday > 31 ||
+        tm.tm_hour < 0 || tm.tm_hour > 23 || tm.tm_min < 0 || tm.tm_min > 59 || y < 2020 || y > 2037) { no(b, "at must be YYYY-MM-DDTHH:MM"); return; }
+    tm.tm_year = y - 1900; tm.tm_mon = mo - 1; tzset(); t.due = mktime(&tm);
+    for (int i = 0; i < 4; i++) if (json_streq(j, json_get(j, a, "repeat"), again[i])) t.repeat = i;
+    if (t.due <= time(NULL)) {
+        if (!t.repeat) { no(b, "that time is over already"); return; }
+        t.due = following(t.due, t.repeat, time(NULL));
+    }
+    if (add(&t, b)) { putf(b, "{\"set\":true,\"number\":%d,\"repeat\":\"%s\",\"at\":", t.number, again[t.repeat]); when(b, t.due); puts_(b, "}"); }
+}
+static void list_timers(struct buf *b)
+{
+    time_t now = time(NULL);
+    pthread_mutex_lock(&items_lock);
+    puts_(b, "{\"timers_and_reminders\":[");
+    for (int i = 0; i < nitems; i++) {
+        struct item *t = &items[i]; long left = t->due > now ? (long)(t->due - now) : 0;
+        putf(b, "%s{\"number\":%d,\"kind\":\"%s\",\"text\":", i ? "," : "", t->number, t->reminder ? "reminder" : "timer"); put_json(b, t->text);
+        puts_(b, ",\"at\":"); when(b, t->due);
+        if (t->reminder) putf(b, ",\"repeat\":\"%s\"}", again[t->repeat]);
+        else putf(b, ",\"left\":\"%ld h %ld min %ld s\"}", left / 3600, left % 3600 / 60, left % 60);
+    }
+    puts_(b, "]}");
+    pthread_mutex_unlock(&items_lock);
+}
+static void cancel_timer(const struct json *j, int a, struct buf *b)
+{
+    int n = (int)json_int(j, json_get(j, a, "number"), -1), gone = 0;
+    pthread_mutex_lock(&items_lock);
+    for (int i = 0; i < nitems; i++) if (!n || items[i].number == n) { drop(i--, 1); gone++; }
+    if (gone) save();
+    pthread_mutex_unlock(&items_lock);
+    if (gone) putf(b, "{\"cancelled\":%d}", gone); else no(b, "there is none with that number");
+}
+
+/* ---------------------------------------------------------------- the weather: open-meteo.com, free and without a key */
+
+#define WEB_MAX (64 * 1024)
+static int keep(void *arg, const void *d, size_t n) { struct buf *b = arg; if (b->n + n > WEB_MAX) return 1; put(b, d, n); return b->bad; }
+static int fetch(const char *url, const volatile int *stop, struct buf *out, struct json *j)
+{
+    char err[200] = "";
+    struct http r = { .url = url, .agent = "hassmic", .verify = 1, .connect_s = 6, .total_s = 15, .stop = stop, .data = keep, .arg = out };
+    int rc = http_run(&r, err, sizeof err);
+    if (rc || r.status != 200 || !out->p || json_parse(j, out->p, out->n)) { fprintf(stderr, "direct: weather: %s (HTTP %d)\n", err, r.status); return -1; }
+    return 0;
+}
+static void url_word(struct buf *b, const char *s)
+{
+    for (; *s; s++) if (isalnum((unsigned char)*s)) put(b, s, 1); else putf(b, "%%%02X", (unsigned char)*s);
+}
+static void get_weather(const struct json *a, int args, const char *home, const volatile int *stop, struct buf *b)
+{
+    char place[120], name[120], country[80], *comma; struct buf u = { 0 }, o = { 0 }; struct json j = { 0 };
+    text_of(a, json_get(a, args, "place"), place, sizeof place);
+    if (!place[0]) snprintf(place, sizeof place, "%s", home);
+    if (!place[0]) { no(b, "the speaker does not know where it is: ask the user for the town, and say that it can be saved on the AI page"); return; }
+    if ((comma = strchr(place, ','))) *comma = 0;       /* "Toronto, Canada": the search knows the town alone */
+    puts_(&u, "https://geocoding-api.open-meteo.com/v1/search?count=5&name="); url_word(&u, place);
+    if (fetch(u.p, stop, &o, &j)) { no(b, "the weather service cannot be reached"); goto out; }
+    int all = json_get(&j, 0, "results"), hit = json_first(&j, all);
+    if (hit < 0) { no(b, "no such place was found"); goto out; }
+    if (comma) {
+        const char *more = comma + 1; char v[80]; more += strspn(more, " ");
+        static const char *const f[] = { "country", "country_code", "admin1" }; int found = 0;
+        JSON_EACH(&j, all, k) for (int i = 0; i < 3 && !found; i++) if (json_str(&j, json_get(&j, k, f[i]), v, sizeof v) && !strcasecmp(v, more)) { hit = k; found = 1; }
+    }
+    double lat = json_num(&j, json_get(&j, hit, "latitude"), 0), lon = json_num(&j, json_get(&j, hit, "longitude"), 0);
+    json_str(&j, json_get(&j, hit, "name"), name, sizeof name); json_str(&j, json_get(&j, hit, "country"), country, sizeof country);
+    int us = json_streq(&j, json_get(&j, hit, "country_code"), "US");
+    json_free(&j); memset(&j, 0, sizeof j); buf_free(&o); buf_free(&u);
+    putf(&u, "https://api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f&timezone=auto&forecast_days=4%s", lat, lon, us ? "&temperature_unit=fahrenheit&wind_speed_unit=mph" : "");
+    puts_(&u, "&current=temperature_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m&hourly=temperature_2m,precipitation_probability&forecast_hours=12"
+              "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset");
+    if (fetch(u.p, stop, &o, &j)) { no(b, "the weather service cannot be reached"); goto out; }
+    puts_(b, "{\"place\":"); put_json(b, name); puts_(b, ",\"country\":"); put_json(b, country);
+    puts_(b, ",\"weather_code\":\"WMO code: 0 clear, 1-3 more and more clouds, 45-48 fog, 51-57 drizzle, 61-67 rain, 71-77 snow, 80-82 showers, 85-86 snow showers, 95-99 thunderstorm\",\"forecast\":");
+    put(b, o.p, o.n); puts_(b, "}");
+out:
+    json_free(&j); buf_free(&u); buf_free(&o);
+}
+
+/* ---------------------------------------------------------------- the rest */
+
+static void set_volume(const struct json *j, int a, struct buf *b)
+{
+    int p = json_get(j, a, "percent"), c = json_get(j, a, "change");
+    if (p < 0 && c < 0) { no(b, "percent or change is needed"); return; }
+    pthread_mutex_lock(&core_lock);
+    long long v = p >= 0 ? json_int(j, p, core_volume()) : core_volume() + json_int(j, c, 0);
+    core_set_volume(v < 0 ? 0 : v > 100 ? 100 : (int)v); int now = core_volume();
+    pthread_mutex_unlock(&core_lock);
+    putf(b, "{\"volume\":%d}", now);
+}
+static void music(const struct json *j, int a, struct buf *b)
+{
+    char what[16]; json_str(j, json_get(j, a, "do"), what, sizeof what);
+    pthread_mutex_lock(&core_lock); int ok = core_music_do(what); pthread_mutex_unlock(&core_lock);
+    if (ok) puts_(b, "{\"done\":true}"); else no(b, "no music source is connected or playing");
+}
+static void bluetooth_pairing(struct buf *b)
+{
+    a2dp_pair(1);
+    for (int i = 0; i < 20 && !a2dp_pairing(); i++) usleep(100000);
+    if (a2dp_pairing()) { puts_(b, "{\"pairing\":true,\"appears_as\":"); put_json(b, core_name); puts_(b, "}"); }
+    else no(b, "Bluetooth audio is not available; it is switched on under Music & Bluetooth on the settings page");
+}
+static void room_light(struct buf *b)
+{
+    float lux = core_lux();
+    if (isnan(lux)) no(b, "the light sensor gives nothing"); else putf(b, "{\"lux\":%.0f}", (double)lux);
+}
+static void speech_service(const struct json *j, int a, struct buf *b)
+{
+    char use[20], s[300]; json_str(j, json_get(j, a, "use"), use, sizeof use);
+    int set = !strcmp(use, "home") || !strcmp(use, "cloud");
+    if (hook.speech(set ? use : NULL, s, sizeof s)) { no(b, s); return; }
+    puts_(b, "{\"speech\":"); put_json(b, s); puts_(b, "}");
+}
+
+void tools_run(const char *name, const struct json *j, int a, const char *place, const volatile int *stop, struct buf *b)
+{
+    LOGT(LOG_REQUESTS, "direct: tool %s\n", name);
+    if (!strcmp(name, "set_timer")) set_timer(j, a, b);
+    else if (!strcmp(name, "set_reminder")) set_reminder(j, a, b);
+    else if (!strcmp(name, "list_timers")) list_timers(b);
+    else if (!strcmp(name, "cancel_timer")) cancel_timer(j, a, b);
+    else if (!strcmp(name, "get_weather")) get_weather(j, a, place, stop, b);
+    else if (!strcmp(name, "set_volume")) set_volume(j, a, b);
+    else if (!strcmp(name, "music")) music(j, a, b);
+    else if (!strcmp(name, "bluetooth_pairing")) bluetooth_pairing(b);
+    else if (!strcmp(name, "room_light")) room_light(b);
+    else if (!strcmp(name, "speech_service")) speech_service(j, a, b);
+    else no(b, "there is no such tool");
+}

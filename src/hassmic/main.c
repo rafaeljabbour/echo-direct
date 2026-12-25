@@ -483,14 +483,41 @@ static void wake_ring_clear(void)         /* core_lock held */
  * single active animation: with two or more (mics-off_on, a ringing timer) it composes a fresh, unturned one.
  * Checked on a Dot 2 with lipc-set-prop -i com.amazon.ledd BeamDirection N (the same path): the cyan pair moves by N
  * LEDs, the "ca-" patterns never move. */
+/* Direct mode's colour for thinking and speaking (core_tint): the ring's own light, lent for the time and given back.
+ * Only where our animations are installed (ring_custom) */
+static int tint = -1, tint_lent; static struct ring_light tint_was;
+static int tint_show(enum state s)
+{
+    int on = tint >= 0 && (s == THINKING || s == SPEAKING) && ring_custom();
+    if (on) {
+        int r = tint >> 16 & 255, g = tint >> 8 & 255, b = tint & 255, max = r > g ? r : g;
+        if (b > max) max = b;
+        if (!tint_lent) { ring_light_get(&tint_was); tint_lent = 1; }
+        struct ring_light l = { .on = max > 0, .brightness = 1, .color_brightness = max / 255.0f, .r = max ? r / (float)max : 0, .g = max ? g / (float)max : 0,
+                                .b = max ? b / (float)max : 0, .effect = s == THINKING ? RING_E_SPIN : RING_E_PULSE, .fill = 100 };
+        ring_light_set(&l, 0);
+    } else if (tint_lent) { tint_lent = 0; ring_light_set(&tint_was, 0); }
+    return on;
+}
+void core_tint(int rgb)
+{
+    static const char *const pattern[] = { NULL, NULL, "active-thinking", "active-talking" };
+    if (rgb == tint) return;
+    tint = rgb;
+    if (state != THINKING && state != SPEAKING) return;
+    if (tint_show(state)) led("-u", pattern[state]); else led("-s", pattern[state]);
+}
+
 static void led_for(enum state from, enum state to)
 {
     static const char *const pattern[] = { NULL, "active-start", "active-thinking", "active-talking" };
+    int tinted = tint_show(to);
     if (to == LISTENING && atomic_exchange(&wake_ring_until, 0)) {
         if (ring_pattern_active("active-start")) return;     /* listening now owns the same animation */
         /* A finite design may have finished before the decision; start it normally below. */
     } else wake_ring_clear();
     if (pattern[from]) led("-u", pattern[from]);
+    if (tinted) return;
     if (pattern[to]) led("-s", pattern[to]);
     else if (from != IDLE) led("-s", "active-end");
 }
@@ -3635,6 +3662,14 @@ static int music_skip(int dir)
     int n = atomic_load(&nsources);
     for (int i = 0; i < n; i++) if (sources[i]->skip && sources[i]->skip(dir)) return 1;
     return 0;
+}
+
+/* lock held: "pause", "play", "next" or "previous" to whatever plays or played here; 0: nothing took it */
+int core_music_do(const char *what)
+{
+    if (!strcmp(what, "pause")) return music_stop();
+    if (!strcmp(what, "play")) return atomic_load(&music_on) ? 1 : music_button();      /* the button toggles */
+    return music_skip(!strcmp(what, "next") ? 1 : -1);
 }
 
 #define SOUND_TO_MIC (CAP_RATE * 85 / 1000)         /* speaker to mic stream (2026-09-30) */

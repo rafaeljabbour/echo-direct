@@ -25,15 +25,17 @@ const dirGoesTo = (e) => (e.url || (e.api === 'anthropic' ? 'https://api.anthrop
 
 // The Echo's settings as a save sends them: every key stays where it is
 function dirConfig(d) {
-  const one = (e, keep, fields) => { const o = { keep }; for (const f of fields) if (e[f]) o[f] = e[f]; return o; };
+  const one = (e, keep, fields) => { const o = { keep }; for (const f of fields) if (e[f]) o[f] = e[f]; if (e.backup) o.backup = one(e.backup, `${keep}-backup`, fields); return o; };
   const o = { listen: one(d.listen, 'listen', ['url', 'model', 'language']), speak: one(d.speak, 'speak', ['url', 'model', 'voice']),
     routes: d.routes.map((r, i) => ({ ...one(r, String(i), ['title', 'api', 'url', 'model', 'effort']), names: [...r.names] })) };
-  if (d.prompt) o.prompt = d.prompt;
+  for (const f of ['prompt', 'place']) if (d[f]) o[f] = d[f];
+  o.zone = Intl.DateTimeFormat().resolvedOptions().timeZone || d.zone;       // the Echo has nobody else to ask
+  if (d.ring) o.ring = { home: d.ring.home, cloud: d.ring.cloud };
   return o;
 }
 // the saved entry whose key goes to E's address already: a second model of the same service needs no key typed again
 function dirKeyFor(d, e) {
-  const to = dirGoesTo(e), all = [...d.routes.map((r, i) => [String(i), r]), ['listen', d.listen], ['speak', d.speak]];
+  const to = dirGoesTo(e), all = [...d.routes.map((r, i) => [String(i), r]), ['listen', d.listen], ['speak', d.speak], ...['listen', 'speak'].filter((w) => d[w].backup).map((w) => [`${w}-backup`, d[w].backup])];
   const own = all.find(([k, x]) => k === e.keep && x.has_key && x.goes_to === to), any = own || all.find(([, x]) => x.has_key && x.goes_to === to);
   return any ? any[0] : '';
 }
@@ -141,26 +143,27 @@ function dirAiForm(i) {
 }
 
 // Speech to words ("listen") or words to speech ("speak")
-function dirSpeechForm(what) {
-  const s = dir[what], hears = what === 'listen';
+function dirSpeechForm(what, second) {
+  const s = (second ? dir[what].backup : dir[what]) || {}, hears = what === 'listen', slot = second ? `${what}-backup` : what;
   const key = dirInput('dir-key', '', { type: 'password' }), url = dirInput('dir-url', s.url, { placeholder: 'https://api.openai.com/v1' });
   const model = dirInput('dir-model', s.model, { placeholder: hears ? 'gpt-4o-mini-transcribe' : 'gpt-4o-mini-tts' });
   const extra = dirInput('dir-extra', hears ? s.language : s.voice, { placeholder: hears ? 'found out by itself' : 'alloy' });
-  const entryOf = () => { const e = { keep: what }; if (url.value.trim()) e.url = url.value.trim(); if (model.value.trim()) e.model = model.value.trim();
+  const entryOf = () => { const e = { keep: slot }; if (url.value.trim()) e.url = url.value.trim(); if (model.value.trim()) e.model = model.value.trim();
     if (extra.value.trim()) e[hears ? 'language' : 'voice'] = extra.value.trim(); return e; };
   const paint = () => { key.placeholder = dirKeyFor(dir, entryOf()) ? 'Leave empty to use the key the Echo has' : ''; };
   url.oninput = paint; paint();
-  const f = dirForm(hears ? 'Listening' : 'Speaking', async () => {
+  const f = dirForm((hears ? 'Listening' : 'Speaking') + (second ? ', second service' : ''), async () => {
     const e = entryOf(), k = key.value.trim(), has = dirKeyFor(dir, e);
     if (e.url && dirUrlBad(e.url)) { url.focus(); return dirUrlBad(e.url); }
     if (dirKeyBad(k)) { key.focus(); return dirKeyBad(k); }
     if (!k && !has && !e.url) { key.focus(); return 'It needs a key.'; }
     delete e.keep;
     if (k) e.key = k; else if (has) e.keep = has;
-    const c = dirConfig(dir); c[what] = e;
+    const c = dirConfig(dir);
+    if (second) c[what].backup = e; else { if (c[what].backup) e.backup = c[what].backup; c[what] = e; }
     // OpenAI does both: its key, typed for one, is the other's too as long as that one has none
     const o = hears ? 'speak' : 'listen';
-    if (k && !dir[o].has_key && dirGoesTo(dir[o]) === dirGoesTo(e)) { delete c[o].keep; c[o].key = k; }
+    if (!second && k && !dir[o].has_key && dirGoesTo(dir[o]) === dirGoesTo(e)) { delete c[o].keep; c[o].key = k; }
     await dirSave(c, 'Saved');
     return null;
   });
@@ -201,7 +204,39 @@ function dirSpeechRow(what) {
     h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, hears ? 'Listening' : 'Speaking'),
       h('div', { class: 'row-val' }, ready ? s.model || (hears ? 'gpt-4o-mini-transcribe' : 'gpt-4o-mini-tts') : 'Not set up', h('span', { class: 'row-val-sub' }, ready ? [s.url ? s.goes_to : 'OpenAI', hears ? s.language : s.voice || 'alloy'].filter(Boolean).join(' · ') : 'needs a key')),
       h('p', { class: 'help' }, hears ? 'Turns what you say into words' : 'Reads the answers aloud'), dirResult(what)),
-    h('div', { class: 'ctl btns' }, ready ? h('button', { onclick: () => dirTry(what) }, 'Test') : null, h('button', { onclick: () => dirSpeechForm(what) }, ready ? 'Change…' : 'Set up…')));
+    h('div', { class: 'ctl btns' }, ready && !s.backup ? h('button', { onclick: () => dirSpeechForm(what, true) }, 'Add a second…') : null, ready ? h('button', { onclick: () => dirTry(what) }, 'Test') : null, h('button', { onclick: () => dirSpeechForm(what) }, ready ? 'Change…' : 'Set up…')));
+}
+function dirBackupRow(what) {
+  const s = dir[what].backup, hears = what === 'listen';
+  return s && h('div', { class: 'row info' },
+    h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, hears ? 'Listening, second service' : 'Speaking, second service'),
+      h('div', { class: 'row-val' }, s.model || (hears ? 'gpt-4o-mini-transcribe' : 'gpt-4o-mini-tts'), h('span', { class: 'row-val-sub' }, [s.url ? s.goes_to : 'OpenAI', hears ? s.language : s.voice].filter(Boolean).join(' · '))),
+      h('p', { class: 'help' }, 'Stands in by itself when the first one fails'), dirResult(`${what}-backup`)),
+    h('div', { class: 'ctl btns' }, h('button', { onclick: () => dirTry(`${what}-backup`) }, 'Test'), h('button', { onclick: () => dirSpeechForm(what, true) }, 'Change…'),
+      h('button', { onclick: () => dirChange((c) => { const b = c[what].backup; delete c[what].backup; c[what] = { ...b, backup: c[what] }; }, 'Swapped') }, 'Use first'),
+      h('button', { onclick: () => dirChange((c) => { delete c[what].backup; }, 'Removed') }, 'Remove')));
+}
+// Which of the two the voice asked for ("use the cloud voice"), and the ring's colours for them
+function dirWishRow() {
+  const both = ['listen', 'speak'].some((w) => dir[w].backup && dir[w].backup.home !== dir[w].home);
+  return both && h('div', { class: 'row info' },
+    h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, 'Speech goes first to'), h('p', { class: 'help' }, 'Or say it: “Alexa, use home speech”, “Alexa, use cloud speech”.')),
+    h('div', { class: 'ctl btns' }, [['', 'As listed'], ['home', 'Home'], ['cloud', 'Cloud']].map(([v, t]) => h('button', { class: dir.wish === v ? 'primary' : '', 'aria-pressed': String(dir.wish === v),
+      onclick: async () => { try { await dirPost(`speech ${v || 'saved'}`); } catch (e) { toast(errText(e)); } } }, t))));
+}
+function dirRingRow() {
+  const on = !!dir.ring, one = (k, label) => { const i = h('input', { type: 'color', id: `dir-ring-${k}`, value: dir.ring[k] || '#00a0ff' });
+    i.onchange = () => dirChange((c) => { c.ring[k] = i.value; }, 'Saved'); return h('label', { for: i.id, class: 'help' }, label, ' ', i); };
+  return h('div', { class: 'row info' },
+    h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, 'Ring colours'), h('p', { class: 'help' }, 'While it thinks and speaks, the ring shows where your speech goes.')),
+    h('div', { class: 'ctl btns' }, on ? [one('home', 'Home'), one('cloud', 'Cloud')] : null,
+      h('button', { onclick: () => dirChange((c) => { if (on) delete c.ring; else c.ring = { home: '#00ff40', cloud: '#0050ff' }; }, 'Saved') }, on ? 'Usual ring' : 'Use colours')));
+}
+function dirPlaceForm() {
+  const box = dirInput('dir-place', dir.place, { maxlength: '90', placeholder: 'Toronto, Canada' });
+  const f = dirForm('Where the Echo is', async () => { const c = dirConfig(dir), v = box.value.trim(); if (v) c.place = v; else delete c.place; await dirSave(c, 'Saved'); return null; });
+  f.show(dirField('dir-place', 'Town', box, 'For the weather, and told to the AIs with every question. The town goes to open-meteo.com when somebody asks for the weather. Empty: they ask you.'));
+  box.focus();
 }
 async function dirPromptForm() {
   const box = h('textarea', { id: 'dir-prompt', rows: 9, maxlength: '3000', spellcheck: 'true' });
@@ -227,7 +262,10 @@ function dirPaint() {
       h('div', { class: 'ctl btns' }, h('button', { class: !dir.direct && ready ? 'primary' : '', disabled: !dir.direct && !ready ? '' : null, onclick: () => dirSwitch(!dir.direct) }, dir.direct ? 'Use Home Assistant…' : 'Answer directly…')))),
     titled('AIs', dir.routes.length ? dir.routes.map(dirAiRow) : h('div', { class: 'row info' }, h('p', { class: 'help' }, 'None yet. The first one you add answers when no name is said.')),
       h('div', { class: 'card-foot' }, h('button', { class: dir.routes.length ? '' : 'primary', onclick: () => dirAiForm() }, 'Add an AI…'))),
-    titled('Speech', dirSpeechRow('listen'), dirSpeechRow('speak')),
+    titled('Speech', ...[dirSpeechRow('listen'), dirBackupRow('listen'), dirSpeechRow('speak'), dirBackupRow('speak'), dirWishRow(), dirRingRow()].filter(Boolean)),
+    titled('Place and time', h('div', { class: 'row info' }, h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, dir.place || 'No town yet'),
+      h('p', { class: 'help' }, dir.zone ? `Time zone ${dir.zone}, taken from the browser that saved here last` : 'The time zone is taken from this browser with the next change here')),
+      h('div', { class: 'ctl btns' }, h('button', { onclick: dirPlaceForm }, 'Change…')))),
     titled('Instructions', h('div', { class: 'row info' }, h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, dir.prompt ? 'Your own' : 'The usual ones'), h('p', { class: 'help' }, dir.prompt || dir.usual_prompt)),
       h('div', { class: 'ctl btns' }, h('button', { onclick: dirPromptForm }, 'Change…')))),
   ].filter(Boolean)));

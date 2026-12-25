@@ -12,6 +12,7 @@ PORT, WEB = 26155, 26156
 SPEECH = array.array("h", (int(6000 * math.sin(i * 0.1)) for i in range(12000))).tobytes()     # 0.5 s at 24 kHz
 seen, said, delay, long_speech = [], [""], [0], [False]
 fail = {}                                                   # service: (status, body) it answers with instead
+script = {}                                                 # service: answers it gives first, one a request
 
 
 class Cloud(BaseHTTPRequestHandler):
@@ -28,6 +29,8 @@ class Cloud(BaseHTTPRequestHandler):
             out = json.dumps({"content": [{"type": "thinking", "thinking": ""}, {"type": "text", "text": 'It is "4".\nEasy.'}], "stop_reason": "end_turn"}).encode()
         elif path == "chat/completions": out = json.dumps({"choices": [{"message": {"role": "assistant", "content": "Gemini here."}}]}).encode()
         elif path == "audio/speech": out = SPEECH * (40 if long_speech[0] else 1)
+        if script.get(service): out = json.dumps(script[service].pop(0)).encode()
+        if service == "gemini" and "gemini-tools" in fail and json.loads(body).get("reasoning_effort") != "none": code, out = 400, json.dumps({"error": {"message": fail["gemini-tools"]}}).encode()
         if service in fail: code, out = fail[service][0], json.dumps(fail[service][1]).encode()
         try:
             self.send_response(code); self.send_header("Content-Length", str(len(out))); self.end_headers()
@@ -101,6 +104,15 @@ def page(proc, state, at):
     until(lambda: not get()["test"]["busy"], "the test once the clock is set"); assert get()["test"]["what"] == "none"
     print("ok   page: a test waits for the clock, which certificates need")
     word = lambda f: open(os.path.join(state, f)).read()
+    more = json.loads(json.dumps(conf)); more["listen"] = {"url": "http://192.168.1.9:8790/v1", "model": "parakeet", "backup": {**conf["listen"], "keep": "listen"}}
+    more.update(zone="Europe/Berlin", place="Köln, Germany", ring={"home": "#00ff40", "cloud": "#0050ff"})
+    st, d = save(more); two = saved(); assert st == 200 and two["listen"]["backup"]["key"] == "K-stt" and "key" not in two["listen"] and two["zone"] == "Europe/Berlin" and word("timezone") == "Europe/Berlin\n", (st, d)
+    assert d["listen"]["home"] and d["place"] == "Köln, Germany" and d["ring"]["cloud"] == "#0050ff" and d["listen"]["backup"]["has_key"] and not d["wish"] and "K-stt" not in json.dumps(d), d
+    more["listen"]["backup"]["keep"] = "listen-backup"; assert save(more)[0] == 200 and saved()["listen"]["backup"]["key"] == "K-stt"
+    for bad in ({"zone": "UTC:/etc/x"}, {"ring": {"home": "green"}}, {"place": "x" * 200}): assert save({**more, **bad})[0] == 400, bad
+    assert post(b"speech home")[1]["wish"] == "home" and post(b"speech saved")[1]["wish"] == "" and post(b"speech mars")[0] == 400
+    more["listen"] = {**conf["listen"], "keep": "listen-backup"}; assert save(more)[0] == 200 and saved()["listen"]["key"] == "K-stt"
+    print("ok   page: a second speech service with the first one's key, the ring's colours, the town and the zone")
     st, _ = post(b"connect ha"); assert st == 200 and word("connect") == "home-assistant\n" and word("restart") == "connection\n"
     st, _ = post(b"connect direct"); assert st == 200 and word("connect") == "direct\n"
     assert save({"routes": []})[0] == 200
@@ -109,13 +121,51 @@ def page(proc, state, at):
     print("ok   page: direct or Home Assistant, from the next start; not direct without an AI")
 
 
+def tools(request, proc, log, state, conf, at):
+    """The AI uses its tools, both kinds of API; timers, a reminder, the second speech service"""
+    def turn(kind, name, args):
+        if kind == "claude": return {"content": [{"type": "thinking", "thinking": "", "signature": "s\u00e9"}, {"type": "tool_use", "id": "t1", "name": name, "input": args}], "stop_reason": "tool_use"}
+        return {"choices": [{"message": {"content": None, "tool_calls": [{"id": "c1", "type": "function", "function": {"name": name, "arguments": json.dumps(args)}, "extra": {"sig": "x"}}]}}]}
+    def told(kind, words, name, args):
+        script[kind] = [turn(kind, name, args)]; request(words, kind, 2)
+        two = [json.loads(s[3]) for s in seen if s[0] == kind]; assert len(two) == 2, paths()
+        m = two[1]["messages"]
+        if kind == "claude":
+            assert m[-2]["content"][0]["signature"] == "s\u00e9" and m[-1]["content"][0]["tool_use_id"] == "t1" and two[0]["tools"][0]["input_schema"], m
+            return json.loads(m[-1]["content"][0]["content"])
+        assert m[-2]["tool_calls"][0]["extra"] == {"sig": "x"} and m[-1]["role"] == "tool" and m[-1]["tool_call_id"] == "c1" and two[0]["tools"][0]["type"] == "function", m
+        return json.loads(m[-1]["content"])
+    text = lambda: open(log).read(); clean = lambda: request("What now?", "claude")
+    a = told("claude", "Set a tea timer.", "set_timer", {"seconds": 6, "label": "tea"}); assert a["started"] and a["number"] == 1, a
+    sent = json.loads([s for s in seen if s[0] == "claude"][0][3]); assert time.strftime("%A, %d %B %Y") in sent["system"] and "Springfield" in sent["system"], sent["system"]
+    until(lambda: "alarm: tea rings" in text(), "the timer's ring", 15); proc.send_signal(signal.SIGUSR2); until(lambda: "alarm: off" in text(), "the button ends it")
+    print("ok   tools: the time is known, a timer set by Claude rings, the button stops it")
+    when = time.strftime("%Y-%m-%dT%H:%M", time.localtime(time.time() + 86400))
+    a = told("gemini", "Scout, remind me tomorrow.", "set_reminder", {"text": "buy \"milk\"", "at": when, "repeat": "weekdays"}); assert a["set"] and a["at"].endswith(when.replace("T", " ")), a
+    a = told("gemini", "Scout, what is set?", "list_timers", {})["timers_and_reminders"]; assert [(x["kind"], x["text"], x["repeat"]) for x in a] == [("reminder", 'buy "milk"', "weekdays")], a
+    for name, args, words in (("set_timer", {"seconds": 0}, "between"), ("set_reminder", {"text": "x", "at": "2021-01-01T10:00"}, "over already"), ("set_reminder", {"text": "x", "at": "soon"}, "YYYY"),
+                              ("cancel_timer", {"number": 77}, "none"), ("nonsense", {}, "no such tool"), ("speech_service", {"use": "cloud"}, "is set up"), ("music", {"do": "pause"}, "no music")):
+        assert words in told("claude", "Try it.", name, args)["error"], name
+    a = told("claude", "Louder.", "set_volume", {"change": 7}); assert 0 < a["volume"] <= 100, a
+    f = os.path.join(state, "direct-timers.json"); saved = json.load(open(f)); assert os.stat(f).st_mode & 0o777 == 0o600 and saved[0]["repeat"] == 2, saved
+    print("ok   tools: a reminder by the OpenAI kind of API, listed, kept in state; what makes no sense is refused in words")
+    fail["gemini-tools"] = "Function tools conflict with 'reasoning_effort'"; request("Scout, hello.", "gemini", 2); fail.pop("gemini-tools")
+    last = json.loads([s for s in seen if s[0] == "gemini"][-1][3]); assert last["reasoning_effort"] == "none" and last["tools"], last
+    print("ok   tools: a model that takes them only without reasoning")
+    c = json.loads(json.dumps(conf)); c["listen"] = {"url": "http://127.0.0.1:9", "backup": conf["listen"]}; c["speak"] = {"url": "http://127.0.0.1:9", "backup": conf["speak"]}
+    with open(os.path.join(state, "direct.json"), "w") as g: json.dump(c, g)
+    clean(); assert text().count("the other service instead") == 1; clean(); assert text().count("the other service instead") == 1, "a service that is down is asked first again"
+    print("ok   speech: the second service stands in; one that is down is not waited for again")
+    with open(os.path.join(state, "direct.json"), "w") as g: json.dump(conf, g)
+
+
 def main():
     server = ThreadingHTTPServer(("127.0.0.1", 0), Cloud); threading.Thread(target=server.serve_forever, daemon=True).start()
     at = lambda s: f"http://127.0.0.1:{server.server_port}/{s}"
     state = tempfile.mkdtemp(); play = os.path.join(state, "play.raw"); cap = os.path.join(state, "cap.raw"); log = os.path.join(state, "log")
     with open(os.path.join(state, "config"), "w") as f: f.write("even_volume=off\nwake_sound=off\n")
     conf = {"listen": {"url": at("stt"), "key": "K-stt"}, "speak": {"url": at("tts"), "key": "K-tts", "voice": "nova"},
-            "routes": [{"title": "Haiku", "names": [], "api": "anthropic", "url": at("claude"), "key": "K-claude", "model": "claude-haiku-5-5"},
+            "place": "Springfield", "routes": [{"title": "Haiku", "names": [], "api": "anthropic", "url": at("claude"), "key": "K-claude", "model": "claude-haiku-5-5"},
                        {"title": "Sonnet", "names": ["smart", "think hard"], "api": "anthropic", "url": at("claude"), "key": "K-claude", "model": "claude-sonnet-5-6"},
                        {"title": "Gemini", "names": ["scout"], "url": at("gemini") + "/", "key": "K-gemini", "model": "gemini-x"},
                        {"title": "the workstation", "names": ["local"], "url": "http://127.0.0.1:9", "model": "qwen"}]}
@@ -133,14 +183,14 @@ def main():
         return p
     proc = run()
 
-    def request(words, service):
+    def request(words, service, times=1):
         seen.clear(); said[0] = words; open(play, "wb").close()
         proc.send_signal(signal.SIGUSR1)
         until(lambda: "audio/speech" in paths(), f"an answer to {words!r}", 14)
         until(lambda: os.path.getsize(play) >= len(SPEECH), "the reply on the speaker")
         time.sleep(0.4)
         got = [s for s in seen if s[1] in ("messages", "chat/completions")]
-        assert len(got) == 1 and got[0][0] == service, [s[:2] for s in seen]
+        assert len(got) == times and got[0][0] == service, [s[:2] for s in seen]
         spoken = json.loads(next(s for s in seen if s[1] == "audio/speech")[3])
         return got[0][2], json.loads(got[0][3]), spoken
     try:
@@ -194,6 +244,7 @@ def main():
         assert b"xxxx" not in open(play, "rb").read(), "an error's text played as sound"
         print("ok   an error of text to speech is not played as sound")
         page(proc, state, at)
+        tools(request, proc, log, state, conf, at)
 
         seen.clear(); said[0] = "a question"; delay[0] = 2; proc.send_signal(signal.SIGUSR1)
         until(lambda: "messages" in paths(), "the question", 14)
@@ -212,6 +263,13 @@ def main():
         seen.clear(); proc.send_signal(signal.SIGUSR1); time.sleep(8)
         assert not seen, paths()
         print("ok   nobody speaks: nothing is uploaded")
+        proc.terminate(); proc.wait(5); seen.clear()
+        with open(os.path.join(state, "direct-timers.json"), "w") as f: json.dump([{"number": 3, "reminder": 1, "repeat": 1, "total": 0, "due": int(time.time()) - 60, "text": "take the \"bins\" out"},
+                                                                                  {"number": 4, "reminder": 0, "repeat": 0, "total": 60, "due": int(time.time()) - 90000, "text": "old"}], f)
+        proc = run(); until(lambda: "audio/speech" in paths(), "the reminder", 14)
+        assert json.loads(seen[-1][3])["input"].startswith("Here's your reminder: take the \"bins\" out.") and not any(s[0] in ("stt", "claude") for s in seen), seen
+        left = json.load(open(os.path.join(state, "direct-timers.json"))); assert [x["number"] for x in left] == [3] and 0 < left[0]["due"] - time.time() < 90000, left
+        print("ok   a reminder due while the Echo was off: spoken, and set for the next day; a timer of yesterday let go")
         text = open(log).read()
         assert not any(k in text for k in ("K-stt", "K-tts", "K-claude", "K-gemini", "K-new")), "a key in the log"
         print("ok   no key in the log\nPASS")

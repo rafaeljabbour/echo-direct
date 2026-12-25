@@ -21,8 +21,8 @@ or `ryan`.
 - **Languages.** Listening finds out by itself which of 25 European languages it hears. The two voices speak English.
 - **Private.** Nothing is kept, the log has no words in it, and the service cannot reach the internet: systemd lets it
   talk to the home network only. The sound crosses your own network unencrypted, and anybody on it can use the service.
-- **When the PC is off** the Echo says that it cannot reach the speech recognition. It never goes back to OpenAI by
-  itself.
+- **When the PC is off** the Echo says that it cannot reach the speech recognition. Add a second service on the AI page
+  if you would rather have one stand in; your voice then goes there while the PC is off.
 - **Update** it by running the same command again, and take it away with `sudo helper/install.sh remove`.
 
 Listening is NVIDIA's [Parakeet](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) (CC BY 4.0) through

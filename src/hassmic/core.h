@@ -110,6 +110,7 @@ extern int core_duplex;
 enum state core_state(void);
 int core_run_open(void);                        /* a run is open: past IDLE, or the mic streams to one (-w remote's wake word run) */
 void core_set_state(enum state s);
+void core_tint(int rgb);                         /* lock held: 0xRRGGBB the ring shows while thinking and speaking, -1 stock's look */
 void core_link(int connected, int ready);       /* client connection / server wants pipelines.  (0,0) ends a running pipeline */
 void core_link_pause(void);                     /* the server asked to pause (Wyoming, HA's mute switch): core_link(1, 0), no error */
 void core_mic_off(void);                        /* server has heard enough */
@@ -217,6 +218,7 @@ int  core_eq(int band);                          /* speaker equalizer, 0 bass / 
 void core_set_eq(int band, int db);              /* the mixer keeps it across reboots */
 int  core_led_auto(int set);                     /* LED ring follows the light sensor (stock's own engine, the default); -1 reads */
 int  core_led_brightness(int set);               /* 0..100; set >= 0 fixes the level (auto off); -1 reads what the ring shows */
+int   core_music_do(const char *what);           /* lock held: "pause", "play", "next", "previous"; 0: nothing took it */
 float core_lux(void);                            /* light sensor in lux as stock reads it (no lock needed); NAN: none */
 int  core_led_has_auto(void);                    /* a light sensor and an engine that follows it: auto brightness offered */
 /* Sound detection (sound.h): off by default.  The events Home Assistant may get, one per sound the model tells apart. */

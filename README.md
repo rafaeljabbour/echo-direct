@@ -1,3 +1,28 @@
+# echo-direct
+
+**An old Amazon Echo that talks straight to the AI you choose: Claude, Gemini, OpenAI or your own server. No Alexa, no
+Home Assistant and no PC needed.**
+
+A fork of [echo-dot-assist](https://github.com/Gamer92000/echo-dot-assist), which keeps Amazon's microphone processing
+and wake word engine and replaces only Alexa. This fork adds **direct mode**: say "Alexa, ..." for one AI and
+"Alexa, smart ..." or "Alexa, Paul ..." for others, by names you pick. How it works and how to set it up:
+[docs/direct.md](docs/direct.md).
+
+> [!WARNING]
+> **Early.** Direct mode passes its tests on a PC, against stand-ins of the cloud services. It has not run on an Echo
+> yet. It answers questions; lights, curtains, timers and MCP tools are planned.
+
+- [x] Questions to a different AI by name, short memory of the conversation, interrupting a reply
+- [ ] Tried on an Echo 2 (`radar`)
+- [ ] Lights and curtains (Kasa, Govee, Matter)
+- [ ] Remote MCP servers, timers, the time and weather
+- [ ] A settings page for it, in place of a file
+- [ ] An optional helper on a PC, for bigger jobs
+
+Everything below is the original project's README, and holds for this fork's Home Assistant mode too.
+
+---
+
 # echo-dot-assist
 
 **Turn an old Amazon Echo into a Home Assistant voice satellite that never talks to Amazon.**

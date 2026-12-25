@@ -106,6 +106,7 @@ TESTS = [
     ("ring-live-acs", [PY, "tests/fake_ha_ring_live_acs.py"]),
     ("artifacts", [PY, "tests/fake_web_artifacts.py"]),
     ("wyoming", [PY, "tests/fake_ha.py"]),
+    ("direct", [PY, "tests/fake_direct.py"]),
     ("talk-duplex", [PY, "tests/fake_talk_duplex.py"]),
     ("screen", [PY, "tests/fake_screen.py"]),
     ("screen-9", [PY, "tests/fake_screen.py", "--legacy"]),

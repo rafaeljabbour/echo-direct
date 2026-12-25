@@ -76,6 +76,7 @@
 #include "wakeclip.h"
 #include "mww.h"
 #include "core.h"
+#include "direct.h"
 #include "ota.h"
 #include "plugin.h"
 #include "hfp.h"
@@ -1760,6 +1761,8 @@ static void mic_stopped(void)
 
 void core_mic_off(void) { atomic_store(&whisper_eou, 1); atomic_store(&streaming, 0); mic_stopped(); }
 
+int core_talker_heard(void) { return mic_end.heard; }
+
 /* lock held, capture thread: the talker finished (micend.h).  As Home Assistant's own VAD end, from here */
 static void heard_end(void)
 {
@@ -2435,7 +2438,9 @@ static void mic_begin(uint64_t at)
     const int lg = log_on(LOG_REQUESTS);                /* one look for the line's pieces */
     if (lg) fprintf(stderr, "mic gain: talker %.1f dBFS, gain %+.1f dB", micgain_talker_db(&mic_gain), mic_gain.gain_db);
     if (lg && mic_denoise) fprintf(stderr, ", noise reduction %d dB", denoise_db[mic_denoise]);
-    micend_start(&mic_end, proto->end ? end_mode : MICEND_OFF, micgain_talker_db(&mic_gain), at, ring_speech);
+    /* direct mode has no server that hears the end: with the setting off, it is heard here all the same */
+    int ends = !proto->end ? MICEND_OFF : proto == &proto_direct && !end_mode ? MICEND_NORMAL : end_mode;
+    micend_start(&mic_end, ends, micgain_talker_db(&mic_gain), at, ring_speech);
     if (talker_from > at) mic_end.from = talker_from;   /* the wake word sent too: not the request's speech yet */
     mic_gain.talker_min_db = mic_end.mode ? mic_end.talker_db - micend_margin(mic_end.mode) : -1000;   /* nor the gain's */
     if (lg && mic_end.mode) fprintf(stderr, ", end heard here: %s", micend_names[mic_end.mode]);
@@ -5026,7 +5031,7 @@ int main(int argc, char **argv)
     micgain_init(&mic_gain, MICGAIN_LEVEL);            /* until the protocol has its saved settings (Wyoming: always) */
     while ((o = getopt(argc, argv, "P:p:n:w:m:b:z:o:a:i:W:G:LEVSTBD")) != -1) switch (o) {
         case 'G': return ring_generate(optarg);     /* root, at the satellite's start (main.sh leds) */
-        case 'P': proto = !strcmp(optarg, "wyoming") ? &proto_wyoming : &proto_esphome; break;
+        case 'P': proto = !strcmp(optarg, "wyoming") ? &proto_wyoming : !strcmp(optarg, "direct") ? &proto_direct : &proto_esphome; break;
         case 'p': port = atoi(optarg); break;
         case 'n': core_name = optarg; break;
         case 'w': core_local_wake = strcmp(optarg, "remote") != 0; wake_cmdline_remote = !core_local_wake; break;
@@ -5044,7 +5049,7 @@ int main(int argc, char **argv)
         case 'B': use_bt = 0; break;
         case 'D': core_duplex = 1; break;
         case 'T': { char tok[160]; sendspin_init(); sendspin_pairing_token(tok, sizeof tok); puts(tok); return 0; }
-        default: fprintf(stderr, "usage: hassmic [-P esphome|wyoming] [-p port] [-n name] [-w local|remote] [-m manifest] [-b input-device] [-z port] [-o port] [-a port] [-i port] [-W port] [-G dir] [-L] [-E] [-V] [-S] [-D]\n"); return 2;
+        default: fprintf(stderr, "usage: hassmic [-P esphome|wyoming|direct] [-p port] [-n name] [-w local|remote] [-m manifest] [-b input-device] [-z port] [-o port] [-a port] [-i port] [-W port] [-G dir] [-L] [-E] [-V] [-S] [-D]\n"); return 2;
     }
     if (core_duplex && proto != &proto_wyoming) {
         /* ESPHome: Home Assistant's run has finished listening once its reply plays, and the open stream would keep
@@ -5197,6 +5202,8 @@ int main(int argc, char **argv)
     static const struct web_hooks web_hooks = { web_attention, web_approved };
     if (core_web_port && web_start(core_web_port, &web_hooks)) { fprintf(stderr, "web: not available\n"); core_web_port = 0; }
     pf_start(core_web_port);            /* the plugin index's revocation list: daily, and between the Echos (plugin_fetch.c) */
+
+    if (proto == &proto_direct) direct_start();
 
     int ls = net_listen(core_port);
     if (ls < 0) { perror("listen"); return 1; }

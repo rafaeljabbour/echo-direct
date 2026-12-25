@@ -83,7 +83,7 @@ struct proto {
     int (*wake_audio_wanted)(void);             /* may be NULL: the server asked for the wake word's audio (ESPHome's
                                                  * WAKE_WORD_AUDIO subscription flag) */
 };
-extern const struct proto proto_wyoming, proto_esphome;
+extern const struct proto proto_wyoming, proto_esphome, proto_direct;
 
 extern pthread_mutex_t core_lock;               /* guards state, the client socket (writes) and everything marked "lock held" */
 extern const char *core_name;                   /* "Echo Dot 2 5695c4": the model and the MAC's end (main.c name_make) */
@@ -113,6 +113,7 @@ void core_set_state(enum state s);
 void core_link(int connected, int ready);       /* client connection / server wants pipelines.  (0,0) ends a running pipeline */
 void core_link_pause(void);                     /* the server asked to pause (Wyoming, HA's mute switch): core_link(1, 0), no error */
 void core_mic_off(void);                        /* server has heard enough */
+int  core_talker_heard(void);                   /* lock held: 10 ms frames of the talker in this request so far (micend.h) */
 int  core_ha_linked(void);                     /* lock held: a client (Home Assistant) is connected */
 void core_settings_changed(void);
 void core_entities_changed(void);             /* lock held: a feature went on or off: the protocol lists its entities anew */

@@ -6,7 +6,7 @@
 # Model: device.conf next to this script (devices/<codename>/device.conf: service names, the daemon's user).
 # Config: /data/local/hassmic/hassmic.conf (shell syntax).  No config = do nothing = stock behaviour.
 #   (NAME= of older installs is ignored: hassmic names itself after the model and its MAC address)
-#   PROTO=esphome               optional: esphome (default, port 26053) or wyoming (port 16700)
+#   PROTO=esphome               optional: esphome (default, port 26053), wyoming (port 16700) or direct (docs/direct.md)
 #   ARGS=""                     optional extra hassmic arguments
 #   MODE=stock-online           optional: stock Alexa with internet, e.g. to let it fetch a wake-word model.  hassmic stays
 #                               off, nothing is stopped or blocked except firmware updates (lockdown.sh ota-only)
@@ -735,7 +735,7 @@ hl_port() {
         if [ -n "$n" ]; then p=$a n=; continue; fi
         case $a in -p) n=1;; -p[0-9]*) p=${a#-p};; esac
     done
-    case $p in ''|*[!0-9]*) case ${PROTO:-esphome} in wyoming) p=16700;; *) p=26053;; esac;; esac
+    case $p in ''|*[!0-9]*) case ${PROTO:-esphome} in wyoming) p=16700;; direct) p=26055;; *) p=26053;; esac;; esac
     printf '%04X' $p
 }
 # /proc/net's little-endian hex address (0101A8C0) as a dotted quad (192.168.1.1)

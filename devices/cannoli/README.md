@@ -51,7 +51,7 @@ Amazon's stock one and bakes the layer in, as the OS builder used to bake the po
 
 ## What you need
 
-Besides the [general requirements](../../README.md#requirements) of the project:
+Besides the [general requirements](../../docs/echo-dot-assist.md#requirements) of the project:
 
 - A T8 Torx screwdriver, a fine-tip soldering iron, flux, thin wire (26–30 AWG), and a USB cable to
   sacrifice or a USB breakout board — only its data and ground wires are used

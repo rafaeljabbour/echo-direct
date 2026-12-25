@@ -33,7 +33,7 @@ Read the [XDA thread][xda] in full first: the unlock is not this project's work.
 
 ### Requirements
 
-Besides the general [requirements](../../README.md#requirements): an Echo Input from 2018 (C1125P), a micro-USB data
+Besides the general [requirements](../../docs/echo-dot-assist.md#requirements): an Echo Input from 2018 (C1125P), a micro-USB data
 cable, and these files in `firmware/cupcake/` (git-ignored):
 
 | File | Source | sha256 |

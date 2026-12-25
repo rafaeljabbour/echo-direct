@@ -36,7 +36,7 @@ their pages.
   [encryption key](In-Home-Assistant.md#the-encryption-key).
 - **Wi-Fi with a WPA2 password, or an open one**, that reaches Home Assistant. No company login and no sign-in page:
   [What the Echo can join](Network-and-Wi-Fi.md#what-the-echo-can-join).
-- **Free disk space and the tools**: the README's [Requirements](../../README.md#requirements) list them. The setup
+- **Free disk space and the tools**: the [Requirements](../echo-dot-assist.md#requirements) list them. The setup
   offers to install what is missing.
 
 ## The unlock

@@ -45,7 +45,7 @@ for m in models:
     ok((qorvo in out) == (m in radio) and ("gprcp" in out) == (m in radio),
        "%s: the radio programs' part %s" % (m, "in it" if m in radio else "left out"))
 rc, out, _ = notice("donut", "someone/fork")
-ok(rc == 0 and "github.com/someone/fork," in out and "Gamer92000" not in out, "a fork's repository in place of the project's")
+ok(rc == 0 and "github.com/someone/fork," in out and "rafaeljabbour" not in out, "a fork's repository in place of the project's")
 rc, _, err = notice("nosuchmodel")
 ok(rc != 0 and "unknown model" in err, "an unknown model refused")
 

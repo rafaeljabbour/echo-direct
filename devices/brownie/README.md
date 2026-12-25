@@ -58,7 +58,7 @@ page: [the boot chain](#reference-the-boot-chain).
 
 ## What you need
 
-Besides the [general requirements](../../README.md#requirements) of the project:
+Besides the [general requirements](../../docs/echo-dot-assist.md#requirements) of the project:
 
 - A screwdriver for the case (the Dot 4 is held by screws under its base's rubber foot; a T8 Torx on the
   Dot 5), a spudger, a fine-tip soldering iron, flux, thin wire (26–30 AWG), and a USB cable to sacrifice or a

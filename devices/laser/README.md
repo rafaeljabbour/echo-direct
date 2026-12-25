@@ -90,7 +90,7 @@ it works by hand and has no guided setup yet.
 
 ## What you need
 
-Besides the [general requirements](../../README.md#requirements) of the project:
+Besides the [general requirements](../../docs/echo-dot-assist.md#requirements) of the project:
 
 - A T10 Torx screwdriver, a fine-tip soldering iron, flux, thin wire (26–30 AWG), and a
   USB cable to sacrifice or a USB breakout board: only its data and ground wires are used

@@ -39,7 +39,7 @@ Plan an evening. Steps 1–2 are the risky ones and are not this project's work:
 
 ### Requirements
 
-Besides the general [requirements](../../README.md#requirements):
+Besides the general [requirements](../../docs/echo-dot-assist.md#requirements):
 
 - An Echo Dot 3 from 2018 (D9N29T), **not** the 2019–2020 refresh (`crumpet`, C78MP8) or the one with the clock (`doebrite`, 36EBT3), and a way to reach its **hidden
   USB port**: see [USB access](#usb-access). This is the hard part.

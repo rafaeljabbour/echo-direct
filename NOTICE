@@ -13,8 +13,9 @@ whole of that file of the repository (scripts/notice.py).
 This project's own code is under the MIT licence (LICENSE in the repository).
 Its source, and everything needed to build each model's programs from it
 (make DEVICE=<codename> STUBS=1, with no files of Amazon's), is at
-https://github.com/Gamer92000/echo-dot-assist, the release of the bundle's
-version (VERSION beside this file) under the tag v<version>.
+https://github.com/rafaeljabbour/echo-direct, the release of the bundle's
+version (VERSION beside this file) under the tag v<version>. It is built on
+echo-dot-assist by Gamer92000 (https://github.com/Gamer92000/echo-dot-assist).
 
 Nothing of Amazon's is in the bundles: firmware, libraries and wake word models
 come from the Echo itself and stay Amazon's.

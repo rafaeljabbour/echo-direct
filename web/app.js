@@ -861,7 +861,7 @@ async function set(name, value) {
     else if (r.errors) toast(r.errors.trim());
     else {
       const s = state.settings.find((x) => x.name === name);
-      if (s && s.feature) toast('Saved. Home Assistant reconnects to update its entities.');
+      if (s && s.feature && !state.direct) toast('Saved. Home Assistant reconnects to update its entities.');
       flash(name);
     }
   } catch (e) { toast(errText(e)); }
@@ -1249,6 +1249,9 @@ function control(s, prefix = 's-') {
     const more = h('details', { class: 'more compare', open: compareOpen.has(s.name),
       ontoggle: () => { if (more.open) compareOpen.add(s.name); else compareOpen.delete(s.name); } },
       h('summary', {}, 'Compare: what each one gives and what it costs'), h('div', { class: 'cmp-wrap' }, table));
+    if (state.direct) s.choices.forEach((c, i) => {          // Home Assistant listens for nobody in direct mode
+      if (s.name === 'wake_engine' && c === 'homeassistant') { cards[i].classList.add('hidden'); cols[i].classList.add('hidden'); table.querySelectorAll(`td[data-col="${i}"]`).forEach((td) => td.classList.add('hidden')); }
+    });
     return { el: h('div', { class: 'mode-pick' }, h('div', { class: 'modes', role: 'radiogroup', 'aria-label': s.label }, cards), more),
              update: (x) => {
                cards.forEach((b, i) => { const on = i === x.value; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); cols[i].classList.toggle('on', on); });
@@ -1268,8 +1271,8 @@ function control(s, prefix = 's-') {
   return { el: sel, update: (x) => { sel.value = s.choices[x.value]; } };
 }
 
-function haBadge() { return h('span', { class: 'badge ha', title: 'Also in Home Assistant' }, icon('ha'), 'Home Assistant'); }
-const haMark = () => h('span', { class: 'ha-mark', title: 'Also in Home Assistant', role: 'img', 'aria-label': 'Also in Home Assistant' }, icon('ha'));
+function haBadge() { return !state.direct && h('span', { class: 'badge ha', title: 'Also in Home Assistant' }, icon('ha'), 'Home Assistant'); }
+const haMark = () => !state.direct && h('span', { class: 'ha-mark', title: 'Also in Home Assistant', role: 'img', 'aria-label': 'Also in Home Assistant' }, icon('ha'));
 
 // A setting's long words, behind the ⓘ beside its name, under the whole row; what is open stays open over rebuilds
 const moreOpen = new Set();
@@ -1320,7 +1323,7 @@ function featureCard(s, children) {
   const kids = children.map((k) => { const r = settingRow(k); r.classList.add('f-child'); return r; });
   const status = h('div');
   const more = moreOf(s.name, info.help ? h('p', {}, act(info.help)) : null,
-    info.ha ? h('div', { class: 'f-ha' }, icon('ha'), h('span', {}, 'In Home Assistant while on: ', info.ha.map((n, i) => [i ? ', ' : '', h('b', {}, n)]))) : null);
+    info.ha && !state.direct ? h('div', { class: 'f-ha' }, icon('ha'), h('span', {}, 'In Home Assistant while on: ', info.ha.map((n, i) => [i ? ', ' : '', h('b', {}, n)]))) : null);
   const card = h('article', { class: 'feature' },
     h('div', { class: 'f-head' }, h('span', { class: 'f-icon' }, icon(info.icon || 'sparkle')),
       h('div', { class: 'f-text' }, h('div', { class: 'f-title' }, h('label', { for: 's-' + s.name }, label(s)), info.tag ? h('span', { class: 'badge warn' }, info.tag) : null, more.btn, saved),
@@ -1402,10 +1405,11 @@ function settingCards(list, id) {
 
 // What only some pages have, beside their settings cards
 const PAGE_BUILD = {
-  overview: (el) => buildOverview(el),
+  overview: (el) => (state.direct ? directHome(el) : buildOverview(el)),      // direct_home.js
   ai: (el) => buildDirect(el),                            // direct.js
   voice: (el, list) => { el.append(flow(settingCards(list.filter((s) => !soundSwitch(s.name) || s.name === 'wake_sound'), 'voice'))); el.append(h('div', { class: 'ringd' }, soundsCard(), packsCard())); },   // laid out as lights' ring designs
   wake: (el, list) => {
+    if (state.direct) el.append(directWakeCard());         // direct_home.js: Home Assistant's select has it otherwise
     const clipSet = list.find((x) => x.name === 'wake_clips');
     el.append(flow([...settingCards(list.filter((x) => x !== clipSet), 'wake'), clipSet ? clipsCard(clipSet) : null].filter(Boolean)));
     buildWake(el);
@@ -1415,7 +1419,7 @@ const PAGE_BUILD = {
     if (list.some((s) => s.name === 'separate_volumes')) { buildVolumes(vol); cards.push(vol.firstChild); }
     const eq = list.filter((s) => s.name.startsWith('equalizer_')), rest = list.filter((s) => !eq.includes(s) && !VOLUMES.includes(s.name));
     if (eq.length) cards.push(h('div', { class: 'card' }, h('div', { class: 'sub-head' }, 'Equalizer'), h('div', { class: 'eq' }, eq.map(settingRow)),
-      h('div', { class: 'card-foot eq-foot' }, h('span', { class: 'help' }, haBadge(), ' also as number entities'),
+      h('div', { class: 'card-foot eq-foot' }, state.direct ? h('span', { class: 'help grow' }) : h('span', { class: 'help' }, haBadge(), ' also as number entities'),
         h('button', { class: 'small', onclick: async () => { for (const s of eq) await set(s.name, 0); } }, 'Flat'))));
     if (rest.length) cards.push(titled('Speaker', rest.map(settingRow)));
     el.append(flow(cards));
@@ -1444,6 +1448,7 @@ const PAGE_BUILD = {
     const loose = list.filter((x) => !x.feature && !(HELP[x.name] || {}).parent);
     if (loose.length) cards.push(titled(null, loose.map(settingRow)));
     el.append(flow(cards, 360));
+    const more = state.direct && directNeedsCard(); if (more) el.append(more);
   },
   echos: (el, list) => buildEchos(el, list.find((s) => s.name === 'arbitration'), list.filter((s) => s.name !== 'arbitration' && (HELP[s.name] || {}).parent === 'arbitration')),
   compare: (el) => buildCompare(el),
@@ -1455,13 +1460,14 @@ const PAGE_BUILD = {
 };
 
 function build() {
+  directWords(state.direct);                               // direct_words.js: before the pages take their words
   controls.clear(); quick.length = 0;
   const root = $('pages'), nav = $('nav');
   root.innerHTML = ''; nav.innerHTML = '';
   const known = new Set(PAGES.flatMap((p) => p.groups || []));
   pages = [...PAGES.slice(0, -1), ...[...new Set(state.settings.map((s) => s.group))].filter((g) => !known.has(g)).map((g) => ({ id: g, title: g, icon: 'sliders', groups: [g], nav: 'This Echo' })), PAGES[PAGES.length - 1]];
   const by = new Map();
-  for (const s of state.settings) { const id = pageOf(s); if (!by.has(id)) by.set(id, []); by.get(id).push(s); }
+  for (const s of state.settings) if (!directHides(s.name)) { const id = pageOf(s); if (!by.has(id)) by.set(id, []); by.get(id).push(s); }
   let head = null;
   for (const pg of pages) {
     const list = by.get(pg.id) || [];
@@ -1520,6 +1526,7 @@ function reveal(key) {
   const shut = el.closest('.hidden');
   if (shut) el = shut.parentElement.closest('.feature, .card') || el;
   el.scrollIntoView({ block: 'center' });
+  if (el.tagName === 'DETAILS') el.open = true;        // a folded part of the AI page (direct.js)
   el.classList.remove('hit'); void el.offsetWidth; el.classList.add('hit');
   setTimeout(() => el.classList.remove('hit'), 2000);
 }
@@ -1613,6 +1620,15 @@ $('identify').onclick = () => identify(echo, echo.hello.name);
 // Anything on the pages that is no setting: [what it is called, page, id to go to, other words for it, (where it is)]
 const FINDABLE = [
   ['AIs, names, models and keys', 'ai', '', 'claude anthropic openai chatgpt gemini google ollama local direct mode prompt instructions voice speech api key'],
+  ['Timers and reminders', 'overview', 'home-timers', 'alarm cancel running left', () => state.direct],
+  ['Backup speech services', 'ai', 'dir-card-backup', 'second listening speaking cloud home fails', () => state.direct],
+  ['Ring colours for home and cloud', 'ai', 'dir-card-ring', 'light speech colour color', () => state.direct],
+  ['Instructions for the AIs', 'ai', 'dir-card-prompt', 'prompt system personality', () => state.direct],
+  ['Senses', 'ai', 'dir-card-sense', 'motion movement light sound detection alarm phone alert temperature', () => state.direct],
+  ['Connections', 'ai', 'dir-card-connect', 'home assistant devices lights mcp tools', () => state.direct],
+  ['Radio', 'ai', 'dir-card-radio', 'stations internet music favourites', () => state.direct],
+  ['Switch to Home Assistant', 'ai', 'dir-card-switch', 'mode esphome', () => state.direct],
+  ['Wake word', 'wake', 'wake-word', 'alexa echo computer name', () => state.direct],
   ['Compare and copy settings', 'compare', '', 'matrix sync differences other echos same'],
   ['Your Echos', 'echos', '', 'network arbitration key pairing'],
   ['Download from Amazon', 'models', 'davs', 'wake words whisper sound detection model'],
@@ -1734,7 +1750,7 @@ function buildVolumes(el) {
     h('button', { type: 'button', 'data-v': v, onclick: () => set('separate_volumes', v) }, t));
   const one = [row('speaker', 'Volume', 'Music, voice replies, sounds and timers, as on a stock Echo', 'volume')];
   const sep = [
-    row('music', 'Music', 'Music Assistant, Bluetooth from your phone, Home Assistant\'s media player', 'volume'),
+    row('music', 'Music', state.direct ? 'Bluetooth from your phone, Music Assistant' : 'Music Assistant, Bluetooth from your phone, Home Assistant\'s media player', 'volume'),
     kindRow('talk', 'Voice replies', 'What your voice assistant says, and announcements', 'assistant_volume'),
     kindRow('bell', 'Echo sounds', 'The wake sound, button presses and chimes', 'sounds_volume'),
     kindRow('timer', 'Timers', 'The ring of a finished timer', 'timer_volume'),
@@ -1745,7 +1761,7 @@ function buildVolumes(el) {
   const sepBox = h('div', {}, sep.map((x) => x.el),
     h('p', { class: 'vol-hint' }, 'Follow music: it stays as far above or below the music volume as you set, and moves with it. ' +
       'The volume buttons change what is playing: a call, a reply (the light ring turns cyan), a ringing timer, otherwise the music; one that follows the music moves with it.'),
-    h('div', { class: 'card-foot' }, h('span', { class: 'help' }, haBadge(),
+    state.direct ? null : h('div', { class: 'card-foot' }, h('span', { class: 'help' }, haBadge(),
       ' The media player\'s volume is the music volume; "Assistant volume", "Sounds volume", "Timer volume" and "Call volume" set the others while they have their own.')));
 
   function paint() {
@@ -1765,7 +1781,7 @@ function buildVolumes(el) {
 
 function render() {
   // (the wake word engine's choices too: a wake plugin installed or removed is another card in its list)
-  const sig = state.settings.map((s) => s.name + (s.name === 'wake_engine' ? ':' + s.choices.join(',') : '')).join() + '|' + !!state.arbitration + '|' + !!state.kiosk_app + '|' + !!state.screen, fresh = sig !== built;
+  const sig = state.settings.map((s) => s.name + (s.name === 'wake_engine' ? ':' + s.choices.join(',') : '')).join() + '|' + !!state.arbitration + '|' + !!state.kiosk_app + '|' + !!state.screen + '|' + !!state.direct, fresh = sig !== built;
   if (fresh) { built = sig; build(); }
   for (const s of state.settings) { const c = controls.get(s.name); if (c) c.update(s); }
   for (const q of quick) { const s = state.settings.find((x) => x.name === q.name); if (s) q.update(s); }
@@ -1865,15 +1881,16 @@ function renderAttention() {
 const quick = [];
 let ovTiles = null, ovEchos = null;
 
+function overviewRow(name, title, sub) {
+  const s = state.settings.find((x) => x.name === name); if (!s) return null;
+  const c = control(s, 'q-'), line = h('p', { class: 'help' }, typeof sub === 'string' ? sub : '');
+  quick.push({ name, update: (x) => { c.update(x); if (typeof sub !== 'string') line.textContent = sub(); } });
+  return h('div', { class: 'row' + (s.type === 'bool' ? '' : ' val') }, h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, h('label', { for: 'q-' + name }, title)), line), h('div', { class: 'ctl' }, c.el));
+}
 function buildOverview(el) {
+  const row = overviewRow;
   ovTiles = h('div', { class: 'tiles' });
   ovEchos = h('div', { class: 'card' });
-  const row = (name, title, sub) => {
-    const s = state.settings.find((x) => x.name === name); if (!s) return null;
-    const c = control(s, 'q-'), line = h('p', { class: 'help' }, typeof sub === 'string' ? sub : '');
-    quick.push({ name, update: (x) => { c.update(x); if (typeof sub !== 'string') line.textContent = sub(); } });
-    return h('div', { class: 'row' + (s.type === 'bool' ? '' : ' val') }, h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, h('label', { for: 'q-' + name }, title)), line), h('div', { class: 'ctl' }, c.el));
-  };
   el.append(ovTiles, flow([titled('Quick controls',
     row('volume', 'Volume', () => (settingValue('separate_volumes') ? 'The music volume; the others are on the Sound page' : 'Everything the Echo plays')),
     row('mute', 'Mute', 'Stops listening for the wake word'),
@@ -1893,6 +1910,7 @@ function featureList() {
 }
 
 function renderOverview() {
+  if (state.direct) { directHomePaint(); return; }
   if (!ovTiles) return;
   const tile = (ic, name, value, sub, href, cls) => h(href ? 'a' : 'div', { class: 'tile' + (cls ? ' ' + cls : ''), href: href || null, 'data-k': name },
     h('span', { class: 'tile-l' }, h('span', { class: 'tile-ic' }, icon(ic)), name), h('span', { class: 'tile-v' }, value), sub ? h('span', { class: 'tile-s' }, sub) : null);
@@ -2482,6 +2500,7 @@ function buildEchos(el, arbSetting, arbKids) {
 function renderNetwork() {
   if (!netHead) return;
   const a = state.arbitration; netHead.innerHTML = ''; netWarn.innerHTML = '';
+  if (!a && state.direct) { netHead.append('Add your other Echos by address below, to compare and copy settings.'); return; }
   if (!a) { netHead.append('The Echo network does not run on this Echo: it needs the wake word heard here, and ESPHome. Add other Echos by address below.'); return; }
   const n = a.members.length + 1;
   netHead.append(...[h('span', { class: 'dot' + (a.network && n > 1 ? ' ok' : '') }),
@@ -3475,7 +3494,7 @@ function nameRow() {
   nameCtl = { paint: () => {
     now.replaceChildren(echo.hello.name, ' ', h('code', { title: 'Node name: ESPHome device name, host name' }, echo.hello.node));
   } };
-  return infoRow('Name', 'Made from the model and its MAC address', 'Made from the model and the end of its MAC address, so no two Echos share it and a reset keeps it. Name it in Home Assistant: on the device\'s page there (the pencil), which is where everything else picks names up from.',
+  return infoRow('Name', 'Made from the model and its MAC address', state.direct ? 'Made from the model and the end of its MAC address, so no two Echos share it and a reset keeps it. Phones see it over Bluetooth. For a name of your own, use the note below.' : 'Made from the model and the end of its MAC address, so no two Echos share it and a reset keeps it. Name it in Home Assistant: on the device\'s page there (the pencil), which is where everything else picks names up from.',
     null, null, now);
 }
 
@@ -3937,13 +3956,14 @@ function clockRow() {
       : [h('span', { class: 'badge bad' }, 'Not set'), h('span', { class: 'row-val-sub' }, 'Nothing has given it the time since it started')]));
   });
   timeCtl = { paint: () => timePaints.forEach((f) => f()) };
+  if (state.direct) return infoRow('Clock', 'Who set this Echo\'s time', 'The Echo has no battery for its clock: after a power cut it asks the internet for the time, and again every 6 hours. Timers, reminders and secure connections need it. The time zone is on the AI page.', null, null, now);
   return infoRow('Clock', 'Who set this Echo\'s time', 'A Dot has no battery for its clock: after a power cut it starts at 1970 until something sets it. Home Assistant does, over the ESPHome link; where Time from the internet is on, an NTP server does while Home Assistant has not.', null, null, now);
 }
 
 function timeServerRow() {
   const val = h('div', { class: 'row-val' });
   timePaints.push(() => { const c = state.clock || {}; val.replaceChildren(c.server ? c.server : `${c.default || 'pool.ntp.org'} (the default)`); });
-  return infoRow('Time server', 'Where Time from the internet asks', 'The NTP server the Echo asks when Time from the internet is on: pool.ntp.org by default, the public NTP pool. On a network kept off the internet, name your router or another NTP server on it (a host name or an IPv4 address). In the settings file and Compare & copy, with the switch.',
+  return infoRow('Time server', state.direct ? 'Who the Echo asks for the time' : 'Where Time from the internet asks', state.direct ? 'pool.ntp.org by default, which is public. On a network kept off the internet, name your router or another time server (NTP) on it.' : 'The NTP server the Echo asks when Time from the internet is on: pool.ntp.org by default, the public NTP pool. On a network kept off the internet, name your router or another NTP server on it (a host name or an IPv4 address). In the settings file and Compare & copy, with the switch.',
     h('button', { onclick: timeServerDialog }, icon('pen'), 'Change…'), null, val);
 }
 

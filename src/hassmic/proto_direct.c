@@ -22,6 +22,9 @@
 #include "core.h"
 #include "direct.h"
 #include "direct_buf.h"
+#include "direct_mcp.h"
+#include "direct_radio.h"
+#include "direct_sense.h"
 #include "direct_tools.h"
 #include "http.h"
 #include "json.h"
@@ -214,14 +217,14 @@ static const char *const parts[] = { "listen", "speak" };
 static struct { char base[256]; time_t until; } down[4]; static int down_at;        /* note_lock */
 
 /* a server in this home: a private address, or a name only the home network knows */
-static int at_home(int o)
+int direct_home_url(const char *u)
 {
-    char u[256]; unsigned a, b; service_url(&conf, o, u, sizeof u);
-    const char *h = strstr(u, "://"); if (!h) return 0;
+    unsigned a, b; const char *h = strstr(u, "://"); if (!h) return 0;
     h += 3; size_t l = strcspn(h, ":/");
     if (sscanf(h, "%u.%u.%*u.%*u", &a, &b) == 2 && strspn(h, "0123456789.") == l) return a == 10 || a == 127 || (a == 192 && b == 168) || (a == 172 && b >= 16 && b < 32);
     return !memchr(h, '.', l) || (l > 6 && !strncmp(h + l - 6, ".local", 6));
 }
+static int at_home(int o) { char u[256]; service_url(&conf, o, u, sizeof u); return direct_home_url(u); }
 static int speech_wish(void)                /* 1 home, 0 cloud, -1 as saved */
 {
     char p[300], w[12] = ""; FILE *f; state_path(p, sizeof p, "speech");
@@ -427,6 +430,7 @@ static int use_tools(int claude, const struct json *j, int its, const char *plac
 static char *think(int route, const char *q, int earlier, enum trouble *why)
 {
     static char no_effort[100], no_tools[100];      /* a model that said so (the worker's: only it has EARLIER) */
+    static char no_hands[100]; static unsigned no_hands_v;      /* one that refused the connected services' tools, as they were then */
     char kind[24], base[256], key[400], model[100], effort[16], place[100]; static __thread char sys[4096]; struct buf talk = { 0 }, about = { 0 }, say = { 0 };
     conf_str(route, "api", "openai", kind, sizeof kind);
     int claude = !strcmp(kind, "anthropic"), retry = 0;
@@ -438,20 +442,27 @@ static char *think(int route, const char *q, int earlier, enum trouble *why)
     int past = earlier ? turns : 0;
     puts_(&about, sys); puts_(&about, "\n\n"); tools_now(&about);
     if (place[0]) { puts_(&about, " The speaker is in "); puts_(&about, place); puts_(&about, "."); }
+    size_t bare = about.n; int hands = 0, without = 0;      /* the connected services' tools (direct_mcp.c) */
+    if (earlier && strcmp(no_tools, model)) { mcp_about(&about, stopper); hands = strcmp(no_hands, model) || no_hands_v != mcp_version(); }
+    if (!hands && about.p) about.p[about.n = bare] = 0;
     for (int i = 0; i < past; i++) { message(&talk, "user", turn[i].q, !i); message(&talk, "assistant", turn[i].a, 0); }
     message(&talk, "user", q, !past);
     *why = T_ODD;
     for (int round = 0; round < ROUNDS && !say.n; round++) {
-        struct buf b = { 0 }, out = { 0 }; struct json j = { 0 }; int used = 0, tools = earlier && strcmp(no_tools, model);
+        struct buf b = { 0 }, out = { 0 }; struct json j = { 0 }; int used = 0, tools = earlier && strcmp(no_tools, model), lent = 0;
         const char *e = !claude && tools && !strcmp(no_effort, model) ? "none" : effort;
         puts_(&b, "{\"model\":"); put_json(&b, model);
         if (claude) { puts_(&b, ",\"max_tokens\":4096,\"output_config\":{\"effort\":"); put_json(&b, e); puts_(&b, "},\"system\":"); put_json(&b, about.p ? about.p : ""); }   /* (thinking counts too) */
         else if (e[0]) { puts_(&b, ",\"reasoning_effort\":"); put_json(&b, e); }
-        if (tools) tools_list(&b, claude);
+        if (tools) { tools_list(&b, claude); if (hands) lent = mcp_list(&b, claude); puts_(&b, "]"); }
         puts_(&b, ",\"messages\":[");
         if (!claude) { message(&b, "system", about.p ? about.p : "", 1); puts_(&b, ","); }
         put(&b, talk.p ? talk.p : "", talk.n); puts_(&b, "]}"); b.bad |= talk.bad | about.bad;
         *why = ask(model, base, claude ? "/messages" : "/chat/completions", key, claude, "Content-Type: application/json", &b, &out, NULL, NULL);
+        if (*why == T_REFUSED && lent && !strstr(said, "reasoning_effort")) {      /* perhaps for one of theirs: once more without them, so that the Echo still answers */
+            fprintf(stderr, "direct: %s: once more without the connected services' tools\n", model);
+            hands = 0; without = 1; about.p[about.n = bare] = 0; round--; buf_free(&b); buf_free(&out); continue;
+        }
         if (*why == T_REFUSED && tools && !claude && retry < 2) {
             /* OpenAI's newer models take tools here only without reasoning; some local models take none at all */
             char *no = strstr(said, "reasoning_effort") && strcmp(no_effort, model) ? no_effort : strcasestr(said, "tool") ? no_tools : NULL;
@@ -459,6 +470,7 @@ static char *think(int route, const char *q, int earlier, enum trouble *why)
         }
         if (!*why) {
             *why = T_ODD;
+            if (without) { snprintf(no_hands, sizeof no_hands, "%s", model); no_hands_v = mcp_version(); without = 0; }
             if (out.p && json_parse(&j, out.p, out.n)) json_free(&j), memset(&j, 0, sizeof j);
             int its = claude ? 0 : json_get(&j, json_first(&j, json_get(&j, 0, "choices")), "message");
             char *t = malloc(out.n + 1);    /* (unescaped it is never longer) */
@@ -545,6 +557,7 @@ static void answer(unsigned run, const int16_t *pcm, size_t n)
     char text[2048], name[80], sorry[240]; const char *q; enum trouble t; int used, then;
     if (conf_load()) { failed(run); return; }
     colour(run, at_home(service_of(HEAR, &then)));
+    mcp_fresh(&conf);                       /* while the words are being found out */
     if ((t = hear(pcm, n, text, sizeof text, &used))) {
         noted(t, "Listening");
         if (t == T_CUT || !mine(run)) return;
@@ -591,7 +604,7 @@ static void remind(void)
     memmove(due, due + 1, sizeof *due * (size_t)--ndue);
     run = gen; stop_run = 0;
     pthread_mutex_unlock(&core_lock);
-    snprintf(words, sizeof words, "Here's your reminder: %s. Again: %s.", text, text);
+    snprintf(words, sizeof words, strncmp(id, SENSE_ALERT, sizeof SENSE_ALERT - 1) ? "Here's your reminder: %s. Again: %s." : "%s Again: %s", text, text);
     if (!conf_load() && speak(run, words)) return;
     pthread_mutex_lock(&core_lock);         /* no voice for it: it rings, with its words on the page and the screen */
     if (run == gen) core_timer_finished(id, text, 0);
@@ -647,15 +660,17 @@ static int take(const struct json *j, int obj, const char *key, int plain, char 
     return bad ? -1 : 0;
 }
 
-/* The entry of the saved settings that WHAT names ("listen", "speak", either with "-backup", a route's number), -1 none */
+/* The entry of the saved settings that WHAT names ("listen", "speak", either with "-backup", a route's number, "connection-" and its
+ * number), -1 none */
 static int entry(const char *what)
 {
     if (!strcmp(what, "listen") || !strcmp(what, "speak")) return json_get(&conf, 0, what);
     if (!strcmp(what, "listen-backup")) return json_get(&conf, json_get(&conf, 0, "listen"), "backup");
     if (!strcmp(what, "speak-backup")) return json_get(&conf, json_get(&conf, 0, "speak"), "backup");
+    int link = !strncmp(what, "connection-", 11); if (link) what += 11;
     if (!isdigit((unsigned char)what[0])) return -1;
     int n = atoi(what), i = 0;
-    JSON_EACH(&conf, json_get(&conf, 0, "routes"), r) if (i++ == n) return r;
+    JSON_EACH(&conf, json_get(&conf, 0, link ? "connections" : "routes"), r) if (i++ == n) return r;
     return -1;
 }
 
@@ -706,6 +721,39 @@ static int put_route(struct buf *b, const struct json *j, int r, char names[][64
     return 0;
 }
 
+/* An outside service whose tools the AIs may use (direct_mcp.c); its token is a key like the others */
+static int put_connection(struct buf *b, const struct json *j, int o, char *err, size_t cap)
+{
+    char title[64], url[256], tool[136]; int n = 0;
+    if (take(j, o, "title", 0, title, sizeof title) || !title[0]) { snprintf(err, cap, "every connection needs a title of at most 63 letters"); return -1; }
+    if (take(j, o, "url", 1, url, sizeof url) || !url[0]) { snprintf(err, cap, "%s: which address?", title); return -1; }
+    puts_(b, "{\"title\":"); put_json(b, title); puts_(b, json_bool(j, json_get(j, o, "on"), 1) ? ",\"on\":true" : ",\"on\":false");
+    if (put_service(b, j, o, title, err, cap)) return -1;
+    puts_(b, ",\"off\":[");
+    JSON_EACH(j, json_get(j, o, "off"), t) {
+        if (n == MCP_OFF_MAX) { snprintf(err, cap, "%s: at most %d tools can be switched off", title, MCP_OFF_MAX); return -1; }
+        if (json_type(j, t) != J_STR || j->t[t].end - j->t[t].start > 128 || !json_str(j, t, tool, sizeof tool)) { snprintf(err, cap, "%s: that is not a tool", title); return -1; }
+        if (n++) puts_(b, ",");
+        put_json(b, tool);
+    }
+    puts_(b, "]}");
+    return 0;
+}
+/* J's connections into B; where it has none ("connections" missing: the other settings were changed) the saved ones stay */
+static int put_connections(struct buf *b, const struct json *j, char *err, size_t cap)
+{
+    int new = json_get(j, 0, "connections"), old = json_get(&conf, 0, "connections"), n = 0;
+    if (new < 0) { if (old >= 0) { puts_(b, ",\"connections\":"); raw(b, &conf, old); } return 0; }
+    puts_(b, ",\"connections\":[");
+    JSON_EACH(j, new, o) {
+        if (n == MCP_CONNS) { snprintf(err, cap, "at most %d connections", MCP_CONNS); return -1; }
+        if (n++) puts_(b, ",");
+        if (put_connection(b, j, o, err, cap)) return -1;
+    }
+    puts_(b, "]");
+    return 0;
+}
+
 #define ZONE_SET "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789/_+-"
 static int colour_ok(const char *c) { return !c[0] || (c[0] == '#' && strlen(c) == 7 && strspn(c + 1, "0123456789abcdefABCDEF") == 6); }
 /* The time zone, to root's main.sh as clock.c hands it Home Assistant's: here the browser knew it when it saved */
@@ -725,6 +773,15 @@ int direct_save(const char *text, char *err, size_t cap)
     if (!access(p, F_OK)) conf_load();      /* the keys that stay */
     static const char *const part[] = { "listen", "speak" }, *const who[] = { "Listening", "Speaking" }, *const extra[] = { "language", "voice" };
     puts_(&b, "{\"version\":1");
+    if (json_get(&j, 0, "connections") >= 0 && json_get(&j, 0, "routes") < 0) {        /* these alone: all else stays as it is saved */
+        for (int k = json_first(&conf, 0), o; k >= 0; k = json_next(&conf, 0, o)) {
+            o = json_next(&conf, 0, k);
+            if (!json_streq(&conf, k, "version") && !json_streq(&conf, k, "connections")) { puts_(&b, ","); raw(&b, &conf, k); puts_(&b, ":"); raw(&b, &conf, o); }
+        }
+        n = json_len(&conf, json_get(&conf, 0, "routes"));
+        if (put_connections(&b, &j, err, cap)) goto out;
+        goto write;
+    }
     for (int i = 0; i < 2; i++) {
         int o = json_get(&j, 0, part[i]);
         if (take(&j, o, extra[i], 1, v, sizeof v)) { snprintf(err, cap, "%s: that is not a %s", who[i], extra[i]); goto out; }
@@ -763,12 +820,15 @@ int direct_save(const char *text, char *err, size_t cap)
         if (n++) puts_(&b, ",");
         if (put_route(&b, &j, r, names, &nn, err, cap)) goto out;
     }
-    puts_(&b, "]}\n");
+    puts_(&b, "]");
+    if (put_connections(&b, &j, err, cap)) goto out;
+write:
+    puts_(&b, "}\n");
     if (b.bad) { snprintf(err, cap, "out of memory"); goto out; }
     if (statefile_write(p, 0600, b.p, b.n)) { snprintf(err, cap, "could not be saved: %s", strerror(errno)); goto out; }
     fprintf(stderr, "direct: settings saved, %d AI%s\n", n, n == 1 ? "" : "s");
     pthread_mutex_lock(&note_lock); note.what = T_NONE; pthread_mutex_unlock(&note_lock);      /* it may be what was just put right */
-    if (!conf_load()) zone_tell();
+    if (!conf_load()) { zone_tell(); if (direct_running()) mcp_fresh(&conf); }
     rc = 0;
 out:
     conf_free();
@@ -820,7 +880,9 @@ static void *try_thread(void *arg)
 }
 int direct_try(const char *what)
 {
-    pthread_t t; char *w = strdup(what); int rc = -1;
+    pthread_t t; char *w; int rc = -1;
+    if (!strncmp(what, "connection-", 11)) { rc = !conf_load() ? mcp_try(&conf, atoi(what + 11)) : -1; conf_free(); return rc; }
+    w = strdup(what);
     pthread_mutex_lock(&note_lock);
     if (w && !try_.busy && !pthread_create(&t, NULL, try_thread, w)) {
         pthread_detach(t); w = NULL; rc = 0;
@@ -837,6 +899,31 @@ int direct_speech(const char *where)
     if (strcmp(where, "home") && strcmp(where, "cloud") && strcmp(where, "saved")) return -1;
     state_path(p, sizeof p, "speech"); snprintf(w, sizeof w, "%s\n", where);
     return statefile_write(p, 0644, w, strlen(w)) ? -1 : 0;
+}
+
+/* The wake word: Home Assistant's select picks it in the other modes, here the page does */
+int direct_wake(const char *id)
+{
+    const struct core_wake_word *w; int i = 0, n;
+    pthread_mutex_lock(&core_lock);
+    n = core_wake_words(&w);
+    while (i < n && strcmp(w[i].id, id)) i++;
+    if (i < n) core_wake_word(i);
+    pthread_mutex_unlock(&core_lock);
+    return i < n ? 0 : -1;
+}
+static void status_wake(struct buf *b)
+{
+    const struct core_wake_word *w; int act[CORE_WAKE_ACTIVE_MAX];
+    pthread_mutex_lock(&core_lock);
+    int n = core_wake_words(&w), k = n ? core_wake_active(act) : 0;
+    puts_(b, ",\"wake\":[");
+    for (int i = 0; i < n; i++) {
+        puts_(b, i ? ",{\"id\":" : "{\"id\":"); put_json(b, w[i].id); put_pair(b, "name", w[i].name);
+        puts_(b, (k > 0 && act[0] == i) || (k > 1 && act[1] == i) ? ",\"on\":true}" : ",\"on\":false}");
+    }
+    pthread_mutex_unlock(&core_lock);
+    puts_(b, "]");
 }
 
 int direct_connect(int direct)
@@ -880,6 +967,9 @@ char *direct_status(void)
         if (k >= 0) { puts_(&b, ",\"backup\":"); status_service(&b, k); puts_(&b, at_home(k) ? ",\"home\":true}" : ",\"home\":false}"); }
         puts_(&b, "}");
     }
+    /* where the next request's speech goes, a service that is down now left out: as service_of() will choose */
+    for (int i = 0; i < 2; i++) { int x; put_pair(&b, i ? "speaks" : "hears", any ? at_home(service_of(i, &x)) ? "home" : "cloud" : ""); }
+    puts_(&b, ",\"timers\":"); tools_items(&b); status_wake(&b);
     puts_(&b, ",\"routes\":[");
     if (any) JSON_EACH(&conf, json_get(&conf, 0, "routes"), r) {
         int k = 0;
@@ -888,7 +978,8 @@ char *direct_status(void)
         JSON_EACH(&conf, json_get(&conf, r, "names"), t) if (json_str(&conf, t, v, 64)) { if (k++) puts_(&b, ","); put_json(&b, v); }
         puts_(&b, "]}");
     }
-    puts_(&b, "],\"trouble\":");
+    puts_(&b, "],\"connections\":"); mcp_status(&conf, &b);
+    puts_(&b, ",\"trouble\":");
     pthread_mutex_lock(&note_lock);
     if (note.what == T_NONE) puts_(&b, "null");
     else {
@@ -915,9 +1006,11 @@ void direct_start(void)
     mic = malloc(REQUEST_S * RATE * 2);
     if (!mic || !copy || pthread_create(&t, NULL, worker, copy)) { fprintf(stderr, "direct: not available\n"); return; }
     pthread_detach(t);
-    if (!conf_load()) zone_tell();          /* (said at once what is wrong with it) */
+    if (!conf_load()) { zone_tell(); mcp_fresh(&conf); }        /* (said at once what is wrong with it) */
     conf_free();
     tools_start(&(struct tool_hooks){ say_later, speech_choice });
+    sense_start(say_later);
+    radio_begin();
     pthread_mutex_lock(&core_lock);
     sntp_enabled(1);                        /* no Home Assistant gives the time, and certificates need it */
     core_link(1, 1);                        /* the way in main.c starts runs: there is always someone to ask */
@@ -937,4 +1030,4 @@ static void print_mdns(void)                /* the settings page, for a browser 
 }
 
 const struct proto proto_direct = { .id = "direct", .port = 26055, .serve = serve, .start = start, .audio = audio, .stop = drop,
-                                    .cancel = drop, .end = end, .print_mdns = print_mdns };
+                                    .cancel = drop, .end = end, .sound = sense_heard, .print_mdns = print_mdns };

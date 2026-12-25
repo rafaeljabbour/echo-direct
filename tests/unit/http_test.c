@@ -40,7 +40,7 @@ int main(int argc, char **argv)
     }
     struct http r = { .verify = 1, .connect_s = 10, .agent = "hassmic-test" };
     const char *hdrs[16]; int nh = 0, o; const char *path = NULL; struct out out = { .end_after = -1 }; long stop_ms = -1;
-    while ((o = getopt(argc, argv, "kn:SPLH:d:c:t:l:e:x:o:D:w:")) != -1) switch (o) {
+    while ((o = getopt(argc, argv, "kn:SPLAH:d:c:t:l:e:x:o:D:w:")) != -1) switch (o) {
     case 'D': {
         FILE *f = fopen(optarg, "rb"); static char *b; long l;
         if (!f || fseek(f, 0, SEEK_END) || (l = ftell(f)) < 0 || fseek(f, 0, SEEK_SET) || !(b = malloc((size_t)l + 1)) || fread(b, 1, (size_t)l, f) != (size_t)l) return 2;
@@ -52,6 +52,7 @@ int main(int argc, char **argv)
     case 'S': r.redirect_https = 1; break;
     case 'P': r.plain = 1; break;
     case 'L': r.lan = 1; break;
+    case 'A': r.away = 1; break;
     case 'H': if (nh < 15) hdrs[nh++] = optarg; break;
     case 'd': r.body = optarg; r.body_len = strlen(optarg); break;
     case 'c': r.connect_s = atoi(optarg); break;

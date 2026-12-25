@@ -22,4 +22,13 @@ struct a2dp_codec {
 
 extern const struct a2dp_codec a2dp_codecs[];      /* in order of preference; the source still picks */
 extern const int a2dp_ncodecs;
+
+/* A stream of AAC in ADTS frames, as internet radio sends it (direct_radio.c), by the same firmware library; one thread
+ * a stream.  aac_stream_frame: one whole ADTS frame of N bytes decoded into OUT, room for CAP samples: frames of *CH
+ * (1 or 2) channels at *RATE, 0 none */
+struct aac_stream;
+int aac_stream_usable(void);                        /* the library is on this device.  Any thread */
+struct aac_stream *aac_stream_open(void);           /* NULL: it is not */
+unsigned aac_stream_frame(struct aac_stream *s, const uint8_t *adts, size_t n, int16_t *out, size_t cap, unsigned *ch, unsigned *rate);
+void aac_stream_close(struct aac_stream *s);        /* NULL is fine */
 #endif

@@ -1,0 +1,159 @@
+// The AI page's card "Connections" (direct_mcp.c): outside services whose tools the AIs may use, such as Home Assistant's for
+// lights and music.  They come with GET /api/direct ("connections"), a token only as whether there is one.  A change sends
+// them alone (POST "save" with nothing but "connections": the Echo leaves its other settings as they are); a token that was
+// not typed again is named by the connection that has it ("keep"), and the Echo refuses that for another address.
+
+const connShown = new Set();                                // the addresses whose tools are unfolded
+let connDrawn = '', connBusy = null;
+
+const CONN_TROUBLE = { ...DIR_TROUBLE, key: 'The token was not accepted', address: 'Nothing of this kind is at this address', refused: 'It did not take the request' };
+const connAll = () => (dir && dir.connections) || [];
+const connSame = (a, b) => a.replace(/\/+$/, '') === b.replace(/\/+$/, '');
+const connIsHa = (url) => /\/api\/mcp(\/|$)/.test(url);
+// What the Echo does itself: Home Assistant's own way of it only confuses an AI.  Off at first, its switches are there
+const CONN_HA_OFF = ['intent__HassCancelAllTimers', 'HassCancelAllTimers', 'llm__GetDateTime', 'GetDateTime'];
+const connCount = (n) => `${n} tool${n === 1 ? '' : 's'}`;
+const connConfig = () => connAll().map((c, i) => ({ title: c.title, url: c.url, on: c.on, off: [...c.off], keep: `connection-${i}` }));
+
+const connCard = directCard({
+  id: 'connect', title: 'Connections', order: 40, open: false,
+  summary: () => {
+    if (!dir) return '';
+    const on = connAll().filter((c) => c.on), bad = on.filter((c) => c.reads && !c.up);
+    return bad.length ? `${bad.map((c) => c.title).join(', ')}: no answer` : on.length ? on.map((c) => c.title).join(', ') : 'None: lights, TV and music can be connected';
+  },
+  render: (el) => {
+    if (!dir) { el.append(h('div', { class: 'row info' }, h('p', { class: 'help' }, 'Reading…'))); return; }
+    const all = connAll(), ha = all.some((c) => connIsHa(c.url));
+    el.append(...[
+      h('div', { class: 'row info' }, h('p', { class: 'help' }, 'The Echo stays the brain, a connected service lends it hands: with Home Assistant you can say “Turn off the lights in the kitchen”. ',
+        'What such a service answers goes to the AI you asked, like your question does.', dir.direct ? '' : ' Used when the Echo answers directly.')),
+      ...all.flatMap(connRow),
+      all.length < 4 ? h('div', { class: 'card-foot' }, ha ? null : h('button', { class: all.length ? '' : 'primary', onclick: () => connHaForm() }, 'Connect Home Assistant…'),
+        h('button', { onclick: () => connForm() }, 'Add another service…')) : null,
+    ].filter(Boolean));
+  },
+});
+
+function connRow(c, i) {
+  const given = c.tools.filter((t) => t.given).length, open = connShown.has(c.url);
+  const is = c.busy ? 'Asking…' : !c.on ? 'Off' : c.up ? `Connected, ${connCount(given)} in use` : c.reads ? CONN_TROUBLE[c.what] || c.what : 'Not asked yet';
+  const on = h('input', { type: 'checkbox', id: `conn-on-${i}`, role: 'switch', 'aria-label': `Use ${c.title}` });
+  on.checked = c.on; on.onchange = () => connChange((l) => { l[i].on = on.checked; }, `${c.title} ${on.checked ? 'on' : 'off'}`);
+  return [h('div', { class: 'row info' },
+    h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, c.title), h('div', { class: 'row-val' }, is, h('span', { class: 'row-val-sub' }, c.url)), connResult(c)),
+    h('div', { class: 'ctl btns' }, h('button', { id: `conn-test-${i}`, disabled: c.busy ? '' : null, onclick: () => connTest(i) }, 'Test'),
+      c.tools.length ? h('button', { id: `conn-tools-${i}`, 'aria-expanded': String(open), onclick: () => { if (open) connShown.delete(c.url); else connShown.add(c.url); connCard.redraw(); } }, open ? 'Hide tools' : 'Tools') : null,
+      h('button', { id: `conn-change-${i}`, onclick: () => (connIsHa(c.url) ? connHaForm : connForm)(i) }, 'Change…'), h('label', { class: 'switch' }, on, h('span'))))]
+    .concat(open ? connTools(c, i) : []);
+}
+// What came of the last look at it: the reason in words, and what to do
+function connResult(c) {
+  if (c.busy || !c.reads) return null;
+  if (c.up) return h('p', { class: 'help dir-test ok', role: 'status' }, h('b', {}, `Works (${(c.ms / 1000).toFixed(1)} s)`), `: ${connCount(c.tools.length)} found`, c.left_out ? `, ${c.left_out} left out because no AI would take ${c.left_out === 1 ? 'it' : 'them'}` : '');
+  const ha = connIsHa(c.url), todo = !ha ? '' : c.what === 'address' ? 'In Home Assistant, open Settings, System, AI and press Enable at Model Context Protocol.'
+    : c.what === 'key' ? 'Make a new token in Home Assistant and put it in with Change.' : c.what === 'unreachable' ? 'Is Home Assistant on, and is this its address?' : '';
+  return h('p', { class: 'help dir-test bad', role: 'status' }, h('b', {}, CONN_TROUBLE[c.what] || c.what), c.said ? `: ${c.said}` : '', todo ? h('span', {}, h('br', {}), todo) : null);
+}
+function connTools(c, i) {
+  const over = c.on && c.tools.some((t) => !t.off && !t.given);
+  return [over ? h('div', { class: 'row info' }, h('p', { class: 'help' }, 'There are more tools than an AI is told of at once: every question gets slower and dearer with each. Switch off what you do not need, and others take its place.')) : null,
+    ...c.tools.map((t, k) => {
+      const s = h('input', { type: 'checkbox', id: `conn-tool-${i}-${k}`, role: 'switch', 'aria-label': `Allow ${t.name}` });
+      s.checked = !t.off;
+      s.onchange = () => connChange((l) => { l[i].off = s.checked ? l[i].off.filter((x) => x !== t.name) : [...l[i].off, t.name]; }, `${t.name} ${s.checked ? 'on' : 'off'}`);
+      return h('div', { class: 'row info conn-tool' }, h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, h('span', {}, t.name), c.on && !t.off && !t.given ? h('span', { class: 'badge' }, 'Left out') : null), t.about ? h('p', { class: 'help' }, t.about) : null),
+        h('div', { class: 'ctl' }, h('label', { class: 'switch' }, s, h('span'))));
+    })].filter(Boolean);
+}
+
+async function connSave(list, done) {
+  if (enc.encode(JSON.stringify(list)).length > 7800) throw new Error('that is more than the Echo takes: fewer tools switched off one by one');
+  await dirSave({ connections: list }, done);
+  connCard.redraw();
+}
+async function connChange(fn, done) {
+  const l = connConfig(); fn(l);
+  try { await connSave(l, done); } catch (e) { toast(errText(e)); }
+  connCard.redraw();
+}
+// Its list of tools now; looked for until it is there (the Echo gives up after some seconds)
+async function connTest(i) {
+  const url = connAll()[i].url;
+  try { await dirPost(`test connection-${i}`); connCard.redraw(); } catch (e) { toast(errText(e)); return; }
+  clearTimeout(connBusy);
+  const look = async () => {
+    if (curPage !== 'ai') return;
+    try { dirTake(await echo.call('GET', '/api/direct')); } catch (e) { /* the next look */ }
+    const c = connAll().find((x) => x.url === url);
+    if (c && c.busy) { connBusy = setTimeout(look, 500); return; }
+    if (c && c.up) connShown.add(url);
+    connCard.redraw();
+  };
+  connBusy = setTimeout(look, 300);
+}
+
+// I: the connection it changes, undefined for a new one.  ENTRY: () => { title, url } or words for what is wrong
+function connDialog(title, i, key, entry, done) {
+  const old = connAll()[i];
+  return dirForm(title, async () => {
+    const e = entry(), k = key.value.trim();
+    if (typeof e === 'string') return e;
+    if (dirKeyBad(k)) { key.focus(); return dirKeyBad(k).replace('a key', 'a token').replace('no key', 'no token'); }
+    const same = old && old.has_key && connSame(old.url, e.url);
+    if (!k && connIsHa(e.url) && !same) { key.focus(); return old ? 'A new address needs its token again.' : 'It needs a token.'; }
+    if (connAll().some((c, n) => n !== i && connSame(c.url, e.url))) return 'This address is connected already.';
+    const l = connConfig(), c = { ...(old ? l[i] : { on: true, off: connIsHa(e.url) ? [...CONN_HA_OFF] : [] }), ...e };
+    if (k || !same) delete c.keep;
+    if (k) c.key = k;
+    if (old) l[i] = c; else l.push(c);
+    await connSave(l, `${c.title} saved`);
+    connTest(old ? i : l.length - 1);
+    return null;
+  }, old && { label: 'Remove…', do: async () => {
+    if (await ask({ title: `Remove ${old.title}?`, ok: 'Remove', danger: true, body: ['Its address and its token go from the Echo, and the AIs can no longer use it.'] })) connChange((l) => l.splice(i, 1), `${old.title} removed`);
+  } });
+}
+const connKeyInput = (old) => dirInput('conn-key', '', { type: 'password', placeholder: old && old.has_key ? 'Leave empty to keep the one the Echo has' : '' });
+
+// Home Assistant, from the address a browser opens it with: device control alone (its other address can change Home Assistant itself)
+function connHaUrl(text) {
+  let u; const t = text.trim();
+  try { u = new URL(/^[a-z]+:\/\//i.test(t) ? t : `http://${t}`); } catch (e) { return ''; }
+  if (!/^https?:$/.test(u.protocol) || !u.hostname || u.username || u.password) return '';
+  const port = u.port ? `:${u.port}` : u.protocol === 'http:' && !/:80(\/|$)/.test(t) ? ':8123' : '';
+  return `${u.protocol}//${u.hostname}${port}${connIsHa(u.pathname) ? u.pathname : '/api/mcp/assist'}`;
+}
+function connHaForm(i) {
+  const old = connAll()[i], url = dirInput('conn-url', old ? old.url.replace(/\/api\/mcp\/assist$/, '') : '', { placeholder: 'http://192.168.1.20:8123' }), key = connKeyInput(old);
+  const f = connDialog('Home Assistant', i, key, () => { const u = connHaUrl(url.value); if (!u) url.focus(); return u ? { title: old ? old.title : 'Home Assistant', url: u } : 'That is not an address. It looks like http://192.168.1.20:8123'; });
+  const li = (...x) => h('li', {}, ...x), b = (x) => h('b', {}, x);
+  f.show(dirField('conn-url', 'Address', url, 'As you open Home Assistant in a browser at home.'),
+    h('div', { class: 'field' }, h('label', { for: 'conn-key' }, 'Token'), key, h('p', { class: 'help' }, 'A password made for the Echo alone. It is sent sealed, never shown again, and goes to this address only.')),
+    h('div', { class: 'field help' }, b('In Home Assistant'), h('ol', { class: 'conn-steps' },
+      li('Switch on its door for AIs: ', b('Settings'), ', ', b('System'), ', ', b('AI'), ', and press ', b('Enable'), ' at Model Context Protocol. Older versions: ', b('Settings'), ', ', b('Devices & services'), ', ', b('Add integration'), ', Model Context Protocol Server.'),
+      li('Make the token: click your name at the bottom left, then ', b('Security'), ', and at the end of the page ', b('Create token'), '. Copy it at once: it is shown only this time. A user of its own, without administrator rights, is the safest.'),
+      li('Choose what the Echo may control: ', b('Settings'), ', ', b('Voice assistants'), ', ', b('Expose'), '.'))));
+  (old ? key : url).focus();
+}
+function connForm(i) {
+  const old = connAll()[i], title = dirInput('conn-title', old ? old.title : '', { maxlength: '60' }), url = dirInput('conn-url', old ? old.url : '', { placeholder: 'http://192.168.1.20:8000/mcp' }), key = connKeyInput(old);
+  const f = connDialog(old ? `Change ${old.title}` : 'Add a service', i, key, () => {
+    const t = title.value.trim(), u = url.value.trim();
+    if (!t) { title.focus(); return 'Give it a title.'; }
+    if (dirUrlBad(u)) { url.focus(); return dirUrlBad(u); }
+    return { title: t, url: u };
+  });
+  f.show(h('p', { class: 'help' }, 'Any service with an MCP server that is reached by an address (Streamable HTTP). Its tools can do what the service lets them: connect only ones you trust.'),
+    dirField('conn-title', 'Title', title, 'What it is, in a word or two. The AIs read it.'),
+    dirField('conn-url', 'Address', url, 'Usually ending in /mcp. Plain http:// only for a server in your own network.'),
+    dirField('conn-key', 'Token', key, 'If the service wants one. It is sent sealed, never shown again, and goes to this address only.'));
+  title.focus();
+}
+
+// Drawn again when an answer of the Echo's says something new
+setInterval(() => {
+  if (curPage !== 'ai' || !dir) return;
+  const now = JSON.stringify([dir.direct, dir.connections]);
+  if (now !== connDrawn) { connDrawn = now; connCard.redraw(); }
+}, 700);

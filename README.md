@@ -10,12 +10,15 @@ your own server. No Alexa, no hub and no PC needed.**
   the room and over its own music.
 - **Your voice can stay at home.** An old PC can turn speech into words, so no recording leaves the house.
 - **Timers, reminders, the weather, the volume, the time**: the AI does them on the Echo itself.
+- **Hands for the house.** Connect Home Assistant, or any MCP server, and the AI can switch lights, the TV or a PC.
+- **Internet radio** without an account: "play some jazz radio".
+- **Senses.** Ask whether it is dark or something moves. It can tell you, and your phone, that it may have heard a smoke
+  alarm or breaking glass; it does not replace a real one.
 - **A real conversation.** It remembers the last few questions, and you can interrupt it.
 - **Says what is wrong**, aloud: no credit left, a key that is not accepted, a service that is down.
-- **Home Assistant if you want it.** One button switches between answering directly and being a Home Assistant voice
-  satellite.
+- **Or all Home Assistant.** One button makes it a Home Assistant voice satellite instead.
 
-![The AI page: how the Echo answers, the AIs with their names and models, and the services that listen and speak](docs/img/ai-page.png)
+![The AI page: who answers to which name, the services that listen and speak, your place, and the folded parts below](docs/img/ai-page.png)
 
 > [!IMPORTANT]
 > **Echo Direct is built on [echo-dot-assist](https://github.com/Gamer92000/echo-dot-assist) by

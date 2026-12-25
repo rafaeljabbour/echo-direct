@@ -466,7 +466,8 @@ static struct pstream voice = { .lock = PTHREAD_MUTEX_INITIALIZER, .cond = PTHRE
                       earcon = { .lock = PTHREAD_MUTEX_INITIALIZER, .cond = PTHREAD_COND_INITIALIZER },
                       voip = { .lock = PTHREAD_MUTEX_INITIALIZER, .cond = PTHREAD_COND_INITIALIZER, .gain = &call_q16 },
                       bt = { .lock = PTHREAD_MUTEX_INITIALIZER, .cond = PTHREAD_COND_INITIALIZER, .gain = &music_q16 },
-                      plug = { .lock = PTHREAD_MUTEX_INITIALIZER, .cond = PTHREAD_COND_INITIALIZER, .gain = &music_q16 };
+                      plug = { .lock = PTHREAD_MUTEX_INITIALIZER, .cond = PTHREAD_COND_INITIALIZER, .gain = &music_q16 },
+                      radio = { .lock = PTHREAD_MUTEX_INITIALIZER, .cond = PTHREAD_COND_INITIALIZER, .gain = &music_q16 };
 
 /* --- volume: Android's own, the music stream's index (0..its maximum, 30 on the Show), set through IAudioService with
  * the firmware's service tool as the front end is reached (afe_parcel.c): setStreamVolume(stream, index, flags,
@@ -1205,6 +1206,11 @@ int       plug_open(unsigned rate, unsigned channels) { return s_open(&plug, rat
 int       plug_write(const void *data, size_t len) { return s_write(&plug, data, len); }
 long long plug_queued_us(void) { return s_queued_us(&plug); }
 void      plug_close(void) { s_close(&plug, 0); }
+/* internet radio's (direct_radio.c), the same way */
+int       radio_open(unsigned rate, unsigned channels) { return s_open(&radio, rate, channels, SL_ANDROID_STREAM_MEDIA); }
+int       radio_write(const void *data, size_t len) { return s_write(&radio, data, len); }
+long long radio_queued_us(void) { return s_queued_us(&radio); }
+void      radio_close(void) { s_close(&radio, 0); }
 
 /* --- a call as stock's calls have it (2026-11-26, static: docs/re-checkers.md "Calls").  The calling app of every
  * Android Echo (com.amazon.comms.multimodaltachyonarm, headlesstachyon on the Echo Input: AudioController, WebRTC's

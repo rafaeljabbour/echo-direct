@@ -57,6 +57,12 @@ int       plug_write(const void *data, size_t len);
 long long plug_queued_us(void);
 void      plug_close(void);
 
+/* Internet radio's stream (direct_radio.c): like the music stream, beside it, for the reason plug_* has */
+int       radio_open(unsigned rate, unsigned channels);
+int       radio_write(const void *data, size_t len);
+long long radio_queued_us(void);
+void      radio_close(void);
+
 /* Bluetooth speaker stream: like the music stream, beside it */
 int       bt_open(unsigned rate, unsigned channels);
 int       bt_write(const void *data, size_t len);

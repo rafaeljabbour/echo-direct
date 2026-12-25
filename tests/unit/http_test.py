@@ -223,6 +223,10 @@ check(r["rc"] == 0 and r["status"] == 404 and body() == b"no such thing", f"an e
 r = run(f"http://127.0.0.1:{plain}/continue")
 check(ok(r) and body() == b"after 100", f"a 100 Continue before the answer ({r['err']})")
 
+# addresses strangers give (a radio station's): none in the home network
+for u in ("127.0.0.1", "10.1.2.3", "192.168.1.1", "172.16.0.9", "169.254.1.1", "0.0.0.0", "[::1]", "[::]", "[fe80::1]", "[fd00::1]", "[::ffff:192.168.1.1]"):
+    r = run("-A", f"http://{u}:9/"); check(r["rc"] == -1 and "home network refused" in r["err"], f"{u}: refused where only the internet is meant ({r['err']})")
+
 # redirects
 r = run("-n", "3", f"https://127.0.0.1:{s13}/rel/a")
 check(ok(r) and body() == b"relative", f"a relative redirect ({r['err']})")

@@ -24,6 +24,8 @@ struct http {
     int lan;                            /* 1: a plain socket(), which the egress lock keeps on the local network; 0:
                                            net_socket (any address) */
     int verify;                         /* 1: the certificate checked (tls.c) */
+    int away;                           /* 1: no address in the home network, a redirect's neither (an address strangers gave: a radio station's) */
+    int icy;                            /* 1: "ICY 200 OK" is an answer too (old Shoutcast servers) */
     /* times (s; 0: none, but CONNECT_S 0 is 30 s): CONNECT_S for each address's connection and TLS handshake, TOTAL_S for all of it from the
      * name lookup on, and the transfer fails when fewer than LOW_BYTES came in any LOW_S (libcurl's low speed limit:
      * LOW_BYTES 1 = nothing in LOW_S; a moving window, LOW_S at most 64) */
@@ -33,8 +35,10 @@ struct http {
      * before any of its body; BODY with each piece.  Either returns nonzero to end it there (http_run: HTTP_ENDED) */
     int (*head)(void *arg, int status, long long length);
     int (*data)(void *arg, const void *d, size_t n);
+    void (*field)(void *arg, const char *name, const char *value);      /* may be NULL: every header line; NAME "" before an answer's first (a redirect's too) */
     void *arg;
     /* out */
+    char *from; size_t from_cap;        /* may be NULL: the address the final answer came from, after redirects */
     int status;                         /* the final response's (0 if none came) */
 };
 
@@ -43,6 +47,9 @@ enum { HTTP_OK = 0, HTTP_FAILED = -1, HTTP_ENDED = -2, HTTP_CANCELLED = -3 };
 /* Runs R; HTTP_OK when the whole body came (whatever its status), HTTP_ENDED when a callback ended it, HTTP_CANCELLED
  * when STOP did, HTTP_FAILED with why in ERR.  Blocks; no lock held. */
 int http_run(struct http *r, char *err, size_t cap);
+
+/* REF as a document at BASE means it (a playlist's entry), into OUT: 0, or -1 (another scheme, too long, no address) */
+int http_join(const char *base, const char *ref, char *out, size_t cap);
 
 /* A certificate's refusal, for the words around it ("the settings page's ... off accepts it"): ERR as http_run left it */
 int http_cert_refused(const char *err);

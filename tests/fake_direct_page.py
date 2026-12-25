@@ -1,0 +1,76 @@
+#!/usr/bin/env python3
+"""What the settings page shows of direct mode (GET and POST /api/direct in src/hassmic/web.c), on build/hassmic-host: the
+timers and reminders and their cancelling, the wake word, where speech goes now, the one flag the page decides by, and
+that Home Assistant mode keeps its own answers."""
+import gzip, json, os, re, subprocess, sys, tempfile, time
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from webclient import Browser, req, wait_port
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PORT, WEB = 26158, 26159
+HOME, CLOUD = "http://127.0.0.1:9/v1", "https://cloud.example/v1"       # (nothing here asks them anything)
+
+
+def main():
+    state = tempfile.mkdtemp(); f = lambda n: os.path.join(state, n); log = f("log"); now = int(time.time()); proc = None
+    word = lambda n: open(f(n)).read()
+    def write(n, t):
+        with open(f(n), "w") as g: g.write(t)
+    def run(mode):
+        p = subprocess.Popen([f"{ROOT}/build/hassmic-host", "-P", mode, "-p", str(PORT), "-n", "Test Echo", "-B", "-W", str(WEB), "-z", "0", "-a", "0", "-o", "0"],
+                             env=dict(os.environ, HASSMIC_STATE=state, HASSMIC_PLAY="/dev/null", HASSMIC_CAP="/dev/zero", HASSMIC_CLOCK_FROM=f("clock-from")), stderr=open(log, "a"), start_new_session=True)
+        wait_port(WEB); return p
+    write("config", "wake_sound=off\n"); write("clock-from", "ha")
+    write("direct.json", json.dumps({"listen": {"url": HOME, "backup": {"url": CLOUD, "key": "K-stt"}}, "speak": {"url": CLOUD, "key": "K-tts"},
+                                     "routes": [{"title": "Haiku", "names": [], "api": "anthropic", "url": CLOUD, "key": "K-claude", "model": "m"}]}))
+    item = lambda n, text, due, **kw: {"number": n, "reminder": 0, "repeat": 0, "total": 0, "due": now + due, "text": text, **kw}
+    write("direct-timers.json", json.dumps([item(1, "pasta", 500, total=540), item(2, 'the "bins" <b>\nout', 50000, reminder=1, repeat=1), item(3, "", 900, total=900), item(4, "call", 7000, reminder=1)]))
+    try:
+        proc = run("direct"); b = Browser(WEB); kept = lambda: [x["number"] for x in json.loads(word("direct-timers.json"))]
+        for body in (b"cancel 1", b"cancel 0", b"wake alexa"): assert req(WEB, "POST", "/api/direct", body)[0] == 401
+        assert req(WEB, "GET", "/api/direct")[0] == 401 and kept() == [1, 2, 3, 4], "unsigned: let in"
+        stranger = b.headers("POST", "/api/direct", b"cancel 1"); assert req(WEB, "POST", "/api/direct", b"cancel 1", stranger)[0] == 401 and kept() == [1, 2, 3, 4], "a browser nobody approved: let in"
+        assert b.login_with_button(proc), "no login"
+        print("ok   nobody sees or cancels a timer without the login")
+        raw = lambda: b.call("GET", "/api/direct")[2].decode(); get = lambda: json.loads(raw())
+        def post(body): st, _, out = b.call("POST", "/api/direct", body); return st, json.loads(out)
+        d = get(); t = {x["number"]: x for x in d["timers"]}
+        assert [(x["kind"], x["repeat"], x["text"]) for x in d["timers"]] == [("timer", t[1]["repeat"], "pasta"), ("reminder", "daily", t[2]["text"]), ("timer", t[1]["repeat"], ""), ("reminder", t[1]["repeat"], "call")], d["timers"]
+        assert t[2]["text"].startswith('the "bins" <b>') and t[1]["total_s"] == 540 and 480 < t[1]["left_s"] <= 500 and 49900 < t[2]["left_s"] <= 50000, d["timers"]
+        assert "K-" not in raw(), "a key"
+        print("ok   timers and reminders: what for, how long still, how often; no key among it")
+        for body in (b"cancel 9", b"cancel", b"cancel ", b"cancel -1", b"cancel 1 2", b"cancel 0x1", b"cancel all", b"cancel 99999999999999999999"):
+            st, a = post(body); assert st == 400 and a["error"] and kept() == [1, 2, 3, 4], (body, st, a)
+        st, a = post(b"cancel 1"); assert st == 200 and [x["number"] for x in a["timers"]] == [2, 3, 4] == kept(), (st, a)
+        hd = b.headers("POST", "/api/direct", b"cancel 2"); assert req(WEB, "POST", "/api/direct", b"cancel 2", hd)[0] == 200 and kept() == [3, 4]
+        assert req(WEB, "POST", "/api/direct", b"cancel 2", hd)[0] == 401, "the same request again: taken"
+        st, a = post(b"cancel 1"); assert st == 400 and "over already" in a["error"], a
+        st, a = post(b"cancel 0"); assert st == 200 and a["timers"] == [] == kept() and post(b"cancel 0")[0] == 400, a
+        print("ok   cancelled: one, then all, on the disk too; a wrong number changes nothing")
+        assert (d["hears"], d["speaks"]) == ("home", "cloud"), d
+        a = post(b"speech cloud")[1]; assert (a["hears"], a["speaks"], a["wish"]) == ("cloud", "cloud", "cloud"), a
+        a = post(b"speech home")[1]; assert (a["hears"], a["speaks"]) == ("home", "cloud"), a
+        print("ok   where speech goes now: as set, and after another wish")
+        w = d["wake"]; assert w and all(x["id"] and x["name"] for x in w) and sum(x["on"] for x in w) == 1, w
+        other = next((x["id"] for x in w if not x["on"]), w[0]["id"]); st, a = post(b"wake " + other.encode()); assert st == 200 and [x["id"] for x in a["wake"] if x["on"]] == [other], a
+        for bad in (b"wake ", b"wake nobody", b"wake ../x", b"wake " + b"x" * 900): st, a = post(bad); assert st == 400 and a["error"] and [x["id"] for x in get()["wake"] if x["on"]] == [other], (bad, a)
+        print(f"ok   the wake word is picked here ({len(w)} to pick from); an unknown one is refused")
+        s = b.state(); assert s["direct"] is True and not any("only Alexa" in x or "whisper" in x.lower() for x in s["warnings"]), s["warnings"]
+        plain = lambda r: gzip.decompress(r[2]) if r[2][:2] == b"\x1f\x8b" else r[2]
+        html = plain(req(WEB, "GET", "/")).decode()
+        for js in sorted(x for x in os.listdir(f"{ROOT}/web") if re.fullmatch(r"direct.*\.js", x)):
+            st, h, body = req(WEB, "GET", "/" + js); assert st == 200 and len(body) > 200, (js, st)
+            assert re.search(rf'src="/?{re.escape(js)}', html), f"{js}: not in index.html"
+        print("ok   the page knows the mode by one flag, and every script of it is served")
+        proc.terminate(); proc.wait(5); proc = run("esphome"); b = Browser(WEB, b.sk); assert b.login() == "approved", "the browser forgotten"
+        s = b.state(); d = json.loads(b.call("GET", "/api/direct")[2]); assert s["direct"] is False and d["direct"] is False, (s["direct"], d["direct"])
+        print("ok   Home Assistant mode: the flag is off")
+        text = word("log"); assert not any(k in text for k in ("K-stt", "K-tts", "K-claude")), "a key in the log"
+        print("PASS")
+    except BaseException:
+        print("".join(open(log).readlines()[-30:]), file=sys.stderr); raise
+    finally:
+        if proc: proc.kill()
+
+
+main()

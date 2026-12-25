@@ -167,6 +167,14 @@ int clock_from_ntp(uint32_t epoch, long long boot_cs)
 static const char *const TZDATA[] = { "/data/misc/zoneinfo/current/tzdata", "/data/misc/zoneinfo/tzdata",
                                       "/system/usr/share/zoneinfo/tzdata" };
 
+int clock_zone_country(const char *zone, char cc[3])
+{
+    const char *t = getenv("HASSMIC_TZDATA"); int f = t ? tz_country(t, zone, cc) : 0;
+    for (size_t i = 0; !t && !f && i < sizeof TZDATA / sizeof *TZDATA; i++) f = tz_country(TZDATA[i], zone, cc);
+    if (!f) cc[0] = 0;
+    return f;
+}
+
 /* how the zone was found, as state/zone says it: the country of Home Assistant's home location, the Wi-Fi's country,
  * the zone set kept, a guess among those of the rule, the rule itself (no zone has it) */
 enum { ZONE_HOME, ZONE_WIFI, ZONE_KEPT, ZONE_GUESS, ZONE_RULE };

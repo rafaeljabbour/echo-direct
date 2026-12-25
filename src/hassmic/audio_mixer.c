@@ -126,7 +126,8 @@ void play_close(enum play_end how)
  * see, an output that drains at a rate of its own or stalls, shows there. */
 struct stream { MixerHandle h; unsigned bps; long long t0, written; atomic_int *gain; float g; int steer; struct mixsteer ms; const char *name; };   /* g: the glide's now */
 static struct stream music = { .gain = &music_q16, .steer = 1, .name = "music" }, bt = { .gain = &music_q16, .steer = 1, .name = "Bluetooth speaker" },
-                     voip = { .gain = &call_q16, .name = "Voip" }, plug = { .gain = &music_q16, .steer = 1, .name = "plugin music" };
+                     voip = { .gain = &call_q16, .name = "Voip" }, plug = { .gain = &music_q16, .steer = 1, .name = "plugin music" },
+                     radio = { .gain = &music_q16, .steer = 1, .name = "radio" };
 
 static long long raw_us(void)
 {
@@ -199,6 +200,11 @@ int       plug_open(unsigned rate, unsigned channels) { return s_open(&plug, rat
 long long plug_queued_us(void) { return s_queued_us(&plug); }
 int       plug_write(const void *data, size_t len) { return s_write(&plug, data, len); }
 void      plug_close(void) { s_close(&plug); }
+/* internet radio's (direct_radio.c), the same way */
+int       radio_open(unsigned rate, unsigned channels) { return s_open(&radio, rate, channels, MIXER_PLAY_MUSIC); }
+long long radio_queued_us(void) { return s_queued_us(&radio); }
+int       radio_write(const void *data, size_t len) { return s_write(&radio, data, len); }
+void      radio_close(void) { s_close(&radio); }
 long long bt_queued_us(void) { return s_queued_us(&bt); }
 int       bt_write(const void *data, size_t len) { return s_write(&bt, data, len); }
 void      bt_close(void) { s_close(&bt); }

@@ -29,4 +29,5 @@ int tz_posix(const struct tz_rule *r, char *out, size_t cap);
  * Echos' GMT0IST).  `names` 0: posix's names are not Home Assistant's (tz_posix made them of ParsedTimezone's
  * numbers), so by tz_rule_eq only: London's GMT0BST and Lisbon's WET0WEST alike, the country tells. */
 int tz_lookup(const char *path, const char *posix, int names, const char *cur, const char *country, char *out, size_t cap, int *how);
+int tz_country(const char *path, const char *zone, char cc[3]);      /* the country zone.tab gives ZONE, two letters: 1, or 0 and "" */
 #endif

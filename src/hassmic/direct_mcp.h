@@ -1,0 +1,23 @@
+/* The tools of outside services ("connections", such as Home Assistant) for the AIs of direct mode: see direct_mcp.c */
+#ifndef DIRECT_MCP_H
+#define DIRECT_MCP_H
+#include "direct_buf.h"
+#include "json.h"
+
+#define MCP_CONNS 4                 /* connections in state/direct.json */
+#define MCP_OFF_MAX 64              /* tools switched off, of each */
+
+/* CONF: state/direct.json, parsed: its "connections", taken over whenever one of these is called with it.  Each returns at
+ * once but mcp_about.  Any thread, no lock held */
+void mcp_fresh(const struct json *conf);            /* a question is coming: lists that are old are asked for in the background */
+int  mcp_try(const struct json *conf, int n);       /* connection N's list now, in the background: mcp_status has the outcome.  -1: no such one, or still busy */
+void mcp_status(const struct json *conf, struct buf *b);        /* the connections and their tools for the settings page, a JSON array; never a token */
+
+/* One question of the worker's: what its AI is told of the services, "" without any (waits a moment for a list that is on its
+ * way for the first time, never for a service that failed) */
+void mcp_about(struct buf *b, const volatile int *stop);
+int  mcp_list(struct buf *b, int anthropic);        /* their tools, each with a comma before it: how many */
+/* runs NAME as tools_run does: 1, or 0: it is no tool of theirs */
+int  mcp_run(const char *name, const struct json *j, int args, const volatile int *stop, struct buf *out);
+unsigned mcp_version(void);                         /* another number after any change to what mcp_list gives */
+#endif

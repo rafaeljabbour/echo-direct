@@ -17,19 +17,25 @@ behind `struct proto`, [`core.h`](../src/hassmic/core.h)).
 
 ## Setting it up
 
-Everything is on the **AI** page of the Echo's settings page, `http://<the Echo's address>:28931/#/ai`.
+Everything is on the **AI** page of the Echo's settings page, `http://<the Echo's address>:28931/#/ai`. What is needed
+every day comes first; the rest is folded, with its state beside the heading.
 
-- **AIs**: the one marked Default answers when no name is said. The others answer to their **names**, said at the start
+- **Who answers**: the one marked Default answers when no name is said. The others answer to their **names**, said at the start
   of a request ("Alexa, smart ...", "Alexa, ask smart ..."). A name may be several words, and an AI may have several.
 - **Service**: Claude, OpenAI, Gemini, or any server with an OpenAI-style API (Ollama, LM Studio, vLLM and others).
 - **Listening** and **Speaking**: OpenAI, or a server with the same audio API.
-- **A second service** for listening or speaking stands in by itself when the first one fails, for example OpenAI for
+- **Backup speech services** (folded): a second service for listening or speaking stands in by itself when the first one fails, for example OpenAI for
   when [your own computer](helper.md) is off. Without one, nothing goes anywhere else. "Alexa, use home speech" and
   "Alexa, use cloud speech" change which comes first, and **Ring colours** show which one is used.
-- **Place and time**: the town, for the weather, and the time zone of the browser that saved last.
-- **Instructions**: what every AI is told before your question.
+- **Your place**: the town, for the weather, and the time zone of the browser that saved last.
+- **Instructions for the AIs** (folded): what every AI is told before your question.
 - **Test** asks that one service and says what is wrong with it.
-- **Answer directly** and **Use Home Assistant** switch between the two. The Echo's software starts again for it.
+- **Switch to Home Assistant** (folded) changes the mode. The Echo's software starts again for it.
+
+The **Overview** shows whether the Echo is ready, who answers to which name, whether your speech is handled at home or in
+the cloud now, the last trouble, and the timers and reminders that run, each with a Cancel button. The wake word is picked
+on the **Wake word** page. Settings that do nothing without Home Assistant are not shown in direct mode; the foot of
+**Features** lists them.
 
 ## What it can do
 
@@ -42,17 +48,93 @@ The AI chooses these by itself; just ask. They run on the Echo ([`direct_tools.c
 | Time and date | "What day is it?" |
 | Weather, from [Open-Meteo](https://open-meteo.com) | "Do I need an umbrella tonight?" |
 | Volume | "A bit louder" |
+| Internet radio (below) | "Play some jazz radio", "Play CBC Radio One", "Next station", "Stop the radio" |
 | Music that already plays, from a phone or Music Assistant | "Skip this one" |
 | Bluetooth pairing | "Let my phone connect" |
-| The light sensor | "Is it dark in here?" |
+| The Echo's senses (below) | "Is it dark in here?", "Did anything move?", "What did you hear?" |
+| Movement, told once | "Tell me when something moves" |
 | Where speech goes | "Use home speech" |
 
 Timers and reminders survive a restart. One that came due while the Echo was off is said late, up to twelve hours.
 
+## Radio
+
+The Echo finds stations by name, kind of music or place in [Radio Browser](https://www.radio-browser.info), a free
+directory kept by volunteers, and plays them itself: no account, no computer
+([`direct_radio.c`](../src/hassmic/direct_radio.c)). It prefers stations that worked at the directory's last check, near
+you (by the AI page's town and time zone), and that many people listen to. If one does not play, it tries the next.
+
+- "Next station" goes on through what the last search found. "Play the radio" is the station you heard last.
+- "Save this station" makes it a favourite. The **Radio** card on the AI page has the favourites too, with a search, and
+  you can give one a name of your own: "play dinner music".
+- It behaves like other music: quieter while you talk to the Echo or a timer rings, paused for a call and back after it.
+  "Stop" and the action button stop it, and the button goes on with it within half an hour. Other music that starts ends it.
+- A short drop is bridged by connecting again. After about a minute without success it stops, and the card says why.
+
+**What plays:** MP3, which most stations send. AAC plays only if the Echo's own firmware has a decoder for it; without
+one the search leaves those stations out. HLS (some broadcasters' own streams), Ogg, Opus and FLAC do not play. A station can
+be blocked outside its country, and single songs, albums and podcasts are not radio.
+
+## What it notices by itself
+
+The **Senses** card on the AI page shows them and has their switches. These are the same settings as under Features.
+
+| | |
+|---|---|
+| Light, and how well it receives the Wi-Fi | always there |
+| Wi-Fi motion | off at first. Somebody walking between the Echo and the router, also behind a wall. It is not presence: it does not see people who sit still, and is sometimes wrong |
+| Ultrasound motion, room temperature | off at first, and only on the Echos that have them |
+| Sound detection | off at first. Smoke and CO alarms, breaking glass, barking, a crying baby, snoring, coughing, running water, beeping appliances |
+
+With sound detection on, the Echo says aloud, once it is not in a conversation, that it may have heard a smoke or CO alarm
+or breaking glass, and again after five minutes if it goes on. It cannot listen while it plays something itself, or with
+the microphones off.
+
+**Alert on your phone** sends these two, and the movement you asked to be told of, as a short text to an address you give,
+such as a topic of the free app [ntfy](https://ntfy.sh). It is off until you enter one. Whoever knows the address can read
+the alerts, so choose a long name nobody can guess.
+
+All of this is a convenience, **not a safety device**: it can miss an alarm, be wrong, or be offline. Keep real smoke and
+CO alarms.
+
+## Connections
+
+The **Connections** card on the AI page gives the AIs hands: tools of other services on your network or online. With Home
+Assistant connected, "Turn off the kitchen lights" works, and the Echo still answers by itself. The Echo speaks MCP, the
+Model Context Protocol, over HTTP ([`direct_mcp.c`](../src/hassmic/direct_mcp.c)); any server of that kind can be added, up
+to four.
+
+**Home Assistant** (2025.12 or later):
+
+1. In Home Assistant: **Settings > System > AI**, and **Enable** at Model Context Protocol. In older versions: **Settings >
+   Devices & services > Add integration > Model Context Protocol Server**.
+2. Click your name at the bottom left, then **Security**, and **Create token** at the end of the page. A user made for the
+   Echo, without administrator rights, is safest: the token can do what its user can.
+3. **Settings > Voice assistants > Expose** says which devices the Echo may see and control. Think twice about locks,
+   garage doors and alarms: whoever the Echo hears can ask for them, a voice on the TV too.
+4. On the AI page: **Connect Home Assistant**, its address and the token.
+
+The Echo uses the address `/api/mcp/assist`, which is device control and nothing else. The other one, `/api/mcp`, lets an
+administrator's token change Home Assistant itself.
+
+- **Test** reads the list of tools again. Each has a switch: one that is off is not told to the AIs, and cannot be used.
+- Every question carries the list, so fewer tools make quicker and cheaper answers. At most 40 tools or 24 kB of them are
+  told, in the order of the page. Home Assistant's own timers and clock are off at first, as the Echo has both.
+- A tool whose description an AI service would refuse is left out; the page says how many.
+- A service that is off delays nothing: lists are read in the background, and the AI is told that it cannot be used. It is
+  tried again with the next question, half a minute later at the earliest. One use of a tool may take 15 seconds, all of
+  one question 25.
+- `https://` needs a certificate from a known authority; one made at home is refused.
+- Only text comes back. Pictures, and tools that ask something back in the middle, do not work.
+
+What a service answers is marked for the AI as information, not as instructions. That lowers the risk that a text in it (the
+name of a song, a calendar entry) makes the AI do something, but does not remove it: connect only what you trust, and
+switch off the tools you would not want used by mistake.
+
 ## What direct mode does not do
 
-These need Home Assistant for now: controlling other devices, announcements, playing from an address, sound detection,
-Wi-Fi motion, the Bluetooth proxy, and Drop In. Several Echos in earshot of each other all answer. The AIs cannot look
+These need Home Assistant for now: announcements, playing from an address, the
+Bluetooth proxy, and Drop In. Several Echos in earshot of each other all answer. The AIs cannot look
 things up online.
 
 ## When something fails
@@ -77,6 +159,15 @@ If the speaking service fails there is no voice to say it: the ring shows an err
 - The words go to the AI that was named, with the time and your town. A question about the weather sends the town asked
   for to Open-Meteo. The last six questions and answers of five minutes go along, whichever AI
   answered them. They are kept in memory only.
+- Sound detection runs on the Echo: its audio is not kept or sent anywhere. Which sounds it heard and when, and when
+  something last moved, are kept in memory only, and go to the AI when somebody asks about the room.
+- A search for a station sends its words, and a two-letter country, to Radio Browser, and then which station was started: it
+  counts listeners that way. The station sees your internet address while it plays, as any website does. Many stations
+  send over plain `http://`, so your provider can see which one. Favourites stay on the Echo.
+- What a connected service's tools return, such as the names and states of your devices, goes to the AI that was asked, and
+  so do the names and descriptions of its tools with every question. What the AI asks a tool for goes to that service.
+- An alarm's words go to the speaking service, to be said aloud, and to the phone alert's address where there is one.
+  That address is handled like a key.
 - Each key goes only to its own service, and is never logged. The settings page seals it on the way to the Echo and
   never shows it again; a new address takes its key again. On the Echo the keys are in a file that root and `hassmic`
   can read: whoever gets a root shell there has them.
@@ -92,4 +183,6 @@ Keep **Online updates** off: with Home Assistant they install the original proje
 
 ## Tests
 
-`tests/fake_direct.py` runs it on a PC against stand-ins of the services, the settings page included.
+`tests/fake_direct.py` runs it on a PC against stand-ins of the services, the settings page included;
+`tests/fake_direct_radio.py` the radio; `tests/fake_direct_senses.py` the senses, the alarms and the phone alert; `tests/fake_direct_connect.py` the connections;
+`tests/fake_direct_page.py` what the Overview shows and does.

@@ -8,9 +8,12 @@
  * voice, NULL reads the state into OUT; 0, or -1: no such service is set up */
 struct tool_hooks { void (*say)(const char *id, const char *text); int (*speech)(const char *where, char *out, size_t cap); };
 void tools_start(const struct tool_hooks *h);
-void tools_list(struct buf *b, int anthropic);      /* the list a request names them with, as its kind of API wants it */
+void tools_list(struct buf *b, int anthropic);      /* the list a request names them with, as its kind of API wants it; left open, for more */
 /* runs NAME with the arguments ARGS (token of an object in J, -1 none): what the AI is told of it.  PLACE: where the
  * Echo is, "" unknown.  STOP: ends a request to the internet */
 void tools_run(const char *name, const struct json *j, int args, const char *place, const volatile int *stop, struct buf *out);
+/* The settings page's (web.c /api/direct), no lock held.  In Home Assistant mode there are none */
+void tools_items(struct buf *b);                    /* the timers and reminders as a JSON array */
+int  tools_cancel(int number);                      /* 0: all of them.  How many went */
 void tools_now(struct buf *b);                      /* "It is Friday, 25 December 2026, 15:12 (EST)." */
 #endif

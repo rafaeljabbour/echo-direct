@@ -4,7 +4,80 @@
 // sealed; a key that was not typed again is named by the entry that has it ("keep"), and the Echo refuses that for
 // another address than the key was given for.
 
-let dir = null, dirBox = null, dirPoll = null, dirSeen = 0;
+let dir = null, dirAt = 0, dirSig = '', dirBox = null, dirCardBox = null, dirMoreBox = null, dirFolds = [], dirPoll = null, dirSeen = 0;
+
+// A card of another file on the AI page.  web/direct_*.js registers it, once, at its top level:
+//
+//   directCard({
+//     id: 'sense',                 its own word, a-z and -: the card's element is #dir-card-sense
+//     title: 'Senses',             the heading, always shown
+//     order: 30,                   smaller comes first (sense 30, connect 40, radio 50)
+//     open: false,                 unfolded at first; what the reader folded is kept while the page is open
+//     summary: () => 'Off',        one line beside the heading while folded: text or a node, no request to the Echo in it.
+//                                  Not read yet: '' (nothing shown)
+//     render: (el) => { ... },     fills EL, an empty element, with rows (below)
+//   });
+//
+// It returns { redraw() }: summary and content anew, for when something was read or saved.  render runs when the card is
+// first unfolded and at each redraw(), not while it is folded.  A file that may run before direct.js:
+//   (window.directCards = window.directCards || []).push({ ...the same }); then CARD.redraw() is there too.
+//
+// Reading and saving.  A card has its own path in web.c, answered only after signed_ok():
+//   const s = (await echo.call('GET', '/api/sense')).json();      throws an Error with the Echo's own words ("error")
+//   await echo.call('POST', '/api/sense', 'motion on');           text or bytes, signed
+//   secrets are sealed, for unseal2 in web.c (seal2, "hassmic seal 2"), and never come back, only whether there is one:
+//   await echo.call('POST', '/api/connect', (ctr) => `save ${hex(seal2(echo.k, ctr, enc.encode(JSON.stringify(o)), 'hassmic seal 2'))}`);
+// Read once from outside render (when the file loads there is no login yet: echo is null), so from render or from
+//   directReady(fn): fn runs whenever the AI page is opened, logged in.  Its place for the first GET, then redraw()
+// `dir` is the last answer of GET /api/direct (null before the first).  Do not put settings into its POST "save": that writes
+// direct.json whole from what direct.js knows, and would drop yours.  The ordinary settings (settings.c) are
+// settingValue('name') and set('name', value), and settingRow(state.settings.find((s) => s.name === 'name')) is their row.
+//
+// Rows, as this page has them:
+//   el.append(h('div', { class: 'row info' },
+//     h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, 'Name'), h('div', { class: 'row-val' }, 'Value'), h('p', { class: 'help' }, 'Words')),
+//     h('div', { class: 'ctl btns' }, h('button', { onclick: f }, 'Change…'))));
+// Beside them: dirForm(title, save) with dirField and dirInput (a dialog), ask({ title, ok, body, danger }) (yes or no),
+// toast(text), errText(e), icon(name).  Text goes in as text (h does that): never html with something from outside.
+//
+// web/direct_*.js needs no other wiring: the Makefile embeds every such file there is, and index.html already loads
+// direct_sense.js, direct_connect.js and direct_radio.js (one that is not there yet is a 404, nothing more).
+const dirCards = [], dirOpen = new Map(), dirReadyFns = [];
+function directCard(card) {
+  card.redraw = () => { if (typeof dirCardPaint === 'function') dirCardPaint(card); };
+  dirCards.push(card);
+  dirCards.sort((a, b) => (a.order || 0) - (b.order || 0));
+  dirPaint();
+  return card;
+}
+function directReady(fn) { dirReadyFns.push(fn); if (dir && curPage === 'ai') fn(); }
+
+// A folded part of the page: its heading and one line of how it stands
+function dirFold(id, title, open, summary, fill) {
+  if (!dirOpen.has(id)) dirOpen.set(id, !!open);
+  const body = h('div', { class: 'dir-fold-body' }), line = h('span', { class: 'dir-fold-sum' });
+  const el = h('details', { class: 'card dir-fold', id: `dir-card-${id}` }, h('summary', { id: `dir-fold-${id}` }, h('span', { class: 'dir-fold-t' }, title), line), body);
+  let filled = false;
+  const draw = () => {
+    try { line.replaceChildren(...[summary()].filter((x) => x != null && x !== false)); } catch (e) { console.error(e); line.textContent = ''; }
+    if (!el.open && !filled) return;
+    filled = true;
+    const box = h('div', {});
+    try { fill(box); } catch (e) { console.error(e); box.append(h('p', { class: 'help' }, 'This part could not be shown.')); }
+    body.replaceChildren(...box.childNodes);
+  };
+  el.open = dirOpen.get(id);
+  el.ontoggle = () => { dirOpen.set(id, el.open); if (el.open && !filled) draw(); };
+  el.redraw = draw;
+  draw();
+  return el;
+}
+// The cards of the other files are made once and stay: a redraw of the page does not take a field from under the hands
+function dirCardPaint(card) {
+  if (card.el) keepFocus(card.el, () => card.el.redraw());
+}
+// (dirCardBox, apart from what dirPaint draws anew)
+const dirCardEls = () => dirCards.map((c) => c.el || (c.el = dirFold(c.id, c.title, c.open, () => c.summary ? c.summary() : '', (el) => c.render(el))));
 
 const DIR_SERVICE = {
   anthropic: { name: 'Claude (Anthropic)', api: 'anthropic', url: '', keys: 'https://platform.claude.com/settings/keys', list: 'https://platform.claude.com/docs/en/about-claude/models/overview',
@@ -40,7 +113,8 @@ function dirKeyFor(d, e) {
   return any ? any[0] : '';
 }
 
-async function dirPost(body) { dir = (await echo.call('POST', '/api/direct', body)).json(); dirPaint(); }
+const dirTake = (r) => { dir = r.json(); dirAt = Date.now(); dirPaint(); };       // dirAt: what "in 40 s" in it counts from
+async function dirPost(body) { dirTake(await echo.call('POST', '/api/direct', body)); }
 async function dirSave(conf, done) {
   const b = enc.encode(JSON.stringify(conf));
   if (b.length > 8000) throw new Error('that is more than the Echo takes: shorten the instructions');
@@ -48,11 +122,13 @@ async function dirSave(conf, done) {
   toast(done);
 }
 async function dirRefresh() {
-  try { dir = (await echo.call('GET', '/api/direct')).json(); dirPaint(); } catch (e) { /* the next look */ }
+  if (echo && !document.hidden) try { dirTake(await echo.call('GET', '/api/direct')); } catch (e) { /* the next look */ }
   clearTimeout(dirPoll);
-  if (curPage === 'ai') dirPoll = setTimeout(dirRefresh, dir && dir.test && dir.test.busy ? 700 : 15000);
+  // Overview: a timer set by voice shows within seconds
+  if (dirShown()) dirPoll = setTimeout(dirRefresh, dir && dir.test && dir.test.busy ? 700 : curPage === 'overview' ? 5000 : 15000);
 }
-window.addEventListener('hashchange', () => setTimeout(() => { if (curPage === 'ai') dirRefresh(); }, 0));
+const dirShown = () => curPage === 'ai' || (!!(state && state.direct) && (curPage === 'overview' || curPage === 'wake'));
+window.addEventListener('hashchange', () => setTimeout(() => { if (dirShown()) dirRefresh(); if (curPage === 'ai') for (const f of dirReadyFns) f(); }, 0));
 
 async function dirTry(what) {
   try { dirSeen = 0; await dirPost(`test ${what}`); dirRefresh(); } catch (e) { toast(errText(e)); }
@@ -73,7 +149,8 @@ const dirLink = (href, text) => h('a', { href, target: '_blank', rel: 'noreferre
 const dirKeyBad = (k) => k && !/^[\x21-\x7e]{1,390}$/.test(k) ? 'That is not a key: it has spaces or other characters no key has' : null;
 const dirUrlBad = (u) => !/^https?:\/\/[^\s@?#]+$/.test(u) ? 'The address must start with https:// or http://' : null;
 
-function dirForm(title, save) {
+// remove: a button on the left that takes away what the form is about: { label, do }
+function dirForm(title, save, remove) {
   const m = modal(title, 'mass'), msg = h('p', { class: 'help f-bad', role: 'alert' });
   const go = h('button', { class: 'primary', onclick: async () => {
     msg.textContent = ''; go.disabled = true;
@@ -81,7 +158,7 @@ function dirForm(title, save) {
     catch (e) { msg.textContent = errText(e).replace(/^Error: /, ''); }
     go.disabled = false;
   } }, 'Save');
-  m.foot.append(h('button', { onclick: () => m.dlg.close() }, 'Cancel'), go);
+  m.foot.append(...[remove ? h('button', { class: 'danger dir-remove', onclick: async () => { m.dlg.close(); await remove.do(); } }, remove.label) : null, h('button', { onclick: () => m.dlg.close() }, 'Cancel'), go].filter(Boolean));
   return { m, show: (...fields) => { m.body.append(...fields, h('div', { class: 'field' }, msg)); m.show(); } };
 }
 
@@ -130,7 +207,7 @@ function dirAiForm(i) {
     if (i === undefined) c.routes.push(e); else c.routes[i] = e;
     await dirSave(c, `${e.title} saved`);
     return null;
-  });
+  }, i === undefined ? null : { label: 'Remove…', do: async () => { if (await ask({ title: `Remove ${r.title}?`, ok: 'Remove', danger: true, body: ['Its settings and its key go from the Echo.'] })) dirChange((c) => c.routes.splice(i, 1), `${r.title} removed`); } });
   paint(false);
   if (i === undefined) model.value = DIR_SERVICE.anthropic.models[0];
   f.show(dirField('dir-service', 'Service', service), urlField,
@@ -152,7 +229,7 @@ function dirSpeechForm(what, second) {
     if (extra.value.trim()) e[hears ? 'language' : 'voice'] = extra.value.trim(); return e; };
   const paint = () => { key.placeholder = dirKeyFor(dir, entryOf()) ? 'Leave empty to use the key the Echo has' : ''; };
   url.oninput = paint; paint();
-  const f = dirForm((hears ? 'Listening' : 'Speaking') + (second ? ', second service' : ''), async () => {
+  const f = dirForm((hears ? 'Listening' : 'Speaking') + (second ? ', backup service' : ''), async () => {
     const e = entryOf(), k = key.value.trim(), has = dirKeyFor(dir, e);
     if (e.url && dirUrlBad(e.url)) { url.focus(); return dirUrlBad(e.url); }
     if (dirKeyBad(k)) { key.focus(); return dirKeyBad(k); }
@@ -166,7 +243,7 @@ function dirSpeechForm(what, second) {
     if (!second && k && !dir[o].has_key && dirGoesTo(dir[o]) === dirGoesTo(e)) { delete c[o].keep; c[o].key = k; }
     await dirSave(c, 'Saved');
     return null;
-  });
+  }, second && dir[what].backup ? { label: 'Remove', do: () => dirChange((c) => { delete c[what].backup; }, 'Removed') } : null);
   f.show(h('div', { class: 'field' }, h('label', { for: 'dir-key' }, 'Key'), key, h('p', { class: 'help' }, dirLink(DIR_SERVICE.openai.keys, 'Make a key at OpenAI'), '. It is sent sealed and never shown again.')),
     hears ? dirField('dir-extra', 'Language', extra, 'Two letters, such as en, fr or de: it understands better when it knows. Empty: any.')
       : dirField('dir-extra', 'Voice', extra, h('span', {}, 'By name: ', dirLink('https://platform.openai.com/docs/guides/text-to-speech', 'OpenAI\'s voices'), '.')),
@@ -188,49 +265,44 @@ async function dirChange(fn, done) {
   try { await dirSave(c, done); } catch (e) { toast(errText(e)); }
 }
 
+const dirBtn = (k, text, onclick, more = {}) => h('button', { 'data-k': k, onclick, ...more }, text);
 function dirAiRow(r, i) {
-  const says = r.names.length ? r.names.map((n) => `“${n}”`).join(', ') : null;
-  const val = h('div', { class: 'row-val' }, r.model, h('span', { class: 'row-val-sub' }, DIR_SERVICE[dirServiceOf(r)].name === DIR_SERVICE.other.name ? r.goes_to : DIR_SERVICE[dirServiceOf(r)].name));
+  const says = r.names.length ? r.names.map((n) => `“${n}”`).join(' or ') : null, own = dirServiceOf(r) === 'other';
   return h('div', { class: 'row info' },
-    h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, h('span', {}, r.title), i === 0 ? h('span', { class: 'badge acc' }, 'Default') : null), val,
-      h('p', { class: 'help' }, i === 0 ? `Answers when no name is said${says ? `, and to ${says}` : ''}` : says ? `Answers to ${says}` : 'Has no name yet, so nothing reaches it'), dirResult(String(i))),
-    h('div', { class: 'ctl btns' }, h('button', { onclick: () => dirTry(String(i)) }, 'Test'), h('button', { onclick: () => dirAiForm(i) }, 'Change…'),
-      i ? h('button', { onclick: () => dirChange((c) => c.routes.unshift(...c.routes.splice(i, 1)), `${r.title} answers when no name is said`) }, 'Make default') : null,
-      h('button', { onclick: async () => { if (await ask({ title: `Remove ${r.title}?`, ok: 'Remove', danger: true, body: ['Its settings and its key go from the Echo.'] })) dirChange((c) => c.routes.splice(i, 1), `${r.title} removed`); } }, 'Remove')));
+    h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, h('span', {}, r.title), i === 0 ? h('span', { class: 'badge acc' }, 'Default') : null),
+      h('p', { class: 'help dir-says' }, i === 0 ? `Answers when you say no name${says ? `, or ${says}` : ''}` : says ? `Answers when you say ${says} first` : 'Has no name yet, so nothing reaches it: give it one with Change'),
+      h('div', { class: 'row-val' }, h('span', { class: 'row-val-sub' }, `${r.model} · ${own ? r.goes_to : DIR_SERVICE[dirServiceOf(r)].name}`)), dirResult(String(i))),
+    h('div', { class: 'ctl btns' }, i ? dirBtn(`first ${i}`, 'Make default', () => dirChange((c) => c.routes.unshift(...c.routes.splice(i, 1)), `${r.title} answers when no name is said`)) : null,
+      dirBtn(`test ${i}`, 'Test', () => dirTry(String(i)), { 'aria-label': `Test ${r.title}` }), dirBtn(`change ${i}`, 'Change…', () => dirAiForm(i), { 'aria-label': `Change ${r.title}` })));
 }
-function dirSpeechRow(what) {
-  const s = dir[what], hears = what === 'listen', ready = s.has_key || s.url;
+const dirPlaceOf = (s) => `${s.home ? 'At home' : 'In the cloud'} · ${s.url ? s.goes_to : 'OpenAI'}`;
+const dirReady = (s) => s.has_key || s.url;
+function dirSpeechRow(what, second) {
+  const s = second ? dir[what].backup : dir[what], hears = what === 'listen', ready = s && dirReady(s), slot = second ? `${what}-backup` : what, name = hears ? 'Listening' : 'Speaking';
+  const swap = () => dirChange((c) => { const b = c[what].backup; delete c[what].backup; c[what] = { ...b, backup: c[what] }; }, 'Swapped');
   return h('div', { class: 'row info' },
-    h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, hears ? 'Listening' : 'Speaking'),
-      h('div', { class: 'row-val' }, ready ? s.model || (hears ? 'gpt-4o-mini-transcribe' : 'gpt-4o-mini-tts') : 'Not set up', h('span', { class: 'row-val-sub' }, ready ? [s.url ? s.goes_to : 'OpenAI', hears ? s.language : s.voice || 'alloy'].filter(Boolean).join(' · ') : 'needs a key')),
-      h('p', { class: 'help' }, hears ? 'Turns what you say into words' : 'Reads the answers aloud'), dirResult(what)),
-    h('div', { class: 'ctl btns' }, ready && !s.backup ? h('button', { onclick: () => dirSpeechForm(what, true) }, 'Add a second…') : null, ready ? h('button', { onclick: () => dirTry(what) }, 'Test') : null, h('button', { onclick: () => dirSpeechForm(what) }, ready ? 'Change…' : 'Set up…')));
-}
-function dirBackupRow(what) {
-  const s = dir[what].backup, hears = what === 'listen';
-  return s && h('div', { class: 'row info' },
-    h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, hears ? 'Listening, second service' : 'Speaking, second service'),
-      h('div', { class: 'row-val' }, s.model || (hears ? 'gpt-4o-mini-transcribe' : 'gpt-4o-mini-tts'), h('span', { class: 'row-val-sub' }, [s.url ? s.goes_to : 'OpenAI', hears ? s.language : s.voice].filter(Boolean).join(' · '))),
-      h('p', { class: 'help' }, 'Stands in by itself when the first one fails'), dirResult(`${what}-backup`)),
-    h('div', { class: 'ctl btns' }, h('button', { onclick: () => dirTry(`${what}-backup`) }, 'Test'), h('button', { onclick: () => dirSpeechForm(what, true) }, 'Change…'),
-      h('button', { onclick: () => dirChange((c) => { const b = c[what].backup; delete c[what].backup; c[what] = { ...b, backup: c[what] }; }, 'Swapped') }, 'Use first'),
-      h('button', { onclick: () => dirChange((c) => { delete c[what].backup; }, 'Removed') }, 'Remove')));
+    h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, name),
+      h('p', { class: 'help' }, second ? (ready ? 'Stands in by itself when the first one fails' : `None: when the first one fails, the Echo cannot ${hears ? 'understand you' : 'answer aloud'}`) : hears ? 'Turns what you say into words' : 'Reads the answers aloud'),
+      ready ? h('div', { class: 'row-val' }, h('span', { class: 'row-val-sub' }, [dirPlaceOf(s), s.model || (hears ? 'gpt-4o-mini-transcribe' : 'gpt-4o-mini-tts'), hears ? s.language : s.voice || 'alloy'].filter(Boolean).join(' · ')))
+        : second ? null : h('div', { class: 'row-val' }, h('span', { class: 'badge warn' }, 'Not set up'), h('span', { class: 'row-val-sub' }, 'needs a key')), dirResult(slot)),
+    h('div', { class: 'ctl btns' }, second && ready ? dirBtn(`swap ${what}`, 'Use first', swap) : null, ready ? dirBtn(`test ${slot}`, 'Test', () => dirTry(slot), { 'aria-label': `Test ${name.toLowerCase()}` }) : null,
+      dirBtn(`change ${slot}`, ready ? 'Change…' : second ? 'Add…' : 'Set up…', () => dirSpeechForm(what, second), { 'aria-label': `${ready ? 'Change' : 'Set up'} ${name.toLowerCase()}${second ? ', backup service' : ''}`, disabled: second && !dirReady(dir[what]) })));
 }
 // Which of the two the voice asked for ("use the cloud voice"), and the ring's colours for them
 function dirWishRow() {
   const both = ['listen', 'speak'].some((w) => dir[w].backup && dir[w].backup.home !== dir[w].home);
   return both && h('div', { class: 'row info' },
-    h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, 'Speech goes first to'), h('p', { class: 'help' }, 'Or say it: “Alexa, use home speech”, “Alexa, use cloud speech”.')),
-    h('div', { class: 'ctl btns' }, [['', 'As listed'], ['home', 'Home'], ['cloud', 'Cloud']].map(([v, t]) => h('button', { class: dir.wish === v ? 'primary' : '', 'aria-pressed': String(dir.wish === v),
-      onclick: async () => { try { await dirPost(`speech ${v || 'saved'}`); } catch (e) { toast(errText(e)); } } }, t))));
+    h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, 'Speech goes first to'), h('p', { class: 'help' }, 'Or say “use home speech” or “use cloud speech” after the wake word.')),
+    h('div', { class: 'ctl' }, h('div', { class: 'seg', role: 'group', 'aria-label': 'Speech goes first to' }, [['', 'As set'], ['home', 'Home'], ['cloud', 'Cloud']].map(([v, t]) => h('button', { type: 'button', 'data-k': `wish ${v}`, class: dir.wish === v ? 'on' : '', 'aria-pressed': String(dir.wish === v),
+      onclick: async () => { try { await dirPost(`speech ${v || 'saved'}`); } catch (e) { toast(errText(e)); } } }, t)))));
 }
 function dirRingRow() {
   const on = !!dir.ring, one = (k, label) => { const i = h('input', { type: 'color', id: `dir-ring-${k}`, value: dir.ring[k] || '#00a0ff' });
-    i.onchange = () => dirChange((c) => { c.ring[k] = i.value; }, 'Saved'); return h('label', { for: i.id, class: 'help' }, label, ' ', i); };
+    i.onchange = () => dirChange((c) => { c.ring[k] = i.value; }, 'Saved'); return h('label', { for: i.id, class: 'help dir-colour' }, label, ' ', i); };
   return h('div', { class: 'row info' },
-    h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, 'Ring colours'), h('p', { class: 'help' }, 'While it thinks and speaks, the ring shows where your speech goes.')),
+    h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, 'Show where your speech goes'), h('p', { class: 'help' }, 'While the Echo thinks and speaks, its ring has one colour for home and one for the cloud.')),
     h('div', { class: 'ctl btns' }, on ? [one('home', 'Home'), one('cloud', 'Cloud')] : null,
-      h('button', { onclick: () => dirChange((c) => { if (on) delete c.ring; else c.ring = { home: '#00ff40', cloud: '#0050ff' }; }, 'Saved') }, on ? 'Usual ring' : 'Use colours')));
+      dirBtn('ring', on ? 'Usual ring' : 'Use colours', () => dirChange((c) => { if (on) delete c.ring; else c.ring = { home: '#00ff40', cloud: '#0050ff' }; }, 'Saved'))));
 }
 function dirPlaceForm() {
   const box = dirInput('dir-place', dir.place, { maxlength: '90', placeholder: 'Toronto, Canada' });
@@ -250,30 +322,54 @@ async function dirPromptForm() {
   f.show(dirField('dir-prompt', 'What every AI is told before your question', box, 'How to answer, your name, where you live. Empty: the usual ones.'));
 }
 
+const dirMode = () => {
+  const ready = dir.routes.length && dirReady(dir.listen) && dirReady(dir.speak);
+  return h('div', { class: 'row info' },
+    h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, dir.direct ? 'Directly, with the AIs above' : 'Through Home Assistant'),
+      h('p', { class: 'help' }, dir.direct ? 'Home Assistant is free software for smart homes that runs on a computer of yours. With it, the Echo becomes its voice, and the AIs here are not used.' : ready ? 'The AIs below are ready, but not used until you switch.' : 'To answer without Home Assistant: add an AI, set up listening and speaking, then switch.')),
+    h('div', { class: 'ctl btns' }, dirBtn('mode', dir.direct ? 'Use Home Assistant…' : 'Answer directly…', () => dirSwitch(!dir.direct), { class: !dir.direct && ready ? 'primary' : '', disabled: !dir.direct && !ready })));
+};
+// What is seldom touched, folded, each with how it stands
+const dirMore = () => [
+  dirFold('backup', 'Backup speech services', false, () => { const b = ['listen', 'speak'].filter((w) => dir[w].backup); return b.length === 2 ? 'For listening and speaking' : b.length ? `Only for ${b[0]}ing` : 'None'; },
+    (el) => el.append(dirSpeechRow('listen', true), dirSpeechRow('speak', true))),
+  dirFold('ring', 'Ring colours', false, () => (dir.ring ? h('span', {}, h('i', { class: 'dir-dot', style: `background:${dir.ring.home || 'none'}` }), 'Home ', h('i', { class: 'dir-dot', style: `background:${dir.ring.cloud || 'none'}` }), 'Cloud') : 'The usual ring'), (el) => el.append(dirRingRow())),
+  dirFold('prompt', 'Instructions for the AIs', false, () => (dir.prompt ? 'Your own' : 'The usual ones'), (el) => el.append(h('div', { class: 'row info' }, h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, 'What every AI is told before your question'), h('p', { class: 'help' }, dir.prompt || dir.usual_prompt)),
+    h('div', { class: 'ctl btns' }, dirBtn('prompt', 'Change…', dirPromptForm))))),
+  dir.direct ? dirFold('switch', 'Switch to Home Assistant', false, () => 'Not used now', (el) => el.append(dirMode())) : null,
+].filter(Boolean);
+
 function dirPaint() {
+  directHomePaint(); directWakePaint();                    // direct_home.js
   if (!dirBox || !dir) return;
-  const t = dir.trouble, ready = dir.routes.length && (dir.listen.has_key || dir.listen.url) && (dir.speak.has_key || dir.speak.url);
-  const ago = t ? (t.ago_s < 90 ? 'just now' : t.ago_s < 5400 ? `${Math.round(t.ago_s / 60)} minutes ago` : `${Math.round(t.ago_s / 3600)} hours ago`) : '';
-  keepFocus(dirBox, () => dirBox.replaceChildren(...[
-    t ? h('div', { class: 'callout' }, icon('warn'), h('p', {}, h('b', {}, `${t.who}: ${DIR_TROUBLE[t.what] || t.what}`), ` (${ago})`, t.said ? h('span', { class: 'why' }, h('br', {}), t.said) : null)) : null,
-    titled('How the Echo answers', h('div', { class: 'row info' },
-      h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, dir.direct ? 'Directly, with the AIs below' : 'Through Home Assistant'),
-        h('p', { class: 'help' }, dir.direct ? 'No Home Assistant and no computer needed.' : ready ? 'The AIs below are ready, but not used until you switch.' : 'To answer without Home Assistant, add an AI and set up listening and speaking, then switch.')),
-      h('div', { class: 'ctl btns' }, h('button', { class: !dir.direct && ready ? 'primary' : '', disabled: !dir.direct && !ready ? '' : null, onclick: () => dirSwitch(!dir.direct) }, dir.direct ? 'Use Home Assistant…' : 'Answer directly…')))),
-    titled('AIs', dir.routes.length ? dir.routes.map(dirAiRow) : h('div', { class: 'row info' }, h('p', { class: 'help' }, 'None yet. The first one you add answers when no name is said.')),
-      h('div', { class: 'card-foot' }, h('button', { class: dir.routes.length ? '' : 'primary', onclick: () => dirAiForm() }, 'Add an AI…'))),
-    titled('Speech', ...[dirSpeechRow('listen'), dirBackupRow('listen'), dirSpeechRow('speak'), dirBackupRow('speak'), dirWishRow(), dirRingRow()].filter(Boolean)),
-    titled('Place and time', h('div', { class: 'row info' }, h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, dir.place || 'No town yet'),
-      h('p', { class: 'help' }, dir.zone ? `Time zone ${dir.zone}, taken from the browser that saved here last` : 'The time zone is taken from this browser with the next change here')),
-      h('div', { class: 'ctl btns' }, h('button', { onclick: dirPlaceForm }, 'Change…')))),
-    titled('Instructions', h('div', { class: 'row info' }, h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, dir.prompt ? 'Your own' : 'The usual ones'), h('p', { class: 'help' }, dir.prompt || dir.usual_prompt)),
-      h('div', { class: 'ctl btns' }, h('button', { onclick: dirPromptForm }, 'Change…')))),
-  ].filter(Boolean)));
+  // nothing new: nothing drawn anew, or a colour being picked would lose its box every 15 s
+  const t = dir.trouble, sig = JSON.stringify([{ ...dir, timers: 0, trouble: t && { ...t, ago_s: dirAgo(t.ago_s) } }, dirSeen]);
+  if (sig !== dirSig) {
+    dirSig = sig;
+    keepFocus(dirBox, () => dirBox.replaceChildren(...[
+      t ? h('div', { class: 'callout' }, icon('warn'), h('p', {}, h('b', {}, `${homeWho(t.who)} ${(HOME_TROUBLE[t.what] || ['failed'])[0]}`), ` (${dirAgo(t.ago_s)}). ${(HOME_TROUBLE[t.what] || ['', ''])[1]}`, t.said ? h('span', { class: 'why' }, h('br', {}), `It said: ${t.said}`) : null)) : null,
+      dir.direct ? null : titled('How the Echo answers', dirMode()),
+      titled('Who answers', dir.routes.length ? dir.routes.map(dirAiRow) : h('div', { class: 'row info' }, h('p', { class: 'help' }, 'No AI yet. The first one you add answers when you say no name.')),
+        h('div', { class: 'card-foot' }, dirBtn('add', 'Add an AI…', () => dirAiForm(), { class: dir.routes.length ? '' : 'primary' }))),
+      titled('Hearing and speaking', ...[dirSpeechRow('listen'), dirSpeechRow('speak'), dirWishRow()].filter(Boolean)),
+      titled('Your place', h('div', { class: 'row info' }, h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, dir.place || 'No town yet'),
+        h('p', { class: 'help' }, `For the weather and the time. ${dir.zone ? `Time zone: ${dir.zone.replace(/_/g, ' ')}` : 'The time zone comes from this browser with the next change here'}`)),
+        h('div', { class: 'ctl btns' }, dirBtn('place', dir.place ? 'Change…' : 'Set…', dirPlaceForm)))),
+    ].filter(Boolean)));
+    const kind = String(!!dir.direct);
+    if (dirMoreBox.dataset.kind !== kind) { dirMoreBox.dataset.kind = kind; dirFolds = dirMore(); dirMoreBox.replaceChildren(...dirFolds); }
+    else for (const f of dirFolds) keepFocus(f, () => f.redraw());
+  }
+  dirCardEls().forEach((e, i) => { if (dirCardBox.children[i] !== e) dirCardBox.insertBefore(e, dirCardBox.children[i] || null); });
 }
 
 function buildDirect(el) {
-  dirBox = h('div', { id: 'direct' }, h('p', { class: 'help' }, 'Reading…'));
-  el.append(dirBox);
+  dirBox = h('div', {}, h('p', { class: 'help' }, 'Reading…'));
+  dirCardBox = h('div', {}); dirMoreBox = h('div', {}); dirSig = '';
+  for (const c of dirCards) c.el = null;                   // logged in anew: nothing drawn before
+  el.append(h('div', { id: 'direct' }, dirBox, dirCardBox, dirMoreBox));
   if (dir) dirPaint();
   dirRefresh();
+  setTimeout(() => { if (curPage === 'ai') for (const f of dirReadyFns) f(); }, 0);
 }
+for (const c of window.directCards || []) directCard(c);

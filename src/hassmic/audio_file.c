@@ -119,7 +119,7 @@ void play_earcon_while(const short *pcm, size_t samples, unsigned rate, int (*go
  * Echo Show 5's (~350 ppm), for Sendspin's sync; HASSMIC_FAKE_MUSIC_BURST_MS of it vanish from the queue at once as it
  * starts and stay hidden: AudioTrack's buffer behind audio_android.c's slots (the Show 5's: ~137 ms). */
 struct stream { FILE *f; unsigned bps; long long t0, written; double speed; long long burst_us; float g; };   /* g: the gain now (gliding) */
-static struct stream music, bt, voip, plug;
+static struct stream music, bt, voip, plug, radio;
 static long long raw_us(void) { struct timespec ts; clock_gettime(CLOCK_MONOTONIC_RAW, &ts); return (long long)ts.tv_sec * 1000000 + ts.tv_nsec / 1000; }
 
 static int s_open(struct stream *s, const char *env, const char *def, unsigned rate, unsigned channels)
@@ -200,6 +200,11 @@ int       plug_open(unsigned rate, unsigned channels) { LOGT(LOG_MUSIC, "audio: 
 long long plug_queued_us(void) { return s_queued_us(&plug); }
 int       plug_write(const void *data, size_t len) { return s_write(&plug, data, len); }
 void      plug_close(void) { s_close(&plug); LOGT(LOG_MUSIC, "audio: plugin stream closed\n"); }   /* (the tests see a stream's end) */
+/* internet radio's, into $HASSMIC_RADIO_MUSIC (tests/fake_direct_radio.py reads it) */
+int       radio_open(unsigned rate, unsigned channels) { LOGT(LOG_MUSIC, "audio: radio stream %u Hz, %u ch\n", rate, channels); return s_open(&radio, "HASSMIC_RADIO_MUSIC", "/tmp/hassmic_radio.raw", rate, channels); }
+long long radio_queued_us(void) { return s_queued_us(&radio); }
+int       radio_write(const void *data, size_t len) { return s_write(&radio, data, len); }
+void      radio_close(void) { s_close(&radio); LOGT(LOG_MUSIC, "audio: radio stream closed\n"); }
 long long bt_queued_us(void) { return s_queued_us(&bt); }
 int       bt_write(const void *data, size_t len) { return s_write(&bt, data, len); }
 void      bt_close(void) { s_close(&bt); }

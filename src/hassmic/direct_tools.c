@@ -7,7 +7,6 @@
  * "stop", the button and the screen are main.c's.  A reminder is spoken. */
 #include <ctype.h>
 #include <errno.h>
-#include <math.h>
 #include <pthread.h>
 #include <stdarg.h>
 #include <stdatomic.h>
@@ -20,6 +19,9 @@
 #include "a2dp.h"
 #include "clock.h"
 #include "core.h"
+#include "direct_mcp.h"
+#include "direct_radio.h"
+#include "direct_sense.h"
 #include "direct_tools.h"
 #include "http.h"
 #include "logread.h"
@@ -73,10 +75,25 @@ static const struct { const char *name, *about, *params; } tools[] = {
     { "set_volume", "Changes how loud this speaker is.",
       "{\"type\":\"object\",\"properties\":{\"percent\":{\"type\":\"integer\",\"description\":\"0 to 100\"},"
       "\"change\":{\"type\":\"integer\",\"description\":\"Instead of percent: by how much, such as 10 or -10\"}}}" },
-    { "music", "Controls music that plays on this speaker from a phone over Bluetooth or from Music Assistant. It cannot search for or start new music.",
+    { "radio", "Internet radio on this speaker, by itself: finds a station by its name, a kind of music or a place, and plays it live. It has no single songs, "
+      "albums or podcasts. Say the station's name in one short sentence, as the result gives it. \"play\" without search goes on with the last station.",
+      "{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\",\"enum\":[\"play\",\"stop\",\"next\",\"previous\",\"keep\"],\"description\":\"next, previous: another station of the "
+      "last search; keep: the station that plays becomes a favourite\"},"
+      "\"search\":{\"type\":\"string\",\"description\":\"For play. Only the station's name (CBC Radio One Toronto), one kind of music or theme (jazz, classic rock, news), a town, or favourite\"},"
+      "\"kind\":{\"type\":\"string\",\"enum\":[\"name\",\"genre\",\"place\"],\"description\":\"What search is\"},"
+      "\"country\":{\"type\":\"string\",\"description\":\"Two letter code, only if the user names a country\"}},\"required\":[\"action\"]}" },
+    { "music", "Controls what plays on this speaker, whether from a phone over Bluetooth, Music Assistant or the radio: pause and going on. It cannot search for or start new music.",
       "{\"type\":\"object\",\"properties\":{\"do\":{\"type\":\"string\",\"enum\":[\"pause\",\"play\",\"next\",\"previous\"]}},\"required\":[\"do\"]}" },
     { "bluetooth_pairing", "Lets a phone or computer nearby pair with this speaker for a few minutes, to play its music here.", "{\"type\":\"object\",\"properties\":{}}" },
-    { "room_light", "How bright it is at the speaker, in lux: below 5 dark, 50 dim, 300 a lit room, 1000 and more daylight.", "{\"type\":\"object\",\"properties\":{}}" },
+    { "room_sense", "What this speaker notices around it: how bright it is (lux: below 5 dark, 50 dim, 300 a lit room, 1000 and more daylight), whether something "
+      "moves now or when it last did, the sounds it recognised lately (smoke or CO alarm, breaking glass, barking, a crying baby, snoring, coughing, running water, "
+      "beeping appliances), the temperature and its Wi-Fi signal. Motion is not presence: Wi-Fi motion sees movement between the speaker and the router, also behind walls, misses "
+      "people who sit still and is sometimes wrong, so never say that somebody is or is not there. It hears no sounds while it plays something itself. For a sense that is "
+      "switched off or missing, say so and how to switch it on; do not guess.", "{\"type\":\"object\",\"properties\":{}}" },
+    { "notify_on_motion", "Tells the user once, aloud and on the phone if that is set up, when something next starts to move. Needs a motion sensor that is on. "
+      "Not a burglar alarm: say so if it is asked for as one.",
+      "{\"type\":\"object\",\"properties\":{\"hours\":{\"type\":\"integer\",\"description\":\"How long to watch, 1 to 24, usually 8; 0 stops watching\"},"
+      "\"after_minutes\":{\"type\":\"integer\",\"description\":\"Starts so much later, usually 2, for the user to leave the room\"}}}" },
     { "speech_service", "Reads or changes where speech is processed: \"home\" is the user's own computer (private, local), \"cloud\" is the online "
       "service (OpenAI). Changes both listening and the voice, from the next sentence on. Only when the user asks for it.",
       "{\"type\":\"object\",\"properties\":{\"use\":{\"type\":\"string\",\"enum\":[\"home\",\"cloud\",\"just tell me\"]}},\"required\":[\"use\"]}" },
@@ -90,7 +107,6 @@ void tools_list(struct buf *b, int anthropic)
         puts_(b, ",\"description\":"); put_json(b, tools[i].about);
         puts_(b, anthropic ? ",\"input_schema\":" : ",\"parameters\":"); puts_(b, tools[i].params); puts_(b, anthropic ? "}" : "}}");
     }
-    puts_(b, "]");
 }
 
 /* ---------------------------------------------------------------- the time */
@@ -279,13 +295,32 @@ static void list_timers(struct buf *b)
     puts_(b, "]}");
     pthread_mutex_unlock(&items_lock);
 }
-static void cancel_timer(const struct json *j, int a, struct buf *b)
+int tools_cancel(int n)
 {
-    int n = (int)json_int(j, json_get(j, a, "number"), -1), gone = 0;
+    int gone = 0;
     pthread_mutex_lock(&items_lock);
     for (int i = 0; i < nitems; i++) if (!n || items[i].number == n) { drop(i--, 1); gone++; }
     if (gone) save();
     pthread_mutex_unlock(&items_lock);
+    return gone;
+}
+void tools_items(struct buf *b)
+{
+    time_t now = time(NULL);
+    pthread_mutex_lock(&items_lock);
+    puts_(b, "[");
+    for (int i = 0; i < nitems; i++) {
+        struct item *t = &items[i];
+        putf(b, "%s{\"number\":%d,\"kind\":\"%s\",\"repeat\":\"%s\",\"total_s\":%u,\"left_s\":%lld,\"text\":", i ? "," : "", t->number, t->reminder ? "reminder" : "timer", again[t->repeat], t->total,
+             t->due > now ? (long long)(t->due - now) : 0LL);
+        put_json(b, t->text); puts_(b, "}");
+    }
+    puts_(b, "]");
+    pthread_mutex_unlock(&items_lock);
+}
+static void cancel_timer(const struct json *j, int a, struct buf *b)
+{
+    int gone = tools_cancel((int)json_int(j, json_get(j, a, "number"), -1));
     if (gone) putf(b, "{\"cancelled\":%d}", gone); else no(b, "there is none with that number");
 }
 
@@ -361,11 +396,6 @@ static void bluetooth_pairing(struct buf *b)
     if (a2dp_pairing()) { puts_(b, "{\"pairing\":true,\"appears_as\":"); put_json(b, core_name); puts_(b, "}"); }
     else no(b, "Bluetooth audio is not available; it is switched on under Music & Bluetooth on the settings page");
 }
-static void room_light(struct buf *b)
-{
-    float lux = core_lux();
-    if (isnan(lux)) no(b, "the light sensor gives nothing"); else putf(b, "{\"lux\":%.0f}", (double)lux);
-}
 static void speech_service(const struct json *j, int a, struct buf *b)
 {
     char use[20], s[300]; json_str(j, json_get(j, a, "use"), use, sizeof use);
@@ -383,9 +413,11 @@ void tools_run(const char *name, const struct json *j, int a, const char *place,
     else if (!strcmp(name, "cancel_timer")) cancel_timer(j, a, b);
     else if (!strcmp(name, "get_weather")) get_weather(j, a, place, stop, b);
     else if (!strcmp(name, "set_volume")) set_volume(j, a, b);
+    else if (!strcmp(name, "radio")) radio_tool(j, a, stop, b);
     else if (!strcmp(name, "music")) music(j, a, b);
     else if (!strcmp(name, "bluetooth_pairing")) bluetooth_pairing(b);
-    else if (!strcmp(name, "room_light")) room_light(b);
+    else if (!strcmp(name, "room_sense")) sense_room(b);
+    else if (!strcmp(name, "notify_on_motion")) sense_notify(j, a, b);
     else if (!strcmp(name, "speech_service")) speech_service(j, a, b);
-    else no(b, "there is no such tool");
+    else if (!mcp_run(name, j, a, stop, b)) no(b, "there is no such tool");
 }

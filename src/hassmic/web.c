@@ -54,6 +54,9 @@
 #include "web.h"
 #include "core.h"
 #include "direct.h"
+#include "direct_radio.h"
+#include "direct_sense.h"
+#include "direct_tools.h"
 #include "clock.h"
 #include "sntp.h"
 #include "adbwifi.h"
@@ -1480,7 +1483,7 @@ static void state_json(int fd, const struct req *r, const uint8_t me[32])
     if (wake_prob) n = app(o, n, cap, "%s\"%s\"", w++ ? "," : "", wake_why);
     if (!core_ha_linked()) n = app(o, n, cap, "%s\"Home Assistant is not connected\"", w++ ? "," : "");
     /* Amazon refuses the whisper model to some models (the Echo Show 5: issue #100): then only a copy brings it */
-    if (core_local_wake && core_whispered() == -2)
+    if (core_local_wake && !direct_running() && core_whispered() == -2)
         n = app(o, n, cap, "%s\"%s\"", w++ ? "," : "", whisper_refused
                    ? "Whisper detection: no model on this Echo. Amazon does not hand it out to this model of Echo: copy it from another Echo that has it with Copy models (Models page)"
                    : "Whisper detection: no model on this Echo yet. Get it with Download from Amazon (Models page), or copy it from another Echo with Copy models");
@@ -1490,7 +1493,7 @@ static void state_json(int fd, const struct req *r, const uint8_t me[32])
         n = app(o, n, cap, "%s\"Sound detection could not start: its model did not load, so it was switched off (boot.log says why)\"", w++ ? "," : "");
     /* 5.6: the revocation list a week old (or none) while plugins run; on Overview and the Plugins page */
     { char sw[400], sj[500]; if (pf_revoked_stale(sw, sizeof sw)) { jesc(sj, sizeof sj, sw); n = app(o, n, cap, "%s\"%s\"", w++ ? "," : "", sj); } }
-    { const struct core_wake_word *l; if (core_local_wake && core_wake_engine(-1) == WAKE_AMAZON && core_wake_words(&l) <= 1)
+    { const struct core_wake_word *l; if (core_local_wake && !direct_running() && core_wake_engine(-1) == WAKE_AMAZON && core_wake_words(&l) <= 1)
         n = app(o, n, cap, "%s\"Wake words: only Alexa. Amazon's others (Echo, Computer, ...) come with Download from Amazon (Models page), or copy them from another Echo\"", w++ ? "," : ""); }
     pthread_mutex_unlock(&core_lock);
     float t = diag_soc_temp(), cpu = diag_cpu();
@@ -2281,8 +2284,10 @@ static void mass_api(int fd, struct req *r)
 
 /* /api/direct  GET   direct mode's settings, never a key (only whether there is one), its last trouble and test
  *              POST  "save <hex>"      the settings as JSON, sealed (seal2: they hold keys) -> as GET
- *                    "test <what>"     listen, speak or an AI's number, in the background: GET has the outcome
+ *                    "test <what>"     listen, speak, an AI's number or connection-<number>, in the background: GET has the outcome
  *                    "speech home" | "speech cloud" | "speech saved"   which speech service comes first
+ *                    "cancel <number>"   a timer or reminder ("timers" of GET); 0: all
+ *                    "wake <id>"       the wake word ("wake" of GET)
  *                    "connect direct" | "connect ha"   how the Echo answers; it starts again.  All signed */
 static void direct_api(int fd, struct req *r)
 {
@@ -2301,11 +2306,49 @@ static void direct_api(int fd, struct req *r)
         if (rc) snprintf(err, sizeof err, "%s", rc == -2 ? "add an AI first" : "the Echo could not be asked to start again");
     } else if (post && sscanf(r->body, "speech %19s", what) == 1) {
         if (direct_speech(what)) snprintf(err, sizeof err, "bad request");
+    } else if (post && !strncmp(r->body, "cancel ", 7) && isdigit((unsigned char)r->body[7]) && strspn(r->body + 7, "0123456789") == strlen(r->body + 7) && strlen(r->body + 7) < 10) {
+        if (!tools_cancel(atoi(r->body + 7))) snprintf(err, sizeof err, "it is over already");
+    } else if (post && !strncmp(r->body, "wake ", 5)) {
+        if (direct_wake(r->body + 5)) snprintf(err, sizeof err, "this Echo has no such wake word");
     } else if (post) snprintf(err, sizeof err, "bad request");
     if (err[0]) { jesc(ej, sizeof ej, err); snprintf(o, sizeof o, "{\"error\":\"%s\"}", ej); respond_sjson(fd, r, 400, o); return; }
     char *s = direct_status();
     if (!s) { respond_sjson(fd, r, 503, "{\"error\":\"no memory\"}"); return; }
     respond_sjson(fd, r, 200, s); free(s);
+}
+
+/* /api/direct-radio   GET   what plays, the favourites, the last search (direct_radio.c)
+ *                     POST  "search <words>" (in the background: GET has what was found), "play <id>", "stop", "star <id>",
+ *                           "unstar <id>", "name <id> <text>" -> as GET.  All signed */
+static void station_api(int fd, struct req *r)
+{
+    int post = !strcmp(r->method, "POST"); char err[200] = "", ej[440], o[500]; struct buf b = { 0 };
+    if (!signed_ok(r, post)) { respond_json(fd, 401, "{\"error\":\"not logged in\"}"); return; }
+    if (post && radio_page_do(r->body, err, sizeof err)) { jesc(ej, sizeof ej, err); snprintf(o, sizeof o, "{\"error\":\"%s\"}", ej); respond_sjson(fd, r, 400, o); return; }
+    radio_page(&b);
+    if (b.bad || !b.p) respond_sjson(fd, r, 503, "{\"error\":\"no memory\"}"); else respond_sjson(fd, r, 200, b.p);
+    buf_free(&b);
+}
+
+/* /api/sense   GET   what the Echo's senses say now (direct_sense.c); of the phone alert's address only its server
+ *              POST  "save <hex>"   {"phone": address, "" for none}, sealed (seal2) -> as GET
+ *                    "test"         a message to the phone, in the background: GET has the outcome.  All signed */
+static void sense_api(int fd, struct req *r)
+{
+    int post = !strcmp(r->method, "POST"); char err[200] = "", ej[440], o[500]; uint8_t pub[32]; struct buf b = { 0 };
+    if (!signed_ok(r, post)) { respond_json(fd, 401, "{\"error\":\"not logged in\"}"); return; }
+    if (post && !strncmp(r->body, "save ", 5)) {
+        char t[2048] = ""; int n = unhex_any((uint8_t *)t, sizeof t - 1, r->body + 5);
+        if (n < 0 || unhex(pub, r->pub, 32) || seal2(pub, r->ctr, NULL, "hassmic seal 2", (uint8_t *)t, (size_t)n)) snprintf(err, sizeof err, "bad request");
+        else sense_save(t, err, sizeof err);
+        crypto_wipe(t, sizeof t);
+    } else if (post && !strcmp(r->body, "test")) {
+        if (sense_try()) snprintf(err, sizeof err, "save an address first, or wait for the last test");
+    } else if (post) snprintf(err, sizeof err, "bad request");
+    if (err[0]) { jesc(ej, sizeof ej, err); snprintf(o, sizeof o, "{\"error\":\"%s\"}", ej); respond_sjson(fd, r, 400, o); return; }
+    sense_status(&b);
+    if (b.bad || !b.p) respond_sjson(fd, r, 503, "{\"error\":\"no memory\"}"); else respond_sjson(fd, r, 200, b.p);
+    buf_free(&b);
 }
 
 /* /api/wifi        GET   the network now, the last scan, the last switch (wifi.c)
@@ -4249,6 +4292,8 @@ static void handle(int fd)
     else if (!strcmp(r.path, "/api/mass")) mass_api(fd, &r);
     else if (!strcmp(r.path, "/api/screen")) screen_api(fd, &r);
     else if (!strcmp(r.path, "/api/direct")) direct_api(fd, &r);
+    else if (!strcmp(r.path, "/api/sense")) sense_api(fd, &r);
+    else if (!strcmp(r.path, "/api/direct-radio")) station_api(fd, &r);
     else if (!strncmp(r.path, "/api/timer-sound", 16)) timer_sound_api(fd, &r);
     else if (!strncmp(r.path, "/api/sound/", 11)) sound_api(fd, &r);
     else if (!strncmp(r.path, "/api/sound-pack", 15)) sound_pack_api(fd, &r);

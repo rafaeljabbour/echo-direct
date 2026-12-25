@@ -71,6 +71,22 @@ static int country_line(const char *tab, const char *cc, const char *n)
     return -1;
 }
 
+int tz_country(const char *path, const char *zone, char cc[3])
+{
+    unsigned char h[24]; char *tab = NULL; int found = 0; FILE *fp = fopen(path, "rb"); size_t l = strlen(zone);
+    cc[0] = 0;
+    if (!fp) return 0;
+    if (l && fread(h, 1, sizeof h, fp) == sizeof h && !memcmp(h, "tzdata", 6) && be32(h + 20) <= 0x7fffffffu && !fseek(fp, (long)be32(h + 20), SEEK_SET) && (tab = malloc(ZONETAB_MAX + 1))) {
+        tab[fread(tab, 1, ZONETAB_MAX, fp)] = 0;
+        for (const char *p = tab; !found && p && *p; p = strchr(p, '\n'), p = p ? p + 1 : NULL) {
+            const char *z = p[0] >= 'A' && p[0] <= 'Z' && p[1] >= 'A' && p[1] <= 'Z' && p[2] == '\t' ? strchr(p + 3, '\t') : NULL;
+            if (z && !strncmp(z + 1, zone, l) && strchr("\t\r\n", z[1 + l])) { memcpy(cc, p, 2); cc[2] = 0; found = 1; }
+        }
+    }
+    free(tab); fclose(fp);
+    return found;
+}
+
 /* lower is more usual: a name zone.tab lists, then by area; names without an area (CET, EST5EDT, Poland) and Etc/ last */
 static int rank(const char *tab, const char *n) { return area(n) + (tab && !listed(tab, n) ? 40 : 0); }
 

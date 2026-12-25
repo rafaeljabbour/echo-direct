@@ -21,6 +21,7 @@ int  clock_zone(char *out, size_t cap);         /* the zone known here (the coun
 int  clock_zone_info(char *zone, size_t cap, const char **how, char cc[3][3]);    /* the zone, how ("home", "wifi", "kept",
                                                    "guess", "rule"), and the countries: the zone's, the home's, the
                                                    Wi-Fi's ("" none); 0 none yet.  For the page */
+int  clock_zone_country(const char *zone, char cc[3]);      /* the country a zone's name is in ("Europe/Berlin": "DE"), 0 and "" not known */
 /* Home Assistant's home location (zone.home's latitude and longitude, keyed link): its country names the zone (geo.c).
  * 0, 0 or out of range: none.  Any lock may be held. */
 void clock_home(double lat, double lon);

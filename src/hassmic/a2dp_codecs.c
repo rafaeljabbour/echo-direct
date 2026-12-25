@@ -14,7 +14,9 @@
  */
 #include "a2dp_codec.h"
 #include <dlfcn.h>
+#include <pthread.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "sbc.h"
 #include "../third_party/freeaptx.h"
@@ -73,13 +75,9 @@ static void nothing(void) {}
 /* MPEG-2 and MPEG-4 AAC LC; 44.1 and 48 kHz; mono or stereo; VBR, up to 320 kbit/s */
 static const unsigned char aac_caps[] = { 0x80 | 0x40, 0x01, 0x80 | 0x08 | 0x04, 0x80 | 0x04, 0xe2, 0x00 };
 enum { FMT_S16 = 1, FMT_S32, FMT_FLT, FMT_S16P = 6, FMT_S32P, FMT_FLTP };
-/* FFmpeg 4 on 32-bit ARM: AVFrame { data[8], linesize[8], extended_data, width, height, nb_samples, format },
- * AVPacket { buf, pts, dts, data, size } */
-#define FRAME_EXT 64
-#define FRAME_SAMPLES 76
-#define FRAME_FORMAT 80
-#define PACKET_DATA 24
-#define PACKET_SIZE 28
+/* how FFmpeg 4's AVFrame and AVPacket begin (32-bit ARM's offsets: 64, 76, 80 and 24, 28) */
+struct ff_frame { uint8_t *data[8]; int linesize[8]; uint8_t **ext; int width, height, samples, format; };
+struct ff_packet { void *buf; int64_t pts, dts; uint8_t *data; int size; };
 
 static struct {
     int tried, ok;
@@ -93,6 +91,8 @@ static struct {
     void *(*pkt_alloc)(void);
     int  (*pkt_new)(void *, int);
     void (*pkt_unref)(void *);
+    void (*pkt_free)(void **);
+    void (*frame_free)(void **);
     void *(*frame_alloc)(void);
     void (*frame_unref)(void *);
     int  (*channels)(const void *);
@@ -101,7 +101,7 @@ static struct {
     void *codec, *ctx, *pkt, *frame;
 } ff;
 
-static int aac_usable(void)
+static int aac_load(void)
 {
     if (ff.tried) return ff.ok;
     ff.tried = 1;
@@ -118,12 +118,20 @@ static int aac_usable(void)
     if (v >> 16 != 58 || !(ff.codec = ff.find("aac_latm"))) { fprintf(stderr, "a2dp: no AAC (libavcodec %u, not FFmpeg 4)\n", v >> 16); return 0; }
     ff.pkt = ff.pkt_alloc(); ff.frame = ff.frame_alloc();
     if (!ff.pkt || !ff.frame || ff.pkt_new(ff.pkt, 1234) ||                  /* the packet layout is what we think */
-        *(int *)((char *)ff.pkt + PACKET_SIZE) != 1234 || !*(void **)((char *)ff.pkt + PACKET_DATA)) {
+        ((struct ff_packet *)ff.pkt)->size != 1234 || !((struct ff_packet *)ff.pkt)->data) {
         fprintf(stderr, "a2dp: no AAC (unexpected AVPacket layout)\n"); return 0;
     }
     ff.pkt_unref(ff.pkt);
     ff.log_level(8);                                    /* AV_LOG_FATAL: a corrupt frame is no news */
+    *(void **)&ff.pkt_free = dlsym(c, "av_packet_free"); *(void **)&ff.frame_free = dlsym(u, "av_frame_free");     /* the radio's alone: Bluetooth does without */
     return ff.ok = 1;
+}
+/* the Bluetooth thread's and the radio's (aac_stream_open) */
+static int aac_usable(void)
+{
+    static pthread_mutex_t m = PTHREAD_MUTEX_INITIALIZER;
+    pthread_mutex_lock(&m); int ok = aac_load(); pthread_mutex_unlock(&m);
+    return ok;
 }
 
 static int aac_check(const unsigned char *c, unsigned n)
@@ -145,7 +153,7 @@ static void aac_close(void) { if (ff.ctx) ff.free_ctx(&ff.ctx); }
 
 static float sample(const void *f, int fmt, unsigned ch, unsigned nch, unsigned i)
 {
-    uint8_t **ext = *(uint8_t ***)((char *)f + FRAME_EXT);
+    uint8_t **ext = ((const struct ff_frame *)f)->ext;
     switch (fmt) {
     case FMT_FLTP: return ((const float *)ext[ch])[i];
     case FMT_FLT:  return ((const float *)ext[0])[i * nch + ch];
@@ -157,28 +165,66 @@ static float sample(const void *f, int fmt, unsigned ch, unsigned nch, unsigned 
     return 0;
 }
 
+/* a decoded frame as s16 into OUT, room for CAP samples: its length in frames of *OCH (1, or the first 2) channels */
+static unsigned aac_pcm(const void *frame, int16_t *out, size_t cap, unsigned *och, unsigned *rate)
+{
+    unsigned ns = (unsigned)((const struct ff_frame *)frame)->samples, nch = (unsigned)ff.channels(frame);
+    int fmt = ((const struct ff_frame *)frame)->format;
+    *rate = (unsigned)ff.rate(frame); *och = nch > 1 ? 2 : 1;
+    if (!nch || !*rate) return 0;
+    if (ns > cap / *och) ns = (unsigned)(cap / *och);
+    for (unsigned i = 0; i < ns; i++) for (unsigned c = 0; c < *och; c++) {
+        float v = sample(frame, fmt, c, nch, i) * 32768.0f;
+        out[i * *och + c] = v > 32767 ? 32767 : v < -32768 ? -32768 : (int16_t)v;
+    }
+    return ns;
+}
+
 static void aac_packet(const unsigned char *p, size_t n, a2dp_pcm_fn *out)
 {
     size_t off = rtp_len(p, n), len = n - off;
     if (!off || !ff.ctx || len > 8191 || ff.pkt_new(ff.pkt, len + 3)) return;
-    unsigned char *d = *(unsigned char **)((char *)ff.pkt + PACKET_DATA);
+    unsigned char *d = ((struct ff_packet *)ff.pkt)->data;
     d[0] = 0x56; d[1] = 0xe0 | len >> 8; d[2] = len;    /* LOAS: sync word 0x2b7, 13-bit length */
     memcpy(d + 3, p + off, len);
     int r = ff.send(ff.ctx, ff.pkt);
     ff.pkt_unref(ff.pkt);
     if (r < 0) return;
     while (ff.receive(ff.ctx, ff.frame) == 0) {
-        unsigned ns = *(int *)((char *)ff.frame + FRAME_SAMPLES), nch = ff.channels(ff.frame), rate = ff.rate(ff.frame);
-        int fmt = *(int *)((char *)ff.frame + FRAME_FORMAT);
-        unsigned och = nch > 1 ? 2 : 1;
-        if (ns > sizeof pcm / sizeof *pcm / och) ns = sizeof pcm / sizeof *pcm / och;
-        for (unsigned i = 0; i < ns; i++) for (unsigned c = 0; c < och; c++) {
-            float v = sample(ff.frame, fmt, c, nch, i) * 32768.0f;
-            pcm[i * och + c] = v > 32767 ? 32767 : v < -32768 ? -32768 : (int16_t)v;
-        }
-        if (nch && rate) out(pcm, ns, och, rate);
+        unsigned och, rate, ns = aac_pcm(ff.frame, pcm, sizeof pcm / sizeof *pcm, &och, &rate);
+        if (ns) out(pcm, ns, och, rate);
         ff.frame_unref(ff.frame);
     }
+}
+
+/* A radio station's AAC (direct_radio.c): ADTS frames, by the same library's "aac", which aac_latm is built on */
+struct aac_stream { void *ctx, *pkt, *frame; };
+int aac_stream_usable(void) { return aac_usable() && ff.pkt_free && ff.frame_free && ff.find("aac"); }
+void aac_stream_close(struct aac_stream *s)
+{
+    if (!s) return;
+    if (s->ctx) ff.free_ctx(&s->ctx);
+    if (s->pkt) ff.pkt_free(&s->pkt);
+    if (s->frame) ff.frame_free(&s->frame);
+    free(s);
+}
+struct aac_stream *aac_stream_open(void)
+{
+    struct aac_stream *s; void *codec = aac_stream_usable() ? ff.find("aac") : NULL;
+    if (!codec || !(s = calloc(1, sizeof *s))) return NULL;
+    s->ctx = ff.alloc(codec); s->pkt = ff.pkt_alloc(); s->frame = ff.frame_alloc();
+    if (!s->ctx || !s->pkt || !s->frame || ff.open(s->ctx, codec, NULL) < 0) { aac_stream_close(s); return NULL; }
+    return s;
+}
+unsigned aac_stream_frame(struct aac_stream *s, const uint8_t *adts, size_t n, int16_t *out, size_t cap, unsigned *ch, unsigned *rate)
+{
+    unsigned got = 0;
+    if (n > 8191 || ff.pkt_new(s->pkt, (int)n)) return 0;       /* (it adds the zeros FFmpeg reads behind the end) */
+    memcpy(((struct ff_packet *)s->pkt)->data, adts, n);
+    int r = ff.send(s->ctx, s->pkt);
+    ff.pkt_unref(s->pkt);
+    if (r >= 0 && ff.receive(s->ctx, s->frame) == 0) { got = aac_pcm(s->frame, out, cap, ch, rate); ff.frame_unref(s->frame); }     /* (a packet in, a frame out) */
+    return got;
 }
 
 /* ---------------------------------------------------------------- aptX, aptX HD */

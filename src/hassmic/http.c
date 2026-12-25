@@ -209,8 +209,18 @@ static int slice(struct run *x)                         /* the next wait's lengt
 
 struct conn { int fd; struct tls *t; unsigned char buf[16384]; size_t off, have; int eof; char line[LINE_MAX_]; };
 
+/* the home network's, or this Echo itself by the address of none (net_addr_kind has the rest) */
+static int in_home(const struct sockaddr *a)
+{
+    static const unsigned char none[16];
+    if (a->sa_family == AF_INET && !(ntohl(((const struct sockaddr_in *)a)->sin_addr.s_addr) >> 24)) return 1;
+    if (a->sa_family == AF_INET6 && !memcmp(&((const struct sockaddr_in6 *)a)->sin6_addr, none, 16)) return 1;
+    return strstr(net_addr_kind(a), "public") == NULL;
+}
+
 static int connect_one(struct run *x, const struct sockaddr *a, socklen_t al, int family)
 {
+    if (x->r->away && in_home(a)) { snprintf(x->err, x->cap, "an address in the home network refused"); return -1; }
     int fd = x->r->lan ? socket(family, SOCK_STREAM | SOCK_CLOEXEC, 0) : net_socket(family, SOCK_STREAM | SOCK_CLOEXEC, 0);
     if (fd < 0) { snprintf(x->err, x->cap, "socket: %s", strerror(errno)); return -1; }
     fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK);
@@ -368,9 +378,12 @@ static int read_head(struct run *x, struct conn *c, struct answer *a)
         int maj, mnr, st;
         a->status = 0; a->length = -1; a->chunked = 0; a->location_cut = 0; a->location[0] = 0;
         if (conn_line(x, c, line, lcap, &total) < 0) return -1;
-        if (sscanf(line, "HTTP/%d.%d %3d", &maj, &mnr, &st) != 3 || maj != 1 || st < 100 || st > 999)
+        if (x->r->icy && sscanf(line, "ICY %3d", &st) == 1) maj = 1, mnr = 0;
+        else if (sscanf(line, "HTTP/%d.%d %3d", &maj, &mnr, &st) != 3) maj = 0;
+        if (maj != 1 || st < 100 || st > 999)
             { snprintf(x->err, x->cap, "not an HTTP answer: %.60s", line); return -1; }
         a->status = st;
+        if (x->r->field) x->r->field(x->r->arg, "", "");
         for (;;) {
             int cut = conn_line(x, c, line, lcap, &total);   /* (a line cut is one we need none of, but a Location) */
             if (cut < 0) return -1;
@@ -379,6 +392,7 @@ static int read_head(struct run *x, struct conn *c, struct answer *a)
             if (!colon) continue;
             *colon = 0; v = colon + 1; v += strspn(v, " \t");
             size_t vl = strlen(v); while (vl && (v[vl - 1] == ' ' || v[vl - 1] == '\t')) v[--vl] = 0;
+            if (x->r->field) x->r->field(x->r->arg, line, v);
             if (!strcasecmp(line, "content-length")) {
                 char *end; long long l = strtoll(v, &end, 10);
                 if (end == v || *end || l < 0 || (a->length >= 0 && a->length != l)) { snprintf(x->err, x->cap, "a bad Content-Length"); return -1; }
@@ -476,12 +490,12 @@ static int read_body(struct run *x, struct conn *c, const struct answer *a, int 
 
 static int send_request(struct run *x, struct conn *c, const struct url *u, const char *method, int headers, int with_body)
 {
-    struct http *r = x->r; size_t cap = 1024 + strlen(u->path), n;
-    for (const char *const *h = headers ? r->headers : NULL; h && *h; h++) cap += strlen(*h) + 2;
+    struct http *r = x->r; size_t cap = 1024 + strlen(u->path), n; int accepts = 0;     /* (one Accept line: Home Assistant reads the first alone) */
+    for (const char *const *h = headers ? r->headers : NULL; h && *h; h++) { cap += strlen(*h) + 2; accepts |= !strncasecmp(*h, "accept:", 7); }
     if (r->agent) cap += strlen(r->agent);
     char *q = malloc(cap);
     if (!q) { snprintf(x->err, x->cap, "out of memory"); return -1; }
-    n = (size_t)snprintf(q, cap, "%s %s HTTP/1.1\r\nHost: %s\r\nAccept: */*\r\n", method, u->path, u->hostport);
+    n = (size_t)snprintf(q, cap, "%s %s HTTP/1.1\r\nHost: %s\r\n%s", method, u->path, u->hostport, accepts ? "" : "Accept: */*\r\n");
     if (r->agent) n += (size_t)snprintf(q + n, cap - n, "User-Agent: %s\r\n", r->agent);
     for (const char *const *h = headers ? r->headers : NULL; h && *h; h++) n += (size_t)snprintf(q + n, cap - n, "%s\r\n", *h);
     if (with_body) n += (size_t)snprintf(q + n, cap - n, "Content-Length: %zu\r\n", r->body_len);
@@ -538,6 +552,7 @@ static int exchange(struct http *r, char *err, size_t cap, struct conn *c)
             continue;
         }
         r->status = a.status;
+        if (r->from) snprintf(r->from, r->from_cap, "%s://%s%s", u.https ? "https" : "http", u.hostport, u.path);
         int has_body = strcmp(method, "HEAD") && a.status != 204 && a.status != 304 && !(a.status >= 100 && a.status < 200);
         if (r->head && r->head(r->arg, a.status, has_body ? a.length : 0)) { conn_close(c); snprintf(err, cap, "ended at the answer's head"); return HTTP_ENDED; }
         int rc = read_body(&x, c, &a, has_body);
@@ -553,6 +568,14 @@ int http_run(struct http *r, char *err, size_t cap)
     if (!c) { snprintf(err, cap, "out of memory"); r->status = 0; return HTTP_FAILED; }
     int rc = exchange(r, err, cap, c);
     free(c);
+    return rc;
+}
+
+int http_join(const char *base, const char *ref, char *out, size_t cap)
+{
+    struct url *u = malloc(sizeof *u); char e[160];     /* 8 kB: not on the stack */
+    int rc = !u || url_parse(base, u, e, sizeof e) || url_join(u, ref, out, cap) ? -1 : 0;
+    free(u);
     return rc;
 }
 

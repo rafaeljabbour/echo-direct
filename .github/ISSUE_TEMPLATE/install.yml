@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        The unlock and root tools are R0rt1z2's, run by hand as his XDA thread says (your model's page links it): problems inside those tools themselves belong in that thread. Here: this project's steps, the guided setup (`scripts/setup.sh`) and what comes after. Please keep to the [code of conduct](https://github.com/Gamer92000/echo-dot-assist/blob/main/CODE_OF_CONDUCT.md).
+        The unlock and root tools are R0rt1z2's, run by hand as his XDA thread says (your model's page links it): problems inside those tools themselves belong in that thread. Here: this project's steps, the guided setup (`scripts/setup.sh`) and what comes after. Please keep to the [code of conduct](https://github.com/rafaeljabbour/echo-direct/blob/main/CODE_OF_CONDUCT.md).
   - type: dropdown
     id: model
     attributes:

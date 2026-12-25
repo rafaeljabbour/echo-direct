@@ -1,7 +1,13 @@
-# Echo Direct
+# Echo Direct: Claude, Gemini or ChatGPT on an Amazon Echo
+
+[![Build](https://github.com/rafaeljabbour/echo-direct/actions/workflows/build.yml/badge.svg)](https://github.com/rafaeljabbour/echo-direct/actions/workflows/build.yml)
+[![Release](https://img.shields.io/github/v/release/rafaeljabbour/echo-direct)](https://github.com/rafaeljabbour/echo-direct/releases/latest)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 **Turn an old Amazon Echo into a voice assistant that talks straight to the AI you choose: Claude, Gemini, OpenAI or
-your own server. No Alexa, no hub and no PC needed.**
+your own server (Ollama, LM Studio). No Alexa, no hub, and no PC once it is installed.**
+
+[Install](#install) · [What it can do](#what-you-can-say) · [Supported Echos](#supported-echos) · [Questions](https://github.com/rafaeljabbour/echo-direct/discussions)
 
 - **A name picks the AI.** "Alexa, ..." asks your usual one, "Alexa, smart ..." a stronger one, "Alexa, local ..." the
   one on your own computer. You choose the names and the models.
@@ -19,6 +25,17 @@ your own server. No Alexa, no hub and no PC needed.**
 - **Or all Home Assistant.** One button makes it a Home Assistant voice satellite instead.
 
 ![The AI page: who answers to which name, the services that listen and speak, your place, and the folded parts below](docs/img/ai-page.png)
+
+## What you can say
+
+| Say "Alexa, ..." | What happens |
+|---|---|
+| "why is the sky blue?" | your usual AI answers, and you can go on without the wake word |
+| "smart, plan my weekend" | the AI you named "smart" answers |
+| "set a timer for ten minutes", "remind me every weekday at eight to take out the bins" | on the Echo itself |
+| "play some jazz radio" | internet radio, no account |
+| "turn off the kitchen lights", "open Netflix on the TV" | through Home Assistant or another MCP server, if you connect one |
+| "is it dark in here?", "tell me if something moves" | the Echo's own sensors |
 
 > [!IMPORTANT]
 > **Echo Direct is built on [echo-dot-assist](https://github.com/Gamer92000/echo-dot-assist) by
@@ -52,24 +69,37 @@ only. [Direct mode in detail](docs/direct.md).
 Echo Dot 2 and 3, Echo 2, Echo Input and four Echo Shows with the guided setup; Echo Dot 4 and 5 and Echo 4 by hand:
 [the list](docs/echo-dot-assist.md#supported-echos), with what each needs. Direct mode is being built on an Echo 2.
 
-## Requirements
-
-A supported Echo that you unlock yourself, and a Linux PC for the installation only:
-[the details](docs/echo-dot-assist.md#requirements).
-
 ## Install
 
-1. **Install** `hassmic` on the Echo as the [original guide](docs/echo-dot-assist.md#install) says, but from this
-   repository. There are no ready-made downloads yet: it is [built on your PC](DEVELOPMENT.md).
-2. Open `http://<the Echo's address>:28931/` and let your browser in with the Echo's action button.
-3. On the **AI** page add an AI, set up listening and speaking, press **Test** on each, then **Answer directly**.
+**You need** a [supported Echo](#supported-echos), a PC running Linux (a live USB stick is enough; not a virtual machine) and
+an API key for one AI. Plan about an hour. Unlocking is the hard part: some models take only a cable, others have to be opened
+and soldered, as [the list](docs/echo-dot-assist.md#supported-echos) says.
+
+1. On the Linux PC, run:
+
+   ```sh
+   curl -fsSL https://raw.githubusercontent.com/rafaeljabbour/echo-direct/main/install.sh | bash
+   ```
+
+   It downloads the newest release into `~/echo-direct` and guides you step by step: which Echo, the unlock, your Wi-Fi. Nothing
+   touches the Echo until you type `yes`. Stop whenever you like and run it again to go on. To read it first:
+   [install.sh](install.sh).
+2. When it is done, open the address it shows, `http://<the Echo's address>:28931/`, and press the Echo's action button to log in.
+3. On the **AI** page add an AI with its key, choose what listens and speaks, and press **Test**. Say "Alexa".
 
 The AI services bill you for what you use. Set a spending limit with each.
 
+An Echo that already runs the original `hassmic` needs no new unlock: run the same command, and choose to keep it as it is.
+
 ## Updating
 
-[From your PC over Wi-Fi](docs/echo-dot-assist.md#updating). Leave **Online updates** off: with Home Assistant they
-bring the original project's builds, which have no direct mode.
+On the PC you installed from:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/rafaeljabbour/echo-direct/main/install.sh | bash -s -- update <the Echo's address>
+```
+
+It goes over Wi-Fi, and an update that does not start is undone by itself. [More](docs/echo-dot-assist.md#updating).
 
 ## When something is wrong
 
@@ -79,13 +109,16 @@ rest: [the original's help](docs/echo-dot-assist.md#when-something-is-wrong).
 ## Plans
 
 - [x] Several AIs by name, conversation memory, interrupting
-- [x] The AI settings page, a test for each service, spoken error messages
-- [x] Tried on an Echo 2 (`radar`)
-- [x] Timers, reminders, the time, the weather, music controls
-- [x] A second speech service that stands in when the first is down
-- [ ] Home Assistant and direct mode at the same time: lights, TV, music, sensors
-- [ ] MCP servers
-- [x] An optional helper on a PC: [speech at home](docs/helper.md)
+- [x] Timers, reminders, the time, the weather, internet radio
+- [x] Home Assistant and other MCP servers as tools: lights, TV, plugs
+- [x] A second speech service that stands in when the first is down, and [speech at home](docs/helper.md)
+- [ ] Tried on more than the Echo 2. **Have another model? [Tell us how it went](https://github.com/rafaeljabbour/echo-direct/discussions).**
+- [ ] Updates from the settings page in direct mode
+
+## Help out
+
+Testing on an Echo we do not have helps most, then [reporting what went wrong](https://github.com/rafaeljabbour/echo-direct/issues/new/choose).
+A star helps others find the project.
 
 ## Documentation
 

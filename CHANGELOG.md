@@ -2,6 +2,20 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-25 — Echo Direct: the first release
+
+What is new against echo-dot-assist, which everything here is built on:
+
+- **Direct mode.** The Echo asks Claude, Gemini, OpenAI or your own server itself: no Home Assistant and no PC needed.
+  Several AIs by name, conversation memory, interrupting, spoken error messages, a second speech service that stands in.
+- **On the Echo itself:** timers, reminders, the time, the weather, internet radio, its light, motion and sound sensors.
+- **Connections:** Home Assistant or any MCP server gives the AIs hands: lights, TV, music, plugs.
+- **Speech at home:** an old PC can turn speech into words and answers into speech.
+- **One command to install,** `install.sh`, and the setup asks how the Echo should answer. The same command updates it.
+- **Music Assistant's pairing token** is on the settings page in direct mode.
+
+It has run on one Echo 2. The other models build and pass the tests, but nobody has tried direct mode on them yet.
+
 ## 2026-12-25 — Echo 4: Zigbee devices that stay at "still joining"
 
 - **The Zigbee coordinator now sends devices the network's key the way another coordinator does** (issue #427).

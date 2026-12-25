@@ -237,7 +237,7 @@ step_network() {
         [ "$(adb shell settings get global device_provisioned | tr -d "\r")" = 1 ] &&
         ! adb shell pm list packages -e | tr -d "\r" | grep -qx package:com.amazon.ds2.oobe.efd' || return 1
     if [ ! -f secrets/wifi.conf ]; then
-        prompt ssid "Wi-Fi name (WPA2, same network as Home Assistant)"
+        prompt ssid "Wi-Fi name (WPA2)"
         prompt pass "Wi-Fi password" "" -s
         [ -n "$DRY" ] || { mkdir -p secrets; ( umask 077; printf '%s\n%s\n' "$ssid" "$pass" > secrets/wifi.conf ); new=1; }
     fi

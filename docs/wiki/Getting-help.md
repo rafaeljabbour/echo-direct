@@ -13,7 +13,7 @@ Where to ask what, and what a bug report needs so that it can be acted on. First
 | Something on a running Echo does not work as it should | an issue with the [bug form](https://github.com/Gamer92000/echo-dot-assist/issues/new?template=bug.yml) |
 | An idea for something new | an issue with the [feature form](https://github.com/Gamer92000/echo-dot-assist/issues/new?template=feature.yml) |
 | Another Echo model | an issue with the [model form](https://github.com/Gamer92000/echo-dot-assist/issues/new?template=model.yml) |
-| A security problem | [privately](https://github.com/Gamer92000/echo-dot-assist/security/advisories/new), never in a public issue |
+| A security problem | [privately](https://github.com/rafaeljabbour/echo-direct/security/advisories/new), never in a public issue |
 
 Look through this wiki and the [open issues](https://github.com/Gamer92000/echo-dot-assist/issues) first: what you see
 may be known, with a way around it.

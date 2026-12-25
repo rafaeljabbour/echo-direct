@@ -1,0 +1,40 @@
+#!/bin/bash
+# How the installed Echo answers (scripts/lib/setup.sh answer_ask, answer_set, done_screen), with a stand-in adb, and
+# install.sh against a repository made here: the release it takes, the folders it refuses, a second run.
+cd "$(dirname "$0")/../.."; ROOT=$PWD; Q=$(mktemp -d); trap 'rm -rf "$Q"' EXIT; fail=0
+ok_() { if [ "$1" = 0 ]; then echo "ok   $2"; else echo "FAIL $2"; fail=1; fi; }
+. scripts/lib/setup.sh > /dev/null 2>&1
+OUT=$Q DRY= DAEMON_USER=puffin TTY= MODEL_NAME="Echo 2" DEVICE=radar
+
+menu() { printf -v "$1" %s "$PICK"; }
+adb() { echo "$*" >> $Q/calls; }
+PICK=0; answer_ask > /dev/null; [ "$ANSWER/$(cat $Q/setup.answer)" = direct/direct ]; ok_ $? "an AI: direct mode"
+PICK=1; ANSWER=; answer_ask > /dev/null; [ "$ANSWER" = direct ]; ok_ $? "a run that goes on: not asked again"
+answer_set; grep -q "echo direct > /data/local/hassmic/state/connect && chown puffin .*state/connect" $Q/calls; ok_ $? "written as the settings page does, hassmic's own file"
+printf 'SAT_NAME=Kitchen\nSAT_IP=192.168.1.9\n' > $Q/setup.env; done_screen > $Q/end
+grep -q "give it an AI" $Q/end && grep -q "http://192.168.1.9:28931/" $Q/end && ! grep -q "Add it in Home Assistant" $Q/end; ok_ $? "the last screen: the AI page, nothing of Home Assistant"
+rm $Q/setup.answer; answer_ask > /dev/null; done_screen > $Q/end
+[ "$ANSWER" = home-assistant ] && grep -q "Add it in Home Assistant" $Q/end && ! grep -q "give it an AI" $Q/end; ok_ $? "Home Assistant: its last screen"
+rm $Q/setup.answer; done_screen | grep -q "Add it in Home Assistant"; ok_ $? "an Echo set up before the question: as it was"
+
+# --- install.sh: the newest release, not a newer beta
+export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t GIT_CONFIG_GLOBAL=/dev/null
+[ "$(id -u)" != 0 ] || id() { echo 1000; }; export -f id 2> /dev/null
+mkdir -p $Q/src/scripts && cd $Q/src && git init -q -b main . && git config uploadpack.allowFilter true
+commit() { printf 'echo "setup %s: $*"\n' "$1" > scripts/setup.sh; git add -A; git commit -qm "$1"; git tag "$1"; }
+commit v2026.01.01.000000; commit v2026.02.01.000000; commit v2026.03.01.000000-beta
+get() { ECHO_DIRECT_REPO=file://$Q/src ECHO_DIRECT_DIR=$1 bash $ROOT/install.sh "${@:2}" 2>&1; }
+get $Q/a radar --dry-run | grep -q "setup v2026.02.01.000000: radar --dry-run"; ok_ $? "the newest release, its setup with the words given"
+commit v2026.04.01.000000; get $Q/a | grep -q "setup v2026.04.01.000000"; ok_ $? "run again: the newer release"
+echo mine >> $Q/a/scripts/setup.sh; get $Q/a | grep -q "changes of yours" && grep -q mine $Q/a/scripts/setup.sh; ok_ $? "changed files: left alone"
+mkdir $Q/b; echo x > $Q/b/f; get $Q/b | grep -q "not Echo Direct" && [ "$(ls $Q/b)" = f ]; ok_ $? "a folder with something else: left alone"
+git init -q $Q/c; get $Q/c | grep -q "copy of something else"; ok_ $? "another repository: left alone"
+get "$Q/with space" | grep -q "space" && [ ! -e "$Q/with space" ]; ok_ $? "a path with a space: refused"
+# --- install.sh update: the Echo's own model, only with the key it knows
+cd $Q/src && printf 'echo "push $DEVICE $PREBUILT $1"\n' > scripts/ota-push.sh && chmod +x scripts/ota-push.sh && commit v2026.05.01.000000
+mkdir $Q/bin; printf '#!/bin/sh\ncase "$*" in *192.168.1.9:28931/api/hello*) echo "{\\"codename\\":\\"radar\\"}";; *) exit 7;; esac\n' > $Q/bin/curl; chmod +x $Q/bin/curl; PATH=$Q/bin:$PATH
+get $Q/d update 192.168.1.9 | grep -q "no secrets/update.key"; ok_ $? "update without the key: says which file"
+mkdir $Q/d/secrets && echo k > $Q/d/secrets/update.key
+get $Q/d update 192.168.1.9 | grep -q "push radar 1 192.168.1.9"; ok_ $? "update: the release build for the model that answers"
+get $Q/d update 192.168.1.8 | grep -q "No Echo answers at 192.168.1.8"; ok_ $? "nothing there: said so"
+exit $fail

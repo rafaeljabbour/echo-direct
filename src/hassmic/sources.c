@@ -48,7 +48,7 @@
 
 /* as update.c: the Makefile passes it (keys/release.conf, a fork's secrets/fork.conf) */
 #ifndef REPO
-#define REPO "Gamer92000/echo-dot-assist"
+#define REPO "rafaeljabbour/echo-direct"
 #endif
 
 static const char *const which_name[SRC_N] = { "updates", "plugins" };

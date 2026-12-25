@@ -96,7 +96,7 @@ if [ -z "$DEVICE" ] && [ -z "$DRY" ] && adb_is device 2>/dev/null; then
 fi
 if [ -z "$DEVICE" ]; then
     [ -n "$TTY" ] && printf '\e[H\e[2J'
-    printf '\n  %sEcho → Home Assistant%s\n\n  Which Echo?\n\n' "$B" "$N"
+    printf '\n  %sEcho Direct%s\n\n  Which Echo?\n\n' "$B" "$N"
     models=() labels=()
     for t in 0 1; do                        # tried on a real Echo first
         for c in devices/*/device.conf; do
@@ -152,7 +152,7 @@ if [ -n "$RESTART" ] && [ -z "$DRY" ]; then
         todo "Unplug it from this PC" "The steps say when to plug in the next one."
     done
 fi
-[ -n "$RESTART" ] && [ -z "$DRY" ] && rm -f $STATE $OUT/setup.env $OUT/setup.build
+[ -n "$RESTART" ] && [ -z "$DRY" ] && rm -f $STATE $OUT/setup.env $OUT/setup.build $OUT/setup.answer
 touch $STATE
 # asked in the tools step; a rerun past it goes on as decided then
 [ -f $OUT/setup.build ] && build_mode_set "$(cat $OUT/setup.build)"
@@ -204,7 +204,7 @@ fi
 # --- once, before anything touches the Echo
 if [ ! -s $STATE ] && [ -z "$DRY" ]; then
     header 1 $n "${STEP_LIST[@]}"
-    say "Turns this $MODEL_NAME into a Home Assistant voice satellite."
+    say "Turns this $MODEL_NAME into a voice assistant of your own: with the AI you choose, or with Home Assistant."
     say "About an hour; it stops whenever you have to do something."
     printf '\n'
     warn "${B}This unlocks and wipes the Echo and can brick it.$N"

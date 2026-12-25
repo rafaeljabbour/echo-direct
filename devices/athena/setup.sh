@@ -139,7 +139,7 @@ step_network() {
         info "The Echo is on Wi-Fi already: $(adb shell ifconfig wlan0 | tr -d '\r' | sed -n 's/.*inet addr:\([0-9.]*\).*/\1/p')"
     else
         if [ ! -f secrets/wifi.conf ]; then
-            prompt ssid "Wi-Fi name (WPA2, same network as Home Assistant)"
+            prompt ssid "Wi-Fi name (WPA2)"
             prompt pass "Wi-Fi password" "" -s
             [ -n "$DRY" ] || { mkdir -p secrets; ( umask 077; printf '%s\n%s\n' "$ssid" "$pass" > secrets/wifi.conf ); new=1; }
         fi

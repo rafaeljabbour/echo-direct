@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        First look at [devices/MODELS.md](https://github.com/Gamer92000/echo-dot-assist/blob/main/devices/MODELS.md): every Echo and where it stands. A model marked ❌ has no known way in yet, so "please support X" alone changes nothing; what helps is something new (a way in, a dump of the firmware's facts, measurements, a working step). Please keep to the [code of conduct](https://github.com/Gamer92000/echo-dot-assist/blob/main/CODE_OF_CONDUCT.md), and post no firmware images or keys.
+        First look at [devices/MODELS.md](https://github.com/rafaeljabbour/echo-direct/blob/main/devices/MODELS.md): every Echo and where it stands. A model marked ❌ has no known way in yet, so "please support X" alone changes nothing; what helps is something new (a way in, a dump of the firmware's facts, measurements, a working step). Please keep to the [code of conduct](https://github.com/rafaeljabbour/echo-direct/blob/main/CODE_OF_CONDUCT.md), and post no firmware images or keys.
   - type: input
     id: name
     attributes:

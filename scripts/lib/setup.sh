@@ -32,7 +32,7 @@ header() {
     local cur=$1 n=$2 i=0 w=32 d t id
     shift 2
     [ -n "$TTY" ] && printf '\e[H\e[2J'
-    printf '\n  %sEcho → Home Assistant%s   %s%s%s\n\n' "$B" "$N" "$DIM" "$MODEL_NAME${DEVICE:+ · $DEVICE}" "$N"
+    printf '\n  %sEcho Direct%s   %s%s%s\n\n' "$B" "$N" "$DIM" "$MODEL_NAME${DEVICE:+ · $DEVICE}" "$N"
     d=$(( (cur - 1) * w / n )); [ $d -gt $w ] && d=$w
     printf '  %s%s%s%s%s  %s%d/%d%s\n\n' "$GRN" "$(_rep █ $d)" "$DIM" "$(_rep ░ $((w - d)))" "$N" "$DIM" \
         $((cur > n ? n : cur - 1)) "$n" "$N"
@@ -165,7 +165,7 @@ wifi_conf() {
         else warn "Could not list the networks the Echo hears: the name is not checked, type it exactly."; fi
     fi
     while :; do
-        prompt ssid "Wi-Fi name (WPA2, same network as Home Assistant)"
+        prompt ssid "Wi-Fi name (WPA2)"
         [ -n "$ssid" ] || [ -n "$DRY" ] || continue
         [ -z "$heard" ] || printf '%s\n' "$heard" | grep -qxF -- "$ssid" && break
         match=$(printf '%s\n' "$heard" | grep -ixF -- "$ssid" | head -1)
@@ -947,6 +947,23 @@ firmware_accept() {
     export HASSMIC_FIRMWARE_OK=1
 }
 
+# answer_ask, answer_set: how the installed Echo answers, kept in $OUT/setup.answer for a run that goes on later.  Direct
+# mode is hassmic's own file state/connect, as the settings page's "Answer directly" writes it (direct_connect in
+# src/hassmic/proto_direct.c); without a word there the Echo waits for Home Assistant.
+answer_ask() {
+    local a
+    [ -z "$DRY" ] || { ANSWER=direct; return 0; }
+    [ -s $OUT/setup.answer ] && { ANSWER=$(cat $OUT/setup.answer); return 0; }
+    printf '\n  How should the Echo answer? You can change it later on its settings page.\n\n'
+    menu a "Straight from an AI: Claude, Gemini, OpenAI or your own (no other computer needed)" "Through Home Assistant"
+    [ "$a" = 0 ] && ANSWER=direct || ANSWER=home-assistant
+    echo $ANSWER > $OUT/setup.answer
+}
+answer_set() {
+    local s=/data/local/hassmic/state
+    adb shell "echo $ANSWER > $s/connect && chown $DAEMON_USER $s/connect && chmod 644 $s/connect && kill \$(pidof hassmic)"
+}
+
 # install_satellite: the last step of every model.  Installs (scripts/install-system.sh), waits until the installed
 # satellite runs; the Echo names itself (model and MAC address, read from its log), people name it in Home Assistant.  Settings to start with (--preset, or asked): an export of another Echo's settings page.  Name and address go to $OUT/setup.env for the final screen.  There is no trial run before
 # it: run.sh does not read hassmic.conf, so a trial announced itself under the default name, and Home Assistant kept that
@@ -961,6 +978,7 @@ install_satellite() {
         warn "$PRESET: not a settings export (name=value lines)"
         prompt PRESET "Settings file (Enter for none)" ""
     done
+    answer_ask
     wait_adb device || return 1
     fixed_ask
     firmware_accept || return 1
@@ -974,6 +992,11 @@ install_satellite() {
     waitfor "Waiting for the satellite to start|Satellite started" satellite_running "" 60 240 &&
         task "Checking it stays up" stays_up ||
         { [ -n "$DRY" ] || { info "end of its log:"; ashell tail -8 /data/local/hassmic/boot.log | sed 's/^/    /'; }; return 1; }
+    if [ "$ANSWER" = direct ]; then
+        task "Setting it to answer from an AI" answer_set && { [ -n "$DRY" ] || sleep 5; } &&
+            waitfor "Waiting for it to start again|Started again" satellite_running "" 30 90 ||
+            warn "it still waits for Home Assistant; change it on its settings page (AI, Answer directly)"
+    fi
     if [ -n "$PRESET" ]; then
         if task "Handing over the settings from $(basename "$PRESET")" push_preset "$PRESET" &&
            waitfor "Waiting for the satellite to take them|Settings taken" \
@@ -1011,12 +1034,17 @@ install_screen_apps() {
     task "Installing Simple Keyboard" keyboard_get || warn "the keyboard was not installed; install any keyboard app by hand"
 }
 
-# done_screen [line]...: the end: what to do in Home Assistant, then the model's own notes
+# done_screen [line]...: the end: what to do next (the AI page, or Home Assistant), then the model's own notes
 done_screen() {
     local SAT_NAME="$MODEL_NAME" SAT_IP= SAT_TOKEN= SAT_KIOSK=
     [ -f $OUT/setup.env ] && . $OUT/setup.env
     printf '  %s%s"%s" is running%s%s\n' "$GRN$B" "✓ " "$SAT_NAME" "${SAT_IP:+ at $SAT_IP}" "$N"
-    tell "Add it in Home Assistant" \
+    [ "$(cat $OUT/setup.answer 2>/dev/null)" = direct ] && tell "Now give it an AI" \
+        "1. Open http://${SAT_IP:-<its IP>}:28931/ and press the action button on the Echo to log in" \
+        "2. On the AI page add an AI with its key, and press Test" \
+        "3. Say \"Alexa\", and ask it something" \
+        "${DIM}No key yet? The page links to where each service makes one. They bill for what you use: set a limit there.$N"
+    [ "$(cat $OUT/setup.answer 2>/dev/null)" = direct ] || tell "Add it in Home Assistant" \
         "Settings → Devices & services → discovered ESPHome \"$SAT_NAME\" → Add, and give it its name there" \
         "${DIM}(not listed? Add ESPHome by hand: ${SAT_IP:-its IP}, port 26053, no encryption key)$N" \
         "${DIM}Home Assistant 2026.8 or later then gives the Echo its encryption key by itself; an older one cannot,$N" \

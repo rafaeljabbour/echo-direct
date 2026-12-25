@@ -185,7 +185,8 @@ If the speaking service fails there is no voice to say it: the ring shows an err
 The page writes `/data/local/hassmic/state/direct.json`, read again for every request, and `state/connect` for the mode,
 which goes over `PROTO` in [`hassmic.conf`](wiki/Advanced.md#hassmicconf).
 
-Keep **Online updates** off: with Home Assistant they install the original project's builds, which have no direct mode.
+**Online updates** (from Home Assistant) work in Home Assistant mode only, and bring this project's releases. An Echo set up
+before 2026-12-26 still asks the original project: update it once [from the PC](../README.md#updating) first.
 
 ## Tests
 

@@ -14,7 +14,7 @@ issues, pull requests, discussions and anywhere else the project's name is used.
 ## Keep a thread useful
 
 - Stay on the thread's topic. Something else goes into an issue or discussion of its own: a question in
-  [Discussions › Q&A](https://github.com/Gamer92000/echo-dot-assist/discussions/categories/q-a).
+  [Discussions › Q&A](https://github.com/rafaeljabbour/echo-direct/discussions/categories/q-a).
 - No "+1" and "same here" comments: use the 👍 reaction. "Same here, and also …" with something new is welcome.
 - In a research thread (a model being ported, an exploit being tried) post what you found and how you got there, so
   others can repeat it. Speculation, boasting and chat drown the findings.
@@ -34,4 +34,4 @@ The maintainer decides, in steps that depend on how bad it is:
    blocked from the project without further warning.
 
 To report something, use GitHub's "Report content" on the comment, or write to the maintainer through a
-[private report](https://github.com/Gamer92000/echo-dot-assist/security/advisories/new) if it should not be public.
+[private report](https://github.com/rafaeljabbour/echo-direct/security/advisories/new) if it should not be public.

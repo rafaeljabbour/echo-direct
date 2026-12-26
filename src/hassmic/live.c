@@ -21,6 +21,7 @@
 #include "logread.h"
 #include "tls.h"
 #include "ws.h"
+#include "../third_party/monocypher.h"
 
 static const struct live_service *const services[] = { &live_gemini, &live_openai };
 
@@ -491,7 +492,7 @@ static int dial(const struct live_ask *a, const char *model, struct live_fault *
     s.sv->address(&path, base, model);
     rc = path.bad ? fault(f, 503, "no memory") : ws_dial(&s.ws, &(struct ws_dial){ .host = host, .port = port, .tls = tls, .path = path.p, .headers = headers, .stop = &s.stop }, &status, f->said, sizeof f->said);
     if (rc && !path.bad) f->status = status;
-    memset(auth, 0, sizeof auth); buf_free(&path);
+    crypto_wipe(auth, sizeof auth); buf_free(&path);
     return rc;
 }
 /* Connected, and the service ready */

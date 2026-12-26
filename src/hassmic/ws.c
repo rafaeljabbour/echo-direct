@@ -15,6 +15,7 @@
 #include "net.h"
 #include "netio.h"
 #include "tls.h"
+#include "../third_party/monocypher.h"
 
 #define WS_GUID "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 #define WS_MAX_MESSAGE (4u << 20)
@@ -140,7 +141,7 @@ static int connect_as(struct ws *w, const struct ws_dial *d, int verify, int *st
     if (n < sizeof req) n += (size_t)snprintf(req + n, sizeof req - n, "\r\n");
     accept_key(key, want);
     int bad = n >= sizeof req || w_write_all(fd, t, req, n) < 0 || read_headers(fd, t, h, sizeof h);
-    memset(req, 0, sizeof req);
+    crypto_wipe(req, sizeof req);
     if (bad || !strstr(h, " 101") || !header(h, "Sec-WebSocket-Accept", got, sizeof got) || strcmp(got, want)) {
         if (err) snprintf(err, cap, "%s:%d is no WebSocket server", host, d->port);
         if (!bad && status && err && !strstr(h, " 101")) refused(fd, t, h, status, err, cap);

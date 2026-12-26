@@ -33,6 +33,7 @@
 #include "sendspin.h"
 #include "sntp.h"
 #include "statefile.h"
+#include "../third_party/monocypher.h"
 
 #define RATE 16000
 #define TTS_RATE 24000                      /* what OpenAI's "pcm" speech format is: 16 bit, mono */
@@ -635,7 +636,7 @@ static int live_with(int route, const char *first, const int16_t *pcm, size_t n,
         .model = conf_str(l, "model", "", model, sizeof model), .voice = conf_str(l, "voice", "", voice, sizeof voice), .name = conf_str(route, "title", "that AI", name, sizeof name),
         .place = conf_str(0, "place", "", place, sizeof place), .about = about.p ? about.p : "", .first = first, .lent = !try_, .pcm = pcm, .n = n, .over = live_over };
     rc = try_ ? live_try(&a, f) : live_talk(&a, stopper, f);
-    memset(key, 0, sizeof key); buf_free(&about);
+    crypto_wipe(key, sizeof key); buf_free(&about);
     return rc;
 }
 
@@ -827,12 +828,12 @@ static int put_service(struct buf *b, const struct json *j, int obj, const char 
         int e = entry(keep_);
         if (e >= 0) conf_str(e, "key", "", key, sizeof key);
         if (key[0] && strcmp(service_url(j, obj, now, sizeof now), service_url(&conf, e, was, sizeof was))) {
-            memset(key, 0, sizeof key); snprintf(err, cap, "%s: a new address takes its key again", who); return -1; }
+            crypto_wipe(key, sizeof key); snprintf(err, cap, "%s: a new address takes its key again", who); return -1; }
     }
     if (url[0]) put_pair(b, "url", url);
     if (model[0]) put_pair(b, "model", model);
     if (key[0]) put_pair(b, "key", key);
-    memset(key, 0, sizeof key);
+    crypto_wipe(key, sizeof key);
     return 0;
 }
 
@@ -1010,7 +1011,7 @@ out:
     conf_free();
     pthread_mutex_unlock(&save_lock);
     json_free(&j);
-    if (b.p) memset(b.p, 0, b.n);
+    if (b.p) crypto_wipe(b.p, b.n);
     buf_free(&b);
     return rc;
 }
@@ -1130,7 +1131,7 @@ static void status_service(struct buf *b, int o)
 {
     static const char *const f[] = { "title", "api", "url", "model", "effort", "language", "voice" }; char v[256], url[256];
     puts_(b, "{\"has_key\":"); puts_(b, conf_str(o, "key", "", v, sizeof v)[0] ? "true" : "false");
-    memset(v, 0, sizeof v);
+    crypto_wipe(v, sizeof v);
     for (size_t i = 0; i < sizeof f / sizeof *f; i++) if (conf_str(o, f[i], "", v, sizeof v)[0]) put_pair(b, f[i], v);
     put_pair(b, "goes_to", service_url(&conf, o, url, sizeof url));
 }

@@ -30,6 +30,7 @@
 #include "json.h"
 #include "live.h"
 #include "logread.h"
+#include "screen.h"
 #include "sendspin.h"
 #include "sntp.h"
 #include "statefile.h"
@@ -573,6 +574,12 @@ static int speak(unsigned run, const char *text)
     if (s.began) core_tts_end();            /* also for one cut short: main.c waits for it before the next run */
     return s.began;
 }
+/* the same as the answer to a request, whose words go to the Show's screen too */
+static int reply(unsigned run, const char *text)
+{
+    pthread_mutex_lock(&core_lock); if (run == gen) screen_words(SCREEN_WORDS_REPLY, text); pthread_mutex_unlock(&core_lock);
+    return speak(run, text);
+}
 
 /* ---------------------------------------------------------------- a live conversation (live.c, docs/live.md) */
 
@@ -702,7 +709,7 @@ static void go_live(unsigned run, int route, const char *first, const int16_t *p
         if (said[0]) log_private("direct: live: %s said: %s", name, said);
         noted(t, name); snprintf(sorry, sizeof sorry, troubles[t].say, name);
     }
-    if (!speak(run, sorry)) failed(run);
+    if (!reply(run, sorry)) failed(run);
 }
 
 /* What was said after the live wake word is a "stop" for a ring or the music, and that is done: 1.  Its words are only
@@ -736,14 +743,15 @@ static void answer(unsigned run, const int16_t *pcm, size_t n, int word)
         noted(t, "Listening");
         if (t == T_CUT || !mine(run)) return;
         snprintf(sorry, sizeof sorry, troubles[t].say, "the speech recognition");       /* (the voice may be another service) */
-        if (!speak(run, sorry)) failed(run);
+        if (!reply(run, sorry)) failed(run);
         return;
     }
     colour(run, at_home(used));
     pthread_mutex_lock(&core_lock);
     int go = run == gen;
     if (go && !*skip(text)) { core_no_speech(); go = 0; }
-    else if (go && core_transcript(text)) go = 0;           /* "stop": done, and the run is over */
+    else if (go && core_transcript(text)) { screen_words(SCREEN_WORDS_RUN, NULL); go = 0; }     /* "stop": done, and the run is over */
+    else if (go) screen_words(SCREEN_WORDS_HEARD, text);
     pthread_mutex_unlock(&core_lock);
     if (!go) return;
     log_private("direct: heard: %s", text);
@@ -752,7 +760,7 @@ static void answer(unsigned run, const int16_t *pcm, size_t n, int word)
     if (route >= 0 && !*q) {                /* nothing but its name, and it cannot */
         snprintf(sorry, sizeof sorry, json_get(&conf, route, "live") >= 0 ? "Live conversations are switched off for %s. My settings page has the switch." : "%s can't hold a live conversation. Just ask it something.",
                  conf_str(route, "title", "that AI", name, sizeof name));
-        if (!speak(run, sorry)) failed(run);
+        if (!reply(run, sorry)) failed(run);
         return;
     }
     if (route < 0) route = route_of(text, &q);
@@ -765,7 +773,7 @@ static void answer(unsigned run, const int16_t *pcm, size_t n, int word)
     noted(t, name);
     if (a) remember(q, a);
     snprintf(sorry, sizeof sorry, troubles[t].say, name);
-    if (!speak(run, a ? a : sorry)) failed(run);
+    if (!reply(run, a ? a : sorry)) failed(run);
     free(a);
 }
 

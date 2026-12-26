@@ -2,6 +2,11 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-26 — Connections stay open for a question
+
+- **Answers come a little sooner again**: the Echo connects to your services while you still speak, and asks everything over the same connections. Before,
+  each step of a question made its own.
+
 ## 2026-12-26 — An alarm clock
 
 - **"Wake me at seven", "wake me at 6:30 on weekdays", "snooze", "cancel my alarm".** It rings until you stop it, softly at first, and loud enough when the Echo was

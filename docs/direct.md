@@ -376,6 +376,8 @@ If the speaking service fails there is no voice to say it: the ring shows an err
   counts). If that service fails it goes to the second one, where you set one up.
 - It goes at your first short pause (0.3 seconds), so that the words are there when you are done. When you go on, the Echo drops that and
   sends the whole again, three times at most and then at the end: somebody who pauses often uses a little more of the service.
+- While you still speak, the Echo connects to the services it will ask: the one for listening, and your usual AI, or the one you named once that
+  is understood. Nothing is sent over a connection until there is something to ask, and they are closed a few seconds after the conversation.
 - About once a day, and when a model is refused, each service that is set up is asked for its list of models. Nothing but the key
   is sent for that.
 - About once a day the Echo reads the newest suggested names, one small file ([`catalog.json`](../catalog.json)), from this project's

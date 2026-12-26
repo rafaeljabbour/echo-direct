@@ -1,7 +1,7 @@
 /* hassmic's HTTP/1.1 client over its own TLS (tls.c; issue #236), in place of the firmware's libcurl: online updates
  * and the plugin index (update.c, plugin_fetch.c), media over HTTPS (https.c), Amazon's downloads (davs.c), Music
- * Assistant's images over https:// (mass.c).  One request per connection (Connection: close), redirects followed
- * as the caller says, bodies by length, chunks or the connection's end. */
+ * Assistant's images over https:// (mass.c).  One request per connection (Connection: close), unless the caller keeps
+ * it (LINE); redirects followed as the caller says, bodies by length, chunks or the connection's end. */
 #ifndef HTTP_H
 #define HTTP_H
 #include <stddef.h>
@@ -25,6 +25,10 @@ struct http {
                                            net_socket (any address) */
     int verify;                         /* 1: the certificate checked (tls.c) */
     int away;                           /* 1: no address in the home network, a redirect's neither (an address strangers gave: a radio station's) */
+    /* A connection from an earlier request or from http_dial, NULL inside: none; used when it goes to URL's server and still stands.  Afterwards the one the answer
+     * came over, when it can carry another request, else NULL inside.  A server may close a kept one at any moment, also as the request goes out: when
+     * it ends without a byte of an answer, the request goes out once more over a new one.  So only for what may be asked twice */
+    struct http_line **line;
     int icy;                            /* 1: "ICY 200 OK" is an answer too (old Shoutcast servers) */
     /* times (s; 0: none, but CONNECT_S 0 is 30 s): CONNECT_S for each address's connection and TLS handshake, TOTAL_S for all of it from the
      * name lookup on, and the transfer fails when fewer than LOW_BYTES came in any LOW_S (libcurl's low speed limit:
@@ -49,6 +53,11 @@ enum { HTTP_OK = 0, HTTP_FAILED = -1, HTTP_ENDED = -2, HTTP_CANCELLED = -3 };
 /* Runs R; HTTP_OK when the whole body came (whatever its status), HTTP_ENDED when a callback ended it, HTTP_CANCELLED
  * when STOP did, HTTP_FAILED with why in ERR.  Blocks; no lock held. */
 int http_run(struct http *r, char *err, size_t cap);
+
+/* Connects to R's server (its url, connect_s, total_s, stop, lan, away, verify and line) and asks nothing yet.  HTTP_OK with the connection in LINE, or as above */
+int http_dial(struct http *r, char *err, size_t cap);
+int http_line_to(const struct http_line *l, const char *url);       /* 1: it goes to URL's server */
+void http_line_drop(struct http_line *l);                            /* closes it; NULL is fine */
 
 /* REF as a document at BASE means it (a playlist's entry), into OUT: 0, or -1 (another scheme, too long, no address) */
 int http_join(const char *base, const char *ref, char *out, size_t cap);

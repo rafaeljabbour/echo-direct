@@ -16,10 +16,13 @@ now = time.monotonic
 
 
 class Echo:
-    """A pretend Echo and its services.  BRAIN(service, request) answers for the AIs: a body, or (status, body)"""
-    def __init__(self, port, brain, routes=None, **env):
-        self.port, self.brain, self.words, self.seen, self.state, self.lists, self.fetched = port, brain, "Do it.", [], tempfile.mkdtemp(), {}, []; echo = self; self.voice = self.browser = None; self.hear = lambda: None
+    """A pretend Echo and its services.  BRAIN(service, request) answers for the AIs: a body, or (status, body).  TLS: the services' certificate, as a PEM file;
+    their connections stay open then, as the real ones'.  over: (when, the client's port) of each connection, and of each request with its service"""
+    def __init__(self, port, brain, routes=None, tls=None, **env):
+        self.port, self.brain, self.words, self.seen, self.state, self.lists, self.fetched = port, brain, "Do it.", [], tempfile.mkdtemp(), {}, []; self.scheme, self.opened, self.over = "https" if tls else "http", [], []; echo = self; self.voice = self.browser = None; self.hear = lambda: None
         class Cloud(BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1" if tls else "HTTP/1.0"
+            def setup(self): super().setup(); echo.opened.append((now(), self.client_address[1]))
             def log_message(self, *a): pass
             def do_GET(self):                               # a service's list of what it has: lists[path]; fetched: (path, headers)
                 echo.fetched.append((self.path, dict(self.headers))); out = echo.lists.get(self.path); out = out if type(out) is bytes else json.dumps(out).encode()
@@ -27,7 +30,7 @@ class Echo:
             def do_POST(self):
                 body = self.rfile.read(int(self.headers["Content-Length"])); service, _, path = self.path[1:].partition("/")
                 kind = {"audio/transcriptions": "heard", "audio/speech": "said"}.get(path, "asked")
-                j = None if kind == "heard" else json.loads(body)
+                j = None if kind == "heard" else json.loads(body); echo.over.append((now(), self.client_address[1], service))
                 echo.seen.append((kind, service, j, now()))
                 if kind == "said" and echo.voice: return echo.voice(self)
                 if kind == "heard": echo.hear()
@@ -36,14 +39,18 @@ class Echo:
                 if type(out) is not bytes: out = json.dumps(out).encode()
                 try: self.send_response(code); self.send_header("Content-Length", str(len(out))); self.end_headers(); self.wfile.write(out)
                 except OSError: pass
-        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Cloud); self.server.daemon_threads = True; threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        def serve():
+            server = ThreadingHTTPServer(("127.0.0.1", 0), Cloud); server.daemon_threads = True
+            if tls: safe = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); safe.load_cert_chain(tls); server.socket = safe.wrap_socket(server.socket, server_side=True)
+            threading.Thread(target=server.serve_forever, daemon=True).start(); return server
+        self.serve = serve; self.server = serve()
         self.conf = {"listen": {"url": self.at("stt"), "key": "K-stt"}, "speak": {"url": self.at("tts"), "key": "K-tts"},
                      "routes": routes(self.at) if routes else [{"title": "Haiku", "names": [], "api": "anthropic", "url": self.at("claude"), "key": "K-claude", "model": "m"}]}
         self.write("config", "even_volume=off\nwake_sound=off\n"); self.write("clock-from", "ha"); self.configure()
         self.write("cap.raw", bytes(128000)); self.env = env; self.start()
 
     f = lambda self, name: os.path.join(self.state, name)
-    at = lambda self, service, host="127.0.0.1": f"http://{host}:{self.server.server_port}/{service}"
+    at = lambda self, service, host="127.0.0.1", server=None: f"{self.scheme}://{host}:{(server or self.server).server_port}/{service}"
     log = lambda self: open(self.f("log"), errors="replace").read()
     read = lambda self, name: json.load(open(self.f(name)))
     def write(self, name, data):

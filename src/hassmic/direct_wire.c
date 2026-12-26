@@ -1,5 +1,6 @@
 #include "direct_wire.h"
 #include <ctype.h>
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -16,6 +17,52 @@ const char *wire_known(const char *base)
 }
 
 int fault_is(struct fault *f, int status, const char *said) { f->status = status; snprintf(f->said, sizeof f->said, "%s", said); return -1; }
+
+/* Connections that stand open for the next request of the same question: getting one, with its handshake, takes longer than all that the Echo does
+ * itself.  Over TLS only: a server at home is reached at once, and a small one may have a single place, which would stay taken */
+static pthread_mutex_t line_lock = PTHREAD_MUTEX_INITIALIZER;       /* a leaf */
+static struct http_line *lines[3];          /* the newest first */
+static int kept_for(const char *url) { return !strncmp(url, "https://", 8); }
+static struct http_line *line_take(const char *url)
+{
+    struct http_line *l = NULL; const size_t n = sizeof lines / sizeof *lines;
+    pthread_mutex_lock(&line_lock);
+    for (size_t i = 0; i < n && !l; i++) if (lines[i] && http_line_to(lines[i], url)) {
+        l = lines[i]; memmove(lines + i, lines + i + 1, (n - 1 - i) * sizeof *lines); lines[n - 1] = NULL;
+    }
+    pthread_mutex_unlock(&line_lock);
+    return l;
+}
+static void line_keep(struct http_line *l)
+{
+    if (!l) return;
+    const size_t n = sizeof lines / sizeof *lines;
+    pthread_mutex_lock(&line_lock);
+    struct http_line *old = lines[n - 1]; memmove(lines + 1, lines, (n - 1) * sizeof *lines); lines[0] = l;
+    pthread_mutex_unlock(&line_lock);
+    http_line_drop(old);
+}
+void wire_ready(const char *base, const volatile int *stop)
+{
+    char err[200]; struct http_line *l = kept_for(base) ? line_take(base) : NULL;
+    if (kept_for(base) && !l) http_dial(&(struct http){ .url = base, .verify = 1, .connect_s = 2, .total_s = 2, .stop = stop, .line = &l }, err, sizeof err);
+    line_keep(l);
+}
+void wire_rest(void)
+{
+    struct http_line *l[sizeof lines / sizeof *lines];
+    pthread_mutex_lock(&line_lock); memcpy(l, lines, sizeof l); memset(lines, 0, sizeof lines); pthread_mutex_unlock(&line_lock);
+    for (size_t i = 0; i < sizeof l / sizeof *l; i++) http_line_drop(l[i]);
+}
+/* R over a line that is there, and it stays for the next */
+static int run(struct http *r, char *err, size_t cap)
+{
+    struct http_line *l = NULL;
+    if (kept_for(r->url)) { l = line_take(r->url); r->line = &l; }
+    int rc = http_run(r, err, cap);
+    line_keep(l);
+    return rc;
+}
 
 /* an answer on its way: its body to DATA only when it is one, an error's kept */
 struct answer { int status; struct buf *out; const struct post *p; };
@@ -42,7 +89,7 @@ int wire_post(const struct post *p, const struct buf *body, struct buf *out, str
     hdr[h] = NULL;
     struct http r = { .url = url, .headers = hdr, .body = body ? body->p : NULL, .body_len = body ? body->n : 0, .agent = "hassmic", .verify = 1,
                       .connect_s = p->connect_s, .total_s = p->total_s, .low_s = p->low_s, .low_bytes = p->low_s ? 1 : 0, .stop = p->stop, .head = answer_head, .data = answer_data, .arg = &a };
-    int rc = http_run(&r, err, sizeof err);
+    int rc = run(&r, err, sizeof err);
     crypto_wipe(auth, sizeof auth);
     if (rc == HTTP_OK && r.status >= 200 && r.status < 300) return 0;
     if (rc == HTTP_CANCELLED || rc == HTTP_ENDED) return fault_is(f, FAULT_CUT, "");
@@ -54,7 +101,7 @@ int wire_post(const struct post *p, const struct buf *body, struct buf *out, str
 int wire_there(const char *url, const volatile int *stop)
 {
     char err[256];
-    return http_run(&(struct http){ .url = url, .agent = "hassmic", .verify = 1, .connect_s = 1, .total_s = 2, .stop = stop }, err, sizeof err) == HTTP_OK;
+    return run(&(struct http){ .url = url, .agent = "hassmic", .verify = 1, .connect_s = 1, .total_s = 2, .stop = stop }, err, sizeof err) == HTTP_OK;
 }
 
 /* HOST, PORT and the rest of the address of an http or https URL: 1 for https, 0, or -1 */

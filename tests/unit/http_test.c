@@ -3,6 +3,7 @@
  *   http_test [-k] [-n redirects] [-S] [-P] [-L] [-H header]... [-d body] [-c connect_s] [-t total_s]
  *             [-l low_s:low_bytes] [-e end_after_bytes] [-x stop_after_ms] [-D body_file] [-w first_piece_ms] -o file URL
  * -k: no certificate check; -S: redirects to https:// only; -P: http:// only; -L: a plain socket
+ * -K: over one connection as long as it lasts (struct http's line), any number of URLs, a line of output for each; -C: connected first; -Z: ms between them
  *   http_test kinds ADDRESS...: net_addr_kind of each literal address, one a line (issue #378) */
 #include <arpa/inet.h>
 #include <netinet/in.h>
@@ -39,8 +40,8 @@ int main(int argc, char **argv)
         return 0;
     }
     struct http r = { .verify = 1, .connect_s = 10, .agent = "hassmic-test" };
-    const char *hdrs[16]; int nh = 0, o; const char *path = NULL; struct out out = { .end_after = -1 }; long stop_ms = -1;
-    while ((o = getopt(argc, argv, "kn:SPLAH:d:c:t:l:e:x:o:D:w:")) != -1) switch (o) {
+    const char *hdrs[16]; int nh = 0, o; const char *path = NULL; struct out out = { .end_after = -1 }; long stop_ms = -1, rest_ms = 0; struct http_line *line = NULL; int dial = 0;
+    while ((o = getopt(argc, argv, "kn:SPLAKCZ:H:d:c:t:l:e:x:o:D:w:")) != -1) switch (o) {
     case 'D': {
         FILE *f = fopen(optarg, "rb"); static char *b; long l;
         if (!f || fseek(f, 0, SEEK_END) || (l = ftell(f)) < 0 || fseek(f, 0, SEEK_SET) || !(b = malloc((size_t)l + 1)) || fread(b, 1, (size_t)l, f) != (size_t)l) return 2;
@@ -53,6 +54,9 @@ int main(int argc, char **argv)
     case 'P': r.plain = 1; break;
     case 'L': r.lan = 1; break;
     case 'A': r.away = 1; break;
+    case 'K': r.line = &line; break;
+    case 'C': dial = 1; break;
+    case 'Z': rest_ms = atol(optarg); break;
     case 'H': if (nh < 15) hdrs[nh++] = optarg; break;
     case 'd': r.body = optarg; r.body_len = strlen(optarg); break;
     case 'c': r.connect_s = atoi(optarg); break;
@@ -68,8 +72,14 @@ int main(int argc, char **argv)
     r.url = argv[optind]; r.data = on_data; r.arg = &out;
     if (stop_ms >= 0) { pthread_t t; r.stop = &stop; pthread_create(&t, NULL, stopper, (void *)stop_ms); pthread_detach(t); }
     char err[300];
-    int rc = http_run(&r, err, sizeof err);
+    if (dial) { int rc = http_dial(&r, err, sizeof err); if (rc) { printf("rc=%d status=0 bytes=0 sent=0 err=dial: %s\n", rc, err); return 0; } }
+    for (int i = optind; i < argc; i++) {
+        if (dial || i > optind) usleep((useconds_t)rest_ms * 1000);
+        r.url = argv[i]; out.n = 0;
+        int rc = http_run(&r, err, sizeof err);
+        printf("rc=%d status=%d bytes=%lld sent=%d err=%s\n", rc, r.status, out.n, r.sent, err);
+    }
+    http_line_drop(line);
     fclose(out.f);
-    printf("rc=%d status=%d bytes=%lld sent=%d err=%s\n", rc, r.status, out.n, r.sent, err);
     return 0;
 }

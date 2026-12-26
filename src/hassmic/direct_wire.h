@@ -23,6 +23,11 @@ struct post {
 int  wire_post(const struct post *p, const struct buf *body, struct buf *out, struct fault *f);
 int  wire_there(const char *url, const volatile int *stop);     /* 1: something answers at that address, whatever it says */
 
+/* Connections to services over TLS stay open for the next request.  READY: one to BASE's, when there is none, so that a question need not wait for it;
+ * nothing is sent.  REST: all are closed; whoever asks calls it once nobody talks */
+void wire_ready(const char *base, const volatile int *stop);
+void wire_rest(void);
+
 /* A WebSocket to the service at the http or https address BASE.  ADDRESS writes the path, from BASE's own and MODEL.  0, or -1 and F */
 struct dial { const char *base, *auth, *key, *model; void (*address)(struct buf *path, const char *base, const char *model); const volatile int *stop; };
 int  wire_dial(struct ws *w, const struct dial *d, struct fault *f);

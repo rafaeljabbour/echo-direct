@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """How soon direct mode answers, on build/hassmic-host: the words are found out at the first pause, while the microphone is still open
 (proto_direct.c early_words), and are the request's when nothing more was said."""
-import array, math, os, re, signal, sys, time
+import array, math, os, re, signal, sys, tempfile, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from esphome_common import tls_files
 from fake_direct_faults import Echo, now, play, text
 
 heard = lambda echo: [s for s in list(echo.seen) if s[0] == "heard"]
@@ -43,4 +44,26 @@ def slow(port):
     finally: echo.proc.kill()
 
 
-if __name__ == "__main__": play([pauses, slow], 26740)
+def lines(port):
+    """Services over TLS: a question goes over the connections that were made while it was still being said, and nothing stays open for long"""
+    ca, pem, _ = tls_files(tempfile.mkdtemp()); echo = Echo(port, lambda service, j: text("Fine."), tls=pem, HASSMIC_CA_FILE=ca)
+    servers = [echo.server]
+    def standing(): return [c for c in open(f"/proc/{echo.proc.pid}/net/tcp").read().splitlines()[1:] if int(c.split()[2].split(":")[1], 16) in [s.server_port for s in servers] and c.split()[3] == "01"]
+    def question(words):
+        """...asked of an Echo that has none open: the connections, and what went over them"""
+        echo.until(lambda: not standing(), "the connections closed", 25); echo.opened.clear(); echo.over.clear(); echo.ask(words); time.sleep(0.3); return {p: t for t, p in echo.opened}, [(s, p, t) for t, p, s in echo.over]
+    try:
+        opened, over = question("Do it."); assert [s for s, _, _ in over] == ["stt", "claude", "tts"] and len(opened) == 1 and {p for _, p, _ in over} == set(opened), (opened, over)
+        assert over[0][2] - opened[over[0][1]] > 0.2, "connected only when the words were there to be sent"
+        yield "the words, the answer and the voice at one service: one connection, made while the user speaks"
+        other = echo.serve(); servers.append(other); echo.conf["routes"].append({"title": "Gemini", "names": ["gemini"], "api": "anthropic", "url": echo.at("gemini", server=other), "key": "K", "model": "m"}); echo.configure(); echo.ask("Gemini, hello.")        # (its list of models is asked for beside this one)
+        opened, over = question("Gemini, do it."); at = {s: (p, t) for s, p, t in over}
+        assert len(opened) == 2 and at["stt"][0] == at["tts"][0] != at["gemini"][0] and at["gemini"][1] - opened[at["gemini"][0]] > 0.1, (opened, over)
+        yield "an AI by its name elsewhere: connected as soon as the words are known, before the question is over"
+        assert standing(), "closed at once"; opened, over = question("Do it."); assert len(opened) == 1 and len(over) == 3, (opened, over)
+        yield "nobody talks: they are closed, and made again for the next question"
+    except BaseException: print(echo.log()[-3000:]); raise
+    finally: echo.proc.kill()
+
+
+if __name__ == "__main__": play([pauses, slow, lines], 26740)

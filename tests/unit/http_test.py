@@ -4,7 +4,7 @@ TLS 1.3 alone (Home Assistant's "Modern" profile) and TLS 1.2 alone, certificate
 self-signed one, one for another name, one run out; bodies by length, by chunks and by the connection's end, one cut
 off; redirects (relative, absolute, to another origin without the caller's headers, to plain http:// refused where
 asked, too many, 303 and a POST); a POST's body; the low speed limit, the whole's time, a stop from another thread, the
-reader ending it; addresses and headers refused.
+reader ending it; addresses and headers refused; one connection for several requests, and what ends it.
 
     python3 tests/unit/http_test.py build/http_test
 """
@@ -68,6 +68,7 @@ chains = {
 }
 
 BIG = bytes(range(256)) * 4096                                 # 1 MB
+came = []                                                      # (the client's port, path) of each request, as they came
 seen = {}                                                      # path -> the request's headers, as the server got them
 
 
@@ -85,7 +86,7 @@ class H(BaseHTTPRequestHandler):
         if body: self.wfile.write(body)
 
     def answer(self, body_in=b""):
-        p = self.path.split("?")[0]
+        p = self.path.split("?")[0]; first = self.client_address not in [c for c, _ in came]; came.append((self.client_address, p))
         seen[p] = dict(self.headers.items()); seen[p]["_method"] = self.command; seen[p]["_body"] = body_in
         if p == "/big": return self.send(200, BIG)
         if p == "/chunked":
@@ -106,6 +107,9 @@ class H(BaseHTTPRequestHandler):
             self.send_response(200); self.send_header("Content-Length", "60"); self.end_headers()
             for _ in range(6): self.wfile.write(b"x" * 10); self.wfile.flush(); time.sleep(1)
             return
+        if p == "/last": self.close_connection = True; return self.send(200, b"goodbye")      # closed without having said so
+        if p == "/says": return self.send(200, b"goodbye", headers=[("Connection", "close"), ("Content-Length", "7")])
+        if p == "/first" and not first: self.close_connection = True; return                   # it had closed as the request came
         if p == "/404": return self.send(404, b"no such thing")
         if p == "/rel/a": return self.send(302, headers=[("Location", "b")])
         if self.path == "/ftp": return self.send(302, headers=[("Location", "ftp://127.0.0.1/x")])
@@ -334,6 +338,22 @@ t = time.time(); r = run("-x", "400", f"https://127.0.0.1:{silent.getsockname()[
 check(r["rc"] == -3 and dt < 1.5, f"a stop during the handshake ({r['err']}, {dt:.1f} s)")
 r = run(f"https://127.0.0.1:1/")
 check(r["rc"] == -1 and "refused" in r["err"].lower() and not r["sent"], f"nobody there: nothing was sent ({r['err']})")
+
+# one connection for several requests
+def runs(*args):
+    """each request's outcome, and how many connections they took"""
+    came.clear(); r = subprocess.run([BIN, "-K", "-o", out, *args], capture_output=True, text=True, env={**os.environ, "HASSMIC_CA_FILE": CA}, timeout=60)
+    return [l.split(" err=")[0] for l in r.stdout.splitlines()], len({c for c, _ in came}), [p for _, p in came]
+good = lambda n: f"rc=0 status=200 bytes={n} sent=1"
+for at, what in ((f"https://127.0.0.1:{s13}", "TLS 1.3"), (f"https://127.0.0.1:{s12}", "TLS 1.2"), (f"http://127.0.0.1:{plain}", "plain")):
+    r = runs("-d", "abc", f"{at}/big", f"{at}/chunked", f"{at}/echo", f"{at}/404")
+    check(r[:2] == ([good(len(BIG)), good(len(BIG)), good(8), "rc=0 status=404 bytes=13 sent=1"], 1), f"four requests, one connection ({what}): {r}")
+    r = runs("-Z", "200", f"{at}/last", f"{at}/echo"); check(r[:2] == ([good(7), good(4)], 2), f"a server that closed it meanwhile: a new one ({what}): {r}")
+    r = runs(f"{at}/echo", f"{at}/first", f"{at}/echo"); check(r == ([good(4), good(5), good(4)], 2, ["/echo", "/first", "/first", "/echo"]), f"closed as the request came: asked again over a new one, once ({what}): {r}")
+    r = runs(f"{at}/says", f"{at}/eof", f"{at}/echo"); check(r[:2] == ([good(7), good(300000), good(4)], 3), f"a server that wants to close it, or whose answer ends with it ({what}): {r}")
+    r = runs("-C", "-Z", "200", f"{at}/echo", f"{at}/echo"); check(r[:2] == ([good(4)] * 2, 1), f"connected before there was anything to ask ({what}): {r}")
+r = runs("-l", "1:1", f"https://127.0.0.1:{s13}/echo", f"https://127.0.0.1:{s13}/slow"); check(len(r[0]) == 2 and r[2] == ["/echo", "/slow"], f"a slow answer is not asked for again: {r}")
+r = runs(f"https://127.0.0.1:{s13}/echo", f"https://127.0.0.1:{s12}/echo", f"http://127.0.0.1:{plain}/echo"); check(r[:2] == ([good(4)] * 3, 3), f"each server its own: {r}")
 
 # addresses and headers that are refused
 for u, why in ((f"https://user:pw@127.0.0.1:{s13}/", "user or password"), (f"https://127.0.0.1:{s13}/a b", "space or control"),

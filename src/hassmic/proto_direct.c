@@ -277,6 +277,14 @@ static int route_of(const char *text, int usual, const char **rest)
     return usual;
 }
 
+/* ROUTE's "live" settings while that is switched on, else -1 */
+static int live_of(int route)
+{
+    int l = json_get(&conf, route, "live");
+    return json_bool(&conf, json_get(&conf, l, "on"), 0) ? l : -1;
+}
+static int live_flag(int route, const char *key) { return json_bool(&conf, json_get(&conf, live_of(route), key), 0); }
+
 /* ---------------------------------------------------------------- asking a server */
 
 /* Why a service gave no answer, for the one who asked: said aloud, and shown on the settings page */
@@ -522,12 +530,27 @@ static int rests(const char *u)
     pthread_mutex_unlock(&note_lock);
     return is;
 }
-/* While the user still speaks: are the services there?  A computer at home may have been switched off, or on again, and the question would wait for it.
- * The worker's; the end of the question ends it, and it knows nothing then unless there was time enough to answer */
-static void look_ahead(void)
+/* The AI that TEXT is for: the one it names, else the usual one, after a question of an AI's (FOLLOW) that one.  *REST: without the name */
+static use_id asker;                        /* the AI that asked last.  The worker's */
+static int route_for(const char *text, int follow, const char **rest)
 {
-    char u[2][256] = { "", "" };
+    int routes = json_get(&conf, 0, "routes"), usual = json_first(&conf, routes); use_id id;
+    if (follow) JSON_EACH(&conf, routes, r) if (id_of((struct use){ "ai", r }, id), !memcmp(id, asker, sizeof id)) usual = r;
+    return route_of(text, usual, rest);
+}
+static void ready_for(const char *text, int follow)
+{
+    const char *q; char at[256]; int r = route_for(text, follow, &q);
+    if (r >= 0 && !live_flag(r, "always")) wire_ready(service_url(&conf, r, at, sizeof at), stopper);
+}
+/* While the user still speaks: the connections that the question will need, and are the services there?  A computer at home may have been switched off,
+ * or on again, and the question would wait for it.  The worker's; the end of the question ends it, and it knows nothing then unless there was time enough to answer */
+static void look_ahead(int follow)
+{
+    char u[2][256] = { "", "" }, at[256]; int then;
     if (conf_load()) return;
+    wire_ready(service_url(&conf, service_of(HEAR, &then), at, sizeof at), stopper);
+    ready_for("", follow);
     for (int i = 0; i < 2; i++) { int b, a = choice_of(i, &b); if (b >= 0 && (at_home(a) || is_down(a))) service_url(&conf, a, u[i], sizeof u[i]); }
     for (int i = 0; i < 2; i++) {
         if (!u[i][0] || (i && !strcmp(u[0], u[1])) || rests(u[i])) continue;
@@ -748,12 +771,13 @@ static enum trouble hear(const int16_t *pcm, size_t n, char *text, size_t cap, i
  * nobody waited for them; else they are dropped.  The worker's */
 static struct { unsigned gen; int at, used; enum trouble t; char text[2048]; } draft;
 static int early_wanted(void) { return mic_open && early_good() && !(draft.gen == gen && draft.at == early_at); }      /* core_lock held */
-static void early_words(const int16_t *pcm, size_t n)
+static void early_words(const int16_t *pcm, size_t n, int follow)
 {
     int then; draft.t = T_CUT; question_end = 0;
     if (conf_load() || (at_home(service_of(HEAR, &then)) && home_ms > EARLY_MS)) return;
     mcp_fresh(&conf); models_look(0); peers_fresh(1);       /* (meanwhile) */
     draft.t = hear(pcm, n, draft.text, sizeof draft.text, &draft.used);
+    if (!draft.t) ready_for(draft.text, follow);
 }
 
 /* How long the parts of an answer took, for the log.  The worker's; end 0: nobody waits */
@@ -1051,14 +1075,6 @@ static int reply(unsigned run, const char *text) { return say(run, text, 0); }
 
 /* ---------------------------------------------------------------- a live conversation (live.c, docs/live.md) */
 
-/* ROUTE's "live" settings while that is switched on, else -1 */
-static int live_of(int route)
-{
-    int l = json_get(&conf, route, "live");
-    return json_bool(&conf, json_get(&conf, l, "on"), 0) ? l : -1;
-}
-static int live_flag(int route, const char *key) { return json_bool(&conf, json_get(&conf, live_of(route), key), 0); }
-
 /* A word of the list NAMES (commas between) that T begins with: what follows it, else NULL */
 static const char *after_any(const char *t, const char *names)
 {
@@ -1191,7 +1207,6 @@ static int live_stopped(unsigned run, const int16_t *pcm, size_t n)
  * row of the AI that spoke last */
 static void answer(unsigned run, const int16_t *pcm, size_t n, int word, int known, int follow)
 {
-    static use_id asker; use_id id;
     char text[2048], name[80], sorry[320] = ""; const char *q; enum trouble t; int used, then;
     question_end = limit_now() + patience(QUESTION_S);
     if (conf_load()) { failed(run); return; }
@@ -1229,11 +1244,7 @@ static void answer(unsigned run, const int16_t *pcm, size_t n, int word, int kno
         if (!reply(run, sorry)) failed(run);
         return;
     }
-    if (route < 0) {
-        int routes = json_get(&conf, 0, "routes"), usual = json_first(&conf, routes);
-        if (follow) JSON_EACH(&conf, routes, r) if (id_of((struct use){ "ai", r }, id), !memcmp(id, asker, sizeof id)) usual = r;
-        route = route_of(text, usual, &q);
-    }
+    if (route < 0) route = route_for(text, follow, &q);
     if (route >= 0 && live_flag(route, "always")) { go_live(run, route, q, NULL, 0); return; }
     if (route < 0) { fprintf(stderr, "direct: no routes in direct.json\n"); failed(run); return; }
     conf_str(route, "title", "that AI", name, sizeof name);
@@ -1315,18 +1326,22 @@ static void *worker(void *arg)
         int done = 0;                       /* with a conversation */
         while (!job && !look && !early_wanted() && !(waits && at_rest()) && !(at_rest() && (done = over()))) {
             struct timespec t; clock_gettime(CLOCK_REALTIME, &t); t.tv_sec += waits || to_learn.n ? 1 : 10;
-            if (pthread_cond_timedwait(&wake_worker, &core_lock, &t)) { pthread_mutex_unlock(&core_lock); peers_fresh(0); pthread_mutex_lock(&core_lock); }
+            if (pthread_cond_timedwait(&wake_worker, &core_lock, &t)) {
+                int rest = at_rest(); pthread_mutex_unlock(&core_lock);
+                if (rest) wire_rest();
+                peers_fresh(0); pthread_mutex_lock(&core_lock);
+            }
         }
-        int ahead = look; look = 0;
-        if (!job && ahead) { stop_run = 0; pthread_mutex_unlock(&core_lock); look_ahead(); continue; }
+        int ahead = look, follow = follows, word = by_word; look = 0;
+        if (!job && ahead) { stop_run = 0; pthread_mutex_unlock(&core_lock); if (!word) look_ahead(follow); continue; }
         if (!job && early_wanted()) {
             size_t n = mic_n; draft.gen = gen; draft.at = early_at; early_on = 1; stop_run = 0; memcpy(pcm, mic, n * 2);
-            pthread_mutex_unlock(&core_lock); early_words(pcm, n);
+            pthread_mutex_unlock(&core_lock); early_words(pcm, n, follow);
             pthread_mutex_lock(&core_lock); early_on = 0; pthread_mutex_unlock(&core_lock); continue;
         }
         if (!job && done) { stop_run = 0; pthread_mutex_unlock(&core_lock); learn(); continue; }
         if (!job) { waits = 0; pthread_mutex_unlock(&core_lock); remind(); speaker = 0; continue; }
-        int what = job, word = by_word, follow = follows, quiet = alone, known = draft.gen == gen && draft.at && draft.at == core_talker_heard() && draft.t != T_CUT; unsigned run = gen; size_t n = mic_n;
+        int what = job, quiet = alone, known = draft.gen == gen && draft.at && draft.at == core_talker_heard() && draft.t != T_CUT; unsigned run = gen; size_t n = mic_n;
         job = JOB_NONE; stop_run = 0; pace.end = ended;
         memcpy(pcm, mic, n * 2);            /* the next request may begin meanwhile */
         if (what == JOB_SILENCE) core_no_speech();

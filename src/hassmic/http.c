@@ -207,7 +207,7 @@ static int slice(struct run *x)                         /* the next wait's lengt
 
 /* ---------------------------------------------------------------- the connection */
 
-struct conn { int fd; struct tls *t; unsigned char buf[16384]; size_t off, have; int eof; char line[LINE_MAX_]; };
+struct conn { int fd; struct tls *t; unsigned char buf[16384]; size_t off, have; int eof, some /* an answer began */; char line[LINE_MAX_]; };
 
 /* the home network's, or this Echo itself by the address of none (net_addr_kind has the rest) */
 static int in_home(const struct sockaddr *a)
@@ -343,7 +343,7 @@ static int conn_fill(struct run *x, struct conn *c)
             if (r < 0) { if (errno == EAGAIN || errno == EINTR) continue; snprintf(x->err, x->cap, "recv: %s", strerror(errno)); return -1; }
         }
         if (!r) { c->eof = 1; return 0; }
-        c->have += (size_t)r; came(x, r);
+        c->have += (size_t)r; c->some = 1; came(x, r);
         return 1;
     }
 }
@@ -368,7 +368,7 @@ static int conn_line(struct run *x, struct conn *c, char *out, size_t cap, size_
 
 /* ---------------------------------------------------------------- one exchange */
 
-struct answer { int status; long long length; int chunked, location_cut; char location[URL_MAX]; };
+struct answer { int status; long long length; int chunked, last /* no other request over this connection */, location_cut; char location[URL_MAX]; };
 
 static int read_head(struct run *x, struct conn *c, struct answer *a)
 {
@@ -376,13 +376,13 @@ static int read_head(struct run *x, struct conn *c, struct answer *a)
     size_t total = 0;
     for (;;) {                                          /* 1xx answers (100 Continue) come before the one */
         int maj, mnr, st;
-        a->status = 0; a->length = -1; a->chunked = 0; a->location_cut = 0; a->location[0] = 0;
+        a->status = 0; a->length = -1; a->chunked = 0; a->last = 0; a->location_cut = 0; a->location[0] = 0;
         if (conn_line(x, c, line, lcap, &total) < 0) return -1;
         if (x->r->icy && sscanf(line, "ICY %3d", &st) == 1) maj = 1, mnr = 0;
         else if (sscanf(line, "HTTP/%d.%d %3d", &maj, &mnr, &st) != 3) maj = 0;
         if (maj != 1 || st < 100 || st > 999)
             { snprintf(x->err, x->cap, "not an HTTP answer: %.60s", line); return -1; }
-        a->status = st;
+        a->status = st; a->last = mnr < 1;
         if (x->r->field) x->r->field(x->r->arg, "", "");
         for (;;) {
             int cut = conn_line(x, c, line, lcap, &total);   /* (a line cut is one we need none of, but a Location) */
@@ -402,7 +402,8 @@ static int read_head(struct run *x, struct conn *c, struct answer *a)
                 size_t k = strlen(v);
                 if (k >= 7 && !strcasecmp(v + k - 7, "chunked")) a->chunked = 1;
                 else { snprintf(x->err, x->cap, "a transfer coding this client does not read: %.40s", v); return -1; }
-            } else if (!strcasecmp(line, "location")) {
+            } else if (!strcasecmp(line, "connection")) a->last |= strcasestr(v, "close") != NULL;
+            else if (!strcasecmp(line, "location")) {
                 /* kept even when the line was cut, which is then the refusal: "cut || snprintf" left it empty, and a
                  * 3xx with no Location is the final answer (a redirect too long passed for a body of none) */
                 int over = snprintf(a->location, sizeof a->location, "%s", v) >= (int)sizeof a->location;
@@ -499,15 +500,33 @@ static int send_request(struct run *x, struct conn *c, const struct url *u, cons
     if (r->agent) n += (size_t)snprintf(q + n, cap - n, "User-Agent: %s\r\n", r->agent);
     for (const char *const *h = headers ? r->headers : NULL; h && *h; h++) n += (size_t)snprintf(q + n, cap - n, "%s\r\n", *h);
     if (with_body) n += (size_t)snprintf(q + n, cap - n, "Content-Length: %zu\r\n", r->body_len);
-    n += (size_t)snprintf(q + n, cap - n, "Connection: close\r\n\r\n");
+    n += (size_t)snprintf(q + n, cap - n, "%s\r\n", r->line ? "" : "Connection: close\r\n");
     int rc = conn_write(x, c, q, n);
     memset(q, 0, n); free(q);                           /* (Amazon's tokens are in it) */
     if (!rc && with_body && r->body_len) rc = conn_write(x, c, r->body, r->body_len);
     return rc;
 }
 
-static int exchange(struct http *r, char *err, size_t cap, struct conn *c)
+struct http_line { struct conn c; int https, verify; char host[256], port[8]; };     /* where it goes, and whether its certificate was checked */
+
+static int goes_to(const struct http_line *l, const struct url *u) { return l->https == u->https && !strcasecmp(l->host, u->host) && !strcmp(l->port, u->port); }
+/* Nothing came over it since: a server that closed it has said so, and one that says something unasked is not understood */
+static int stands(struct conn *c)
 {
+    char b;
+    if (c->fd < 0 || c->eof || c->off != c->have) return 0;
+    if (c->t) return tls_read(c->t, &b, 1, 0) == -2;
+    return recv(c->fd, &b, 1, MSG_PEEK | MSG_DONTWAIT) < 0 && (errno == EAGAIN || errno == EWOULDBLOCK);
+}
+static void now_to(struct http_line *l, const struct url *u, int verify)
+{
+    l->https = u->https; l->verify = verify; snprintf(l->host, sizeof l->host, "%s", u->host); snprintf(l->port, sizeof l->port, "%s", u->port);
+}
+
+/* L: a connection from before, or an empty one; *KEPT: 1 when it can carry another request afterwards, else it is closed */
+static int exchange(struct http *r, char *err, size_t cap, struct http_line *l, int *kept)
+{
+    struct conn *c = &l->c;
     struct run x = { .r = r, .err = err, .cap = cap, .why = HTTP_FAILED };
     struct url u; struct answer a;
     char next[URL_MAX]; int hops = 0, headers = 1, origin_https;
@@ -523,10 +542,15 @@ static int exchange(struct http *r, char *err, size_t cap, struct conn *c)
     if (r->plain && u.https) { snprintf(err, cap, "only http:// here"); return HTTP_FAILED; }
     snprintf(host0, sizeof host0, "%s", u.host); snprintf(port0, sizeof port0, "%s", u.port); origin_https = u.https;
     for (;;) {
+        int old = c->fd >= 0 && goes_to(l, &u) && l->verify == r->verify && stands(c);
         x.up = 0;
-        if (conn_open(&x, &u, c)) return x.why;
-        x.up = 1; x.start = tls_now_ms(); x.tick = 0; memset(x.ticks, 0, sizeof x.ticks); x.host = u.host; r->sent = 1;
-        if (send_request(&x, c, &u, method, headers, with_body) || read_head(&x, c, &a)) { conn_close(c); return x.why; }
+        if (!old) { conn_close(c); if (conn_open(&x, &u, c)) return x.why; now_to(l, &u, r->verify); }
+        c->some = 0; x.up = 1; x.start = tls_now_ms(); x.tick = 0; memset(x.ticks, 0, sizeof x.ticks); x.host = u.host; r->sent = 1;
+        if (send_request(&x, c, &u, method, headers, with_body) || read_head(&x, c, &a)) {
+            conn_close(c);
+            if (old && !c->some && x.why == HTTP_FAILED && !http_too_slow(err)) continue;       /* it had been closed meanwhile */
+            return x.why;
+        }
         int redirect = a.status >= 300 && a.status < 400 && a.status != 304 && a.location[0] && r->redirects > 0;
         if (redirect) {
             conn_close(c);
@@ -556,20 +580,50 @@ static int exchange(struct http *r, char *err, size_t cap, struct conn *c)
         int has_body = strcmp(method, "HEAD") && a.status != 204 && a.status != 304 && !(a.status >= 100 && a.status < 200);
         if (r->head && r->head(r->arg, a.status, has_body ? a.length : 0)) { conn_close(c); snprintf(err, cap, "ended at the answer's head"); return HTTP_ENDED; }
         int rc = read_body(&x, c, &a, has_body);
-        conn_close(c);
+        *kept = !rc && r->line && !a.last && (a.chunked || a.length >= 0 || !has_body) && a.status != 101 && c->off == c->have;
+        if (!*kept) conn_close(c);
         if (!rc) err[0] = 0;                            /* (an address that failed before the one that worked said so) */
         return rc ? x.why : HTTP_OK;
     }
 }
 
+/* R's line, taken out of it, or an empty one: 24 kB, not on the stack of whichever thread asks */
+static struct http_line *line_of(struct http *r)
+{
+    struct http_line *l = r->line ? *r->line : NULL;
+    if (r->line) *r->line = NULL;
+    if (!l && (l = calloc(1, sizeof *l))) l->c.fd = -1;
+    return l;
+}
 int http_run(struct http *r, char *err, size_t cap)
 {
-    struct conn *c = malloc(sizeof *c);                 /* 24 kB: not on the stack of whichever thread asks */
-    if (!c) { snprintf(err, cap, "out of memory"); r->status = r->sent = 0; return HTTP_FAILED; }
-    int rc = exchange(r, err, cap, c);
-    free(c);
+    int kept = 0; struct http_line *l = line_of(r);
+    if (!l) { snprintf(err, cap, "out of memory"); r->status = r->sent = 0; return HTTP_FAILED; }
+    int rc = exchange(r, err, cap, l, &kept);
+    if (kept) *r->line = l; else http_line_drop(l);
     return rc;
 }
+
+int http_dial(struct http *r, char *err, size_t cap)
+{
+    struct run x = { .r = r, .err = err, .cap = cap, .why = HTTP_FAILED, .deadline = r->total_s > 0 ? tls_now_ms() + r->total_s * 1000LL : 0, .start = tls_now_ms() };
+    struct http_line *l = line_of(r); struct url *u = malloc(sizeof *u); int rc = HTTP_FAILED; err[0] = 0;
+    if (!l || !u) snprintf(err, cap, "out of memory");
+    else if (!url_parse(r->url, u, err, cap)) {
+        conn_close(&l->c);
+        if (conn_open(&x, u, &l->c)) rc = x.why; else { now_to(l, u, r->verify); *r->line = l; l = NULL; rc = HTTP_OK; }
+    }
+    http_line_drop(l); free(u);
+    return rc;
+}
+int http_line_to(const struct http_line *l, const char *url)
+{
+    struct url *u = malloc(sizeof *u); char e[160];
+    int is = u && !url_parse(url, u, e, sizeof e) && goes_to(l, u);
+    free(u);
+    return is;
+}
+void http_line_drop(struct http_line *l) { if (l) { conn_close(&l->c); free(l); } }
 
 int http_join(const char *base, const char *ref, char *out, size_t cap)
 {

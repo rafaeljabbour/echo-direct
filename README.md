@@ -89,7 +89,10 @@ and soldered, as [the list](docs/echo-dot-assist.md#supported-echos) says.
 
 The AI services bill you for what you use. Set a spending limit with each.
 
-An Echo that already runs the original `hassmic` needs no new unlock: run the same command, and choose to keep it as it is.
+**Already running the original `hassmic`?** No unlock and no cable: on the PC you set it up from, run the [update command](#updating)
+below. It finds the key in `~/echo-dot-assist` (elsewhere: put `ECHO_DOT_ASSIST_DIR=/your/folder` before `bash`). Your settings
+stay, and the Echo keeps answering through Home Assistant until you add an AI on the **AI** page and choose **Answer directly**.
+To go back, run `DEVICE=<model> scripts/ota-push.sh <the Echo's address>` in your old folder (the model's short name: `radar`, `donut`).
 
 ## Updating
 

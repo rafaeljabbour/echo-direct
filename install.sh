@@ -4,7 +4,8 @@
 # Gets the newest release into ~/echo-direct (ECHO_DIRECT_DIR: elsewhere) and starts scripts/setup.sh there, which asks
 # before it touches the Echo.  Run again, it takes the newest release and goes on where the setup stopped.  Installs
 # nothing on this PC by itself and needs no root; words after "bash -s --" go to the setup (a model, --dry-run).
-#   ... | bash -s -- update <the Echo's address>    the newest release onto an Echo set up from here, over Wi-Fi
+#   ... | bash -s -- update <the Echo's address>    the newest release onto an Echo set up from here, or from the original
+#                                                   project's folder (~/echo-dot-assist, or ECHO_DOT_ASSIST_DIR), over Wi-Fi
 main() {
     set -e
     local repo=${ECHO_DIRECT_REPO:-https://github.com/rafaeljabbour/echo-direct} dir=${ECHO_DIRECT_DIR:-$HOME/echo-direct} tags tag had missing= c
@@ -39,6 +40,12 @@ main() {
     if [ "$1" = update ]; then
         # over Wi-Fi, signed with the key the setup made here; the Echo says which model it is
         [ -n "$2" ] || die "Which Echo? Its address goes after \"update\" (the settings page's, 192.168.1.50 say)"
+        # an Echo set up with the original project takes updates with the key made there
+        had=${ECHO_DOT_ASSIST_DIR:-$HOME/echo-dot-assist}
+        if [ ! -f secrets/update.key ] && [ -f "$had/secrets/update.key" ]; then
+            ( umask 077; mkdir -p secrets; cp "$had/secrets/update.key" secrets/ )
+            echo "  Using the update key of $had"
+        fi
         [ -f secrets/update.key ] || die "$dir has no secrets/update.key, the key this Echo takes updates with: copy it from the folder it was set up from"
         c=$(curl -fsS --max-time 10 "http://$2:28931/api/hello" | sed -n 's/.*"codename":"\([a-z0-9]*\)".*/\1/p')
         [ -n "$c" ] || die "No Echo answers at $2"

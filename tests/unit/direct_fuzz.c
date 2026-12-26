@@ -11,8 +11,8 @@
  *   ====     between these, and between connections: a line of its own.  An answer that does not begin with "HTTP/" gets a
  *            200 before it; on a WebSocket each line is a message, or with "RAW" first the bytes are the frames as they are
  *   \001x5   x, 32 << 5 times (0 to 7): longer than there is room for, in an input that stays short
- * What must hold: no read or write out of place, nothing undefined, nothing leaked, no thread that stays, and what we write as
- * JSON is JSON.
+ * What must hold: no read or write out of place, nothing undefined, nothing leaked, no thread that stays, not more memory
+ * than an Echo has, and what we write as JSON is JSON.
  *
  * Five files keep what is wanted here to themselves: PART 1 to 5 are they, each with one function more. */
 #include <stddef.h>
@@ -132,6 +132,7 @@ void fuzz_no_shows(void) { pthread_mutex_lock(&P.lock); P.n = 0; pthread_mutex_u
 #include "../../src/hassmic/proto_direct.c"
 #include <fcntl.h>
 #include <netdb.h>
+#include <sys/resource.h>
 #include <sys/socket.h>
 #include "../../src/hassmic/net.h"
 #include "../../src/hassmic/tls.h"
@@ -471,7 +472,7 @@ static char *longer(const char *d, size_t n, size_t *len)
     }
     return o;
 }
-int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
+static int one_input(const uint8_t *data, size_t size)
 {
     static const size_t grains[] = { 0, 1, 7, 100, 1000 };
     const char *d = (const char *)data; size_t k = 0, at; char *arg = NULL, *all;
@@ -493,5 +494,11 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
     kinds[k].run(d[1] - '0', arg ? arg : (char[]){ "" });
     settle(); fuzz_later(); forget_all(); conf_free(); free(arg); free(all);
     return 0;
+}
+int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
+{
+    struct rusage u; int rc = one_input(data, size);
+    if (!getrusage(RUSAGE_SELF, &u) && u.ru_maxrss > 400 * 1024) { fprintf(stderr, "fuzz: it took %ld MB\n", u.ru_maxrss / 1024); abort(); }     /* (libFuzzer looks once a second: Makefile, FUZZ_MEM) */
+    return rc;
 }
 #endif

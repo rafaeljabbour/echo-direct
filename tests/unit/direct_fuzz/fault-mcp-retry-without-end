@@ -1,0 +1,36 @@
+M00
+{"room":"kitchen","on":true}
+====
+HTTP/1.1 400 Bad
+Content-Length: 63
+
+{"jsonrpc":"2.0","id":1,"error":{"code":-32600,"message":"no"}}
+====
+HTTP/1.1 200 OK
+Mcp-Session-Id: abc
+Content-Type: application/json
+Content-Length: 153
+
+{"jsonrpc":"2.0","id":2,"result":{"protocolVersion":"2025-06-18","capabilities":{"tools":{}},"serverInfo":{"name":"House"},"instructions":"For lights."}}
+====
+HTTP/1.1 202 Accepted
+Content-Length: 0
+
+
+====
+HTTP/1.1 200 OK
+Content-Type: text/event-stream
+
+id: 7
+retry: 9223372036854775807
+data: 
+
+
+====
+HTTP/1.1 200 OK
+Content-Type: text/event-stream
+
+id: 7
+retry: 9223372036854775807
+data: 
+

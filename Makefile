@@ -408,12 +408,24 @@ AR_ARM        := $(NDK)/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ar
 $(OUT)/mbedtls/%.o: $(MBEDTLS_DIR)/library/%.c $(MBEDTLS_H)
 	@mkdir -p $(@D)
 	$(CC) $(MBEDTLS_FLAGS) -c $< -o $@
-build/mbedtls-host/%.o: $(MBEDTLS_DIR)/library/%.c $(MBEDTLS_H)
+# SAN=address,undefined or SAN=thread: the PC build with GCC's checkers in it (make test-asan, test-tsan).  Its objects
+# lie beside the usual ones; build/hassmic-host is the one asked for last (build/.san), so the tests need not know.
+# Undefined behavior is a trap, which the memory checker reports ("ILL", and where): the other one's own words go past log_path.
+# A flag that is volatile (http.h's stop and those like it) is one word that says "give up" and guards nothing: the thread
+# checker is told of these reads and writes apart, and tests/tsan_volatile.c lets them pass
+SAN       ?=
+comma     := ,
+SAN_TAG   := $(if $(SAN),-$(subst $(comma),-,$(SAN)))
+SAN_FLAGS := $(if $(SAN),-O1 -g -fno-omit-frame-pointer -fsanitize=$(SAN) $(if $(findstring undefined,$(SAN)),-fsanitize-trap=undefined) $(if $(findstring thread,$(SAN)),--param=tsan-distinguish-volatile=1))
+SAN_C     := $(if $(findstring thread,$(SAN)),tests/tsan_volatile.c)
+build/.san: FORCE
+	@mkdir -p build; echo '$(SAN)' | cmp -s - $@ || echo '$(SAN)' > $@
+build/mbedtls-host$(SAN_TAG)/%.o: $(MBEDTLS_DIR)/library/%.c $(MBEDTLS_H)
 	@mkdir -p $(@D)
-	cc $(MBEDTLS_FLAGS) -c $< -o $@
+	cc $(MBEDTLS_FLAGS) $(SAN_FLAGS) -c $< -o $@
 $(OUT)/libmbedtls.a: $(patsubst $(MBEDTLS_DIR)/library/%.c,$(OUT)/mbedtls/%.o,$(MBEDTLS_C))
 	rm -f $@; $(AR_ARM) rcsD $@ $^
-build/libmbedtls-host.a: $(patsubst $(MBEDTLS_DIR)/library/%.c,build/mbedtls-host/%.o,$(MBEDTLS_C))
+build/libmbedtls-host$(SAN_TAG).a: $(patsubst $(MBEDTLS_DIR)/library/%.c,build/mbedtls-host$(SAN_TAG)/%.o,$(MBEDTLS_C))
 	rm -f $@; ar rcsD $@ $^
 HASSMIC := src/hassmic/main.c src/hassmic/wyoming.c src/hassmic/proto_wyoming.c src/hassmic/proto_direct.c src/hassmic/direct_tools.c src/hassmic/direct_sense.c src/hassmic/direct_phone.c src/hassmic/direct_radio.c src/hassmic/direct_mcp.c src/hassmic/direct_wire.c src/hassmic/ai.c src/hassmic/ai_messages.c src/hassmic/ai_responses.c src/hassmic/ai_chat.c src/hassmic/direct_models.c src/hassmic/direct_catalog.c src/hassmic/direct_peers.c src/hassmic/direct_serve.c src/hassmic/direct_usage.c src/hassmic/direct_shared.c src/hassmic/direct_notes.c src/hassmic/direct_lists.c src/hassmic/direct_past.c src/hassmic/direct_calendar.c src/hassmic/ical.c build/catalog.c $(sort $(wildcard src/hassmic/speech*.c)) src/hassmic/live.c src/hassmic/live_gemini.c src/hassmic/live_openai.c src/hassmic/proto_esphome.c src/hassmic/buttons.c $(RING) $(SCREEN) src/hassmic/ringdesign.c src/hassmic/ringlive.c src/hassmic/musiclight.c src/hassmic/ledq.c \
            src/hassmic/sendspin.c src/hassmic/mass.c src/hassmic/json.c src/hassmic/arb.c src/hassmic/dropin.c src/hassmic/call.c src/hassmic/duck.c src/hassmic/ringstop.c src/hassmic/ble.c src/hassmic/ble_crypto.c src/hassmic/a2dp.c src/hassmic/a2dp_codecs.c src/hassmic/hfp.c src/hassmic/scoaudio.c src/hassmic/cvsd.c src/hassmic/msbc.c src/hassmic/sbc.c src/hassmic/btout.c src/hassmic/ota.c src/hassmic/update.c src/hassmic/sources.c src/hassmic/tls.c src/hassmic/http.c src/hassmic/https.c src/hassmic/adbwifi.c src/hassmic/radio.c src/hassmic/wifi.c src/hassmic/netaddr.c src/hassmic/improv.c src/hassmic/wifimotion.c src/hassmic/wifirssi.c src/hassmic/ultrasound.c src/hassmic/ambtemp.c src/hassmic/jack.c src/hassmic/spkgain.c src/hassmic/ws.c src/hassmic/net.c src/hassmic/noise.c src/hassmic/hash.c src/hassmic/sounds.c src/hassmic/soundpack.c src/hassmic/wakeclip.c src/hassmic/micgain.c src/hassmic/micend.c src/hassmic/wakeauto.c src/hassmic/afemeta.c src/hassmic/wordtail.c src/hassmic/scorebias.c src/hassmic/stopcheck.c src/hassmic/wakealign.c src/hassmic/micdenoise.c src/hassmic/earsup.c src/hassmic/settings.c src/hassmic/web.c src/hassmic/artifacts.c src/hassmic/dha.c src/hassmic/afe_parcel.c src/hassmic/davs.c src/hassmic/diag.c src/hassmic/clock.c src/hassmic/sntp.c src/hassmic/tz.c src/hassmic/apcountry.c src/hassmic/geo.c build/geo_data.c src/hassmic/statefile.c src/hassmic/volcurve.c src/hassmic/resample.c build/web_assets.c \
@@ -449,16 +461,16 @@ $(OUT)/hassmic: $(HASSMIC) $(BOARD) $(AUDIO) $(WAKE) $(SOUND) $(WHISPER) $(HASSM
 # other, 42 s each, while make -j had nothing else to run (CI's prepare job: 51 s; now about 15).  The same flags as
 # that one cc had, every file; each object waits for every header and the build id, as the one cc did
 HOST_PC := $(BOARD) src/hassmic/audio_file.c src/hassmic/wake_none.c src/hassmic/sound_none.c src/hassmic/whisper_none.c
-host_obj = $(patsubst %.c,build/host/%.o,$(1))
-build/host/%.o: %.c $(HASSMIC_H) build/.device
+host_obj = $(patsubst %.c,build/host$(SAN_TAG)/%.o,$(1))
+build/host$(SAN_TAG)/%.o: %.c $(HASSMIC_H) build/.device
 	@mkdir -p $(@D)
-	cc -O2 -Wall -Wextra $(DEFS) -Isrc/include -Isdk -Isrc/hassmic $(MBEDTLS_INC) -c $< -o $@
-build/hassmic-host: $(call host_obj,$(HASSMIC) $(HOST_PC)) build/libmbedtls-host.a
-	cc $(filter %.o,$^) -o $@ build/libmbedtls-host.a -lpthread -lm -ldl -lopus -lz
+	cc -O2 -Wall -Wextra $(DEFS) $(SAN_FLAGS) -Isrc/include -Isdk -Isrc/hassmic $(MBEDTLS_INC) -c $< -o $@
+build/hassmic-host: $(call host_obj,$(HASSMIC) $(HOST_PC)) build/libmbedtls-host$(SAN_TAG).a build/.san $(SAN_C)
+	cc $(SAN_FLAGS) $(filter %.o %.c,$^) -o $@ build/libmbedtls-host$(SAN_TAG).a -lpthread -lm -ldl -lopus -lz
 
 # The same with a screen whatever $(DEVICE) has (screen.c, the band): tests/fake_screen.py, with a stand-in UI.
-build/hassmic-host-screen: $(call host_obj,$(filter-out $(RING) $(SCREEN),$(HASSMIC)) src/hassmic/ring_band.c src/hassmic/screen.c $(HOST_PC)) build/libmbedtls-host.a
-	cc $(filter %.o,$^) -o $@ build/libmbedtls-host.a -lpthread -lm -ldl -lopus -lz
+build/hassmic-host-screen: $(call host_obj,$(filter-out $(RING) $(SCREEN),$(HASSMIC)) src/hassmic/ring_band.c src/hassmic/screen.c $(HOST_PC)) build/libmbedtls-host$(SAN_TAG).a build/.san $(SAN_C)
+	cc $(SAN_FLAGS) $(filter %.o %.c,$^) -o $@ build/libmbedtls-host$(SAN_TAG).a -lpthread -lm -ldl -lopus -lz
 
 # ARM build with file audio but the device's wake word engine, for running under qemu-arm (tools/qrun.sh).
 $(OUT)/hassmic-qemu: $(HASSMIC) $(BOARD) src/hassmic/audio_file.c $(WAKE) $(SOUND) $(WHISPER) $(HASSMIC_H) $(OUT)/libmbedtls.a $(call STOCK_LIBS,libpryon.so libopus.so libz.so)
@@ -512,6 +524,23 @@ build/testbutton: tests/plugins/testbutton.c sdk/hmplugin.c sdk/hassmic_plugin.h
 HOST_TESTS := build/hassmic-host build/hassmic-host-screen build/otatool-host build/plugrun-host build/rcpbridge-host build/zigbeed-host build/testwake build/testnet build/testmusic build/testcall build/testreq build/testbutton build/testlisten build/testptp
 host-tests: $(HOST_TESTS)
 host: $(HOST_TESTS) $(OUT)/hassmic-qemu
+
+# Direct mode's tests (or T="<names>") against hassmic with GCC's checkers in it: memory and undefined behavior, or races
+# between threads (its shadow memory needs a fixed layout: setarch -R).  What a checker finds fails the test it was found in
+# (tests/run.py checkers); races that are known and not direct mode's: tests/tsan.supp.  make host-tests brings the usual build back
+T        ?= $$(.venv/bin/python tests/run.py -l | sed -n 's/^\(direct[^ ]*\).*/\1/p')
+SAN_JOBS ?= 6
+test-asan:
+	$(MAKE) SAN=address,undefined build/hassmic-host build/hassmic-host-screen
+	.venv/bin/python tests/run.py -j $(SAN_JOBS) -t 900 $(T)
+test-tsan:
+	$(MAKE) SAN=thread build/hassmic-host build/hassmic-host-screen
+	HASSMIC_TEST_SLOW=3 setarch $$(uname -m) -R .venv/bin/python tests/run.py -j $(SAN_JOBS) -t 900 $(T)
+
+# Direct mode's own files for numbers cut short without a word, by the Echo's compiler: long and time_t have 32 bits there, and
+# a PC's build hides that.  Signs are left out (-Wsign-conversion): a warning at each sum of an int and a size_t, and none was a fault
+narrowing:
+	$(CC) -fsyntax-only -O2 -Wall -Wextra -Wconversion -Wno-sign-conversion -Werror -Isrc/include -Isdk -Isrc/hassmic $(MBEDTLS_INC) $(filter-out %/ws.c %/json.c,$(FUZZED))
 
 # Unit tests read hassmic's log lines: every topic and the words on (logread.h); unit-logread's topic checks run without
 export HASSMIC_LOG_TOPICS = all
@@ -587,6 +616,32 @@ unit-plugfuzz:
 	@mkdir -p build/plugfuzz-corpus
 	clang -O1 -g -Wall -Wextra -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=all -Isdk -Isrc/hassmic -Isrc/include tests/unit/plugfuzz.c $(PLUGIN_HARNESS) -lm -lpthread -o build/plugfuzz
 	PLUGFUZZ_SEEDS=build/plugfuzz-corpus build/plugfuzz -max_total_time=$(FUZZ_SECS) -max_len=8192 -close_fd_mask=3 -print_final_stats=1 -artifact_prefix=build/plugfuzz-crash- build/plugfuzz-corpus
+# All that comes into direct mode from outside, by libFuzzer (tests/unit/direct_fuzz.c): hassmic as the PC build has it, the
+# network cut off below net.c and tls.c.  FUZZ_JOBS processes at it for FUZZ_SECS.  The seeds are run first; what it
+# finds beyond them stays in build/direct_fuzz-corpus, a crash is left as build/direct_fuzz-crash-*.  FUZZ_ONLY: the seeds alone,
+# which is quick.  Only the files in FUZZED tell it which inputs lead somewhere new.  Not in make unit: it wants clang
+FUZZ_CC   ?= clang
+FUZZ_JOBS ?= 1
+FUZZED    := src/hassmic/http.c src/hassmic/ws.c src/hassmic/json.c $(wildcard src/hassmic/direct_*.c src/hassmic/ai*.c src/hassmic/speech*.c src/hassmic/live*.c) src/hassmic/ical.c src/hassmic/proto_direct.c
+FUZZ_PART := src/hassmic/live.c src/hassmic/direct_radio.c src/hassmic/direct_peers.c src/hassmic/direct_catalog.c src/hassmic/proto_direct.c
+FUZZ_WRAP := pthread_create time getaddrinfo getnameinfo net_first net_connect tls_open tls_read tls_write tls_error tls_version tls_closed_clean tls_free \
+             sha1 crypto_aead_unlock arb_derive arb_member arb_members_json clock_synced a2dp_pair a2dp_pairing
+FUZZ_O    := $(patsubst %.c,build/fuzz/%.o,$(filter-out $(FUZZ_PART),$(HASSMIC) $(HOST_PC))) $(foreach n,0 1 2 3 4,build/fuzz/part$(n).o)
+FUZZ_C     = $(FUZZ_CC) -O1 -g -DBUF_ROOM=1 $(DEFS) -Isrc/include -Isdk -Isrc/hassmic $(MBEDTLS_INC)
+FUZZ_SAN  := -fsanitize=fuzzer-no-link,address,undefined -fno-sanitize-recover=all
+build/fuzz/%.o: %.c $(HASSMIC_H) build/.device
+	@mkdir -p $(@D)
+	$(FUZZ_C) $(if $(filter src/hassmic/main.c,$<),-Dmain=hassmic_main) $(if $(filter $(FUZZED),$<),$(FUZZ_SAN),-fsanitize=address) -c $< -o $@
+build/fuzz/part%.o: tests/unit/direct_fuzz.c $(FUZZ_PART) $(HASSMIC_H) build/.device
+	@mkdir -p $(@D)
+	$(FUZZ_C) -Wall -Wextra $(FUZZ_SAN) -DPART=$* -c $< -o $@
+build/direct_fuzz: $(FUZZ_O) build/libmbedtls-host.a
+	$(FUZZ_CC) -fsanitize=fuzzer,address,undefined $(FUZZ_WRAP:%=-Wl,--wrap=%) $(FUZZ_O) build/libmbedtls-host.a -lpthread -lm -ldl -lopus -lz -o $@
+unit-direct_fuzz: build/direct_fuzz
+	@mkdir -p build/direct_fuzz-corpus
+	build/direct_fuzz -runs=0 -timeout=20 -rss_limit_mb=1500 -close_fd_mask=2 tests/unit/direct_fuzz
+	$(if $(FUZZ_ONLY),,build/direct_fuzz -max_total_time=$(FUZZ_SECS) -fork=$(FUZZ_JOBS) -max_len=20000 -timeout=20 -rss_limit_mb=1500 -close_fd_mask=2 \
+		-dict=tests/unit/direct_fuzz.dict -artifact_prefix=build/direct_fuzz-crash- build/direct_fuzz-corpus tests/unit/direct_fuzz)
 # the log as a plugin with log.read gets it (logread.c): what is left out and blanked, the cursor across rotations;
 # and the log's real writers (log_private, log_sealed, clock.c's reader) with sentinels that must not come through
 unit-logread: build/geo_data.c
@@ -945,4 +1000,4 @@ version:
 clean:
 	rm -rf build
 
-.PHONY: all host host-tests unit unit-list $(addprefix unit-,$(UNIT_TESTS)) version clean kmod-missing kernel-tools FORCE
+.PHONY: all host host-tests test-asan test-tsan narrowing unit-direct_fuzz unit unit-list $(addprefix unit-,$(UNIT_TESTS)) version clean kmod-missing kernel-tools FORCE

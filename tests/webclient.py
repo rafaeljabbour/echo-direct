@@ -5,6 +5,7 @@ os.environ.setdefault("HASSMIC_LOG_TOPICS", "all")     # every topic of the log 
 os.environ.setdefault("HASSMIC_CATALOG", "http://127.0.0.1:9/")        # no test asks the project's repository (direct_catalog.c)
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey, X25519PublicKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
+SLOW = int(os.environ.get("HASSMIC_TEST_SLOW", 1))      # what hassmic may take longer for, so many times: make test-tsan
 
 
 def req(port, method, path, body=b"", headers=None, src=None):

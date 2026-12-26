@@ -23,7 +23,7 @@ A test that fails without --strict runs again alone afterwards (up to RETRY_MAX 
 alone, it counts as flaky (a warning with its first log, <name>.first.log), not a failure; failing again, it fails.
 Locally, with -j 8 or more, that is still handy; a flaky test is worth a look all the same.  --unit K/N runs every
 N-th of make's unit tests from the K-th on (`make unit-list`) in place of `make unit`, for CI's two unit jobs."""
-import argparse, json, os, shlex, shutil, subprocess, sys, tempfile, time
+import argparse, glob, json, os, shlex, shutil, subprocess, sys, tempfile, time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -226,6 +226,14 @@ def keep(tmp, dest):
             except OSError: pass
 
 
+def checkers(tmp):
+    """for a build with GCC's checkers in it (make test-asan, test-tsan; no other build looks at these): where they
+    write what they find"""
+    to = f"log_path={tmp}/checker"
+    return {"ASAN_OPTIONS": f"{to}:detect_leaks=0:handle_sigill=1",
+            "TSAN_OPTIONS": f"{to}:suppressions={ROOT}/tests/tsan.supp:history_size=4"}
+
+
 def run(name, argv, timeout, logdir):
     log = os.path.join(logdir, name + ".log")
     # a temporary folder of its own (TMPDIR, which tempfile and mktemp take): kept as files beside the log if it
@@ -236,10 +244,12 @@ def run(name, argv, timeout, logdir):
         f.write("$ " + shlex.join(argv) + "\n"); f.flush()
         try:
             rc = subprocess.run(netns(argv, peer=name in PEER_TESTS, name=name), cwd=ROOT, stdout=f, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
-                                timeout=timeout, env=dict(os.environ, TMPDIR=tmp, HASSMIC_LOG_TOPICS="all")).returncode
+                                timeout=timeout, env=dict(os.environ, **checkers(tmp), TMPDIR=tmp, HASSMIC_LOG_TOPICS="all")).returncode
         except subprocess.TimeoutExpired:
             rc = "timeout"
             f.write(f"\n*** killed after {timeout} s\n")
+        for found in sorted(glob.glob(os.path.join(tmp, "checker.*"))):         # a test may pass over a process that died of it
+            f.write("\nFAIL: a checker found something\n" + open(found, errors="replace").read()); rc = "checker"
     if rc != 0:
         dest = os.path.join(logdir, name + ".files"); shutil.rmtree(dest, ignore_errors=True); keep(tmp, dest)
     shutil.rmtree(tmp, ignore_errors=True)
@@ -288,18 +298,20 @@ def main():
     gh = os.environ.get("GITHUB_ACTIONS") == "true"
     for f in os.listdir(logdir):
         if f.endswith(".files"): shutil.rmtree(os.path.join(logdir, f), ignore_errors=True)
-    t0 = time.monotonic(); failed = []; flaky = []; times = {}
+    t0 = time.monotonic(); failed = []; flaky = []; times = {}; found = set()
     with ThreadPoolExecutor(max(1, a.j)) as ex:
         for fut in as_completed([ex.submit(run, n, argv, a.t, logdir) for n, argv in sorted(tests, key=lambda t: -DURATIONS.get(t[0], DEFAULT_SECS))]):      # the longest first: none is left alone at the end
             name, rc, secs, log = fut.result()
             print(f"{'ok  ' if rc == 0 else 'FAIL'} {name:16} {secs:6.1f} s" + ("" if rc == 0 else f"  ({rc})"), flush=True)
+            if rc == "checker": found.add(name)
             if rc != 0: failed.append((name, log))
             else: times[name] = round(secs, 1)
     with open(os.path.join(logdir, "times.json"), "w") as f: json.dump({"jobs": a.j, "times": times}, f, indent=0, sort_keys=True)
-    if failed and not a.strict and len(failed) <= RETRY_MAX and len(tests) > 1:
-        print(f"\nagain, alone: {' '.join(n for n, _ in failed)}", flush=True)
-        argvs = dict(table); again = []
-        for name, log in failed:
+    retry = [f for f in failed if f[0] not in found]        # (a race seen once is one)
+    if retry and not a.strict and len(failed) <= RETRY_MAX and len(tests) > 1:
+        print(f"\nagain, alone: {' '.join(n for n, _ in retry)}", flush=True)
+        argvs = dict(table); again = [f for f in failed if f[0] in found]
+        for name, log in retry:
             first = log[:-len(".log")] + ".first.log"; os.replace(log, first)
             _, rc, secs, log = run(name, argvs[name], a.t, logdir)
             print(f"{'ok  ' if rc == 0 else 'FAIL'} {name:16} {secs:6.1f} s alone" + ("" if rc == 0 else f"  ({rc})"), flush=True)

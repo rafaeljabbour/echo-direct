@@ -5,7 +5,7 @@ what was done for it stays known, and nobody claims to know what they cannot.  E
 import array, json, math, os, signal, ssl, subprocess, sys, tempfile, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from webclient import Browser, wait_port
+from webclient import SLOW, Browser, wait_port
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SPEECH = array.array("h", (int(6000 * math.sin(i * 0.1)) for i in range(6000))).tobytes()      # 0.25 s at 24 kHz
@@ -267,8 +267,8 @@ def reminders(port):
     left = lambda: [t["text"] for t in echo.read("direct-timers.json")]
     try:
         names = [f"thing {i}" for i in range(7)]
-        echo.stop(); echo.write("direct-timers.json", json.dumps([due(9, -3, "every day", repeat=1), *(due(i + 1, -2, n) for i, n in enumerate(names))])); echo.start()
-        echo.begin("Hello?"); time.sleep(3.5); assert not told() and len(left()) == 8, (told(), left())
+        echo.stop(); echo.write("direct-timers.json", json.dumps([due(9, -3 * SLOW, "every day", repeat=1), *(due(i + 1, -2 * SLOW, n) for i, n in enumerate(names))])); echo.start()
+        echo.begin("Hello?"); time.sleep(3.5 * SLOW); assert not told() and len(left()) == 8, (told(), left())
         yield "due while a question is answered: they wait, and are still saved"
         echo.stop(signal.SIGKILL); gate.set(); echo.start(); echo.until(lambda: len(told()) == 8, "all reminders", 20); echo.until(lambda: left() == ["every day"] and echo.read("direct-timers.json")[0]["due"] > time.time() + 80000, "the file, the daily one set for tomorrow")
         assert told() == names + ["every day"], told()

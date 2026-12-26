@@ -1,0 +1,7 @@
+S01
+{"type":"session.created"}
+{"type":"session.updated"}
+{"type":"response.created"}
+{"type":"response.output_audio.delta","delta":"AABkAMgALAGQAfQBWAK8AiADhAPoA0wEsAQUBXgF3AVABqQGCAdsB9AHNAiYCPwI"}
+{"type":"response.output_audio.done"}
+{"type":"response.done","response":{"status":"completed"}}

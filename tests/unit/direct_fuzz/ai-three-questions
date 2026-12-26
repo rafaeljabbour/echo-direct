@@ -1,0 +1,8 @@
+A50
+{"content":[{"type":"tool_use","id":"t1","name":"list_timers","input":{}}]}
+====
+{"content":[{"type":"text","text":"Yes."}]}
+====
+{"choices":[{"message":{"content":"Yes."}}]}
+====
+{"choices":[{"message":{"content":"No."}}]}

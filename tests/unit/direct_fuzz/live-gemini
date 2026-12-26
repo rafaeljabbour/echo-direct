@@ -1,0 +1,13 @@
+L00
+{"setupComplete":{}}
+{"serverContent":{"inputTranscription":{"text":" How are"}}}
+{"serverContent":{"inputTranscription":{"text":" you?"}}}
+{"serverContent":{"modelTurn":{"parts":[{"inlineData":{"mimeType":"audio/pcm;rate=24000","data":"AABkAMgALAGQAfQBWAK8AiADhAPoA0wEsAQUBXgF3AVABqQGCAdsB9AHNAiYCPwI"}}]}}}
+play 2
+{"serverContent":{"outputTranscription":{"text":"I am fine"}}}
+{"serverContent":{"interrupted":true}}
+{"serverContent":{"turnComplete":true}}
+{"toolCall":{"functionCalls":[{"id":"a1","name":"list_timers","args":{}},{"id":"a2","name":"lists","args":{"do":"read"}}]}}
+{"toolCallCancellation":{"ids":["a2"]}}
+{"goAway":{"timeLeft":"50s"}}
+{"error":{"code":429,"message":"quota"}}

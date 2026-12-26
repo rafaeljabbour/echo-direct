@@ -6,7 +6,7 @@ to end, what is said when it fails, and that no key is logged."""
 import array, asyncio, base64, json, math, os, re, signal, subprocess, sys, tempfile, threading, time
 from aiohttp import WSMsgType, web
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from webclient import Browser, wait_port
+from webclient import SLOW, Browser, wait_port
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WHICH = sys.argv[1] if len(sys.argv) > 1 else "gemini"
@@ -233,7 +233,7 @@ def main():
         print("ok   a turn: the room's sound arrives, the answer plays whole, at its pitch and length")
         # ------------------------------------------------------------ talked over
         s.voice(700, 100); until(lambda: tones(700) > 1, "the long answer"); n = len(s.got); room(True); until(lambda: s.talking, "talking over it"); a = tones(700); room(False); time.sleep(0.7); b = tones(700)
-        assert b - a < 0.6, f"it went on for {b - a:.2f} s"; went = f"{(b - a) * 1000:.0f} ms"
+        assert b - a < 0.6 * SLOW, f"it went on for {b - a:.2f} s"; went = f"{(b - a) * 1000:.0f} ms"
         if WHICH == "openai":
             c = [j for j in s.got[n:] if j["type"] == "conversation.item.truncate"]; assert len(c) == 1 and c[0]["item_id"] == s.item and abs(c[0]["audio_end_ms"] / 1000 - b) < 0.4, (c, b)
             s.send(type="response.output_audio.delta", item_id=s.item, content_index=0, delta=base64.b64encode(tone(900, 1, 24000)).decode())       # a late piece of it

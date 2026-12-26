@@ -1,0 +1,2 @@
+A30
+{"choices":[{"finish_reason":"a4","message":{"content":"b7 c5","tool_calls":[{"id":"a4","function":{"name":"a4","arguments":"{}"}}]}}]}

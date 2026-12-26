@@ -1,0 +1,6 @@
+L00
+{"setupComplete":{}}
+{"serverContent":{"inputTranscription":{"text":"b7 c5"},"outputTranscription":{"text":"b7 c5"}}}
+{"serverContent":{"outputTranscription":{"text":"b7 c5"}}}
+{"toolCall":{"functionCalls":[{"id":"a4","name":"a4","args":{}}]}}
+{"error":{"code":500,"message":"b7 c5"}}

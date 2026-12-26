@@ -4,6 +4,8 @@ What changed for people using the Echo, newest first. Details and measurements a
 
 ## 2026-12-26 — An easier first day
 
+- **[The first day](docs/start.md)**: one page from the install to the first question, a second Echo, a new router and going back.
+- **The README says at once whether your Echo can do it**, by its model number, and what to know before you start.
 - **The key window says what each service costs**, and what to take to try it without paying.
 - A new Echo says "Almost there" in place of "Not ready", and suggests what to say once it can answer. Then it asks, once in each browser,
   whether to look for new versions.

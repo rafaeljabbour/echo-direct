@@ -1,5 +1,7 @@
 # echo-dot-assist
 
+> **Using Echo Direct without Home Assistant?** Start [here](../start.md): the first day on one page.
+
 **An old Amazon Echo as a Home Assistant voice satellite that never talks to Amazon.** This wiki is the guide: how to
 use your Echo, every setting, what to do when something does not work, and why some things work the way they do.
 

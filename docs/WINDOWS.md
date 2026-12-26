@@ -1,5 +1,8 @@
 # An Echo from Windows, step by step
 
+> **Using Echo Direct without Home Assistant?** This page holds for you too, but for the parts on Home Assistant: go on
+> [here](start.md#give-it-an-ai) in their place.
+
 This page is for you if you have never used a command line, git or adb, and want to turn an Echo into a Home
 Assistant voice satellite from a **Windows** PC. Every command on this page is copied and pasted in full; nothing has
 to be worked out. The examples are for the **Echo Dot 2nd gen**; another model works the same way with its own name

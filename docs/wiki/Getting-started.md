@@ -1,5 +1,7 @@
 # Getting started
 
+> **Using Echo Direct without Home Assistant?** Start [here](../start.md): the first day on one page.
+
 What this project does to an Echo, what you need, and your first steps once it runs. New words are explained on
 [Words used here](Words-used-here.md).
 

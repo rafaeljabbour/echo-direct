@@ -15,6 +15,8 @@ are.
 It is a third way for `hassmic` to connect, beside ESPHome and Wyoming ([`proto_direct.c`](../src/hassmic/proto_direct.c)
 behind `struct proto`, [`core.h`](../src/hassmic/core.h)).
 
+New here? [The first day](start.md) has the way from the install to the first question, a new router and going back.
+
 ## Setting it up
 
 Everything is on the **AI** page of the Echo's settings page, `http://<the Echo's address>:28931/#/ai`. What is needed
@@ -22,7 +24,7 @@ every day comes first; the rest is folded, with its state beside the heading.
 
 **The quickest way: one key.** On the **Overview** press **Set up…**, put in an [OpenAI key](https://platform.openai.com/api-keys)
 or a [Gemini key](https://aistudio.google.com/apikey) and save. It is used for hearing you, thinking and speaking. The Echo tests each once and
-says **Ready**. With Claude you also need a speech service: OpenAI, Gemini, or [your own computer](helper.md).
+says **Ready**. OpenAI and Claude bill for what you use, apart from a ChatGPT or Claude subscription. With Claude you also need a speech service: OpenAI, Gemini, or [your own computer](helper.md).
 
 **Without paying:** Google has a free tier for Gemini. It ends at a number of requests a day (for listening 300, on 2026-12-26), and Google
 may use what is sent there [to improve its products](https://ai.google.dev/gemini-api/docs/pricing). With billing switched on at Google it does not.

@@ -101,6 +101,14 @@ def missed(port):
         n = e.rings(); e.stop(); e.write("direct-timers.json", json.dumps([{"number": 1, "reminder": 3, "total": 0, "due": int(time.time()) + 1, "text": "work"}])); os.utime(e.f("direct-timers.json"), (time.time() + 9e4,) * 2); e.start()
         time.sleep(3); assert e.rings() == n and e.left(); e.write("clock-from", "ntp"); e.until(lambda: e.rings() == n + 1, "the ring once the time is known")
         yield "after a power cut the clock is wrong: nothing by that, and it rings as soon as the time is known"
+        e.button(); e.until(lambda: not e.left(), "the button ends it"); said = e.said()
+        def again(due, began): e.stop(signal.SIGKILL); n = e.rings(); e.write("direct-timers.json", json.dumps([{**x, "due": x["due"] + due, "began": x["began"] + began}])); e.start(); return n
+        e.plan((3, -590, "work")); e.until(lambda: e.log().count("work rings") == 3, "the one almost ten minutes late"); e.until(lambda: e.left()[0].get("began"), "when it began"); x = e.left()[0]
+        n = again(-1200, -1200); e.until(lambda: e.rings() == n + 1, "it rings on"); time.sleep(1); assert e.left()[0]["began"] == x["began"] - 1200 and e.said() == said, (e.left(), e.said())
+        yield "started again twenty minutes into its ring, it rings on: it was not missed"
+        n = again(-3595, -3595); e.until(lambda: e.rings() == n + 1, "the rest of its hour"); e.until(lambda: not e.left(), "the end of the hour", 12); assert e.said() == said, e.said()
+        n = again(-3700, -3700); e.until(lambda: not e.left(), "over"); assert e.rings() == n and e.said() == said, e.said()
+        yield "for the rest of its hour, and not once that is over"
     except BaseException: print(e.log()[-3000:]); raise
     finally: e.proc.kill()
 

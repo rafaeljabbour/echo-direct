@@ -1,17 +1,24 @@
 <!-- Thanks! Please fill this in; delete what does not apply. The code of conduct: CODE_OF_CONDUCT.md. -->
 
-## What it does
+## The problem
 
-<!-- What changes for someone using the Echo, and why. -->
+<!-- What a user runs into today, and the cause if it is a bug. -->
 
 Fixes #
 
-## Tested
+## What it does
 
-<!-- On which Echo (model and Fire OS build), for how long, what you tried. "PC tests only" is fine, but say so. -->
+<!-- What changes for someone using the Echo, and what it leaves out. -->
 
-- Echo:
-- Tests run: <!-- e.g. make unit, .venv/bin/python tests/run.py, the tests for this area -->
+## How it was tested
+
+<!-- A line for each thing you tried. "PC tests only" is fine, but say so. -->
+
+| What | Where (Echo model and Fire OS build, or PC) | Result |
+|---|---|---|
+| | | |
+
+Tests run: <!-- e.g. make unit, .venv/bin/python tests/run.py, the tests for this area -->
 
 ## Checklist
 

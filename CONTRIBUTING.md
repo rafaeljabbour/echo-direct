@@ -33,11 +33,24 @@ sudo apt install libopus-dev netcat-openbsd sbc-tools mksh
 uv sync                                          # the tests' packages (https://docs.astral.sh/uv/)
 make host-tests                                  # the PC build
 make unit                                        # the C unit tests
-.venv/bin/python tests/run.py direct             # direct mode; without a name, every test
+.venv/bin/python tests/run.py direct direct-page # tests by name; -l lists them, without a name all of them run
 make DEVICE=radar STUBS=1                        # it builds for an Echo; no Amazon firmware needed (NDK r21e in toolchain/)
 ```
 
 [DEVELOPMENT.md](DEVELOPMENT.md) has every test, the other packages some need, and how to put a build on your own Echo.
+
+## Describe the change
+
+In the commit and in the pull request, in this order, so that somebody who was not there understands it in a year:
+
+1. **The problem**, as a user meets it: "Holding both volume buttons did nothing on an Echo Show 8".
+2. **The cause**, if it is a bug.
+3. **What the change does**, and what it costs or leaves out.
+4. **How you know it works**: the test that failed before, on which Echo you tried it, numbers where it is about speed,
+   sound or how often.
+
+The first line says the part and the effect, for example `direct: a reminder is spoken after a restart too`. One problem per
+commit; a refactoring goes into its own.
 
 ## What we look for
 

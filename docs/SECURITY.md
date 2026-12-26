@@ -999,7 +999,11 @@ link, or from the button pairing.
 - **Action**: where that fails, a member asks Home Assistant to run the newcomer's action
   `esphome.<node>_arbitration_key` (needs "Allow the device to perform Home Assistant actions").
 - **Buttons**: a member hands the key only if exactly one Echo asked, from 2 minutes before its own buttons were held.
-  Someone on the network who asks as well only makes it fail, and the newcomer's buttons go first.
+  Someone who asks as well only makes it fail. But nothing vouches for who asks and who hands over: for those two
+  minutes this trusts the network. Someone active on it just then can ask alone, before the newcomer does, and get the
+  key; or hand the newcomer a key of their own. Either way they are a member, which means they can start a Drop In and
+  listen (below). So pair on a network whose devices are yours. "Drop In answers: after the action button" closes that part for good,
+  and a factory reset takes an Echo out of a network.
 
 The key travels encrypted to the receiving Echo, so it is not readable in Home Assistant's states, traces or logbook.
 Rounds are authenticated with the key and cannot be replayed. Keys: `state/arb_key`, `state/arbitration`.

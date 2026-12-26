@@ -306,6 +306,10 @@ and the plugin index (`hassmic-plugins`) lists it and publishes it with its list
 `keys/plugins.conf`, built into `plugin_index.c`); the release job has no plugin step, and the release key has no
 part in plugins.
 
+**The release notes.** CI writes a beta's from the commits. A release's are written for people who use the Echo, from
+[.github/release-notes.md](.github/release-notes.md), and replace CI's once it is published:
+`gh release edit <tag> --notes-file <file>`. How it was tested says what ran on which Echo, and what did not run at all.
+
 **Before a release: the plugin index's least serials.** `keys/plugins.conf` also has `PLUGINS_LEAST_INDEX` and
 `PLUGINS_LEAST_REVOKED`, the oldest index and revocation list this build takes (docs/plugins.md 5.5): an Echo of the
 release refuses older ones, also one that never saw the index (new, or after a factory reset), and counts a package

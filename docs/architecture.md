@@ -99,7 +99,7 @@ decide the shape of the rest:
 
 - The sign-in for devices without a browser [does not cover](https://developers.google.com/identity/protocols/oauth2/limited-input-device)
   Calendar or Gmail.
-- A sign-in cannot return to an address such as `http://10.0.0.11`: [only to localhost or a public
+- A sign-in cannot return to an address such as `http://192.168.1.20`: [only to localhost or a public
   name](https://developers.google.com/identity/protocols/oauth2/web-server).
 - A Google project left in "Testing" [signs out after 7 days](https://developers.google.com/identity/protocols/oauth2).
 

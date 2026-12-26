@@ -99,7 +99,7 @@ those, and they stay out until they change. **Test live** offers the same tools,
 
 **One memory.** Direct mode keeps the last six questions and answers for five minutes. A conversation is told them in its
 instructions, which every provider takes alike. When it ends, its own last six turns are added, from the
-providers' transcripts: a question without an answer is left out, and of an answer that was talked over only about as
+providers' transcripts, each with what the tools told for it: a question without an answer is left out, and of an answer that was talked over only about as
 much as was heard is kept (the text is cut where the sound was, by proportion).
 
 ## The flow

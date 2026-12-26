@@ -14,8 +14,21 @@ In direct mode, with the Echos paired once by their volume buttons:
   Volume down for 2 seconds on one, then on the other. Echos already in one network through Home Assistant stay paired.
 - An Echo in a live conversation keeps the next wake word, as one that is answering does.
 - **Echo Show:** "Speech on screen" shows your question and the answer in direct mode too. Off by default.
-- Tried on a PC with two simulated Echos, not yet on real ones
-  ([several Echos](docs/direct.md#several-echos)).
+- Tried on an Echo 2 and an Echo Show 8 (1st gen), one metre apart: pairing took 9 seconds, the nearer one answered, and
+  a Drop In of 14 seconds lost no sound ([several Echos](docs/direct.md#several-echos)).
+
+## 2026-12-26 — An AI no longer takes a right answer back
+
+Asked for the light in the room twice, and then for something else, the AI could say that its last answer had been wrong.
+It was right: the light had changed. The Echo sent earlier questions and answers along without the sensor readings and other
+results behind them, so to the AI its own answers looked like guesses. It now remembers both. In a test with the real
+services, Claude Haiku took such an answer back in 24 of 42 tries before and in none of 42 after, and still corrected itself
+when it really had been wrong.
+
+## 2026-12-26 — Pairing by the volume buttons on an Echo Show
+
+Holding both volume buttons did nothing on an Echo Show 8. The Echo counted on the held keys to report again and again; it
+now measures the time itself, so the hold works on every model.
 
 ## 2026-12-26 — The setup's "answer from an AI" now takes
 

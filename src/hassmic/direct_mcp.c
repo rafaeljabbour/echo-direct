@@ -55,7 +55,7 @@ struct link { char url[256], token[400], session[1024], version[16]; int greets,
 #define ASSIST "/api/mcp/assist"
 
 struct reply {
-    int status, stream, done, big, resumable; long retry_ms; char event[200];   /* event: the stream's last id */
+    int status, stream, done, big, resumable, sent; long retry_ms; char event[200];   /* event: the stream's last id.  sent: the tool's request may have reached the service */
     char session[1024]; int id;
     struct buf body, line, data; int cr;
     struct json j; int result, code; char said[240];    /* tokens of J; the error's number (0 none) and words */
@@ -175,6 +175,7 @@ static int post(const struct link *l, const char *method, const char *tool, cons
         long long left = end - now_ms();
         q.total_s = left > 1000 ? (int)(left / 1000) : 1;
         rc = b.bad ? HTTP_FAILED : http_run(&q, err, sizeof err);
+        r->sent |= tool && q.sent;
         /* a server of the old kind may hang up in the middle and be asked for the rest: the stream after its last event */
         if (rc != HTTP_OK || !id || r->done || !r->stream || !l->greets || !r->resumable || r->status != 200 || tries == 5) break;
         long wait = r->retry_ms > 200 ? r->retry_ms : 200;
@@ -657,20 +658,20 @@ int mcp_run(const char *name, const struct json *j, int a, const volatile int *s
     if (json_type(j, a) == J_OBJ) put(&p, j->s + j->t[a].start, size_of(j, a)); else puts_(&p, "{}");
     puts_(&p, ",");
     rc = p.bad ? ODD : request(&l, "tools/call", real, p.p, more, end, stop, &r);
-    /* no connection at all: it was certainly not done */
-    int never = rc == REACH && (strstr(r.said, "connect:") || strstr(r.said, "cannot resolve"));
+    int unsure = r.sent && (rc == REACH || rc == ODD || rc == DOWN || rc == CUT);      /* it went out, and no clear answer came back */
     pthread_mutex_lock(&lock);
     struct conn *c = conn_of(&was);
     if (c && !c->loading) c->l = l;         /* the session, should there be a new one */
     if (c && rc && rc != CUT) {
-        if (never || rc == KEY || rc == DOWN) failed(c, rc, r.said); else c->stale = 1;       /* its list is read again: that shows whether it lives */
+        if (!r.sent || rc == KEY || rc == DOWN) failed(c, rc, r.said); else c->stale = 1;       /* its list is read again: that shows whether it lives */
         fprintf(stderr, "direct: a tool of a connection: %s\n", outcome[rc]);
         log_private("direct: %s %s: %s", title, real, r.said);
     }
     pthread_mutex_unlock(&lock);
-    if (rc == CUT) no(out, title, "the user interrupted", "");
+    if (unsure) no(out, title, rc == CUT ? "the user interrupted: it may have been done or not" : "no clear answer. It may have been done or not: do not repeat it, tell the user", rc == ODD || rc == DOWN ? r.said : "");
+    else if (rc == CUT) no(out, title, "the user interrupted: nothing was done", "");
     else if (rc == KEY) no(out, title, "this service does not accept its token: the user can put a new one in on the AI page", "");
-    else if (rc == REACH) no(out, title, never ? "this service does not answer at the moment; nothing was done" : "no answer in time. It may have been done or not: do not repeat it, tell the user", "");
+    else if (rc == REACH) no(out, title, "this service does not answer at the moment; nothing was done", "");
     else if (rc) no(out, title, "the service could not do this", r.said);
     else if (json_streq(&r.j, json_get(&r.j, r.result, "resultType"), "input_required")) no(out, title, "it asks the user for something that cannot be answered on this speaker", "");
     else {

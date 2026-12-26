@@ -70,6 +70,6 @@ int main(int argc, char **argv)
     char err[300];
     int rc = http_run(&r, err, sizeof err);
     fclose(out.f);
-    printf("rc=%d status=%d bytes=%lld err=%s\n", rc, r.status, out.n, err);
+    printf("rc=%d status=%d bytes=%lld sent=%d err=%s\n", rc, r.status, out.n, r.sent, err);
     return 0;
 }

@@ -8,6 +8,8 @@ What changed for people using the Echo, newest first. Details and measurements a
   second one, because it knew nothing of the first. The Echo now remembers what was done even when no answer came of it, in live
   conversations too, and says "I started on that, but couldn't finish."
 - An AI that went on using tools without end left you with "I didn't understand the answer". After six times it now has to answer.
+- **"Nothing was done" is only said when it is certain.** A connected service that did what you asked and then lost the connection was
+  reported as "nothing was done", so the AI could offer to unlock the door again. It now hears that it may have been done or not.
 
 ## 2026-12-26 — One key, one form, and it says whether it works
 

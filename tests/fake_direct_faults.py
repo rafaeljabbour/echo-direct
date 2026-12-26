@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Direct mode when something goes wrong in the middle of a question, on build/hassmic-host against stand-ins of the services:
-what was done for it stays known.  Each scene has an Echo of its own, and they run at the same time:
+what was done for it stays known, and nobody claims to know what they cannot.  Each scene has an Echo of its own, and they run at the same time:
 `fake_direct_faults.py [scene ...]`."""
 import array, json, math, os, signal, subprocess, sys, tempfile, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -107,7 +107,45 @@ def done(port):
     finally: echo.proc.kill()
 
 
-SCENES = [done]
+def unsure(port):
+    """What a connected service did, when its answer does not come: only what never went out was certainly not done"""
+    done = []
+    def service(call):
+        """MCP of the kind with a greeting; CALL answers the tool's use, with the request handler"""
+        class Mcp(BaseHTTPRequestHandler):
+            def log_message(self, *a): pass
+            def give(self, out, kind="application/json"):
+                self.send_response(200 if out else 202); self.send_header("Content-Type", kind); self.send_header("Content-Length", str(len(out))); self.end_headers(); self.wfile.write(out)
+            def do_POST(self):
+                m = json.loads(self.rfile.read(int(self.headers["Content-Length"]))); ok = lambda r: self.give(json.dumps({"jsonrpc": "2.0", "id": m["id"], "result": r}).encode())
+                if "id" not in m: self.give(b"")
+                elif m["method"] == "initialize": ok({"protocolVersion": "2025-11-25", "capabilities": {"tools": {}}, "serverInfo": {"name": "x", "version": "1"}})
+                elif "_meta" in m.get("params", {}): self.give(json.dumps({"jsonrpc": "2.0", "id": m["id"], "error": {"code": -32000, "message": "no greeting"}}).encode())
+                elif m["method"] == "tools/list": ok({"tools": [{"name": "unlock", "description": "Unlocks the door.", "inputSchema": {"type": "object", "properties": {}}}]})
+                else: done.append(m["params"]["name"]); call(self)
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Mcp); threading.Thread(target=server.serve_forever, daemon=True).start(); return server
+    def dies(h):                                            # it unlocks, ends its stream to be asked for the rest, and is off by then
+        h.server.shutdown(); h.server.server_close(); h.give(b"id: 1\nretry: 500\ndata: \n\n", "text/event-stream")
+    door, gate, hall = service(dies), service(dies), service(lambda h: h.give(b"<html>busy</html>", "text/html"))
+    def brain(service, j):
+        last = j["messages"][-1]["content"]
+        return text("Fine.") if type(last) is list else use(last.split()[-1].strip(".") + "__unlock")
+    echo = Echo(port, brain)
+    try:
+        echo.conf["connections"] = [{"title": t, "url": f"http://127.0.0.1:{s.server_port}/mcp"} for t, s in (("Door", door), ("Gate", gate), ("Hall", hall))]; echo.configure()
+        echo.brain = lambda service, j: text("Hello."); echo.ask("Hello."); echo.until(lambda: echo.log().count("a connection's tools: none") == 3, "the lists"); echo.brain = brain
+        told = lambda words: json.loads(echo.ask(words)[0][1]["messages"][-1]["content"][0]["content"])
+        a = told("Unlock the door."); assert done == ["unlock"] and "may have been done or not" in a["error"] and "nothing was done" not in a["error"], a
+        yield "it did it and was gone before it could say so: the AI is not told that nothing was done"
+        a = told("Unlock the hall."); assert len(done) == 2 and "may have been done or not" in a["error"], a
+        yield "an answer nobody understands: the same"
+        gate.shutdown(); gate.server_close(); a = told("Unlock the gate."); assert len(done) == 2 and "nothing was done" in a["error"], a
+        yield "it was off before it was asked: nothing was done"
+    except BaseException: print(echo.log()[-3000:]); raise
+    finally: echo.proc.kill()
+
+
+SCENES = [done, unsure]
 if len(sys.argv) == 3 and sys.argv[1] == "-1":
     i = [s.__name__ for s in SCENES].index(sys.argv[2])
     for line in SCENES[i](26300 + 2 * i): print("ok  ", line, flush=True)

@@ -514,7 +514,7 @@ static int exchange(struct http *r, char *err, size_t cap, struct conn *c)
     const char *method = r->method ? r->method : r->body ? "POST" : "GET";
     int with_body = r->body != NULL;
     char host0[256], port0[8];
-    err[0] = 0; r->status = 0;
+    err[0] = 0; r->status = r->sent = 0;
     x.deadline = r->total_s > 0 ? tls_now_ms() + r->total_s * 1000LL : 0;
     x.start = tls_now_ms();
     for (const char *const *h = r->headers; h && *h; h++)
@@ -525,7 +525,7 @@ static int exchange(struct http *r, char *err, size_t cap, struct conn *c)
     for (;;) {
         x.up = 0;
         if (conn_open(&x, &u, c)) return x.why;
-        x.up = 1; x.start = tls_now_ms(); x.tick = 0; memset(x.ticks, 0, sizeof x.ticks); x.host = u.host;
+        x.up = 1; x.start = tls_now_ms(); x.tick = 0; memset(x.ticks, 0, sizeof x.ticks); x.host = u.host; r->sent = 1;
         if (send_request(&x, c, &u, method, headers, with_body) || read_head(&x, c, &a)) { conn_close(c); return x.why; }
         int redirect = a.status >= 300 && a.status < 400 && a.status != 304 && a.location[0] && r->redirects > 0;
         if (redirect) {
@@ -565,7 +565,7 @@ static int exchange(struct http *r, char *err, size_t cap, struct conn *c)
 int http_run(struct http *r, char *err, size_t cap)
 {
     struct conn *c = malloc(sizeof *c);                 /* 24 kB: not on the stack of whichever thread asks */
-    if (!c) { snprintf(err, cap, "out of memory"); r->status = 0; return HTTP_FAILED; }
+    if (!c) { snprintf(err, cap, "out of memory"); r->status = r->sent = 0; return HTTP_FAILED; }
     int rc = exchange(r, err, cap, c);
     free(c);
     return rc;

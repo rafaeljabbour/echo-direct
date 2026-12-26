@@ -40,6 +40,8 @@ struct http {
     /* out */
     char *from; size_t from_cap;        /* may be NULL: the address the final answer came from, after redirects */
     int status;                         /* the final response's (0 if none came) */
+    int sent;                           /* 1: a connection stood and the request began to go out, so the server may have acted
+                                           on it, whatever came of it; 0: no server has seen anything of it */
 };
 
 enum { HTTP_OK = 0, HTTP_FAILED = -1, HTTP_ENDED = -2, HTTP_CANCELLED = -3 };

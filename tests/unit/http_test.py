@@ -170,9 +170,9 @@ def run(*args, env_ca=True):
     if env_ca: env["HASSMIC_CA_FILE"] = CA
     r = subprocess.run([BIN, "-o", out, *args], capture_output=True, text=True, env=env, timeout=60)
     line = [l for l in r.stdout.splitlines() if l.startswith("rc=")]
-    if not line: return {"rc": None, "status": None, "bytes": None, "err": r.stdout + r.stderr}
-    f = dict(x.split("=", 1) for x in line[0].split(" ", 3))
-    return {"rc": int(f["rc"]), "status": int(f["status"]), "bytes": int(f["bytes"]), "err": f["err"]}
+    if not line: return {"rc": None, "status": None, "bytes": None, "sent": None, "err": r.stdout + r.stderr}
+    f = dict(x.split("=", 1) for x in line[0].split(" ", 4))
+    return {"rc": int(f["rc"]), "status": int(f["status"]), "bytes": int(f["bytes"]), "sent": int(f["sent"]), "err": f["err"]}
 
 
 def body(): return open(out, "rb").read()
@@ -326,12 +326,14 @@ else: check(True, f"(localhost is {sorted(names)} here: the two-address case lef
 
 # a server that never answers the handshake: the connection's time
 silent = socket.socket(); silent.bind(("127.0.0.1", 0)); silent.listen(5)
+t = time.time(); r = run("-t", "1", f"http://127.0.0.1:{silent.getsockname()[1]}/")
+check(r["rc"] == -1 and r["sent"] == 1, f"no answer to a request that went out: it says so ({r['err']})")
 t = time.time(); r = run("-c", "2", f"https://127.0.0.1:{silent.getsockname()[1]}/"); dt = time.time() - t
-check(r["rc"] == -1 and "handshake" in r["err"] and dt < 3.5, f"no handshake: the connection's time ({r['err']}, {dt:.1f} s)")
+check(r["rc"] == -1 and "handshake" in r["err"] and not r["sent"] and dt < 3.5, f"no handshake: the connection's time ({r['err']}, {dt:.1f} s)")
 t = time.time(); r = run("-x", "400", f"https://127.0.0.1:{silent.getsockname()[1]}/"); dt = time.time() - t
 check(r["rc"] == -3 and dt < 1.5, f"a stop during the handshake ({r['err']}, {dt:.1f} s)")
 r = run(f"https://127.0.0.1:1/")
-check(r["rc"] == -1 and "refused" in r["err"].lower(), f"nobody there ({r['err']})")
+check(r["rc"] == -1 and "refused" in r["err"].lower() and not r["sent"], f"nobody there: nothing was sent ({r['err']})")
 
 # addresses and headers that are refused
 for u, why in ((f"https://user:pw@127.0.0.1:{s13}/", "user or password"), (f"https://127.0.0.1:{s13}/a b", "space or control"),

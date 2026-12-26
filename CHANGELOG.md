@@ -4,6 +4,9 @@ What changed for people using the Echo, newest first. Details and measurements a
 
 ## 2026-12-26 — To your phone
 
+- **A home whose IPv6 leads nowhere no longer waits for it.** The Echo tried a server's addresses one after another, up to
+  ten seconds for each, before every connection. Now the next one is tried after a quarter second, and the first to answer
+  is taken.
 - **"Send me the shopping list." "Send that address to my phone."** A text comes to your phone, with a link to tap where there is one.
 - **"Where is my phone?"** It rings. A muted phone does so only after you switched that on in the app's settings; the page says where.
 - **AI** > **Your phone** sets it up in three steps with the free app ntfy, for iPhone and Android, and sends a test. An address that you gave for the phone alert

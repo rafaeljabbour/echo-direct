@@ -57,7 +57,7 @@ may use what is sent there [to improve its products](https://ai.google.dev/gemin
   tests. After a change of its key, model or address, saving tests that service once with one tiny request; saving anything
   else tests nothing. **Test** does it again, live conversations included. An AI on a server that is not OpenAI, Claude or Gemini is tested with
   a whole question, to see [whether it has room](#a-server-of-your-own-needs-room) for it.
-- **Switch to Home Assistant**, at the end of the page, changes the mode. The Echo's software starts again for it.
+- **Switch to Home Assistant**, under **Other Echos and programs**, changes the mode. The Echo's software starts again for it.
 
 The **Overview** shows whether the Echo is ready ("Ready" only when the AI, listening and speaking each worked the last time), who answers to which name, whether your speech is handled at home or in
 the cloud now, what went wrong last time, and the alarms, timers, reminders and routines that are set, each with a Cancel button. **This month** counts the questions each AI answered

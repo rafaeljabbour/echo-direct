@@ -169,10 +169,11 @@ function connForm(i) {
 // ---------------------------------------------------------------- calendars (direct_calendar.c): read by the Echo itself, from their secret address
 
 function connCalendar(c) {
-  return h('div', { class: 'row info beside' },
+  const look = c.said ? certBtn(`cert ${c.title}`, c.goes_to) : null;
+  return h('div', { class: `row info${look ? '' : ' beside'}` },
     h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, c.title), h('div', { class: 'row-val' }, 'Calendar, read only', h('span', { class: 'row-val-sub' }, c.host)),
       c.said ? certSays(c.goes_to) || h('p', { class: 'help dir-test bad', role: 'status' }, h('b', {}, 'Not read the last time'), `: ${c.said}`) : null),
-    h('div', { class: 'ctl btns' }, c.said ? certBtn(`cert ${c.title}`, c.goes_to) : null, dirBtn(`calendar ${c.title}`, 'Remove…', async () => {
+    h('div', { class: 'ctl btns' }, look, dirBtn(`calendar ${c.title}`, 'Remove…', async () => {
       if (!await ask({ title: `Remove ${c.title}?`, ok: 'Remove', danger: true, body: ['Its address goes from the Echo, and the AIs can no longer look into it. The calendar itself stays as it is.'] })) return;
       try { await dirPost(`calendar remove ${c.title}`); toast(`${c.title} removed`); } catch (e) { toast(errText(e)); dirRefresh(); }
     }, { 'aria-label': `Remove ${c.title}` })));

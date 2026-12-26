@@ -59,7 +59,7 @@ may use what is sent there [to improve its products](https://ai.google.dev/gemin
 - **Switch to Home Assistant** (folded) changes the mode. The Echo's software starts again for it.
 
 The **Overview** shows whether the Echo is ready ("Ready" only when the AI, listening and speaking each worked the last time), who answers to which name, whether your speech is handled at home or in
-the cloud now, the last trouble, and the timers, reminders and routines that are set, each with a Cancel button. **This month** counts the questions each AI answered
+the cloud now, the last trouble, and the alarms, timers, reminders and routines that are set, each with a Cancel button. **This month** counts the questions each AI answered
 and the minutes you talked live with it; what that costs is on your account at the service. The wake word is picked
 on the **Wake word** page. Settings that do nothing without Home Assistant are not shown in direct mode; the foot of
 **Features** lists them.
@@ -71,10 +71,11 @@ The AI chooses these by itself; just ask. They run on the Echo ([`direct_tools.c
 | | For example |
 |---|---|
 | Timers | "Set a pasta timer for nine minutes", "How long is left?" |
-| Reminders, once, daily, on weekdays or weekly | "Remind me at eight tomorrow to take the bins out" |
+| [Alarms](#alarms), once or on the days you choose | "Wake me at seven", "Wake me at 6:30 on weekdays", "Snooze", "Cancel my alarm" |
+| Reminders, once or on the days you choose | "Remind me at eight tomorrow to take the bins out", "every Monday and Thursday" |
 | Routines: something the AI does by itself at a time | "Every weekday at seven, tell me the weather and play CBC Radio One" |
-| Lists: shopping, to-do, packing, any name | "Put milk and eggs on the shopping list", "What do we need?", "Take the milk off" |
-| Remembering, for good | "Remember that my sister is called Anna", "When I say good morning, tell me the weather and play the news" |
+| [Lists](#lists): shopping, to-do, packing, any name | "Put milk and eggs on the shopping list", "What do we need?", "Take the milk off" |
+| [Remembering](#memory), for good | "Remember that my sister is called Anna", "When I say good morning, tell me the weather and play the news" |
 | Your calendars, once [added](#connections) | "What's on Monday?", "When is the dentist?", "Remind me an hour before the dentist" |
 | Time and date | "What day is it?" |
 | Weather, from [Open-Meteo](https://open-meteo.com) | "Do I need an umbrella tonight?" |
@@ -88,7 +89,7 @@ The AI chooses these by itself; just ask. They run on the Echo ([`direct_tools.c
 | Movement, told once | "Tell me when something moves" |
 | Where speech goes | "Use home speech" |
 
-Timers and reminders survive a restart. One that came due while the Echo was off is said late, up to twelve hours, and so is one
+Timers, alarms and reminders survive a restart. A reminder that came due while the Echo was off is said late, up to twelve hours, and so is one
 that came due during a question or a conversation: it is kept until it was said.
 
 **A routine** is a request kept for later. Say it, or press **Plan something…** on the Overview. When its time comes, the AI is asked it as if you had just said it, with all its tools and
@@ -96,15 +97,45 @@ connected services, and its answer is spoken. It costs what a question costs. Yo
 with ("Gemini, tell me the news"). A routine that could not run within 15 minutes, because the Echo was off or in use, is left out until its next time.
 If the AI cannot be reached, the Echo says so, and what it was about.
 
-**Lists** are on the Overview too, with a tick box for each thing; open the page on your phone in the shop. A list is there as long as something is on it, so there is none to set up. There is room for
+**When the answer is a question** ("Which city?"), the Echo listens again, without the wake word, and the AI that asked hears what you
+say. Say nothing, and it ends quietly after six seconds. After five such questions in a row it waits for its wake word, so that a TV cannot keep it
+talking. If you do not want this, add "Never end with a question" to the **Instructions** on the AI page. With several Echos, only the one that asked listens;
+each of them still hears its wake word meanwhile.
+
+### Lists
+
+They are on the Overview, with a tick box for each thing; open the page on your phone in the shop. A list is there as long as something is on it, so there is none to set up. There is room for
 200 things on all of them together, and paired Echos have the same. The AI is told only which lists there are; what is on one it reads when you ask. ([`direct_lists.c`](../src/hassmic/direct_lists.c))
+
+### Alarms
+
+"Alexa, wake me at seven", or **Plan something…** > **Wake me** on the Overview. An alarm rings where you set it, with Amazon's alarm tone, softly at
+first and at full volume after half a minute.
+
+- **It rings until you end it**: "Alexa, stop", the action button, or **Stop** on the Overview; after an hour it stops by itself, as clock radios do.
+  The button works without the internet too.
+- **"Alexa, snooze"** lets it ring again nine minutes later, "snooze for twenty minutes" when you want. Each time counts once. The Overview has a button for it too.
+  By voice this needs the AI, and if that fails the alarm rings on.
+- **Turned down for the night?** It rings at volume 60 at least, and louder if the Echo is louder. Afterwards the volume is what it was.
+  To choose another volume for alarms and timers: **Sound** > **Separate volumes**.
+- **It needs no internet, no AI and no speech service**, and rings in Do not disturb, over music and in a live conversation. During a question it waits for
+  the end of the answer. A routine or a reminder for the same time waits until you ended the ring: "wake me at seven" and "every day at seven, tell me the weather" go well together.
+- **After a restart** it rings on, or as soon as the Echo is back. One that is more than ten minutes late does not ring any more: the Echo says that it was missed.
+
+> [!IMPORTANT]
+> **A power cut can stop it.** The clock of an Echo Dot has no battery: after a power cut the Echo needs the internet once to know the time. Until then no
+> alarm rings, and the Overview says that the time is not known. After a restart without a power cut the clock is right. For a flight, set a second alarm.
+
+When the clocks change, an alarm keeps its time of day.
+
+### Memory
 
 **What it remembers** is kept on the Echo, survives a restart, and goes along with every question to whichever AI you ask, so do not tell it what no service should know. There is
 room for 40 things of 200 letters. The AI page lists them under **What the AIs remember**, to add and to forget; or say "forget my sister's name". Paired Echos remember
 the same: what you tell one, or have it forget, the others know a moment later, and one that was off once it is back. Of what is forgotten only a fingerprint stays, by which the others know what to
 forget. ([`direct_notes.c`](../src/hassmic/direct_notes.c))
 
-Memory, lists and schedules are three things. What has a time (a timer, a reminder, a routine) runs by itself and is on the Overview; what is on a list waits there until it is taken off; what is remembered only helps with an answer, and never does anything by
+Memory, lists and schedules are three things. What has a time (a timer, an alarm, a reminder, a routine) runs by itself and is on the Overview; what is on a list waits there until it is taken off; what is remembered only helps with an answer, and never does anything by
 itself. So "remember to take the bins out tomorrow at eight" makes a reminder.
 
 **It also notices things by itself.** Five minutes after a conversation the AI you spoke with last gets what people said in it once more, their words only, and may keep a lasting fact: a name, a taste, where
@@ -117,11 +148,6 @@ told me about yesterday?"), the AI looks it up there and at your other paired Ec
 
 Both are on, each with its own switch under **What the AIs remember**, for the conversations with that Echo. Without the first, nothing new is noticed and what is there stays until you forget it. Without the second, nothing is kept and what was
 kept is deleted. With an AI at home, none of it leaves your home.
-
-**When the answer is a question** ("Which city?"), the Echo listens again, without the wake word, and the AI that asked hears what you
-say. Say nothing, and it ends quietly after six seconds. After five such questions in a row it waits for its wake word, so that a TV cannot keep it
-talking. If you do not want this, add "Never end with a question" to the **Instructions** on the AI page. With several Echos, only the one that asked listens;
-each of them still hears its wake word meanwhile.
 
 ## Live conversations
 
@@ -141,7 +167,7 @@ page, **Change** at that AI and switch on **Talk live**. It uses the same key as
 - **It ends** with "stop", the action button, a goodbye, 20 seconds of silence, or the wake word with a new question; after ten
   minutes at the latest. It also ends when the AI starts the radio or music. While a timer rings, "stop" or the button ends
   the ring first.
-- The volume is that of calls, if you use separate volumes. Reminders wait until the conversation is over, timers ring.
+- The volume is that of calls, if you use separate volumes. Reminders wait until the conversation is over; timers and alarms ring.
 - Claude has no such service. Asked for a conversation, it says so.
 
 **All that the Echo hears goes to that provider while a conversation runs**, not only what is meant for the AI, and it costs
@@ -186,7 +212,7 @@ does not take them. The message goes straight from Echo to Echo, sealed with a k
 ([`direct_peers.c`](../src/hassmic/direct_peers.c))
 
 **In another room:** "Alexa, set a pasta timer for nine minutes in the kitchen", "how long is left in the kitchen?", "turn the bedroom down", "play jazz in the kitchen".
-Timers, reminders, routines, the volume, the radio, pause and play, Bluetooth pairing and the senses work at any paired Echo that has its room as a note. The AI hears back what
+Timers, alarms, reminders, routines, the volume, the radio, pause and play, Bluetooth pairing and the senses work at any paired Echo that has its room as a note. The AI hears back what
 the other Echo did, or why not.
 
 **Drop In:** "Alexa, drop in on the kitchen", or the button on the **Echos** page. The AIs have this tool only while another paired Echo is there, and not in a live conversation. An Echo in a live
@@ -299,7 +325,7 @@ The other way round, a program can use the Echo: Claude Code, for example, tells
 **Other programs** > **Switch on…** gives you the command for Claude Code, and the address and token for any other program that uses MCP
 servers.
 
-- **What it can have done:** say something (`say`), timers, reminders and routines, the radio and what else plays, the volume, the weather, announcements at your
+- **What it can have done:** say something (`say`), timers, alarms, reminders and routines, the radio and what else plays, the volume, the weather, announcements at your
   other Echos, and what the senses notice. With **Do not disturb** on, nothing is said, and the program is told so.
 - **What it cannot:** hear the room. Drop In is not on offer, nor are the tools of the services under **Connections**. But a routine asks one of your
   AIs, which has those.
@@ -359,7 +385,7 @@ If the speaking service fails there is no voice to say it: the ring shows an err
   for to Open-Meteo. The last twenty questions and answers of five minutes go along, whichever AI
   answered them, also those of a live conversation, and what its tools told it for them (about 30 kB of it at most, then the oldest are forgotten), also where
   no answer came of it.
-- [What it remembers](#what-it-can-do) by itself: after a conversation your own words of it go once more to the AI you spoke with last. Past conversations stay on the Echo that had them, and
+- [What it remembers](#memory) by itself: after a conversation your own words of it go once more to the AI you spoke with last. Past conversations stay on the Echo that had them, and
   an AI gets of them only what it looks up for a question. Both can be switched off.
 - Sound detection runs on the Echo: its audio is not kept or sent anywhere. Which sounds it heard and when, and when
   something last moved, are kept in memory only, and go to the AI when somebody asks about the room.

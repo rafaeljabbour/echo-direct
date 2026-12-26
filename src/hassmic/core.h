@@ -274,6 +274,10 @@ size_t core_tts_queued(void);                               /* bytes not yet pla
  * wake word alone) or the ring time (core_timer_ring) is up */
 void   core_timer_finished(const char *id, const char *name, unsigned total);
 void   core_timer_cancelled(const char *id);
+/* An alarm clock (direct mode), lock held: rings as a finished timer does, and stops by the same, but with stock's alarm tone, for an
+ * hour, and loud enough to wake somebody whatever the volume is, which is as before afterwards.  core_rings: ID rings, one or the other */
+void   core_alarm_rings(const char *id, const char *name);
+int    core_rings(const char *id);
 /* Running timers (lock held): Home Assistant's started and updated events (a pause, a resume, time added) with the
  * seconds left, so the Echo can say which ends next; finished and cancelled ones go, and so does one Home Assistant
  * never finished (it restarted and forgot it) a while after its end.  core_timer_next: 1 and the one that ends first

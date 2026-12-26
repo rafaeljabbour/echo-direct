@@ -218,6 +218,9 @@ def refused(e):
     time.sleep(1); loud = e.level(); assert loud > 1000, loud; until(lambda: "alarm: tea rings" in e.text(), "the timer rings"); until(lambda: e.level() < loud * 0.4, "quieter under the ring")
     e.p.send_signal(signal.SIGUSR2); until(lambda: e.level() > loud * 0.8, "loud again"); assert listening == ["smooth"]
     print("ok   a ringing timer: quieter under it; the button ends the ring, not the radio")
+    e.p.terminate(); e.p.wait(5); open(e.f("direct-timers.json"), "w").write(json.dumps([{"number": 1, "reminder": 3, "days": 0, "total": 0, "due": int(time.time()) + 9, "text": "work"}])); e.run()
+    e.tool("Smooth.", action="play", search="Smooth Jazz World"); until(lambda: e.level() > loud * 0.8, "it plays"); until(lambda: "alarm: work rings" in e.text(), "the alarm rings", 14); until(lambda: e.level() < loud * 0.4, "quieter under it")
+    n = e.text().count("alarm: off"); e.p.send_signal(signal.SIGUSR2); until(lambda: e.text().count("alarm: off") > n, "the ring's end"); until(lambda: e.level() > loud * 0.8, "loud again"); print("ok   an alarm rings over the radio, which is as loud as before after it")
 
 
 def page(e):

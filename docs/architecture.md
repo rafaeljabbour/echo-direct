@@ -50,7 +50,7 @@ header that says what is needed, never how it is done.
                  v                              v
           +------------------ the brain ------------------+
           |  requests, live conversations, memory,        |
-          |  routines, timers, which AI and which tool    |
+          |  routines, alarms, which AI and which tool    |
           +-----------------------------------------------+
                  |                              |
            brain_host.h                    brain_tool.h

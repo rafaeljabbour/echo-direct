@@ -2308,8 +2308,9 @@ static void respond_secret(int fd, struct req *r, const char *name, char *secret
  *                                      "rev" as GET gave it; 409: something else was saved since
  *                    "test <what>"     listen, speak, an AI's number, live-<its number> or connection-<number>, in the background: GET has the outcome
  *                    "speech home" | "speech cloud" | "speech saved"   which speech service comes first
- *                    "plan {...}"      a reminder or routine, as the AIs set one: "text", "at", "repeat", "carry_out" (direct_tools.c)
- *                    "cancel <number>"   a timer, reminder or routine ("timers" of GET); 0: all
+ *                    "plan {...}"      a reminder or routine, as the AIs set one: "text", "at", "repeat", "carry_out"; with "alarm": true an alarm (direct_tools.c)
+ *                    "cancel <number>"   a timer, alarm, reminder or routine ("timers" of GET); 0: all
+ *                    "ring stop" | "ring snooze"   what rings now
  *                    "remember <text>" | "forget <number>"   what the AIs are told with every question ("notes" of GET, direct_notes.c); 0: all
  *                    "calendar add <hex>"   {title, url}, sealed as "save" is; read before it is kept (direct_calendar.c) | "calendar remove <title>"
  *                    "update look" | "update install"   the newest version on the channel "Online updates" (update.c): "update" of GET has how it goes
@@ -2344,6 +2345,9 @@ static void direct_api(int fd, struct req *r)
         if (direct_speech(what)) snprintf(err, sizeof err, "bad request");
     } else if (post && !strncmp(r->body, "plan ", 5)) {
         tools_plan(r->body + 5, err, sizeof err);
+    } else if (post && (!strcmp(r->body, "ring stop") || !strcmp(r->body, "ring snooze"))) {
+        time_t then;
+        if (!tools_ring(r->body[6] == 'n' ? TOOLS_SNOOZE_MIN : 0, &then)) snprintf(err, sizeof err, "it is over already");
     } else if (post && !strncmp(r->body, "cancel ", 7) && isdigit((unsigned char)r->body[7]) && strspn(r->body + 7, "0123456789") == strlen(r->body + 7) && strlen(r->body + 7) < 10) {
         if (!tools_cancel(atoi(r->body + 7))) snprintf(err, sizeof err, "it is over already");
     } else if (post && !strncmp(r->body, "remember ", 9)) {

@@ -214,10 +214,10 @@ def tools(request, proc, log, state, conf, at):
     print("ok   tools: what was done for an answer is remembered with it, for an AI of the other kind too")
     when = time.strftime("%Y-%m-%dT%H:%M", time.localtime(time.time() + 86400))
     sat = time.time() + 86400 * ((5 - time.localtime().tm_wday) % 7 or 7); day = lambda t: time.strftime("%Y-%m-%d", time.localtime(t))
-    a = told("gemini", "Scout, every weekday.", "set_reminder", {"text": "vitamins", "at": day(sat) + "T12:00", "repeat": "weekdays"}); assert day(sat + 2 * 86400) + " 12:00" in a["at"], a
+    a = told("gemini", "Scout, every weekday.", "set_reminder", {"text": "vitamins", "at": day(sat) + "T12:00", "repeat": ["mon", "tue", "wed", "thu", "fri"]}); assert day(sat + 2 * 86400) + " 12:00" in a["at"], a
     a = told("gemini", "Scout, forget it.", "cancel_timer", {"number": 0})
-    a = told("gemini", "Scout, remind me tomorrow.", "set_reminder", {"text": "buy \"milk\"", "at": when, "repeat": "daily"}); assert a["set"] and a["at"].endswith(when.replace("T", " ")), a
-    a = told("gemini", "Scout, what is set?", "list_timers", {})["timers_and_reminders"]; assert [(x["kind"], x["text"], x["repeat"]) for x in a] == [("reminder", 'buy "milk"', "daily")], a
+    a = told("gemini", "Scout, remind me tomorrow.", "set_reminder", {"text": "buy \"milk\"", "at": when, "repeat": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]}); assert a["set"] and a["at"].endswith(when.replace("T", " ")), a
+    a = told("gemini", "Scout, what is set?", "list_timers", {})["timers_and_reminders"]; assert [(x["kind"], x["text"], x["repeat"]) for x in a] == [("reminder", 'buy "milk"', ["mon", "tue", "wed", "thu", "fri", "sat", "sun"])], a
     for name, args, words in (("set_timer", {"seconds": 0}, "between"), ("set_reminder", {"text": "x", "at": "2021-01-01T10:00"}, "over already"), ("set_reminder", {"text": "x", "at": "soon"}, "YYYY"),
                               ("cancel_timer", {"number": 77}, "none"), ("nonsense", {}, "no such tool"), ("speech_service", {"use": "cloud"}, "is set up"), ("music", {"do": "pause"}, "no music")):
         assert words in told("claude", "Try it.", name, args)["error"], name
@@ -238,7 +238,7 @@ def tools(request, proc, log, state, conf, at):
     assert "/cal/" not in text() and "K-cal" not in text(), "a calendar's address in the log"
     print("ok   tools: the user's calendar, read when it is asked for and then kept a while; one that is not there: the AI is told")
     a = told("claude", "Louder.", "set_volume", {"how": "up_by", "percent": 7}); assert 0 < a["volume"] <= 100, a
-    f = os.path.join(state, "direct-timers.json"); saved = json.load(open(f)); assert os.stat(f).st_mode & 0o777 == 0o600 and saved[0]["repeat"] == 1, saved
+    f = os.path.join(state, "direct-timers.json"); saved = json.load(open(f)); assert os.stat(f).st_mode & 0o777 == 0o600 and saved[0]["days"] == 127, saved
     print("ok   tools: a reminder by the OpenAI kind of API, listed, kept in state; what makes no sense is refused in words")
     fail["gemini-tools"] = "Function tools conflict with 'reasoning_effort'"; request("Scout, hello.", "gemini", 2); fail.pop("gemini-tools")
     last = json.loads([s for s in seen if s[0] == "gemini"][-1][3]); assert last["reasoning_effort"] == "none" and last["tools"], last

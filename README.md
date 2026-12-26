@@ -13,8 +13,9 @@ your own server (Ollama, LM Studio). No Alexa, no hub, and no PC once it is inst
   one on your own computer.
 - **One key is enough.** The Echo serves its own settings page: paste a key, and it says whether it works.
 - **It still hears you across the room**, and over its own music: Amazon's microphone processing and wake word engine stay.
-- **Timers, reminders, routines, the weather, internet radio**: done on the Echo itself.
+- **Alarms, timers, reminders, routines, lists, the weather, internet radio**: done on the Echo itself.
 - **Hands for the house.** Connect Home Assistant, or any MCP server, for the lights, the TV or a PC.
+- **It remembers** what you ask it to, and names and tastes from what you say. That is kept on the Echo, and can be [switched off](docs/direct.md#memory).
 
 ![The AI page: who answers to which name, the services that listen and speak, your place, and the folded parts below](docs/img/ai-page.png)
 
@@ -77,6 +78,10 @@ set up [from Windows](docs/WINDOWS.md) too, and one that runs the original `hass
 | "smart, plan my weekend" | the AI you named "smart" answers |
 | "talk to Gemini" | a live conversation, until you say "stop" |
 | "set a timer for ten minutes", "remind me every weekday at eight to take out the bins" | on the Echo itself |
+| "wake me at seven", "snooze" | an alarm that rings without the internet too |
+| "put milk on the shopping list" | read it on your phone in the shop, on the Echo's page |
+| "what was that restaurant you told me about yesterday?" | it looks that up in its past conversations |
+| "what's on Monday?" | from your Google, Outlook or iCloud calendar, once you add its address |
 | "play some jazz radio" | internet radio, no account |
 | "turn off the kitchen lights", "open Netflix on the TV" | through Home Assistant or another MCP server, if you connect one |
 | "drop in on the kitchen" | you talk to whoever is there |

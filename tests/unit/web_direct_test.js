@@ -98,6 +98,12 @@ async function main() {
   assert.deepEqual(offers('live', ['ada-live-1'], [{ id: 'ada-9', does: ['think'] }, { id: 'ada-live-1', does: ['live'] }, { id: 'ada-talk-2', does: ['live'] }]), [['ada-live-1'], ['ada-talk-2'], ['ada-9']]);
   assert.deepEqual(offers('think', [], [{ id: 'b-3.5' }, { id: 'b-10' }, { id: 'b-4' }])[1], ['b-10', 'b-4', 'b-3.5']);
 
+  // on which days something comes again, as one says it, and when that is
+  const days = (d) => run(`homeDays('${d}'.split(' ').filter(Boolean))`);
+  assert.deepEqual(['', 'mon tue wed thu fri sat sun', 'mon tue wed thu fri', 'sat sun', 'thu', 'mon wed fri'].map(days), ['', 'Every day', 'Monday to Friday', 'Every weekend', 'Every Thursday', 'Mon, Wed and Fri']);
+  const when = (d) => run(`homeWhen(new Date(2031, 0, 6, 7, 30).getTime(), '${d}'.split(' ').filter(Boolean))`).replace(/\s/g, ' ').replace('a.m.', 'AM');
+  assert.equal(when('mon'), 'Every Monday at 7:30 AM'); assert.equal(when('mon thu'), 'Mon and Thu at 7:30 AM, next: Monday'); assert.match(when(''), /^Monday, .*6.* at 7:30 AM$/);
+
   // the first answer is asked for in a hidden window too, again soon when it failed, and anew when the window is looked at
   run('dir = null'); ctx.document.hidden = true; calls.length = timers.length = 0;
   const error = console.error; console.error = () => {}; await run('dirRefresh()'); console.error = error;

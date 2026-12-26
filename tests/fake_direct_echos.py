@@ -181,7 +181,12 @@ def main():
         assert "echo" not in tool(a, "past_conversations")["input_schema"]["properties"]; print("ok   past conversations: those at the other Echo are found too")
         d_ = announce(a, "Bathroom"); assert d_["said_at"] == [] and "no such Echo" in d_["error"], d_
         b.stop(); d_ = announce(a, "K\u00fcche"); assert d_["said_at"] == [] and d_["not_said_at"][0]["echo"] == "K\u00fcche" and d_["not_said_at"][0]["why"], d_
+        open(os.path.join(b.dir, "direct-timers.json"), "w").write(json.dumps([{"number": 1, "reminder": 3, "days": 127, "total": 0, "due": int(time.time()) + 3, "text": "work"}]))
         b.start(ARB); together(a, b); print("ok   one that is not there, or off: the AI is told")
+        # ------------------------------------------------------------ an alarm rings where it was set
+        until(lambda: "alarm: work rings" in b.text(), "the alarm"); d_ = use(a, "ringing", do="snooze"); assert "error" in d_["here"] and "rings_again_at" in d_["K\u00fcche"] and "work rings" not in a.text(), d_
+        assert "error" in use(a, "ringing", do="stop")["K\u00fcche"]; at_ = time.strftime("%Y-%m-%dT%H:%M", time.localtime(time.time() + 7200)); assert use(a, "set_alarm", echo="K\u00fcche", at=at_, repeat=["sat", "sun"])["repeat"] == ["sat", "sun"]
+        assert timers(b) == [("alarm", "work"), ("alarm", "")] and not timers(a) and use(a, "cancel_timer", echo="K\u00fcche", number=0, kind="alarm") == {"cancelled": 2}; print("ok   an alarm rings at the Echo it was set at; snoozed, set and cancelled from the other")
         # ------------------------------------------------------------ Drop In
         def connected(): return a.dropin()["state"] == b.dropin()["state"] == "connected"
         def over(): return a.dropin()["state"] == b.dropin()["state"] == "idle"

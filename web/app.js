@@ -102,6 +102,7 @@ const ICONS = {
   talk: '<path d="M3 5h12v8H8l-5 4z"/><path d="M15 9h6v8l-4-3h-6v-1"/>',
   speaker: '<path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/>',
   timer: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9 2h6"/>',
+  alarm: '<circle cx="12" cy="13" r="7"/><path d="M12 9v4l2.5 2M4 6l3-3M20 6l-3-3M7 19l-2 2M17 19l2 2"/>',
   bell: '<path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
   screen: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
   thermo: '<path d="M14 14.8V4.5a2 2 0 0 0-4 0v10.3a4 4 0 1 0 4 0z"/><path d="M12 10v6"/>',
@@ -1624,7 +1625,7 @@ $('identify').onclick = () => identify(echo, echo.hello.name);
 // Anything on the pages that is no setting: [what it is called, page, id to go to, other words for it, (where it is)]
 const FINDABLE = [
   ['AIs, names, models and keys', 'ai', '', 'claude anthropic openai chatgpt gemini google ollama local direct mode prompt instructions voice speech api key'],
-  ['Timers, reminders and routines', 'overview', 'home-timers', 'alarm cancel running left', () => state.direct],
+  ['Alarms, timers and reminders', 'overview', 'home-timers', 'alarm wake snooze routine plan cancel running left', () => state.direct],
   ['Backup speech services', 'ai', 'dir-card-backup', 'second listening speaking cloud home fails', () => state.direct],
   ['Ring colours for home and cloud', 'ai', 'dir-card-ring', 'light speech colour color', () => state.direct],
   ['Instructions for the AIs', 'ai', 'dir-card-prompt', 'prompt system personality', () => state.direct],
@@ -1757,7 +1758,7 @@ function buildVolumes(el) {
     row('music', 'Music', state.direct ? 'Bluetooth from your phone, Music Assistant' : 'Music Assistant, Bluetooth from your phone, Home Assistant\'s media player', 'volume'),
     kindRow('talk', 'Voice replies', 'What your voice assistant says, and announcements', 'assistant_volume'),
     kindRow('bell', 'Echo sounds', 'The wake sound, button presses and chimes', 'sounds_volume'),
-    kindRow('timer', 'Timers', 'The ring of a finished timer', 'timer_volume'),
+    state.direct ? kindRow('alarm', 'Timers and alarms', 'Following the music, an alarm still rings at 60 or more', 'timer_volume') : kindRow('timer', 'Timers', 'The ring of a finished timer', 'timer_volume'),
     kindRow('phone', 'Calls', 'The other side of a Drop In call', 'call_volume'),
   ];
   const calls = sep[sep.length - 1];

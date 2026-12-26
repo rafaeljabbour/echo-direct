@@ -2,6 +2,14 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-26 — An alarm clock
+
+- **"Wake me at seven", "wake me at 6:30 on weekdays", "snooze", "cancel my alarm".** It rings until you stop it, softly at first, and loud enough when the Echo was
+  turned down for the night. It needs no internet and no AI, and rings in Do not disturb.
+- An alarm that was missed because the Echo was off says so. After a power cut the Echo needs the internet once to know the time.
+- **Reminders and routines repeat on the days you choose**: "every Monday and Thursday at eight".
+- **Overview** > **Plan something…** > **Wake me** sets one on the page, and a ringing alarm has **Snooze** and **Stop** there.
+
 ## 2026-12-26 — An easier first day
 
 - **[The first day](docs/start.md)**: one page from the install to the first question, a second Echo, a new router and going back.

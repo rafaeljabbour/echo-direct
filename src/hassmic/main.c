@@ -3241,9 +3241,18 @@ static long long mono_ms(void);
  * the ring time (setting timer_ring, 0 = until stopped).  Home Assistant keeps several timers per satellite and forgets each as it finishes
  * (intent/timers.py pops it before the finished event), so a cancel never names a ringing one: it is for a timer that
  * still runs, and must not silence the others.  One ring for all of them; each new one gives the ring its full time
- * again; one press stops them all (the Echo cannot ask which).  Home Assistant sees "Timer ringing" and their names. */
+ * again; one press stops them all (the Echo cannot ask which).  Home Assistant sees "Timer ringing" and their names.
+ * An alarm clock's ring (core_alarm_rings, direct mode) is one of them that has to wake somebody: stock's alarm tone, softly at
+ * first and louder over ALARM_RISE_MS, at ALARM_LEVEL at least however far the speaker was turned down (alarm_wakes), for an
+ * hour as a clock radio does (Sony's ICF-C1: about 60 minutes), whatever timer_ring says */
 #define RINGING_MAX 4
-static struct { char id[40], name[64]; } ringing[RINGING_MAX];  /* lock held: in the order they finished */
+static struct { char id[40], name[64]; int wakes; } ringing[RINGING_MAX];  /* lock held: in the order they finished */
+#define ALARM_RING_MS (3600 * 1000LL)
+#define ALARM_RISE_MS 30000
+#define ALARM_RISE_DB 18
+#define ALARM_LEVEL 60
+static atomic_llong alarm_wakes;                                /* mono_ms since when an alarm clock is among them, 0: none.  Set with the lock */
+static void alarm_wakes_now(void);
 static int nringing, timer_ring_s = 60, timer_stop_any;         /* lock held */
 static atomic_llong alarm_until;                                /* mono_ms the ring ends; LLONG_MAX: until stopped */
 /* What rings (issue #63): stock's timer tone (the default, where the firmware has it: core_timer_sound_default), its
@@ -3363,22 +3372,33 @@ static void alarm_set(int on)          /* lock held */
     ringstop_ringing(on);               /* the other Echos may end it (timer_stop_from_others, issue #161) */
 }
 
-void core_timer_finished(const char *id, const char *name, unsigned total)
+static void ring_begin(const char *id, const char *name, unsigned total, int wakes)       /* lock held */
 {
     int i = running_find(id);
     if (i >= 0) { running_drop(i); running_stale_at(); }
     i = 0;
     while (i < nringing && strcmp(ringing[i].id, id)) i++;
-    if (i == RINGING_MAX) { memmove(ringing, ringing + 1, sizeof ringing[0] * --i); nringing = i; }    /* the oldest goes */
+    if (i == RINGING_MAX) {             /* the oldest goes, an alarm clock last */
+        int old = 0;
+        while (old < RINGING_MAX - 1 && ringing[old].wakes) old++;
+        memmove(ringing + old, ringing + old + 1, sizeof ringing[0] * (size_t)(--i - old)); nringing = i;
+    }
     if (i == nringing) nringing++;
     snprintf(ringing[i].id, sizeof ringing[i].id, "%s", id);
     timer_label(ringing[i].name, sizeof ringing[i].name, name, total);   /* never blank while it rings */
-    atomic_store(&alarm_until, timer_ring_s ? mono_ms() + timer_ring_s * 1000LL : LLONG_MAX);
+    ringing[i].wakes = wakes;
+    long long until = wakes ? mono_ms() + ALARM_RING_MS : timer_ring_s ? mono_ms() + timer_ring_s * 1000LL : LLONG_MAX;
+    if (!atomic_load(&alarm_on) || until > atomic_load(&alarm_until)) atomic_store(&alarm_until, until);
+    alarm_wakes_now();
     log_private("alarm: %s rings (%d ringing)", ringing[i].name, nringing);       /* (a timer's name, as it was said) */
     alarm_set(1);
     screen_timers_changed();
     if (connected && proto->timers_changed) proto->timers_changed();
 }
+
+void core_timer_finished(const char *id, const char *name, unsigned total) { ring_begin(id, name, total, 0); }
+void core_alarm_rings(const char *id, const char *name) { ring_begin(id, name, 0, 1); }
+int core_rings(const char *id) { for (int i = 0; i < nringing; i++) if (!strcmp(ringing[i].id, id)) return 1; return 0; }
 
 void core_timer_cancelled(const char *id)
 {
@@ -3391,6 +3411,7 @@ void core_timer_cancelled(const char *id)
     for (int i = 0; i < nringing; i++) if (!strcmp(ringing[i].id, id)) {
         memmove(ringing + i, ringing + i + 1, sizeof ringing[0] * (size_t)(nringing - i - 1));
         if (!--nringing) alarm_set(0);
+        alarm_wakes_now();
         screen_timers_changed();
         if (connected && proto->timers_changed) proto->timers_changed();
         return;
@@ -3403,6 +3424,7 @@ void core_alarm_stop(const char *why)
     fprintf(stderr, "alarm: off (%s)\n", why);
     nringing = 0;
     alarm_set(0);
+    alarm_wakes_now();
     screen_timers_changed();
     if (connected && proto->timers_changed) proto->timers_changed();
 }
@@ -3555,7 +3577,7 @@ int core_transcript_stop(const char *text)
         }
     }
     if (atomic_load(&alarm_on)) {
-        if (!hit && !(timer_stop_any && w[0])) return 0;
+        if (!hit && !(timer_stop_any && w[0] && !atomic_load(&alarm_wakes))) return 0;     /* (an alarm clock ends by "stop" alone: "snooze" is another wish) */
         core_alarm_stop(hit ? "said stop" : "a request during the ring");
     } else {
         /* 10 s: the keyword's pipeline ends at Home Assistant's end of speech, a few seconds on.  A reply or request the
@@ -3764,6 +3786,12 @@ static int alarm_go(void)
     return atomic_load(&alarm_on) && mono_ms() <= atomic_load(&alarm_until) && !atomic_load(&busy) && !atomic_load(&sounds_pending)
            && atomic_load(&call_ring) < 0;
 }
+/* what a ring is multiplied by now: an alarm clock's rises, a step with each time round of its tone */
+static int ring_q16(void)
+{
+    long long since = atomic_load(&alarm_wakes), left = since ? since + ALARM_RISE_MS - mono_ms() : 0; int q16 = atomic_load(&timers_q16);
+    return left > 0 ? (int)lroundf((float)q16 * powf(10.0f, -(float)ALARM_RISE_DB * (float)left / ALARM_RISE_MS / 20.0f)) : q16;
+}
 static int preview_go(void)
 {
     return mono_ms() < atomic_load(&preview_until) && !atomic_load(&alarm_on) && !atomic_load(&busy) && !atomic_load(&sounds_pending)
@@ -3837,9 +3865,9 @@ static void *earcon_thread(void *arg)
                 if (mono_ms() > atomic_load(&alarm_until)) core_alarm_stop("rang out");     /* not a timer that just came */
                 pthread_mutex_unlock(&core_lock);
             } else if (!atomic_load(&busy)) {
-                int ts = atomic_load(&timer_sound); const short *pcm = beep; size_t n = N; unsigned rate = RATE;
+                int ts = atomic_load(&alarm_wakes) ? TIMER_SOUND_ALARM : atomic_load(&timer_sound); const short *pcm = beep; size_t n = N; unsigned rate = RATE;
                 if (ts != TIMER_SOUND_BEEP && !sound_get(timer_sounds[ts], &pcm, &n, &rate)) { pcm = beep; n = N; rate = RATE; }  /* gone: the blip */
-                short *quiet = scaled(pcm, n, atomic_load(&timers_q16));
+                short *quiet = scaled(pcm, n, ring_q16());
                 if (pv) { atomic_store(&preview_until, mono_ms() + PREVIEW_MS); atomic_store(&earcon_sounding, 1); sound_start(); }
                 if (pcm != beep) play_earcon_while(quiet ? quiet : pcm, n, rate, pv ? preview_go : alarm_go);
                 else for (int k = 0; k < 3; k++) play_earcon(quiet ? quiet : beep, N, RATE);
@@ -4090,6 +4118,8 @@ static void volume_led(int v, int assistant);
 static int clamp100(int v) { return v < 0 ? 0 : v > 100 ? 100 : v; }
 static int clamp_offset(int v) { return v < -VOL_OFFSET_MAX ? -VOL_OFFSET_MAX : v > VOL_OFFSET_MAX ? VOL_OFFSET_MAX : v; }
 
+static const char *own_volume_path(void);
+
 static float vol_db(int v) { return board_vol_db(v); }      /* the Echo's volume curve (volcurve.c) */
 
 /* lock held: what volume v should sound like, dB under full: the Echo's curve, or even steps */
@@ -4101,6 +4131,14 @@ static int stream_owns_volume(void) { return !vol_split && !vol_even; }
 /* lock held: what a kind (VOL_*) plays at now, its own volume or the music's moved by its offset */
 static int kind_volume(int k) { return kinds[k].linked ? clamp100(core_volume() + kinds[k].offset) : kinds[k].level; }
 
+/* lock held: a kind's volume, the volume itself while they are not separate; a ring that has to wake somebody is never quieter
+ * than ALARM_LEVEL, but where the user gave timers a volume of their own */
+static int kind_now(int k)
+{
+    int v = vol_split ? kind_volume(k) : core_volume(), chosen = vol_split && !kinds[k].linked && v;
+    return k == VOL_TIMERS && atomic_load(&alarm_wakes) && !chosen && v < ALARM_LEVEL ? ALARM_LEVEL : v;
+}
+
 /* lock held: what everything is turned down from: the volume, or the loudest kind */
 static int loudest(void)
 {
@@ -4108,6 +4146,7 @@ static int loudest(void)
     if (vol_split)
         for (int k = 0; k < VOL_KINDS; k++)   /* a call's volume only while one is on: no hidden loud one moves the rest */
             if ((k != VOL_CALLS || atomic_load(&in_call)) && kind_volume(k) > v) v = kind_volume(k);
+    if (atomic_load(&alarm_wakes) && kind_now(VOL_TIMERS) > v) v = kind_now(VOL_TIMERS);
     return v;
 }
 
@@ -4119,16 +4158,10 @@ static int mix_target(void)
     return vol_even ? board_vol_at(want_db(loudest())) : loudest();
 }
 
-/* lock held: a kind's volume, the volume itself while they are not separate */
-static int kind_now(int k)
-{
-    return vol_split ? kind_volume(k) : core_volume();
-}
-
 /* lock held: what audio for volume v is multiplied by: 1 at the mixer's own, 0 at volume 0 */
 static float mix_gain(int v)
 {
-    if (stream_owns_volume()) return 1;
+    if (stream_owns_volume() && !atomic_load(&alarm_wakes)) return 1;
     if (v <= 0) return 0;
     if (vol_even && speaker_mode != SPEAKER_ABSOLUTE) return powf(10.0f, (want_db(v) - vol_db(mix_target())) / 20.0f);
     return powf(10.0f, (vol_db(v) - vol_db(loudest())) / 20.0f);
@@ -4150,6 +4183,21 @@ static void mix_apply(void)                  /* lock held: the mixer's volumes a
     atomic_store(&timers_q16, (int)lroundf(mix_gain(kind_now(VOL_TIMERS)) * 65536));
     audio_call_gain(mix_gain(kind_now(VOL_CALLS)));
     hfp_call_volume(kind_now(VOL_CALLS));          /* a phone's call: its speaker gain follows (only stored here) */
+}
+
+/* lock held: an alarm clock began or ended to ring: the volumes for it, and back.  Where the mixer has the volume as stock, the user's is
+ * kept in a file meanwhile, as beside a Bluetooth speaker (own_volume_path): one that dies in the ring starts with that */
+static void alarm_wakes_now(void)
+{
+    int on = 0, own = stream_owns_volume() && speaker_mode == SPEAKER_NONE; char t[8];
+    for (int i = 0; i < nringing; i++) on |= ringing[i].wakes;
+    if (on == !!atomic_load(&alarm_wakes)) return;
+    if (on && own) { snprintf(t, sizeof t, "%d\n", core_volume()); statefile_write(own_volume_path(), 0644, t, strlen(t)); }
+    atomic_store(&alarm_wakes, on ? mono_ms() : 0);
+    if (!on && nringing) atomic_store(&alarm_until, timer_ring_s ? mono_ms() + timer_ring_s * 1000LL : LLONG_MAX);     /* the timers go on, for their time */
+    mix_apply();
+    if (!on && own) unlink(own_volume_path());
+    LOGT(LOG_MUSIC, "volume: %d, mixer at %d (%s)\n", core_volume(), mix_target(), on ? "an alarm rings" : "the alarm is over");
 }
 
 static void tts_kind(int media)              /* the playback thread, at each start of the TTS stream */
@@ -4253,13 +4301,13 @@ int core_kind_offset(int k) { return kinds[k].offset; }
 void core_set_kind_offset(int k, int offset) { kinds[k].offset = clamp_offset(offset); mix_apply(); }
 
 /* A speaker with absolute volume turned by its own buttons: it is at the loudest kind, so the music moves by as much
- * (separate volumes; else that is the volume) */
+ * (separate volumes, an alarm that rings; else that is the volume) */
 void core_speaker_volume(int pct)
 {
-    int v = vol_split ? core_volume() + pct - loudest() : pct;
+    int v = core_volume() + pct - loudest();
     LOGT(LOG_MUSIC, "volume: the speaker's own buttons, %d\n", pct);
     core_set_volume(v);
-    if (vol_split && loudest() != pct) LOGT(LOG_MUSIC, "volume: the speaker back at %d, the loudest\n", loudest());
+    if (loudest() != pct) LOGT(LOG_MUSIC, "volume: the speaker back at %d, the loudest\n", loudest());
 }
 
 /* What a press of a volume button moves (setting volume_button_step): 10 points by default, from the nearest multiple of
@@ -4605,13 +4653,13 @@ static void volume_sync(void)
     if (speaker_mode == SPEAKER_ABSOLUTE) {                         /* 100 is ours: only a stray TTSVolume to mend */
         if (main_v == 100 && tts_v != 100) { tts_written = -1; mix_apply(); }
     } else if (volume == cur && mix_target() == want) {           /* nobody set it meanwhile */
-        if (main_v != want && stream_owns_volume()) {               /* MainVolume is the volume: the user's wish */
+        if (main_v != want && stream_owns_volume() && !atomic_load(&alarm_wakes)) {               /* MainVolume is the volume: the user's wish */
             volume = main_written = main_v;
             LOGT(LOG_MUSIC, "volume: %d (changed outside)\n", volume);
             if (connected && proto->volume_changed) proto->volume_changed(volume);
             music_volume_changed(volume);
         } else if (main_v != want) {                                /* the loudest of three: ours again */
-            LOGT(LOG_MUSIC, "volume: MainVolume %d changed outside, %d again (%s)\n", main_v, want, vol_split ? "separate volumes" : "even steps");
+            LOGT(LOG_MUSIC, "volume: MainVolume %d changed outside, %d again (%s)\n", main_v, want, vol_split ? "separate volumes" : vol_even ? "even steps" : "an alarm rings");
             main_written = -1;
         }
         if (tts_v != mix_target()) tts_written = -1;               /* set by someone else: ours again */

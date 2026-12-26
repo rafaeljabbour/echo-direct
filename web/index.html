@@ -261,7 +261,7 @@ button.primary:hover:not(:disabled), .btn.primary:hover { background: color-mix(
 button.danger { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 40%, var(--line-2)); }
 button.small { padding: 4px 10px; font-size: 13px; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-input[type=text], input[type=search], input[type=password], input[type=datetime-local] { font: inherit; font-size: 14px; color: var(--fg); background: var(--surface); border: 1px solid var(--line-2); border-radius: 9px;
+input[type=text], input[type=search], input[type=password], input[type=datetime-local], input[type=time] { font: inherit; font-size: 14px; color: var(--fg); background: var(--surface); border: 1px solid var(--line-2); border-radius: 9px;
                    padding: 7px 12px; min-width: 0; }
 select { font: inherit; font-size: 14px; color: var(--fg); background: var(--surface); border: 1px solid var(--line-2); border-radius: 9px; padding: 7px 10px; }
 
@@ -981,6 +981,14 @@ dialog.modal.mass .dir-tick input[type=checkbox] { width: 16px; flex: none; }
 .home-now .row-val { font-weight: 560; margin-top: 0; }
 .home-timer.row { grid-template-columns: auto minmax(0, 1fr) auto; }
 .home-kind { color: var(--muted); padding-top: 3px; }
+/* an alarm that rings: what to do about it comes first, under a sleepy thumb */
+.home-timer.rings .home-kind, .home-timer.rings .row-val { color: var(--accent); }
+.plan-kind { display: flex; margin-bottom: 16px; }
+.plan-kind button { flex: 1; justify-content: center; min-height: 38px; }
+.plan-again { font-size: 13px; }
+.plan-days { display: grid; grid-template-columns: repeat(7, minmax(0, 44px)); justify-content: space-between; gap: 4px; width: 100%; }
+.plan-days button { aspect-ratio: 1; min-width: 0; padding: 0; justify-content: center; border-radius: 50%; }
+.plan-days button.on { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
 .home-left { font-variant-numeric: tabular-nums; font-weight: 640; min-width: 3.2em; }
 .list { border-top: 1px solid var(--line); padding: 10px 18px 12px; }
 .sub-head + .list { border-top: 0; }

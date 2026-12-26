@@ -5,7 +5,7 @@
 #include "direct_buf.h"
 
 /* Words as they are compared: small letters, accents off, one space between them, numbers as digits ("Radio One" is
- * "Radio 1" too) */
+ * "Radio 1" too), "%" as people say it */
 void fold(const char *in, char *out, size_t cap);
 void squeeze(char *s);                                          /* the spaces out */
 int  has_word(const char *spaced, const char *tight, const char *w);    /* a short word whole, a longer one also inside ("jazzfm91") */

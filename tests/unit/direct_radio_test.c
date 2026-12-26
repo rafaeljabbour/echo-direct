@@ -55,7 +55,7 @@ int http_run(struct http *r, char *err, size_t cap)
 static void until(int (*f)(void), const char *what) { for (int i = 0; i < 800; i++) { if (f()) return; usleep(10000); } fprintf(stderr, "timeout: %s\n", what); exit(1); }
 static int sounds(void) { return atomic_load(&music) && atomic_load(&opened); }
 static int silent(void) { return !atomic_load(&music) && !atomic_load(&opened) && !atomic_load(&fetchers); }
-static struct stream *blank(void) { struct stream *s = calloc(1, sizeof *s); s->ring = malloc(RING); pthread_mutex_init(&s->m, NULL); cond_mono(&s->c); atomic_store(&s->refs, 1); strcpy(s->from, "http://a/"); return s; }
+static struct stream *blank(void) { struct stream *s = calloc(1, sizeof *s); s->live = 1; s->ring = malloc(RING); pthread_mutex_init(&s->m, NULL); cond_mono(&s->c); atomic_store(&s->refs, 1); strcpy(s->from, "http://a/"); return s; }
 static int first_of(const char *text, char *out, size_t cap) { struct stream *s = blank(); put(&s->list, text, strlen(text)); int r = list_first(s, out, cap); stream_free(s); return r; }
 
 int main(void)
@@ -77,12 +77,13 @@ int main(void)
     struct want w; want_of(&w, "the radio station", ""); assert(w.s.n == 3); want_of(&w, "CBC Radio One", ""); assert(w.s.n == 2 && !strcmp(w.s.word[1], "1"));
     printf("ok   words\n");
 
-    /* the titles out, whatever the pieces: the audio comes through whole */
+    /* the titles out, whatever the pieces: the audio comes through whole, but the tag it begins with */
+    size_t tag = 10 + mp3[9]; assert(!memcmp(mp3, "ID3", 3) && mp3_header(mp3 + tag));
     for (size_t piece = 1; piece < 5000; piece = piece * 3 + 1) {
         struct stream *s = blank(); struct buf in = { 0 }; on_field(s, "", ""); on_field(s, "icy-metaint", "700"); on_field(s, "content-type", "audio/mpeg"); assert(!on_head(s, 200, -1));
         for (size_t i = 0; i < 5600; i += 700) { put(&in, mp3 + i, 700); put(&in, i % 1400 ? "\1StreamTitle='x'" : "\0", i % 1400 ? 17 : 1); }
         for (size_t i = 0; i < in.n; i += piece) assert(!on_data(s, in.p + i, in.n - i < piece ? in.n - i : piece));
-        assert(s->decided == K_MP3 && s->n == 5600 && !memcmp(s->ring, mp3, 5600)); buf_free(&in); stream_free(s);
+        assert(s->decided == K_MP3 && s->n == 5600 - tag && !memcmp(s->ring, mp3 + tag, s->n)); buf_free(&in); stream_free(s);
     }
     printf("ok   titles between the audio\n");
 

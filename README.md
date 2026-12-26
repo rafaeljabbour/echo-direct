@@ -13,7 +13,7 @@ your own server (Ollama, LM Studio). No Alexa, no hub, and no PC once it is inst
   one on your own computer.
 - **One key is enough.** The Echo serves its own settings page: paste a key, and it says whether it works.
 - **It still hears you across the room**, and over its own music: Amazon's microphone processing and wake word engine stay.
-- **Alarms, timers, reminders, routines, lists, the weather, internet radio**: done on the Echo itself.
+- **Alarms, timers, reminders, routines, lists, the weather, internet radio, podcasts**: done on the Echo itself.
 - **Hands for the house.** Connect Home Assistant, or any MCP server, for the lights, the TV or a PC.
 - **It remembers** what you ask it to, and names and tastes from what you say. That is kept on the Echo, and can be [switched off](docs/direct.md#memory).
 
@@ -84,6 +84,7 @@ set up [from Windows](docs/WINDOWS.md) too, and one that runs the original `hass
 | "what was that restaurant you told me about yesterday?" | it looks that up in its past conversations |
 | "what's on Monday?" | from your Google, Outlook or iCloud calendar, once you add its address |
 | "play some jazz radio" | internet radio, no account |
+| "play the latest Daily", "back thirty seconds", "go on where I was" | podcasts, no account. "Play the news" asks once which one you like |
 | "turn off the kitchen lights", "open Netflix on the TV" | through Home Assistant or another MCP server, if you connect one |
 | "drop in on the kitchen" | you talk to whoever is there |
 | "tell everyone that dinner is ready" | your other Echos say it aloud |

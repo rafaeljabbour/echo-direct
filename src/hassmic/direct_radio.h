@@ -1,4 +1,4 @@
-/* Internet radio in direct mode.  See direct_radio.c.  No lock held for any of these */
+/* Internet radio and podcasts in direct mode.  See direct_radio.c.  No lock held for any of these */
 #ifndef DIRECT_RADIO_H
 #define DIRECT_RADIO_H
 #include "direct_buf.h"

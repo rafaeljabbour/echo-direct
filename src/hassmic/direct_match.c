@@ -9,11 +9,13 @@ void fold(const char *in, char *out, size_t cap)
     static const char plain[] = "aaaaaaaceeeeiiiidnooooo ouuuuypsaaaaaaaceeeeiiiidnooooo ouuuuypy";      /* U+00C0..U+00FF */
     static const char *const num[] = { "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten" };
     char t[200]; size_t n = 0, o = 0;
-    for (const unsigned char *p = (const unsigned char *)in; *p && n + 2 < sizeof t; p++) {
+    for (const unsigned char *p = (const unsigned char *)in; *p && n + 10 < sizeof t; p++) {
         if (isalnum(*p)) t[n++] = (char)tolower(*p);
         else if (*p == 0xc3 && p[1] >= 0x80 && p[1] <= 0xbf) t[n++] = plain[*++p - 0x80];
+        else if (*p == 0xe2 && p[1] == 0x80 && (p[2] == 0x98 || p[2] == 0x99)) p += 2;       /* the apostrophe as print has it */
         else if (*p >= 0x80) t[n++] = (char)*p;                             /* (other scripts: compared as they are) */
         else if (*p == '\'') continue;
+        else if (*p == '%') n += (size_t)snprintf(t + n, sizeof t - n, " percent ");
         else if (n && t[n - 1] != ' ') t[n++] = ' ';
     }
     while (n && t[n - 1] == ' ') n--;

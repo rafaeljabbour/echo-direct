@@ -129,13 +129,16 @@ static const struct { const char *name, *about, *params; int users, (*when)(void
     { "set_volume", "Changes how loud this speaker is.",
       "{\"type\":\"object\",\"properties\":{\"how\":{\"type\":\"string\",\"enum\":[\"to\",\"up_by\",\"down_by\"]},"
       "\"percent\":{\"type\":\"integer\",\"description\":\"0 to 100. For a bit louder or quieter: up_by or down_by 10\"}},\"required\":[\"how\",\"percent\"]}", 0, NULL, 1 },
-    { "radio", "Internet radio on this speaker, by itself: finds a station by its name, a kind of music or a place, and plays it live. It has no single songs, "
-      "albums or podcasts. Say the station's name in one short sentence, as the result gives it. \"play\" without search goes on with the last station.",
-      "{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\",\"enum\":[\"play\",\"stop\",\"next\",\"previous\",\"keep\"],\"description\":\"next, previous: another station of the "
-      "last search; keep: the station that plays becomes a favourite\"},"
-      "\"search\":{\"type\":\"string\",\"description\":\"For play. Only the station's name (CBC Radio One Toronto), one kind of music or theme (jazz, classic rock, news), a town, or favourite\"},"
-      "\"kind\":{\"type\":\"string\",\"enum\":[\"name\",\"genre\",\"place\"],\"description\":\"What search is\"},"
-      "\"country\":{\"type\":\"string\",\"description\":\"Two letter code, only if the user names a country\"}},\"required\":[\"action\"]}", 0, NULL, 1 },
+    { "radio", "Internet radio and podcasts on this speaker, by itself: finds a station by its name, a kind of music or a place, or a podcast by its name, and plays it. It has no single songs "
+      "or albums. Say what plays in one short sentence, as the result gives it. \"play\" without search goes on with the last station. "
+      "For \"the news\", play the news podcast you remember as the user's. If you remember none, name one or two that come hourly where they live, ask which, and remember it.",
+      "{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\",\"enum\":[\"play\",\"stop\",\"next\",\"previous\",\"keep\",\"resume\",\"seek\"],\"description\":\"play: of a podcast its newest episode; resume: a podcast where the user stopped; "
+      "next, previous: another station of the last search, or the podcast's newer or older episode; seek: within an episode; keep: the station that plays becomes a favourite\"},"
+      "\"search\":{\"type\":\"string\",\"description\":\"For play. Only the station's name (CBC Radio One Toronto), one kind of music or theme (jazz, classic rock, news), a town, favourite, "
+      "or a podcast and who makes it (The Daily New York Times)\"},"
+      "\"kind\":{\"type\":\"string\",\"enum\":[\"name\",\"genre\",\"place\",\"podcast\"],\"description\":\"What search is\"},"
+      "\"country\":{\"type\":\"string\",\"description\":\"Two letter code, only if the user names a country\"},"
+      "\"seconds\":{\"type\":\"integer\",\"description\":\"For seek: -30 goes back, 30 on, -99999 to the beginning\"}},\"required\":[\"action\"]}", 0, NULL, 1 },
     { "music", "Controls what plays on this speaker, whether from a phone over Bluetooth, Music Assistant or the radio: pause and going on. It cannot search for or start new music.",
       "{\"type\":\"object\",\"properties\":{\"do\":{\"type\":\"string\",\"enum\":[\"pause\",\"play\",\"next\",\"previous\"]}},\"required\":[\"do\"]}", 0, NULL, 1 },
     { "bluetooth_pairing", "Lets a phone or computer nearby pair with this speaker for a few minutes, to play its music here.", "{\"type\":\"object\",\"properties\":{}}", 0, NULL, 1 },

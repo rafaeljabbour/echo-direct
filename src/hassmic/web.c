@@ -2424,9 +2424,9 @@ static void mcp_api(int fd, struct req *r)
     crypto_wipe(r->bearer, sizeof r->bearer); buf_free(&b);
 }
 
-/* /api/direct-radio   GET   what plays, the favourites, the last search (direct_radio.c)
+/* /api/direct-radio   GET   what plays, a station or a podcast, the favourites, the last search (direct_radio.c)
  *                     POST  "search <words>" (in the background: GET has what was found), "play <id>", "stop", "star <id>",
- *                           "unstar <id>", "name <id> <text>" -> as GET.  All signed */
+ *                           "unstar <id>", "name <id> <text>"; for a podcast "stop", "go", "seek <seconds>" -> as GET.  All signed */
 static void station_api(int fd, struct req *r)
 {
     int post = !strcmp(r->method, "POST"); char err[200] = "", ej[440], o[500]; struct buf b = { 0 };

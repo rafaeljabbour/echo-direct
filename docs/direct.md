@@ -82,6 +82,7 @@ The AI chooses these by itself; just ask. They run on the Echo ([`direct_tools.c
 | Weather, from [Open-Meteo](https://open-meteo.com) | "Do I need an umbrella tonight?" |
 | Volume | "A bit louder" |
 | Internet radio (below) | "Play some jazz radio", "Play CBC Radio One", "Next station", "Stop the radio" |
+| [Podcasts](#podcasts) and the news | "Play the latest Daily", "Back thirty seconds", "The episode before", "Go on where I was", "Play the news" |
 | Music that already plays, from a phone or Music Assistant | "Skip this one" |
 | The web, once you added [web search](#connections) | "Who won the match last night?" |
 | Bluetooth: pairing and disconnecting | "Let my phone connect", "Disconnect my phone" |
@@ -263,7 +264,7 @@ directory kept by volunteers, and plays them itself: no account, no computer
 you (by the AI page's town and time zone), and that many people listen to. If one does not play, it tries the next.
 
 - "Next station" goes on through what the last search found. "Play the radio" is the station you heard last.
-- "Save this station" makes it a favourite. The **Radio** card on the AI page has the favourites too, with a search, and
+- "Save this station" makes it a favourite. The **Radio & podcasts** card on the AI page has the favourites too, with a search, and
   you can give one a name of your own: "play dinner music".
 - It behaves like other music: quieter while you talk to the Echo or a timer rings, paused for a call and back after it.
   "Stop" and the action button stop it, and the button goes on with it within half an hour. Other music that starts ends it.
@@ -271,7 +272,25 @@ you (by the AI page's town and time zone), and that many people listen to. If on
 
 **What plays:** MP3, which most stations send. AAC plays only if the Echo's own firmware has a decoder for it; without
 one the search leaves those stations out. HLS (some broadcasters' own streams), Ogg, Opus and FLAC do not play. A station can
-be blocked outside its country, and single songs, albums and podcasts are not radio.
+be blocked outside its country, and single songs and albums are not radio.
+
+## Podcasts
+
+The Echo finds a show by its name in [Podcast Index](https://podcastindex.org), a directory made for apps that anybody may
+use without a key, reads the show's own list of episodes and plays them itself
+([`direct_podcast.c`](../src/hassmic/direct_podcast.c)). No account, no computer, no app.
+
+- **"Play the podcast 99% Invisible"** plays the newest episode. A name many shows share needs who makes it: "The Daily from the New York Times".
+- **"Back thirty seconds", "on two minutes", "from the beginning"**, and **"the episode before"** and "the next one".
+- **"Go on where I was"** goes on in the show you heard last, "go on with The Daily" in that one, also days later and after a power cut. The Echo
+  keeps the place for the last 20 shows; another Echo does not know it.
+- **It waits while you ask something**, and while a timer rings, and goes on from there. At the end of an episode it is silent; "go on" is then the next newer one.
+- **"Play the news"**: the first time, the AI asks which news podcast you want, and remembers it. Many broadcasters have a short one
+  each hour, such as NPR News Now or CBC's The World This Hour. Say "from now on, the news is ..." to change it.
+- The **Radio & podcasts** card shows what plays, with a pause and 30 seconds back and on.
+
+**What plays:** MP3, which all of 177 popular shows from eight countries use (2026-12-26). Shows with pictures, and those that are only in one company's app,
+do not. A few services put other advertisements into the file each time it is fetched; "where I was" can then be off by their length.
 
 ## What it notices by itself
 
@@ -430,6 +449,10 @@ If the speaking service fails there is no voice to say it: the ring shows an err
 - A search for a station sends its words, and a two-letter country, to Radio Browser, and then which station was started: it
   counts listeners that way. The station sees your internet address while it plays, as any website does. Many stations
   send over plain `http://`, so your provider can see which one. Favourites stay on the Echo.
+- A search for a podcast sends its words to Podcast Index, and nothing else; its server sees your internet address, and says it deletes its logs after
+  90 days. Then the Echo fetches the list of episodes and the episode from the show's own servers, often through a service that counts listeners for it. They
+  see your internet address and which episode, as with any podcast app; the Echo sends no name or number of its own. What you heard and where you stopped
+  stays on the Echo (`state/direct-podcasts.json`), but the AI is told the title when you ask for one.
 - What a connected service's tools return, such as the names and states of your devices, goes to the AI that was asked, and
   so do the names and descriptions of its tools with every question. What the AI asks a tool for goes to that service.
 - An alarm's words go to the speaking service, to be said aloud, and to your phone where one is set up. Texts to the phone pass through the ntfy server you chose, which can read them and
@@ -480,6 +503,6 @@ before 2026-12-26 still asks the original project: update it once [from the PC](
 ## Tests
 
 `tests/fake_direct.py` runs it on a PC against stand-ins of the services, the settings page included;
-`tests/fake_direct_ai.py` the ways to ask an AI; `tests/fake_direct_faults.py` what happens when something goes wrong in the middle of a question; `tests/fake_direct_models.py` the services' lists and the suggested names; `tests/fake_direct_speak.py` speaking and listening at OpenAI and Gemini, retired models and voices; `tests/fake_direct_radio.py` the radio; `tests/fake_direct_senses.py` the senses, the alarms and what they tell; `tests/fake_direct_phone.py` texts to the phone; `tests/fake_direct_connect.py` the connections; `tests/fake_direct_serve.py` other programs;
+`tests/fake_direct_ai.py` the ways to ask an AI; `tests/fake_direct_faults.py` what happens when something goes wrong in the middle of a question; `tests/fake_direct_models.py` the services' lists and the suggested names; `tests/fake_direct_speak.py` speaking and listening at OpenAI and Gemini, retired models and voices; `tests/fake_direct_radio.py` the radio and podcasts; `tests/fake_direct_senses.py` the senses, the alarms and what they tell; `tests/fake_direct_phone.py` texts to the phone; `tests/fake_direct_connect.py` the connections; `tests/fake_direct_serve.py` other programs;
 `tests/fake_direct_page.py` what the Overview shows and does; `tests/fake_direct_update.py` a new version from the settings page; `tests/fake_direct_memory.py` what it remembers, and the lists; `tests/unit/direct_shared_test.c` how paired Echos come to have the same; `tests/fake_direct_live.py` live conversations, against a stand-in of each
 provider.

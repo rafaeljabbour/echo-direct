@@ -2,6 +2,13 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-26 — Podcasts and the news
+
+- **"Play the latest Daily", "play the podcast 99% Invisible".** The Echo finds the show and plays its newest episode itself: no account, no app, no computer.
+- **"Back thirty seconds", "the episode before", "go on where I was"**: for each show, also after a power cut. While you ask something the episode waits, so you miss nothing.
+- **"Play the news"** asks once which news podcast you want, and remembers it.
+- **AI** > **Radio & podcasts** shows what plays, with a pause and 30 seconds back and on.
+
 ## 2026-12-26 — "Five more minutes"
 
 - **"Five more minutes." "No, make it seven in the evening." "Only on weekdays."** The timer, alarm or reminder that is set is changed, in one step. Before, the AI had

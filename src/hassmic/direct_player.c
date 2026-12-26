@@ -1,11 +1,14 @@
-/* What direct mode plays by itself: the one player behind internet radio (direct_radio.c).
+/* What direct mode plays by itself: the one player behind internet radio (direct_radio.c) and podcasts (direct_podcast.c).
  *
  * What plays: MP3, decoded by the minimp3 that plays Home Assistant's media (proto_esphome.c), and AAC in ADTS frames,
  * by the firmware's FFmpeg where it is there (a2dp_codecs.c).  Not HLS (a playlist of short files), Ogg, FLAC, video.
  *
  * Threads: the player sleeps until something is wanted; while it plays, a thread of its own fetches it into a bounded
  * ring.  Stopped, there is no connection and nothing runs.  A station is live: a pause ends the connection, and going on
- * connects again.
+ * connects again.  An episode is a file, with a place in it and an end: a pause, a drop and a jump all go on by asking
+ * the server for the rest from a byte on, and it stands still while the Echo listens or speaks, where a station is only
+ * quieter.  A jump of so many seconds is so many bytes by what the file took until here: right for a constant bitrate,
+ * which 160 of 161 popular shows had (2026-12-26), and near it for the others.
  *
  * R.lock is a leaf: neither core_lock nor another music source's lock is taken under it (stop() comes with core_lock
  * held).  All that comes from the network is a stranger's: lengths checked, buffers bounded, no address in the home. */
@@ -64,12 +67,14 @@ enum { K_UNKNOWN, K_MP3, K_AAC, K_LIST };
 struct stream {
     atomic_int refs; volatile int stop;
     pthread_mutex_t m; pthread_cond_t c;
+    int live;
     uint8_t *ring; size_t head, n;          /* m */
-    int kind, over, dropped, sound;         /* m.  over: nothing more comes, WHY says why; dropped: between two connections; sound: the player heard some */
+    long long tail, size;                   /* m.  a file's: the byte that comes next into the ring, and how many it has (0: not known) */
+    int kind, over, ended, dropped, sound;  /* m.  over: nothing more comes, WHY says why, or it ENDED; dropped: between two connections; sound: the player heard some */
     char why[160];
     char url[HTTP_URL_MAX], from[HTTP_URL_MAX];
     /* the fetcher's own, of the answer that runs */
-    int status, type, metaint, until_meta, meta, bad; long long got;
+    int status, ok, type, metaint, until_meta, meta, bad; long long got, skip;      /* skip: bytes that are not for us: a tag, or what was heard already */
     uint8_t first[4096]; size_t nfirst; int decided;
     struct buf list;
 };
@@ -120,9 +125,14 @@ static void on_field(void *arg, const char *name, const char *v)
 }
 static int on_head(void *arg, int status, long long length)
 {
-    struct stream *s = arg; (void)length;
+    struct stream *s = arg; long long from = s->tail;
+    s->ok = status == 200 || (status == 206 && from); s->skip = 0;
+    if (!s->live && s->ok) {
+        if (status == 200) s->skip = from;              /* (one that sends no parts: all of it again) */
+        pthread_mutex_lock(&s->m); s->size = length < 0 ? 0 : status == 200 ? length : from + length; pthread_mutex_unlock(&s->m);
+    }
     s->status = status; s->until_meta = s->metaint; s->meta = 0; s->nfirst = 0; s->decided = K_UNKNOWN; s->list.n = 0;
-    return status != 200;
+    return !s->ok;
 }
 static int ring_put(struct stream *s, const uint8_t *p, size_t n)      /* waits while it is full; nonzero: the player went */
 {
@@ -131,14 +141,21 @@ static int ring_put(struct stream *s, const uint8_t *p, size_t n)      /* waits 
         size_t room = RING - s->n, at = (s->head + s->n) % RING, k = room < n ? room : n;
         if (!k) { wait_ms(&s->c, &s->m, 200); continue; }
         if (k > RING - at) k = RING - at;
-        memcpy(s->ring + at, p, k); s->n += k; s->got += (long long)k; p += k; n -= k;
+        memcpy(s->ring + at, p, k); s->n += k; s->got += (long long)k; s->tail += (long long)k; p += k; n -= k;
         pthread_cond_broadcast(&s->c);
     }
     pthread_mutex_unlock(&s->m);
     return s->stop;
 }
-static int decide(struct stream *s)         /* what the first bytes are; nonzero: nothing for us */
+static int decide(struct stream *s, int last)       /* what the first bytes are (LAST: there are no more); nonzero: nothing for us */
 {
+    /* a tag before the sound, its picture often larger than all we wait for: over it, not through it */
+    while (s->nfirst > 10 && !memcmp(s->first, "ID3", 3)) {
+        const uint8_t *f = s->first; size_t l = 10 + ((size_t)(f[6] & 127) << 21 | (size_t)(f[7] & 127) << 14 | (size_t)(f[8] & 127) << 7 | (f[9] & 127)) + (f[5] & 16 ? 10 : 0), k = l < s->nfirst ? l : s->nfirst;
+        pthread_mutex_lock(&s->m); s->tail += (long long)l; pthread_mutex_unlock(&s->m);
+        memmove(s->first, s->first + k, s->nfirst - k); s->nfirst -= k; s->skip = (long long)(l - k); s->type = K_MP3;
+        if (!last) return 0;
+    }
     int k = looks_like(s->first, s->nfirst), had = s->kind;
     if (!k) k = s->type;
     if (k == K_LIST) { s->decided = k; put(&s->list, s->first, s->nfirst); return 0; }
@@ -149,11 +166,15 @@ static int decide(struct stream *s)         /* what the first bytes are; nonzero
 }
 static int audio(struct stream *s, const uint8_t *p, size_t n)
 {
+    if (s->skip) {
+        size_t k = s->skip < (long long)n ? (size_t)s->skip : n; s->skip -= (long long)k; p += k; n -= k;
+        if (!n) return 0;
+    }
     if (s->decided == K_LIST) { put(&s->list, p, n); return s->list.n > 16384 || s->list.bad; }
     if (s->decided) return ring_put(s, p, n);
     size_t k = sizeof s->first - s->nfirst; if (k > n) k = n;
     memcpy(s->first + s->nfirst, p, k); s->nfirst += k;
-    return s->nfirst < sizeof s->first ? 0 : decide(s) ? 1 : n > k ? audio(s, p + k, n - k) : 0;
+    return s->nfirst < sizeof s->first ? 0 : decide(s, 0) ? 1 : n > k ? audio(s, p + k, n - k) : 0;
 }
 /* The titles some servers put between the audio (every icy-metaint bytes a length and so much text) taken out: we never
  * ask for them, and a few send them all the same */
@@ -193,21 +214,24 @@ static int list_first(const struct stream *s, char *out, size_t cap)
     return -1;
 }
 
-/* Connects until told to stop: 0 it dropped (try again), -1 it will never play (WHY) */
+/* Connects until told to stop: 0 it dropped (try again), 1 all of it came, -1 it will never play (WHY) */
 static int fetch_once(struct stream *s)
 {
-    char err[200] = "", *url = malloc(HTTP_URL_MAX); int rc = -1;
+    char err[200] = "", part[48]; const char *const parts[] = { part, NULL }; char *url = malloc(HTTP_URL_MAX); int rc = -1;
     if (!url) { snprintf(s->why, sizeof s->why, "out of memory"); return -1; }
     snprintf(url, HTTP_URL_MAX, "%s", s->url);
     for (int hop = 0; !s->stop; hop++) {
-        s->from[0] = 0; s->status = 0; s->bad = 0; s->decided = K_UNKNOWN; s->nfirst = 0; s->list.n = 0;
-        struct http r = { .url = url, .agent = AGENT, .redirects = 5, .verify = 1, .away = !getenv("HASSMIC_RADIO_DIRECTORY"), .icy = 1, .connect_s = 6, .low_s = 15, .low_bytes = 1,
+        snprintf(part, sizeof part, "Range: bytes=%lld-", s->tail);
+        s->from[0] = 0; s->status = 0; s->ok = 0; s->bad = 0; s->decided = K_UNKNOWN; s->nfirst = 0; s->list.n = 0;
+        struct http r = { .url = url, .agent = AGENT, .headers = !s->live && s->tail ? parts : NULL, .redirects = 10, .verify = 1, .away = !getenv("HASSMIC_RADIO_DIRECTORY"), .icy = s->live, .connect_s = 6, .low_s = 15, .low_bytes = 1,
                           .stop = &s->stop, .head = on_head, .data = on_data, .field = on_field, .arg = s, .from = s->from, .from_cap = HTTP_URL_MAX };
         int h = http_run(&r, err, sizeof err);
         if (s->stop) break;
-        if (h == HTTP_OK && s->status == 200 && !s->decided && s->nfirst && decide(s) && s->stop) break;       /* (a playlist shorter than what decide waits for) */
-        if (s->status && s->status != 200) { snprintf(s->why, sizeof s->why, "it answers with HTTP %d", s->status); rc = s->status >= 500 || s->status == 429 ? 0 : -1; break; }
+        if (h == HTTP_OK && s->ok && !s->decided && s->nfirst && decide(s, 1) && s->stop) break;       /* (a playlist shorter than what decide waits for) */
+        if (!s->live && s->status == 416 && s->tail) { rc = 1; break; }         /* (nothing left after it) */
+        if (s->status && !s->ok) { snprintf(s->why, sizeof s->why, "it answers with HTTP %d", s->status); rc = s->status >= 500 || s->status == 429 ? 0 : -1; break; }
         if (s->bad) { snprintf(s->why, sizeof s->why, "it sends a kind of audio the Echo cannot play"); break; }
+        if (!s->live && h == HTTP_OK && s->ok && s->decided && s->decided != K_LIST) { rc = 1; break; }
         if (s->decided != K_LIST) { snprintf(s->why, sizeof s->why, h == HTTP_FAILED ? "no connection (%.120s)" : "it ended", err); rc = 0; break; }
         int l = hop < 3 ? list_first(s, url, HTTP_URL_MAX) : -1;
         if (l) { snprintf(s->why, sizeof s->why, l == -2 ? "it sends a kind of stream the Echo cannot play (HLS)" : "its playlist names no station"); break; }
@@ -226,11 +250,11 @@ static void *fetcher(void *arg)
         long long from = now_ms(), had = s->got; int rc = fetch_once(s);
         if (s->stop) break;
         pthread_mutex_lock(&s->m);
-        int sound = s->sound; if (s->got > had && now_ms() - from > 20LL * unit) fails = 0;
-        if (rc || fails >= (sound ? (int)(sizeof wait / sizeof *wait) : 1)) { s->over = 1; pthread_cond_broadcast(&s->c); pthread_mutex_unlock(&s->m); break; }
+        int sound = s->sound; if (s->got > had && (!s->live || now_ms() - from > 20LL * unit)) fails = 0;       /* (a file came nearer to its end) */
+        if (rc || fails >= (sound ? (int)(sizeof wait / sizeof *wait) : 1)) { s->over = 1; s->ended = rc == 1; pthread_cond_broadcast(&s->c); pthread_mutex_unlock(&s->m); break; }
         s->dropped = 1; pthread_cond_broadcast(&s->c);
         pthread_mutex_unlock(&s->m);
-        LOGT(LOG_MUSIC, "radio: the station dropped, connecting again in %d s\n", wait[fails]);
+        LOGT(LOG_MUSIC, "radio: it dropped, connecting again in %d s\n", wait[fails]);
         long long until = now_ms() + (long long)wait[fails++] * unit;
         while (!s->stop && now_ms() < until) usleep(unit < 1000 ? 5000 : 100000);
     }
@@ -238,13 +262,13 @@ static void *fetcher(void *arg)
     stream_free(s);
     return NULL;
 }
-static struct stream *stream_open(const char *url)
+static struct stream *stream_open(const struct tune *t_, int live)
 {
     struct stream *s; pthread_t t; pthread_attr_t a;
     for (int i = 0; i < 40 && atomic_load(&fetchers) > 3; i++) usleep(100000);          /* those that hang in a name's lookup */
     if (atomic_load(&fetchers) > 3 || !(s = calloc(1, sizeof *s))) return NULL;
     pthread_mutex_init(&s->m, NULL); cond_mono(&s->c); atomic_store(&s->refs, 2);
-    snprintf(s->url, sizeof s->url, "%s", url);
+    snprintf(s->url, sizeof s->url, "%s", t_->url); s->live = live; if (!live) s->tail = t_->at.byte;
     s->ring = malloc(RING);
     pthread_attr_init(&a); pthread_attr_setdetachstate(&a, PTHREAD_CREATE_DETACHED); pthread_attr_setstacksize(&a, 256 * 1024);
     atomic_fetch_add(&fetchers, 1);
@@ -261,6 +285,10 @@ static void stream_close(struct stream *s)
 /* ---------------------------------------------------------------- the player */
 
 static int stale(unsigned gen) { pthread_mutex_lock(&R.lock); int s = !R.want || R.gen != gen; pthread_mutex_unlock(&R.lock); return s; }
+static void placed(unsigned gen, const struct tune *t)
+{
+    pthread_mutex_lock(&R.lock); if (R.gen == gen) R.list[R.at].at = t->at; pthread_mutex_unlock(&R.lock);
+}
 static void state_set(unsigned gen, int state)
 {
     pthread_mutex_lock(&R.lock);
@@ -275,16 +303,18 @@ static float duck_to(void)
     return ringing || duck_active() ? settings_duck_gain() : 1;
 }
 
-struct player { uint8_t in[16384]; size_t n; mp3dec_t mp3; struct aac_stream *aac; int16_t pcm[8192], st[8192]; float g; unsigned rate; int open; };
+struct player { uint8_t in[16384]; size_t n; mp3dec_t mp3; struct aac_stream *aac; int16_t pcm[8192], st[8192]; float g; unsigned rate; int open, still; };       /* still: silent under the assistant, not only quieter */
 
 static void out_close(struct player *p) { if (p->open) radio_close(); p->open = 0; }
 static int out(struct player *p, unsigned frames, unsigned ch, unsigned rate, unsigned gen)       /* nonzero: no output */
 {
+    if (p->still) while (p->g == 0 && duck_to() < 1 && !stale(gen)) { out_close(p); usleep(20000); }
     if (p->open && p->rate != rate) out_close(p);
-    if (!p->open) { if (radio_open(rate, 2)) return -1; p->open = 1; p->rate = rate; p->g = duck_to(); }
+    if (!p->open) { if (radio_open(rate, 2)) return -1; p->open = 1; p->rate = rate; if (!p->still) p->g = duck_to(); }
+    float to = duck_to(); if (p->still && to < 1) to = 0;
     int16_t *o = p->pcm;
     if (ch != 2) { for (unsigned i = 0; i < frames; i++) p->st[2 * i] = p->st[2 * i + 1] = p->pcm[i * ch]; o = p->st; }
-    music_duck(o, frames, rate, &p->g, duck_to());
+    music_duck(o, frames, rate, &p->g, to);
     while (radio_queued_us() > 120000 && !stale(gen)) usleep(5000);         /* a little ahead only: a pause and the duck are heard at once */
     if (stale(gen)) return 0;
     musiclight_feed(o, frames, 2, rate, radio_queued_us());
@@ -314,12 +344,14 @@ static void sounded(unsigned gen)           /* its first sound */
     pthread_mutex_lock(&R.lock); if (R.gen == gen && R.n) { t = R.list[R.at]; of = R.of; } pthread_mutex_unlock(&R.lock);
     if (of) of->began(&t);
 }
-/* One station until it ends or something else is wanted: 1 it played, 0 it never did.  Why it ended into WHY */
-static int play(struct player *p, const char *url, unsigned gen, char *why, size_t cap)
+/* One of them until it ends or something else is wanted: 1 it played, 0 it never did, 2 it came to its end.  Why it
+ * stopped into WHY; T->at goes along */
+static int play(struct player *p, struct tune *t, const struct tune_source *of, unsigned gen, char *why, size_t cap)
 {
-    struct stream *s = stream_open(url); int played = 0, filling = 1, kind = 0; long long first = 0, dry = 0; size_t silent = 0;
+    const struct place from = t->at; long long upto = from.byte, base = -1, kept = now_ms(); double ms = 0; int last = 0;
+    struct stream *s = stream_open(t, of->live); int played = 0, filling = 1, kind = 0; long long first = 0, dry = 0; size_t silent = 0;
     if (!s) { snprintf(why, cap, "too many connections still end; try again in a minute"); return 0; }
-    p->n = 0; p->aac = NULL;
+    p->n = 0; p->aac = NULL; p->still = !of->live; p->g = duck_to() < 1 ? 0 : 1;
     while (!stale(gen)) {
         size_t want = sizeof p->in - p->n, got = 0; int over, dropped;
         pthread_mutex_lock(&s->m);
@@ -332,14 +364,15 @@ static int play(struct player *p, const char *url, unsigned gen, char *why, size
         if (!filling)
             while (want && s->n) { size_t k = s->n < want ? s->n : want; if (k > RING - s->head) k = RING - s->head; memcpy(p->in + p->n, s->ring + s->head, k); p->n += k; want -= k; got += k; s->head = (s->head + k) % RING; s->n -= k; }
         if (got) pthread_cond_broadcast(&s->c);
-        size_t left = s->n;
+        size_t left = s->n; int ended = s->ended; upto = s->tail - (long long)s->n; t->at.size = s->size;
         pthread_mutex_unlock(&s->m);
         if (!filling && !left && !got) {                /* ran dry */
             if (!dry) dry = now_ms();
-            if (over) break;
-            if (now_ms() - dry > 400) { filling = 1; first = 0; }
+            if (over && ended && p->n && !last) last = 1;           /* what the decoder held back for want of more */
+            else if (over) { if (ended && played) played = 2; break; }
+            else if (now_ms() - dry > 400) { filling = 1; first = 0; }
         }
-        if (filling || !got) {
+        if (filling || (!got && !last)) {
             if (over && filling && !left) break;
             if (played && dry && now_ms() - dry > 1500) { state_set(gen, PLAYER_AGAIN); out_close(p); }
             else if (played && dropped && !left) state_set(gen, PLAYER_AGAIN);
@@ -354,6 +387,7 @@ static int play(struct player *p, const char *url, unsigned gen, char *why, size
             if (!used) { if (p->n < sizeof p->in) break; used = p->n / 2; }
             if (used > p->n) used = p->n;
             memmove(p->in, p->in + used, p->n - used); p->n -= used;
+            if (base < 0 && frames) base = upto - (long long)(p->n + used);
             if (!frames) { silent += used; more = silent < NOTHING_AFTER; continue; }
             silent = 0;
             if (rate < 8000 || rate > 48000) { more = 0; silent = NOTHING_AFTER; continue; }
@@ -364,6 +398,12 @@ static int play(struct player *p, const char *url, unsigned gen, char *why, size
                 sounded(gen);
             }
             state_set(gen, PLAYER_PLAYING);
+            if (!of->live) {
+                ms += frames * 1000.0 / rate; t->at.ms = from.ms + (long long)ms; t->at.byte = upto - (long long)p->n;
+                if (ms > 1000) t->at.rate = (int)((double)(t->at.byte - base) * 1000 / ms);
+                placed(gen, t);
+                if (of->left && now_ms() - kept > 60000) { kept = now_ms(); of->left(t, 0); }          /* (a power cut) */
+            }
             if (out(p, frames, ch, rate, gen)) { snprintf(why, cap, "the speaker is not free"); goto end; }
         }
         if (silent >= NOTHING_AFTER) { snprintf(why, cap, "there is no sound the Echo can play in it"); goto end; }
@@ -375,8 +415,9 @@ end:
 }
 
 static int same_name(const char *a, const char *b) { while (*a && tolower((unsigned char)*a) == tolower((unsigned char)*b)) a++, b++; return !*a && !*b; }
-static int step(int dir)                    /* R.lock held: the next station of another name in the list, 0 there is none */
+static int step(int dir)                    /* R.lock held: the next station of another name in the list, or the next episode; 0 there is none */
 {
+    if (!R.of->live) { int i = R.at + dir; if (i < 0 || i >= R.n) return 0; R.at = i; return 1; }
     for (int k = 1; k < R.n; k++) {
         int i = ((R.at + dir * k) % R.n + R.n) % R.n;
         if (!same_name(R.list[i].name, R.list[R.at].name)) { R.at = i; return 1; }
@@ -390,7 +431,7 @@ static void log_why(const char *what, const char *why, const char *url)
     snprintf(host, sizeof host, "%.*s", (int)strcspn(h, ":/?"), h);
     log_private("radio: %-s: %-s", what, log_unnamed(t, sizeof t, why, host));
 }
-static void go_locked(void) { R.want = 1; R.gen++; R.tries = TRY_MAX; R.paused_at = 0; R.after_call = 0; R.state = PLAYER_TUNING; pthread_cond_broadcast(&R.cond); }     /* R.lock held: the station it was */
+static void go_locked(void) { R.want = 1; R.gen++; R.tries = TRY_MAX; R.paused_at = 0; R.after_call = 0; R.state = PLAYER_TUNING; pthread_cond_broadcast(&R.cond); }     /* R.lock held: the one it was */
 static void *player(void *arg)
 {
     struct player *p = NULL; int on = 0; (void)arg;
@@ -410,16 +451,18 @@ static void *player(void *arg)
                 continue;
             }
         }
-        gen = R.gen; st = R.list[R.at]; R.state = PLAYER_TUNING; pthread_cond_broadcast(&R.cond);
+        const struct tune_source *of = R.of; gen = R.gen; st = R.list[R.at]; R.state = PLAYER_TUNING; pthread_cond_broadcast(&R.cond);
         pthread_mutex_unlock(&R.lock);
         if (!p && !(p = calloc(1, sizeof *p))) snprintf(why, sizeof why, "out of memory");
         log_private("radio: %s", st.name);
-        int played = p ? play(p, st.url, gen, why, sizeof why) : 0;
+        int played = p ? play(p, &st, of, gen, why, sizeof why) : 0;
         if (played) on = 1;
+        if (played && of->left) of->left(&st, played == 2);
         pthread_mutex_lock(&R.lock);
         if (R.gen != gen || !R.want) { pthread_mutex_unlock(&R.lock); if (p) out_close(p); continue; }
+        if (played == 2) { R.want = 0; R.state = PLAYER_OFF; memset(&R.list[R.at].at, 0, sizeof R.list[R.at].at); pthread_cond_broadcast(&R.cond); pthread_mutex_unlock(&R.lock); usleep(150000); continue; }        /* (the last of it is in the speaker's queue) */
         /* one that never played: the next that was found, unless it was asked for by itself */
-        if (!played && ++R.tries < TRY_MAX && R.tries < R.n) { R.at = (R.at + R.dir + R.n) % R.n; pthread_mutex_unlock(&R.lock); log_why("it does not play, the next one", why, st.url); continue; }
+        if (!played && of->live && ++R.tries < TRY_MAX && R.tries < R.n) { R.at = (R.at + R.dir + R.n) % R.n; pthread_mutex_unlock(&R.lock); log_why("it does not play, the next one", why, st.url); continue; }
         R.want = 0; R.state = PLAYER_FAILED; snprintf(R.why, sizeof R.why, "%s", why); R.paused_at = played ? now_ms() : 0;        /* (the button tries again) */
         pthread_cond_broadcast(&R.cond);
         pthread_mutex_unlock(&R.lock);
@@ -492,11 +535,34 @@ int player_settled(int ms, const struct limit *l, struct tune *s, char *why, siz
 }
 
 int player_stop(void) { return src_stop(); }
-int player_skip(int dir) { return src_skip(dir); }
+static int waits(void) { return !R.want && R.n && !R.of->live && (R.state == PLAYER_PAUSED || R.state == PLAYER_FAILED); }      /* R.lock held: an episode that can go on, however long ago */
+int player_skip(int dir)
+{
+    pthread_mutex_lock(&R.lock); int ok = waits() && step(dir); if (ok) go_locked(); pthread_mutex_unlock(&R.lock);
+    return ok || src_skip(dir);
+}
+int player_go(void)
+{
+    pthread_mutex_lock(&R.lock); int ok = waits(); if (ok) go_locked(); pthread_mutex_unlock(&R.lock);
+    return ok;
+}
+int player_seek(int secs)
+{
+    pthread_mutex_lock(&R.lock);
+    int ok = 0;
+    if (R.n && !R.of->live && (R.want || waits())) {
+        struct place a = R.list[R.at].at;
+        a.ms += secs * 1000LL; a.byte += (long long)secs * a.rate; if (a.ms <= 0 || a.byte <= 0) a.ms = a.byte = 0;
+        ok = a.rate > 0 ? secs < 0 || !a.size || a.byte < a.size : !a.ms;       /* (to the beginning always) */
+        if (ok) { R.list[R.at].at = a; if (R.want) go_locked(); }
+    }
+    pthread_mutex_unlock(&R.lock);
+    return ok;
+}
 void player_now(struct player_now *n)
 {
     pthread_mutex_lock(&R.lock);
-    n->state = R.state; n->on = R.want; n->has = R.n > 0; if (R.n) n->tune = R.list[R.at];
+    n->of = R.of; n->state = R.state; n->on = R.want; n->has = R.n > 0; if (R.n) n->tune = R.list[R.at];
     snprintf(n->why, sizeof n->why, "%s", R.state == PLAYER_FAILED ? R.why : "");
     pthread_mutex_unlock(&R.lock);
 }

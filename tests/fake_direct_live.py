@@ -232,7 +232,7 @@ def main():
         until(lambda: "live: heard: " in text() and "How are you?" in text(), "the words in the log")
         print("ok   a turn: the room's sound arrives, the answer plays whole, at its pitch and length")
         # ------------------------------------------------------------ talked over
-        s.voice(700, 100); until(lambda: tones(700) > 1, "the long answer"); n = len(s.got); room(True); until(lambda: s.talking, "talking over it"); a = tones(700); room(False); time.sleep(0.7); b = tones(700)
+        s.voice(700, 100); until(lambda: tones(700) > 1, "the long answer"); n = len(s.got); room(True); until(lambda: s.talking, "talking over it"); a = tones(700); room(False); time.sleep(0.7 * SLOW); b = tones(700)
         assert b - a < 0.6 * SLOW, f"it went on for {b - a:.2f} s"; went = f"{(b - a) * 1000:.0f} ms"
         if WHICH == "openai":
             c = [j for j in s.got[n:] if j["type"] == "conversation.item.truncate"]; assert len(c) == 1 and c[0]["item_id"] == s.item and abs(c[0]["audio_end_ms"] / 1000 - b) < 0.4, (c, b)

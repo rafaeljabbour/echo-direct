@@ -529,7 +529,7 @@ T        ?= $$(.venv/bin/python tests/run.py -l | sed -n 's/^\(direct[^ ]*\).*/\
 SAN_JOBS ?= 6
 test-asan:
 	$(MAKE) SAN=address,undefined build/hassmic-host build/hassmic-host-screen
-	.venv/bin/python tests/run.py -j $(SAN_JOBS) -t 900 $(T)
+	HASSMIC_TEST_SLOW=2 .venv/bin/python tests/run.py -j $(SAN_JOBS) -t 900 $(T)
 test-tsan:
 	$(MAKE) SAN=thread build/hassmic-host build/hassmic-host-screen
 	HASSMIC_TEST_SLOW=3 setarch $$(uname -m) -R .venv/bin/python tests/run.py -j $(SAN_JOBS) -t 900 $(T)

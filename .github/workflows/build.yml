@@ -386,6 +386,8 @@ jobs:
     timeout-minutes: ${{ (inputs.repeat || github.event_name == 'schedule') && 180 || 15 }}
     strategy:
       fail-fast: false
+      # a hunt takes an hour or so of these, and the account has 20 jobs at once: main's own build must not wait for it
+      max-parallel: ${{ (inputs.repeat || github.event_name == 'schedule') && 4 || 8 }}
       matrix:
         shard: [1, 2, 3, 4, 5, 6, 7, 8]
     env:

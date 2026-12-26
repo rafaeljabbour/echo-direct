@@ -114,7 +114,7 @@ each of them still hears its wake word meanwhile.
 The AIs answer in the language you ask in. What the Echo says by itself (that a timer is done, a reminder's first words, why there is no answer) follows the **Language** under **Listening**
 on the AI page: two letters, such as `es` or `ar`. Without one it goes by **Language you speak** on the **Wake word** page, and on **Automatic** by your time zone.
 
-Your usual AI translates these sentences once, about 45 of them, in the background while nobody talks. The Echo keeps them, so they are there without the internet too. Below **Speaking** the
+Your usual AI translates these sentences once, about 45 of them, in the background while nobody talks. The Echo keeps them, so they are there when that AI cannot be reached; only the voice still has to be, one at home or in the cloud. Below **Speaking** the
 page says which language it is, that they are being translated, or that it did not work: then they are in English, and the Echo tries again by itself. They cost three or four short questions, once;
 after an update only for what is new. In English they cost nothing. To have them made again, delete `state/direct-own.json` and restart the Echo.
 

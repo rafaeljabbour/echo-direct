@@ -2,11 +2,27 @@
   "version": 1,
   "services": {
     "openai": {
+      "think": { "model": "gpt-6-luna", "models": ["gpt-6-luna", "gpt-6.1-terra", "gpt-6.2-sol"] },
+      "live": {
+        "model": "gpt-realtime-2.1",
+        "voice": "marin",
+        "voices": ["alloy", "ash", "ballad", "cedar", "coral", "echo", "marin", "sage", "shimmer", "verse"]
+      },
       "listen": { "model": "gpt-transcribe" },
       "speak": {
         "model": "gpt-realtime-2.1-mini",
         "voice": "marin",
         "voices": ["alloy", "ash", "ballad", "cedar", "coral", "echo", "marin", "sage", "shimmer", "verse"]
+      }
+    },
+    "anthropic": {
+      "think": { "model": "claude-haiku-5-5", "models": ["claude-haiku-5-5", "claude-sonnet-5-6", "claude-opus-5-6"] }
+    },
+    "gemini": {
+      "think": { "model": "gemini-helium", "models": ["gemini-helium", "gemini-3.5-flash-lite"] },
+      "live": {
+        "model": "gemini-live-1",
+        "voices": ["Aoede", "Charon", "Fenrir", "Kore", "Leda", "Orus", "Puck", "Zephyr"]
       }
     },
     "other": {

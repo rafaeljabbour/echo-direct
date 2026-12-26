@@ -1,17 +1,36 @@
 #include "ai.h"
 #include <stdlib.h>
 #include <string.h>
+#include "direct_catalog.h"
 #include "direct_wire.h"
 #include "speech.h"
 
-#define ANTHROPIC "https://api.anthropic.com/v1"
-
 extern const struct ai_way ai_messages, ai_responses, ai_chat;
-const char *ai_url(const char *api) { return !strcmp(api, "anthropic") ? ANTHROPIC : openai_url(); }
-const struct ai_way *ai_at(const char *api, const char *base)
+static const struct ai_service services[] = {
+    { "openai", "openai", OPENAI, &ai_responses },
+    { "anthropic", "anthropic", "https://api.anthropic.com/v1", &ai_messages },
+    { "gemini", "openai", "https://generativelanguage.googleapis.com/v1beta/openai", &ai_chat },
+    { "other", "openai", NULL, &ai_chat },          /* others that say they are as OpenAI are as it was first */
+    { "other", "anthropic", NULL, &ai_messages },
+};
+#define SERVICES (sizeof services / sizeof *services)
+
+const char *ai_url(const char *api) { return !strcmp(api, "anthropic") ? services[1].base : openai_url(); }
+const struct ai_service *ai_at(const char *api, const char *base)
 {
-    if (!strcmp(api, "anthropic")) return &ai_messages;
-    return strcmp(base, openai_url()) ? &ai_chat : &ai_responses;       /* others that say they are as OpenAI are as it was first */
+    size_t i = 0;
+    if (!strcmp(base, openai_url())) base = OPENAI;
+    if (strcmp(api, "anthropic")) api = "openai";
+    while (strcmp(services[i].api, api) || (services[i].base && strcmp(services[i].base, base))) i++;
+    return &services[i];
+}
+void ai_services(struct buf *b)
+{
+    for (size_t i = 0; i < SERVICES && services[i].base; i++) {
+        puts_(b, i ? ",{\"id\":" : "[{\"id\":"); put_json(b, services[i].id); puts_(b, ",\"goes_to\":"); put_json(b, services[i].base);
+        puts_(b, ",\"think\":"); catalog_put(b, services[i].id, "think"); puts_(b, "}");
+    }
+    puts_(b, "]");
 }
 
 void ai_free(struct ai_said *s)

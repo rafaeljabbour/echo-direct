@@ -22,8 +22,9 @@ const run = (code) => vm.runInContext(code, ctx), look = (d) => { ctx.d = d; ret
 const works = { what: 'none', ms: 0, said: '' }, is = (what) => ({ what, ms: 0, said: 'its words' });
 const ai = (tried, more) => ({ title: 'ChatGPT', api: 'openai', model: 'm', names: [], has_key: true, goes_to: OPENAI, tried, ...more });
 const SPEECH = [{ goes_to: OPENAI, listen: { model: 'hears-1' }, speak: { model: 'says-1', voice: 'one', voices: ['one', 'two'] } }, { goes_to: '', listen: { model: 'hears-0' }, speak: { model: 'says-0', voice: 'zero' } }];
+const THINK = [{ id: 'openai', goes_to: OPENAI, think: { model: 'thinks-1', models: ['thinks-1'] } }, { id: 'gemini', goes_to: 'https://generativelanguage.googleapis.com/v1beta/openai', think: { model: 'thinks-2' } }];
 const part = (tried, more) => ({ has_key: true, goes_to: OPENAI, tried, ...more });
-const all = (r, l, s, more) => ({ direct: true, routes: r ? [r] : [], listen: l, speak: s, trouble: null, speech_services: SPEECH, wake: [], zone: 'UTC', ...more });
+const all = (r, l, s, more) => ({ direct: true, routes: r ? [r] : [], listen: l, speak: s, trouble: null, speech_services: SPEECH, ai_services: THINK, live_services: [], wake: [], zone: 'UTC', ...more });
 
 async function main() {
   // Overview says "Ready" only when all three worked
@@ -61,8 +62,8 @@ async function main() {
   assert.match(row({ model: 'old', now: { model: 'old', voice: 'one', ends: '2099-02-26' } }), /ends this model on February 26, 2099/);
   assert.equal(run("dirSuggests('speak', {}).model"), 'says-1'); assert.equal(run("dirSuggests('speak', { url: 'http://192.168.1.20:8790/v1' }).model"), 'says-0');
 
-  // every service has its usual model with it
-  for (const id of ['openai', 'anthropic', 'gemini']) assert.ok(run(`DIR_SERVICE.${id}.models[0] && DIR_SERVICE.${id}.title`), id);
+  // a new AI gets what the Echo suggests for its service, wherever that has it from
+  for (const [id, model] of [['openai', 'thinks-1'], ['gemini', 'thinks-2'], ['other', undefined]]) assert.equal(run(`dirThinks('${id}').model`), model, id);
 
   // the first answer is asked for in a hidden window too, again soon when it failed, and anew when the window is looked at
   run('dir = null'); ctx.document.hidden = true; calls.length = timers.length = 0;

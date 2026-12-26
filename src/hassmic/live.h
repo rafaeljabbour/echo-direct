@@ -14,14 +14,14 @@
 
 #define LIVE_TURNS 6                    /* of a conversation, the last ones, are kept to its end */
 
-/* url: where the AI's requests go, whose host alone gets the key.  model, voice: "" the usual one.  name: as said and
- * shown.  about: the instructions.  lent: with the connected services' tools (mcp_list).  first: what the user said to
+/* url: where the AI's requests go, whose host alone gets the key.  model, voice: voice "" leaves it to the service.  hears: the
+ * model that writes down what the user says, for a service that wants one named.  name: as said and shown.  about: the instructions.  lent: with the connected services' tools (mcp_list).  first: what the user said to
  * begin with, NULL nothing; or pcm, N samples at 16 kHz of it.  over: the conversation ended, by a fault or (NULL)
  * otherwise.  kept: a question, what was done for it (tools_did, NULL nothing) and its answer (what was heard of it), each
  * "" where there was none, for each of the last turns, as soon as it ends.
  * Both on a thread of live.c's without a lock.  All is copied */
 struct live_ask {
-    const char *service, *url, *key, *model, *voice, *name, *about, *place, *first;
+    const char *service, *url, *key, *model, *voice, *hears, *name, *about, *place, *first;
     int lent; const int16_t *pcm; size_t n;
     void (*over)(const char *name, const struct fault *f);
     void (*kept)(const char *q, const char *did, const char *a);
@@ -39,7 +39,7 @@ int  live_on(void);
 void live_goodbye(struct buf *out);     /* the tool end_conversation: what is being said is said to its end */
 
 const char *live_named(const char *service);    /* what people call SERVICE, a word or more with commas between; NULL: there is no such service */
-void live_services(struct buf *b);              /* for the settings page: [{id, model, models, voices}] */
+void live_services(struct buf *b);              /* for the settings page: [{id, live}], live as catalog.json has it */
 
 /* ---------------------------------------------------------------- a provider: live_<provider>.c */
 
@@ -47,13 +47,11 @@ struct live_told { const char *id, *name, *result; };           /* a tool's answ
 
 struct live_service {
     const char *id, *called;            /* in the settings; as people say it */
-    const char *model, *voice;          /* the usual ones; voice "" leaves it to the service */
-    const char *voices, *models;        /* for the page: the voices there are, commas between them; where its models are listed */
     int rate_in, rate_out;              /* the microphone's and the voice's samples a second, 16 bit mono: divisors of 48000 */
     const char *auth;                   /* the header with the key, %s its place */
     enum tool_style tools;
     void (*address)(struct buf *path, const char *base, const char *model);     /* BASE: the path of the AI's own address, "/v1" */
-    void (*hello)(const char *model, const char *voice, const char *about, const char *tools);      /* sends the first message; TOOLS: the inside of the list */
+    void (*hello)(const struct live_ask *a, const char *tools);     /* sends the first message; TOOLS: the inside of the list */
     void (*audio)(struct buf *b, const char *b64);      /* the message with this piece of the microphone */
     void (*text)(const char *words);                    /* sends what the user is taken to have said, to be answered */
     void (*event)(const struct json *j);                /* a message came; calls what is below */

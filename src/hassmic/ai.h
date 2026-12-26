@@ -30,8 +30,13 @@ struct ai_way {
     void (*used)(struct buf *talk, const struct ai_use *u, int n);
     void (*told)(struct buf *talk, const struct ai_use *u, int n);
 };
-/* The way to the service at BASE.  API: what the settings say it speaks, "anthropic", or "openai" */
-const struct ai_way *ai_at(const char *api, const char *base);
+struct ai_service {
+    const char *id;                         /* its name in catalog.json */
+    const char *api, *base;                 /* what the settings say it speaks, "anthropic" or "openai"; its address, NULL: any other that speaks so */
+    const struct ai_way *way;
+};
+const struct ai_service *ai_at(const char *api, const char *base);     /* never NULL */
+void ai_services(struct buf *b);            /* for the settings page: [{id, goes_to, think}], those with an address */
 const char *ai_url(const char *api);        /* where that is, unless the settings say */
 
 /* for the ways, and the same in all of them */

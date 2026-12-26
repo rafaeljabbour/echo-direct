@@ -81,8 +81,6 @@ live.c and into the Makefile. The settings page takes the services from the Echo
 | | |
 |---|---|
 | `id`, `called` | its name in the settings, and what people call it |
-| `model`, `voice` | what is used when the settings say nothing |
-| `voices`, `models` | for the page: the voices to choose from, and where the models are listed |
 | `rate_in`, `rate_out` | what the microphone is sent as and the voice comes as, in Hz |
 | `address`, `auth` | the path on the host, and the header with the key |
 | `hello` | the first message: model, voice, instructions, tools |
@@ -90,7 +88,7 @@ live.c and into the Makefile. The settings page takes the services from the Echo
 | `event` | a message from the provider: calls live.c's `live_ready`, `live_voice`, `live_cut`, `live_heard`, `live_said`, `live_tool`, `live_leaving`, `live_failed` |
 | `told` | what the tools answered |
 
-It knows nothing of threads, sound devices or settings, and live.c nothing of any provider's messages.
+What its models and voices are called is in `catalog.json`, under the same `id`. It knows nothing of threads, sound devices or settings, and live.c nothing of any provider's messages.
 
 **Tools are the ones direct mode has.** direct_tools.c and direct_mcp.c each keep one list; a style says how a list is
 written (OpenAI's chat, Claude's, OpenAI Realtime's, Gemini's). `end_conversation` is on it for conversations only. A

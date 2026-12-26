@@ -15,14 +15,15 @@ static int answering, wanted, speaking;     /* an answer is under way; another i
 static int ready;                           /* event's thread alone, and hello before it */
 static char cut[100];                       /* the utterance talked over: what still comes of it is not played (event's thread alone) */
 
-static void hello(const char *model, const char *voice, const char *about, const char *tools)
+static void hello(const struct live_ask *a, const char *tools)
 {
-    struct buf b = { 0 }; (void)model;
+    struct buf b = { 0 };
     pthread_mutex_lock(&lock); answering = wanted = speaking = 0; pthread_mutex_unlock(&lock); cut[0] = 0; ready = 0;
     puts_(&b, "{\"type\":\"session.update\",\"session\":{\"type\":\"realtime\",\"output_modalities\":[\"audio\"],\"audio\":{\"input\":{\"format\":{\"type\":\"audio/pcm\",\"rate\":24000},"
-              "\"transcription\":{\"model\":\"gpt-transcribe\"},\"turn_detection\":{\"type\":\"server_vad\",\"create_response\":true,\"interrupt_response\":true}},"
-              "\"output\":{\"format\":{\"type\":\"audio/pcm\",\"rate\":24000},\"voice\":"); put_json(&b, voice);
-    puts_(&b, "}},\"instructions\":"); put_json(&b, about);
+              "\"transcription\":{\"model\":"); put_json(&b, a->hears); puts_(&b, "},\"turn_detection\":{\"type\":\"server_vad\",\"create_response\":true,\"interrupt_response\":true}},"
+              "\"output\":{\"format\":{\"type\":\"audio/pcm\",\"rate\":24000}");
+    if (a->voice[0]) { puts_(&b, ",\"voice\":"); put_json(&b, a->voice); }
+    puts_(&b, "}},\"instructions\":"); put_json(&b, a->about);
     puts_(&b, ",\"tool_choice\":\"auto\",\"tools\":["); puts_(&b, tools); puts_(&b, "]}}");
     live_send(&b);
 }
@@ -130,5 +131,5 @@ static void told(const struct live_told *t, int n)
     answer();
 }
 
-const struct live_service live_openai = { .id = "openai", .called = "openai,chat gpt,chatgpt,gpt", .model = "gpt-realtime-2.1", .voice = "marin", .voices = "alloy,ash,ballad,cedar,coral,echo,marin,sage,shimmer,verse", .models = "https://platform.openai.com/docs/models",
+const struct live_service live_openai = { .id = "openai", .called = "openai,chat gpt,chatgpt,gpt",
     .rate_in = 24000, .rate_out = 24000, .auth = OPENAI_AUTH, .tools = TOOLS_REALTIME, .address = openai_address, .hello = hello, .audio = audio, .text = text, .event = event, .told = told };

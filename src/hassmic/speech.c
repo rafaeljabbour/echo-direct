@@ -3,8 +3,6 @@
 #include <string.h>
 #include "direct_catalog.h"
 
-#define OPENAI "https://api.openai.com/v1"
-
 extern const struct speech_way speech_http, speech_realtime;
 static const struct speech_service services[] = {
     { "openai", OPENAI, OPENAI_AUTH, "languages[]", &speech_realtime },
@@ -12,7 +10,7 @@ static const struct speech_service services[] = {
 };
 #define SERVICES (sizeof services / sizeof *services)
 
-const char *openai_url(void) { const char *e = getenv("HASSMIC_OPENAI"); return e ? e : OPENAI; }       /* (the tests have a stand-in) */
+const char *openai_url(void) { const char *e = getenv("HASSMIC_OPENAI"); return e ? e : OPENAI; }
 const struct speech_service *speech_at(const char *base)
 {
     size_t i = 0;

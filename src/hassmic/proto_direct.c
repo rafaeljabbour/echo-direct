@@ -743,7 +743,7 @@ static void told_first(struct buf *b)
 static char *think(int route, const char *q, int earlier, struct buf *did, enum trouble *why)
 {
     char api[24], base[256], key[KEY_MAX], model[100], effort[16], place[100], *answer = NULL; struct buf talk = { 0 }, about = { 0 };
-    const struct ai_way *way = ai_at(conf_str(route, "api", "openai", api, sizeof api), service_url(&conf, route, base, sizeof base));
+    const struct ai_way *way = ai_at(conf_str(route, "api", "openai", api, sizeof api), service_url(&conf, route, base, sizeof base))->way;
     int no = earlier ? spared((struct use){ "ai", route }) : NO_TOOLS, learned = 0;
     service_key(route, key, sizeof key); conf_str(route, "model", "", model, sizeof model); conf_str(route, "effort", way->effort, effort, sizeof effort);
     conf_str(0, "place", "", place, sizeof place);
@@ -956,11 +956,12 @@ static int live_with(int route, const char *first, const int16_t *pcm, size_t n,
     static const char more[] = " This is a live conversation: the user hears you while you speak and may interrupt you at any time. Take short turns, as people do when they talk. "
         "When the user says goodbye or wants to stop, say goodbye in a few words and use end_conversation. Use it as well after you started music or the radio, which cannot be heard "
         "during a conversation. What is clearly not said to you needs no answer.";
-    int l = json_get(&conf, route, "live"), rc, without = 0; char service[20], url[256], key[400], model[100], voice[64], name[80], place[100]; struct buf about = { 0 };
+    int l = json_get(&conf, route, "live"), rc, without = 0; char service[20], url[256], key[400], model[100], voice[64], name[80], place[100], usual[100], says[64], hears[100]; struct buf about = { 0 };
+    conf_str(l, "service", "", service, sizeof service); catalog_name(service, "live", "model", usual, sizeof usual); catalog_name(service, "live", "voice", says, sizeof says);
     told_first(&about); puts_(&about, more); if (!try_) put_turns(&about);
     size_t bare = about.n;
-    struct live_ask a = { .service = conf_str(l, "service", "", service, sizeof service), .url = service_url(&conf, route, url, sizeof url), .key = service_key(route, key, sizeof key),
-        .model = conf_str(l, "model", "", model, sizeof model), .voice = conf_str(l, "voice", "", voice, sizeof voice), .name = conf_str(route, "title", "that AI", name, sizeof name),
+    struct live_ask a = { .service = service, .url = service_url(&conf, route, url, sizeof url), .key = service_key(route, key, sizeof key),
+        .model = conf_str(l, "model", usual, model, sizeof model), .voice = conf_str(l, "voice", says, voice, sizeof voice), .hears = catalog_name(service, "listen", "model", hears, sizeof hears), .name = conf_str(route, "title", "that AI", name, sizeof name),
         .place = conf_str(0, "place", "", place, sizeof place), .first = first, .pcm = pcm, .n = n, .over = live_over, .kept = remember, .lent = !spared((struct use){ "live", route }) };
     for (;;) {
         if (a.lent) mcp_about(&about, stopper);
@@ -1655,7 +1656,7 @@ char *direct_status(void)
         JSON_EACH(&conf, json_get(&conf, r, "names"), t) if (json_str(&conf, t, v, 64)) { if (k++) puts_(&b, ","); put_json(&b, v); }
         puts_(&b, "]}");
     }
-    puts_(&b, "],\"live_services\":"); live_services(&b);
+    puts_(&b, "],\"ai_services\":"); ai_services(&b); puts_(&b, ",\"live_services\":"); live_services(&b);
     puts_(&b, ",\"connections\":"); mcp_status(&conf, &b);
     puts_(&b, ",\"trouble\":");
     pthread_mutex_lock(&note_lock);

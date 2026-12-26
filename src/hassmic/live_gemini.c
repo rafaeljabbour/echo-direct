@@ -16,14 +16,14 @@ static void address(struct buf *path, const char *base, const char *model)
     puts_(path, "/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent");
 }
 
-static void hello(const char *model, const char *voice, const char *about, const char *tools)
+static void hello(const struct live_ask *a, const char *tools)
 {
     struct buf b = { 0 }; char name[120];
-    snprintf(name, sizeof name, "%s%s", strncmp(model, "models/", 7) ? "models/" : "", model);
+    snprintf(name, sizeof name, "%s%s", strncmp(a->model, "models/", 7) ? "models/" : "", a->model);
     puts_(&b, "{\"setup\":{\"model\":"); put_json(&b, name);
     puts_(&b, ",\"generationConfig\":{\"responseModalities\":[\"AUDIO\"]");
-    if (voice[0]) { puts_(&b, ",\"speechConfig\":{\"voiceConfig\":{\"prebuiltVoiceConfig\":{\"voiceName\":"); put_json(&b, voice); puts_(&b, "}}}"); }
-    puts_(&b, "},\"systemInstruction\":{\"parts\":[{\"text\":"); put_json(&b, about);
+    if (a->voice[0]) { puts_(&b, ",\"speechConfig\":{\"voiceConfig\":{\"prebuiltVoiceConfig\":{\"voiceName\":"); put_json(&b, a->voice); puts_(&b, "}}}"); }
+    puts_(&b, "},\"systemInstruction\":{\"parts\":[{\"text\":"); put_json(&b, a->about);
     puts_(&b, "}]},\"tools\":[{\"functionDeclarations\":["); puts_(&b, tools);
     puts_(&b, "]}],\"inputAudioTranscription\":{},\"outputAudioTranscription\":{}}}");
     live_send(&b);
@@ -87,5 +87,5 @@ static void told(const struct live_told *t, int n)
     live_send(&b);
 }
 
-const struct live_service live_gemini = { .id = "gemini", .called = "gemini", .model = "gemini-live-1", .voice = "", .voices = "Aoede,Charon,Fenrir,Kore,Leda,Orus,Puck,Zephyr", .models = "https://ai.google.dev/gemini-api/docs/models",
+const struct live_service live_gemini = { .id = "gemini", .called = "gemini",
     .rate_in = 16000, .rate_out = 24000, .auth = "x-goog-api-key: %s", .tools = TOOLS_GEMINI, .address = address, .hello = hello, .audio = audio, .text = text, .event = event, .told = told };

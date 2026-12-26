@@ -11,7 +11,7 @@ from webclient import Browser, wait_port
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WHICH = sys.argv[1] if len(sys.argv) > 1 else "gemini"
 PORT, WEB = (26167, 26168) if WHICH == "gemini" else (26169, 26170)
-KEY = "K-live-secret"
+KEY = "K-live-secret"; CATALOG = json.load(open(f"{ROOT}/catalog.json"))["services"]; USUAL = CATALOG[WHICH]["live"]["model"]
 SPEECH = array.array("h", (int(6000 * math.sin(i * 0.1)) for i in range(12000))).tobytes()     # 0.5 s at 24 kHz
 said, seen, sessions, refuse = [""], [], [], [None]
 script = []                                                 # what the AI in turns answers first, one a request (fake_direct_echos.py)
@@ -87,14 +87,14 @@ class Gemini(Session):
 
 
 class OpenAI(Session):
-    RATE, PATH = 24000, "/v1/realtime?model=gpt-realtime-2.1"
+    RATE, PATH = 24000, "/v1/realtime?model=" + USUAL
     HEADER = ("Authorization", f"Bearer {KEY}")
     items, auto = 0, False
 
     def audio_of(self, j): return j["audio"] if j["type"] == "input_audio_buffer.append" else None
     async def on(self, j):
         if j["type"] == "session.update":
-            f = {"type": "audio/pcm", "rate": 24000}; s = j["session"]; assert s["type"] == "realtime" and s["audio"]["input"]["format"] == f == s["audio"]["output"]["format"], s
+            f = {"type": "audio/pcm", "rate": 24000}; s = j["session"]; assert s["type"] == "realtime" and s["audio"]["input"]["transcription"] == {"model": CATALOG["openai"]["listen"]["model"]} and s["audio"]["input"]["format"] == f == s["audio"]["output"]["format"], s
             if any("bad" in t["name"] for t in s["tools"]): await self.raw(type="error", error={"type": "invalid_request_error", "code": "invalid_function_parameters", "message": "Invalid schema for function"})
             else: await self.raw(type="session.updated", session={})
         if j["type"] == "response.create" and self.busy: await self.raw(type="error", error={"type": "invalid_request_error", "code": "conversation_already_has_active_response", "message": "wait", "event_id": j.get("event_id")})
@@ -103,7 +103,7 @@ class OpenAI(Session):
     async def answers(self):                                # by itself, to what was said
         if self.auto: self.busy = True; await self.raw(type="response.created", response={"id": "r"})
     def asked(self): return sum(j["type"] == "response.create" for j in self.got)
-    def setup(self): s = self.got[0]["session"]; return s["instructions"], s["tools"], "models/gemini-live-1", s["audio"]["output"]["voice"]
+    def setup(self): s = self.got[0]["session"]; return s["instructions"], s["tools"], "models/" + USUAL, s["audio"]["output"]["voice"]
     def texts(self): return [c["text"] for j in self.got if j["type"] == "conversation.item.create" and j["item"]["type"] == "message" for c in j["item"]["content"]]
     def begin(self): self.busy = True; self.send(type="response.created", response={"id": "r"})
     def end(self, output=(), **more): self.busy = False; self.send(type="response.done", response={"id": "r", "status": "completed", "output": list(output), **more})
@@ -216,7 +216,7 @@ def main():
         # ------------------------------------------------------------ a whole turn
         idle = threads(); s = talk(); about, tools, model, voice = s.setup()
         assert s.url == Provider.PATH and s.headers.get(Provider.HEADER[0]) == Provider.HEADER[1] and KEY not in s.url, (s.url, s.headers)
-        assert "Springfield" in about and time.strftime("%Y") in about and "live conversation" in about and model == "models/gemini-live-1" and voice == "Kore", about
+        assert "Springfield" in about and time.strftime("%Y") in about and "live conversation" in about and model == "models/" + USUAL and voice == "Kore", about
         names = [t["name"] for t in tools]; assert "set_timer" in names and "end_conversation" in names and names[-1].endswith("__lamp") and len(set(names)) == len(names), names
         t = tools[0]; assert (t["parametersJsonSchema"] if WHICH == "gemini" else t["parameters"])["required"] == ["seconds"] and (WHICH == "gemini" or t["type"] == "function"), t
         assert not s.texts() and paths() == ["transcriptions"], (s.texts(), paths())

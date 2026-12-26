@@ -16,6 +16,7 @@
 #include <time.h>
 #include "call.h"
 #include "core.h"
+#include "direct_catalog.h"
 #include "direct_mcp.h"
 #include "hash.h"
 #include "logread.h"
@@ -162,8 +163,7 @@ void live_services(struct buf *b)
 {
     for (size_t i = 0; i < sizeof services / sizeof *services; i++) {
         const struct live_service *v = services[i];
-        puts_(b, i ? ",{\"id\":" : "[{\"id\":"); put_json(b, v->id); puts_(b, ",\"model\":"); put_json(b, v->model); puts_(b, ",\"models\":"); put_json(b, v->models);
-        puts_(b, ",\"voices\":"); put_json(b, v->voices); puts_(b, "}");
+        puts_(b, i ? ",{\"id\":" : "[{\"id\":"); put_json(b, v->id); puts_(b, ",\"live\":"); catalog_put(b, v->id, "live"); puts_(b, "}");
     }
     puts_(b, "]");
 }
@@ -620,13 +620,13 @@ static int take(const struct live_ask *a, struct fault *f)
 /* Connected, and the service ready */
 static int reach(const struct live_ask *a, struct fault *f)
 {
-    const char *model = a->model[0] ? a->model : s.sv->model, *voice = a->voice[0] ? a->voice : s.sv->voice; struct buf tools = { 0 };
-    if (wire_dial(&s.ws, &(struct dial){ .base = a->url, .auth = s.sv->auth, .key = a->key, .model = model, .address = s.sv->address, .stop = &s.stop }, f)) return -1;
+    struct buf tools = { 0 };
+    if (wire_dial(&s.ws, &(struct dial){ .base = a->url, .auth = s.sv->auth, .key = a->key, .model = a->model, .address = s.sv->address, .stop = &s.stop }, f)) return -1;
     pthread_mutex_lock(&mu); s.wired = 1; int stop = s.stop; pthread_mutex_unlock(&mu);
     ws_timeout(&s.ws, SETUP_S);
     tools_list(&tools, s.sv->tools);
     int lent = a->lent && mcp_list(&tools, s.sv->tools) > 0;
-    if (!stop && !tools.bad) s.sv->hello(model, voice, a->about, tools.p);
+    if (!stop && !tools.bad) s.sv->hello(a, tools.p);
     buf_free(&tools);
     for (long long until = tls_now_ms() + SETUP_S * 1000; !s.ready && !s.stop; ) {
         if (tls_now_ms() > until) return fault_is(f, 0, "it did not get ready in time");

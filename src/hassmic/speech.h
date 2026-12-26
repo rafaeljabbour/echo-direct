@@ -29,6 +29,7 @@ struct speech_service {
     const struct speech_way *way;
 };
 const struct speech_service *speech_at(const char *base);       /* never NULL */
-const char *openai_url(void);
+#define OPENAI "https://api.openai.com/v1"
+const char *openai_url(void);              /* that, or the tests' stand-in of it */
 void speech_services(struct buf *b);        /* for the settings page: [{goes_to, listen, speak}], the last one's goes_to "": any other */
 #endif

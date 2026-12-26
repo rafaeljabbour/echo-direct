@@ -80,16 +80,13 @@ function dirCardPaint(card) {
 // (dirCardBox, apart from what dirPaint draws anew)
 const dirCardEls = () => dirCards.map((c) => c.el || (c.el = dirFold(c.id, c.title, c.open, () => c.summary ? c.summary() : '', (el) => c.render(el))));
 
-// What there is to know of each service: its usual model comes first in models, title and names are what a new AI of it is
-// called, speech: its key does listening and speaking too
+// What there is to know of each service, but the names of its models and voices, which the Echo has (dirThinks, dirLive): title and
+// names are what a new AI of it is called, speech: its key does listening and speaking too
 const DIR_SERVICE = {
-  openai: { name: 'OpenAI (ChatGPT)', title: 'ChatGPT', names: 'chatgpt, chat gpt', api: 'openai', url: '', speech: true, keys: 'https://platform.openai.com/api-keys', list: 'https://platform.openai.com/docs/models',
-    models: ['gpt-6-luna', 'gpt-6.1-terra', 'gpt-6.2-sol'] },
-  anthropic: { name: 'Claude (Anthropic)', title: 'Claude', names: 'claude', api: 'anthropic', url: '', keys: 'https://platform.claude.com/settings/keys', list: 'https://platform.claude.com/docs/en/about-claude/models/overview',
-    models: ['claude-haiku-5-5', 'claude-sonnet-5-6', 'claude-opus-5-6'] },
-  gemini: { name: 'Gemini (Google)', title: 'Gemini', names: 'gemini', api: 'openai', url: 'https://generativelanguage.googleapis.com/v1beta/openai', keys: 'https://aistudio.google.com/apikey', list: 'https://ai.google.dev/gemini-api/docs/models',
-    models: ['gemini-helium', 'gemini-3.5-flash-lite'] },
-  other: { name: 'Your own server, or another service', title: '', names: '', api: 'openai', url: null, models: [] },
+  openai: { name: 'OpenAI (ChatGPT)', title: 'ChatGPT', names: 'chatgpt, chat gpt', api: 'openai', url: '', speech: true, keys: 'https://platform.openai.com/api-keys', list: 'https://platform.openai.com/docs/models' },
+  anthropic: { name: 'Claude (Anthropic)', title: 'Claude', names: 'claude', api: 'anthropic', url: '', keys: 'https://platform.claude.com/settings/keys', list: 'https://platform.claude.com/docs/en/about-claude/models/overview' },
+  gemini: { name: 'Gemini (Google)', title: 'Gemini', names: 'gemini', api: 'openai', url: 'https://generativelanguage.googleapis.com/v1beta/openai', keys: 'https://aistudio.google.com/apikey', list: 'https://ai.google.dev/gemini-api/docs/models' },
+  other: { name: 'Your own server, or another service', title: '', names: '', api: 'openai', url: null },
 };
 const DIR_ONE_KEY = 'One OpenAI key does all three: it hears you, thinks and speaks. With Claude or Gemini you also need a speech service.';
 // How a service did: in a word, what it did, what to do about it
@@ -101,12 +98,14 @@ const DIR_TROUBLE = {
 };
 const dirDid = (what) => DIR_TROUBLE[what] || [what, 'failed', ''];
 
-// The services one can talk with live, as the Echo has them (src/hassmic/live_<id>.c): id, the usual model, where its models are listed, voices
+// The services one can talk with live, as the Echo has them (src/hassmic/live_<id>.c): id, live: { model, voice, voices }
 const dirLive = (id) => (dir.live_services || []).find((s) => s.id === id);
 const dirServiceOf = (r) => r.api === 'anthropic' && !r.url ? 'anthropic' : r.url && r.url.replace(/\/+$/, '') === DIR_SERVICE.gemini.url ? 'gemini' : !r.url && r.api !== 'anthropic' ? 'openai' : 'other';
 const dirNames = (text) => text.split(',').map((x) => x.trim()).filter(Boolean);
 const dirGoesTo = (e) => (e.url || (e.api === 'anthropic' ? 'https://api.anthropic.com/v1' : 'https://api.openai.com/v1')).replace(/\/+$/, '');
 
+// What is suggested for a new AI of a service: { model, models }, {} for one of your own
+const dirThinks = (id) => (dir.ai_services.find((s) => s.id === id) || { think: {} }).think;
 // What a service that hears or speaks is asked for when nothing else is set: { model, voice, voices }.  The last is any other server
 const dirSuggests = (what, e) => (dir.speech_services.find((s) => s.goes_to === dirGoesTo(e)) || dir.speech_services[dir.speech_services.length - 1])[what];
 
@@ -257,8 +256,8 @@ function dirLiveFields(was, service, called) {
     if (!s) return;
     to.textContent = DIR_SERVICE[s.id].name.split(' (')[0];
     if (changed) voice.value = model.value = '';           // they were the other service's
-    voices.replaceChildren(...s.voices.split(',').map((v) => h('option', { value: v }))); model.placeholder = s.model;
-    modelHelp.replaceChildren('Empty: the usual one. Only a model made for live conversations works: ', dirLink(s.models, 'its models'), '.');
+    voices.replaceChildren(...s.live.voices.map((v) => h('option', { value: v }))); model.placeholder = s.live.model;
+    modelHelp.replaceChildren('Empty: the usual one. Only a model made for live conversations works: ', dirLink(DIR_SERVICE[s.id].list, 'its models'), '.');
   };
   const value = () => {
     if (!dirLive(service()) || (!on.checked && !was)) return null;
@@ -296,14 +295,14 @@ function dirAiForm(i) {
   const suggest = (s) => {
     const now = { title: s.title, names: alone ? '' : dirNames(s.names).filter((n) => !taken.includes(n)).join(', ') };
     for (const [k, el] of [['title', title], ['names', names]]) if (el.value === had[k]) el.value = now[k];
-    had = now; model.value = s.models[0] || '';
+    had = now; model.value = dirThinks(service.value).model || '';
   };
   const paint = (changed) => {
     const s = DIR_SERVICE[service.value];
     if (changed) suggest(s);
     live.paint(changed);
     urlField.classList.toggle('hidden', s.url !== null);
-    list.replaceChildren(...s.models.map((x) => h('option', { value: x })));
+    list.replaceChildren(...(dirThinks(service.value).models || []).map((x) => h('option', { value: x })));
     modelHelp.replaceChildren(...(s.list ? ['The name as the service writes it: ', dirLink(s.list, 'its models'), '.'] : ['The name as the server lists it.']));
     own.paint(); if (s.url === null && !url.value.trim()) key.placeholder = '';
     keyHelp.replaceChildren(...(s.keys ? [dirLink(s.keys, 'Make a key'), '. It is sent sealed, never shown again, and goes to this service only.'] : ['If the server wants one. It goes to this address only.']));

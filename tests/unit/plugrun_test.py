@@ -216,8 +216,13 @@ a = usage(3); time.sleep(1.0); b = usage(3)
 check("USED: the slot's pid, read", a and b and a[0] == b[0] == USED and a[1] == 3 and a[2] == b[2] == pid and a[5] == b[5] == 1, (a, b))
 check("a plugin that waits: next to no CPU in a second, on the launcher's clock", a and b and b[3] - a[3] < 100 and 900 < b[4] - a[4] < 1500, (a, b))
 ctl.send(b"burn"); lines(err, "burning")
-a = usage(3); time.sleep(1.5); b = usage(3)
-check("one that spins, in a thread beside its first: its CPU time grows with the clock (1.5 s: 1.2 s and more)", a and b and 1200 <= b[3] - a[3] <= b[4] - a[4] + 100 and 1400 < b[4] - a[4] < 2200, (a, b))
+# as much CPU as the computer gives it, so until it had 1.2 s; what the launcher says lies between two looks of our own
+def cpu(): f = open(f"/proc/{pid}/stat").read().rsplit(")", 1)[1].split(); return (int(f[11]) + int(f[12])) * 1000 // os.sysconf("SC_CLK_TCK")
+a = usage(3); end = time.time() + 30; low = high = 0
+while True:
+    time.sleep(0.3); low = cpu(); b = usage(3); high = cpu()
+    if not b or b[3] - a[3] >= 1200 or time.time() > end: break
+check("one that spins, in a thread beside its first: its CPU time as the kernel has it, never more than the clock", a and b and 1200 <= b[3] - a[3] <= b[4] - a[4] + 100 and low <= b[3] <= high, (a, b, low, high))
 check("the launcher only reports: the plugin runs on", alive(pid) and L.recv(0.3) is None)
 L.s.send(MSG.pack(KILL, 3, 0, 0, 0, 0))
 m = L.recv(6)

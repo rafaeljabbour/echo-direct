@@ -370,6 +370,32 @@ static void did_go(struct use u, enum trouble t, long ms)
     pthread_mutex_unlock(&tried_lock);
 }
 
+/* ---------------------------------------------------------------- what a model does not take */
+
+/* Some take no tools, not those of the connected services, or tools only without reasoning, and refuse the whole request.
+ * It is asked again without, and what then worked is known for a while: they learn, and get new settings */
+enum { NO_EFFORT = 1, NO_HANDS = 2, NO_TOOLS = 4 };
+#define SPARE_S 600
+static struct { use_id id; int no; unsigned hands; long long until; } spare[8]; static int spares;       /* note_lock.  hands: mcp_version() then */
+
+static int spared(struct use u)             /* what U is not given now */
+{
+    use_id id; int no = 0; id_of(u, id);
+    pthread_mutex_lock(&note_lock);
+    for (int i = 0; i < 8; i++) if (limit_now() < spare[i].until && !memcmp(spare[i].id, id, sizeof id)) no = spare[i].no & (spare[i].hands == mcp_version() ? ~0 : ~NO_HANDS);
+    pthread_mutex_unlock(&note_lock);
+    return no;
+}
+static void spare_it(struct use u, int no)  /* U answered without NO */
+{
+    use_id id; int i = 0; id_of(u, id);
+    pthread_mutex_lock(&note_lock);
+    while (i < 8 && memcmp(spare[i].id, id, sizeof id)) i++;
+    if (i == 8) i = spares++ % 8;
+    memcpy(spare[i].id, id, sizeof id); spare[i].no = no; spare[i].hands = mcp_version(); spare[i].until = limit_now() + patience(SPARE_S);
+    pthread_mutex_unlock(&note_lock);
+}
+
 /* ---------------------------------------------------------------- which speech service */
 
 /* Listening and speaking each have a service and may have a second one ("backup"), which stands in when the first
@@ -654,45 +680,42 @@ static void told_first(struct buf *b)
 /* ROUTE's answer to Q, the last turns sent along with EARLIER, and with its tools: to be freed, or NULL and *WHY.  DID: what it did for it */
 static char *think(int route, const char *q, int earlier, struct buf *did, enum trouble *why)
 {
-    static char no_effort[100], no_tools[100];      /* a model that said so (the worker's: only it has EARLIER) */
-    static char no_hands[100]; static unsigned no_hands_v;      /* one that refused the connected services' tools, as they were then */
     char kind[24], base[256], key[400], model[100], effort[16], place[100]; struct buf talk = { 0 }, about = { 0 }, say = { 0 };
     conf_str(route, "api", "openai", kind, sizeof kind);
-    int claude = !strcmp(kind, "anthropic"), retry = 0;
+    int claude = !strcmp(kind, "anthropic"), no = earlier ? spared((struct use){ "ai", route }) : NO_TOOLS, learned = 0;
     service_url(&conf, route, base, sizeof base);
     service_key(route, key, sizeof key); conf_str(route, "model", "", model, sizeof model);
     conf_str(route, "effort", claude ? "low" : "", effort, sizeof effort);     /* a spoken answer is waited for */
     conf_str(0, "place", "", place, sizeof place);
     told_first(&about);
-    size_t bare = about.n; int hands = 0, without = 0;      /* the connected services' tools (direct_mcp.c) */
-    if (earlier && strcmp(no_tools, model)) { mcp_about(&about, stopper); hands = strcmp(no_hands, model) || no_hands_v != mcp_version(); }
-    if (!hands && about.p) about.p[about.n = bare] = 0;
-    begin_talk(&talk, claude, earlier, strcmp(no_tools, model), q);
+    size_t bare = about.n;
+    if (!(no & (NO_TOOLS | NO_HANDS))) mcp_about(&about, stopper);
+    begin_talk(&talk, claude, earlier, !(no & NO_TOOLS), q);
     *why = T_ODD;
     for (int round = 0; round <= ROUNDS && !say.n; round++) {
-        struct buf b = { 0 }, out = { 0 }; struct json j = { 0 }; int used = 0, tools = earlier && strcmp(no_tools, model), lent = 0;
-        const char *e = !claude && tools && !strcmp(no_effort, model) ? "none" : effort;
+        struct buf b = { 0 }, out = { 0 }; struct json j = { 0 }; int used = 0, tools = !(no & NO_TOOLS), lent = 0;
+        const char *e = tools && (no & NO_EFFORT) ? "none" : effort;
         puts_(&b, "{\"model\":"); put_json(&b, model);
         if (claude) { puts_(&b, ",\"max_tokens\":4096,\"output_config\":{\"effort\":"); put_json(&b, e); puts_(&b, "},\"system\":"); put_json(&b, about.p ? about.p : ""); }   /* (thinking counts too) */
         else if (e[0]) { puts_(&b, ",\"reasoning_effort\":"); put_json(&b, e); }
-        if (tools) { enum tool_style s = claude ? TOOLS_CLAUDE : TOOLS_CHAT; puts_(&b, ",\"tools\":["); tools_list(&b, s); if (hands) lent = mcp_list(&b, s); puts_(&b, "]"); }
+        if (tools) { enum tool_style s = claude ? TOOLS_CLAUDE : TOOLS_CHAT; puts_(&b, ",\"tools\":["); tools_list(&b, s); if (!(no & NO_HANDS)) lent = mcp_list(&b, s); puts_(&b, "]"); }
         if (tools && round == ROUNDS) puts_(&b, claude ? ",\"tool_choice\":{\"type\":\"none\"}" : ",\"tool_choice\":\"none\"");      /* now it says what came of it (Claude wants to see the tools it used) */
         puts_(&b, ",\"messages\":[");
         if (!claude) { message(&b, "system", about.p ? about.p : "", 1); puts_(&b, ","); }
         put(&b, talk.p ? talk.p : "", talk.n); puts_(&b, "]}"); b.bad |= talk.bad | about.bad;
         *why = ask(model, base, claude ? "/messages" : "/chat/completions", key, claude, "Content-Type: application/json", &b, &out, NULL, NULL);
-        if (*why == T_REFUSED && lent && !strstr(said, "reasoning_effort")) {      /* perhaps for one of theirs: once more without them, so that the Echo still answers */
-            fprintf(stderr, "direct: %s: once more without the connected services' tools\n", model);
-            hands = 0; without = 1; about.p[about.n = bare] = 0; round--; buf_free(&b); buf_free(&out); continue;
-        }
-        if (*why == T_REFUSED && tools && !claude && retry < 2) {
-            /* OpenAI's newer models take tools here only without reasoning; some local models take none at all */
-            char *no = strstr(said, "reasoning_effort") && strcmp(no_effort, model) ? no_effort : strcasestr(said, "tool") ? no_tools : NULL;
-            if (no) { snprintf(no, sizeof no_tools, "%s", model); if (no == no_tools) begin_talk(&talk, claude, earlier, 0, q); retry++; round--; buf_free(&b); buf_free(&out); continue; }
+        if (*why == T_REFUSED && tools) {   /* once more without what it may be for: OpenAI's newer models take tools here only without reasoning, some local ones take none at all */
+            int less = !claude && !(no & NO_EFFORT) && strstr(said, "reasoning_effort") ? NO_EFFORT : lent ? NO_HANDS : !claude && !did->n && strcasestr(said, "tool") ? NO_TOOLS : 0;
+            if (less) {
+                fprintf(stderr, "direct: %s: once more without %s\n", model, less == NO_EFFORT ? "reasoning" : less == NO_HANDS ? "the connected services' tools" : "tools");
+                if (less != NO_EFFORT && about.p) about.p[about.n = bare] = 0;
+                if (less == NO_TOOLS) begin_talk(&talk, claude, earlier, 0, q);
+                no |= less; learned = 1; round--; buf_free(&b); buf_free(&out); continue;
+            }
         }
         if (!*why) {
             *why = T_ODD;
-            if (without) { snprintf(no_hands, sizeof no_hands, "%s", model); no_hands_v = mcp_version(); without = 0; }
+            if (learned) { spare_it((struct use){ "ai", route }, no); learned = 0; }
             if (out.p && json_parse(&j, out.p, out.n)) json_free(&j), memset(&j, 0, sizeof j);
             int its = claude ? 0 : json_get(&j, json_first(&j, json_get(&j, 0, "choices")), "message");
             char *t = malloc(out.n + 1);    /* (unescaped it is never longer) */
@@ -852,23 +875,18 @@ static void put_turns(struct buf *b)
     pthread_mutex_unlock(&turn_lock);
 }
 
-/* A live model that refused the connected services' tools, as they were then (note_lock): as think() does it */
-static char live_no_hands[120]; static unsigned live_no_hands_v;
-
 /* Connects to ROUTE's live service (TRY_: only that); FIRST or PCM is what the user said to begin with */
 static int live_with(int route, const char *first, const int16_t *pcm, size_t n, int try_, struct live_fault *f)
 {
     static const char more[] = " This is a live conversation: the user hears you while you speak and may interrupt you at any time. Take short turns, as people do when they talk. "
         "When the user says goodbye or wants to stop, say goodbye in a few words and use end_conversation. Use it as well after you started music or the radio, which cannot be heard "
         "during a conversation. What is clearly not said to you needs no answer.";
-    int l = json_get(&conf, route, "live"), rc, without = 0; char service[20], url[256], key[400], model[100], voice[64], name[80], place[100], which[120]; struct buf about = { 0 };
+    int l = json_get(&conf, route, "live"), rc, without = 0; char service[20], url[256], key[400], model[100], voice[64], name[80], place[100]; struct buf about = { 0 };
     told_first(&about); puts_(&about, more); if (!try_) put_turns(&about);
-    size_t bare = about.n; unsigned v = mcp_version();
+    size_t bare = about.n;
     struct live_ask a = { .service = conf_str(l, "service", "", service, sizeof service), .url = service_url(&conf, route, url, sizeof url), .key = service_key(route, key, sizeof key),
         .model = conf_str(l, "model", "", model, sizeof model), .voice = conf_str(l, "voice", "", voice, sizeof voice), .name = conf_str(route, "title", "that AI", name, sizeof name),
-        .place = conf_str(0, "place", "", place, sizeof place), .first = first, .pcm = pcm, .n = n, .over = live_over, .kept = remember };
-    snprintf(which, sizeof which, "%s/%s", service, model);
-    pthread_mutex_lock(&note_lock); a.lent = strcmp(live_no_hands, which) || live_no_hands_v != v; pthread_mutex_unlock(&note_lock);
+        .place = conf_str(0, "place", "", place, sizeof place), .first = first, .pcm = pcm, .n = n, .over = live_over, .kept = remember, .lent = !spared((struct use){ "live", route }) };
     for (;;) {
         if (a.lent) mcp_about(&about, stopper);
         a.about = about.p ? about.p : "";
@@ -877,7 +895,7 @@ static int live_with(int route, const char *first, const int16_t *pcm, size_t n,
         fprintf(stderr, "direct: live: once more without the connected services' tools\n");     /* perhaps it was for one of theirs */
         a.lent = 0; without = 1; about.p[about.n = bare] = 0;
     }
-    if (!rc && without) { pthread_mutex_lock(&note_lock); snprintf(live_no_hands, sizeof live_no_hands, "%s", which); live_no_hands_v = v; pthread_mutex_unlock(&note_lock); }
+    if (!rc && without) spare_it((struct use){ "live", route }, NO_HANDS);
     crypto_wipe(key, sizeof key); buf_free(&about);
     return rc;
 }

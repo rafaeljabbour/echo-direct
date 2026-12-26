@@ -185,7 +185,27 @@ def slowly(port):
     finally: echo.proc.kill()
 
 
-SCENES = [done, unsure, slow, slowly]
+def refused(port):
+    """What a model refused is left out for a while, not for good.  (Its ten minutes are six seconds here)"""
+    say = lambda words: {"choices": [{"message": {"role": "assistant", "content": words}}]}; no = (400, {"error": {"message": "m does not support tools"}}); fail = {}
+    def brain(service, j): return no if "no tools" in fail and "tools" in j else (500, {}) if "down" in fail else say("Fine.")
+    echo = Echo(port, brain, lambda at: [{"title": "Local", "names": [], "api": "openai", "url": at("local"), "model": "m"}], HASSMIC_DIRECT_PATIENCE="1")
+    tools = lambda words: ["tools" in j for j in echo.ask(words)[0]]
+    try:
+        fail["down"] = fail["no tools"] = 1; assert tools("One.") == [True, False]; del fail["down"], fail["no tools"]
+        assert tools("Two.") == [True], "kept, though it did not answer without them either"
+        yield "refused with tools and down without: nothing is learned from that"
+        fail["no tools"] = 1; assert tools("Three.") == [True, False]; t = now(); assert tools("Four.") == [False]
+        yield "refused with tools and fine without: the next question goes without at once"
+        del fail["no tools"]; echo.conf["routes"][0]["effort"] = "low"; echo.configure(); assert tools("Five.") == [True]
+        yield "with other settings it is given them again"
+        del echo.conf["routes"][0]["effort"]; echo.configure(); time.sleep(max(0, t + 6 - now())); assert tools("Six.") == [True]
+        yield "and after a while as well: it may have learned to use them"
+    except BaseException: print(echo.log()[-3000:]); raise
+    finally: echo.proc.kill()
+
+
+SCENES = [done, unsure, slow, slowly, refused]
 if len(sys.argv) == 3 and sys.argv[1] == "-1":
     i = [s.__name__ for s in SCENES].index(sys.argv[2])
     for line in SCENES[i](26300 + 2 * i): print("ok  ", line, flush=True)

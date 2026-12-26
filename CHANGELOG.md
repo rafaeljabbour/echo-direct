@@ -13,6 +13,8 @@ What changed for people using the Echo, newest first. Details and measurements a
 - **A slow computer at home gets the time it needs, a cloud service that hangs does not.** Whatever took longer than 30 seconds was given up
   without a word. A question may now take three minutes with a model at home, and the ring stays on; a cloud service has 30 seconds for each
   request, and then the Echo says that it took too long. Long answers are no longer cut off after a minute and a half.
+- **An AI that once refused the tools gets them again.** One refusal, and a model had no timers, no weather and no connected services until
+  the Echo restarted, even after you changed its settings. Now it is asked with them again after ten minutes, or after a change.
 
 ## 2026-12-26 — One key, one form, and it says whether it works
 

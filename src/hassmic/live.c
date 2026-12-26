@@ -119,7 +119,7 @@ static struct rate mic_rate, play_rate;     /* the sender's (before it, live_tal
 static void halt(const char *why)           /* mu held */
 {
     if (s.stop) return;
-    s.stop = 1; s.job_stop = 1; s.why = why;
+    stop_set(&s.stop, 1); stop_set(&s.job_stop, 1); s.why = why;
     if (s.phase == SETUP && s.wired) ws_hang_up(&s.ws);
     pthread_cond_broadcast(&moved); pthread_cond_broadcast(&mic_more); pthread_cond_broadcast(&job_more);
 }
@@ -363,7 +363,7 @@ void live_untool(const char *id)
 {
     pthread_mutex_lock(&mu);
     for (int i = 0; i < s.jobs; i++) if (!strcmp(s.job[i].id, id)) s.job[i].gone = 1;
-    if (!strcmp(job_now, id)) s.job_stop = 1;
+    if (!strcmp(job_now, id)) stop_set(&s.job_stop, 1);
     pthread_mutex_unlock(&mu);
 }
 void live_leaving(int seconds)
@@ -486,7 +486,7 @@ static void *hands(void *arg)
         while (!s.stop && !s.given) pthread_cond_wait(&job_more, &mu);
         if (s.stop) { pthread_mutex_unlock(&mu); break; }
         j = s.job[0]; memmove(s.job, s.job + 1, sizeof *s.job * (size_t)--s.jobs); s.given--;
-        s.busy = 1; s.job_stop = 0; snprintf(job_now, sizeof job_now, "%s", j.id);
+        s.busy = 1; stop_set(&s.job_stop, 0); snprintf(job_now, sizeof job_now, "%s", j.id);
         pthread_mutex_unlock(&mu);
         struct buf out = { 0 };
         if (!more) l.end = limit_now() + TOOLS_S * 1000;
@@ -629,14 +629,14 @@ static int reach(const struct live_ask *a, struct fault *f)
     int lent = a->lent && mcp_list(&tools, s.sv->tools) > 0;
     if (!stop && !tools.bad) s.sv->hello(a, tools.p);
     buf_free(&tools);
-    for (long long until = tls_now_ms() + SETUP_S * 1000; !s.ready && !s.stop; ) {
+    for (long long until = tls_now_ms() + SETUP_S * 1000; !s.ready && !stop_is(&s.stop); ) {
         if (tls_now_ms() > until) return fault_is(f, 0, "it did not get ready in time");
-        if (message() && !s.stop) { closed(f); f->lent = lent; return -1; }
+        if (message() && !stop_is(&s.stop)) { closed(f); f->lent = lent; return -1; }
     }
     if (s.failed) *f = s.fault;
     f->lent = lent;
     ws_timeout(&s.ws, 0);
-    return s.stop ? -1 : 0;
+    return stop_is(&s.stop) ? -1 : 0;
 }
 static int give_back(struct fault *f)      /* what was taken, after a failure or a try */
 {
@@ -666,7 +666,7 @@ int live_talk(const struct live_ask *a, const volatile int *stop, struct fault *
         pthread_mutex_lock(&mu); struct turn *said = turn_new(""); add(said->q, sizeof said->q, a->first, strlen(a->first)); pthread_mutex_unlock(&mu);
         s.sv->text(a->first);
     }
-    for (size_t i = 0; i < a->n && !s.stop; i += PIECE) send_pcm(a->pcm + i, a->n - i < PIECE ? a->n - i : PIECE);
+    for (size_t i = 0; i < a->n && !stop_is(&s.stop); i += PIECE) send_pcm(a->pcm + i, a->n - i < PIECE ? a->n - i : PIECE);
     if (call_claim(CALL_TALK)) { fault_is(f, FAULT_BUSY, "I'm in a call"); return give_back(f); }
     pthread_mutex_lock(&mu);
     if ((go = !s.stop)) { s.phase = TALK; s.began = s.active = tls_now_ms(); }

@@ -5,7 +5,8 @@
 #include "ws.h"
 /* ws_test server PORT: accept one client, echo every message back (one over 4 MB: "over <opcode> <length>", then what was
  * kept of it); "listening" on stdout once bound; exit 0 once the connection closed, 3 when ws_recv gave -1.  ws_test client PORT: connect, send text +
- * 70000 byte binary, check echo. */
+ * 70000 byte binary, check echo.  ws_test dial PORT: ws_dial with a header of its own; "refused <status> <body>", or what the
+ * server closed with: "closed <code> <reason>". */
 int main(int c, char **v) {
     struct ws w; int op, r; uint8_t *d; size_t n; int port = atoi(v[2]);
     if (!strcmp(v[1], "server")) {
@@ -18,6 +19,13 @@ int main(int c, char **v) {
         }
         free(w.buf);                                    /* not ws_close: after a -1 nothing may be answered */
         return r < 0 ? 3 : 0;
+    }
+    if (!strcmp(v[1], "dial")) {
+        const char *const h[] = { "x-test: a value", NULL }; int st; char e[40];
+        if (ws_dial(&w, &(struct ws_dial){ .host = "127.0.0.1", .port = port, .path = "/dial?a=b", .headers = h }, &st, e, sizeof e)) { printf("refused %d %s\n", st, e); return 0; }
+        while (ws_recv(&w, &op, &d, &n) == 1) ;
+        printf("closed %d %s\n", w.code, w.why); ws_close(&w);
+        return 0;
     }
     if (ws_connect(&w, "127.0.0.1", port, "/sendspin")) { puts("connect failed"); return 1; }
     static uint8_t big[70000]; for (size_t i = 0; i < sizeof big; i++) big[i] = i * 7;

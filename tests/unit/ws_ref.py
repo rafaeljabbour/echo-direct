@@ -47,6 +47,17 @@ async def main():
     await web.TCPSite(r, "127.0.0.1", 16962).start()
     p = await asyncio.create_subprocess_exec(sys.argv[1], "client", "16962", stdout=asyncio.subprocess.PIPE); out, _ = await p.communicate()
     print("our client <-> aiohttp server:", out.decode().strip()); await r.cleanup()
+    # 2b) a server that wants a header: with what it refuses, and with what it closes
+    async def h(req):
+        if req.headers.get("x-test") != "a value" or req.query_string != "a=b": return web.Response(status=500)
+        if refuse: return web.Response(status=401, text='{"error": "no such key"}' + " " * 100)
+        ws = web.WebSocketResponse(); await ws.prepare(req); await ws.send_str("hello"); await ws.close(code=1007, message=b"API key not valid"); return ws
+    app = web.Application(); app.router.add_get("/dial", h); r = web.AppRunner(app); await r.setup()
+    await web.TCPSite(r, "127.0.0.1", 16963).start()
+    for refuse, want in ((True, '{"error": "no such key"}'), (False, "closed 1007 API key not valid")):
+        p = await asyncio.create_subprocess_exec(sys.argv[1], "dial", "16963", stdout=asyncio.subprocess.PIPE); out = (await p.communicate())[0].decode().rstrip()
+        assert out.startswith("refused 401 " + want) and len(out) <= 51 if refuse else out == want, out
+    print("our client: its own header, the answer of a server that refuses, the reason of one that closes: ok"); await r.cleanup()
     # 3) our server, a client's frames written by hand: aiohttp never fragments (3.14.3 sets FIN on every frame it
     #    writes), RFC 6455 lets any other peer (5.4)
     p = await server(16961)

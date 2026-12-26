@@ -108,25 +108,42 @@ int ws_accept(struct ws *w, int fd, char *path, size_t pathsz)
     return 0;
 }
 
-static int connect_as(struct ws *w, const char *host, int port, const char *path, int secure, int verify, char *err, size_t cap)
+/* What a server that would not upgrade sent instead, H its headers: the status, and the start of the body in ERR */
+static void refused(int fd, struct tls *t, const char *h, int *status, char *err, size_t cap)
 {
-    char ports[8], req[512], h[4096], key[32], want[64], got[64]; uint8_t nonce[16]; struct tls *t = NULL;
-    snprintf(ports, sizeof ports, "%d", port);
+    char len[16]; size_t n = 0;
+    if (sscanf(h, "HTTP/%*s %d", status) != 1 || !cap) return;
+    size_t want = header(h, "Content-Length", len, sizeof len) ? strtoul(len, NULL, 10) : 0;
+    if (want > cap - 1) want = cap - 1;
+    if (want) { ssize_t r = w_read_full(fd, t, 5000, err, want); if (r > 0) n = (size_t)r; }
+    err[n] = 0;
+}
+
+static int connect_as(struct ws *w, const struct ws_dial *d, int verify, int *status, char *err, size_t cap)
+{
+    /* (a header may hold a key: the request is wiped) */
+    char ports[8], req[2048], h[4096], key[32], want[64], got[64]; uint8_t nonce[16]; struct tls *t = NULL; const char *host = d->host;
+    snprintf(ports, sizeof ports, "%d", d->port);
     if (err && cap) err[0] = 0;
+    if (status) *status = 0;
     int fd = net_connect(host, ports, 5);
-    if (fd < 0) { if (err) snprintf(err, cap, "%s:%d does not answer", host, port); return -1; }
-    if (secure) {
+    if (fd < 0) { if (err) snprintf(err, cap, "%s:%d does not answer", host, d->port); return -1; }
+    if (d->tls) {
         char e[300];
-        if (!(t = tls_open(fd, host, verify, tls_now_ms() + 10000, NULL, e, sizeof e))) { if (err) snprintf(err, cap, "%s", e); close(fd); return -1; }
+        if (!(t = tls_open(fd, host, verify, tls_now_ms() + 10000, d->stop, e, sizeof e))) { if (err) snprintf(err, cap, "%s", e); close(fd); return -1; }
     }
     ws_random(nonce, sizeof nonce); b64_encode(nonce, 16, key, 0, 1);
     int v6 = strchr(host, ':') != NULL;                         /* Host: [v6]:port */
-    int n = snprintf(req, sizeof req, "GET %s HTTP/1.1\r\nHost: %s%s%s:%d\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
-                     "Sec-WebSocket-Key: %s\r\nSec-WebSocket-Version: 13\r\n\r\n", path, v6 ? "[" : "", host, v6 ? "]" : "", port, key);
+    size_t n = (size_t)snprintf(req, sizeof req, "GET %s HTTP/1.1\r\nHost: %s%s%s:%d\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                                "Sec-WebSocket-Key: %s\r\nSec-WebSocket-Version: 13\r\n", d->path, v6 ? "[" : "", host, v6 ? "]" : "", d->port, key);
+    for (const char *const *x = d->headers; x && *x && n < sizeof req; x++) n += (size_t)snprintf(req + n, sizeof req - n, "%s\r\n", *x);
+    if (n < sizeof req) n += (size_t)snprintf(req + n, sizeof req - n, "\r\n");
     accept_key(key, want);
-    if (w_write_all(fd, t, req, n) < 0 || read_headers(fd, t, h, sizeof h) || !strstr(h, " 101") ||
-        !header(h, "Sec-WebSocket-Accept", got, sizeof got) || strcmp(got, want)) {
-        if (err) snprintf(err, cap, "%s:%d is no WebSocket server", host, port);
+    int bad = n >= sizeof req || w_write_all(fd, t, req, n) < 0 || read_headers(fd, t, h, sizeof h);
+    memset(req, 0, sizeof req);
+    if (bad || !strstr(h, " 101") || !header(h, "Sec-WebSocket-Accept", got, sizeof got) || strcmp(got, want)) {
+        if (err) snprintf(err, cap, "%s:%d is no WebSocket server", host, d->port);
+        if (!bad && status && err && !strstr(h, " 101")) refused(fd, t, h, status, err, cap);
         tls_free(t); close(fd); return -1;
     }
     struct timeval none = { 0, 0 };                     /* an idle connection is fine once it is up */
@@ -135,12 +152,19 @@ static int connect_as(struct ws *w, const char *host, int port, const char *path
     return 0;
 }
 
-int ws_connect(struct ws *w, const char *host, int port, const char *path) { return connect_as(w, host, port, path, 0, 0, NULL, 0); }
+int ws_connect(struct ws *w, const char *host, int port, const char *path)
+{
+    return connect_as(w, &(struct ws_dial){ .host = host, .path = path, .port = port }, 0, NULL, NULL, 0);
+}
 
 int ws_connect_tls(struct ws *w, const char *host, int port, const char *path, int verify, char *err, size_t cap)
 {
-    return connect_as(w, host, port, path, 1, verify, err, cap);
+    return connect_as(w, &(struct ws_dial){ .host = host, .path = path, .port = port, .tls = 1 }, verify, NULL, err, cap);
 }
+
+int ws_dial(struct ws *w, const struct ws_dial *d, int *status, char *err, size_t cap) { return connect_as(w, d, 1, status, err, cap); }
+
+void ws_hang_up(struct ws *w) { if (w->fd >= 0) shutdown(w->fd, SHUT_RDWR); }
 
 void ws_timeout(struct ws *w, int secs)
 {
@@ -219,7 +243,11 @@ int ws_recv(struct ws *w, int *opcode, uint8_t **data, size_t *len)
 
         if (op >= 8) {                                  /* control frames may interleave with a fragmented message */
             if (op == WS_PING) send_frame(w, WS_PONG, dst, n);
-            else if (op == WS_CLOSE) { send_frame(w, WS_CLOSE, dst, n < 2 ? 0 : 2); return 0; }
+            else if (op == WS_CLOSE) {
+                if (n >= 2) { w->code = dst[0] << 8 | dst[1]; snprintf(w->why, sizeof w->why, "%.*s", (int)(n - 2), (const char *)dst + 2); }
+                send_frame(w, WS_CLOSE, dst, n < 2 ? 0 : 2);
+                return 0;
+            }
             continue;
         }
         if (op) first_op = op;

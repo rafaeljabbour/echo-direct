@@ -219,7 +219,7 @@ struct tls *tls_open(int fd, const char *host, int verify, long long deadline_ms
             } else say(t, err, cap, rc, "TLS handshake");
             goto fail;
         }
-        if (stop && *stop) { snprintf(err, cap, "cancelled"); goto fail; }
+        if (stop && __atomic_load_n(stop, __ATOMIC_RELAXED)) { snprintf(err, cap, "cancelled"); goto fail; }
         long long left = deadline_ms - tls_now_ms();
         if (left <= 0) { snprintf(err, cap, "TLS handshake with %s: no answer in time", host); goto fail; }
         if (wait_fd(fd, rc == MBEDTLS_ERR_SSL_WANT_WRITE ? 2 : 1, left < SLICE_MS ? (int)left : SLICE_MS) < 0)

@@ -145,7 +145,7 @@ static int run(struct line *l, const struct speech_ask *a, const char *text, int
     pthread_mutex_lock(&l->mu);
     for (;;) {
         int wait_s = l->wired ? a->silent_s : a->connect_s;
-        if (*a->stop) { fault_is(f, FAULT_CUT, ""); break; }
+        if (stop_is(a->stop)) { fault_is(f, FAULT_CUT, ""); break; }
         if (l->pcm.n) {                     /* what came is played, whatever came after it */
             struct buf pcm = l->pcm; l->pcm = (struct buf){ 0 }; any = 1;
             pthread_mutex_unlock(&l->mu); int cut = hand_on(&pcm, data, arg); buf_free(&pcm); pthread_mutex_lock(&l->mu);

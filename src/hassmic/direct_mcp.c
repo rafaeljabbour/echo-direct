@@ -176,7 +176,7 @@ static int post(const struct link *l, const char *method, const char *tool, cons
         if (rc != HTTP_OK || !id || r->done || !r->stream || !l->greets || !r->resumable || r->status != 200 || tries == 5) break;
         long wait = r->retry_ms > 200 ? r->retry_ms : 200;
         if (now_ms() + wait + 1000 > end) break;
-        while (wait > 0 && !(stop && *stop)) { usleep(50000); wait -= 50; }
+        while (wait > 0 && !stop_is(stop)) { usleep(50000); wait -= 50; }
         n = 0; h[n++] = "Accept: text/event-stream";
         if (l->token[0]) h[n++] = auth;
         h[n++] = version;
@@ -555,7 +555,7 @@ void mcp_about(struct buf *b, const volatile int *stop)
     for (;;) {
         pthread_mutex_lock(&lock); wait = 0;
         for (int i = 0; i < nconns; i++) wait |= conns[i].on && conns[i].loading && !conns[i].reads;
-        if (!wait || now_ms() >= until || (stop && *stop)) break;
+        if (!wait || now_ms() >= until || stop_is(stop)) break;
         pthread_mutex_unlock(&lock); usleep(30000);
     }
     int any = 0;

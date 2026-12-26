@@ -81,7 +81,7 @@ static int job;
 static int look;                            /* a request began: look_ahead */
 static unsigned gen;
 static int early_at, early_n, early_on;     /* the talker's frames at the pause whose words are wanted, 0 none; how many in this request; 1: the worker is at it */
-static volatile int stop_run;               /* the worker's request under way ends within 250 ms (http.h) */
+static volatile int stop_run;               /* the worker's request under way ends within 250 ms (http.h).  By stop_set and stop_is */
 static int16_t *mic; static size_t mic_n;   /* the request so far, REQUEST_S at most */
 static int mic_open;
 static char live_word[64];                  /* the wake word that leads straight into a live conversation, "" none (wake_apply) */
@@ -89,13 +89,13 @@ static int by_word;                         /* it began this run */
 static int alone;                           /* it began with the button or the page, which no other Echo hears; what follows goes on from that */
 static int follows;                         /* this run is the answer to a question of the AI's: how many in a row, 0 no */
 
-static void drop(void) { gen++; job = JOB_NONE; mic_open = 0; stop_run = 1; live_cancel(); }
+static void drop(void) { gen++; job = JOB_NONE; mic_open = 0; stop_set(&stop_run, 1); live_cancel(); }
 static int early_good(void) { return early_at && early_at == core_talker_heard(); }      /* nothing was said since */
 static long long ended;                     /* when the request did (limit_now) */
-static void submit(int what) { mic_open = 0; job = what; ended = limit_now(); stop_run = !(early_on && early_good()); pthread_cond_signal(&wake_worker); }     /* (all that runs now is look_ahead and early_words) */
+static void submit(int what) { mic_open = 0; job = what; ended = limit_now(); stop_set(&stop_run, !(early_on && early_good())); pthread_cond_signal(&wake_worker); }     /* (all that runs now is look_ahead and early_words) */
 static void pausing(void)
 {
-    if (early_at && !early_good()) { early_at = 0; if (early_on) stop_run = 1; }
+    if (early_at && !early_good()) { early_at = 0; if (early_on) stop_set(&stop_run, 1); }
     if (early_at || early_n >= EARLY || by_word || core_talker_heard() < HEARD_MIN || core_talker_quiet() < PAUSE) return;
     early_at = core_talker_heard(); early_n++; pthread_cond_signal(&wake_worker);
 }
@@ -872,7 +872,7 @@ static void use_tools(struct ai_said *s, enum tool_user who, const char *place, 
     const struct limit l = { stopper, question_end - patience(CLOUD_S) };       /* the AI has yet to say what came of it */
     for (int i = 0; i < s->n; i++) {
         struct ai_use *u = &s->use[i]; struct buf told = { 0 }; struct json args = { 0 }; const char *a = u->args[0] ? u->args : "{}";
-        if (stop_run) puts_(&told, "{\"error\":\"the user interrupted\"}");
+        if (stop_is(&stop_run)) puts_(&told, "{\"error\":\"the user interrupted\"}");
         else if (who == FOR_LEARNING && !tools_have(u->name, who)) puts_(&told, "{\"error\":\"there is no such tool\"}");
         else if (json_parse(&args, a, strlen(a)) || json_type(&args, 0) != J_OBJ) puts_(&told, "{\"error\":\"the arguments were not valid JSON\"}");
         else { tools_run(u->name, &args, 0, place, &l, &told); tools_did(did, u->name, &args, 0, told.p); }
@@ -992,7 +992,7 @@ static int speech_data(void *arg, const void *d, size_t n)
     if (n & 1) { s->half = p[n - 1]; s->odd = 1; n--; }
     if (n) core_tts_data(p, n);
     /* half a minute ahead at most: the server waits meanwhile */
-    while (core_tts_queued() > 30 * SPEECH_RATE * 2 && !stop_run && !core_tts_flushing()) nanosleep(&(struct timespec){ 0, 50000000 }, NULL);
+    while (core_tts_queued() > 30 * SPEECH_RATE * 2 && !stop_is(&stop_run) && !core_tts_flushing()) nanosleep(&(struct timespec){ 0, 50000000 }, NULL);
     return 0;
 }
 
@@ -1308,7 +1308,7 @@ static void remind(void)
     char words[900]; enum item_kind kind; int n = plans_next(words, sizeof words, &kind);
     pthread_mutex_lock(&core_lock);
     unsigned run = gen; int go = n && at_rest();
-    if (go) stop_run = 0;
+    if (go) stop_set(&stop_run, 0);
     pthread_mutex_unlock(&core_lock);
     if (!go) return;
     int none = conf_load();
@@ -1333,16 +1333,16 @@ static void *worker(void *arg)
             }
         }
         int ahead = look, follow = follows, word = by_word; look = 0;
-        if (!job && ahead) { stop_run = 0; pthread_mutex_unlock(&core_lock); if (!word) look_ahead(follow); continue; }
+        if (!job && ahead) { stop_set(&stop_run, 0); pthread_mutex_unlock(&core_lock); if (!word) look_ahead(follow); continue; }
         if (!job && early_wanted()) {
-            size_t n = mic_n; draft.gen = gen; draft.at = early_at; early_on = 1; stop_run = 0; memcpy(pcm, mic, n * 2);
+            size_t n = mic_n; draft.gen = gen; draft.at = early_at; early_on = 1; stop_set(&stop_run, 0); memcpy(pcm, mic, n * 2);
             pthread_mutex_unlock(&core_lock); early_words(pcm, n, follow);
             pthread_mutex_lock(&core_lock); early_on = 0; pthread_mutex_unlock(&core_lock); continue;
         }
-        if (!job && done) { stop_run = 0; pthread_mutex_unlock(&core_lock); learn(); continue; }
+        if (!job && done) { stop_set(&stop_run, 0); pthread_mutex_unlock(&core_lock); learn(); continue; }
         if (!job) { waits = 0; pthread_mutex_unlock(&core_lock); remind(); speaker = 0; continue; }
         int what = job, quiet = alone, known = draft.gen == gen && draft.at && draft.at == core_talker_heard() && draft.t != T_CUT; unsigned run = gen; size_t n = mic_n;
-        job = JOB_NONE; stop_run = 0; pace.end = ended;
+        job = JOB_NONE; stop_set(&stop_run, 0); pace.end = ended;
         memcpy(pcm, mic, n * 2);            /* the next request may begin meanwhile */
         if (what == JOB_SILENCE) core_no_speech();
         else { core_mic_off(); if (core_state() == LISTENING) core_set_state(THINKING); }

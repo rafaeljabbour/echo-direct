@@ -660,7 +660,7 @@ int live_talk(const struct live_ask *a, const volatile int *stop, struct fault *
     pthread_t t; int gen, go;
     if (call_claimed() != CALL_NOBODY && call_claimed() != CALL_TALK) { memset(f, 0, sizeof *f); return fault_is(f, FAULT_BUSY, "I'm in a call"); }
     if (take(a, f)) return -1;
-    if (*stop) live_cancel();
+    if (stop_is(stop)) live_cancel();
     if (reach(a, f)) return give_back(f);
     if (a->first) {
         pthread_mutex_lock(&mu); struct turn *said = turn_new(""); add(said->q, sizeof said->q, a->first, strlen(a->first)); pthread_mutex_unlock(&mu);

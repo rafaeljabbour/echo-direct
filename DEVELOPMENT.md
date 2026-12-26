@@ -339,7 +339,8 @@ the same way, which is why it is the newer (or the beta) of the two that goes.
 
 **From a branch to `main`.** Every branch that is pushed gets the whole build and all tests; only `main` and `release`
 publish. So work goes to a branch, and to `main` once CI passed it: `tools/land.sh` on the branch pushes it, waits for
-CI and moves `main` to that very commit. A commit that passed is not tested again on `main` or `release` (the version
+CI and moves `main` to that very commit. What fails runs once more on another runner; `land.sh` names it, and it is an
+unsteady test to repair. A commit that passed is not tested again on `main` or `release` (the version
 job's `tested`): they build and publish it, in about half the time. A push straight to `main` still works and is
 tested there, but then a failure shows when it is on `main` already.
 

@@ -2,6 +2,16 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-26 — Pick a model instead of typing its name
+
+- **Models and voices are picked from a list.** The AI page asks OpenAI, Claude, Gemini or your own server what they have. Suggested ones come
+  first, then the others, the newest first. When a service says that a model ends soon, the list says when. You can still type any name.
+- **A retired model no longer leaves you without an answer.** For the AIs and live conversations, too, the Echo now takes a newer model of the
+  same kind, or the suggested one, and goes on. The AI page says which one it uses.
+- **New models are suggested without an update.** About once a day the Echo reads the list of suggested names from this project's page on
+  GitHub. It sends nothing about you or the Echo.
+- Your settings stay as they are. A live conversation may show "Not tried yet" until you use it or press **Test live**.
+
 ## 2026-12-26 — Routines
 
 - **"Every weekday at seven, tell me the weather and play the news."** The Echo keeps such a request and has the AI do it when its time

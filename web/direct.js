@@ -188,8 +188,10 @@ function dirInstead(s, n = s.now) {
 const dirChosen = (s, now, usual, k) => (s[k] && now[k] !== usual[k] ? now[k] : '');
 const dirFailed = (t) => !!t && t.what !== 'none' && t.what !== 'trying';
 // What to do about it.  URL: where it is
+// Its certificate is in the way: until somebody has looked at it a test has nothing new to tell, so that button stands in place of Test
+const dirUntrusted = (t) => !!t && t.what === 'cert';
 function dirWhy(t, url) {
-  return t && t.what === 'cert' && certSays(url) || dirFailed(t) && h('p', { class: 'help' }, dirDid(t.what)[2], t.said ? h('span', { class: 'why' }, ` It said: ${t.said}`) : null);
+  return dirUntrusted(t) && certSays(url) || dirFailed(t) && h('p', { class: 'help' }, dirDid(t.what)[2], t.said ? h('span', { class: 'why' }, ` It said: ${t.said}`) : null);
 }
 
 // ---------------------------------------------------------------- the forms
@@ -498,7 +500,7 @@ function dirAiRow(r, i) {
       h('p', { class: 'help dir-says' }, i === 0 ? `Answers when you say no name${says ? `, or ${says}` : ''}` : says ? `Answers when you say ${says} first` : 'Has no name yet, so nothing reaches it: give it one with Change'),
       h('div', { class: 'row-val' }, h('span', { class: 'row-val-sub' }, `${r.now.model} · ${own ? r.goes_to : DIR_SERVICE[dirServiceOf(r)].name}${r.own ? ' · its own key' : ''}${voice ? ` · voice ${voice}` : ''}`)), voice && voice === dir.voice_gone ? h('p', { class: 'help' }, `The speaking service does not have the voice “${voice}”, so ${r.title} speaks with the usual one. Pick another with Change.`) : null, dirInstead(r), dirWhy(r.tried, r.goes_to),
       live ? h('div', { class: 'row-val' }, h('span', { class: 'badge' }, 'Live'), dirBadge(r.live_tried), h('span', { class: 'row-val-sub' }, dirLiveSays(r))) : null, live ? [dirInstead(r.live, r.live_now), dirWhy(r.live_tried, r.goes_to)] : null),
-    h('div', { class: 'ctl btns' }, dirBtn(`test ${i}`, 'Test', () => dirTry(String(i), ...(live ? [`live-${i}`] : [])), { 'aria-label': `Test ${r.title}` }),
+    h('div', { class: 'ctl btns' }, [r.tried, live && r.live_tried].some(dirUntrusted) && certBtn(`test ${i}`, r.goes_to) || dirBtn(`test ${i}`, 'Test', () => dirTry(String(i), ...(live ? [`live-${i}`] : [])), { 'aria-label': `Test ${r.title}` }),
       dirBtn(`change ${i}`, 'Change…', () => dirAiForm(i), { 'aria-label': `Change ${r.title}` })));
 }
 const dirPlaceOf = (s) => `${s.home ? 'At home' : 'In the cloud'} · ${dirServiceOf(s) === 'other' ? s.goes_to : dirCalled(dirServiceOf(s))}`;
@@ -509,7 +511,7 @@ function dirSpeechRow(what, second) {
     h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, h('span', {}, name), ready ? dirBadge(s.tried) : second ? null : h('span', { class: 'badge warn' }, 'Not set up')),
       h('p', { class: 'help' }, second ? (ready ? 'Stands in by itself when the first one fails' : `None: when the first one fails, the Echo cannot ${hears ? 'understand you' : 'answer aloud'}`) : hears ? 'Turns what you say into words' : 'Reads the answers aloud'),
       ready ? h('div', { class: 'row-val' }, h('span', { class: 'row-val-sub' }, [dirPlaceOf(s), s.now.model, hears ? s.language : s.now.voice, s.own && 'its own key'].filter(Boolean).join(' · '))) : null, ready ? dirInstead(s) : null, ready ? dirWhy(s.tried, s.goes_to) : null),
-    h('div', { class: 'ctl btns' }, second && ready ? dirBtn(`swap ${what}`, 'Use first', swap) : null, ready ? dirBtn(`test ${slot}`, 'Test', () => dirTry(slot), { 'aria-label': `Test ${name.toLowerCase()}` }) : null,
+    h('div', { class: 'ctl btns' }, second && ready ? dirBtn(`swap ${what}`, 'Use first', swap) : null, ready ? dirUntrusted(s.tried) && certBtn(`test ${slot}`, s.goes_to) || dirBtn(`test ${slot}`, 'Test', () => dirTry(slot), { 'aria-label': `Test ${name.toLowerCase()}` }) : null,
       dirBtn(`change ${slot}`, ready ? 'Change…' : second ? 'Add…' : 'Set up…', () => dirSpeechForm(what, second), { 'aria-label': `${ready ? 'Change' : 'Set up'} ${name.toLowerCase()}${second ? ', backup service' : ''}`, disabled: second && !dirReady(dir[what]) })));
 }
 // Which of the two the voice asked for ("use the cloud voice"), and the ring's colours for them

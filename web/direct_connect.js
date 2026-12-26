@@ -48,7 +48,7 @@ function connRow(c, i) {
   on.checked = c.on; on.onchange = () => connChange((l) => { l[i].on = on.checked; }, `${c.title} ${on.checked ? 'on' : 'off'}`, at);
   return [h('div', { class: 'row info' },
     h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, h('span', {}, c.title), c.on ? dirBadge(how) : h('span', { class: 'badge' }, 'Off')), h('div', { class: 'row-val' }, h('span', { class: 'row-val-sub' }, c.url), tools), connResult(c)),
-    h('div', { class: 'ctl btns' }, h('button', { id: `conn-test-${i}`, 'data-k': `conn test ${i}`, disabled: c.busy ? '' : null, 'aria-label': `Test ${c.title}`, onclick: () => connTest(i) }, 'Test'),
+    h('div', { class: 'ctl btns' }, dirUntrusted(how) && certBtn(`conn test ${i}`, c.url) || h('button', { id: `conn-test-${i}`, 'data-k': `conn test ${i}`, disabled: c.busy ? '' : null, 'aria-label': `Test ${c.title}`, onclick: () => connTest(i) }, 'Test'),
       h('button', { id: `conn-change-${i}`, 'data-k': `conn change ${i}`, 'aria-label': `Change ${c.title}`, onclick: () => (connIsHa(c.url) ? connHaForm : connForm)(i) }, 'Change…'), h('label', { class: 'switch' }, on, h('span'))))]
     .concat(open ? connTools(c, i) : []);
 }
@@ -56,7 +56,7 @@ function connRow(c, i) {
 function connResult(c) {
   if (c.busy || !c.reads) return null;
   if (c.up) return c.left_out ? h('p', { class: 'help' }, `${connCount(c.left_out)} left out because no AI would take ${c.left_out === 1 ? 'it' : 'them'}`) : null;
-  const cert = c.what === 'cert' && certSays(c.url); if (cert) return cert;
+  const cert = dirUntrusted(c) && certSays(c.url); if (cert) return cert;
   const ha = connIsHa(c.url), todo = !ha ? '' : c.what === 'address' ? 'In Home Assistant, open Settings, System, AI and press Enable at Model Context Protocol.'
     : c.what === 'key' ? 'Make a new token in Home Assistant and put it in with Change.' : c.what === 'unreachable' ? 'Is Home Assistant on, and is this its address?' : '';
   return h('p', { class: 'help dir-test bad', role: 'status' }, h('b', {}, CONN_TROUBLE[c.what] || c.what), c.said ? `: ${c.said}` : '', todo ? h('span', {}, h('br', {}), todo) : null);
@@ -172,7 +172,7 @@ function connCalendar(c) {
   return h('div', { class: 'row info beside' },
     h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, c.title), h('div', { class: 'row-val' }, 'Calendar, read only', h('span', { class: 'row-val-sub' }, c.host)),
       c.said ? certSays(c.goes_to) || h('p', { class: 'help dir-test bad', role: 'status' }, h('b', {}, 'Not read the last time'), `: ${c.said}`) : null),
-    h('div', { class: 'ctl btns' }, dirBtn(`calendar ${c.title}`, 'Remove…', async () => {
+    h('div', { class: 'ctl btns' }, c.said ? certBtn(`cert ${c.title}`, c.goes_to) : null, dirBtn(`calendar ${c.title}`, 'Remove…', async () => {
       if (!await ask({ title: `Remove ${c.title}?`, ok: 'Remove', danger: true, body: ['Its address goes from the Echo, and the AIs can no longer look into it. The calendar itself stays as it is.'] })) return;
       try { await dirPost(`calendar remove ${c.title}`); toast(`${c.title} removed`); } catch (e) { toast(errText(e)); dirRefresh(); }
     }, { 'aria-label': `Remove ${c.title}` })));

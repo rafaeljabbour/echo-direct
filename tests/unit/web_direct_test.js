@@ -123,7 +123,14 @@ async function main() {
   const nas = (...certs) => { ctx.d = { ...all(ai(is('cert'), { url: NAS, goes_to: NAS }), part(works), part(works)), certs }; run('have(d)'); ctx.u = NAS; }, says = () => run('certSays(u)');
   nas(cert()); assert.match(run('dirAiRow(dir.routes[0], 0).text'), /Not trusted.*It shows a certificate of its own.*Look at it…/); assert.equal(run("certSays('https://nas.lan/v1')"), null); assert.equal(run("certSays('http://nas.lan:8443/')"), null);
   assert.equal(run("certAt('https://api.openai.com/v1')"), 'api.openai.com:443'); assert.equal(run("certPrint('" + A + "').text").replace(/\n/g, ':'), Array(32).fill('AB').join(':'));
-  const click = async (yes) => { let asked = null; ctx.ask = async (o) => { asked = o; return yes; }; calls.length = 0; answer = ctx.d; await find(says(), 'button')[0].attrs.onclick(); return [asked, calls.map((c) => c[2])]; };
+  // the certificate stands in place of Test, wherever such a server is used: no third button
+  const names = (what) => find(run(what), 'button').map((b) => b.text), pair = ['Look at it…', 'Change…'];
+  assert.deepEqual(names('dirAiRow(dir.routes[0], 0)'), pair); ctx.d.listen = part(is('cert'), { goes_to: NAS, now: { model: 'm' } }); ctx.d.speak = part(works, { now: { model: 'm' } }); run('have(d)'); assert.deepEqual(names("dirSpeechRow('listen')"), pair); assert.deepEqual(names("dirSpeechRow('speak')"), ['Test', 'Change…']);
+  // the trusted ones have a part of the page while there are any, and no other part comes or goes with it
+  const plain = ctx.h; ctx.h = (...a) => { const e = plain(...a); return { ...e, classList: { toggle: (c, on) => { e.hidden = on; } }, replaceChildren: () => {}, shown: () => !e.hidden }; };
+  const fold = run('certFold()'), there = (certs) => { ctx.d = { ...ctx.d, certs }; run('have(d)'); fold.redraw(); return fold.shown(); };
+  assert.deepEqual([there([cert()]), there([cert({ pin: A, now: '' })]), there([])], [false, true, false]); ctx.h = plain; nas(cert());
+  const click = async (yes) => { let asked = null; ctx.ask = async (o) => { asked = o; return yes; }; calls.length = 0; answer = ctx.d; await find(run('certBtn("k", u)'), 'button')[0].attrs.onclick(); return [asked, calls.map((c) => c[2])]; };
   let [asked, sent] = await click(false); assert.equal(asked.title, 'Trust this server?'); assert.match(asked.body.map((b) => b.text || b).join(' '), /AB:AB.*nas\.lan.*2036/s); assert.deepEqual(sent, []);
   [, sent] = await click(true); assert.deepEqual(sent, [`trust ${at} ${A}`, 'test 0']);
   ctx.d.calendars = [{ title: 'Else', goes_to: 'https://cal.example' }, { title: 'Home', goes_to: `https://${at}` }]; run("have(d); phone = { set: true, goes_to: 'https://nas.lan:8443', last: { busy: false, ok: false, why: '' } }");
@@ -133,7 +140,7 @@ async function main() {
   nas(cert({ pin: A, now: '' })); assert.equal(says(), null); assert.equal(run('certPins().length'), 1);
   ctx.d.certs = [cert()]; assert.deepEqual({ ...look(ctx.d) }, { cls: 'bad', title: 'Not working', text: 'ChatGPT shows a certificate that the Echo cannot check. Nothing was sent to it.', act: 'Look at it…' });
   // one that is not offered (a public one) has no button, only what to do
-  nas(); assert.equal(says(), null); assert.match(run('dirAiRow(dir.routes[0], 0).text'), /Nothing was sent to it/); answer = null;
+  nas(); assert.equal(says(), null); assert.deepEqual(names('dirAiRow(dir.routes[0], 0)'), ['Test', 'Change…']); assert.match(run('dirAiRow(dir.routes[0], 0).text'), /Nothing was sent to it/); answer = null;
 
   // ticked off a list: by what the entry is known by, not by its words
   ctx.d = { ...all(ai(works), part(works), part(works)), lists: [{ list: 'shopping', items: ['Milk', 'Milk chocolate'], marks: ['#1', '#2'] }] }; run('have(d)'); calls.length = 0; answer = ctx.d;

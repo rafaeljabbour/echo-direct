@@ -8,12 +8,15 @@ const certOf = (url) => certAll().find((c) => c.now && c.at === certAt(url));
 // As openssl and browsers write it, in lines that can be compared one by one
 const certPrint = (hex) => h('pre', { class: 'cert-print' }, hex.toUpperCase().match(/.{16}/g).map((l) => l.match(/../g).join(':')).join('\n'));
 
-// For the row of what is at URL: what is wrong with its certificate and the way on, null when nothing is
+// For the row of what is at URL: what is wrong with its certificate, and the button that goes on from there (named K); null when nothing is
 function certSays(url) {
   const c = certOf(url);
-  return c ? h('div', { class: 'help cert-says', role: 'status' }, h('span', {}, c.good ? 'It has a new certificate, from a public authority.' : c.pin ? 'It shows another certificate than the one you trusted, so nothing was sent to it.'
-    : c.known ? 'Its certificate does not fit this address, or has run out.' : 'It shows a certificate of its own, as servers at home mostly do.'),
-  h('button', { class: 'small', 'data-k': `cert ${c.at}`, 'aria-label': `Look at the certificate of ${c.at}`, onclick: () => certLook(c) }, 'Look at it…')) : null;
+  return c ? h('p', { class: 'help', role: 'status' }, c.good ? 'It has a new certificate, from a public authority.' : c.pin ? 'It shows another certificate than the one you trusted, so nothing was sent to it.'
+    : c.known ? 'Its certificate does not fit this address, or has run out.' : 'It shows a certificate of its own, as servers at home mostly do.') : null;
+}
+function certBtn(k, url) {
+  const c = certOf(url);
+  return c ? dirBtn(k, 'Look at it…', () => certLook(c), { 'aria-label': `Look at the certificate of ${c.at}` }) : null;
 }
 // Somebody looks at C and decides: true when it is trusted, or needs no trust any more
 async function certLook(c) {
@@ -44,7 +47,7 @@ function certAgain(at) {
 const certPins = () => certAll().filter((c) => c.pin);
 const certFold = () => dirFold('certs', 'Trusted certificates', false, () => certPins().map((c) => c.at).join(', ') || null, (el) => el.append(...certPins().map((c) => h('div', { class: 'row info' },
   h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, c.at), certPrint(c.pin), certSays(`https://${c.at}`)),
-  h('div', { class: 'ctl btns' }, dirBtn(`untrust ${c.at}`, 'Stop trusting…', () => certDrop(c), { 'aria-label': `Stop trusting ${c.at}` }))))));
+  h('div', { class: 'ctl btns' }, certBtn(`cert ${c.at}`, `https://${c.at}`), dirBtn(`untrust ${c.at}`, 'Stop trusting…', () => certDrop(c), { 'aria-label': `Stop trusting ${c.at}` }))))));
 async function certDrop(c) {
   if (!await ask({ title: `Stop trusting ${c.at}?`, ok: 'Stop trusting', danger: true, body: ['This Echo then sends nothing more to this server, until you trust it again or its certificate checks out. Your other Echos go on as they are.'] })) return;
   try { await dirPost(`untrust ${c.at}`); toast('No longer trusted'); certAgain(c.at); } catch (e) { toast(errText(e)); dirRefresh(); }

@@ -617,11 +617,12 @@ static enum trouble with_names(int part, int o, enum trouble (*one)(int o, const
     } else if (t == T_MODEL || t == T_REFUSED) { t = first; snprintf(said, sizeof said, "%s", why); }       /* no other did either: what was wrong with the first */
     return t;
 }
-/* The services' lists of models, in the background: about once a day, or FRESH now */
+/* The services' lists of models, in the background: about once a day, or FRESH now.  And what is suggested */
 static void models_look(int fresh)
 {
     struct use u[USES]; int n = uses(&conf, u); char base[256], key[KEY_MAX];
     if (!clock_synced()) return;            /* (no certificate is valid yet) */
+    if (direct_running()) catalog_want();
     for (int i = 0; i < n; i++)
         if (strcmp(u[i].as, "live") && (service_key(u[i].o, key, sizeof key)[0] || conf_str(u[i].o, "url", "", base, sizeof base)[0])) models_want(service_url(&conf, u[i].o, base, sizeof base), ai_of(u[i].o)->list, key, fresh);
     crypto_wipe(key, sizeof key);

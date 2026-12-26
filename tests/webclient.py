@@ -2,6 +2,7 @@
 that change settings the way a user now does (features, page-only settings)."""
 import hashlib, http.client, json, os, signal, time
 os.environ.setdefault("HASSMIC_LOG_TOPICS", "all")     # every topic of the log and its words: tests read the detail (logread.h)
+os.environ.setdefault("HASSMIC_CATALOG", "http://127.0.0.1:9/")        # no test asks the project's repository (direct_catalog.c)
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey, X25519PublicKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 

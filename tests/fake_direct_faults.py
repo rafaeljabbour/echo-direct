@@ -22,7 +22,7 @@ class Echo:
         class Cloud(BaseHTTPRequestHandler):
             def log_message(self, *a): pass
             def do_GET(self):                               # a service's list of what it has: lists[path]; fetched: (path, headers)
-                echo.fetched.append((self.path, dict(self.headers))); out = json.dumps(echo.lists.get(self.path)).encode()
+                echo.fetched.append((self.path, dict(self.headers))); out = echo.lists.get(self.path); out = out if type(out) is bytes else json.dumps(out).encode()
                 self.send_response(200 if self.path in echo.lists else 404); self.send_header("Content-Length", str(len(out))); self.end_headers(); self.wfile.write(out)
             def do_POST(self):
                 body = self.rfile.read(int(self.headers["Content-Length"])); service, _, path = self.path[1:].partition("/")

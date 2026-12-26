@@ -89,17 +89,18 @@ void buf_free(struct buf *b) { free(b->p); memset(b, 0, sizeof *b); }
 #define PROPERTIES "{\"type\":\"object\",\"properties\":{"        /* every PARAMS begins with it */
 #define END_LIVE "end_conversation"         /* only where there is one */
 #define AT "\"at\":{\"type\":\"string\",\"description\":\"Local date and time, YYYY-MM-DDTHH:MM, worked out from what the user said and the current time. Ask when they gave no time\"},"
-#define REPEAT "\"repeat\":{\"type\":\"array\",\"items\":{\"type\":\"string\",\"enum\":[\"mon\",\"tue\",\"wed\",\"thu\",\"fri\",\"sat\",\"sun\"]}," \
-    "\"description\":\"The days it comes again on, every week: all seven for every day, mon to fri for weekdays or work days. Leave out for once\"}"
+#define INSTEAD "Use change_timer when they correct or move one. If also_set in the result holds the one that this was to replace, delete that with cancel_timer."
+#define DAYS "\"mon\",\"tue\",\"wed\",\"thu\",\"fri\",\"sat\",\"sun\""
+#define REPEAT "\"repeat\":{\"type\":\"array\",\"items\":{\"type\":\"string\",\"enum\":[" DAYS "]},\"description\":\"The days it comes again on, every week: all seven for every day, mon to fri for weekdays or work days. Leave out for once\"}"
 /* parameters: JSON Schema.  Descriptions are the AI's only manual: what for, and what to do in doubt */
 static const struct { const char *name, *about, *params; int users, (*when)(void), there; } tools[] = {        /* users: enum tool_user, 0 for all; when: only while this is not 0, NULL always;
                                              * there: 1 another paired Echo can be asked to do it, by an argument ECHO that tools_list adds; 2 all of them do it, and what each one
                                              * tells comes back; 3 so, but only where there was nothing to do here */
     { "set_timer", "Starts a countdown that rings at its end. For anything counted from now (\"in 10 minutes\", \"for the pasta\"). "
-      "Use set_reminder instead when the user wants to be told something, set_alarm to be woken.",
+      "Use set_reminder instead when the user wants to be told something, set_alarm to be woken. " INSTEAD,
       "{\"type\":\"object\",\"properties\":{\"seconds\":{\"type\":\"integer\",\"description\":\"How long, 1 to 86400, as the user said it: ask when they did not\"},"
       "\"label\":{\"type\":\"string\",\"description\":\"What it is for, in a word or two, such as pasta. Leave out if not said\"}},\"required\":[\"seconds\"]}", 0, NULL, 1 },
-    { "set_alarm", "An alarm clock: rings at a time of day, on and on until somebody stops it. For waking up (\"wake me at seven\") and whatever the user calls an alarm.",
+    { "set_alarm", "An alarm clock: rings at a time of day, on and on until somebody stops it. For waking up (\"wake me at seven\") and whatever the user calls an alarm. " INSTEAD,
       "{\"type\":\"object\",\"properties\":{" AT REPEAT ","
       "\"label\":{\"type\":\"string\",\"description\":\"What it is for, in a word or two. Leave out if not said\"}},\"required\":[\"at\"]}", 0, NULL, 1 },
     { "ringing", "For the alarm or timer that rings now, or rang when the user began to speak: stop ends the ring, snooze lets an alarm ring again a little later. "
@@ -112,6 +113,13 @@ static const struct { const char *name, *about, *params; int users, (*when)(void
       "you are then given text as a request, with your tools. Otherwise text is only read out\"},"
       AT REPEAT "},\"required\":[\"text\",\"at\"]}", 0, NULL, 1 },
     { "list_timers", "All running timers and coming alarms, reminders and routines, with their numbers and the time left.", "{\"type\":\"object\",\"properties\":{}}", 0, NULL, 1 },
+    { "change_timer", "Changes a timer, an alarm, a reminder or a routine that is set: more or less time, another time, other days, other words. For \"five more minutes\", \"no, make it eight\". "
+      "What you leave out stays as it is: do not ask for it.",
+      "{\"type\":\"object\",\"properties\":{\"kind\":{\"type\":\"string\",\"enum\":[\"timer\",\"alarm\",\"reminder\",\"routine\"]},"
+      "\"number\":{\"type\":\"integer\",\"description\":\"Its number. Leave out when you do not know it: with one of that kind that one is meant, with several you are told them\"},"
+      "\"add_seconds\":{\"type\":\"integer\",\"description\":\"For a timer: so much more, or less with a minus\"},\"seconds\":{\"type\":\"integer\",\"description\":\"For a timer: so long from now, in place of what is left\"},"
+      "\"at\":{\"type\":\"string\",\"description\":\"For the others: the new local date and time, YYYY-MM-DDTHH:MM\"},"
+      "\"repeat\":{\"type\":\"array\",\"items\":{\"type\":\"string\",\"enum\":[" DAYS ",\"once\"]},\"description\":\"The days it comes again on from now on, all of them; once: it no longer comes again\"},\"text\":{\"type\":\"string\",\"description\":\"Its new words\"}},\"required\":[\"kind\"]}", 0, NULL, 1 },
     { "cancel_timer", "Deletes a timer, an alarm, a reminder or a routine for good. For all of a kind use 0 straight away; for one, look up its number with list_timers first.",
       "{\"type\":\"object\",\"properties\":{\"number\":{\"type\":\"integer\",\"description\":\"Its number; 0 for all of that kind\"},"
       "\"kind\":{\"type\":\"string\",\"enum\":[\"timer\",\"alarm\",\"reminder\",\"routine\",\"all\"],\"description\":\"What the user named; all only when they mean every kind\"}},\"required\":[\"number\",\"kind\"]}", 0, NULL, 1 },
@@ -405,6 +413,7 @@ static void run(const char *name, const struct json *j, int a, const char *place
     else if (!strcmp(name, "set_reminder")) plans_set(j, a, ITEM_REMINDER, b);
     else if (!strcmp(name, "set_alarm")) plans_set(j, a, ITEM_ALARM, b);
     else if (!strcmp(name, "ringing")) plans_ringing(j, a, b);
+    else if (!strcmp(name, "change_timer")) plans_change(j, a, b);
     else if (!strcmp(name, "list_timers")) plans_list(b);
     else if (!strcmp(name, "cancel_timer")) plans_cancel_tool(j, a, b);
     else if (!strcmp(name, "get_weather")) get_weather(j, a, place, l, b);

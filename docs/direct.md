@@ -70,7 +70,7 @@ The AI chooses these by itself; just ask. They run on the Echo ([`direct_tools.c
 
 | | For example |
 |---|---|
-| Timers | "Set a pasta timer for nine minutes", "How long is left?" |
+| Timers | "Set a pasta timer for nine minutes", "How long is left?", "Five more minutes" |
 | [Alarms](#alarms), once or on the days you choose | "Wake me at seven", "Wake me at 6:30 on weekdays", "Snooze", "Cancel my alarm" |
 | Reminders, once or on the days you choose | "Remind me at eight tomorrow to take the bins out", "every Monday and Thursday" |
 | Routines: something the AI does by itself at a time | "Every weekday at seven, tell me the weather and play CBC Radio One" |

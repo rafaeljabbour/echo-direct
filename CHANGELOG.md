@@ -2,6 +2,12 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-26 — "Five more minutes"
+
+- **"Five more minutes." "No, make it seven in the evening." "Only on weekdays."** The timer, alarm or reminder that is set is changed, in one step. Before, the AI had
+  to look it up, delete it and set another, and could leave you with two.
+- A timer on the **Overview** has a button **+5 min**.
+
 ## 2026-12-26 — To your phone
 
 - **"Send me the shopping list." "Send that address to my phone."** A text comes to your phone, with a link to tap where there is one.

@@ -2309,7 +2309,7 @@ static void respond_secret(int fd, struct req *r, const char *name, char *secret
  *                                      "rev" as GET gave it; 409: something else was saved since
  *                    "test <what>"     listen, speak, an AI's number, live-<its number> or connection-<number>, in the background: GET has the outcome
  *                    "speech home" | "speech cloud" | "speech saved"   which speech service comes first
- *                    "plan {...}"      a reminder or routine, as the AIs set one: "text", "at", "repeat", "carry_out"; with "alarm": true an alarm (direct_plans.c)
+ *                    "plan {...}"      a reminder or routine, as the AIs set one: "text", "at", "repeat", "carry_out"; with "alarm": true an alarm; with "number" and "kind" it changes that one, as change_timer does (direct_plans.c)
  *                    "cancel <number>"   a timer, alarm, reminder or routine ("timers" of GET); 0: all
  *                    "ring stop" | "ring snooze"   what rings now
  *                    "remember <text>" | "forget <number>"   what the AIs are told with every question ("notes" of GET, direct_notes.c); 0: all

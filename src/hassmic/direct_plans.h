@@ -14,12 +14,13 @@ void plans_said(int number, int aloud);             /* it was; not ALOUD: there 
 /* The tools of the AIs: the arguments A of J, what came of it into B as JSON */
 void plans_timer(const struct json *j, int a, struct buf *b);
 void plans_set(const struct json *j, int a, enum item_kind kind, struct buf *b);     /* all that has a time of day */
+void plans_change(const struct json *j, int a, struct buf *b);       /* one that is there: its time, days or words */
 void plans_list(struct buf *b);
 void plans_ringing(const struct json *j, int a, struct buf *b);
 void plans_cancel_tool(const struct json *j, int a, struct buf *b);
 /* The settings page's (web.c /api/direct), no lock held.  In Home Assistant mode there are none */
 void plans_items(struct buf *b);                    /* all that has a time, as a JSON array */
-int  plans_page(const char *args, char *err, size_t cap);       /* the settings page sets one: ARGS as an AI gives them to set_reminder, or with "alarm": true to set_alarm.  -1: why not */
+int  plans_page(const char *args, char *err, size_t cap);       /* the settings page sets one: ARGS as an AI gives them to set_reminder, with "alarm": true to set_alarm, with "number" to change_timer.  -1: why not */
 int  plans_cancel(int number);                      /* 0: all of them.  How many went */
 #define PLANS_SNOOZE_MIN 9                          /* as clock radios have it since the 1950s */
 int  plans_ring(int minutes, time_t *then);         /* all that rings here stops; MINUTES: the alarms ring again so much later, THEN.  How many there were */

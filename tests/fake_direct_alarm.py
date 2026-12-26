@@ -87,6 +87,34 @@ def snooze(port):
     finally: e.proc.kill()
 
 
+def change(port):
+    """What is set is changed in one step, and nothing is set twice"""
+    script = []; e = Clock(port, lambda service, j: script.pop(0) if script else text("Fine."))
+    def say(words, name, **args): script[:] = [use(name, **args)]; e.ask(words); return json.loads(e.asked()[1]["messages"][-1]["content"][0]["content"])
+    hour = lambda h: time.strftime("%Y-%m-%dT%H:%M", time.localtime(time.time() + h * 3600)); left = lambda t: t["due"] - time.time()
+    try:
+        assert "none of that kind" in say("Five minutes more.", "change_timer", kind="timer", add_seconds=300)["error"]
+        say("Ten minutes for the pasta.", "set_timer", seconds=600, label="pasta"); a = say("Five minutes more.", "change_timer", kind="timer", add_seconds=300); t, = e.left()
+        assert a["changed"] and a["text"] == "pasta" and 880 < left(t) <= 900 and t["total"] == 900, (a, t)
+        say("No, four minutes from now.", "change_timer", kind="timer", number=t["number"], seconds=240); t, = e.left(); assert 220 < left(t) <= 240 and t["total"] == 240, t
+        assert "cancel_timer" in say("Ten minutes less.", "change_timer", kind="timer", add_seconds=-600)["error"] and "what should" in say("Change it.", "change_timer", kind="timer")["error"] and e.left() == [t]
+        yield "a timer: more, less, or anew; the one there is needs no number"
+        a = say("And one for the eggs.", "set_timer", seconds=300, label="eggs"); assert [x["text"] for x in a["also_set"]] == ["pasta"], a; a = say("One minute more.", "change_timer", kind="timer", add_seconds=60); assert "which" in a["error"] and [x["text"] for x in a["timers_and_reminders"]] == ["pasta", "eggs"], a
+        n = e.page()["timers"][1]["number"]; assert e.browser.call("POST", "/api/direct", b'plan {"kind":"timer","number":%d,"add_seconds":300}' % n)[0] == 200 and 560 < left(e.left()[1]) <= 600; assert e.browser.call("POST", "/api/direct", b'plan {"kind":"timer","number":99,"add_seconds":300}')[0] == 400
+        yield "the second is set and the AI told of the first; it is told both when it does not say which, and the page has a button"
+        say("Forget them.", "cancel_timer", number=0, kind="all"); H7 = hour(7); say("Wake me.", "set_alarm", at=hour(5), label="work"); a = say("No, make it later.", "change_timer", kind="alarm", at=H7, repeat=[], seconds=0, add_seconds=0, text="", number=0); t, = e.left(); assert a["at"].endswith(H7[-5:]) and 6.9 < left(t) / 3600 <= 7 and t["text"] == "work", (a, t)
+        a = say("On every day.", "change_timer", kind="alarm", repeat=WEEK); t, = e.left(); assert t["days"] == 127 and left(t) < 86400 and a["at"].endswith(H7[-5:]) and a["repeat"] == WEEK, (a, t)
+        day = time.strftime("%a", time.localtime(time.time() + 7 * 3600 + 3 * 86400)).lower(); say("Only then.", "change_timer", kind="alarm", repeat=[day]); t, = e.left(); assert 3.2 < left(t) / 86400 < 3.4, t
+        say("Every day after all, and call it run.", "change_timer", kind="alarm", repeat=WEEK, text="run"); t, = e.left(); assert left(t) < 86400 and t["text"] == "run", t
+        assert "seconds" in say("Longer.", "change_timer", kind="alarm", add_seconds=60)["error"] and "over already" in say("Once, in 2021.", "change_timer", kind="alarm", at="2021-01-01T07:00", repeat=["once"])["error"] and e.left() == [t]
+        yield "an alarm: its time, its days, its words; the first of the new days, and what was not named stays"
+        due = int(time.time()) + 1; t["due"] = due; e.stop(); e.write("direct-timers.json", json.dumps([t])); e.start(); e.until(e.rings, "the ring"); n = e.rings(); say("In two hours.", "change_timer", kind="alarm", at=hour(2)); e.until(lambda: not e.page()["timers"][0]["rings"], "the ring's end")
+        t, = e.left(); assert 1.9 < left(t) / 3600 <= 2 and not t["began"], t; time.sleep(0.6); assert e.rings() == n
+        yield "one that rings right now stops, and rings at its new time"
+    except BaseException: print(e.log()[-3000:]); raise
+    finally: e.proc.kill()
+
+
 def missed(port):
     """The Echo was off, or did not know the time"""
     e = Clock(port)
@@ -165,4 +193,4 @@ def talk(port):
     finally: e.proc.kill()
 
 
-if __name__ == "__main__": play([rings, quiet, snooze, missed, clocks, busy, talk], 26800)
+if __name__ == "__main__": play([rings, quiet, snooze, change, missed, clocks, busy, talk], 26800)

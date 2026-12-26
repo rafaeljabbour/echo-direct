@@ -65,7 +65,8 @@ ws.c, tls.c      the connection        call.c    the microphone and the speaker 
 taken out, a gate and a gain, a jitter buffer and the mixer's Voip stream, tuned on real Echos. A conversation is one
 more owner of a call (`CALL_TALK`), beside Drop In, a phone and a plugin, with all that follows: one at a time, music
 paused, the button and "stop" end it, muted microphones send silence. main.c only learns that owner's name, in the two
-places where it hands the button and a hang-up to whoever has the call.
+places where it hands the button and a hang-up to whoever has the call, and where a wake word gets its priority among
+several Echos.
 
 One thing differs from a call: call.c keeps an estimate of how loud the Echo's own sound comes back, and turns the
 microphone down unless somebody is clearly louder. Left free, that estimate takes whoever talks over the AI for echo, and

@@ -401,7 +401,7 @@ const HELP = {
     },
     compare: [
       ['Who takes part', {
-        hassmic: ['-', 'Only Echos running hassmic: tablets and other satellites are left to Home Assistant, where the first device to wake up wins'],
+        hassmic: ['-', 'Only Echos running hassmic: tablets and other satellites wake up beside them (Home Assistant then answers the first)'],
         kiosk: ['+', 'Kiosk Satellite tablets too, when they listen for the same wake word (“Alexa”), and Echos in this mode'] }],
       ['Protection', {
         hassmic: ['+', 'Only your Echos: claims are signed with the network\'s key, so nothing else on the network can silence an Echo'],
@@ -414,7 +414,7 @@ const HELP = {
         kiosk: ['-', 'Every wake word waits the full window (below), even with no other device around'] }],
       ['Lost on Wi-Fi', {
         hassmic: ['+', 'The winner says it answers, so an Echo that heard the wake word late stays quiet too'],
-        kiosk: ['-', 'A lost claim means two devices answer; Home Assistant then lets only the first through'] }],
+        kiosk: ['-', 'A lost claim means two devices answer; only Home Assistant then lets just the first through'] }],
       ['Firewall', {
         hassmic: ['+', 'Nothing to open'],
         kiosk: ['-', 'Opens UDP port 2330 in the Echo\'s firewall, outside the range it otherwise allows'] }],
@@ -2504,14 +2504,13 @@ function buildEchos(el, arbSetting, arbKids) {
 function renderNetwork() {
   if (!netHead) return;
   const a = state.arbitration; netHead.innerHTML = ''; netWarn.innerHTML = '';
-  if (!a && state.direct) { netHead.append('Add your other Echos by address below, to compare and copy settings.'); return; }
-  if (!a) { netHead.append('The Echo network does not run on this Echo: it needs the wake word heard here, and ESPHome. Add other Echos by address below.'); return; }
+  if (!a) { netHead.append(`The Echo network does not run on this Echo: it needs the wake word heard here${state.direct ? '' : ', and ESPHome'}. Add other Echos by address below.`); return; }
   const n = a.members.length + 1;
   netHead.append(...[h('span', { class: 'dot' + (a.network && n > 1 ? ' ok' : '') }),
     a.network ? (n > 1 ? `${n} Echos share a network` : 'Only this Echo in its network') : 'Looking for other Echos…',
     a.network ? h('code', { title: 'Network id' }, a.network) : null,
     a.pairing ? h('span', { class: 'badge acc' }, 'Pairing with the volume keys') : null].filter(Boolean));
-  const out = a.others || [];
+  const out = (!state.direct && a.others) || [];                  // direct mode: directPairing() below
   const stuck = out.filter((o) => o.state === 'none' && o.for_s > 60);
   const nets = new Set(out.filter((o) => o.network).map((o) => o.network));
   const warn = (text) => netWarn.append(h('div', { class: 'callout' }, icon('warn'), h('p', {}, text)));
@@ -2524,6 +2523,7 @@ function renderNetwork() {
   const odd = a.members.filter((m) => myMode && m.arbitrates && (m.mode || 'hassmic') !== myMode).map((m) => peerLabel(m.node));
   if (odd.length) warn(`${nameList(odd)} ${odd.length > 1 ? 'use' : 'uses'} the other arbitration mode (${myMode === 'kiosk' ? 'Echo network' : 'Kiosk Satellite'}): this Echo and ${odd.length > 1 ? 'they' : 'it'} do not settle wake words with each other, and both may answer. Set the same mode on every Echo.`);
   if (stuck.length) warn(`${nameList(stuck.map((o) => peerLabel(o.node)))} ${stuck.length > 1 ? 'have' : 'has'} not got the key for over a minute. Usually Home Assistant has not confirmed ${stuck.length > 1 ? 'their' : 'its'} tag: its Tags integration (part of the default configuration) is off, or ${stuck.length > 1 ? 'they are' : 'it is'} not adopted there. Pair with the volume keys instead.`);
+  if (state.direct) { netWarn.append(...directPairing(a.others || [])); return; }
   const more = h('details', { class: 'more', open: renderNetwork.open, ontoggle: () => { renderNetwork.open = more.open; } });
   netWarn.append(more);
   more.append(h('summary', {}, 'How Echos get the key'),
@@ -2644,6 +2644,7 @@ function arbOf(ip) {
 function netBadge(r) {
   if (!r) return null;
   if (r.member) return h('span', { class: 'badge ok' }, 'In the network');
+  if (state.direct) return h('span', { class: 'badge warn' }, 'Not paired');
   if (r.state === 'none') return r.for_s > 60 ? h('span', { class: 'badge warn', title: 'It has not been handed the key' }, 'No key yet') : h('span', { class: 'badge' }, 'Joining…');
   if (r.state === 'younger') return h('span', { class: 'badge warn', title: 'It should move into this network' }, 'Other network');
   return h('span', { class: 'badge warn', title: 'This Echo should move into that network' }, 'Older network');
@@ -2707,11 +2708,11 @@ function dropButton(r, name, hello) {
   if (!dr || !r || !r.member || !settingValue('drop_in')) return null;
   const mine = dr.state !== 'idle' && dr.peer === r.node, busy = dr.state !== 'idle' && !mine;
   return h('div', { class: 'echo-acts' }, h('button', { class: 'small' + (mine ? '' : ' primary'), 'data-k': 'drop ' + r.node, disabled: busy,
-    title: mine ? `End the Drop In with ${name}` : busy ? 'This Echo is in another Drop In' : act(`Talk to ${name}: it connects at once, or rings until its action button`, hello),
+    title: mine ? `End the Drop In with ${name}` : busy ? 'This Echo is in a Drop In with another' : act(`Talk to ${name}: it connects at once, or rings until its action button`, hello),
     onclick: () => dropIn(mine ? 'end' : r.node, name) }, icon('talk'), mine ? (dr.state === 'connected' ? 'End Drop In' : 'Cancel') : 'Drop In'));
 }
 // what came of a call that went out but did not connect (dropin.c dropin_results); refusals here come back as errors
-const DROPIN_FAILED = { busy: 'is in another Drop In', do_not_disturb: 'has do not disturb on', microphones_off: 'has its microphones off',
+const DROPIN_FAILED = { busy: 'is busy in another conversation or call', do_not_disturb: 'has do not disturb on', microphones_off: 'has its microphones off',
   drop_in_off: 'has Drop In off', declined: 'declined', not_answered: 'did not answer', no_answer: 'did not answer: is it on?',
   cancelled: 'cancelled', failed: 'did not connect (this Echo\'s log says why)' };
 async function dropIn(what, name) {

@@ -14,6 +14,7 @@ PORT, WEB = (26167, 26168) if WHICH == "gemini" else (26169, 26170)
 KEY = "K-live-secret"
 SPEECH = array.array("h", (int(6000 * math.sin(i * 0.1)) for i in range(12000))).tobytes()     # 0.5 s at 24 kHz
 said, seen, sessions, refuse = [""], [], [], [None]
+script = []                                                 # what the AI in turns answers first, one a request (fake_direct_echos.py)
 house = {"tools": ["wait", "lamp"], "calls": 0, "gone": 0}         # the connected service: the tool "wait" answers nobody; one named "bad" no provider takes
 
 
@@ -146,6 +147,7 @@ async def cloud(req):
     if req.path == "/house": return await home(req)
     body = await req.read(); seen.append((req.path, body))
     if req.path.endswith("transcriptions"): return web.json_response({"text": said[0]})
+    if req.path.endswith("messages") and script: return web.json_response(script.pop(0))
     if req.path.endswith("messages"): return web.json_response({"content": [{"type": "text", "text": "Claude here."}], "stop_reason": "end_turn"})
     if req.path.endswith("completions"): return web.json_response({"choices": [{"message": {"role": "assistant", "content": "In turns."}}]})
     return web.Response(body=SPEECH)
@@ -361,4 +363,4 @@ def main():
         os.killpg(proc.pid, signal.SIGTERM) if proc.poll() is None else None
 
 
-main()
+if __name__ == "__main__": main()

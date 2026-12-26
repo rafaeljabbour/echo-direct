@@ -84,6 +84,26 @@ more than questions do. The ring is lit for as long as it lasts.
 This is new, and tried only on a PC against stand-ins of the two services: not yet on an Echo with real keys. The design,
 and what is still open: [live.md](live.md).
 
+## Several Echos
+
+Paired, your Echos work together as they do with Home Assistant: only the one that heard you best answers, the others
+turn their music down meanwhile, and you can talk from one to another. The settings and their defaults are the same.
+
+**Pairing, once.** The **Echos** page finds the other Echos on the same network by itself and says which one comes first.
+Hold Volume up and Volume down together for 2 seconds on that Echo, then within two minutes on the other. The Bluetooth
+"connected" sound means it worked. On an Echo Show keep both buttons held: a short press is its action button. An Echo
+Input has no volume buttons, so it can be paired only through Home Assistant. With three or more, pair one at a time.
+
+**Drop In:** "Alexa, drop in on the other Echo", or the button on the **Echos** page. The AI knows the other Echos by the
+name each gave itself (`echo-dot-3-5695c4`), not by their rooms: with more than two Echos it may ask which one, and the page is the
+surer way. The AIs have this tool only while another paired Echo is there, and not in a live conversation. An Echo in a live
+conversation refuses a Drop In as busy.
+
+**A live conversation keeps the next wake word** that both Echos hear, even if the other one heard it better: the
+conversation ends and that Echo answers. A wake word it does not hear itself is the other Echo's as always.
+
+More: [Several Echos](wiki/Several-Echos.md), [Drop In](wiki/Drop-In.md).
+
 ## Radio
 
 The Echo finds stations by name, kind of music or place in [Radio Browser](https://www.radio-browser.info), a free
@@ -166,8 +186,7 @@ switch off the tools you would not want used by mistake.
 
 ## What direct mode does not do
 
-These need Home Assistant for now: announcements, playing from an address, the
-Bluetooth proxy, and Drop In. Several Echos in earshot of each other all answer. The AIs cannot look
+These need Home Assistant for now: announcements, playing from an address, and the Bluetooth proxy. The AIs cannot look
 things up online.
 
 ## When something fails
@@ -194,6 +213,8 @@ If the speaking service fails there is no voice to say it: the ring shows an err
   answered them, also those of a live conversation. They are kept in memory only.
 - Sound detection runs on the Echo: its audio is not kept or sent anywhere. Which sounds it heard and when, and when
   something last moved, are kept in memory only, and go to the AI when somebody asks about the room.
+- With other Echos paired, the names they gave themselves (model and the end of the hardware address) go to the AI with
+  each question, for Drop In. A Drop In itself goes straight from Echo to Echo, encrypted.
 - In a [live conversation](#live-conversations) all the sound of the room goes to that AI's provider until it ends, with the time, your
   town, the last questions and answers, and what the tools return.
 - A search for a station sends its words, and a two-letter country, to Radio Browser, and then which station was started: it

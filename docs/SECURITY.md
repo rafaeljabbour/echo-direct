@@ -965,7 +965,7 @@ Not seen on an Echo yet (2026-11-18): the launcher, the users, the filter's ARM 
 
 A call opens the called Echo's microphone, at once by default. Only a member of the Echo network can ask for one (the
 calls travel signed with the network's key), Home Assistant only over its encrypted link, the settings page only from
-an approved browser. Each call gets its own key from a fresh key exchange between the two Echos, so a recording stays
+an approved browser; in direct mode also the AI that was asked, whose tool can name only members. Each call gets its own key from a fresh key exchange between the two Echos, so a recording stays
 closed even to someone who gets the network key later. The audio goes straight between the two Echos and nowhere else.
 Do not disturb and the microphone switches refuse calls; "Drop In answers: after the action button" makes every call
 wait for a press on the Echo called (or, where "Answer calls by voice" is on, "<wake word>, answer" in a request

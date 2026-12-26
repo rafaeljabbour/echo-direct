@@ -2,6 +2,21 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-26 — Several Echos work together without Home Assistant
+
+In direct mode, with the Echos paired once by their volume buttons:
+
+- **Only the Echo that heard you best answers.** The others stay quiet and turn their music down meanwhile.
+- **Drop In** between them: "Alexa, drop in on the other Echo", or the button on the **Echos** page. An Echo in a live
+  conversation says it is busy.
+- "Stop" said to one Echo can end a timer that rings on another (**A stop another Echo heard ends the ring**, off by default).
+- **To pair:** the **Echos** page finds the other Echos by itself and says which one to press first: hold Volume up and
+  Volume down for 2 seconds on one, then on the other. Echos already in one network through Home Assistant stay paired.
+- An Echo in a live conversation keeps the next wake word, as one that is answering does.
+- **Echo Show:** "Speech on screen" shows your question and the answer in direct mode too. Off by default.
+- Tried on a PC with two simulated Echos, not yet on real ones
+  ([several Echos](docs/direct.md#several-echos)).
+
 ## 2026-12-26 — The setup's "answer from an AI" now takes
 
 Picking "Straight from an AI" in the setup left the Echo waiting for Home Assistant: it restarted the satellite in a way

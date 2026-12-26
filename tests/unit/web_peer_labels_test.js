@@ -46,6 +46,20 @@ async function main() {
   reply('a', { node: a.node, note: 'Late' });
   await new Promise(setImmediate);
   assert.equal(old.textContent, 'Log in through echo-a');
+  // direct mode's pairing steps (direct_words.js): first on the Echo that is to take the network's key
+  const words = fs.readFileSync(path.join(__dirname, '../../web/direct_words.js'), 'utf8').match(/^function directPairing\(.*?^}/ms)[0];
+  const text = (x) => (Array.isArray(x) ? x.map(text).join('') : x == null ? '' : String(x));
+  const page = vm.createContext({ others: new Map([['b', { echo: { hello: { node: 'echo-b' } } }], ['show', { echo: { hello: { node: 'echo-show', action: 'volume_keys' } } }],
+    ['input', { echo: { hello: { node: 'echo-input', codename: 'cupcake' } } }]]), echo: { hello: { node: 'echo-a' } }, peerLabel: (n) => n, h: (tag, at, ...kids) => text(kids), callout: (kind, ...kids) => text(kids) });
+  vm.runInContext(words, page);
+  const steps = (...out) => page.directPairing(out);
+  for (const [state, order] of [['none', /On echo-b, hold.*same on this Echo/], ['younger', /On echo-b, hold.*same on this Echo/], ['older', /On this Echo, hold.*same on echo-b/]])
+    assert.match(steps({ node: 'echo-b', state })[0], order, state);
+  assert.doesNotMatch(steps({ node: 'echo-b', state: 'none' })[0], /Echo Show|one Echo at a time/i);
+  assert.match(steps({ node: 'echo-show', state: 'none' })[0], /On an Echo Show, keep both/);
+  assert.match(steps({ node: 'echo-input', state: 'none' })[0], /no volume buttons/);
+  assert.match(steps({ node: 'echo-b', state: 'none' }, { node: 'echo-show', state: 'none' })[1], /one Echo at a time/);
+  console.log('web peer labels: the pairing steps, in the order the network needs');
   console.log('web peer labels: note, fallbacks, stable target and stale reply ok');
 }
 main().catch((err) => { console.error(err); process.exitCode = 1; });

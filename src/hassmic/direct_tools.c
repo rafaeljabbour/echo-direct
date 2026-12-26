@@ -17,12 +17,14 @@
 #include <time.h>
 #include <unistd.h>
 #include "a2dp.h"
+#include "arb.h"
 #include "clock.h"
 #include "core.h"
 #include "direct_mcp.h"
 #include "direct_radio.h"
 #include "direct_sense.h"
 #include "direct_tools.h"
+#include "dropin.h"
 #include "http.h"
 #include "live.h"
 #include "logread.h"
@@ -114,6 +116,25 @@ void tool_put(struct buf *b, enum tool_style s, const char *name, const char *ab
     puts_(b, as[s].open); put_json(b, name); puts_(b, ",\"description\":"); puts_(b, about);
     puts_(b, as[s].params); puts_(b, params); puts_(b, as[s].close);
 }
+/* The tool "drop_in" names the Echos there are now.  Not for a live conversation: that is a call itself (call.h) */
+#define DROP_IN "drop_in"
+static void drop_in_put(struct buf *b, enum tool_style s)
+{
+    char m[2048], node[64]; struct json j = { 0 }; struct buf p = { 0 }; int n = 0;
+    if (s == TOOLS_REALTIME || s == TOOLS_GEMINI || !dropin_running() || !dropin_enable(-1)) return;
+    arb_members_json(m, sizeof m);
+    puts_(&p, "{\"type\":\"object\",\"properties\":{\"echo\":{\"type\":\"string\",\"enum\":[");
+    if (!json_parse(&j, m, strlen(m))) JSON_EACH(&j, 0, k) if (json_str(&j, json_get(&j, k, "node"), node, sizeof node)) { if (n++) puts_(&p, ","); put_json(&p, node); }
+    puts_(&p, "]}},\"required\":[\"echo\"]}");
+    b->bad |= p.bad;
+    if (n && !p.bad) {
+        puts_(b, ",");
+        tool_put(b, s, DROP_IN, "\"Drop In: lets the user talk through this speaker to somebody at another Echo in the home. Only when the user asks for it. "
+                 "With one Echo to choose from, take it whatever room the user names; with more, ask which one unless its name says it. "
+                 "The result connected: both rooms hear each other already, so say one word or two. ringing: somebody there has to answer first. Anything else is why there is no call.\"", p.p);
+    }
+    json_free(&j); buf_free(&p);
+}
 void tools_list(struct buf *b, enum tool_style s)
 {
     for (size_t i = 0; i < sizeof tools / sizeof *tools; i++) {
@@ -123,6 +144,7 @@ void tools_list(struct buf *b, enum tool_style s)
         if (i) puts_(b, ",");
         tool_put(b, s, tools[i].name, about.p ? about.p : "\"\"", tools[i].params); buf_free(&about);
     }
+    drop_in_put(b, s);
 }
 
 /* ---------------------------------------------------------------- the time */
@@ -417,6 +439,14 @@ static void bluetooth_disconnect(struct buf *b)
     int n = a2dp_leave();
     if (n < 0) no(b, "Bluetooth audio is not available"); else if (!n) puts_(b, "{\"disconnected\":0,\"note\":\"nothing was connected\"}"); else putf(b, "{\"disconnected\":%d}", n);
 }
+static void drop_in(const struct json *j, int a, const volatile int *stop, struct buf *b)
+{
+    char to[64], why[120]; int r;
+    json_str(j, json_get(j, a, "echo"), to, sizeof to);
+    if (dropin_call(to, why, sizeof why)) { no(b, why); return; }
+    while ((r = dropin_last(NULL)) < 0 && !*stop) usleep(50000);        /* (dropin.c gives up after 4 s without a word from there) */
+    if (r < 0) no(b, "the user interrupted"); else putf(b, "{\"result\":\"%s\"}", dropin_results[r]);
+}
 static void speech_service(const struct json *j, int a, struct buf *b)
 {
     char use[20], s[300]; json_str(j, json_get(j, a, "use"), use, sizeof use);
@@ -441,6 +471,7 @@ void tools_run(const char *name, const struct json *j, int a, const char *place,
     else if (!strcmp(name, "room_sense")) sense_room(b);
     else if (!strcmp(name, "notify_on_motion")) sense_notify(j, a, b);
     else if (!strcmp(name, "speech_service")) speech_service(j, a, b);
+    else if (!strcmp(name, DROP_IN)) drop_in(j, a, stop, b);
     else if (!strcmp(name, END_LIVE)) live_goodbye(b);
     else if (!mcp_run(name, j, a, stop, b)) no(b, "there is no such tool");
 }

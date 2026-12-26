@@ -77,7 +77,7 @@
 /* ---------------------------------------------------------------- the run (core_lock held) */
 
 enum { JOB_NONE, JOB_ANSWER, JOB_SILENCE };
-static pthread_cond_t wake_worker = PTHREAD_COND_INITIALIZER;
+static pthread_cond_t wake_worker;          /* by CLOCK_MONOTONIC: the time of day may be put back meanwhile (direct_start) */
 static int job;
 static int look;                            /* a request began: look_ahead */
 static unsigned gen;
@@ -1445,7 +1445,7 @@ static void *worker(void *arg)
         pthread_mutex_lock(&core_lock);
         int done = 0;                       /* with a conversation */
         while (!job && !look && !early_wanted() && !(waits && at_rest()) && !(at_rest() && (done = over()))) {
-            struct timespec t; clock_gettime(CLOCK_REALTIME, &t); t.tv_sec += waits || to_learn.n ? 1 : 10;
+            struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); t.tv_sec += waits || to_learn.n ? 1 : 10;
             if (pthread_cond_timedwait(&wake_worker, &core_lock, &t)) {
                 int rest = at_rest(); pthread_mutex_unlock(&core_lock);
                 if (rest) wire_rest();
@@ -2090,6 +2090,7 @@ char *direct_models(void)
 
 void direct_start(void)
 {
+    pthread_condattr_t a; pthread_condattr_init(&a); pthread_condattr_setclock(&a, CLOCK_MONOTONIC); pthread_cond_init(&wake_worker, &a); pthread_condattr_destroy(&a);
     atomic_store(&running, 1);
     pthread_t t;
     if (pthread_create(&t, NULL, worker, NULL)) { fprintf(stderr, "direct: not available\n"); return; }

@@ -29,7 +29,8 @@ static const struct live_service *const services[] = { &live_gemini, &live_opena
 #define FRAME CALL_FRAME
 #define PIECE (2 * FRAME)                   /* of the microphone a message: 40 ms */
 #define MIC_MAX (2 * RATE)                  /* waiting for a slow network */
-#define PLAY_MAX (60 * RATE)                /* of an answer, which comes faster than it plays */
+#define PLAY_BLOCK (2 * RATE)               /* an answer comes faster than it plays, and waits in pieces of this size */
+#define PLAY_MAX (300 * RATE)               /* ...up to this much, 9.6 MB; what comes beyond it is not played */
 #define AHEAD 5                             /* frames call.c has before they play: what is still heard after a cut */
 #define SETUP_S 10
 #define QUIET_MS 20000                      /* nobody says anything */
@@ -39,16 +40,18 @@ static const struct live_service *const services[] = { &live_gemini, &live_opena
 
 enum { OFF, SETUP, TALK };
 struct job { char id[100], name[80]; char *args; int last, gone; };
+struct block { struct block *next; int16_t pcm[PLAY_BLOCK]; };
 
 static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
-static pthread_cond_t moved, mic_more, job_more;    /* anything the owner, the reader or a waiting live_talk looks at; the sender's; the tools' */
+static pthread_cond_t moved, mic_more, job_more;    /* anything the owner or a waiting live_talk looks at; the sender's; the tools' */
 static pthread_once_t once = PTHREAD_ONCE_INIT;
 static struct {
     int phase, id, ready, failed; volatile int stop; const char *why; struct live_fault fault;
     const struct live_service *sv; struct ws ws; int wired;     /* the connection stands: it may be hung up */
     char name[80], place[100]; void (*over)(const char *, const struct live_fault *);
     int16_t *mic; size_t mic_at, mic_n; unsigned lost;
-    int16_t *play; size_t play_at, play_n; long long play_got;      /* when the last of it came */
+    struct block *play, *play_end; size_t play_at, play_to, play_n;     /* the next sample in the first block, the room in the last, how many there are */
+    int play_full; long long play_got;                  /* PLAY_MAX was reached: nothing more until all is played or cut; when the last of it came */
     int gen, loud; uint32_t seq;                        /* call.c's media; the last frame given to it was no silence; how many were */
     char item[100]; long long item_in;                  /* the utterance that came last, its samples so far */
     long long began, active; int talker;                /* when somebody last said or did something; the user speaks now */
@@ -174,22 +177,51 @@ void live_failed(int status, const char *code, const char *said)
     }
     pthread_mutex_unlock(&mu);
 }
+/* The sound that waits for the speaker, all with mu held.  The reader never waits for room in it: what else the service
+ * says ("the user talks over you") comes behind the sound */
+static void play_clear(void)
+{
+    while (s.play) { struct block *b = s.play; s.play = b->next; free(b); }
+    s.play_end = NULL; s.play_n = 0; s.play_full = 0;
+}
+static size_t play_put(const int16_t *pcm, size_t n)        /* how many of them were taken */
+{
+    size_t at = 0;
+    while (at < n && !s.play_full) {
+        if (!s.play_end || s.play_to == PLAY_BLOCK) {
+            struct block *b = s.play_n < PLAY_MAX ? malloc(sizeof *b) : NULL;
+            if (!b) { s.play_full = 1; fprintf(stderr, "direct: live: %zu s of an answer wait already, the rest of it is left out\n", s.play_n / RATE); break; }
+            b->next = NULL;
+            if (s.play_end) s.play_end->next = b; else { s.play = b; s.play_at = 0; }
+            s.play_end = b; s.play_to = 0;
+        }
+        size_t m = n - at < PLAY_BLOCK - s.play_to ? n - at : PLAY_BLOCK - s.play_to;
+        memcpy(s.play_end->pcm + s.play_to, pcm + at, m * 2); s.play_to += m; s.play_n += m; at += m;
+    }
+    return at;
+}
+static void play_take(int16_t *out, size_t n)               /* n: no more than there are */
+{
+    while (n) {
+        size_t m = n < PLAY_BLOCK - s.play_at ? n : PLAY_BLOCK - s.play_at;
+        memcpy(out, s.play->pcm + s.play_at, m * 2); out += m; n -= m; s.play_at += m; s.play_n -= m;
+        if (s.play_at == PLAY_BLOCK) { struct block *b = s.play; s.play = b->next; s.play_at = 0; if (!s.play) s.play_end = NULL; free(b); }
+    }
+    if (!s.play_n) s.play_full = 0;
+}
+
+void live_said(const char *words) { log_private("direct: live: said: %s", words); }
 
 void live_voice(const char *b64, size_t n, const char *item)
 {
-    uint8_t *raw = malloc(n / 4 * 3 + 4); long got = raw ? b64_decode(b64, n, raw, n / 4 * 3 + 4) : -1; size_t k = got > 4 ? (size_t)got / 2 : 0, at = 0;
+    uint8_t *raw = malloc(n / 4 * 3 + 4); long got = raw ? b64_decode(b64, n, raw, n / 4 * 3 + 4) : -1; size_t k = got > 4 ? (size_t)got / 2 : 0;
     int16_t *pcm = k ? malloc(rate_max(&play_rate, k) * 2) : NULL;      /* (Gemini begins with pieces of a sample or two of nothing) */
-    if (pcm) k = rate_run(&play_rate, (const int16_t *)raw, k, pcm);
+    k = pcm ? rate_run(&play_rate, (const int16_t *)raw, k, pcm) : 0;
     pthread_mutex_lock(&mu);
-    if (strcmp(s.item, item)) { snprintf(s.item, sizeof s.item, "%s", item); s.item_in = 0; }
-    s.words_done = 1;
-    while (pcm && at < k && !s.stop) {
-        size_t room = PLAY_MAX - s.play_n, end = (s.play_at + s.play_n) % PLAY_MAX, m = k - at;
-        if (!room) { wait_ms(&moved, 1000); continue; }
-        if (m > room) m = room;
-        if (m > PLAY_MAX - end) m = PLAY_MAX - end;
-        memcpy(s.play + end, pcm + at, m * 2); at += m; s.play_n += m; s.item_in += (long long)m;
-        s.play_got = s.active = tls_now_ms();
+    if (!s.stop) {
+        if (strcmp(s.item, item)) { snprintf(s.item, sizeof s.item, "%s", item); s.item_in = 0; }
+        s.item_in += (long long)play_put(pcm, k);
+        s.words_done = 1; s.play_got = s.active = tls_now_ms();
         pthread_cond_broadcast(&moved);
     }
     pthread_mutex_unlock(&mu);
@@ -203,7 +235,7 @@ int live_cut(char *item, size_t cap)
     long long ahead = (int32_t)(s.seq - st.played) > 0 ? (long long)(s.seq - st.played) * FRAME : 0, left = (long long)s.play_n + ahead, heard;
     if (item) snprintf(item, cap, "%s", s.item);
     heard = s.item_in - left - 2 * FRAME;               /* (40 ms wait in the mixer) */
-    s.play_n = 0; s.active = tls_now_ms();
+    play_clear(); s.active = tls_now_ms();
     pthread_cond_broadcast(&moved);
     pthread_mutex_unlock(&mu);
     if (left > 0) LOGT(LOG_REQUESTS, "direct: live: talked over, %lld ms not said\n", left * 1000 / RATE);
@@ -222,7 +254,6 @@ void live_heard(const char *words)
     pthread_cond_broadcast(&moved);
     pthread_mutex_unlock(&mu);
 }
-void live_said(const char *words) { log_private("direct: live: said: %s", words); }
 
 void live_tool(const char *id, const char *name, const char *args)
 {
@@ -373,9 +404,7 @@ static int next_frame(int16_t *f)
     pthread_mutex_lock(&mu);
     size_t n = s.play_n < FRAME ? s.play_n : FRAME; int give = 0;
     if (n == FRAME || (n && tls_now_ms() - s.play_got > 60)) {
-        for (size_t i = 0; i < FRAME; i++) f[i] = i < n ? s.play[(s.play_at + i) % PLAY_MAX] : 0;
-        if (s.play_n >= PLAY_MAX - FRAME) pthread_cond_broadcast(&moved);       /* the reader may wait for the room */
-        s.play_at = (s.play_at + n) % PLAY_MAX; s.play_n -= n; s.loud = 1; give = 1;
+        memset(f, 0, FRAME * 2); play_take(f, n); s.loud = 1; give = 1;
     } else if (!n && s.loud) { memset(f, 0, FRAME * 2); s.loud = 0; give = 1; }     /* call.c repeats the last frame while none comes */
     if (give) s.seq++;
     pthread_mutex_unlock(&mu);
@@ -413,7 +442,7 @@ static void watch(int plays)
 static void reset(void)                     /* mu held: no conversation */
 {
     for (int i = 0; i < s.jobs; i++) free(s.job[i].args);
-    free(s.mic); free(s.play);
+    free(s.mic); play_clear();
     int id = s.id; memset(&s, 0, sizeof s); s.id = id;
     pthread_cond_broadcast(&moved);
 }
@@ -460,7 +489,7 @@ static int take(const struct live_ask *a, struct live_fault *f)
     pthread_mutex_lock(&mu);
     for (long long until = tls_now_ms() + 5000; s.phase != OFF && tls_now_ms() < until; ) wait_ms(&moved, 100);
     if (s.phase != OFF) rc = fault(f, LIVE_BUSY, "another conversation has not ended yet");
-    else if (!(s.mic = malloc(MIC_MAX * 2)) || !(s.play = malloc(PLAY_MAX * 2))) { reset(); rc = fault(f, 503, "no memory"); }
+    else if (!(s.mic = malloc(MIC_MAX * 2))) { reset(); rc = fault(f, 503, "no memory"); }
     else {
         s.phase = SETUP; s.id++; s.sv = sv; s.over = a->over; s.ws.fd = -1;
         snprintf(s.name, sizeof s.name, "%s", a->name); snprintf(s.place, sizeof s.place, "%s", a->place);

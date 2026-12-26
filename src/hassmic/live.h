@@ -62,7 +62,7 @@ extern const struct live_service live_gemini, live_openai;
 /* What a provider's file calls, holding no lock that live.c could wait for; from event() unless it says otherwise */
 int  live_send(struct buf *b);                          /* a message, freed here; from anywhere.  -1: not sent */
 void live_ready(void);                                  /* hello was taken */
-void live_voice(const char *b64, size_t n, const char *item);   /* a piece of the AI's voice; ITEM: which utterance, "" if that does not matter.  Waits while a minute lies ready */
+void live_voice(const char *b64, size_t n, const char *item);   /* a piece of the AI's voice; ITEM: which utterance, "" the service has no names for them.  Never waits */
 int  live_cut(char *item, size_t cap);                  /* the user talks over it: silence now.  How many ms of ITEM were heard, -1: nothing was left to say */
 void live_talker(int on);                               /* the user speaks, or no longer */
 void live_heard(const char *words);                     /* what the user said, whole or bit by bit */

@@ -17,8 +17,10 @@ struct update_state {
     char url[192];                  /* the release's page */
 };
 
-void update_start(void (*changed)(void));   /* thread; changed(): update_get() changed, called without locks */
+/* thread; changed(): update_get() changed, called without locks.  USUAL: the channel while nobody chose one; it looks every EVERY_S */
+void update_start(void (*changed)(void), int usual, int every_s);
 int  update_channel(int ch);                /* UPDATE_*, or -1 to read; a new channel is looked at at once */
+int  update_chosen(void);                   /* somebody chose the channel, "off" too: only then it is saved */
 void update_check(void);                    /* look now */
 void update_install(void);                  /* download and install the newest on the channel, if it is not what runs */
 void update_get(struct update_state *s);

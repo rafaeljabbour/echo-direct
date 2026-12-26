@@ -81,7 +81,7 @@ const DIRECT_HELP = {
   bluetooth_speaker_stay_connected: 'Keeps the speaker connected when "Play on a Bluetooth speaker" is switched off, so switching it on again is quick.',
   ring_live: 'Lets the designer below show a design on the Echo\'s ring while you work on it, with "Show on the Echo". The Echo\'s own lights (listening, answering, timers, volume) always come first.',
   plugins: 'A plugin is a program its author keeps working: another wake word engine, for instance. It runs shut in by itself and gets only what you accept when you install it. Off: no plugin runs. While on and one is installed, the Echo asks the plugin index once a day which plugins were withdrawn.',
-  online_updates: 'Release: finished versions. Beta: every new one as soon as it is built. The Echo looks every six hours, at this project\'s page on GitHub, and says here and on the Overview when there is something new; nothing is installed until you press Install. Every version is checked to be genuine, and one that does not start is undone by itself. Off: it never looks.',
+  online_updates: 'Release: finished versions. Beta: every new one as soon as it is built. The Echo looks once a day, at this project\'s page on GitHub, and says here and on the Overview when there is something new; nothing is installed until you press Install. Every version is checked to be genuine, and one that does not start is undone by itself. Off: it never looks.',
   kiosk_internet: 'Whether the Kiosk Satellite app may reach the internet, for its updates and for web pages it shows. On by default.',
   restart: 'Restarts the Echo, the same as pulling the plug and putting it back. It is gone for about a minute; nothing is forgotten.',
 };

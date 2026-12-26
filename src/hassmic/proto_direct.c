@@ -2281,7 +2281,7 @@ void direct_start(void)
     tools_start(&(struct tool_hooks){ { due, name_voice, name_first }, speech_choice });
     sense_start();
     radio_begin();
-    update_start(NULL);
+    update_start(NULL, UPDATE_RELEASE, 24 * 3600);          /* it offers a new version on the page, and installs none by itself */
     pthread_mutex_lock(&core_lock);
     sntp_enabled(1);                        /* no Home Assistant gives the time, and certificates need it */
     core_link(1, 1);                        /* the way in main.c starts runs: there is always someone to ask */

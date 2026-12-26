@@ -94,8 +94,8 @@ set up [from Windows](docs/WINDOWS.md) too, and one that runs the original `hass
 
 ## Updating
 
-On the settings page, set **System** > **Online updates** to **Release**. The Overview then shows **Install…** when there is a new version;
-nothing is installed until you press it. Or on the PC you installed from:
+The Echo looks once a day, and the Overview shows **Install…** when there is a new version. Nothing is installed until you press it. An Echo set up
+before this came asks on the Overview first; the switch is **System** > **Online updates**. Or on the PC you installed from:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/rafaeljabbour/echo-direct/main/install.sh | bash -s -- update <the Echo's address>

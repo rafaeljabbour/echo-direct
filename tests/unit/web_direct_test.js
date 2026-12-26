@@ -49,6 +49,10 @@ async function main() {
   assert.equal(asks(all(null, none, none)), false); assert.equal(asks(all(ai(null), part(works), part(works))), false); assert.equal(asks(ready), true);
   assert.match(run('homeStatus().text'), /Let the Echo look for them\?.*YesNo/);
   values.online_updates = 'release'; assert.equal(asks(ready), false); values.online_updates = 'off'; run('updNo()'); assert.equal(asks(ready), false); assert.doesNotMatch(run('homeStatus().text'), /look for them/);
+  // one that looked and does not any more: somebody switched it off
+  delete kept['updates-no']; assert.equal(asks(ready), true); assert.equal(asks({ ...ready, update: { channel: 'release' } }), false); assert.equal(asks(ready), false);
+  // an install that failed is said where it was pressed
+  look({ ...ready, update: { channel: 'release', newer: true, latest: '2027.01.01.000000', url: '', failed: 'download failed: no answer' } }); assert.match(run('homeStatus().text'), /is readyDownload failed: no answer.*Install…/);
   values.mute = true; assert.deepEqual([look(ready).cls, look(ready).title], ['bad', 'Not ready']); delete values.mute; delete values.online_updates; assert.deepEqual([...(look(ready), run('directMark()'))], ['ok', 'Answers directly']);
   assert.equal(look(all(ai(works, { goes_to: 'https://api.anthropic.com/v1' }), none, none)).title, 'Almost there'); assert.equal(run('homeMissing()').length, 1);
 

@@ -1,7 +1,8 @@
 /*
  * Online updates: the project's builds as published on GitHub by CI (.github/workflows/build.yml), for whoever switches
- * them on in Home Assistant.  The select "Online updates" picks the channel: off (the default: nothing is fetched),
- * beta (every build of main, as a release candidate, and every release) or release (releases only).  The update entity
+ * them on.  The select "Online updates" picks the channel: off (the default with Home Assistant: nothing is fetched),
+ * beta (every build of main, as a release candidate, and every release) or release (releases only; the default in direct
+ * mode, where the settings page does what the entity does here: update_start's USUAL).  The update entity
  * shows the newest build on that channel against what runs; its install button downloads this model's bundle and hands
  * it to root's installer, like a push from the PC (ota_handoff).
  *
@@ -12,7 +13,7 @@
  * needs no trust: GitHub over HTTPS, through http.c on hassmic's own TLS (tls.c).  Its
  * sockets are opened as the group the egress lock lets out (net_socket); a plain one would only reach the LAN.
  *
- * Looked at a minute after start, then every 6 hours, on a change of channel and when Home Assistant asks (the
+ * Looked at a minute after start, then every 6 hours (in direct mode once a day), on a change of channel and when Home Assistant asks (the
  * entity's "check").  Release: /releases/latest, the newest that is not a prerelease.  Beta: the highest version among
  * /releases?per_page=10, the newest of all: GitHub's list is not newest first (it starts with the release it marks
  * latest; 2026-10-02 an Echo on beta was offered the release before a newer beta that way).  Versions are the commit's time in UTC (2026.10.02.091530), the same for a commit published as beta
@@ -48,7 +49,7 @@
 #endif
 #define MAX_BUNDLE (16u << 20)          /* as for a push (ota.c) */
 #define FIRST_LOOK 60                   /* s after start: the network may not be up before */
-#define INTERVAL (6 * 3600)
+#define AGAIN (6 * 3600)                /* s, at most, after a look that failed */
 
 const char *const update_channels[3] = { "off", "beta", "release" };
 
@@ -71,7 +72,8 @@ static const char *server_name(void) { return sources_update_urls(NULL, 0, NULL,
 
 static pthread_mutex_t ulock = PTHREAD_MUTEX_INITIALIZER;
 MONO_COND(ucond)
-static int channel, want_check, want_install;           /* ulock */
+static int chosen = -1, usual = UPDATE_OFF, every = AGAIN, want_check, want_install;    /* ulock; chosen: -1 nobody did */
+static int channel(void) { return chosen < 0 ? usual : chosen; }
 static struct update_state st = { .current = CURRENT, .latest = CURRENT };      /* ulock */
 static char tag[64];                                    /* ulock: tag of st.latest; "" until a look found one */
 static void (*notify)(void);
@@ -362,9 +364,8 @@ static void *thread(void *arg)
     pthread_mutex_lock(&ulock);
     for (;;) {
         while (!want_check && !want_install && pthread_cond_timedwait(&ucond, &ulock, &next) != ETIMEDOUT) {}
-        int ch = channel, inst = want_install;
+        int ch = channel(), inst = want_install;
         want_check = want_install = 0;
-        next = mono_in(INTERVAL * 1000L);
         if (ch == UPDATE_OFF) {                         /* nothing to offer: what runs is the newest there is */
             snprintf(st.latest, sizeof st.latest, "%s", st.current); tag[0] = st.summary[0] = st.url[0] = 0; st.failed = 0;
         }
@@ -372,28 +373,30 @@ static void *thread(void *arg)
         if (ch != UPDATE_OFF) { if (inst) install(ch); else look(ch); }
         if (notify) notify();
         pthread_mutex_lock(&ulock);
+        next = mono_in((st.failed && every > AGAIN ? AGAIN : every) * 1000L);
     }
     return NULL;
 }
 
 /* ---------------------------------------------------------------- interface */
 
-void update_start(void (*changed)(void))
+void update_start(void (*changed)(void), int usually, int every_s)
 {
     pthread_t t;
     notify = changed;
-    pthread_mutex_lock(&ulock); want_check = 0; pthread_mutex_unlock(&ulock);     /* the saved channel: FIRST_LOOK applies */
+    pthread_mutex_lock(&ulock); usual = usually; every = every_s; want_check = 0; pthread_mutex_unlock(&ulock);     /* the saved channel: FIRST_LOOK applies */
     if (!pthread_create(&t, NULL, thread, NULL)) pthread_detach(t);
 }
 
 int update_channel(int ch)
 {
     pthread_mutex_lock(&ulock);
-    if (ch >= UPDATE_OFF && ch <= UPDATE_RELEASE && ch != channel) { channel = ch; want_check = 1; pthread_cond_signal(&ucond); }
-    ch = channel;
+    if (ch >= UPDATE_OFF && ch <= UPDATE_RELEASE) { if (ch != channel()) { want_check = 1; pthread_cond_signal(&ucond); } chosen = ch; }
+    ch = channel();
     pthread_mutex_unlock(&ulock);
     return ch;
 }
+int update_chosen(void) { pthread_mutex_lock(&ulock); int c = chosen >= 0; pthread_mutex_unlock(&ulock); return c; }
 
 /* Before the page switches them on: can this Echo reach GitHub at all?  Echos often sit on a network kept off the
  * internet, and a channel that never gets an answer would only say so in the update entity's summary.  Any HTTP answer

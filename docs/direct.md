@@ -569,6 +569,7 @@ If the speaking service fails there is no voice to say it: the ring shows an err
   is sent for that.
 - About once a day the Echo reads the newest suggested names, one small file ([`catalog.json`](../catalog.json)), from this project's
   repository on GitHub. Nothing about you or the Echo is sent. GitHub sees your internet address, as with any page you open there.
+- Once a day it asks GitHub for the newest release of this project, and sends its own version with that. **Online updates** > **Off** ends it.
 - At OpenAI the connection for the voice is opened while the AI still thinks; no words go over it before there is an answer.
 - The words go to the AI that was named, with the time, your town, the names of your lists and what you asked to be remembered; what is on a list, when you ask for it. A question about the weather sends the town asked
   for to Open-Meteo. The last twenty questions and answers of five minutes go along, whichever AI
@@ -658,8 +659,9 @@ takes the place of the usual check for that server, names and dates included. Fo
 The usual updates and plugins come from GitHub, a public service, so nothing here applies to them. An update or plugin server of your own at home can be trusted like any other; the signature is checked all the same.
 With **Check HTTPS certificates** off, media and Music Assistant take any certificate, also in place of a trusted one.
 
-**Online updates** (settings page > **System**) bring this project's releases without a PC. Off, as it comes, the Echo never looks. On
-**Release** it looks every six hours for a finished version, on **Beta** for every one that is built, and the Overview offers it. Press **Install…**:
+**Online updates** (settings page > **System**) bring this project's releases without a PC. On **Release**, as it comes, the Echo looks once a day for a finished
+version, and the Overview offers it. On **Beta** it looks for every one that is built. **Off**: it never looks. It never installs one by itself. What somebody chose stays, and an
+Echo that was on **Off** before this came stays there too: the Overview asks once whether it may look. Press **Install…**:
 the Echo downloads it from GitHub, checks this project's signature and starts again, in about a minute. A version that does not start is undone. An Echo set up
 before 2026-12-26 still asks the original project: update it once [from the PC](../README.md#updating) first.
 

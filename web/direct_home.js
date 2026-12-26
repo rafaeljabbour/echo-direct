@@ -56,7 +56,7 @@ function homeStatus() {
   return h('div', { class: 'card home-now' },
     h('div', { class: 'home-head ' + cls, role: 'status' }, h('span', { class: 'home-ic' }, icon(ic)), h('div', { class: 'grow' }, h('h3', {}, title), h('p', {}, text)), act || null),
     bad.map(([what, how, to], i) => h('div', { class: 'row info' }, h('div', { class: 'row-t' }, i ? h('div', { class: 'row-label' }, what) : null, h('p', { class: 'help' }, how)), to ? h('div', { class: 'ctl' }, typeof to === 'string' ? h('a', { class: 'home-go', href: to }, 'Look') : dirBtn('set up', 'Set up…', to, { class: 'primary' })) : null)),
-    updNew() ? row('Update', `Version ${dir.update.latest} is ready`, dir.update.busy ? `Installing: ${dir.update.percent} %` : updNotes(), dir.update.busy ? null : updBtn('update', 'Install…')) : null,
+    updNew() ? row('Update', `Version ${dir.update.latest} is ready`, dir.update.busy ? `Installing: ${dir.update.percent} %` : [dir.update.failed ? [big(dir.update.failed), h('br', {})] : null, updNotes()], dir.update.busy ? null : updBtn('update', 'Install…', { class: 'primary' })) : null,
     named.length ? row('Others answer by name', dirAnd(named.map((x) => `“${x.names[0]}”`)), `Say it first: “${homeWake()}, ${named[0].names[0]}, …”`) : null,
     dir.hears && !bad.length ? row('Your speech is handled', both ? where[dir.hears] : `Hearing: ${where[dir.hears].toLowerCase()} · Speaking: ${where[dir.speaks].toLowerCase()}`,
       (stands ? 'The service that comes first did not answer lately, so the second one stands in. ' : '')

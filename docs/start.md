@@ -75,8 +75,8 @@ Press **Add a note** under the Echo's name and write its room, "Kitchen". Your o
 
 ## Updates
 
-Set **System** > **Online updates** to **Release**. The Overview then says when there is a new version. Nothing is installed until you press
-**Install…**, and one that does not start is undone by itself.
+The Echo looks for a new version once a day, and the Overview says when there is one. Nothing is installed until you press **Install…**, and one
+that does not start is undone by itself. To switch the looking off: **System** > **Online updates** > **Off**.
 
 ## New router, new password
 

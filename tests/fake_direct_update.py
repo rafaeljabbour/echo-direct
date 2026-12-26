@@ -1,13 +1,23 @@
 #!/usr/bin/env python3
 """A new version found and installed from the settings page in direct mode (POST /api/direct "update ..."), on
-build/hassmic-host: GitHub and root's installer are fake_ha_update.py's stand-ins, and so are the bundles' keys."""
-import json, os, shutil, subprocess, sys, tempfile, threading, time
+build/hassmic-host: GitHub and root's installer are fake_ha_update.py's stand-ins, and so are the bundles' keys.  A new Echo looks
+once a day by itself and installs nothing; its clock is put forward for that (tests/fasttime.c)."""
+import json, mmap, os, shutil, subprocess, sys, tempfile, threading, time
 from http.server import ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from fake_ha_update import PCTOOL, ROOT, GitHub, installer, release
 from webclient import Browser, wait_port
 
 PORT, WEB, GH = 26191, 26192, 26193
+
+
+class Clock:
+    """the Echo's clock (tests/fasttime.c's struct shared): the computer's, put forward by skip()"""
+    def __init__(self, file):
+        with open(file, "wb") as g: g.write(bytes(80))
+        with open(file, "r+b") as g: self.m = memoryview(mmap.mmap(g.fileno(), 80)).cast("q")
+        self.m[0], self.m[3], self.m[8] = 1, time.time_ns() - time.monotonic_ns(), 2 ** 63 - 1
+    def skip(self, secs): self.m[2] += secs * 10 ** 9
 
 
 def main():
@@ -21,7 +31,8 @@ def main():
     gh = ThreadingHTTPServer(("127.0.0.1", GH), GitHub); threading.Thread(target=gh.serve_forever, daemon=True).start()
     threading.Thread(target=installer, args=(state, pub, stop), daemon=True).start()
     open(os.path.join(state, "config"), "w").write("wake_sound=off\n"); open(f("clock"), "w").write("ha")
-    env = dict(os.environ, HASSMIC_STATE=state, HASSMIC_PLAY="/dev/null", HASSMIC_CAP="/dev/zero", HASSMIC_CLOCK_FROM=f("clock"), HASSMIC_RELEASE_PUB=pub,
+    clock = Clock(f("clock-now")); config = lambda: open(os.path.join(state, "config")).read(); looks = lambda: sum("/releases" in h for h in GitHub.hits)
+    env = dict(os.environ, LD_PRELOAD=f"{ROOT}/build/fasttime.so", FASTTIME=f("clock-now"), HASSMIC_CATALOG="http://127.0.0.1:9/none", HASSMIC_STATE=state, HASSMIC_PLAY="/dev/null", HASSMIC_CAP="/dev/zero", HASSMIC_CLOCK_FROM=f("clock"), HASSMIC_RELEASE_PUB=pub,
                HASSMIC_UPDATE_API=f"http://127.0.0.1:{GH}/repos/o/r", HASSMIC_UPDATE_DOWNLOAD=f"http://127.0.0.1:{GH}/dl")
     def until(pred, what, secs=15):
         end = time.time() + secs
@@ -30,14 +41,24 @@ def main():
             time.sleep(0.1)
         raise AssertionError(f"timeout: {what}: {get()}")
     try:
-        proc = subprocess.Popen([f"{ROOT}/build/hassmic-host", "-P", "direct", "-p", str(PORT), "-n", "Test Echo", "-B", "-W", str(WEB), "-z", "0", "-a", "0", "-o", "0"], env=env, stderr=open(f("log"), "a"), start_new_session=True)
-        wait_port(WEB); b = Browser(WEB); assert b.login_with_button(proc), "no login"
+        def start(): p = subprocess.Popen([f"{ROOT}/build/hassmic-host", "-P", "direct", "-p", str(PORT), "-n", "Test Echo", "-B", "-W", str(WEB), "-z", "0", "-a", "0", "-o", "0"], env=env, stderr=open(f("log"), "a"), start_new_session=True); wait_port(WEB); return p
+        proc = start(); b = Browser(WEB); assert b.login_with_button(proc), "no login"
         get = lambda: json.loads(b.call("GET", "/api/direct")[2])["update"]
         def post(what): st, _, out = b.call("POST", "/api/direct", b"update " + what); return st, json.loads(out)
+        # nobody chose anything: it looks by itself, a minute after the start and then once a day, and only offers
+        publish("v2098.01.01.000000", key); u = get(); assert u["channel"] == "release" and not (u["newer"] or u["busy"] or u["looked"] or u["failed"]) and not looks(), u
+        clock.skip(61); until(lambda: get()["newer"], "the first look"); assert looks() == 1, GitHub.hits
+        clock.skip(23 * 3600); time.sleep(1); assert looks() == 1, "looked again on the same day"
+        clock.skip(3600); until(lambda: looks() == 2, "the next day's look"); u = get()
+        assert u["latest"] == "2098.01.01.000000" and not u["busy"] and not any("/dl/" in h for h in GitHub.hits) and not os.path.exists(os.path.join(state, "installed1")), (u, GitHub.hits)
+        b.set(wake_sound="on"); assert "wake_sound=on" in config() and "online_updates" not in config() and b"online_updates" not in b.call("GET", "/api/export")[2], "saved as if somebody had chosen it"
+        print("ok   a new Echo looks once a day and offers what is new; it installs nothing")
+        # somebody chose Off: that stays, over a restart too
+        b.set(online_updates="off"); assert "online_updates=off" in config(); proc.kill(); proc.wait(); proc = start(); GitHub.hits.clear(); clock.skip(61); time.sleep(1); clock.skip(2 * 86400); time.sleep(1)
         u = get(); assert u["channel"] == "off" and not (u["newer"] or u["busy"] or u["looked"] or u["failed"]), u
         for what in (b"look", b"install"): st, a = post(what); assert st == 400 and "off" in a["error"], a
-        assert not GitHub.hits, "looked while it is off"; print("ok   off: nothing is looked for or installed")
-        GitHub.releases.append(release("v2020.01.01.000000", False, "Old.")); b.set(online_updates="release"); until(lambda: get()["looked"], "a look")
+        assert not GitHub.hits, f"looked while it is off: {GitHub.hits}"; print("ok   off: nothing is looked for or installed")
+        GitHub.releases.clear(); GitHub.releases.append(release("v2020.01.01.000000", False, "Old.")); b.set(online_updates="release"); until(lambda: get()["looked"], "a look")
         u = get(); assert not u["newer"] and u["latest"] == "2020.01.01.000000", f"an older release offered: {u}"; print("ok   an older version is not offered")
         publish("v2099.01.01.093000", f("evil.key")); assert post(b"look")[0] == 200; until(lambda: get()["newer"], "the new version")
         u = get(); assert u["latest"] == "2099.01.01.093000" and u["url"].endswith("/v2099.01.01.093000") and not u["failed"], u; print("ok   a newer one is, with the page of its notes")

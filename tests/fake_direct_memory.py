@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """What direct mode remembers without being asked to, on build/hassmic-host: facts that an AI notices once a conversation is over
 (direct_notes.c, proto_direct.c learn), and what was said in the last weeks (direct_past.c).  Both until they are switched off."""
-import json, os, signal, stat, sys, time
+import json, os, signal, stat, sys, threading, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from fake_direct_faults import BUSY, Echo, play, text, use
 
@@ -15,7 +15,7 @@ def post(echo, body): echo.page(); st, _, out = echo.browser.call("POST", "/api/
 
 def noticed(port):
     """A conversation counts as over after 6 s here (2 % of 5 minutes)"""
-    script = []; echo = Echo(port, lambda service, j: script.pop(0) if learns(j) and script else text("Fine."), HASSMIC_DIRECT_PATIENCE="2", routes=lambda at: [{"title": t, "names": [t.lower()], "api": "anthropic", "url": at(t.lower()), "key": "K", "model": "m"} for t in ("Usual", "Other")])
+    script = []; echo = Echo(port, lambda service, j: (lambda x: x() if callable(x) else x)(script.pop(0) if learns(j) and script else text("Fine.")), HASSMIC_DIRECT_PATIENCE="2", routes=lambda at: [{"title": t, "names": [t.lower()], "api": "anthropic", "url": at(t.lower()), "key": "K", "model": "m"} for t in ("Usual", "Other")])
     notes = lambda: [(x["number"], x["text"], x["noticed"]) for x in echo.page()["notes"]]
     looks = lambda: [r for r in echo.asked() if learns(r)]
     try:
@@ -45,7 +45,12 @@ def noticed(port):
         echo.ask("What now?"); echo.until(lambda: any("oboe" in x[1] for x in notes()), "the next look, at that too", 20); assert looks()[-1]["messages"][0]["content"] == "- I play the oboe.\n- What now?\n", looks()[-1]["messages"]
         n = len(notes()); time.sleep(7); assert all("oboe" not in r["messages"][0]["content"] for r in looks()[3:]), "looked through again"
         yield "the AI could not look through it: it is looked through later, once"
-        assert post(echo, "learn off")[1]["learns"] is False and len(notes()) == n; echo.ask("I like cocoa."); time.sleep(8); assert not looks()
+        for how in "forget 0", "learn off":
+            post(echo, "learn on"); open_, script[:] = threading.Event(), [lambda: open_.wait(10) and keep(("Has a daughter called Mia.", 0)), text("done")]
+            echo.ask("My daughter is called Mia."); echo.until(looks, "a look at it"); assert post(echo, how)[0] == 200; open_.set(); time.sleep(2); assert not any("Mia" in x[1] for x in notes()), (how, notes())
+            post(echo, "remember The user has a dog."); script.clear()
+        yield "all is to be forgotten, or no more learned, while an AI looks through the words: nothing of it is kept"
+        n = len(notes()); assert post(echo, "learn off")[1]["learns"] is False; echo.ask("I like cocoa."); time.sleep(8); assert not looks()
         yield "switched off, nothing new is kept"
     except BaseException: print(echo.log()[-3000:]); raise
     finally: echo.proc.kill()

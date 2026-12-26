@@ -378,15 +378,16 @@ static void notice(const struct json *j, int a, struct buf *b)
     puts_(b, "[");
     JSON_EACH(j, facts, f) {
         json_str(j, json_get(j, f, "fact"), text, sizeof text); if (k++) puts_(b, ",");
-        const char *why = notes_notice(text, (int)json_int(j, json_get(j, f, "replaces"), 0), &number);
+        const char *why = direct_noticed(text, (int)json_int(j, json_get(j, f, "replaces"), 0), &number);
         if (why) no(b, why); else { putf(b, "{\"kept\":true,\"number\":%d}", number); log_private("direct: noticed: %s", text); }
     }
     puts_(b, "]");
 }
 static void forget(const struct json *j, int a, struct buf *b)
 {
-    int number = (int)json_int(j, json_get(j, a, "number"), -1), gone = notes_forget(number);
+    int number = (int)json_int(j, json_get(j, a, "number"), -1), gone;
     if (!number) direct_unlearn();
+    gone = notes_forget(number);
     if (gone) putf(b, "{\"forgotten\":%d}", gone); else no(b, "there is none with that number");
 }
 static void speech_service(const struct json *j, int a, struct buf *b)

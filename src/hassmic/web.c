@@ -2362,7 +2362,7 @@ static void direct_api(int fd, struct req *r)
         if (!atoi(what)) direct_unlearn();
         if (!notes_forget(atoi(what))) snprintf(err, sizeof err, "it is forgotten already");
     } else if (post && (!strcmp(r->body, "learn on") || !strcmp(r->body, "learn off"))) {
-        int on = r->body[7] == 'n'; if (!on) direct_unlearn(); if (notes_learning(on) != on) snprintf(err, sizeof err, "it could not be saved");
+        int on = r->body[7] == 'n'; if (notes_learning(on) != on) snprintf(err, sizeof err, "it could not be saved"); if (!on) direct_unlearn();
     } else if (post && (!strcmp(r->body, "past on") || !strcmp(r->body, "past off") || !strcmp(r->body, "past forget"))) {
         if (r->body[5] == 'f' ? past_forget() : past_switch(r->body[6] == 'n')) snprintf(err, sizeof err, "it could not be saved");
     } else if (post && !strncmp(r->body, "calendar remove ", 16)) {

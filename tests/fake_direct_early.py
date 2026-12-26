@@ -42,6 +42,35 @@ def pauses(port):
     finally: echo.proc.kill()
 
 
+def talking(echo):
+    """somebody begins, and goes on without a pause"""
+    echo.idle(); echo.seen.clear(); echo.seconds.clear(); began = now(); echo.proc.send_signal(signal.SIGUSR1); time.sleep(0.3); echo.write("cap.raw", array.array("h", (int(9000 * math.sin(i * 0.15)) for i in range(64000))).tobytes()); return began
+
+
+def long(port):
+    """A request of twenty seconds"""
+    echo = Echo(port, lambda service, j: text("Fine."))
+    try:
+        talking(echo); time.sleep(20); assert not echo.seen, "cut while the user still speaks"
+        echo.write("cap.raw", bytes(128000)); echo.until(echo.said, "an answer"); assert 20 <= echo.seconds[-1] <= 24 and len(echo.asked()) == 1, echo.seconds
+        yield "a request of twenty seconds: not cut, and the whole of it is written down"
+    except BaseException: print(echo.log()[-3000:]); raise
+    finally: echo.proc.kill()
+
+
+def endless(port):
+    """A TV after a false wake that never pauses"""
+    echo = Echo(port, lambda service, j: text("Fine.")); held = lambda: int(re.search(r"VmRSS:\s+(\d+)", open(f"/proc/{echo.proc.pid}/status").read())[1])
+    try:
+        echo.words = "\u0939" * 1300; before = held(); began = talking(echo); echo.until(lambda: heard(echo), "the end of the request", 70); took = heard(echo)[0][3] - began
+        assert 55 < took < 65 and echo.seconds == [60], (took, echo.seconds); echo.until(echo.said, "an answer"); echo.idle()
+        assert question(echo.asked()[0]) == echo.words and len(echo.seconds) == 1, "not all of its words, or it listens on"
+        assert held() - before < 9000, (before, held())
+        yield "a noise that never pauses: over after a minute, uploaded once, and answered with what is there"
+    except BaseException: print(echo.log()[-3000:]); raise
+    finally: echo.proc.kill()
+
+
 def slow(port):
     """A computer at home that needs two seconds for the words"""
     echo = Echo(port, lambda service, j: text("Fine."))
@@ -89,4 +118,4 @@ def softly(port):
     finally: echo.proc.kill()
 
 
-if __name__ == "__main__": play([pauses, softly, slow, lines], 26740)
+if __name__ == "__main__": play([pauses, softly, long, endless, slow, lines], 26740)

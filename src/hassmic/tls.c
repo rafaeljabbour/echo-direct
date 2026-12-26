@@ -210,7 +210,7 @@ static void name_add(char *out, size_t cap, const unsigned char *s, size_t n)
     size_t l = strlen(out);
     if (l + n + 3 > cap) return;
     if (l) { memcpy(out + l, ", ", 2); l += 2; }
-    for (size_t i = 0; i < n; i++) out[l++] = s[i] > ' ' && s[i] < 0x7f ? (char)s[i] : '?';
+    for (size_t i = 0; i < n; i++) out[l++] = s[i] >= ' ' && s[i] < 0x7f ? (char)s[i] : '?';
     out[l] = 0;
 }
 static void describe(const mbedtls_x509_crt *c, struct trust *s)

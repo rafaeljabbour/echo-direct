@@ -2308,7 +2308,7 @@ static void respond_secret(int fd, struct req *r, const char *name, char *secret
 /* /api/direct  GET   direct mode's settings, never a key (only whether there is one), its last trouble, how each service did last
  *              POST  "save <hex>"      the settings as JSON, sealed (seal2: they hold keys) -> as GET; what it changed is tested.
  *                                      "rev" as GET gave it; 409: something else was saved since
- *                    "test <what>"     listen, speak, an AI's number, live-<its number> or connection-<number>, in the background: GET has the outcome
+ *                    "test <what>"     listen, speak, an AI's number, live-<its number> or connection-<number>, in the background: GET has the outcome; calendar-<number>, before the answer
  *                    "speech home" | "speech cloud" | "speech saved"   which speech service comes first
  *                    "plan {...}"      a reminder or routine, as the AIs set one: "text", "at", "repeat", "carry_out"; with "alarm": true an alarm; with "number" and "kind" it changes that one, as change_timer does (direct_plans.c)
  *                    "cancel <number>"   a timer, alarm, reminder or routine ("timers" of GET); 0: all
@@ -2340,7 +2340,7 @@ static void direct_api(int fd, struct req *r)
         else if (direct_save(t, err, sizeof err) == -2) code = 409;
         crypto_wipe(t, cap); free(t);
     } else if (post && sscanf(r->body, "test %19s", what) == 1) {
-        if (direct_try(what)) snprintf(err, sizeof err, "there is nothing like that to test, or it is being tested");
+        int i; if (sscanf(what, "calendar-%d", &i) == 1 ? calendar_try(i) : direct_try(what)) snprintf(err, sizeof err, "there is nothing like that to test, or it is being tested");
     } else if (post && (!strcmp(r->body, "connect direct") || !strcmp(r->body, "connect ha"))) {
         int rc = direct_connect(r->body[8] == 'd');
         if (rc) snprintf(err, sizeof err, "%s", rc == -2 ? "add an AI first" : "the Echo could not be asked to start again");

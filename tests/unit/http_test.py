@@ -8,7 +8,7 @@ reader ending it; addresses and headers refused; one connection for several requ
 
     python3 tests/unit/http_test.py build/http_test
 """
-import datetime, hashlib, ipaddress, os, socket, ssl, subprocess, sys, tempfile, threading, time
+import datetime, hashlib, ipaddress, os, re, socket, ssl, subprocess, sys, tempfile, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from cryptography import x509
@@ -219,7 +219,7 @@ def many(*args, state=home):
     """several requests of one Echo: each one's line, and what it knows of certificates afterwards by its server"""
     r = subprocess.run([BIN, "-o", out, *args] if args[0] != "trust" else [BIN, *args], capture_output=True, text=True, env=dict(os.environ, HASSMIC_CA_FILE=CA, HASSMIC_STATE=state), timeout=60)
     lines = r.stdout.splitlines(); assert r.returncode == 0, r.stderr
-    return [l for l in lines if not l.startswith("at=")], {f["at"]: f for f in (dict(x.split("=", 1) for x in l.replace(", ", ",").split(" ")) for l in lines if l.startswith("at="))}
+    return [l for l in lines if not l.startswith("at=")], {f["at"]: f for f in (dict(re.findall(r"(\w+)=(.*?)(?= \w+=|$)", l)) for l in lines if l.startswith("at="))}
 def print_of(path): return x509.load_pem_x509_certificate(open(path, "rb").read()).fingerprint(hashes.SHA256()).hex()
 fine = lambda l: l.startswith("rc=0 status=200")
 refused = lambda l: l.startswith("rc=-1 status=0") and "sent=0" in l and "does not check out" in l
@@ -246,6 +246,7 @@ with open(f"{home}/trusted-certs", "w") as f: f.write(f"{a} {P}\n")
 l, c = many(f"https://{a}/"); check(refused(l[0]) and c[a]["good"] == "1", f"... one from an authority too, and it is known that it would check out ({l}, {c})")
 l, c = many("-U", f"https://{a}/", f"https://{a}/"); check(refused(l[0]) and fine(l[1]) and not c, f"... which it does once the trust is taken back ({l}, {c})")
 
+p = pem(os.path.join(d, "words.pem"), cert("QNAP NAS\t1", k_new, name("QNAP NAS\t1"), k_new), k_new); v = serve(p); l, c = many(f"https://127.0.0.1:{v}/"); got = c[f"127.0.0.1:{v}"]["names"]; check(got == "QNAP NAS?1", f"its name with its spaces, and nothing odd ({got!r})")
 a = f"localhost:{sother}"; l, c = many("-T", f"https://{a}/", f"https://{a}/")
 check(refused(l[0]) and fine(l[1]) and c[a]["pin"] == print_of(chains["other"]), f"for another name: refused, and works once it is trusted ({l}, {c})")
 l, c = many("-U", f"https://{a}/", f"https://{a}/"); check(fine(l[0]) and refused(l[1]) and c[a]["pin"] == "" and c[a]["known"] == "1" and c[a]["names"] == "elsewhere.example", f"... taken back: refused again, and it says for whom it is ({l}, {c})")

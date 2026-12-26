@@ -22,45 +22,47 @@ int fault_is(struct fault *f, int status, const char *said) { f->status = status
  * itself.  Over TLS only: a server at home is reached at once, and a small one may have a single place, which would stay taken */
 static pthread_mutex_t line_lock = PTHREAD_MUTEX_INITIALIZER;       /* a leaf */
 static struct http_line *lines[3];          /* the newest first */
+static unsigned rests;                      /* wire_rest()'s calls: one that was taken, or begun, before the last of them does not come back */
 static int kept_for(const char *url) { return !strncmp(url, "https://", 8); }
-static struct http_line *line_take(const char *url)
+static struct http_line *line_take(const char *url, unsigned *since)
 {
     struct http_line *l = NULL; const size_t n = sizeof lines / sizeof *lines;
-    pthread_mutex_lock(&line_lock);
+    pthread_mutex_lock(&line_lock); *since = rests;
     for (size_t i = 0; i < n && !l; i++) if (lines[i] && http_line_to(lines[i], url)) {
         l = lines[i]; memmove(lines + i, lines + i + 1, (n - 1 - i) * sizeof *lines); lines[n - 1] = NULL;
     }
     pthread_mutex_unlock(&line_lock);
     return l;
 }
-static void line_keep(struct http_line *l)
+static void line_keep(struct http_line *l, unsigned since)
 {
     if (!l) return;
     const size_t n = sizeof lines / sizeof *lines;
     pthread_mutex_lock(&line_lock);
-    struct http_line *old = lines[n - 1]; memmove(lines + 1, lines, (n - 1) * sizeof *lines); lines[0] = l;
+    struct http_line *old = l;
+    if (since == rests) { old = lines[n - 1]; memmove(lines + 1, lines, (n - 1) * sizeof *lines); lines[0] = l; }
     pthread_mutex_unlock(&line_lock);
     http_line_drop(old);
 }
 void wire_ready(const char *base, const volatile int *stop)
 {
-    char err[200]; struct http_line *l = kept_for(base) ? line_take(base) : NULL;
+    char err[200]; unsigned since = 0; struct http_line *l = kept_for(base) ? line_take(base, &since) : NULL;
     if (kept_for(base) && !l) http_dial(&(struct http){ .url = base, .verify = 1, .connect_s = 2, .total_s = 2, .stop = stop, .line = &l }, err, sizeof err);
-    line_keep(l);
+    line_keep(l, since);
 }
 void wire_rest(void)
 {
     struct http_line *l[sizeof lines / sizeof *lines];
-    pthread_mutex_lock(&line_lock); memcpy(l, lines, sizeof l); memset(lines, 0, sizeof lines); pthread_mutex_unlock(&line_lock);
+    pthread_mutex_lock(&line_lock); memcpy(l, lines, sizeof l); memset(lines, 0, sizeof lines); rests++; pthread_mutex_unlock(&line_lock);
     for (size_t i = 0; i < sizeof l / sizeof *l; i++) http_line_drop(l[i]);
 }
 /* R over a line that is there, and it stays for the next */
 static int run(struct http *r, char *err, size_t cap)
 {
-    struct http_line *l = NULL;
-    if (kept_for(r->url)) { l = line_take(r->url); r->line = &l; }
+    struct http_line *l = NULL; unsigned since = 0;
+    if (kept_for(r->url)) { l = line_take(r->url, &since); r->line = &l; }
     int rc = http_run(r, err, cap);
-    line_keep(l);
+    line_keep(l, since);
     return rc;
 }
 

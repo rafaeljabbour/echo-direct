@@ -261,26 +261,38 @@ def clock(port):
     finally: echo.proc.kill()
 
 
+class Tls(ThreadingHTTPServer):
+    """a server whose certificate, self.context, may change"""
+    daemon_threads = True
+    def finish_request(self, sock, who):
+        try: super().finish_request(self.context.wrap_socket(sock, server_side=True), who)
+        except (ssl.SSLError, OSError): pass                # (a handshake that is refused is no fault of the test's)
+def made(name):
+    """a certificate made at home: its context and its fingerprint"""
+    pem = os.path.join(tempfile.mkdtemp(), "own.pem"); subprocess.run(["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes", "-days", "2", "-subj", f"/CN={name}", "-keyout", pem + ".key", "-out", pem], check=True, capture_output=True)
+    c = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); c.load_cert_chain(pem, pem + ".key"); return c, hashlib.sha256(ssl.PEM_cert_to_DER_cert(open(pem).read())).hexdigest()
+
+
 def certificate(port):
     """A server at home with a certificate it made itself: nothing is sent to it until somebody trusts that one, on the settings page, for all there is at it"""
-    came = []
+    came = []; hold = threading.Event(); hold.set()
     class House(BaseHTTPRequestHandler):                    # an AI, a connection, a calendar, the phone's texts and a live conversation, all at one address
+        protocol_version = "HTTP/1.1"
         def log_message(self, *a): pass
-        def give(self, out, code=200): out = out if type(out) is bytes else json.dumps(out).encode(); self.send_response(code); self.send_header("Content-Length", str(len(out))); self.end_headers(); self.wfile.write(out)
+        def give(self, out, code=200, kind="application/json"): out = out if type(out) is bytes else json.dumps(out).encode(); self.send_response(code); self.send_header("Content-Type", kind); self.send_header("Content-Length", str(len(out))); self.end_headers(); self.wfile.write(out)
         def do_GET(self): came.append(self.path); self.give(b"BEGIN:VCALENDAR\r\nVERSION:2.0\r\nEND:VCALENDAR\r\n" if self.path == "/cal.ics" else b"", 200 if self.path == "/cal.ics" else 404)
         def do_POST(self):
             came.append(self.path); body = self.rfile.read(int(self.headers["Content-Length"])); j = json.loads(body) if body[:1] == b"{" else {}
+            if self.path == "/messages": hold.wait(10)
+            if j.get("method") == "tools/call":              # done, its answer breaks off, and somebody else is there when the rest is asked for
+                house.context = second; self.close_connection = True; return self.give(b"id: 1\nretry: 500\ndata: \n\n", kind="text/event-stream")
             if self.path != "/mcp": return self.give({"id": "x"} if self.path.startswith("/phone") else text("From home."))
-            self.give({"jsonrpc": "2.0", "id": j.get("id"), "result": {"resultType": "complete", "tools": [{"name": "lamp", "description": "Lights.", "inputSchema": {"type": "object", "properties": {}}}]}})
-    class Tls(ThreadingHTTPServer):                         # (a handshake that is refused is no fault of the test's)
-        def finish_request(self, sock, who):
-            try: super().finish_request(context[0].wrap_socket(sock, server_side=True), who)
-            except (ssl.SSLError, OSError): pass
-    def made(name):
-        pem = os.path.join(tempfile.mkdtemp(), name); subprocess.run(["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes", "-days", "2", "-subj", f"/CN={name}", "-keyout", pem + ".key", "-out", pem], check=True, capture_output=True)
-        c = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); c.load_cert_chain(pem, pem + ".key"); return c, hashlib.sha256(ssl.PEM_cert_to_DER_cert(open(pem).read())).hexdigest()
-    (first, a), (second, b) = made("nas"), made("somebody"); context = [first]
-    house = Tls(("127.0.0.1", 0), House); threading.Thread(target=house.serve_forever, daemon=True).start(); at = f"127.0.0.1:{house.server_port}"
+            if "id" not in j: return self.give(b"")
+            if "_meta" in j.get("params", {}): return self.give({"jsonrpc": "2.0", "id": j["id"], "error": {"code": -32000, "message": "no greeting"}})       # (the kind that is asked for the rest)
+            if j["method"] == "initialize": return self.give({"jsonrpc": "2.0", "id": j["id"], "result": {"protocolVersion": "2025-11-25", "capabilities": {"tools": {}}, "serverInfo": {"name": "x", "version": "1"}}})
+            self.give({"jsonrpc": "2.0", "id": j.get("id"), "result": {"tools": [{"name": "lamp", "description": "Lights.", "inputSchema": {"type": "object", "properties": {}}}]}})
+    (first, a), (second, b) = made("nas"), made("somebody")
+    house = Tls(("127.0.0.1", 0), House); house.context = first; threading.Thread(target=house.serve_forever, daemon=True).start(); at = f"127.0.0.1:{house.server_port}"
     echo = Echo(port, lambda service, j: text("Fine."), lambda _: [{"title": "Haiku", "names": [], "api": "anthropic", "url": f"https://{at}", "key": "K", "model": "m", "live": {"on": True, "service": "openai"}}])
     def post(body):
         echo.page(); st, _, out = echo.browser.call("POST", "/api/direct", body if callable(body) else body.encode()); return st, json.loads(out)
@@ -312,11 +324,19 @@ def certificate(port):
         yield "trusted by exactly that fingerprint, and no other: everything at that address works, the live conversation's socket too"
         echo.again(); assert certs() == [(at, a, "")] and echo.ask("Hello?")[1] == "From home."
         yield "kept over a restart"
-        context[0] = second; echo.again(); all_refused(); assert certs() == [(at, a, b)] and post(f"trust {at} {a}")[0] == 400
+        house.context = second; echo.again(); all_refused(); assert certs() == [(at, a, b)] and post(f"trust {at} {a}")[0] == 400
         yield "another certificate there: refused everywhere, nothing sent, the page has both fingerprints"
-        context[0] = first; assert echo.ask("Hello?")[1] == "From home." and certs() == [(at, a, "")]
-        assert post(f"untrust {at}")[0] == 200 and not certs(); all_refused(); assert certs() == [(at, "", a)]
-        yield "the trust is taken back: refused as at first"
+        said = lambda: echo.page()["calendars"][0]["said"]; assert post("test calendar-0")[0] == 200 and "certificate" in said() and post("test calendar-1")[0] == 400
+        house.context = first; assert post("test calendar-0")[0] == 200 and said() == ""
+        yield "a calendar is read again when the page asks for it, and so loses its complaint"
+        assert echo.ask("Hello?")[1] == "From home." and certs() == [(at, a, "")]
+        hold.clear(); came.clear(); echo.begin("Hello?"); echo.until(lambda: "/messages" in came, "a question on its way"); assert post(f"untrust {at}")[0] == 200 and not certs(); hold.set(); echo.until(echo.said, "its answer")
+        all_refused(); assert certs() == [(at, "", a)]
+        yield "the trust is taken back while a question is on its way: refused from the next one on, as at first"
+        assert post(f"trust {at} {a}")[0] == 200; echo.conf["routes"][0]["url"] = echo.at("claude"); echo.configure(); tried("connection-0", "connections", 0)
+        echo.brain = lambda service, j: text("Fine.") if type(j["messages"][-1]["content"]) is list else use("house__lamp"); n = len(echo.log()); told = json.loads(echo.ask("The lamp.")[0][1]["messages"][-1]["content"][0]["content"])
+        assert "not the one that was trusted" in echo.log()[n:] and "may have been done or not" in told["error"] and "nothing was done" not in told["error"], told
+        yield "another certificate after a tool did its work: the AI is not told that nothing was done"
     except BaseException: print(echo.log()[-3000:]); raise
     finally: echo.proc.kill()
 

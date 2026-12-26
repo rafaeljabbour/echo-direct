@@ -34,4 +34,5 @@ void certs_take(const struct json *j, int list)
 {
     char at[TRUST_AT + 1], pin[TRUST_PRINT + 1];
     JSON_EACH(j, list, k) if (json_str(j, json_get(j, k, "at"), at, sizeof at) && json_str(j, json_get(j, k, "pin"), pin, sizeof pin)) trust_take(at, pin);
+    wire_rest();
 }

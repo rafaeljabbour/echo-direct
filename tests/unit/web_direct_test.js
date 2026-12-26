@@ -119,6 +119,8 @@ async function main() {
   const click = async (yes) => { let asked = null; ctx.ask = async (o) => { asked = o; return yes; }; calls.length = 0; answer = ctx.d; await find(says(), 'button')[0].attrs.onclick(); return [asked, calls.map((c) => c[2])]; };
   let [asked, sent] = await click(false); assert.equal(asked.title, 'Trust this server?'); assert.match(asked.body.map((b) => b.text || b).join(' '), /AB:AB.*nas\.lan.*2036/s); assert.deepEqual(sent, []);
   [, sent] = await click(true); assert.deepEqual(sent, [`trust ${at} ${A}`, 'test 0']);
+  ctx.d.calendars = [{ title: 'Else', goes_to: 'https://cal.example' }, { title: 'Home', goes_to: `https://${at}` }]; run("have(d); phone = { set: true, goes_to: 'https://nas.lan:8443', last: { busy: false, ok: false, why: '' } }");
+  [, sent] = await click(true); await new Promise(setImmediate); assert.deepEqual(calls.map((c) => `${c[1]} ${c[2]}`).slice(1).sort(), ['/api/direct test 0', '/api/direct test calendar-1', '/api/phone test']); run('phone = null');
   nas(cert({ pin: A, now: B })); assert.match(says().text, /another certificate than the one you trusted/); [asked, sent] = await click(true); assert.equal(asked.danger, true); assert.match(asked.body.map((b) => b.text || b).join(' '), /AB:AB.*CD:CD/s); assert.equal(sent[0], `trust ${at} ${B}`);
   nas(cert({ pin: A, now: B, good: true })); [, sent] = await click(true); assert.equal(sent[0], `untrust ${at}`);
   nas(cert({ pin: A, now: '' })); assert.equal(says(), null); assert.equal(run('certPins().length'), 1);

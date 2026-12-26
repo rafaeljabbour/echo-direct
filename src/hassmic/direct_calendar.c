@@ -67,6 +67,14 @@ static int fetch(struct calendar *c, const struct limit *l, char *why, size_t ca
     return 0;
 }
 
+/* ... and what the settings page says of it */
+static int read_again(struct calendar *c, const struct limit *l, char *why, size_t cap)
+{
+    int bad = fetch(c, l, why, cap);
+    pthread_mutex_lock(&lock); snprintf(c->said, sizeof c->said, "%s", bad && !limit_stopped(l) ? why : ""); pthread_mutex_unlock(&lock);
+    return bad;
+}
+
 /* The address as the Echo uses it: 0, -1 and why */
 static int address(const char *text, char url[URL], char *why, size_t cap)
 {
@@ -116,6 +124,14 @@ int calendar_remove(const char *title)
     load(); int i = titled(title), there = i < n;
     if (there) { done_with(cal[i]); memmove(cal + i, cal + i + 1, (size_t)(--n - i) * sizeof *cal); keep(); }
     pthread_mutex_unlock(&lock); pthread_mutex_unlock(&work);
+    return there ? 0 : -1;
+}
+int calendar_try(int i)
+{
+    char why[200]; pthread_mutex_lock(&work);
+    pthread_mutex_lock(&lock); load(); pthread_mutex_unlock(&lock);
+    int there = i >= 0 && i < n; if (there) read_again(cal[i], NULL, why, sizeof why);
+    pthread_mutex_unlock(&work);
     return there ? 0 : -1;
 }
 void calendars_put(struct buf *b)
@@ -174,9 +190,7 @@ void calendar_tool(const struct json *j, int a, const struct limit *l, struct bu
     struct buf notes = { 0 };
     for (int i = 0; i < n; i++) {
         struct calendar *c = cal[i]; int bad = 0;
-        if (!c->has || limit_now() - c->read_at > FRESH_S * 1000LL || c->about > now + 86400 || c->about < now - 86400) {
-            bad = fetch(c, l, why, sizeof why); pthread_mutex_lock(&lock); snprintf(c->said, sizeof c->said, "%s", bad && !limit_stopped(l) ? why : ""); pthread_mutex_unlock(&lock);
-        }
+        if (!c->has || limit_now() - c->read_at > FRESH_S * 1000LL || c->about > now + 86400 || c->about < now - 86400) bad = read_again(c, l, why, sizeof why);
         if (bad) { puts_(&notes, notes.n ? "," : ""); puts_(&notes, "{\"calendar\":"); put_json(&notes, c->title); puts_(&notes, c->has ? ",\"only_as_it_was_a_while_ago\":" : ",\"not_read\":"); put_json(&notes, why); puts_(&notes, "}"); }
         if (!c->has) continue;
         s.from = i; read++; ical_each(c->has, first, last, search[0] ? search : NULL, found, &s);

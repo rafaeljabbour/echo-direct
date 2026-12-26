@@ -650,7 +650,7 @@ int mcp_run(const char *name, const struct json *j, int a, const struct limit *q
     if (json_type(j, a) == J_OBJ) put(&p, j->s + j->t[a].start, size_of(j, a)); else puts_(&p, "{}");
     puts_(&p, ",");
     rc = p.bad ? ODD : request(&l, "tools/call", real, p.p, more, end, question->stop, &r);
-    int unsure = r.sent && (rc == REACH || rc == ODD || rc == DOWN || rc == CUT);      /* it went out, and no clear answer came back */
+    int unsure = r.sent && (rc == REACH || rc == CERT || rc == ODD || rc == DOWN || rc == CUT);      /* it went out, and no clear answer came back */
     pthread_mutex_lock(&lock);
     struct conn *c = conn_of(&was);
     if (c && !c->loading) c->l = l;         /* the session, should there be a new one */

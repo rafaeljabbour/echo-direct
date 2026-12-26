@@ -35,7 +35,9 @@ async function certLook(c) {
 function certAgain(at) {
   const here = (e) => !!e && certAt(e.goes_to) === at, what = dir.routes.flatMap((r, i) => (here(r) ? [String(i), ...(r.live && r.live.on ? [`live-${i}`] : [])] : []));
   for (const w of ['listen', 'speak']) { if (here(dir[w])) what.push(w); if (here(dir[w].backup)) what.push(`${w}-backup`); }
-  dirTry(...what); connAll().forEach((c, i) => { if (c.on && certAt(c.url) === at) connTest(i); });
+  dir.calendars.forEach((c, i) => { if (here(c)) what.push(`calendar-${i}`); });
+  dirTry(...what); if (phone && phone.last && !phone.last.ok && here(phone)) phonePost('test');
+  connAll().forEach((c, i) => { if (c.on && certAt(c.url) === at) connTest(i); });
 }
 
 // The trusted ones, in a folded part of the page
@@ -44,6 +46,6 @@ const certFold = () => (certPins().length ? dirFold('certs', 'Trusted certificat
   h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, c.at), certPrint(c.pin), certSays(`https://${c.at}`)),
   h('div', { class: 'ctl btns' }, dirBtn(`untrust ${c.at}`, 'Stop trusting…', () => certDrop(c), { 'aria-label': `Stop trusting ${c.at}` })))))) : null);
 async function certDrop(c) {
-  if (!await ask({ title: `Stop trusting ${c.at}?`, ok: 'Stop trusting', danger: true, body: ['The Echo then sends nothing more to this server, until you trust it again or its certificate checks out.'] })) return;
+  if (!await ask({ title: `Stop trusting ${c.at}?`, ok: 'Stop trusting', danger: true, body: ['This Echo then sends nothing more to this server, until you trust it again or its certificate checks out. Your other Echos go on as they are.'] })) return;
   try { await dirPost(`untrust ${c.at}`); toast('No longer trusted'); certAgain(c.at); } catch (e) { toast(errText(e)); dirRefresh(); }
 }

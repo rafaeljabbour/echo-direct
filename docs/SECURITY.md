@@ -33,7 +33,8 @@ Put the Echo on a network without internet as a second layer.
   server whose chain ends in a newer root is refused. "Check HTTPS certificates" off takes any certificate for
   media and Music Assistant only; updates, plugins and Amazon are always checked. For a server at home (a home
   name or address, and a connection that stays there) somebody can trust one certificate by its SHA-256
-  fingerprint on the AI page; any other is then refused there. Public servers are never offered that
+  fingerprint on the AI page; any other is then refused there (not for media and Music Assistant while "Check HTTPS
+  certificates" is off). Public servers are never offered that
   ([how](direct.md#a-server-at-home-with-its-own-certificate)). A redirect to another server
   carries none of the request's own headers (Amazon's tokens, Music Assistant's).
 

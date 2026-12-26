@@ -9,6 +9,7 @@ import base64, http.server, json, os, signal, subprocess, sys, tempfile, threadi
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.argv = sys.argv[:1]                                     # fake_direct_live.py's provider: gemini
 from fake_direct_live import ROOT, said, script, seen, serve, sessions, tone, until
+from fake_direct_faults import Tls, made, text
 from webclient import Browser, wait_port
 
 ARB, last = 28998, [0]                                       # last: when the last wake word was
@@ -160,6 +161,21 @@ def main():
         json.dump({"listen": {}, "routes": [{"title": ""}]}, open(os.path.join(a.dir, "direct.json"), "w")); d_ = page(a, b"copy"); assert d_["copied_to"] == [] and "title" in d_["not_copied_to"][0]["why"] and kept(b) == theirs, d_
         mine = {k: v for k, v in mine.items() if k != "rev"}; mine["routes"].pop(); mine["keys"] = mine["connections"] = []; mine.pop("prompt"); json.dump(mine, open(os.path.join(a.dir, "direct.json"), "w"))
         print("ok   the AIs, keys and connections are copied to the other Echo, sealed; a recording of it and nonsense change nothing there")
+        # ------------------------------------------------------------ and which certificate is trusted: at once, also for a question on its way
+        came, hold = [], threading.Event()
+        class House(http.server.BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+            def log_message(self, *a): pass
+            def do_POST(self): self.rfile.read(int(self.headers["Content-Length"])); came.append(self.path); hold.wait(10); out = json.dumps(text("From home.")).encode(); self.send_response(200); self.send_header("Content-Length", str(len(out))); self.end_headers(); self.wfile.write(out)
+        (ours, x), (other, y) = made("nas"), made("nas"); house = Tls(("127.0.0.1", 0), House); threading.Thread(target=house.serve_forever, daemon=True).start(); home = f"127.0.0.1:{house.server_port}"; hold.set()
+        pins = lambda e: {c["at"]: c["pin"] for c in page(e)["certs"]}
+        for e, was, context, print_ in (a, mine, other, y), (b, theirs, ours, x):
+            house.context = context; there = json.loads(json.dumps(was)); there["routes"][0]["url"] = f"https://{home}"; json.dump(there, open(os.path.join(e.dir, "direct.json"), "w"))
+            page(e, b"test 0"); until(lambda: page(e)["routes"][0]["tried"]["what"] == "cert", "refused"); page(e, f"trust {home} {print_}".encode()); assert pins(e)[home] == print_
+        came.clear(); hold.clear(); ask("What now?", b); until(lambda: came, "a question on its way"); b.room(False); assert page(a, b"copy")["copied_to"] == ["K\u00fcche"] and pins(b)[home] == y
+        time.sleep(1); hold.set(); quiet(b); came.clear(); n = b.text().count("does not check out"); ask("What now?", b); until(lambda: b.text().count("does not check out") > n, "refused there now"); quiet(b); assert not came, came
+        for e, was in (a, mine), (b, theirs): json.dump(was, open(os.path.join(e.dir, "direct.json"), "w")); page(e, f"untrust {home}".encode())
+        print("ok   a certificate that is trusted here takes the place of theirs, also for the connection they have open")
         # ------------------------------------------------------------ one memory
         notes = lambda e: sorted(x["text"] for x in page(e)["notes"]); ANNA = "Anna is the sister."; line = lambda t: json.dumps({"at": int(time.time()) - 3600, "user": f"Where do we eat {t}?", "you": f"At the {t} place."}) + "\n"
         until(lambda: notes(a) == notes(b) == [ANNA, "Tea."], "both know both"); n = len(between); page(a, b"remember Bruno is the dog."); until(lambda: "Bruno is the dog." in notes(b), "what was told to the one", 5)

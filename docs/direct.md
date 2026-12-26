@@ -234,7 +234,7 @@ the wake word too, and no others. So a talk in the bedroom stays out of the kitc
 and you can say "drop in on the kitchen". Without a note, or when two have the same, an Echo goes by the name it gave itself (`echo-dot-3-5695c4`).
 
 **Set up one, copy to the others.** On the AI page, **Your other Echos** > **Copy…** gives them all that is on that page in place of what they have: the AIs with their
-keys, listening and speaking, connections, town, instructions and your phone. Calendars, trusted certificates and what the AIs remember are added to theirs. It goes straight from Echo to Echo, sealed as announcements are, and only when
+keys, listening and speaking, connections, town, instructions and your phone. Calendars, trusted certificates and what the AIs remember are added to theirs; a certificate they trust for the same server is replaced. It goes straight from Echo to Echo, sealed as announcements are, and only when
 you press the button: no Echo can ask another for its keys. Senses, radio stations, the volume and all other settings stay as they are; **Compare & copy** is for those.
 
 **Announcements:** "Alexa, tell everyone that dinner is ready", or "tell the kids to come down". The others say it once, in their own
@@ -379,7 +379,7 @@ A server of yours that uses `https://` often made its certificate itself, and no
    texts to your phone.
 
 **Only that certificate counts, and only for that server.** If another one shows up there, the Echo sends nothing, and the page shows both fingerprints. Did you renew it? Then
-trust the new one. If not, something else may be answering in place of your server. **AI** > **Trusted certificates** lists them, and **Stop trusting…** takes it back.
+trust the new one. If not, something else may be answering in place of your server. **AI** > **Trusted certificates** lists them, and **Stop trusting…** takes it back, on this Echo only.
 **Your other Echos** > **Copy…** takes them along.
 
 **It is offered only at home:** for a private address such as `192.168.1.20`, a name without a dot, or one that ends in `.local`, `.lan`, `.home`, `.home.arpa` or `.internal`,
@@ -594,7 +594,8 @@ the same as the chosen one but for the version, else the suggested one is taken:
 ([`trust.c`](../src/hassmic/trust.c)): host, port and the SHA-256 of the whole certificate, not of its key. That is the fingerprint browsers and `openssl` show, so it can be
 compared; the price is another click after a renewal, even with the same key. The page can trust only the certificate that was refused there last, by its fingerprint. A trusted one
 takes the place of the usual check for that server, names and dates included. A public name that somebody makes lead to a device at home gets no offer, because the name has to be one of the home as well.
-Updates come from GitHub, a public service, so nothing here applies to them.
+The usual updates and plugins come from GitHub, a public service, so nothing here applies to them. An update or plugin server of your own at home can be trusted like any other; the signature is checked all the same.
+With **Check HTTPS certificates** off, media and Music Assistant take any certificate, also in place of a trusted one.
 
 **Online updates** (settings page > **System**) bring this project's releases without a PC. Off, as it comes, the Echo never looks. On
 **Release** it looks every six hours for a finished version, on **Beta** for every one that is built, and the Overview offers it. Press **Install…**:

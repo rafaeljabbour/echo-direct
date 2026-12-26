@@ -287,7 +287,7 @@ def main():
         if f.endswith(".files"): shutil.rmtree(os.path.join(logdir, f), ignore_errors=True)
     t0 = time.monotonic(); failed = []; flaky = []; times = {}
     with ThreadPoolExecutor(max(1, a.j)) as ex:
-        for fut in as_completed([ex.submit(run, n, argv, a.t, logdir) for n, argv in tests]):
+        for fut in as_completed([ex.submit(run, n, argv, a.t, logdir) for n, argv in sorted(tests, key=lambda t: -DURATIONS.get(t[0], DEFAULT_SECS))]):      # the longest first: none is left alone at the end
             name, rc, secs, log = fut.result()
             print(f"{'ok  ' if rc == 0 else 'FAIL'} {name:16} {secs:6.1f} s" + ("" if rc == 0 else f"  ({rc})"), flush=True)
             if rc != 0: failed.append((name, log))

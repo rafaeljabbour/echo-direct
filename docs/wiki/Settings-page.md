@@ -13,7 +13,7 @@ log in, what each of its pages holds, and how to compare and copy settings and m
 - [A tour of the pages](#a-tour-of-the-pages)
 - [Your Echos](#your-echos)
 - [Compare and copy](#compare-and-copy)
-- [Models](#models)
+- [Wake word files](#wake-word-files)
 - [Export and import](#export-and-import)
 - [The System page](#the-system-page)
 - [What travels unencrypted](#what-travels-unencrypted)
@@ -123,7 +123,7 @@ Echo has its settings: the Screen page only on an Echo Show, Thread & Zigbee onl
 | **Plugins** | Programs by others that run beside the Echo's software, each in a sandbox | [Plugins](Plugins.md) |
 | **Echos** | Every Echo this one knows, and the Echo network | [below](#your-echos), [Several Echos](Several-Echos.md) |
 | **Compare & copy** | Your Echos' settings side by side | [below](#compare-and-copy) |
-| **Models** | Extra wake words and models: download, copy, keep on file | [below](#models) |
+| **Wake word files** | Extra wake words and models: download, copy, keep on file | [below](#wake-word-files) |
 | **System** | Name, network, updates, time, backup, the log, restart and reset | [below](#the-system-page) |
 
 That Home Assistant is not connected shows on every page.
@@ -205,9 +205,9 @@ What to expect:
 - Changing the wake word engine to or from "Home Assistant" restarts the Echo's software on that Echo (a few
   seconds); Apply waits for it.
 
-## Models
+## Wake word files
 
-The **Models** page holds everything that is added to an Echo beyond its firmware: Amazon's extra wake words and
+The **Wake word files** page holds everything that is added to an Echo beyond its firmware: Amazon's extra wake words and
 models, microWakeWord's models, your light ring designs.
 
 ### Download from Amazon

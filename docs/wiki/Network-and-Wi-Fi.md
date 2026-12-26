@@ -133,8 +133,8 @@ never get out.
 
 - The Echo's own software (hassmic) may reach any address: it fetches replies and media from wherever Home Assistant
   and Music Assistant point it, and online updates from GitHub.
-- It talks to Amazon only when you ask it to: **Models › Download from Amazon** on the settings page signs in to your
-  Amazon account and fetches wake words and models ([Models](Settings-page.md#models)). While it is signed in, the
+- It talks to Amazon only when you ask it to: **Wake word files › Download from Amazon** on the settings page signs in to your
+  Amazon account and fetches wake words and models ([Wake word files](Settings-page.md#wake-word-files)). While it is signed in, the
   Echo shows up in your Alexa app.
 - DNS lookups go to the servers your router hands out.
 - The Echo Shows and the Echo Input no longer look up Amazon's captive portal check, since 2026-11-17

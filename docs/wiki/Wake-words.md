@@ -45,7 +45,7 @@ fourth choice here.
 "Alexa" comes with the Echo's firmware. Every other word ("Echo", "Computer", "Amazon", "Ziggy", and "Alexa" for
 other languages) only Amazon hands out. To get them:
 
-- **Download from Amazon** on the settings page's Models page: see [Models](Settings-page.md#models).
+- **Download from Amazon** on the settings page's Wake word files page: see [Wake word files](Settings-page.md#wake-word-files).
 - **Copy models** on the same page, from another Echo that has them.
 - `scripts/artifacts.sh` from the PC is the old way, kept as a fallback. It registers the Echo to an Amazon account in
   the Alexa app for a few minutes and undoes that afterwards.
@@ -132,8 +132,8 @@ decide (the Echo uses loudness instead). Sound and whisper detection keep workin
 
 **Switching it on**, the settings page lists these costs and, on an Echo without a model yet, asks for one to start with:
 one of ESPHome's (your browser fetches it from GitHub) or your own `.tflite` file with its `.json` manifest. The same
-page then adds, renames, tunes (the threshold), saves and deletes models, 16 at most. **Copy models** on the Models
-page copies them to your other Echos. The models are ESPHome's own files (TensorFlow Lite, not ONNX); the Echo runs
+page then adds, renames, tunes (the threshold), saves and deletes models, 16 at most. **Copy models** on the
+Wake word files page copies them to your other Echos. The models are ESPHome's own files (TensorFlow Lite, not ONNX); the Echo runs
 them with its own interpreter, which gives the same results as TensorFlow Lite. Switching back, or deleting the last
 model, gives you everything back.
 

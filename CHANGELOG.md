@@ -10,6 +10,7 @@ What changed for people using the Echo, newest first. Details and measurements a
   your phone is removed there too.
 - On a phone a switch stands beside its words.
 - **The Overview** says who answers once, has alarms and timers higher up, then the volume, and tells a trouble once, with what to do.
+- The page **Models** is now called **Wake word files**.
 
 ## 2026-12-26 — Echo Dot 3: no more restart after a day and a half
 

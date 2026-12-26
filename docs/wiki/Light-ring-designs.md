@@ -112,7 +112,7 @@ Up to 50 packs; their designs count towards the 100.
 ## On other Echos
 
 - **A design:** **Download** in the designer, then **Import** on the other Echo's **Designs** card. Or **Copy
-  models** on the settings page's Models page, which copies designs into the other Echo's designs only.
+  models** on the settings page's Wake word files page, which copies designs into the other Echo's designs only.
 - **A pack:** **Export** it as a `.ringpack` file and **Import** it there, or **Copy models**. A pack always travels
   with its designs.
 - **Which design each animation shows** is a setting like any other: **Compare & copy** copies it, takes the design

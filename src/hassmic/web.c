@@ -1498,8 +1498,8 @@ static void state_json(int fd, const struct req *r, const uint8_t me[32])
     /* Amazon refuses the whisper model to some models (the Echo Show 5: issue #100): then only a copy brings it */
     if (core_local_wake && !direct_running() && core_whispered() == -2)
         n = app(o, n, cap, "%s\"%s\"", w++ ? "," : "", whisper_refused
-                   ? "Whisper detection: no model on this Echo. Amazon does not hand it out to this model of Echo: copy it from another Echo that has it with Copy models (Models page)"
-                   : "Whisper detection: no model on this Echo yet. Get it with Download from Amazon (Models page), or copy it from another Echo with Copy models");
+                   ? "Whisper detection: no model on this Echo. Amazon does not hand it out to this model of Echo: copy it from another Echo that has it with Copy models (Wake word files page)"
+                   : "Whisper detection: no model on this Echo yet. Get it with Download from Amazon (Wake word files page), or copy it from another Echo with Copy models");
     if (core_local_wake && sound_model() == SOUND_NONE)
         n = app(o, n, cap, "%s\"Sound detection: no model on this Echo (neither the firmware's nor one from Download from Amazon)\"", w++ ? "," : "");
     if (core_sound_failed())
@@ -1507,7 +1507,7 @@ static void state_json(int fd, const struct req *r, const uint8_t me[32])
     /* 5.6: the revocation list a week old (or none) while plugins run; on Overview and the Plugins page */
     { char sw[400], sj[500]; if (pf_revoked_stale(sw, sizeof sw)) { jesc(sj, sizeof sj, sw); n = app(o, n, cap, "%s\"%s\"", w++ ? "," : "", sj); } }
     { const struct core_wake_word *l; if (core_local_wake && !direct_running() && core_wake_engine(-1) == WAKE_AMAZON && core_wake_words(&l) <= 1)
-        n = app(o, n, cap, "%s\"Wake words: only Alexa. Amazon's others (Echo, Computer, ...) come with Download from Amazon (Models page), or copy them from another Echo\"", w++ ? "," : ""); }
+        n = app(o, n, cap, "%s\"Wake words: only Alexa. Amazon's others (Echo, Computer, ...) come with Download from Amazon (Wake word files page), or copy them from another Echo\"", w++ ? "," : ""); }
     pthread_mutex_unlock(&core_lock);
     float t = diag_soc_temp(), cpu = diag_cpu();
     /* "button": what a press of the action button would serve now (none, login, adb, plugin), whether this browser

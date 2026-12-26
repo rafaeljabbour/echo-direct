@@ -776,6 +776,12 @@ satellite_running() {
         grep ' -P ' | grep -v -q -E ' -S( |$)'
 }
 stays_up() { sleep 10; satellite_running; }
+# satellite_answers_over P: the satellite runs with -P P (direct, esphome): until main.sh has taken answer_set's request
+# the one from before still runs, and satellite_running alone says yes to it
+satellite_answers_over() {
+    adb shell 'for p in $(pidof hassmic); do cat /proc/$p/cmdline; echo; done' 2>/dev/null | tr '\0\r' '  ' |
+        grep -E " -P $1( |\$)" | grep -v -q -E ' -S( |$)'
+}
 
 # network_lock, network_wifi: every model's step_network after copying hassmic over, in two parts that can also be
 # called one by one (issue #49).  The lock: lockdown.sh closes adb over Wi-Fi, which stock opens at every boot, and
@@ -959,9 +965,12 @@ answer_ask() {
     [ "$a" = 0 ] && ANSWER=direct || ANSWER=home-assistant
     echo $ANSWER > $OUT/setup.answer
 }
+# main.sh reads state/connect only as it starts: a hassmic killed here came back over the PROTO it had (an Echo Show 8,
+# 2026-12-26: "esphome on 26053" again, the setup's last screen saying it answers from an AI).  So the request the
+# settings page leaves (direct_connect): state/restart, which main.sh's loop takes and starts the service anew for.
 answer_set() {
     local s=/data/local/hassmic/state
-    adb shell "echo $ANSWER > $s/connect && chown $DAEMON_USER $s/connect && chmod 644 $s/connect && kill \$(pidof hassmic)"
+    adb shell "echo $ANSWER > $s/connect && chown $DAEMON_USER $s/connect && chmod 644 $s/connect && echo connection > $s/restart && chown $DAEMON_USER $s/restart"
 }
 
 # install_satellite: the last step of every model.  Installs (scripts/install-system.sh), waits until the installed
@@ -994,7 +1003,7 @@ install_satellite() {
         { [ -n "$DRY" ] || { info "end of its log:"; ashell tail -8 /data/local/hassmic/boot.log | sed 's/^/    /'; }; return 1; }
     if [ "$ANSWER" = direct ]; then
         task "Setting it to answer from an AI" answer_set && { [ -n "$DRY" ] || sleep 5; } &&
-            waitfor "Waiting for it to start again|Started again" satellite_running "" 30 90 ||
+            waitfor "Waiting for it to start again|Started again" "satellite_answers_over direct" "" 30 90 ||
             warn "it still waits for Home Assistant; change it on its settings page (AI, Answer directly)"
     fi
     if [ -n "$PRESET" ]; then

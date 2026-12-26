@@ -1,0 +1,2 @@
+E00
+{"to":"echo","at":1798300000,"do":"take","certs":[{"at":"10.1.2.3:8443","pin":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"},{"at":"[fd00::1]:443","pin":"abababababababababababababababababababababababababababababababab"},{"at":"shop.example:443","pin":"x"}],"settings":{"routes":[{"title":"B","api":"openai","model":"m"}]}}

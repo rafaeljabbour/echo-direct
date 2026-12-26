@@ -1,0 +1,11 @@
+A00
+HTTP/1.1 400 Bad Request
+Content-Length: 94
+
+{"error":{"message":"Unsupported parameter: reasoning.effort","code":"unsupported_parameter"}}
+====
+HTTP/1.1 429 Too Many
+Retry-After: 1
+Content-Length: 42
+
+[{"error":{"code":429,"message":"quota"}}]

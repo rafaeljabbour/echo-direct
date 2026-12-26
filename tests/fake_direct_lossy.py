@@ -21,7 +21,7 @@ def standing(echo):
     return [int(r[1].split(":")[1], 16) for r in rows if int(r[2].split(":")[1], 16) == echo.server.server_port and r[3] == "01"]
 def alone(echo): echo.until(lambda: not standing(echo), "the connections closed", 25); echo.seen.clear(); echo.opened.clear(); echo.over.clear()
 def paces(echo): return [[int(n) for n in m] for m in re.findall(r"the first sound (\d+) ms after the request: its words (\d+), the answer (\d+), the voice (\d+)", echo.log())]
-def slow(echo): return [line for line in echo.log().splitlines() if "direct: slow:" in line]
+def slow(echo): return [line for line in echo.log().splitlines() if "direct: slow:" in line and "/models" not in line]        # (of a question: the lists of models come at the start, with every other scene's)
 def speak(echo, seconds=0.8):
     """the wake word and a short question"""
     echo.proc.send_signal(signal.SIGUSR1); echo.write("cap.raw", array.array("h", (int(9000 * math.sin(i * 0.15)) if i < 16000 * seconds else 0 for i in range(64000))).tobytes())

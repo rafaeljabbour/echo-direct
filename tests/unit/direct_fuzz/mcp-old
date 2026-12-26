@@ -1,0 +1,27 @@
+M00
+{"room":"kitchen","on":true}
+====
+HTTP/1.1 400 Bad
+Content-Length: 63
+
+{"jsonrpc":"2.0","id":1,"error":{"code":-32600,"message":"no"}}
+====
+HTTP/1.1 200 OK
+Mcp-Session-Id: abc
+Content-Type: application/json
+Content-Length: 153
+
+{"jsonrpc":"2.0","id":2,"result":{"protocolVersion":"2025-06-18","capabilities":{"tools":{}},"serverInfo":{"name":"House"},"instructions":"For lights."}}
+====
+HTTP/1.1 202 Accepted
+Content-Length: 0
+
+
+====
+{"jsonrpc":"2.0","id":3,"result":{"tools":[{"name":"light","description":"Switches a light","inputSchema":{"type":"object","properties":{"room":{"type":"string","description":"Which"},"on":{"type":"boolean"}},"required":["room"],"additionalProperties":false}},{"name":"secret","inputSchema":{"type":"object"}},{"name":"do it/now","title":"T","inputSchema":{"type":"object","properties":{"a":{"anyOf":[{"type":"null"},{"type":"integer"}]}}}}],"nextCursor":"n"}}
+====
+{"jsonrpc":"2.0","id":4,"result":{"tools":[{"name":"light","description":"Switches a light","inputSchema":{"type":"object","properties":{"room":{"type":"string","description":"Which"},"on":{"type":"boolean"}},"required":["room"],"additionalProperties":false}},{"name":"secret","inputSchema":{"type":"object"}},{"name":"do it/now","title":"T","inputSchema":{"type":"object","properties":{"a":{"anyOf":[{"type":"null"},{"type":"integer"}]}}}}]}}
+====
+{"jsonrpc":"2.0","id":5,"result":{"content":[{"type":"text","text":"The light is on."},{"type":"image","data":"AAAA","mimeType":"image/png"}],"structuredContent":{"on":true},"isError":false}}
+====
+{"jsonrpc":"2.0","id":6,"result":{"content":[{"type":"text","text":"The light is on."},{"type":"image","data":"AAAA","mimeType":"image/png"}],"structuredContent":{"on":true},"isError":false}}

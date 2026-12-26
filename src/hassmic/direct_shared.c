@@ -15,10 +15,11 @@ static void path_of(const struct shared *s, char *out, size_t cap) { const char 
 /* What TEXT is known by; the text of one that is gone is that already */
 static void mark(const char *text, char out[ENTRY_MARK])
 {
-    uint8_t h[8]; char t[ENTRY_TEXT + 1]; size_t l = strlen(text);
-    if (text[0] == '#' && l == ENTRY_MARK - 1 && strspn(text + 1, "0123456789abcdef") == ENTRY_MARK - 2) { memcpy(out, text, ENTRY_MARK); return; }
-    for (size_t i = 0; i <= l && i < sizeof t; i++) t[i] = text[i] >= 'A' && text[i] <= 'Z' ? (char)(text[i] + 32) : text[i];
-    crypto_blake2b(h, sizeof h, (const uint8_t *)t, l); out[0] = '#';
+    uint8_t h[8]; crypto_blake2b_ctx sum;
+    if (text[0] == '#' && strlen(text) == ENTRY_MARK - 1 && strspn(text + 1, "0123456789abcdef") == ENTRY_MARK - 2) { memcpy(out, text, ENTRY_MARK); return; }
+    crypto_blake2b_init(&sum, sizeof h);
+    for (; *text; text++) { uint8_t c = (uint8_t)(*text >= 'A' && *text <= 'Z' ? *text + 32 : *text); crypto_blake2b_update(&sum, &c, 1); }      /* (of any length: what is looked for may be longer than an entry) */
+    crypto_blake2b_final(&sum, h); out[0] = '#';
     for (int k = 0; k < 8; k++) snprintf(out + 1 + 2 * k, 3, "%02x", h[k]);
 }
 static void marked(struct entry *x) { mark(x->text, x->mark); if (x->gone) memcpy(x->text, x->mark, ENTRY_MARK); }

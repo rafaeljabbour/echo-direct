@@ -32,6 +32,8 @@ const DIRECT_PAGES = {
 const DIRECT_SUB = {
   mic_level: 'How loud your voice is sent to be understood',
   do_not_disturb: 'No Drop In from your other Echos',
+  night_do_not_disturb: 'No Drop In from your other Echos',
+  night_quieter: 'Timers and alarms ring as loud as by day',
   timer_stop_from_others: '"Stop" said to another Echo stops a timer or an alarm here too',
   wake_word_in_request: 'The wake word is sent along with your question',
   https_verify: 'Makes sure a music server is the one it says it is',
@@ -49,6 +51,8 @@ const DIRECT_HELP = {
   wake_sound_removal: 'Takes the wake sound back out of the recording, so you can speak straight on without waiting for the tone.',
   mute: 'Stops listening for the wake word. The mic-off button on the Echo is a separate, hardware mute: only the button can lift it.',
   do_not_disturb: 'Nobody can drop in on this Echo while it is on, and a Show\'s screen goes dark after a minute. The ring pulses purple when you switch it on. Timers and reminders still come.',
+  night_mode: 'Between the two times the Echo does what you pick here; in the morning everything is as it was before. What somebody changes during the night, by hand or by asking, stays, in the morning too. Timers and alarms ring as by day, reminders come at the night\'s volume, and mute is left alone.',
+  night_quieter: 'How loud answers, reminders, music and the Echo\'s sounds are at night. Timers and alarms ring as loud as by day; a Bluetooth speaker keeps its own volume.',
   timer_ring: 'How long a finished timer rings before it gives up. All the way left: until someone stops it ("<wake word>, stop", or the action button). Default 1 min.',
   wake_word_in_request: 'Sends the wake word along: "Alexa, what is the time" instead of "what is the time". Nothing of your first word can be cut off then. The AIs understand it either way. Off by default.',
   end_of_request: 'How soon the Echo takes it that you are done. Relaxed waits 1.25 s after you stop, Normal 0.7 s, Aggressive 0.45 s. If it cuts you off, choose Relaxed. Off is the same as Normal here.',

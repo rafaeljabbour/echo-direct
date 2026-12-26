@@ -1,0 +1,12 @@
+P50
+search Jazz One
+star 01234567-89ab-cdef-0123-456789abcdef
+name 01234567-89ab-cdef-0123-456789abcdef Mine
+play 11234567-89ab-cdef-0123-456789abcdef
+unstar 01234567-89ab-cdef-0123-456789abcdef
+====
+[{"stationuuid":"01234567-89ab-cdef-0123-456789abcdef","name":" Jazz One ","url_resolved":"https://radio.example/jazz","countrycode":"CA","codec":"MP3","bitrate":128,"votes":100,"clickcount":20,"lastcheckok":1,"hls":0,"tags":"jazz,smooth"},{"stationuuid":"11234567-89ab-cdef-0123-456789abcdef","name":"JAZZ Two","url":"http://radio.example/two","countrycode":"US","codec":"AAC+","bitrate":64,"votes":5}]
+====
+[{"stationuuid":"01234567-89ab-cdef-0123-456789abcdef","name":" Jazz One ","url_resolved":"https://radio.example/jazz","countrycode":"CA","codec":"MP3","bitrate":128,"votes":100,"clickcount":20,"lastcheckok":1,"hls":0,"tags":"jazz,smooth"},{"stationuuid":"11234567-89ab-cdef-0123-456789abcdef","name":"JAZZ Two","url":"http://radio.example/two","countrycode":"US","codec":"AAC+","bitrate":64,"votes":5}]
+====
+[{"stationuuid":"01234567-89ab-cdef-0123-456789abcdef","name":" Jazz One ","url_resolved":"https://radio.example/jazz","countrycode":"CA","codec":"MP3","bitrate":128,"votes":100,"clickcount":20,"lastcheckok":1,"hls":0,"tags":"jazz,smooth"},{"stationuuid":"11234567-89ab-cdef-0123-456789abcdef","name":"JAZZ Two","url":"http://radio.example/two","countrycode":"US","codec":"AAC+","bitrate":64,"votes":5}]

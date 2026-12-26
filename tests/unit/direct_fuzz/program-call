@@ -1,0 +1,5 @@
+P60
+
+
+
+{"jsonrpc":"2.0","id":"a","method":"tools/call","params":{"name":"set_timer","arguments":{"seconds":5}}}

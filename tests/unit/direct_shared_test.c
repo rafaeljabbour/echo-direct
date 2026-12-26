@@ -54,6 +54,10 @@ int main(void)
     /* one of an older version does not know the marks */
     fresh(&b, ""); gets(&b, &a, 0); assert(b.n == 1 && there_now(&b, "Milk"));
     puts("ok   what is gone is kept from one that would take the mark for a text");
+
+    /* what is looked for may be longer than an entry: an AI names any item */
+    char lengthy[ENTRY_TEXT + 60]; memset(lengthy, 'x', sizeof lengthy - 1); lengthy[sizeof lengthy - 1] = 0; assert(shared_find(&b, lengthy) < 0);
+    puts("ok   a text longer than any entry is not there");
     for (const char *f = "abc"; *f; f++) { snprintf(text, sizeof text, "%s/%c", dir, *f); remove(text); }
     return remove(dir) != 0;
 }

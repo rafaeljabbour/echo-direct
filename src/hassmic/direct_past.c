@@ -124,7 +124,7 @@ void past_tool(const struct json *j, int args, struct buf *b)
     qsort(l.hit, (size_t)l.n, sizeof *l.hit, newest_first);
     puts_(b, "{\"newest_first\":[");
     for (int i = 0; i < l.n; i++) {
-        local_time(l.hit[i].at, &tm); strftime(when, sizeof when, "%A %Y-%m-%d %H:%M", &tm);
+        local_time((time_t)l.hit[i].at, &tm); strftime(when, sizeof when, "%A %Y-%m-%d %H:%M", &tm);
         putf(b, "%s{\"when\":\"%s\",\"user\":", i ? "," : "", when); put_json(b, l.hit[i].q ? l.hit[i].q : ""); puts_(b, ",\"you\":"); put_json(b, l.hit[i].a ? l.hit[i].a : ""); puts_(b, "}");
         free(l.hit[i].q); free(l.hit[i].a);
     }

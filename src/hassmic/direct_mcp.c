@@ -175,7 +175,7 @@ static int post(const struct link *l, const char *method, const char *tool, cons
         /* a server of the old kind may hang up in the middle and be asked for the rest: the stream after its last event */
         if (rc != HTTP_OK || !id || r->done || !r->stream || !l->greets || !r->resumable || r->status != 200 || tries == 5) break;
         long wait = r->retry_ms > 200 ? r->retry_ms : 200;
-        if (now_ms() + wait + 1000 > end) break;
+        if (wait > end - now_ms() - 1000) break;
         while (wait > 0 && !stop_is(stop)) { usleep(50000); wait -= 50; }
         n = 0; h[n++] = "Accept: text/event-stream";
         if (l->token[0]) h[n++] = auth;

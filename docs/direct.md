@@ -164,6 +164,11 @@ first and at full volume after half a minute.
 
 When the clocks change, an alarm keeps its time of day.
 
+### At night
+
+**Features** > **Night mode** makes the Echo quiet between two times: softer answers, no wake sound, no Drop In, and, if you like, a dimmer ring and screen. In the morning everything is
+as it was before, but for what you changed meanwhile. Timers and alarms ring as loud as by day; reminders come softly. [All of it](wiki/Night-mode.md).
+
 ### Memory
 
 **What it remembers** is kept on the Echo, survives a restart, and goes along with every question to whichever AI you ask, so do not tell it what no service should know. There is

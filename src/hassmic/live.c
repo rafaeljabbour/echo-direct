@@ -308,13 +308,15 @@ static int message(void)
     json_free(&j);
     return 0;
 }
-/* The connection ended by itself: as a fault */
+/* The connection ended by itself: as a fault.  A reason without a space is a code ("invalid_request_error.invalid_api_key") */
 static void closed(struct live_fault *f)
 {
+    const char *why = s.ws.why, *dot = strrchr(why, '.');
     static const struct { int code, status; } as[] = { { 1002, 400 }, { 1003, 400 }, { 1007, 400 }, { 1008, 400 }, { 1009, 400 }, { 1011, 500 }, { 1012, 503 }, { 1013, 503 } };
     f->status = s.ws.code >= 3000 ? 400 : 0;
     for (size_t i = 0; i < sizeof as / sizeof *as; i++) if (as[i].code == s.ws.code) f->status = as[i].status;
-    snprintf(f->said, sizeof f->said, "%s", s.ws.why[0] ? s.ws.why : "the connection was closed");
+    snprintf(f->said, sizeof f->said, "%s", why[0] ? why : "the connection was closed");
+    if (!strchr(why, ' ')) snprintf(f->code, sizeof f->code, "%.63s", dot ? dot + 1 : why);
     fprintf(stderr, "direct: live: the service closed the connection (%d)\n", s.ws.code);
 }
 
@@ -506,7 +508,7 @@ static int take(const struct live_ask *a, struct live_fault *f)
     if (!sv) return fault(f, 400, "no such live service");
     pthread_mutex_lock(&mu);
     for (long long until = tls_now_ms() + 5000; s.phase != OFF && tls_now_ms() < until; ) wait_ms(&moved, 100);
-    if (s.phase != OFF) rc = fault(f, LIVE_BUSY, "another conversation has not ended yet");
+    if (s.phase != OFF) rc = fault(f, LIVE_BUSY, "the last conversation is still ending");
     else if (!(s.mic = malloc(MIC_MAX * 2))) { reset(); rc = fault(f, 503, "no memory"); }
     else {
         s.phase = SETUP; s.id++; s.sv = sv; s.over = a->over; s.ws.fd = -1;
@@ -580,17 +582,21 @@ int live_try(const struct live_ask *a, struct live_fault *f)
 int live_talk(const struct live_ask *a, const volatile int *stop, struct live_fault *f)
 {
     pthread_t t; int gen, go;
-    if (call_claimed() != CALL_NOBODY && call_claimed() != CALL_TALK) { memset(f, 0, sizeof *f); return fault(f, LIVE_BUSY, "the Echo is in a call"); }
+    if (call_claimed() != CALL_NOBODY && call_claimed() != CALL_TALK) { memset(f, 0, sizeof *f); return fault(f, LIVE_BUSY, "I'm in a call"); }
     if (take(a, f)) return -1;
     if (*stop) live_cancel();
     if (reach(a, f)) return give_back(f);
     if (a->first) s.sv->text(a->first);
     for (size_t i = 0; i < a->n && !s.stop; i += PIECE) send_pcm(a->pcm + i, a->n - i < PIECE ? a->n - i : PIECE);
-    if (call_claim(CALL_TALK)) { fault(f, LIVE_BUSY, "the Echo is in a call"); return give_back(f); }
+    if (call_claim(CALL_TALK)) { fault(f, LIVE_BUSY, "I'm in a call"); return give_back(f); }
     pthread_mutex_lock(&mu);
     if ((go = !s.stop)) { s.phase = TALK; s.began = s.active = tls_now_ms(); }
     pthread_mutex_unlock(&mu);
-    if (!go || (gen = call_begin(CALL_TALK, CALL_CODEC_PCM, mic_frame, (void *)(intptr_t)s.id)) < 0) { call_release(CALL_TALK); return give_back(f); }
+    if (!go || (gen = call_begin(CALL_TALK, CALL_CODEC_PCM, mic_frame, (void *)(intptr_t)s.id)) < 0) {
+        call_release(CALL_TALK);
+        if (go) fault(f, LIVE_BUSY, "the speaker is taken");
+        return give_back(f);
+    }
     s.gen = gen;
     core_call(CALL_TALK, CALL_LIVE, a->name, 1);
     if (pthread_create(&t, NULL, owner, NULL)) {

@@ -166,7 +166,7 @@ static int keep(void *arg, const void *d, size_t n)
 }
 
 /* Why a service gave no answer, for the one who asked: said aloud, and shown on the settings page */
-enum trouble { T_NONE, T_CUT, T_REACH, T_KEY, T_CREDIT, T_BUSY, T_MODEL, T_DOWN, T_REFUSED, T_ODD, T_KINDS };
+enum trouble { T_NONE, T_CUT, T_REACH, T_KEY, T_CREDIT, T_BUSY, T_MODEL, T_DOWN, T_REFUSED, T_ODD, T_HERE, T_KINDS };
 static const struct { const char *id, *say; } troubles[T_KINDS] = {
     [T_NONE] = { "none", "" }, [T_CUT] = { "cut", "" },
     [T_REACH] = { "unreachable", "Sorry, I can't reach %s right now." },
@@ -177,6 +177,7 @@ static const struct { const char *id, *say; } troubles[T_KINDS] = {
     [T_DOWN] = { "down", "%s is having trouble right now. Please try again later." },
     [T_REFUSED] = { "refused", "%s didn't take that request. My settings page says why." },
     [T_ODD] = { "odd", "I didn't understand the answer from %s." },
+    [T_HERE] = { "occupied", "Sorry, not now: %s." },            /* (nothing of the service's: `said` is why) */
 };
 
 /* the last one, until something works again */
@@ -204,8 +205,8 @@ static enum trouble trouble_from(int status, const char *code)
 {
     if (status == 402 || !strcmp(code, "insufficient_quota") || !strcmp(code, "billing_hard_limit_reached") || strcasestr(said, "credit balance") ||
         strcasestr(said, "usage limits") || strcasestr(said, "exceeded your current quota") || (status == 429 && strcasestr(said, "billing"))) return T_CREDIT;
-    if (status == 401 || status == 403 || strcasestr(said, "api key not valid") || strcasestr(said, "invalid api key")) return T_KEY;
-    if (status == 429) return T_BUSY;
+    if (status == 401 || status == 403 || !strcmp(code, "invalid_api_key") || strcasestr(said, "api key not valid") || strcasestr(said, "invalid api key")) return T_KEY;
+    if (status == 429 || strstr(code, "rate_limit")) return T_BUSY;
     if (status == 404 || !strcmp(code, "model_not_found")) return T_MODEL;
     return status >= 500 ? T_DOWN : T_REFUSED;
 }
@@ -617,6 +618,7 @@ static int partner_of(const char *text, const char **rest)
 static enum trouble live_trouble(const struct live_fault *f)
 {
     if (f->status == LIVE_CUT) return T_CUT;
+    if (f->status == LIVE_BUSY) { snprintf(said, sizeof said, "%.239s", f->said); return T_HERE; }
     if (f->said[0] == '{' || f->said[0] == '[') return trouble_of(f->status, &(struct buf){ .p = (char *)f->said, .n = strlen(f->said) });      /* the body of a refusal */
     snprintf(said, sizeof said, "%.239s", f->said);
     if (f->status == 400 && strcasestr(said, "is not found")) return T_MODEL;       /* (Gemini closes with 1008 and "models/x is not found for API version ...") */
@@ -648,7 +650,7 @@ static void failed(unsigned run) { pthread_mutex_lock(&core_lock); if (run == ge
 /* The run goes over into a conversation with ROUTE, or ends with the reason why not */
 static void go_live(unsigned run, int route, const char *first, const int16_t *pcm, size_t n)
 {
-    char name[80], sorry[240]; struct live_fault f;
+    char name[80], sorry[300]; struct live_fault f;
     conf_str(route, "title", "that AI", name, sizeof name);
     colour(run, at_home(route));
     if (!live_with(route, first, pcm, n, 0, &f)) {
@@ -658,7 +660,7 @@ static void go_live(unsigned run, int route, const char *first, const int16_t *p
     }
     enum trouble t = live_trouble(&f);
     if (t == T_CUT || !mine(run)) return;
-    if (f.status == LIVE_BUSY) snprintf(sorry, sizeof sorry, "Sorry, that's not possible while I'm in a call.");
+    if (t == T_HERE) snprintf(sorry, sizeof sorry, troubles[t].say, said);
     else {
         fprintf(stderr, "direct: live: no conversation (%s)\n", troubles[t].id);
         if (said[0]) log_private("direct: live: %s said: %s", name, said);
@@ -1062,8 +1064,7 @@ static void *try_thread(void *arg)
         if (!t && bytes < TTS_RATE / 10) t = T_ODD;
     } else if (!strncmp(what, "live-", 5)) {
         struct live_fault f; int bad = live_with(e, NULL, NULL, 0, 1, &f);
-        t = !bad ? T_NONE : f.status == LIVE_BUSY ? T_BUSY : live_trouble(&f);
-        if (bad && f.status == LIVE_BUSY) snprintf(said, sizeof said, "%.239s", f.said);
+        t = bad ? live_trouble(&f) : T_NONE;
     } else {
         char *s = think(e, "Say hello in one short sentence.", 0, &t);
         if (s) snprintf(text, sizeof text, "%s", s);

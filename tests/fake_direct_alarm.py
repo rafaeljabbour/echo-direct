@@ -195,7 +195,7 @@ def clocks(port):
         e.stop(); e.write("direct-timers.json", json.dumps([{"number": n + 1, "reminder": 1, "repeat": n, "total": 0, "due": noon(1), "text": "x"} for n in range(4)])); e.start(); t = e.page()["timers"]
         assert [x["repeat"] for x in t] == [[], WEEK, WEEK[:5], [WEEK[time.localtime(noon(1)).tm_wday]]], t
         yield "a file of the version before is understood: once, daily, on weekdays, weekly"
-        e.stop(); e.write("direct-timers.json", json.dumps([{"number": 1, "reminder": 2, "days": 1 << wday(time.time()), "total": 0, "due": int(time.time()) - 3600, "text": "a week"}, {"number": 2, "reminder": 2, "days": 1 << wday(time.time() + 2 * 86400) | 1 << wday(time.time() + 5 * 86400), "total": 0, "due": int(time.time()) - 3600, "text": "two days"}])); e.start()
+        due = int(time.time()) - 3600; e.stop(); e.write("direct-timers.json", json.dumps([{"number": 1, "reminder": 2, "days": 1 << wday(due), "total": 0, "due": due, "text": "a week"}, {"number": 2, "reminder": 2, "days": 1 << wday(due + 2 * 86400) | 1 << wday(due + 5 * 86400), "total": 0, "due": due, "text": "two days"}])); e.start()
         e.until(lambda: all(x["due"] > time.time() for x in e.left()), "the next days"); assert [round((x["due"] + 3600 - time.time()) / 86400) for x in e.left()] == [7, 2], e.left()
         yield "any set of days: the next of them"
     except BaseException: print(e.log()[-3000:]); raise

@@ -2,6 +2,13 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-26 — A question goes on when Home Assistant drops out, and the weather for a week
+
+- **An AI that uses a connected service, such as Home Assistant, just as that goes away now tells you that it does not answer.** Until now the question itself could fail, with the newest Claude
+  models: they refuse to go on when the list of what they can use changes in the middle of a question. That list now stays the same until the answer.
+- When a question has to be asked once more in another way, because it was too long for instance, it begins anew. The AI is told what it has done already, so that it does not do it twice.
+- **"What's the weather next Saturday?" and "Will it rain tomorrow afternoon?" have an answer.** The Echo now looks 8 days ahead, and 48 hours by the hour. It was 4 days and 12 hours.
+
 ## 2026-12-26 — The first day
 
 - **A new Echo in direct mode tells you when there is a new version.** It looks once a day and offers it on the Overview; nothing is installed until you press **Install…**. Until now

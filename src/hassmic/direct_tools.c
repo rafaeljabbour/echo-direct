@@ -135,7 +135,7 @@ static const struct tool { const char *name, *about, *params; int users, (*when)
     { "cancel_timer", "Deletes a timer, an alarm, a reminder or a routine for good. For all of a kind use 0 straight away; for one, look up its number with list_timers first.",
       "{\"type\":\"object\",\"properties\":{\"number\":{\"type\":\"integer\",\"description\":\"Its number; 0 for all of that kind\"},"
       "\"kind\":{\"type\":\"string\",\"enum\":[\"timer\",\"alarm\",\"reminder\",\"routine\",\"all\"],\"description\":\"What the user named; all only when they mean every kind\"}},\"required\":[\"number\",\"kind\"]}", 0, NULL, 1, .run = plans_cancel_tool },
-    { "get_weather", "The weather now, by the hour today, and for the next days.",
+    { "get_weather", "The weather now, by the hour for the next 48 hours, and by the day for a week from today.",
       "{\"type\":\"object\",\"properties\":{\"place\":{\"type\":\"string\",\"description\":\"A town or city. Leave out for the user's home\"}}}", 0, NULL, 0, .ask_near = get_weather },
     { "set_volume", "Changes how loud this speaker is.",
       "{\"type\":\"object\",\"properties\":{\"how\":{\"type\":\"string\",\"enum\":[\"to\",\"up_by\",\"down_by\"]},"
@@ -302,8 +302,8 @@ static void get_weather(const struct json *a, int args, const char *home, const 
     json_str(&j, json_get(&j, hit, "name"), name, sizeof name); json_str(&j, json_get(&j, hit, "country"), country, sizeof country);
     int us = json_streq(&j, json_get(&j, hit, "country_code"), "US");
     json_free(&j); memset(&j, 0, sizeof j); buf_free(&o); buf_free(&u);
-    putf(&u, "https://api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f&timezone=auto&forecast_days=4%s", lat, lon, us ? "&temperature_unit=fahrenheit&wind_speed_unit=mph" : "");
-    puts_(&u, "&current=temperature_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m&hourly=temperature_2m,precipitation_probability&forecast_hours=12"
+    putf(&u, "https://api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f&timezone=auto&forecast_days=8%s", lat, lon, us ? "&temperature_unit=fahrenheit&wind_speed_unit=mph" : "");
+    puts_(&u, "&current=temperature_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m&hourly=temperature_2m,precipitation_probability&forecast_hours=48"
               "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset");
     if (fetch(u.p, l, &o, &j)) { no(b, "the weather service cannot be reached"); goto out; }
     puts_(b, "{\"place\":"); put_json(b, name); puts_(b, ",\"country\":"); put_json(b, country);

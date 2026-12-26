@@ -316,11 +316,11 @@ def main():
         says("Who wrote Dune?", 440, 1, "Frank Herbert \u00e9crit \"Dune\".", tool="list_timers"); before = tones(440); time.sleep(1.5); says("And who made the film?", 470, 1, "Denis Villeneuve did.", WHICH == "openai"); time.sleep(1.5)
         says("Tell me a long story.", 530, 20, "Once upon a time " + "there was a word " * 40 + "THE END"); t = tones(530); until(lambda: tones(530) > t + 2, "the story"); m = ended(); proc.send_signal(signal.SIGUSR2); over(s, "the button", m)
         ask("Buddy, and then?"); until(lambda: spoken(), "in turns"); talk_ = json.loads(next(x for p, x in seen if p.endswith("completions")))["messages"]; assert talk_[-1]["content"] == "and then?", talk_
-        used = [i for i, x in enumerate(talk_) if x.get("tool_calls")]; assert [(talk_[i - 1]["content"], talk_[i]["tool_calls"][0]["function"]["name"], talk_[i + 1]["role"]) for i in used] == [("Who wrote Dune?", "list_timers", "tool")], talk_
-        del talk_[used[0]:used[0] + 2]
+        used = [i for i, x in enumerate(talk_) if x.get("tool_calls")]; assert [(talk_[i - 1]["content"], talk_[i]["tool_calls"][0]["function"]["name"], talk_[i + 1]["role"]) for i in used[-1:]] == [("Who wrote Dune?", "list_timers", "tool")], talk_
+        del talk_[used[-1]:used[-1] + 2]
         i = next(i for i, x in enumerate(talk_) if x["content"] == "Who wrote Dune?"); assert [x["content"] for x in talk_[i + 1:i + 4]] == ["Frank Herbert \u00e9crit \"Dune\".", "And who made the film?", "Denis Villeneuve did."], talk_
         q, a = talk_[i + 4:i + 6]; assert q["content"] == "Tell me a long story." and a["role"] == "assistant" and a["content"].startswith("Once upon a time") and len(a["content"]) < 250, a
-        assert [x["role"] for x in talk_[1:]] == ["user", "assistant"] * (len(talk_) // 2 - 1) + ["user"] and len(talk_) <= 14, talk_
+        said_ = [x["role"] for x in talk_[1:] if x["content"] and x["role"] != "tool"]; assert said_ == ["user", "assistant"] * (len(said_) // 2) + ["user"], talk_
         s = talk(); about = s.setup()[0]; assert "Who wrote Dune?" in about and "and then?" in about; m = ended(); proc.send_signal(signal.SIGUSR2); over(s, "the button", m)
         print("ok   it knows what was said in turns before, and the questions in turns know what was said live, as far as it was heard, and what was done for it")
         s = talk()

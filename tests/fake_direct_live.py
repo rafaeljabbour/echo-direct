@@ -3,7 +3,7 @@
 against a stand-in of one provider, written from its documentation: `fake_direct_live.py gemini` or `openai`.  A whole turn,
 talking over the AI, its tools and a connected service's, a ringing timer, what is remembered before and after, every way to start and
 to end, what is said when it fails, and that no key is logged."""
-import array, asyncio, base64, json, math, os, signal, subprocess, sys, tempfile, threading, time
+import array, asyncio, base64, json, math, os, re, signal, subprocess, sys, tempfile, threading, time
 from aiohttp import WSMsgType, web
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from webclient import Browser, wait_port
@@ -239,7 +239,8 @@ def main():
             s.send(type="response.output_audio.delta", item_id=s.item, content_index=0, delta=base64.b64encode(tone(900, 1, 24000)).decode())       # a late piece of it
         until(lambda: not s.talking, "the silence"); s.voice(550, 1); until(lambda: tones(550) > 0.85, "the next answer"); time.sleep(0.3); assert tones(900) == 0 and tones(700) - b < 0.1, "what was cut came back"
         print(f"ok   talked over with a minute and a half of it waiting: silent after {went}" + (", the service told how much was heard" if WHICH == "openai" else "") + "; the next answer plays")
-        s.voice(760, 320); until(lambda: "300 s of an answer wait already" in text(), "more than there is room for", 20); a = tones(760); n = len(s.got); room(True); until(lambda: s.talking, "talking over it"); time.sleep(0.3); b = tones(760); time.sleep(0.7); assert tones(760) - b < 0.1, (a, b, tones(760))
+        # (room for it is made 2 s at a time while less than 300 s wait, so how much waits in the end depends on what the speaker had taken by then)
+        s.voice(760, 320); until(lambda: re.search(r"live: 30[01] s of an answer wait already", text()), "more than there is room for", 20); a = tones(760); n = len(s.got); room(True); until(lambda: s.talking, "talking over it"); time.sleep(0.3); b = tones(760); time.sleep(0.7); assert tones(760) - b < 0.1, (a, b, tones(760))
         room(False); until(lambda: not s.talking, "the silence"); s.voice(590, 1); until(lambda: tones(590) > 0.85, "the next answer")
         print("ok   more of an answer than there is room for: what the service says next is heard all the same")
         # ------------------------------------------------------------ tools

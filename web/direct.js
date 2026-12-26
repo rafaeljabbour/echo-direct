@@ -89,14 +89,11 @@ const DIR_SERVICE = {
 const DIR_TROUBLE = {
   unreachable: 'Could not be reached', key: 'The key was not accepted', credit: 'No credit left, or a spending limit was reached',
   busy: 'Too many requests: try again in a minute', model: 'It does not know this model', down: 'It has trouble of its own right now',
-  refused: 'It did not take the request', odd: 'Its answer was not understood', cut: 'Interrupted',
+  refused: 'It did not take the request', odd: 'Its answer was not understood', cut: 'Interrupted', occupied: 'Not possible right now',
 };
 
-// The services one can talk with live (src/hassmic/live_<id>.c): what they use when nothing is chosen, and their voices
-const DIR_LIVE = {
-  gemini: { model: 'gemini-live-1', voices: ['Aoede', 'Charon', 'Fenrir', 'Kore', 'Leda', 'Orus', 'Puck', 'Zephyr'], list: 'https://ai.google.dev/gemini-api/docs/models' },
-  openai: { model: 'gpt-realtime-2.1', voices: ['alloy', 'ash', 'ballad', 'cedar', 'coral', 'echo', 'marin', 'sage', 'shimmer', 'verse'], list: 'https://platform.openai.com/docs/models' },
-};
+// The services one can talk with live, as the Echo has them (src/hassmic/live_<id>.c): id, the usual model, where its models are listed, voices
+const dirLive = (id) => (dir.live_services || []).find((s) => s.id === id);
 const dirServiceOf = (r) => r.api === 'anthropic' && !r.url ? 'anthropic' : r.url && r.url.replace(/\/+$/, '') === DIR_SERVICE.gemini.url ? 'gemini' : !r.url && r.api !== 'anthropic' ? 'openai' : 'other';
 const dirNames = (text) => text.split(',').map((x) => x.trim()).filter(Boolean);
 const dirGoesTo = (e) => (e.url || (e.api === 'anthropic' ? 'https://api.anthropic.com/v1' : 'https://api.openai.com/v1')).replace(/\/+$/, '');
@@ -171,28 +168,29 @@ function dirForm(title, save, remove) {
 function dirLiveFields(was, service, called) {
   const l = was || { on: false }, tick = (id, on, text, ...help) => { const i = h('input', { type: 'checkbox', id, checked: !!on, onchange: () => paint() });
     return [i, h('div', { class: 'field' }, h('label', { for: id, class: 'dir-tick' }, i, ' ', text), h('p', { class: 'help' }, help))]; };
-  const says = h('b', {}), [on, onField] = tick('dir-live', l.on, 'Talk live', 'A real conversation, back and forth, that you can interrupt. Say ', says, '. While it lasts, the Echo sends all it hears to this service, not just your question, and that costs more than questions do. The ring is lit all the time. “Stop”, the action button or 20 seconds of silence end it.');
+  const says = h('b', {}), to = h('span', {}), [on, onField] = tick('dir-live', l.on, 'Talk live', 'While a live conversation is open, the room’s sound streams to ', to, '.');
   const [always, alwaysField] = tick('dir-live-always', l.always, 'Always', 'Every question to this AI starts a conversation. Otherwise only when you ask for one.');
   const voices = h('datalist', { id: 'dir-live-voices' }), voice = dirInput('dir-live-voice', l.voice, { list: 'dir-live-voices', placeholder: 'the usual one', maxlength: '60' });
   const model = dirInput('dir-live-model', l.model, { maxlength: '90' }), modelHelp = h('p', { class: 'help' });
   const words = (dir.wake || []).filter((w) => !w.on || w.live), taken = dir.routes.find((r) => r.live && r.live !== was && r.live.on && r.live.wake);
   const wake = h('select', { id: 'dir-live-wake', disabled: !!taken }, h('option', { value: '' }, 'None'), words.map((w) => h('option', { value: w.id }, w.name)));
   wake.value = l.wake || ''; if (wake.selectedIndex < 0) wake.value = '';
-  const more = h('div', { class: 'dir-live-more' }, alwaysField,
+  const more = h('div', { class: 'dir-live-more' }, h('p', { class: 'help dir-live-how' }, 'Say ', says, ' to start. “Stop”, the action button or 20 seconds of silence end it. It costs more than single questions do.'), alwaysField,
     words.length ? dirField('dir-live-wake', 'A wake word of its own', wake, taken ? `${taken.title} has one, and only one AI can.` : 'This word leads straight into a conversation, faster than asking for one. Your usual wake word stays.') : null,
     h('div', { class: 'field' }, h('label', { for: 'dir-live-voice' }, 'Voice'), voice, voices), h('div', { class: 'field' }, h('label', { for: 'dir-live-model' }, 'Live model'), model, modelHelp));
   const box = h('div', { class: 'dir-live' }, onField, more);
   const paint = (changed) => {
-    const s = DIR_LIVE[service()];
+    const s = dirLive(service());
     box.classList.toggle('hidden', !s); more.classList.toggle('hidden', !on.checked);
     says.textContent = `“${homeWake()}, talk to ${called()}”`;
     if (!s) return;
+    to.textContent = DIR_SERVICE[s.id].name.split(' (')[0];
     if (changed) voice.value = model.value = '';           // they were the other service's
-    voices.replaceChildren(...s.voices.map((v) => h('option', { value: v }))); model.placeholder = s.model;
-    modelHelp.replaceChildren('Empty: the usual one. Only a model made for live conversations works: ', dirLink(s.list, 'its models'), '.');
+    voices.replaceChildren(...s.voices.split(',').map((v) => h('option', { value: v }))); model.placeholder = s.model;
+    modelHelp.replaceChildren('Empty: the usual one. Only a model made for live conversations works: ', dirLink(s.models, 'its models'), '.');
   };
   const value = () => {
-    if (!DIR_LIVE[service()] || (!on.checked && !was)) return null;
+    if (!dirLive(service()) || (!on.checked && !was)) return null;
     const o = { on: on.checked, service: service(), always: always.checked };
     for (const [k, el] of [['voice', voice], ['model', model], ['wake', wake]]) if (el.value.trim()) o[k] = el.value.trim();
     return o;

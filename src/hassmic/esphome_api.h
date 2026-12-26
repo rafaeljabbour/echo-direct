@@ -22,7 +22,7 @@
  *                    Bluetooth proxy once did (>= 2022.9.0), so it stays a release number, never one ahead of what we
  *                    speak.  Until 2026-12 it was 2025.5.0 (API 1.10), unchanged since the first build: issue #294.
  * ESPHOME_LOOKED     the newest ESPHome release looked at and left where it stopped the walk (another API minor, or
- *                    an api.proto change not taken): the monthly check (.github/workflows/esphome-version.yml) says
+ *                    an api.proto change not taken): the monthly check (.github/workflows/versions.yml) says
  *                    nothing again until a release after it. */
 #ifndef ESPHOME_API_H
 #define ESPHOME_API_H

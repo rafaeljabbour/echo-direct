@@ -61,10 +61,10 @@ void ai_message(struct buf *talk, const char *role, const char *text)
 {
     ai_comma(talk); puts_(talk, "{\"role\":\""); puts_(talk, role); puts_(talk, "\",\"content\":"); put_json(talk, text); puts_(talk, "}");
 }
-int ai_say(struct ai_said *s, const struct json *j, int t)
+void ai_put(struct buf *b, const struct json *j, int t) { char *d = wire_lines(j, t); if (d) puts_(b, d); free(d); }
+int ai_say(struct ai_said *s, const struct json *j, int t) { size_t n = s->text.n; ai_put(&s->text, j, t); return s->text.n > n; }
+void ai_part_free(struct ai_part *p)
 {
-    char *d = wire_lines(j, t); int some = d && d[0];
-    if (some) puts_(&s->text, d);
-    free(d);
-    return some;
+    for (int i = 0; i < p->calls; i++) { free(p->call[i].id); buf_free(&p->call[i].name); buf_free(&p->call[i].args); buf_free(&p->call[i].more); }
+    free(p->call); buf_free(&p->whole); buf_free(&p->text); buf_free(&p->words); buf_free(&p->sign); memset(p, 0, sizeof *p);
 }

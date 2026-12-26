@@ -2,6 +2,26 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-26 — No more waiting for a long answer
+
+- **A story starts after two seconds instead of twenty.** The Echo speaks as soon as the AI has written the first sentences, while it goes on writing. Until now
+  it waited for the last word. Against a stand-in of an AI that writes 60 tokens a second, a story of 1000 words began after 1.8 s instead of 22 s. A short answer
+  comes as fast as before. A server of your own that cannot do this still works; its answer is waited for.
+
+## 2026-12-26 — "Your pasta timer is done"
+
+- **A timer with a name says it, then rings.** With several timers you now hear which one it is. An alarm with a name does the same. One without a name rings as before.
+- The ring never waits for the voice: without the internet it rings on time, only without the name. "Stop" and the button end both.
+- It costs one short sentence of your speaking service, and nothing for a timer that you cancel.
+
+## 2026-12-26 — Secure connections that do not grow old
+
+- **The Echo brings its own, current list of the authorities that vouch for `https://` servers.** Until now it used the one its Android came with, which nobody updates. That list
+  knows OpenAI, Claude, Gemini, Google Calendar and the web search only by one old certificate, which ends on January 28, 2028 and which they may stop sending any day.
+  All of them would have failed at once. From now on every release brings today's list, the one Firefox uses.
+- Authorities that have lost trust since then no longer count for servers on the internet. If you put a root certificate of your own on the Echo, it still works for your
+  servers at home.
+
 ## 2026-12-26 — A calmer page
 
 - **The AI page is in five parts**: who answers, hearing and speaking, what the AIs know, what the Echo can do, other Echos and programs. What was one long row of
@@ -31,7 +51,8 @@ What changed for people using the Echo, newest first. Details and measurements a
   and nobody says so: it "worked", and then knew no tools. The test now asks a whole question there and says **Too little room**, and [what to do](docs/direct.md#a-server-of-your-own-needs-room).
   OpenAI, Claude and Gemini are tested with one tiny request, as before.
 - **An answer that the service cuts off ends with a whole sentence**, and the Echo says that there is more: ask it to go on. Before, it stopped in the middle of a word.
-- When an AI runs out of room before it has an answer, the Echo says that, not that it did not understand.
+- **A conversation that gets too long for your server goes on**, without what was said before. When a question does not fit alone either, the Echo says that the AI ran out of room,
+  not that it did not understand.
 
 ## 2026-12-26 — Echo Dot 3: no more restart after a day and a half
 

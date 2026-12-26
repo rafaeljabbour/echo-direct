@@ -29,8 +29,10 @@ Put the Echo on a network without internet as a second layer.
 - **HTTPS out** (replies and media from a Home Assistant that serves HTTPS, online updates, the plugin index,
   Amazon's downloads, a Music Assistant given as `https://`/`wss://`): hassmic's own TLS client (mbedTLS 3.6 LTS, TLS
   1.2 and 1.3, `src/third_party/mbedtls`; not the firmware's 2016 BoringSSL any more, issue #236). Certificates are
-  checked against the authorities the firmware came with (`/system/etc/security/cacerts`): never updated, so a
-  server whose chain ends in a newer root is refused. "Check HTTPS certificates" off takes any certificate for
+  checked against Mozilla's list of authorities, which every release brings along (`src/third_party/cacert.pem`). The
+  firmware's own (`/system/etc/security/cacerts`) is never updated and has authorities that Mozilla dropped since, so
+  it counts only beside ours and only where the connection stays in the home's network: a root of your own that you put
+  there works for your servers at home. "Check HTTPS certificates" off takes any certificate for
   media and Music Assistant only; updates, plugins and Amazon are always checked. For a server at home (a home
   name or address, and a connection that stays there) somebody can trust one certificate by its SHA-256
   fingerprint on the AI page; any other is then refused there (not for media and Music Assistant while "Check HTTPS

@@ -148,8 +148,8 @@ of your own, **red** for a signing key of your own or no signature check.
   (`hassmic-<codename>.bundle` and `hassmic-<codename>.bundle.sig`);
 - the Release channel uses the newest release that is not a prerelease, so with prereleases only, only Beta finds
   anything;
-- many Echos do not know newer certificate authorities (Let's Encrypt among them), so a server on your network may have
-  to be plain `http://`. That is fine for the updates, whose signature is what counts.
+- `https://` needs a certificate from a public authority (Let's Encrypt, say). A server on your network may also be plain
+  `http://`. That is fine for the updates, whose signature is what counts.
 
 ### Another plugin index
 

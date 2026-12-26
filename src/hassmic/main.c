@@ -283,6 +283,7 @@ static time_t state_since;
 static int speak_media;
 static atomic_int streaming, trigger_pending, button_pending, pair_pending, held_pending, stop_pending, quit;
 static atomic_int flush_playback, alarm_on;   /* barge-in: drop queued TTS; a finished timer rings */
+static int ring_saying;                       /* lock held: core_ring_says is being heard */
 static atomic_int busy;                             /* state != IDLE, for threads without the lock (the ring pauses) */
 static atomic_int tts_on, music_on;                 /* something plays: the wake word model lowers its threshold then.
                                                     * music_on: a bit per music source (1 << its number) */
@@ -3196,6 +3197,7 @@ static void *playback_thread(void *arg)
             if (open) { play_close(PLAY_OUT); open = 0; }
             atomic_store(&tts_on, 0); playback_hint();
             pthread_mutex_lock(&core_lock);
+            ring_saying = 0;
             atomic_store(&flush_playback, 0);       /* under the lock: a wake word between would cut the next reply */
             if (proto->played) proto->played();      /* also without a client: modules reset their state here */
             if (wake_cut) wake_cut = 0;              /* cut for Home Assistant's wake word: its run is the request (core_remote_wake) */
@@ -3255,6 +3257,9 @@ static atomic_llong alarm_wakes;                                /* mono_ms since
 static void alarm_wakes_now(void);
 static int nringing, timer_ring_s = 60, timer_stop_any;         /* lock held */
 static atomic_llong alarm_until;                                /* mono_ms the ring ends; LLONG_MAX: until stopped */
+static long long ring_said_at;                                  /* lock held: when what core_ring_says began is over */
+/* lock held: when a ring that begins now ends, after S seconds of it; 0: never */
+static long long ring_end(int s) { long long now = mono_ms(); return s ? (ring_said_at > now ? ring_said_at : now) + s * 1000LL : LLONG_MAX; }
 /* What rings (issue #63): stock's timer tone (the default, where the firmware has it: core_timer_sound_default), its
  * alarm tone, the built-in blip, or one uploaded on the page; set with the lock, read by the earcon thread.  The
  * page's "Play" (preview) rings it once, PREVIEW_MS at most */
@@ -3370,6 +3375,17 @@ static void alarm_set(int on)          /* lock held */
     led(on ? "-s" : "-u", "ready-timer");
     playback_hint();
     ringstop_ringing(on);               /* the other Echos may end it (timer_stop_from_others, issue #161) */
+    if (!on && ring_saying) core_tts_flush();
+}
+
+void core_ring_says(unsigned rate, const void *pcm, size_t len)
+{
+    const size_t piece = rate / 5 * 2;      /* 0.2 s: a cut is heard at once */
+    ring_saying = 1; ring_said_at = mono_ms() + (long long)(len / 2 * 1000 / rate);
+    core_tts_begin(rate, 1, 0);
+    for (size_t at = 0; at < len; at += piece) core_tts_data((const char *)pcm + at, len - at < piece ? len - at : piece);
+    core_tts_end();
+    if (nringing && ring_end(timer_ring_s) > atomic_load(&alarm_until)) atomic_store(&alarm_until, ring_end(timer_ring_s));      /* (it rang already) */
 }
 
 static void ring_begin(const char *id, const char *name, unsigned total, int wakes_s)     /* lock held.  WAKES_S: an alarm clock, for that long */
@@ -3387,7 +3403,7 @@ static void ring_begin(const char *id, const char *name, unsigned total, int wak
     snprintf(ringing[i].id, sizeof ringing[i].id, "%s", id);
     timer_label(ringing[i].name, sizeof ringing[i].name, name, total);   /* never blank while it rings */
     ringing[i].wakes = wakes_s > 0;
-    long long until = wakes_s ? mono_ms() + wakes_s * 1000LL : timer_ring_s ? mono_ms() + timer_ring_s * 1000LL : LLONG_MAX;
+    long long until = ring_end(wakes_s ? wakes_s : timer_ring_s);
     if (!atomic_load(&alarm_on) || until > atomic_load(&alarm_until)) atomic_store(&alarm_until, until);
     alarm_wakes_now();
     log_private("alarm: %s rings (%d ringing)", ringing[i].name, nringing);       /* (a timer's name, as it was said) */
@@ -4194,7 +4210,7 @@ static void alarm_wakes_now(void)
     if (on == !!atomic_load(&alarm_wakes)) return;
     if (on && own) { snprintf(t, sizeof t, "%d\n", core_volume()); statefile_write(own_volume_path(), 0644, t, strlen(t)); }
     atomic_store(&alarm_wakes, on ? mono_ms() : 0);
-    if (!on && nringing) atomic_store(&alarm_until, timer_ring_s ? mono_ms() + timer_ring_s * 1000LL : LLONG_MAX);     /* the timers go on, for their time */
+    if (!on && nringing) atomic_store(&alarm_until, ring_end(timer_ring_s));     /* the timers go on, for their time */
     mix_apply();
     if (!on && own) unlink(own_volume_path());
     LOGT(LOG_MUSIC, "volume: %d, mixer at %d (%s)\n", core_volume(), mix_target(), on ? "an alarm rings" : "the alarm is over");

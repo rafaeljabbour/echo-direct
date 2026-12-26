@@ -306,6 +306,7 @@ static const struct { const char *id, *say; } troubles[T_KINDS] = {
     [T_ROOM] = { "room", "%s ran out of room before it had an answer. My settings page says what helps." },
 };
 
+static const char broke_off[] = "Sorry, the connection to %s broke off.";     /* T_REACH, when it had begun */
 static __thread long long question_end;    /* the worker's question must be answered by then (limit_now's clock); 0: none runs, a request has its own time */
 static int patience(int s)                  /* S seconds in ms; HASSMIC_DIRECT_PATIENCE: so many percent of it (tests) */
 {
@@ -441,7 +442,7 @@ static void did_go(struct use u, enum trouble t, long ms)
 
 /* Some take no tools, not those of the connected services, or tools only without reasoning, and refuse the whole request.
  * It is asked again without, and what then worked is known for a while: they learn, and get new settings */
-enum { NO_EFFORT = 1, NO_HANDS = 2, NO_TOOLS = 4, NO_LANGUAGE = 8 };     /* the last: the language as the service's other models want it (speech.h) */
+enum { NO_EFFORT = 1, NO_HANDS = 2, NO_TOOLS = 4, NO_LANGUAGE = 8, NO_ALONG = 16 };     /* the last two: the language as the service's other models want it (speech.h); its answer comes at once */
 #define SPARE_S 600
 static struct { use_id id; int no; unsigned hands; long long until; } spare[8]; static int spares;       /* note_lock.  hands: mcp_version() then */
 
@@ -461,6 +462,19 @@ static void spare_it(struct use u, int no)  /* U answered without NO */
     if (i == 8) i = spares++ % 8;
     memcpy(spare[i].id, id, sizeof id); spare[i].no = no; spare[i].hands = mcp_version(); spare[i].until = limit_now() + patience(SPARE_S);
     pthread_mutex_unlock(&note_lock);
+}
+
+/* An AI at a server that may leave what its model thinks in the text (ai_way's `mixes`): 1 when it is known not to, since a whole answer of it was seen.  Only then
+ * may the beginning of one be taken for the answer.  IS: seen now, -1: nothing new */
+static int tidy(int route, int is)
+{
+    static use_id known[2 * ROUTES_MAX]; static int n, at; use_id id; id_of((struct use){ "ai", route }, id);      /* note_lock */
+    pthread_mutex_lock(&note_lock);
+    int i = id_in(known, n, id);
+    if (is == 0 && i >= 0) memmove(known[i], known[--n], sizeof id);
+    if (is > 0 && i < 0) { if (n < 2 * ROUTES_MAX) i = n++; else i = at++ % n; memcpy(known[i], id, sizeof id); }
+    pthread_mutex_unlock(&note_lock);
+    return is < 0 ? i >= 0 : is;
 }
 
 /* ---------------------------------------------------------------- which speech service */
@@ -884,8 +898,8 @@ static void put_done(struct buf *talk, const struct ai_way *way, int i)
     if (s.n) { way->used(talk, s.use, s.n); way->told(talk, s.use, s.n); }
     json_free(&j); buf_free(&all); ai_free(&s);
 }
-/* TALK from its start: with EARLIER the last turns, what was done for them only where the model takes TOOLS; then Q */
-static void begin_talk(struct buf *talk, const struct ai_way *way, int earlier, int tools, const char *q)
+/* TALK from its start: with EARLIER the last turns, what was done for them only where the model takes TOOLS; then Q.  The bytes before Q */
+static size_t begin_talk(struct buf *talk, const struct ai_way *way, int earlier, int tools, const char *q)
 {
     talk->n = 0;
     if (earlier) {
@@ -893,7 +907,9 @@ static void begin_talk(struct buf *talk, const struct ai_way *way, int earlier, 
         for (int i = 0; i < turns; i++) { ai_message(talk, "user", turn[i].q); if (tools) put_done(talk, way, i); ai_message(talk, "assistant", turn[i].a); }
         pthread_mutex_unlock(&turn_lock);
     }
+    size_t before = talk->n;
     ai_message(talk, "user", q);
+    return before;
 }
 /* The tools the AI asked for, run, and added to DID */
 static void use_tools(struct ai_said *s, enum tool_user who, const char *place, struct buf *did)
@@ -927,10 +943,40 @@ static void cut_short(struct buf *t)
     t->p[t->n = n] = 0; puts_(t, "\n\n"); puts_(t, there_is_more);
 }
 
+/* Something said, perhaps while it is still being written: "the reply", below.  The worker's */
+struct telling;
+enum tell { GROWS, SURE, BROKEN, ALL };     /* what is given is: the beginning, and a tool may be used after it; the beginning of the answer; all that came of it; the whole */
+static int tell(struct telling *w, const char *written, enum tell how);        /* what of WRITTEN may be said now and was not yet.  1: nothing more of it will be said */
+static void tell_anew(struct telling *w);   /* what comes next is another text */
+static int told(const struct telling *w), spent(const struct telling *w);   /* something of it was said; nothing more of it will be */
+
+/* As ask(), for an answer that is said while it is written.  CERTAIN: the AI can use no tool.  A service has as long as always until its first word, and then
+ * goes on as long as it writes.  Out of patience with the voice, or enough said: T_NONE, and OUT is empty */
+static enum trouble ask_along(struct telling *w, const char *what, const struct ai_way *way, const char *base, const char *key, const struct buf *body, int certain, struct buf *out)
+{
+    const struct post p = { .base = base, .path = way->path, .auth = way->auth, .key = key, .headers = way->headers, .connect_s = 8 };
+    const long long began = limit_now(); const int most = time_for(base); struct ai_along *a = ai_along(way, &p, body); struct buf text = { 0 }; struct fault f; int sure, slow = 0, enough = 0; long silent;
+    said[0] = 0; if (!a) { snprintf(said, sizeof said, "no memory"); return T_DOWN; }
+    while (!ai_look(a, &text, &sure, &silent, 100) && !stop_is(stopper) && !slow && !enough) {
+        slow = (text.n ? silent : limit_now() - began) > most * 1000LL;
+        if (!slow && text.n && !text.bad) enough = tell(w, text.p, sure || certain ? SURE : GROWS);
+        if (told(w)) question_end = limit_now() + patience(QUESTION_S);        /* (nobody waits in silence any more) */
+    }
+    int rc = ai_whole(a, out, &f); enum trouble t = T_NONE;
+    if (stop_is(stopper)) t = T_CUT;
+    else if (rc && slow) { char why[40]; snprintf(why, sizeof why, "nothing came for %d s", most); fault_is(&f, 0, why); t = failed_with(what, &f, NULL); }
+    else if (rc && enough) out->n = 0;
+    else if (rc) t = failed_with(what, &f, out->n ? out : NULL);
+    if (t && t != T_CUT && told(w)) tell(w, text.p, BROKEN);
+    buf_free(&text);
+    return t;
+}
+
 /* ROUTE's answer to Q: to be freed, or NULL.  WHO: whose tools it has, 0 none.  EARLIER: the last turns are sent along.  ABOUT: its instructions,
  * NULL what every AI is told.  DID: what it did for it.  TRY_: only to see whether it answers: no tool is run.  MOST:
- * only to see how much it reads, so many tokens of an answer are enough.  read: the tokens it says it was sent, 0 unknown */
-struct question { const char *q; enum tool_user who; int earlier; const char *about; struct buf *did; int try_, most; char *answer; long long read; };
+ * only to see how much it reads, so many tokens of an answer are enough.  read: the tokens it says it was sent, 0 unknown.
+ * TELL: it is said while it is written, as far as that is possible; the answer is there in the end all the same */
+struct question { const char *q; enum tool_user who; int earlier; const char *about; struct buf *did; int try_, most; struct telling *tell; char *answer; long long read; };
 static enum trouble think_as(int route, const struct names *names, void *arg)
 {
     struct question *of = arg; const char *q = of->q, *model = names->model; int earlier = of->earlier; struct buf *did = of->did; enum trouble why = T_ODD;
@@ -942,20 +988,29 @@ static enum trouble think_as(int route, const struct names *names, void *arg)
     if (of->about) puts_(&about, of->about); else told_first(&about);
     size_t bare = about.n;
     if (hands && !(no & (NO_TOOLS | NO_HANDS))) mcp_about(&about, stopper);
-    begin_talk(&talk, way, earlier, !(no & NO_TOOLS), q);
+    size_t past = begin_talk(&talk, way, earlier, !(no & NO_TOOLS), q);       /* the earlier turns in it */
     for (int round = 0, more = 1; more && round <= ROUNDS; round++) {
         struct buf b = { 0 }, out = { 0 }, tools = { 0 }; struct json j = { 0 }; struct ai_said s = { 0 }; int lent = 0;
         const char *e = no & NO_EFFORT ? at->least : effort;
         if (!(no & NO_TOOLS)) { tools_list(&tools, way->tools, of->who); if (hands && !(no & NO_HANDS)) lent = mcp_list(&tools, way->tools); }
-        way->body(&b, &(struct ai_ask){ .model = model, .effort = e, .about = about.p ? about.p : "", .talk = &talk, .tools = &tools, .last = round == ROUNDS, .most = of->most });      /* (the last time it says what came of it) */
+        const int along = of->tell && !(no & NO_ALONG) && (at->base || !way->mixes || tidy(route, -1));
+        way->body(&b, &(struct ai_ask){ .model = model, .effort = e, .about = about.p ? about.p : "", .talk = &talk, .tools = &tools, .last = round == ROUNDS, .most = of->most, .along = along });      /* (the last time it says what came of it) */
         b.bad |= talk.bad | about.bad | tools.bad; more = 0;
-        why = ask(model, base, way->path, way->auth, key, way->headers, &b, &out);
-        if (why == T_REFUSED || why == T_ROOM) {        /* once more without what it may be for: some models take no tools, some no effort, and some not both */
+        why = along ? ask_along(of->tell, model, way, base, key, &b, !tools.n || round == ROUNDS, &out) : ask(model, base, way->path, way->auth, key, way->headers, &b, &out);
+        const int again = why && !(of->tell && told(of->tell));        /* nothing of it was said yet: it may be asked otherwise */
+        if (again && along && (why == T_REFUSED || why == T_DOWN) && strcasestr(said, "stream") && !strcasestr(said, "upstream")) {      /* (some servers cannot, or not with tools) */
+            fprintf(stderr, "direct: %s: once more, the answer at once\n", model); no |= NO_ALONG; learned = more = 1; round--;
+        } else if (again && why == T_ROOM && past) {        /* once more without the earlier turns, which would be too much for the next question as well */
+            fprintf(stderr, "direct: %s: no room for the earlier turns, they are forgotten\n", model);
+            pthread_mutex_lock(&turn_lock); forget(turns); pthread_mutex_unlock(&turn_lock);
+            talk.n -= past + 1; memmove(talk.p, talk.p + past + 1, talk.n + 1);        /* (and the comma) */
+            past = 0; earlier = 0; more = 1; round--;
+        } else if (again && (why == T_REFUSED || why == T_ROOM)) {       /* once more without what it may be for: some models take no tools, some no effort, and some not both */
             int less = strcmp(e, at->least) && (strcasestr(said, "effort") || strcasestr(said, "thinking")) ? NO_EFFORT : lent ? NO_HANDS : tools.n && !did->n && strcasestr(said, "tool") ? NO_TOOLS : 0;
             if (less) {
                 fprintf(stderr, "direct: %s: once more without %s\n", model, less == NO_EFFORT ? "an effort" : less == NO_HANDS ? "the connected services' tools" : "tools");
                 if (less != NO_EFFORT && about.p) about.p[about.n = bare] = 0;
-                if (less == NO_TOOLS) begin_talk(&talk, way, earlier, 0, q);
+                if (less == NO_TOOLS) past = begin_talk(&talk, way, earlier, 0, q);
                 no |= less; learned = more = 1; round--;
             }
         } else if (!why) {
@@ -963,7 +1018,10 @@ static enum trouble think_as(int route, const struct names *names, void *arg)
             if (learned) { spare_it((struct use){ "ai", route }, no); learned = 0; }
             if (out.p && !json_parse(&j, out.p, out.n)) way->read(&j, &s);
             of->read = s.read;
+            if (way->mixes && !at->base && s.text.n && (s.mixed || !s.cut)) tidy(route, !s.mixed);      /* (one cut short may be all thoughts) */
+            if (of->tell && (s.n || s.refused || s.mixed)) tell_anew(of->tell);      /* what was said of it stays said, the rest falls away */
             if (of->most || (s.n && of->try_)) answer = strdup("");
+            else if (along && spent(of->tell)) answer = strdup("");        /* (nobody hears it) */
             else if (s.n && round < ROUNDS) {
                 use_tools(&s, of->who, place, did); more = 1;
                 ai_comma(&talk); put(&talk, s.own.p, s.own.n); way->told(&talk, s.use, s.n); talk.bad |= s.own.bad;
@@ -977,11 +1035,12 @@ static enum trouble think_as(int route, const struct names *names, void *arg)
     }
     crypto_wipe(key, sizeof key); buf_free(&talk); buf_free(&about);
     of->answer = answer;
-    return answer ? T_NONE : why == T_MODEL && did->n ? T_DOWN : why;       /* (another model would do again what is done) */
+    const int begun = did->n || (of->tell && told(of->tell));
+    return answer ? T_NONE : begun && (why == T_MODEL || why == T_REFUSED) ? T_DOWN : why;       /* (another model would do again what is done, or say it) */
 }
-static char *think(int route, const char *q, int earlier, struct buf *did, enum trouble *why)
+static char *think(int route, const char *q, int earlier, struct buf *did, struct telling *tell, enum trouble *why)
 {
-    struct question a = { .q = q, .who = earlier ? FOR_TURN : 0, .earlier = earlier, .did = did };
+    struct question a = { .q = q, .who = earlier ? FOR_TURN : 0, .earlier = earlier, .did = did, .tell = tell };
     *why = with_names(THINK, route, think_as, &a);
     return a.answer;
 }
@@ -1053,7 +1112,7 @@ static void *listening(void *arg)
         int all = atomic_load(&s->all); size_t sent = atomic_load(&s->sent), left = core_tts_queued();
         pthread_mutex_lock(&core_lock);
         s->cut = s->gen != gen || (atomic_load(&s->sent) && core_tts_flushing());
-        if (s->cut && s->gen == gen) stop_run = 1;
+        if (s->cut && s->gen == gen) stop_set(&stop_run, 1);
         pthread_mutex_unlock(&core_lock);
         if (!s->cut && sent > left && sent - left > s->heard) s->heard = sent - left;
         on = !s->cut && !(all && !left);
@@ -1137,61 +1196,94 @@ static size_t heard_of(const char *text, const struct mark *mark, size_t n, size
     }
     return spoken_words(text, was.text + (size_t)((double)(heard - was.sound) * pace));
 }
-/* 1: WRITTEN was spoken, or a part of it, and the run ends with the playback.  LISTEN: when it ends in a question the user is heard without the wake
- * word.  *SAID, when given: what the user heard of it, "" nothing; to be freed, NULL: no memory.
- * The next piece is asked for as soon as the one before is there and half a minute of it at most is still to play (speech_data), so none is paid for
- * that nobody waits for, and what plays bridges the wait */
-static int speak(unsigned run, const char *written, int listen, char **said_)
+/* s: what the voice gave of it.  o, then: who speaks, and who else could.  over: nothing more of it will be said: the voice failed (T), it is LEFT there after ten
+ * minutes, or somebody cut it.  words: all that went to the voice, the first BEFORE bytes of it were of an earlier text; marks: where a piece of it ended.  at: how far
+ * the text that is written now, as it is spoken, was given to the voice */
+struct telling {
+    unsigned run; int screen, on, over, left, asks, hears, o, then; enum trouble t; pthread_t ear;
+    struct speech s; struct buf words, marks; size_t before, at;
+};
+static double pace_text = 15.0 / (SPEECH_RATE * 2);      /* bytes of text for a byte of sound, as it was last.  The worker's */
+#define FIRST_LEAST 60                      /* bytes, four seconds of English: the least that is said of an answer that is not all there.  What plays has to bridge the wait for the next piece */
+#define ASIDE_LEAST 200                     /* the same while a tool may still be used.  What an AI says before it uses one is a sentence or two ("Let me look at your
+                                             * calendar"), and that is not the answer; what goes on for longer is */
+#define SOON_S 10                           /* so much is left to play: what is written until then can wait, in a larger piece */
+static int told(const struct telling *w) { return w->on; }
+static int spent(const struct telling *w) { return w->over; }
+static void tell_anew(struct telling *w) { w->before = w->words.n; w->at = 0; }
+
+/* The next piece of TEXT.  It is asked for as soon as the one before is there and half a minute of it at most is still to play (speech_data), so none is
+ * paid for that nobody waits for, and what plays bridges the wait */
+static void tell_piece(struct telling *w, const char *text)
 {
-    static double pace = 15.0 / (SPEECH_RATE * 2);      /* bytes of text for a byte of sound, as it was last.  The worker's */
-    struct speech s = { .gen = run }; struct buf plain = { 0 }, marks = { 0 }; int then, o = service_of(SAY, &then), left = 0; enum trouble t = T_NONE; pthread_t ear; size_t at = 0, n;
-    spoken(&plain, written);
-    const char *text = plain.n && !plain.bad ? plain.p : written;       /* (nothing but a picture: the voice has a word for it) */
-    int hears = !pthread_create(&ear, NULL, listening, &s);
-    if (!at_home(o)) colour(run, 0);
+    size_t before = atomic_load(&w->s.sent), n = 0; const int gap = !w->at || strchr(" \n", text[w->at - 1]);
+    if (!w->on) {
+        w->on = 1; w->s.gen = w->run; w->o = service_of(SAY, &w->then); pace.thought = limit_now();
+        w->hears = !pthread_create(&w->ear, NULL, listening, &w->s);
+        if (!at_home(w->o)) colour(w->run, 0);
+    }
     question_end = 0;                       /* also why there is no answer is to be heard */
-    while (!t && !left && text[at]) {
-        size_t before = atomic_load(&s.sent);
-        left = before / (SPEECH_RATE * 2 / 1000) >= (size_t)patience(ALOUD_S);
-        const char *now = left ? there_is_more : text + at;
-        s.more = at > 0;
-        hurry = then >= 0; t = say_piece(o, now, &s, &n); hurry = 0;
-        if (t && t != T_CUT && atomic_load(&s.sent) == before && then >= 0) {
-            fprintf(stderr, "direct: speaking: the other service instead\n");
-            colour(run, at_home(then)); o = then; then = -1;
-            t = say_piece(o, now, &s, &n);
-        }
-        if (t || left) break;
-        for (at += n; text[at] == ' ' || text[at] == '\n'; ) at++;
-        size_t sent = atomic_load(&s.sent);
-        if (sent > before) { put(&marks, &(struct mark){ at, sent }, sizeof(struct mark)); if (n > 30) pace = (double)n / (double)(sent - before); }
+    w->left = before / (SPEECH_RATE * 2 / 1000) >= (size_t)patience(ALOUD_S);
+    const char *now = w->left ? there_is_more : text + w->at;
+    w->s.more = w->words.n > 0;
+    hurry = w->then >= 0; w->t = say_piece(w->o, now, &w->s, &n); hurry = 0;
+    if (w->t && w->t != T_CUT && atomic_load(&w->s.sent) == before && w->then >= 0) {
+        fprintf(stderr, "direct: speaking: the other service instead\n");
+        colour(w->run, at_home(w->then)); w->o = w->then; w->then = -1;
+        w->t = say_piece(w->o, now, &w->s, &n);
     }
-    if (t) noted(t, "Speaking");
-    if (listen && !t && !left && s.began && asks(text)) {      /* (as Home Assistant's continue_conversation) */
-        pthread_mutex_lock(&core_lock); if (run == gen && !core_tts_flushing()) core_restart_after(); pthread_mutex_unlock(&core_lock);
-    }
-    atomic_store(&s.all, 1); if (hears) pthread_join(ear, NULL);
-    if (said_) {
-        if (!t && !left && !s.cut) *said_ = strdup(written);
-        else {
-            size_t end = marks.n >= sizeof(struct mark) ? ((const struct mark *)(const void *)(marks.p + marks.n))[-1].sound : 0;
-            if (left && s.heard > end) s.heard = end;      /* (what plays then is there_is_more) */
-            n = marks.bad ? 0 : heard_of(text, (const struct mark *)(const void *)marks.p, marks.n / sizeof(struct mark), s.heard, pace);
-            struct buf b = { 0 }; put(&b, text, n); if (left && !t && !s.cut) { puts_(&b, " "); puts_(&b, there_is_more); }
-            *said_ = b.bad ? NULL : b.p ? b.p : strdup("");
-        }
-    }
-    if (s.began) core_tts_end();            /* also for one cut short: main.c waits for it before the next run */
-    buf_free(&plain); buf_free(&marks);
-    return s.began;
+    if (!w->left) { if (w->words.n && gap) puts_(&w->words, " "); put(&w->words, now, n); w->at += n; }
+    size_t sent = atomic_load(&w->s.sent);
+    if ((w->over = w->t || w->left) || sent == before) return;
+    put(&w->marks, &(struct mark){ w->words.n, sent }, sizeof(struct mark)); if (n > 30) pace_text = (double)n / (double)(sent - before);
 }
-/* the same as the answer to a request, whose words go to the Show's screen too */
-static int say(unsigned run, const char *text, int listen, char **heard)
+static int tell(struct telling *w, const char *written, enum tell how)
 {
-    pthread_mutex_lock(&core_lock); if (run == gen) screen_words(SCREEN_WORDS_REPLY, text); pthread_mutex_unlock(&core_lock);
-    return speak(run, text, listen, heard);
+    struct buf plain = { 0 }; size_t end; const int part = how == GROWS || how == SURE;
+    if (w->over) return 1;
+    if (part && w->on && core_tts_queued() > SOON_S * SPEECH_RATE * 2 && strlen(written) < w->at + speech_of(w->o)->most) return 0;
+    if (how == ALL) spoken(&plain, written); else end = spoken_so_far(&plain, written);
+    const char *text = plain.n && !plain.bad ? plain.p : how == ALL && !w->at ? written : "";       /* (nothing but a picture: the voice has a word for it) */
+    if (how == ALL) { end = strlen(text); w->asks = asks(text); } else if (*text) plain.p[end] = 0; else end = 0;
+    if (w->screen && (how == ALL || end > w->at)) { pthread_mutex_lock(&core_lock); if (w->run == gen) screen_words(SCREEN_WORDS_REPLY, written); pthread_mutex_unlock(&core_lock); }
+    if (!part || w->on || end >= (how == SURE ? FIRST_LEAST : ASIDE_LEAST))
+        for (int more = 1; more && !w->over && w->at < end; more = !part) {
+            w->at += strspn(text + w->at, " \n");
+            if (w->at < end) tell_piece(w, text);
+        }
+    buf_free(&plain);
+    return w->over;
 }
-static int reply(unsigned run, const char *text) { return say(run, text, 0, NULL); }
+/* The end of it: A is the whole of what was written last, NULL: nothing came of it, and SORRY is said instead.  1: something was spoken, and the run ends with the
+ * playback.  LISTEN: when it ends in a question the user is heard without the wake word.  *HEARD, when given: what the user heard of it, "" nothing; to be freed,
+ * NULL: no memory */
+static int tell_end(struct telling *w, const char *a, const char *sorry, int listen, char **heard)
+{
+    const char *written = a ? a : sorry; struct speech *s = &w->s;
+    if (!a) tell_anew(w);
+    tell(w, written, ALL);
+    if (w->t) noted(w->t, "Speaking");
+    if (listen && !w->over && s->began && w->asks) {      /* (as Home Assistant's continue_conversation) */
+        pthread_mutex_lock(&core_lock); if (w->run == gen && !core_tts_flushing()) core_restart_after(); pthread_mutex_unlock(&core_lock);
+    }
+    atomic_store(&s->all, 1); if (w->hears) pthread_join(w->ear, NULL);
+    if (heard) {
+        struct buf b = { 0 };
+        if (!w->over && !s->cut) { if (w->before) { put(&b, w->words.p, w->before); if (written[0]) puts_(&b, " "); } puts_(&b, written); }
+        else if (w->words.n && !w->words.bad && !w->marks.bad) {
+            const struct mark *m = (const struct mark *)(const void *)w->marks.p; const size_t k = w->marks.n / sizeof *m, end = k ? m[k - 1].sound : 0;
+            if (w->left && s->heard > end) s->heard = end;      /* (what plays then is there_is_more) */
+            put(&b, w->words.p, heard_of(w->words.p, m, k, s->heard, pace_text)); if (w->left && !w->t && !s->cut) { puts_(&b, " "); puts_(&b, there_is_more); }
+        }
+        *heard = b.bad ? NULL : b.p ? b.p : strdup("");
+    }
+    if (s->began) core_tts_end();           /* also for one cut short: main.c waits for it before the next run */
+    buf_free(&w->words); buf_free(&w->marks);
+    return s->began;
+}
+static int speak(unsigned run, const char *words) { struct telling w = { .run = run }; return tell_end(&w, words, "", 0, NULL); }
+/* the same as the answer to a request, whose words go to the Show's screen too */
+static int reply(unsigned run, const char *text) { struct telling w = { .run = run, .screen = 1 }; return tell_end(&w, text, "", 0, NULL); }
 
 /* ---------------------------------------------------------------- a live conversation (live.c, docs/live.md) */
 
@@ -1370,24 +1462,25 @@ static void answer(unsigned run, const int16_t *pcm, size_t n, int word, int kno
     conf_str(route, "title", "that AI", name, sizeof name);
     LOGT(LOG_REQUESTS, "direct: asking %s\n", name);
     speaker = route; early_open(); talks_to(name);
-    struct buf did = { 0 }; char *a = think(route, q, 1, &did, &t); pace.thought = limit_now();
-    if (a) usage_add(name, 1, 0);            /* also one that nobody waited for: it was asked */
+    struct buf did = { 0 }; struct telling w = { .run = run, .screen = 1 }; char *a = think(route, q, 1, &did, &w, &t);
+    if (a || told(&w)) usage_add(name, 1, 0);            /* also one that nobody waited for: it was asked */
     int on = mine(run);
     if (on) { noted(t, name); did_go((struct use){ "ai", route }, t, 0); }
     if (on && !a) {
         size_t k = did.n ? (size_t)snprintf(sorry, sizeof sorry, "I started on that, but couldn't finish. ") : 0;
-        snprintf(sorry + k, sizeof sorry - k, troubles[t].say, name);
+        snprintf(sorry + k, sizeof sorry - k, t == T_REACH && told(&w) ? broke_off : troubles[t].say, name);
     }
-    char *heard = NULL;
-    if (a) id_of((struct use){ "ai", route }, asker);
-    if (on && !say(run, a ? a : sorry, a && follow < ASKS, &heard)) failed(run);
-    if (did.n || (on && a)) spoke(q, did.bad ? NULL : did.p, heard ? heard : "");
+    char *heard = NULL; const int some = told(&w);
+    if (a || some) id_of((struct use){ "ai", route }, asker);
+    if (!tell_end(&w, a, on ? sorry : "", a && follow < ASKS, &heard) && on) failed(run);
+    if (did.n || some || (on && a)) spoke(q, did.bad ? NULL : did.p, heard ? heard : "");
     buf_free(&did); free(heard); free(a);
 }
 
 /* Reminders that came due and what else the Echo says by itself (direct_plans.c has them), once it is free */
 static int waits;                           /* core_lock: something may be there, looked for now or as soon as it is free */
 static void due(void) { pthread_mutex_lock(&core_lock); waits = 1; pthread_cond_signal(&wake_worker); pthread_mutex_unlock(&core_lock); }
+static int own_words;                       /* core_lock: the worker is about to say something by itself */
 static int at_rest(void) { return !job && core_state() == IDLE && !live_on(); }        /* core_lock held */
 static void live_over(const char *name, long seconds, const struct fault *f)
 {
@@ -1396,7 +1489,7 @@ static void live_over(const char *name, long seconds, const struct fault *f)
     if (t == T_NONE || t == T_CUT) return;
     if (said[0]) log_private("direct: live: %s said: %s", name, said);
     noted(t, name);
-    snprintf(words, sizeof words, t == T_REACH ? "Sorry, the connection to %s broke off." : troubles[t].say, name);
+    snprintf(words, sizeof words, t == T_REACH ? broke_off : troubles[t].say, name);
     plans_say(ITEM_NOTE, words);
 }
 /* A routine: its WORDS as a question to the AI they name, else the usual one.  1: done with, also when the AI failed;
@@ -1411,31 +1504,52 @@ static int carry_out(unsigned run, const char *words, int *aloud)
     LOGT(LOG_REQUESTS, "direct: a routine, asking %s\n", name);
     snprintf(whole, sizeof whole, "(The user planned this earlier, and now is its time. Do it now and say what there is to say. Nobody can answer, so ask nothing.) %s", q);
     speaker = route; early_open();
-    char *a = think(route, whole, 1, &did, &t);
-    if (a) usage_add(name, 1, 0);
-    int on = mine(run), over = on || did.n;
+    struct telling w = { .run = run }; char *a = think(route, whole, 1, &did, &w, &t);
+    const int some = told(&w); if (a || some) usage_add(name, 1, 0);
+    int on = mine(run), over = on || did.n || some;
     if (on) {
         noted(t, name); did_go((struct use){ "ai", route }, t, 0);
-        if (!a) { size_t k = (size_t)snprintf(sorry, sizeof sorry, troubles[t].say, name); snprintf(sorry + k, sizeof sorry - k, " You had planned for now: %s", q); }
+        if (!a) { size_t k = (size_t)snprintf(sorry, sizeof sorry, t == T_REACH && some ? broke_off : troubles[t].say, name); snprintf(sorry + k, sizeof sorry - k, " You had planned for now: %s", q); }
     }
     char *heard = NULL;
-    if (on) *aloud = speak(run, a ? a : sorry, 0, &heard) || !mine(run) || (a && !*a);
-    if (did.n || (on && a)) remember(q, did.bad ? NULL : did.p, heard ? heard : "");
+    if (on || some) *aloud = tell_end(&w, a, on ? sorry : "", 0, &heard) || !mine(run) || (a && !*a);
+    if (did.n || some || (on && a)) remember(q, did.bad ? NULL : did.p, heard ? heard : "");
     early_drop(); buf_free(&did); free(heard); free(a);
     return over;
+}
+/* The name of a timer (plans_hooks): made on a thread of its own, so that it neither waits for a question nor holds one up */
+#define NAME_S 10                           /* the longest: more is no name */
+static int name_data(void *arg, const void *d, size_t n) { struct buf *b = arg; put(b, d, n); return b->bad || b->n > NAME_S * SPEECH_RATE * 2; }
+static int name_voice(const char *text, struct buf *pcm)
+{
+    static const int never = 0; enum trouble t = T_ODD; int then = -1, o; stopper = &never;
+    if (!conf_load()) {
+        o = service_of(SAY, &then); hurry = then >= 0; t = voice_it(o, text, name_data, pcm); hurry = 0;
+        if (t && then >= 0) { pcm->n = 0; t = voice_it(then, text, name_data, pcm); }
+    }
+    conf_free();
+    return t ? -1 : 0;
+}
+static int name_first(const struct buf *pcm)
+{
+    pthread_mutex_lock(&core_lock);
+    int free_ = at_rest() && !own_words;
+    if (free_) core_ring_says(SPEECH_RATE, pcm->p, pcm->n & ~(size_t)1);
+    pthread_mutex_unlock(&core_lock);
+    return free_ ? 0 : -1;
 }
 static void remind(void)
 {
     char words[900]; enum item_kind kind; int n = plans_next(words, sizeof words, &kind);
     pthread_mutex_lock(&core_lock);
     unsigned run = gen; int go = n && at_rest();
-    if (go) stop_set(&stop_run, 0);
+    if (go) { stop_set(&stop_run, 0); own_words = 1; }
     pthread_mutex_unlock(&core_lock);
     if (!go) return;
     int none = conf_load();
     int aloud = 1;
     if (!none && kind == ITEM_ROUTINE) { if (carry_out(run, words, &aloud)) plans_said(n, aloud); return; }
-    aloud = !none && speak(run, words, 0, NULL);
+    aloud = !none && speak(run, words);
     if (aloud || mine(run)) plans_said(n, aloud);       /* else a request came first: after it */
 }
 
@@ -1462,7 +1576,8 @@ static void *worker(void *arg)
             pthread_mutex_lock(&core_lock); early_on = 0; pthread_mutex_unlock(&core_lock); continue;
         }
         if (!job && done) { stop_set(&stop_run, 0); with = "learning"; pthread_mutex_unlock(&core_lock); learn(); continue; }
-        if (!job) { waits = 0; with = "what it says by itself"; pthread_mutex_unlock(&core_lock); remind(); speaker = 0; continue; }
+        if (!job) { waits = 0; with = "what it says by itself"; pthread_mutex_unlock(&core_lock); remind(); speaker = 0;
+            pthread_mutex_lock(&core_lock); own_words = 0; pthread_mutex_unlock(&core_lock); continue; }
         int what = job, quiet = alone, known = draft.gen == gen && draft.at && draft.at == core_talker_heard() && draft.t != T_CUT; unsigned run = gen;
         job = JOB_NONE; stop_set(&stop_run, 0); pace.end = ended;
         struct buf pcm = mic; memset(&mic, 0, sizeof mic);      /* the next request may begin meanwhile */
@@ -2099,7 +2214,7 @@ void direct_start(void)
     pthread_detach(t);
     if (!conf_load()) { zone_tell(); mcp_fresh(&conf); models_look(0); peers_fresh(1); wake_apply(); }        /* (said at once what is wrong with it) */
     conf_free();
-    tools_start(&(struct tool_hooks){ due, speech_choice });
+    tools_start(&(struct tool_hooks){ { due, name_voice, name_first }, speech_choice });
     sense_start();
     radio_begin();
     update_start(NULL);

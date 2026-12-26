@@ -248,7 +248,7 @@ def tools(request, proc, log, state, conf, at):
     print("ok   tools: a model that takes none gets the questions and answers alone")
     c = json.loads(json.dumps(conf)); c["listen"] = {"url": "http://127.0.0.1:9", "backup": conf["listen"]}; c["speak"] = {"url": "http://127.0.0.1:9", "backup": conf["speak"]}
     with open(os.path.join(state, "direct.json"), "w") as g: json.dump(c, g)
-    clean(); clean(); assert text().count("does not answer") == 1 and "the other service instead" not in text(), "a service that is down is asked first"
+    clean(); clean(); assert text().count("its service does not answer") == 1 and "the other service instead" not in text(), "a service that is down is asked first"
     print("ok   speech: the second service stands in for one that is down, and no question waits for it")
     with open(os.path.join(state, "direct.json"), "w") as g: json.dump(conf, g)
 

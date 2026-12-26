@@ -315,7 +315,7 @@ def back(port):
     try:
         echo.conf["listen"] = {"url": f"http://127.0.0.1:{home}/v1", "key": "", "model": "m", "backup": {"url": echo.at("stt"), "key": "K"}}; echo.configure(); echo.again()
         for words in ("Hello?", "And now?"): echo.ask(words)
-        assert instead() == 0 and echo.log().count("does not answer") == 1 and echo.page()["listen"]["home"] is True, "a question waited for it"
+        assert instead() == 0 and echo.log().count("its service does not answer") == 1 and echo.page()["listen"]["home"] is True, "a question waited for it"
         yield "it is off: seen while the user speaks, and no question waits for it"
         server = ThreadingHTTPServer(("127.0.0.1", home), Home); threading.Thread(target=server.serve_forever, daemon=True).start()
         echo.ask("Hello?"); assert len(heard) == 1 and "answers again" in echo.log(), heard

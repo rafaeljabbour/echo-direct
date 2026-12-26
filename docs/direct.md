@@ -93,9 +93,9 @@ connected services, and its answer is spoken. It costs what a question costs. Yo
 with ("Gemini, tell me the news"). A routine that could not run within 15 minutes, because the Echo was off or in use, is left out until its next time.
 If the AI cannot be reached, the Echo says so, and what it was about.
 
-**What it remembers** is kept on this Echo, survives a restart, and goes along with every question to whichever AI you ask, so do not tell it what no service should know. There is
-room for 40 things of 200 letters. The AI page lists them under **What the AIs remember**, to add and to forget; or say "forget my sister's name". **Copy…** under **Your other Echos** adds them to
-what those remember. ([`direct_notes.c`](../src/hassmic/direct_notes.c))
+**What it remembers** is kept on the Echo, survives a restart, and goes along with every question to whichever AI you ask, so do not tell it what no service should know. There is
+room for 40 things of 200 letters. The AI page lists them under **What the AIs remember**, to add and to forget; or say "forget my sister's name". Paired Echos remember
+the same: what you tell one, or have it forget, the others know a moment later, and one that was off once it is back. ([`direct_notes.c`](../src/hassmic/direct_notes.c))
 
 Memory and schedules are two things. What has a time (a timer, a reminder, a routine) runs by itself and is on the Overview; what is remembered only helps with an answer, and never does anything by
 itself. So "remember to take the bins out tomorrow at eight" makes a reminder.
@@ -105,10 +105,10 @@ you live. When something changed ("we moved to Toronto"), the new fact takes the
 **Noticed in a conversation**, twenty at most, and it never touches what you asked for yourself. This costs one more small question for each conversation, and it does not know who spoke:
 what a guest says of themselves can be kept too.
 
-**Past conversations** are kept on this Echo for 30 days, up to 600 questions with their answers. They do not go along with your questions: when you come back to something ("what was that restaurant you
-told me about yesterday?"), the AI looks it up, and gets the twenty questions and answers that fit best. ([`direct_past.c`](../src/hassmic/direct_past.c))
+**Past conversations** are kept for 30 days on the Echo that had them, up to 600 questions with their answers. They do not go along with your questions: when you come back to something ("what was that restaurant you
+told me about yesterday?"), the AI looks it up there and at your other paired Echos, and gets the twenty questions and answers of each that fit best. ([`direct_past.c`](../src/hassmic/direct_past.c))
 
-Both are on, each with its own switch under **What the AIs remember**. Without the first, nothing new is noticed and what is there stays until you forget it. Without the second, nothing is kept and what was
+Both are on, each with its own switch under **What the AIs remember**, for the conversations with that Echo. Without the first, nothing new is noticed and what is there stays until you forget it. Without the second, nothing is kept and what was
 kept is deleted. With an AI at home, none of it leaves your home.
 
 **When the answer is a question** ("Which city?"), the Echo listens again, without the wake word, and the AI that asked hears what you
@@ -162,6 +162,9 @@ with any that is already paired, one at a time. The others come along by themsel
 
 Tried on an Echo 2 and an Echo Show 8 (1st gen): pairing, the nearer one answering, and a Drop In between them. Three and four
 Echos only as programs on a PC. During a Drop In between two Echos in one room you hear yourself twice, as with two phones: it is meant for two rooms.
+
+**One conversation.** Where two Echos hear you, the next question may be answered by the other one. It knows what was just said: the Echo that answered tells those that heard
+the wake word too, and no others. So a talk in the bedroom stays out of the kitchen.
 
 **Give each Echo its room.** Press **Add a note** under its name on its own settings page and write "Kitchen". The other Echos know it a minute later,
 and you can say "drop in on the kitchen". Without a note, or when two have the same, an Echo goes by the name it gave itself (`echo-dot-3-5695c4`).
@@ -347,7 +350,7 @@ If the speaking service fails there is no voice to say it: the ring shows an err
   for to Open-Meteo. The last twenty questions and answers of five minutes go along, whichever AI
   answered them, also those of a live conversation, and what its tools told it for them (about 30 kB of it at most, then the oldest are forgotten), also where
   no answer came of it.
-- [What it remembers](#what-it-can-do) by itself: after a conversation your own words of it go once more to the AI you spoke with last. Past conversations stay on the Echo, and
+- [What it remembers](#what-it-can-do) by itself: after a conversation your own words of it go once more to the AI you spoke with last. Past conversations stay on the Echo that had them, and
   an AI gets of them only what it looks up for a question. Both can be switched off.
 - Sound detection runs on the Echo: its audio is not kept or sent anywhere. Which sounds it heard and when, and when
   something last moved, are kept in memory only, and go to the AI when somebody asks about the room.

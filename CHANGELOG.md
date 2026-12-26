@@ -6,6 +6,8 @@ What changed for people using the Echo, newest first. Details and measurements a
 
 - **The Echo learns from what you say.** After a conversation, the AI you spoke with keeps lasting facts, such as names and tastes, and corrects what has changed.
 - **"What was that restaurant you told me about yesterday?"** Conversations are kept on the Echo for 30 days, for the AI to look up.
+- **Paired Echos share one memory.** What you tell one, or have it forget, the others know a moment later.
+- **Two Echos within earshot hold one conversation.** Ask one, and the other can answer "and tomorrow?".
 - Both are on. **AI** > **What the AIs remember** shows what was noticed, and has a switch for each.
 
 ## 2026-12-26 — The computer at home may sleep

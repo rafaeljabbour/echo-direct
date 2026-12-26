@@ -110,11 +110,14 @@ def main():
         quiet(*both); print("ok   not paired: they see each other, both answer, and the AI is offered no Drop In")
         # ------------------------------------------------------------ paired as the page says: first the one that is to change its network
         first, then = (a, b) if a.net()["others"][0]["state"] == "older" else (b, a); keep = then.net()["network"]
-        pair(first, then); together(a, b); assert a.net()["network"] == keep, a.net()
         assert a.page.call("POST", "/api/note", b"Living room")[0] == b.page.call("POST", "/api/note", "K\u00fcche".encode())[0] == 200
+        pair(first, then); together(a, b); assert a.net()["network"] == keep, a.net()
         n = ask("What now?", *both); until(lambda: b.asked("messages") and a.rounds() > n[a], "the better one answers"); quiet(*both)
         assert not a.asked() and f"duck: {b.node} answers" in a.text(), a.text()[-900:]
         print("ok   paired with the volume buttons: only the one that heard better answers, the other ducks")
+        ask("And then?", a); until(lambda: a.asked("messages"), "the other one is asked next"); quiet(*both); m = json.loads(a.asked("messages")[0])["messages"]; assert ["What now?" in json.dumps(x) for x in m] == [True, False, True, False, False] and m[3]["role"] == "assistant", m           # (the first is its own, from before they were paired)
+        ask("Only one heard this.", a); until(lambda: a.asked("messages"), "a question"); quiet(*both); ask("What was it?", b); until(lambda: b.asked("messages"), "a question"); quiet(*both); assert b"Only one" not in b.asked("messages")[0], b.asked("messages")
+        print("ok   a question that both heard is known to both, so the next one may go to either; one that only one heard stays there")
         # ------------------------------------------------------------ rooms, and something said there
         tool = lambda e, name: next((t for t in json.loads(e.asked("messages")[0])["tools"] if t["name"] == name), None); names = lambda t: t["input_schema"]["properties"]["echo"]["enum"]
         told = lambda e: json.loads(json.loads(e.asked("messages")[1])["messages"][-1]["content"][0]["content"])
@@ -145,7 +148,7 @@ def main():
         mine, theirs = kept(a), kept(b); assert page(a)["echos"] == ["K\u00fcche"] and page(b)["echos"] == ["Living room"], page(a)["echos"]
         own = {"title": "Second account", "names": ["two"], "api": "openai", "url": mine["routes"][1]["url"], "model": "g", "own": "abcd"}
         mine["routes"].append(own); mine["keys"] = [{"url": own["url"], "key": "K-all"}, {"url": own["url"], "own": "abcd", "key": "K-own"}]; mine["connections"] = [{"title": "House", "url": f"{at}/house", "key": "K-house", "on": False, "off": ["x"]}]; mine["prompt"] = "Be kind."
-        json.dump(mine, open(os.path.join(a.dir, "direct.json"), "w")); n = len(between); assert page(a)["calendars"] == [{"title": "Work", "host": "cal.example", "said": ""}] and not page(b)["calendars"]; page(b, b"remember Tea."); page(a, b"remember tea."); page(a, b"remember Anna is the sister."); assert page(a, b"copy") == {"copied_to": ["K\u00fcche"], "not_copied_to": []}
+        json.dump(mine, open(os.path.join(a.dir, "direct.json"), "w")); n = len(between); assert page(a)["calendars"] == [{"title": "Work", "host": "cal.example", "said": ""}] and not page(b)["calendars"]; page(b, b"remember Tea."); page(a, b"remember Tea."); page(a, b"remember Anna is the sister."); assert page(a, b"copy") == {"copied_to": ["K\u00fcche"], "not_copied_to": []}
         assert [x["text"] for x in page(b)["notes"]] == ["Tea.", "Anna is the sister."], page(b)["notes"]; assert open(os.path.join(b.dir, "direct-calendars")).read() == CALENDAR and page(b)["calendars"][0]["title"] == "Work"; got = kept(b); assert [r["title"] for r in got["routes"]] == [r["title"] for r in mine["routes"]] and got["connections"] == [{**mine["connections"][0]}] and got["prompt"] == "Be kind.", got
         r = next(x for x in got["routes"] if x["title"] == "Second account"); keys = {(k["url"], k.get("own")): k["key"] for k in got["keys"]}; assert keys[own["url"], None] == "K-all" and keys[own["url"], r["own"]] == "K-own" and got["rev"] != mine.get("rev"), got
         sent = [x for x in between[n:] if len(x[0]) > 1500]; assert sent and not any(w in x[0] + x[2] for x in sent for w in (b"K-own", b"K-own".hex().encode(), b"cal.example", b"cal.example".hex().encode()))
@@ -153,6 +156,18 @@ def main():
         json.dump({"listen": {}, "routes": [{"title": ""}]}, open(os.path.join(a.dir, "direct.json"), "w")); d_ = page(a, b"copy"); assert d_["copied_to"] == [] and "title" in d_["not_copied_to"][0]["why"] and kept(b) == theirs, d_
         mine = {k: v for k, v in mine.items() if k != "rev"}; mine["routes"].pop(); mine["keys"] = mine["connections"] = []; mine.pop("prompt"); json.dump(mine, open(os.path.join(a.dir, "direct.json"), "w"))
         print("ok   the AIs, keys and connections are copied to the other Echo, sealed; a recording of it and nonsense change nothing there")
+        # ------------------------------------------------------------ one memory
+        notes = lambda e: sorted(x["text"] for x in page(e)["notes"]); ANNA = "Anna is the sister."; line = lambda t: json.dumps({"at": int(time.time()) - 3600, "user": f"Where do we eat {t}?", "you": f"At the {t} place."}) + "\n"
+        until(lambda: notes(a) == notes(b) == [ANNA, "Tea."], "both know both"); n = len(between); page(a, b"remember Bruno is the dog."); until(lambda: "Bruno is the dog." in notes(b), "what was told to the one", 5)
+        page(b, b"forget 0"); until(lambda: not notes(a), "forgotten here, forgotten there", 5); time.sleep(1); assert not notes(b), notes(b)
+        assert not any(b"Bruno".hex().encode() in x[0] + x[2] or b"Bruno" in x[0] + x[2] for x in between[n:]), "readable on the way"
+        print("ok   what one Echo is told, or told to forget, the other knows a moment later")
+        page(a, b"remember Tea."); until(lambda: notes(b) == ["Tea."], "told again: known again", 5); b.stop(); page(a, b"forget 0"); [page(a, f"remember Fact {i}: {'x' * 180}".encode()) for i in range(40)]
+        b.start(ARB); until(lambda: len(notes(b)) == 40 and notes(a) == notes(b), "the one that was off", 30); assert "Tea." not in notes(b)
+        page(b, b"forget 0"); until(lambda: not notes(a), "all of it gone", 12); print("ok   one that was off gets all of it once it is back, and does not bring back what was forgotten")
+        for e, t in ((a, "pizza"), (b, "sushi")): open(os.path.join(e.dir, "direct-past"), "w").write(line(t))
+        d_ = use(a, "past_conversations", search="eat"); assert [x["you"] for x in d_["here"]["newest_first"]][-1] == "At the pizza place." and [x["you"] for x in d_["K\u00fcche"]["newest_first"]] == ["At the sushi place."] and len(d_) == 2, d_
+        assert "echo" not in tool(a, "past_conversations")["input_schema"]["properties"]; print("ok   past conversations: those at the other Echo are found too")
         d_ = announce(a, "Bathroom"); assert d_["said_at"] == [] and "no such Echo" in d_["error"], d_
         b.stop(); d_ = announce(a, "K\u00fcche"); assert d_["said_at"] == [] and d_["not_said_at"][0]["echo"] == "K\u00fcche" and d_["not_said_at"][0]["why"], d_
         b.start(ARB); together(a, b); print("ok   one that is not there, or off: the AI is told")

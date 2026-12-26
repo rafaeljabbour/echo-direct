@@ -125,12 +125,12 @@ through it, as only text passes. **Not planned until somebody wants it;** the co
 |---|---|---|
 | Only the closest Echo answers | body, switched on for direct mode | `arb.c`, in direct mode too; there Echos are paired with their buttons |
 | Drop In | the same; starting one by voice is a tool of the brain | `dropin.c`, and `drop_in` in `direct_tools.c` |
-| Echos that ask each other something: rooms, announcements, tools used in another room, the AI page's settings | brain | `direct_peers.c`: a sealed request from Echo to Echo, its key and the address from `arb.c`. Not the network's broadcast messages: those are short, and nobody knows whether they arrived |
+| Echos that ask each other something: rooms, announcements, tools used in another room, one memory, the AI page's settings | brain | `direct_peers.c`: a sealed request from Echo to Echo, its key and the address from `arb.c`. Not the network's broadcast messages: those are short, and nobody knows whether they arrived |
 | Words on the Show's screen | brain, through the door | `screen_words()`, called by direct mode too; not for live conversations |
 | Touch buttons for lights and scenes | drawing in the body, contents from the brain | touch works; no screen of this kind yet |
 | Music on several Echos | nothing to build | Music Assistant groups |
 | Routines | brain | at a time, once or again and again: `direct_tools.c`; by a phrase: something remembered (`direct_notes.c`), which the AI acts on by itself; not yet by what the Echo senses |
-| Memory | brain | facts that go with every question, asked for or noticed: `direct_notes.c`, `learn()` in `proto_direct.c`; past conversations, looked up by a tool: `direct_past.c`. Not yet the same on all paired Echos |
+| Memory | brain | facts that go with every question, asked for or noticed: `direct_notes.c`, `learn()` in `proto_direct.c`; past conversations, looked up by a tool: `direct_past.c`. Notes are the same on all paired Echos: `direct_peers.c` compares them, the later state of a text counts; past conversations stay where they were, and a look-up asks all |
 | Calendars, to read | brain | `direct_calendar.c`, by their secret address, and `ical.c`, which reads the format and knows nothing of the network |
 | Writing to a calendar, Gmail: connections that need a sign-in | brain | fixed tokens only |
 | The Echo's own MCP server | brain | `direct_serve.c`; which tools are for programs only, or not for them, is a column of the list in `direct_tools.c` |

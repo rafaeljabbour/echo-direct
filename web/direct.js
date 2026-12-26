@@ -557,7 +557,7 @@ function dirMemory(what, label, on, about, ...more) {
   return h('div', { class: 'row info' }, h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, label), h('p', { class: 'help' }, about)), h('div', { class: 'ctl btns' }, ...more, h('label', { class: 'switch' }, s, h('span'))));
 }
 async function dirPastForget() {
-  if (!await ask({ title: 'Forget all past conversations?', ok: 'Forget', danger: true, body: ['They are deleted from this Echo. What the AIs were asked to remember stays.'] })) return;
+  if (!await ask({ title: 'Forget all past conversations?', ok: 'Forget', danger: true, body: [`They are deleted from this Echo${dir.echos.length ? '; your other Echos keep theirs' : ''}. What the AIs were asked to remember stays.`] })) return;
   try { await dirPost('past forget'); toast('Forgotten'); } catch (e) { toast(errText(e)); }
 }
 async function dirForget(x) { try { await dirPost(`forget ${x.number}`); toast('Forgotten'); } catch (e) { toast(errText(e)); dirRefresh(); } }
@@ -586,9 +586,9 @@ const dirMore = () => [
     h('div', { class: 'ctl btns' }, dirBtn('prompt', 'Change…', dirPromptForm))))),
   dirFold('notes', 'What the AIs remember', false, () => (dir.notes.length ? `${dir.notes.length} ${dir.notes.length === 1 ? 'thing' : 'things'}` : 'Nothing yet'), (el) => el.append(
     ...dir.notes.map((x) => h('div', { class: 'row info' }, h('div', { class: 'row-t' }, h('div', { class: 'row-val' }, x.text), x.noticed ? h('p', { class: 'help' }, 'Noticed in a conversation') : null), h('div', { class: 'ctl btns' }, dirBtn(`forget ${x.number}`, 'Forget', () => dirForget(x), { 'aria-label': `Forget: ${x.text}` })))),
-    h('div', { class: 'row info' }, h('div', { class: 'row-t' }, h('p', { class: 'help' }, `Say it: “${homeWake()}, remember that my sister is called Anna” or “when I say good morning, tell me the weather and play the news”. All AIs know it and are told it with every question. Reminders and routines have a time: they are on the Overview.`)), h('div', { class: 'ctl btns' }, dirBtn('note', 'Add…', dirNoteForm))),
+    h('div', { class: 'row info' }, h('div', { class: 'row-t' }, h('p', { class: 'help' }, `Say it: “${homeWake()}, remember that my sister is called Anna” or “when I say good morning, tell me the weather and play the news”. All AIs know it and are told it with every question${dir.echos.length ? ', on all your paired Echos' : ''}. Reminders and routines have a time: they are on the Overview.`)), h('div', { class: 'ctl btns' }, dirBtn('note', 'Add…', dirNoteForm))),
     dirMemory('learn', 'Notice things by itself', dir.learns, 'After a conversation, the AI you spoke with keeps lasting facts that you mentioned, such as names and tastes, and corrects what has changed. It is told to leave out health, money and passwords. It cannot tell a guest from you.'),
-    dirMemory('past', 'Past conversations', dir.past.on, `Kept for 30 days on this Echo only${dir.past.count ? `, ${dir.past.count} ${dir.past.count === 1 ? 'question' : 'questions'} now` : ''}. An AI looks something up when you come back to it: “what was that restaurant you told me about yesterday?”`,
+    dirMemory('past', 'Past conversations', dir.past.on, `Kept for 30 days on this Echo only${dir.past.count ? `, ${dir.past.count} ${dir.past.count === 1 ? 'question' : 'questions'} now` : ''}. An AI looks something up${dir.echos.length ? ', on your other Echos too,' : ''} when you come back to it: “what was that restaurant you told me about yesterday?”`,
       dir.past.count ? dirBtn('past-forget', 'Forget all…', dirPastForget) : null))),
   dir.echos.length ? dirFold('copy', 'Your other Echos', false, () => dir.echos.join(', '), (el) => el.append(h('div', { class: 'row info' }, h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, 'Same on all of them'), h('p', { class: 'help' }, 'Set up the AIs once, here, and copy them over with their keys. Changes made later are copied the same way.')),
     h('div', { class: 'ctl btns' }, dirBtn('copy', 'Copy…', dirCopyAll, { disabled: !dir.routes.length }))))) : null,

@@ -1,4 +1,4 @@
-/* What the Echos of one network ask each other in direct mode: which room one is in, to say something aloud, to use a tool
+/* What the Echos of one network ask each other in direct mode: which room one is in, what it remembers, to say something aloud, to use a tool
  * there (a timer, the volume, the radio), and to take over the AIs and all else on the AI page.
  *
  * An Echo asks another straight at its settings page's port, POST /api/direct-peer, so it knows whether it was heard; its address
@@ -6,9 +6,11 @@
  * derive (arb_derive): "<nonce><mac><text>" in hex digits.  An answer is bound to its request's nonce.  A request says whom it is
  * for and when it was made, and one that has something done is taken once: a recording of it is worth nothing to anybody.
  *
- *   {"to": node, "at": unix time, "do": "room"}               -> {"room": the note on its settings page, "" for none}
+ *   {"to": node, "at": unix time, "do": "room"}               -> {"room": the note on its settings page, "" for none, "remembers": notes_sum()}
+ *   {... "do": "notes", "notes": notes_give() of some}        -> {"notes": notes_give() of all}
  *   {... "do": "say", "from": room or "", "text": ...}        -> {"said": true} or {"no": why not}
  *   {... "do": "tool", "name": ..., "args": {...}}            -> {"told": what the tool told, as JSON} or {"no": why not}
+ *   {... "do": "turn", "q": ..., "did": [...], "a": ...}     -> {"known": true}: a question that both heard and the asking one answered
  *   {... "do": "take", "settings": direct.json, keys and all, "notes": notes_put(), "calendars": calendars_give()} -> {"taken": true} or {"no": why not} */
 #include "direct_peers.h"
 #include <arpa/inet.h>
@@ -89,7 +91,7 @@ static char *ask(const char *node, const struct buf *ask, int ms, const struct l
 /* ---------------------------------------------------------------- their rooms */
 
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;        /* a leaf */
-static struct peer { char node[64], room[96]; } rooms[PEERS]; static int nrooms, reading; static long long read_at;
+static struct peer { char node[64], room[96]; } rooms[PEERS]; static int nrooms, reading; static long long read_at; static char had[NOTES_SUM];      /* had: what was remembered here when that was compared */
 
 static int members(struct peer *p)          /* those of the network heard from lately, without rooms */
 {
@@ -99,26 +101,44 @@ static int members(struct peer *p)          /* those of the network heard from l
     json_free(&j);
     return n;
 }
-static void *read_rooms(void *arg)
+/* What NODE remembers and what this Echo does become the same: first its notes here, then those of ours that it lacks, in as many requests as it takes */
+static void share_notes(const char *node)
 {
-    struct peer p[PEERS]; int n = members(p); struct buf q = { 0 }; const char *why; (void)arg;
-    puts_(&q, "\"do\":\"room\"");
-    for (int i = 0; i < n; i++) {
-        struct json j = { 0 }; char *text = ask(p[i].node, &q, ASK_MS, NULL, &j, &why);
-        if (text) json_str(&j, json_get(&j, 0, "room"), p[i].room, sizeof p[i].room);
+    struct buf q = { 0 }; int more = 1; puts_(&q, "\"do\":\"notes\",\"notes\":[]");
+    for (int k = 0; more && k < 20; k++) {
+        struct json j = { 0 }; const char *why; char *text = ask(node, &q, ASK_MS, NULL, &j, &why); int theirs = text ? json_get(&j, 0, "notes") : -1;
+        more = 0;
+        if (theirs >= 0) { notes_take(&j, theirs); q.n = 0; puts_(&q, "\"do\":\"notes\",\"notes\":"); more = notes_give(&q, &j, theirs, WEB_BODY_MAX / 3); }
         json_free(&j); free(text);
     }
     buf_free(&q);
+}
+static void *read_rooms(void *arg)
+{
+    struct peer p[PEERS]; int n, round = 0; struct buf q = { 0 }; const char *why; char sum[NOTES_SUM], now[NOTES_SUM], its[NOTES_SUM]; (void)arg;
+    puts_(&q, "\"do\":\"room\"");
+    do {                                    /* once more when something changed meanwhile: what the last one told is news to the first */
+        n = members(p); notes_sum(sum);
+        for (int i = 0; i < n; i++) {
+            struct json j = { 0 }; char *text = ask(p[i].node, &q, ASK_MS, NULL, &j, &why);
+            if (text) json_str(&j, json_get(&j, 0, "room"), p[i].room, sizeof p[i].room);
+            notes_sum(now);
+            if (text && json_str(&j, json_get(&j, 0, "remembers"), its, sizeof its) && its[0] && strcmp(its, now)) share_notes(p[i].node);
+            json_free(&j); free(text);
+        }
+        notes_sum(now);
+    } while (strcmp(sum, now) && ++round < 4);
+    buf_free(&q);
     pthread_mutex_lock(&lock);
-    memcpy(rooms, p, sizeof rooms); nrooms = n; reading = 0; read_at = limit_now();
+    memcpy(rooms, p, sizeof rooms); nrooms = n; reading = 0; read_at = limit_now(); memcpy(had, sum, sizeof had);
     pthread_mutex_unlock(&lock);
     return NULL;
 }
-void peers_fresh(void)
+void peers_fresh(int asked)
 {
-    struct peer p[PEERS]; pthread_t t; int n = members(p);
+    struct peer p[PEERS]; pthread_t t; int n = members(p); char sum[NOTES_SUM]; notes_sum(sum);
     pthread_mutex_lock(&lock);
-    if (n && !reading && (n != nrooms || limit_now() - read_at > FRESH_MS) && !pthread_create(&t, NULL, read_rooms, NULL)) { pthread_detach(t); reading = 1; }
+    if (n && !reading && (n != nrooms || strcmp(sum, had) || (asked && limit_now() - read_at > FRESH_MS)) && !pthread_create(&t, NULL, read_rooms, NULL)) { pthread_detach(t); reading = 1; }
     pthread_mutex_unlock(&lock);
 }
 /* The others there are now, each with what it is called in ROOM: its room, where it has one that no other has, else its node */
@@ -189,6 +209,11 @@ void peers_say(const char *name, const char *text, const struct limit *l, struct
     puts_(&q, "\"do\":\"say\",\"from\":"); put_json(&q, room); puts_(&q, ",\"text\":"); put_json(&q, text);
     tell(name, &q, l, "said_at", b); buf_free(&q);
 }
+void peers_tool_all(const char *tool, const struct json *j, int args, const struct limit *l, struct buf *b)
+{
+    struct peer p[PEERS]; int n = named(p);
+    for (int i = 0; i < n; i++) { puts_(b, ","); put_json(b, p[i].room); puts_(b, ":"); peers_tool(p[i].room, tool, j, args, l, b); }
+}
 void peers_tool(const char *name, const char *tool, const struct json *j, int args, const struct limit *l, struct buf *b)
 {
     char node[64], no[200]; const char *why; struct json r = { 0 }; struct buf q = { 0 }; peers_node(name, node);
@@ -200,6 +225,23 @@ void peers_tool(const char *name, const char *tool, const struct json *j, int ar
         puts_(b, "{\"error\":"); put_json(b, why); puts_(b, "}");
     }
     json_free(&r); free(text); buf_free(&q);
+}
+struct turn { struct buf q; int n; char node[PEERS][64]; };
+static void *give_turn(void *arg)
+{
+    struct turn *t = arg;
+    for (int i = 0; i < t->n; i++) { struct json j = { 0 }; const char *why; free(ask(t->node[i], &t->q, ASK_MS, NULL, &j, &why)); json_free(&j); }
+    buf_free(&t->q); free(t);
+    return NULL;
+}
+void peers_turn(const char *q, const char *did, const char *a)
+{
+    struct peer p[PEERS]; int n = members(p); struct turn *t = n ? calloc(1, sizeof *t) : NULL; uint8_t id[8]; unsigned ip; pthread_t th;
+    if (!t) return;
+    for (int i = 0; i < n; i++) if (!arb_member(p[i].node, id, &ip) && arb_round_claimed(id)) memcpy(t->node[t->n++], p[i].node, 64);
+    puts_(&t->q, "\"do\":\"turn\",\"q\":"); put_json(&t->q, q); puts_(&t->q, ",\"a\":"); put_json(&t->q, a);
+    if (did && t->q.n + strlen(did) < WEB_BODY_MAX / 2 - 400) { puts_(&t->q, ",\"did\":["); puts_(&t->q, did); puts_(&t->q, "]"); }      /* (a long one stays here: the answer says what came of it) */
+    if (!t->n || pthread_create(&th, NULL, give_turn, t)) { buf_free(&t->q); free(t); } else pthread_detach(th);
 }
 void peers_give(const char *settings, struct buf *b)
 {
@@ -240,6 +282,13 @@ static const char *tool_here(const struct json *j, struct buf *b)      /* NULL, 
     buf_free(&told);
     return no;
 }
+static void turn_here(const struct json *j)
+{
+    char *q = wire_string(j, json_get(j, 0, "q")), *a = wire_string(j, json_get(j, 0, "a")); struct buf did = { 0 }; int d = json_get(j, 0, "did");
+    if (d >= 0 && json_type(j, d) == J_ARR) { wire_raw(&did, j, d); if (did.p && did.n > 1) did.p[did.n - 1] = 0; }
+    if (q && a && !did.bad) direct_turn(q, did.p ? did.p + 1 : NULL, a);
+    free(q); free(a); buf_free(&did);
+}
 static int take_here(const struct json *j, char *no, size_t cap)
 {
     struct buf s = { 0 }; int k = json_get(j, 0, "settings"), rc;
@@ -259,10 +308,12 @@ int peers_answer(const char *body, struct buf *out)
     long long off = (long long)time(NULL) - json_int(&j, json_get(&j, 0, "at"), 0);
     json_str(&j, json_get(&j, 0, "to"), to, sizeof to); json_str(&j, json_get(&j, 0, "do"), what, sizeof what);
     if (strcmp(to, core_node_name()) || off > SKEW_S || off < -SKEW_S) goto out;
-    if (!strcmp(what, "room")) { web_note(room, sizeof room); puts_(&a, "{\"room\":"); put_json(&a, room); puts_(&a, "}"); }
+    if (!strcmp(what, "room")) { web_note(room, sizeof room); notes_sum(why); puts_(&a, "{\"room\":"); put_json(&a, room); putf(&a, ",\"remembers\":\"%s\"}", why); }
+    else if (!strcmp(what, "notes")) { notes_take(&j, json_get(&j, 0, "notes")); puts_(&a, "{\"notes\":"); notes_give(&a, NULL, -1, 0); puts_(&a, "}"); }     /* (twice does no harm) */
     else if (!first_time(nonce)) goto out;
     else if (!strcmp(what, "say")) { if (!(no = say_here(&j))) puts_(&a, "{\"said\":true}"); }
     else if (!strcmp(what, "tool")) no = tool_here(&j, &a);
+    else if (!strcmp(what, "turn")) { turn_here(&j); puts_(&a, "{\"known\":true}"); }
     else if (!strcmp(what, "take")) { if (take_here(&j, why, sizeof why)) no = why; else puts_(&a, "{\"taken\":true}"); }
     else no = "its software is older and cannot do this yet";
     if (no) { puts_(&a, "{\"no\":"); put_json(&a, no); puts_(&a, "}"); }

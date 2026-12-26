@@ -97,7 +97,8 @@ void buf_free(struct buf *b) { free(b->p); memset(b, 0, sizeof *b); }
 #define END_LIVE "end_conversation"         /* only where there is one */
 /* parameters: JSON Schema.  Descriptions are the AI's only manual: what for, and what to do in doubt */
 static const struct { const char *name, *about, *params; int users, (*when)(void), there; } tools[] = {        /* users: enum tool_user, 0 for all; when: only while this is not 0, NULL always;
-                                             * there: another paired Echo can be asked to do it, by an argument ECHO that tools_list adds */
+                                             * there: 1 another paired Echo can be asked to do it, by an argument ECHO that tools_list adds; 2 all of them do it, and what each one
+                                             * tells comes back */
     { "set_timer", "Starts a countdown that rings at its end. For anything counted from now (\"in 10 minutes\", \"for the pasta\"). "
       "Use set_reminder instead when the user wants to be told something.",
       "{\"type\":\"object\",\"properties\":{\"seconds\":{\"type\":\"integer\",\"description\":\"How long, 1 to 86400, as the user said it: ask when they did not\"},"
@@ -147,10 +148,10 @@ static const struct { const char *name, *about, *params; int users, (*when)(void
       "{\"type\":\"object\",\"properties\":{\"from\":{\"type\":\"string\",\"description\":\"The first day, YYYY-MM-DD; today if left out\"},"
       "\"days\":{\"type\":\"integer\",\"description\":\"How many days from there: 1 for one day, 7 for a week\"},"
       "\"search\":{\"type\":\"string\",\"description\":\"Only events with this in their name or place, one word as it is probably written there, such as dentist: looks through a whole year from the first day, whatever days is\"}}}", FOR_TURN | FOR_LIVE, calendars, 0 },
-    { "past_conversations", "Looks up what the people here and you, or another AI of this speaker, said to each other in the last 30 days: the twenty that fit best. Only when the user comes back to something you do not see "
+    { "past_conversations", "Looks up what the people here and you, or another AI of this speaker, said to each other in the last 30 days, here or at another Echo of the home: the twenty that fit best. Only when the user comes back to something you do not see "
       "(\"what was that restaurant you told me about yesterday?\"). What it was then may have changed since.",
       "{\"type\":\"object\",\"properties\":{\"search\":{\"type\":\"string\",\"description\":\"A few words that were probably said, in the language it was said in, such as: restaurant dinner pizza. Leave out for the newest\"},"
-      "\"days\":{\"type\":\"integer\",\"description\":\"From how many days ago on: 0 today, 1 since yesterday, up to 30\"}}}", FOR_TURN | FOR_LIVE, past_on, 0 },
+      "\"days\":{\"type\":\"integer\",\"description\":\"From how many days ago on: 0 today, 1 since yesterday, up to 30\"}}}", FOR_TURN | FOR_LIVE, past_on, 2 },
     { "notice", "Keeps the lasting facts of a conversation, each one by itself. Most conversations have none: then the list is empty.",
       "{\"type\":\"object\",\"properties\":{\"facts\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{"
       "\"fact\":{\"type\":\"string\",\"description\":\"One short sentence about the user or their home that makes sense by itself in a year, at most 200 letters, in the user's language\"},"
@@ -221,7 +222,7 @@ void tools_list(struct buf *b, enum tool_style s, enum tool_user u)
         struct buf about = { 0 }, params = { 0 };
         if (!given(i, u)) continue;
         put_json(&about, tools[i].about);
-        if (tools[i].there && others && !names.bad) put_there(&params, tools[i].params, &names); else puts_(&params, tools[i].params);
+        if (tools[i].there == 1 && others && !names.bad) put_there(&params, tools[i].params, &names); else puts_(&params, tools[i].params);
         b->bad |= about.bad || params.bad;
         if (n++) puts_(b, ",");
         tool_put(b, s, tools[i].name, about.p ? about.p : "\"\"", params.p ? params.p : "{}"); buf_free(&about); buf_free(&params);
@@ -671,7 +672,8 @@ static int there(const char *name) { for (size_t i = 0; i < sizeof tools / sizeo
 void tools_run(const char *name, const struct json *j, int a, const char *place, const struct limit *l, struct buf *b)
 {
     char echo[96] = "";
-    if (there(name)) json_str(j, json_get(j, a, ECHO), echo, sizeof echo);
+    if (there(name) == 1) json_str(j, json_get(j, a, ECHO), echo, sizeof echo);
+    else if (there(name)) { puts_(b, "{\"here\":"); run(name, j, a, place, l, b); peers_tool_all(name, j, a, l, b); puts_(b, "}"); return; }
     if (echo[0] && strcmp(echo, HERE)) peers_tool(echo, name, j, a, l, b); else run(name, j, a, place, l, b);
 }
 int tools_run_asked(const char *name, const struct json *j, int a, const struct limit *l, struct buf *b)

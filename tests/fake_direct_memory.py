@@ -49,7 +49,7 @@ def noticed(port):
 def past(port):
     """What was said is kept here, and looked up"""
     script = []; echo = Echo(port, lambda service, j: script.pop(0) if script else text("Try Pizzeria Libretto."))
-    def look(**args): script[:] = [use("past_conversations", **args), text("That one.")]; return told(echo.ask("What was it?")[0][1])[-1]
+    def look(**args): script[:] = [use("past_conversations", **args), text("That one.")]; return told(echo.ask("What was it?")[0][1])[-1]["here"]
     said = lambda a: [x["user"] for x in a["newest_first"]]; p = echo.f("direct-past")
     try:
         assert echo.page()["past"] == {"on": True, "count": 0} and post(echo, "past off")[1]["past"]["on"] is False; asked, _ = echo.ask("Where can we eat pizza?"); assert "past_conversations" not in tools(asked[0]) and not os.path.exists(p)

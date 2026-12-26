@@ -736,9 +736,10 @@ static char talked_to[80]; static int to_learn;     /* turn_lock: the title of t
 static void talks_to(const char *title) { pthread_mutex_lock(&turn_lock); snprintf(talked_to, sizeof talked_to, "%s", title); pthread_mutex_unlock(&turn_lock); }
 static void spoke(const char *q, const char *did, const char *a)
 {
-    remember(q, did, a); past_add(q, a);
+    remember(q, did, a); past_add(q, a); peers_turn(q, did, a);
     pthread_mutex_lock(&turn_lock); if (turns && notes_learning(-1)) turn[turns - 1].asked = to_learn = 1; pthread_mutex_unlock(&turn_lock);
 }
+void direct_turn(const char *q, const char *did, const char *a) { remember(q, did, a); }
 static int over(void) { pthread_mutex_lock(&turn_lock); int yes = to_learn && mono() - turn_at >= patience(FORGET_S) / 1000; pthread_mutex_unlock(&turn_lock); return yes; }
 
 /* How the AIs talk: the settings page shows it, and the user may write their own ("prompt") */
@@ -1126,12 +1127,12 @@ static void answer(unsigned run, const int16_t *pcm, size_t n, int word, int fol
     if (conf_load()) { failed(run); return; }
     if (word) JSON_EACH(&conf, json_get(&conf, 0, "routes"), r)
         if (conf_str(live_of(r), "wake", "", name, sizeof name)[0]) {
-            mcp_fresh(&conf); peers_fresh();
+            mcp_fresh(&conf); peers_fresh(1);
             if (!live_stopped(run, pcm, n)) go_live(run, r, NULL, pcm, n);
             return;
         }
     colour(run, at_home(service_of(HEAR, &then)));
-    mcp_fresh(&conf); models_look(0); peers_fresh();       /* while the words are being found out */
+    mcp_fresh(&conf); models_look(0); peers_fresh(1);       /* while the words are being found out */
     if ((t = hear(pcm, n, text, sizeof text, &used))) {
         noted(t, "Listening");
         if (t == T_CUT || !mine(run)) return;
@@ -1203,7 +1204,7 @@ static int carry_out(unsigned run, const char *words)
     int route = route_of(words, json_first(&conf, json_get(&conf, 0, "routes")), &q);
     if (route < 0) return 1;
     question_end = limit_now() + patience(QUESTION_S);
-    mcp_fresh(&conf); models_look(0); peers_fresh(); conf_str(route, "title", "that AI", name, sizeof name);
+    mcp_fresh(&conf); models_look(0); peers_fresh(1); conf_str(route, "title", "that AI", name, sizeof name);
     LOGT(LOG_REQUESTS, "direct: a routine, asking %s\n", name);
     snprintf(whole, sizeof whole, "(The user planned this earlier, and now is its time. Do it now and say what there is to say. Nobody can answer, so ask nothing.) %s", q);
     speaker = route; early_open();
@@ -1237,11 +1238,12 @@ static void *worker(void *arg)
 {
     int16_t *pcm = arg;
     for (;;) {
+        peers_fresh(0);
         pthread_mutex_lock(&core_lock);
         int done = 0, back = 0;             /* with a conversation; time to look whether a service is */
         while (!job && !(waits && at_rest()) && !(at_rest() && ((done = over()) || (back = any_down(mono()))))) {
-            struct timespec t; clock_gettime(CLOCK_REALTIME, &t); t.tv_sec += waits || to_learn || any_down(mono() + DOWN_S) ? 1 : 60;
-            pthread_cond_timedwait(&wake_worker, &core_lock, &t);
+            struct timespec t; clock_gettime(CLOCK_REALTIME, &t); t.tv_sec += waits || to_learn || any_down(mono() + DOWN_S) ? 1 : 10;
+            if (pthread_cond_timedwait(&wake_worker, &core_lock, &t)) { pthread_mutex_unlock(&core_lock); peers_fresh(0); pthread_mutex_lock(&core_lock); }
         }
         if (!job && done) { stop_run = 0; pthread_mutex_unlock(&core_lock); learn(); continue; }
         if (!job && back) { stop_run = 0; pthread_mutex_unlock(&core_lock); look_again(); continue; }
@@ -1565,7 +1567,7 @@ int direct_take(const char *text, char *err, size_t cap) { return save(text, 1, 
 char *direct_give(void)
 {
     struct buf b = { 0 };
-    peers_fresh();
+    peers_fresh(1);
     if (conf_load()) puts_(&b, "{\"copied_to\":[],\"not_copied_to\":[]}"); else peers_give(conf_text, &b);
     conf_free();
     if (b.bad) { buf_free(&b); return NULL; }
@@ -1794,7 +1796,7 @@ char *direct_status(void)
     puts_(&b, ",\"speech_services\":"); speech_services(&b);
     /* where the next request's speech goes, a service that is down now left out: as service_of() will choose */
     for (int i = 0; i < 2; i++) { int x; put_pair(&b, i ? "speaks" : "hears", any ? at_home(service_of(i, &x)) ? "home" : "cloud" : ""); }
-    puts_(&b, ",\"notes\":"); notes_put(&b); puts_(&b, notes_learning(-1) ? ",\"learns\":true,\"past\":" : ",\"learns\":false,\"past\":"); past_put(&b); puts_(&b, ",\"calendars\":"); calendars_put(&b); peers_fresh(); puts_(&b, ",\"echos\":["); peers_names(&b); puts_(&b, "],\"update\":"); put_update(&b); puts_(&b, ",\"usage\":"); usage_put(&b); puts_(&b, ",\"timers\":"); tools_items(&b); status_wake(&b);
+    puts_(&b, ",\"notes\":"); notes_put(&b); puts_(&b, notes_learning(-1) ? ",\"learns\":true,\"past\":" : ",\"learns\":false,\"past\":"); past_put(&b); puts_(&b, ",\"calendars\":"); calendars_put(&b); peers_fresh(1); puts_(&b, ",\"echos\":["); peers_names(&b); puts_(&b, "],\"update\":"); put_update(&b); puts_(&b, ",\"usage\":"); usage_put(&b); puts_(&b, ",\"timers\":"); tools_items(&b); status_wake(&b);
     puts_(&b, ",\"routes\":[");
     if (any) JSON_EACH(&conf, json_get(&conf, 0, "routes"), r) {
         int k = 0;
@@ -1848,7 +1850,7 @@ void direct_start(void)
     mic = malloc(REQUEST_S * RATE * 2);
     if (!mic || !copy || pthread_create(&t, NULL, worker, copy)) { fprintf(stderr, "direct: not available\n"); return; }
     pthread_detach(t);
-    if (!conf_load()) { zone_tell(); mcp_fresh(&conf); models_look(0); peers_fresh(); wake_apply(); }        /* (said at once what is wrong with it) */
+    if (!conf_load()) { zone_tell(); mcp_fresh(&conf); models_look(0); peers_fresh(1); wake_apply(); }        /* (said at once what is wrong with it) */
     conf_free();
     tools_start(&(struct tool_hooks){ due, speech_choice });
     sense_start();

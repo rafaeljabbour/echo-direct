@@ -132,11 +132,11 @@ def main():
         # ------------------------------------------------------------ a tool used there
         timers = lambda e: [(x["kind"], x["text"]) for x in json.loads(e.page.call("GET", "/api/direct")[2])["timers"]]
         d_ = use(a, "set_timer", echo="K\u00fcche", seconds=600, label="pasta"); assert "error" not in d_ and timers(b) == [("timer", "pasta")] and not timers(a), (d_, timers(a), timers(b))
-        assert names(tool(a, "set_timer")) == names(tool(a, "radio")) == names(tool(a, "list_timers")) == ["K\u00fcche"] and tool(a, "set_timer")["input_schema"]["required"] == ["seconds"] and "echo" not in tool(a, "get_weather")["input_schema"]["properties"], tool(a, "set_timer")
+        assert names(tool(a, "set_timer")) == names(tool(a, "radio")) == names(tool(a, "list_timers")) == ["here", "K\u00fcche"] and tool(a, "set_timer")["input_schema"]["required"] == ["echo", "seconds"] and tool(a, "list_timers")["input_schema"]["required"] == ["echo"] and "Living room" in tool(a, "radio")["input_schema"]["properties"]["echo"]["description"] and "echo" not in tool(a, "get_weather")["input_schema"]["properties"], tool(a, "set_timer")
         d_ = use(a, "list_timers", echo="K\u00fcche"); assert [x["text"] for x in d_["timers_and_reminders"]] == ["pasta"], d_
-        d_ = use(a, "list_timers"); assert not d_["timers_and_reminders"], d_
-        d_ = use(a, "set_volume", echo="K\u00fcche", percent=33); assert d_ == {"volume": 33}, d_; d_ = use(a, "set_volume", change=0); assert d_["volume"] != 33, d_
-        d_ = use(a, "set_volume", echo="K\u00fcche"); assert "needed" in d_["error"], d_
+        d_ = use(a, "list_timers", echo="here"); assert not d_["timers_and_reminders"], d_
+        d_ = use(a, "set_volume", echo="K\u00fcche", how="to", percent=33); assert d_ == {"volume": 33}, d_; d_ = use(a, "set_volume", how="up_by", percent=0); assert d_["volume"] != 33, d_
+        d_ = use(a, "set_volume", echo="K\u00fcche"); assert "how is" in d_["error"], d_
         d_ = use(a, "cancel_timer", echo="K\u00fcche", number=0); assert "error" not in d_ and not timers(b), d_
         d_ = use(a, "set_timer", echo="Attic", seconds=60); assert "not there" in d_["error"] and not timers(a), d_
         print("ok   timers, the volume and the rest at the other Echo, by its room; what is wrong comes back in words")

@@ -56,7 +56,7 @@
 #define SILENCE_S 6                         /* nobody spoken by then: the turn ends, and nothing is uploaded */
 #define HEARD_MIN 30                        /* 10 ms frames of the talker that make a request (as micend.c's) */
 #define SAY_MAX 3000                        /* bytes of an answer that are spoken */
-#define TURNS 6                             /* earlier questions and answers sent along */
+#define TURNS 20                            /* earlier questions and answers sent along.  (With few, Claude saw answers of its own whose start was gone, and took them back as made up) */
 #define FORGET_S 300
 #define DID_MAX 32000                       /* bytes of what the tools told, sent along.  Whole or not at all: an AI that finds only the beginning takes its own words for made up */
 #define QUESTION_S 180                      /* the longest a question takes, from the end of its words to its answer's: a slow computer at home may need minutes */
@@ -730,7 +730,7 @@ static void put_done(struct buf *talk, const struct ai_way *way, int i)
     struct buf all = { 0 }; struct json j = { 0 }; struct ai_said s = { 0 }; char id[16];      /* (ids are ours, of the nine letters and digits that the strictest service takes) */
     puts_(&all, "["); puts_(&all, turn[i].did); puts_(&all, "]");
     if (!all.bad && !json_parse(&j, all.p, all.n)) JSON_EACH(&j, 0, k) {
-        snprintf(id, sizeof id, "past%d%04d", i, s.n);
+        snprintf(id, sizeof id, "past%02d%03d", i, s.n);
         ai_add(&s, strdup(id), wire_string(&j, json_get(&j, k, "name")), wire_text(&j, json_get(&j, k, "args")), wire_string(&j, json_get(&j, k, "told")));
     }
     if (s.n) { way->used(talk, s.use, s.n); way->told(talk, s.use, s.n); }

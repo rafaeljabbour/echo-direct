@@ -28,6 +28,7 @@
 #include "direct_radio.h"
 #include "direct_sense.h"
 #include "direct_tools.h"
+#include "web.h"
 #include "dropin.h"
 #include "http.h"
 #include "live.h"
@@ -89,6 +90,8 @@ void buf_free(struct buf *b) { free(b->p); memset(b, 0, sizeof *b); }
 /* ---------------------------------------------------------------- the list */
 
 #define ECHO "echo"
+#define HERE "here"
+#define REQUIRED "\"required\":["
 #define PROPERTIES "{\"type\":\"object\",\"properties\":{"        /* every PARAMS begins with it */
 #define END_LIVE "end_conversation"         /* only where there is one */
 /* parameters: JSON Schema.  Descriptions are the AI's only manual: what for, and what to do in doubt */
@@ -111,8 +114,8 @@ static const struct { const char *name, *about, *params; int users, (*when)(void
     { "get_weather", "The weather now, by the hour today, and for the next days.",
       "{\"type\":\"object\",\"properties\":{\"place\":{\"type\":\"string\",\"description\":\"A town or city. Leave out for the user's home\"}}}", 0, NULL, 0 },
     { "set_volume", "Changes how loud this speaker is.",
-      "{\"type\":\"object\",\"properties\":{\"percent\":{\"type\":\"integer\",\"description\":\"0 to 100\"},"
-      "\"change\":{\"type\":\"integer\",\"description\":\"Instead of percent: by how much, such as 10 or -10\"}}}", 0, NULL, 1 },
+      "{\"type\":\"object\",\"properties\":{\"how\":{\"type\":\"string\",\"enum\":[\"to\",\"up_by\",\"down_by\"]},"
+      "\"percent\":{\"type\":\"integer\",\"description\":\"0 to 100. For a bit louder or quieter: up_by or down_by 10\"}},\"required\":[\"how\",\"percent\"]}", 0, NULL, 1 },
     { "radio", "Internet radio on this speaker, by itself: finds a station by its name, a kind of music or a place, and plays it live. It has no single songs, "
       "albums or podcasts. Say the station's name in one short sentence, as the result gives it. \"play\" without search goes on with the last station.",
       "{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\",\"enum\":[\"play\",\"stop\",\"next\",\"previous\",\"keep\"],\"description\":\"next, previous: another station of the "
@@ -190,12 +193,17 @@ static void echos_put(struct buf *b, enum tool_style s, enum tool_user u)
     buf_free(&names); buf_free(&p); buf_free(&a);
 }
 static int given(size_t i, enum tool_user u) { return (!tools[i].users || (tools[i].users & (int)u)) && (!tools[i].when || tools[i].when()); }
-/* PARAMS and the argument for another Echo, NAMES the others there are now */
+/* PARAMS and which Echo is to do it: NAMES the others there are now.  It has to be chosen each time, HERE too: left out when it is this one,
+ * AIs forgot it for another, or went on with the one they had named before */
 static void put_there(struct buf *b, const char *params, const struct buf *names)
 {
-    const char *rest = params + sizeof PROPERTIES - 1;
-    puts_(b, PROPERTIES "\"" ECHO "\":{\"type\":\"string\",\"description\":\"Only when the user names another room or speaker than this one: has it done there\",\"enum\":["); put(b, names->p, names->n);
-    puts_(b, *rest == '}' ? "]}" : "]},"); puts_(b, rest);
+    const char *rest = params + sizeof PROPERTIES - 1, *more = strstr(rest, REQUIRED), *end = more ? more + sizeof REQUIRED - 1 : rest + strlen(rest) - 1;
+    char room[96], about[300]; web_note(room, sizeof room);
+    snprintf(about, sizeof about, "Where: " HERE " is this speaker%s%s, for all the user says without naming a room, whatever was named before. Another only when the user names it now",
+             room[0] ? ", in this room: " : "", room);
+    puts_(b, PROPERTIES "\"" ECHO "\":{\"type\":\"string\",\"description\":"); put_json(b, about); puts_(b, ",\"enum\":[\"" HERE "\","); put(b, names->p, names->n);
+    puts_(b, *rest == '}' ? "]}" : "]},"); put(b, rest, (size_t)(end - rest));
+    puts_(b, more ? "\"" ECHO "\"," : "," REQUIRED "\"" ECHO "\"]"); puts_(b, end);
 }
 void tools_list(struct buf *b, enum tool_style s, enum tool_user u)
 {
@@ -538,10 +546,11 @@ out:
 
 static void set_volume(const struct json *j, int a, struct buf *b)
 {
-    int p = json_get(j, a, "percent"), c = json_get(j, a, "change");
-    if (p < 0 && c < 0) { no(b, "percent or change is needed"); return; }
+    char how[12]; long long p = json_int(j, json_get(j, a, "percent"), -1); json_str(j, json_get(j, a, "how"), how, sizeof how);
+    int sign = !strcmp(how, "up_by") ? 1 : !strcmp(how, "down_by") ? -1 : 0;
+    if (p < 0 || p > 100 || (!sign && strcmp(how, "to"))) { no(b, "how is to, up_by or down_by, and percent 0 to 100"); return; }
     pthread_mutex_lock(&core_lock);
-    long long v = p >= 0 ? json_int(j, p, core_volume()) : core_volume() + json_int(j, c, 0);
+    long long v = sign ? core_volume() + sign * p : p;
     core_set_volume(v < 0 ? 0 : v > 100 ? 100 : (int)v); int now = core_volume();
     pthread_mutex_unlock(&core_lock);
     putf(b, "{\"volume\":%d}", now);
@@ -641,7 +650,7 @@ void tools_run(const char *name, const struct json *j, int a, const char *place,
 {
     char echo[96] = "";
     if (there(name)) json_str(j, json_get(j, a, ECHO), echo, sizeof echo);
-    if (echo[0]) peers_tool(echo, name, j, a, l, b); else run(name, j, a, place, l, b);
+    if (echo[0] && strcmp(echo, HERE)) peers_tool(echo, name, j, a, l, b); else run(name, j, a, place, l, b);
 }
 int tools_run_asked(const char *name, const struct json *j, int a, const struct limit *l, struct buf *b)
 {

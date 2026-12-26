@@ -6,6 +6,8 @@ What changed for people using the Echo, newest first. Details and measurements a
 
 - **"Set a pasta timer in the kitchen", "turn the bedroom down", "play jazz in the kitchen".** Timers, reminders, the volume, the radio and what an Echo notices now
   work from one paired Echo to another. Write each one's room in its note first.
+- The AIs remember a longer conversation: twenty questions in place of six. After six, Claude sometimes took back true answers.
+- Fixed: "a bit louder" could turn ChatGPT's Echo silent.
 
 ## 2026-12-26 — Update without a PC
 

@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "direct_limit.h"
 #include "http.h"
 #include "../third_party/monocypher.h"
 
@@ -45,7 +46,7 @@ static void line_keep(struct http_line *l)
 void wire_ready(const char *base, const volatile int *stop)
 {
     char err[200]; struct http_line *l = kept_for(base) ? line_take(base) : NULL;
-    if (kept_for(base) && !l) http_dial(&(struct http){ .url = base, .verify = 1, .connect_s = 2, .total_s = 2, .stop = stop, .line = &l }, err, sizeof err);
+    if (kept_for(base) && !l) http_dial(&(struct http){ .url = base, .verify = 1, .connect_s = 2, .total_s = 2, .stop = stop, .race = 1, .line = &l }, err, sizeof err);
     line_keep(l);
 }
 void wire_rest(void)
@@ -54,13 +55,36 @@ void wire_rest(void)
     pthread_mutex_lock(&line_lock); memcpy(l, lines, sizeof l); memset(lines, 0, sizeof lines); pthread_mutex_unlock(&line_lock);
     for (size_t i = 0; i < sizeof l / sizeof *l; i++) http_line_drop(l[i]);
 }
-/* R over a line that is there, and it stays for the next */
-static int run(struct http *r, char *err, size_t cap)
+/* Why a request took far longer than the same one does otherwise (three times as long, and by a second), as far as can be known from here.  WHAT: its
+ * path, which names nobody.  MS: until its answer began, or nothing came of it */
+static void said_slow(const char *what, const struct http *r, long ms)
 {
-    struct http_line *l = NULL;
+    static struct { char url[160]; long ms; } usual[8]; static int at;     /* line_lock */
+    char url[160], was[40] = "", conn[60] = "", again[60] = ""; int i = 0; long u;
+    snprintf(url, sizeof url, "%s", r->url);
+    pthread_mutex_lock(&line_lock);
+    while (i < 8 && strcmp(usual[i].url, url)) i++;
+    if (i == 8) { i = at++ % 8; memcpy(usual[i].url, url, sizeof url); usual[i].ms = 0; }
+    u = usual[i].ms;
+    if (r->how.first_ms) usual[i].ms = !u ? ms : (3 * u + (ms < 3 * u ? ms : 3 * u)) / 4;
+    pthread_mutex_unlock(&line_lock);
+    if (!r->how.company && !(u ? ms > 3 * u && ms > u + 1000 : ms > 4000)) return;
+    if (u) snprintf(was, sizeof was, " (usually %ld)", u);
+    if (r->how.connect_ms) snprintf(conn, sizeof conn, ", %ld ms of it for a connection", r->how.connect_ms);
+    if (r->how.company) snprintf(again, sizeof again, ", %d more opened beside it, asked again %d times", r->how.company, r->how.again);
+    fprintf(stderr, "direct: slow: %.*s: %s after %ld ms%s: over a %s connection%s%s, %u packets sent again, round trip %ld ms\n", (int)strcspn(what, "?"), what,
+            r->how.first_ms ? "an answer" : "none", ms, was, r->how.kept ? "kept" : "new", conn, again, r->how.resent, r->how.rtt_ms);
+}
+/* R, over a line that is there, which stays for the next.  The one place where direct mode asks a service anything over HTTP.
+ * WHAT: for said_slow, NULL: nobody waits for it */
+static int run(const char *what, struct http *r, char *err, size_t cap)
+{
+    struct http_line *l = NULL; const long long began = limit_now();
     if (kept_for(r->url)) { l = line_take(r->url); r->line = &l; }
+    r->race = 1;
     int rc = http_run(r, err, cap);
     line_keep(l);
+    if (what) said_slow(what, r, r->how.first_ms ? r->how.first_ms : (long)(limit_now() - began));
     return rc;
 }
 
@@ -89,7 +113,7 @@ int wire_post(const struct post *p, const struct buf *body, struct buf *out, str
     hdr[h] = NULL;
     struct http r = { .url = url, .headers = hdr, .body = body ? body->p : NULL, .body_len = body ? body->n : 0, .agent = "hassmic", .verify = 1,
                       .connect_s = p->connect_s, .total_s = p->total_s, .low_s = p->low_s, .low_bytes = p->low_s ? 1 : 0, .stop = p->stop, .head = answer_head, .data = answer_data, .arg = &a };
-    int rc = run(&r, err, sizeof err);
+    int rc = run(p->path, &r, err, sizeof err);
     crypto_wipe(auth, sizeof auth);
     if (rc == HTTP_OK && r.status >= 200 && r.status < 300) return 0;
     if (rc == HTTP_CANCELLED || rc == HTTP_ENDED) return fault_is(f, FAULT_CUT, "");
@@ -101,7 +125,7 @@ int wire_post(const struct post *p, const struct buf *body, struct buf *out, str
 int wire_there(const char *url, const volatile int *stop)
 {
     char err[256];
-    return run(&(struct http){ .url = url, .agent = "hassmic", .verify = 1, .connect_s = 1, .total_s = 2, .stop = stop }, err, sizeof err) == HTTP_OK;
+    return run(NULL, &(struct http){ .url = url, .agent = "hassmic", .verify = 1, .connect_s = 1, .total_s = 2, .stop = stop }, err, sizeof err) == HTTP_OK;
 }
 
 /* HOST, PORT and the rest of the address of an http or https URL: 1 for https, 0, or -1 */
@@ -119,13 +143,14 @@ static int parts_of(const char *url, char *host, size_t cap, int *port, const ch
 }
 int wire_dial(struct ws *w, const struct dial *d, struct fault *f)
 {
-    char host[256], auth[600]; const char *base, *const headers[] = { auth, "User-Agent: hassmic", NULL }; struct buf path = { 0 }; int port, status, rc;
+    char host[256], auth[600]; const char *base, *const headers[] = { auth, "User-Agent: hassmic", NULL }; struct buf path = { 0 }; int port, status, rc = 0, fd; struct http_line *l = NULL; struct tls *t = NULL;
     int tls = parts_of(d->base, host, sizeof host, &port, &base);
     if (tls < 0) return fault_is(f, 400, "its address is no http or https address");
     if ((size_t)snprintf(auth, sizeof auth, d->auth, d->key) >= sizeof auth) return fault_is(f, 401, "the key is too long");
     d->address(&path, base, d->model);
-    rc = path.bad ? fault_is(f, 503, "no memory") : ws_dial(w, &(struct ws_dial){ .host = host, .port = port, .tls = tls, .path = path.p, .headers = headers, .stop = d->stop }, &status, f->said, sizeof f->said);
-    if (rc && !path.bad) f->status = status;
+    if (path.bad) rc = fault_is(f, 503, "no memory");
+    else if (http_dial(&(struct http){ .url = d->base, .verify = 1, .connect_s = 8, .stop = d->stop, .race = 1, .line = &l }, f->said, sizeof f->said)) { f->status = 0; rc = -1; }
+    else { fd = http_line_open(l, &t); rc = ws_dial(w, &(struct ws_dial){ .host = host, .port = port, .tls = tls, .path = path.p, .headers = headers, .stop = d->stop, .fd = &fd, .t = t }, &status, f->said, sizeof f->said); if (rc) f->status = status; }
     crypto_wipe(auth, sizeof auth); buf_free(&path);
     return rc;
 }

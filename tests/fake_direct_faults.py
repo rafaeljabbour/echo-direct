@@ -18,12 +18,12 @@ now = time.monotonic
 class Echo:
     """A pretend Echo and its services.  BRAIN(service, request) answers for the AIs: a body, or (status, body).  TLS: the services' certificate, as a PEM file;
     their connections stay open then, as the real ones'.  over: (when, the client's port) of each connection, and of each request with its service.  seconds: how
-    much sound each request to listen brought"""
+    much sound each request to listen brought.  lines: the services' end of each connection, by the client's port"""
     def __init__(self, port, brain, routes=None, tls=None, **env):
-        self.port, self.brain, self.words, self.seen, self.state, self.lists, self.fetched = port, brain, "Do it.", [], tempfile.mkdtemp(), {}, []; self.scheme, self.opened, self.over, self.seconds = "https" if tls else "http", [], [], []; echo = self; self.voice = self.browser = None; self.hear = lambda: None
+        self.port, self.brain, self.words, self.seen, self.state, self.lists, self.fetched = port, brain, "Do it.", [], tempfile.mkdtemp(), {}, []; self.scheme, self.opened, self.over, self.seconds, self.lines = "https" if tls else "http", [], [], [], {}; echo = self; self.voice = self.browser = None; self.hear = lambda: None
         class Cloud(BaseHTTPRequestHandler):
             protocol_version = "HTTP/1.1" if tls else "HTTP/1.0"
-            def setup(self): super().setup(); echo.opened.append((now(), self.client_address[1]))
+            def setup(self): super().setup(); echo.opened.append((now(), self.client_address[1])); echo.lines[self.client_address[1]] = self.connection
             def log_message(self, *a): pass
             def do_GET(self):                               # a service's list of what it has: lists[path]; fetched: (path, headers)
                 echo.fetched.append((self.path, dict(self.headers))); out = echo.lists.get(self.path); out = out if type(out) is bytes else json.dumps(out).encode()

@@ -21,8 +21,8 @@ your own server (Ollama, LM Studio). No Alexa, no hub, and no PC once it is inst
 - **Senses.** Ask whether it is dark or something moves. It can tell you, and your phone, that it may have heard a smoke
   alarm or breaking glass; it does not replace a real one.
 - **A real conversation.** It remembers the last few questions, and you can interrupt it.
-- **Or a live one**, with Gemini or OpenAI: "Alexa, talk to Gemini", then speak back and forth without the wake word
-  ([new](docs/direct.md#live-conversations), not yet tried on an Echo).
+- **Or a live one**, with Gemini or ChatGPT: "Alexa, talk to Gemini", then speak back and forth
+  [without the wake word](docs/direct.md#live-conversations).
 - **Says what is wrong**, aloud: no credit left, a key that is not accepted, a service that is down.
 - **Or all Home Assistant.** One button makes it a Home Assistant voice satellite instead.
 
@@ -51,9 +51,10 @@ your own server (Ollama, LM Studio). No Alexa, no hub, and no PC once it is inst
 > [work for echo-dot-assist](https://github.com/Gamer92000/echo-dot-assist/pull/439).
 
 > [!WARNING]
-> **Early.** Direct mode runs on one Echo 2 so far, besides its tests on a PC. It gives up some of what the original
-> does with Home Assistant: [the list](docs/direct.md#what-direct-mode-does-not-do). Installing means unlocking the Echo, which can break it: read the original project's
-> [warnings](docs/echo-dot-assist.md) first. No warranty.
+> **Early.** Direct mode runs on two Echos so far, an Echo 2 and an Echo Show 8 (1st gen). The other models build and
+> pass the tests on a PC, but nobody has reported on them yet. It gives up some of what the original does with Home
+> Assistant: [the list](docs/direct.md#what-direct-mode-does-not-do). Installing means unlocking the Echo, which can break
+> it: read the original project's [warnings](docs/echo-dot-assist.md) first. No warranty.
 
 ## How it works
 
@@ -69,10 +70,15 @@ your own server (Ollama, LM Studio). No Alexa, no hub, and no PC once it is inst
 Nothing is uploaded until the wake word or the button, and only when somebody spoke. Each key goes to its own service
 only. [Direct mode in detail](docs/direct.md).
 
+The code has two halves. **The body** hears, speaks and shows: that is echo-dot-assist, and its updates are merged here.
+**The brain** decides what to say and do: the AIs, the memory, the tools and the connections. That half is ours.
+[Where the line runs, and where it is going](docs/architecture.md).
+
 ## Supported Echos
 
 Echo Dot 2 and 3, Echo 2, Echo Input and four Echo Shows with the guided setup; Echo Dot 4 and 5 and Echo 4 by hand:
-[the list](docs/echo-dot-assist.md#supported-echos), with what each needs. Direct mode is being built on an Echo 2.
+[the list](docs/echo-dot-assist.md#supported-echos), with what each needs. Direct mode has run on the Echo 2 and the Echo
+Show 8 (1st gen).
 
 ## Install
 
@@ -120,20 +126,27 @@ rest: [the original's help](docs/echo-dot-assist.md#when-something-is-wrong).
 - [x] Timers, reminders, the time, the weather, internet radio
 - [x] Home Assistant and other MCP servers as tools: lights, TV, plugs
 - [x] A second speech service that stands in when the first is down, and [speech at home](docs/helper.md)
-- [ ] Tried on more than the Echo 2. **Have another model? [Tell us how it went](https://github.com/rafaeljabbour/echo-direct/discussions).**
+- [x] Live conversations with Gemini and ChatGPT
+- [ ] The brain behind clear contracts, so that a new AI or tool is one file ([the design](docs/architecture.md#the-design))
+- [ ] Announcements on every Echo, and what is said on the Show's screen
+- [ ] Routines ("good morning"), and a voice for each AI
+- [ ] Sign-in for services such as Google Calendar
 - [ ] Updates from the settings page in direct mode
 
 ## Help out
 
-Testing on an Echo we do not have helps most, then [reporting what went wrong](https://github.com/rafaeljabbour/echo-direct/issues/new/choose).
-A star helps others find the project.
+**Have an Echo other than the two above?** [Tell us how it went](https://github.com/rafaeljabbour/echo-direct/discussions): that helps
+most. Then [reports of what went wrong](https://github.com/rafaeljabbour/echo-direct/issues/new/choose), and code:
+[CONTRIBUTING.md](CONTRIBUTING.md) says where to start. A star helps others find the project.
 
 ## Documentation
 
 - [Direct mode](docs/direct.md)
 - [Speech at home](docs/helper.md): your voice stays in your own network
 - [Everything the original does](docs/echo-dot-assist.md), and the original [wiki](docs/wiki/Home.md)
-- [Development](DEVELOPMENT.md)
+- [Architecture](docs/architecture.md): what is ours, what is the original's, and why
+- [Security](docs/SECURITY.md), [what leaves the Echo](docs/direct.md#what-leaves-the-echo)
+- [Contributing](CONTRIBUTING.md) and [development](DEVELOPMENT.md)
 
 ## License
 

@@ -6,30 +6,42 @@
 let homeBox = null, homeTick = null, homeAsked = false, homeSig = '';
 
 const homeWake = () => { const w = ((dir && dir.wake) || []).filter((x) => x.on); return w.length ? w[0].name.replace(/ \([a-zA-Z-]+\)$/, '') : 'Alexa'; };
-const HOME_TROUBLE = {
-  unreachable: ['could not be reached', 'It may be switched off, or the Echo is offline.'], key: ['did not accept its key', 'Put in a new key on the AI page.'],
-  credit: ['has no credit left, or reached its spending limit', 'Top up or raise the limit at the service.'], busy: ['got too many requests', 'Wait a minute and ask again.'],
-  model: ['does not know the model', 'Check the model\'s name on the AI page.'], down: ['has trouble of its own', 'There is nothing to repair here: try again later.'],
-  refused: ['did not take the request', 'Its own words are on the AI page.'], odd: ['gave an answer the Echo did not understand', 'Test it on the AI page.'], cut: ['was interrupted', ''],
-};
 const homeWho = (who) => who === 'Listening' ? 'The service that hears you' : who === 'Speaking' ? 'The service that speaks' : who;
 const dirAgo = (s) => s < 90 ? 'just now' : s < 5400 ? `${Math.round(s / 60)} minutes ago` : s < 172800 ? `${Math.round(s / 3600)} hours ago` : `${Math.round(s / 86400)} days ago`;
 
-// What keeps the Echo from answering, the first thing first: [what, what to do, where]
+// What keeps the Echo from answering, the first thing first: [what, what to do, the form for it].  Of the services only the next
+// one to set up: its key may do the rest
 function homeMissing() {
-  const has = (s) => s.has_key || s.url, out = [];
+  const out = [];
   if (settingValue('mute')) out.push(['The microphones are off', 'Switch Mute off below, or press the microphone button on the Echo.', null]);
-  if (!dir.routes.length) out.push(['No AI yet', 'Add the one that should answer.', '#/ai']);
-  if (!has(dir.listen)) out.push(['Nothing turns your voice into words yet', 'Set up “Listening” on the AI page.', '#/ai']);
-  if (!has(dir.speak)) out.push(['Nothing reads the answers aloud yet', 'Set up “Speaking” on the AI page.', '#/ai']);
+  if (!dir.routes.length) out.push(['No AI yet', DIR_ONE_KEY, () => dirAiForm()]);
+  else if (!dirReady(dir.listen)) out.push(['Nothing turns your voice into words yet', 'It needs a speech service. One OpenAI key does listening and speaking.', () => dirSpeechForm('listen')]);
+  else if (!dirReady(dir.speak)) out.push(['Nothing reads the answers aloud yet', 'It needs a speech service, such as OpenAI.', () => dirSpeechForm('speak')]);
   if (state.clock && state.clock.warn) out.push(['The Echo does not know the time yet', 'It asks the internet for it: check that it is online.', '#/system/clock']);
   return out;
 }
+// The three that a question needs, each as it did last: [its place for a test, who, how].  A second speech service stands in
+function homeChain() {
+  const best = (w) => { const b = dir[w].backup; return dirFailed(dir[w].tried) && b && !dirFailed(b.tried) ? [`${w}-backup`, b] : [w, dir[w]]; };
+  return [['0', dir.routes[0], dir.routes[0].title], [...best('listen'), homeWho('Listening')], [...best('speak'), homeWho('Speaking')]].map(([at, s, who]) => [at, who, s.tried]);
+}
+// [class, icon, title, text, button] for the head, and for the mark at the top of the page (app.js renderTop)
+function homeHow() {
+  const bad = homeMissing(), t = dir.trouble;
+  if (bad.length) return ['bad', 'warn', 'Not ready', `${bad[0][0]}.`];
+  const chain = homeChain(), failed = chain.find(([, , x]) => dirFailed(x)), todo = chain.filter(([, , x]) => !x).map(([at]) => at);
+  if (failed) { const [, does, fix] = dirDid(failed[2].what); return ['bad', 'warn', 'Not working', `${failed[1]} ${does}. ${fix}`,
+    ['key', 'model'].includes(failed[2].what) ? dirBtn('mend', 'Change…', () => (failed[0] === '0' ? dirAiForm(0) : dirSpeechForm(...failed[0].split('-')))) : dirBtn('mend', 'Test again', () => dirTry(failed[0]))]; }
+  if (chain.some(([, , x]) => x && x.what === 'trying')) return ['', 'refresh', 'Trying it…', 'A short test of each service, once.'];
+  if (todo.length) return ['', 'talk', 'Set up, not tried yet', 'Ask something, or let the Echo test it.', dirBtn('try', 'Test now', () => dirTry(...todo))];
+  if (t) return ['warn', 'warn', 'Something went wrong last time', `${homeWho(t.who)} ${dirDid(t.what)[1]}.`];
+  return ['ok', 'check', 'Ready', `Say “${homeWake()}”, then ask. ${dir.routes[0].title} answers.`];
+}
+
+const directMark = () => (dir ? homeHow()[0] : '');
 
 function homeStatus() {
-  const bad = homeMissing(), t = dir.trouble, r = dir.routes[0], word = homeWake();
-  const [cls, ic, title, text] = bad.length ? ['bad', 'warn', 'Not ready', bad[0][0] + '.'] : t ? ['warn', 'warn', 'Something went wrong last time', `${homeWho(t.who)} ${(HOME_TROUBLE[t.what] || ['failed'])[0]}.`]
-    : ['ok', 'check', 'Ready', `Say “${word}”, then ask. ${r.title} answers.`];
+  const bad = homeMissing(), t = dir.trouble, r = dir.routes[0], [cls, ic, title, text, act] = homeHow();
   const row = (label, val, sub, ctl) => h('div', { class: 'row info' }, h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, label), h('div', { class: 'row-val' }, val), sub ? h('p', { class: 'help' }, sub) : null), ctl ? h('div', { class: 'ctl btns' }, ctl) : null);
   const named = dir.routes.slice(1).filter((x) => x.names.length), own = r ? r.names : [];
   const says = (n) => n.map((x) => `“${x}”`).join(' or ');
@@ -38,15 +50,15 @@ function homeStatus() {
   const first = (w) => { const b = dir[w].backup; return !b ? dir[w] : dir.wish && dir[w].home !== (dir.wish === 'home') && b.home === (dir.wish === 'home') ? b : dir[w]; };
   const stands = ['listen', 'speak'].some((w) => dir[w].backup && (first(w).home ? 'home' : 'cloud') !== (w === 'listen' ? dir.hears : dir.speaks));
   return h('div', { class: 'card home-now' },
-    h('div', { class: 'home-head ' + cls, role: 'status' }, h('span', { class: 'home-ic' }, icon(ic)), h('div', { class: 'grow' }, h('h3', {}, title), h('p', {}, text))),
-    bad.map(([what, how, href], i) => h('div', { class: 'row info' }, h('div', { class: 'row-t' }, i ? h('div', { class: 'row-label' }, what) : null, h('p', { class: 'help' }, how)), href ? h('div', { class: 'ctl' }, h('a', { class: 'home-go', href }, 'Set up')) : null)),
+    h('div', { class: 'home-head ' + cls, role: 'status' }, h('span', { class: 'home-ic' }, icon(ic)), h('div', { class: 'grow' }, h('h3', {}, title), h('p', {}, text)), act || null),
+    bad.map(([what, how, to], i) => h('div', { class: 'row info' }, h('div', { class: 'row-t' }, i ? h('div', { class: 'row-label' }, what) : null, h('p', { class: 'help' }, how)), to ? h('div', { class: 'ctl' }, typeof to === 'string' ? h('a', { class: 'home-go', href: to }, 'Look') : dirBtn('set up', 'Set up…', to, { class: 'primary' })) : null)),
     r ? row('Who answers', r.title, own.length ? `When you say no name, or ${says(own)}` : 'When you say no name') : null,
     named.map((x) => row(null, x.title, `When you say ${says(x.names)} first`)),
     dir.hears && !bad.length ? row('Your speech is handled', both ? where[dir.hears] : `Hearing: ${where[dir.hears].toLowerCase()} · Speaking: ${where[dir.speaks].toLowerCase()}`,
       (stands ? 'The service that comes first did not answer lately, so the second one stands in. ' : '')
       + (both && dir.hears === 'home' ? 'Your voice stays in your home. The words of a question go to the AI that answers.' : both ? 'The sound of your question goes to an online service, after the wake word only.' : 'After the wake word only.')) : null,
-    row('Last trouble', t ? `${homeWho(t.who)} ${(HOME_TROUBLE[t.what] || ['failed'])[0]}` : 'None', t ? `${big(dirAgo(t.ago_s))}. ${(HOME_TROUBLE[t.what] || ['', ''])[1]} It goes away once a question is answered.` : null,
-      t ? h('a', { class: 'home-go', href: '#/ai' }, 'Look') : null));
+    t && row('Last trouble', `${homeWho(t.who)} ${dirDid(t.what)[1]}`, `${big(dirAgo(t.ago_s))}. ${dirDid(t.what)[2]} It goes away once a question is answered.`,
+      h('a', { class: 'home-go', href: '#/ai' }, 'Look')));
 }
 
 const big = (s) => s && s[0].toUpperCase() + s.slice(1);
@@ -95,6 +107,7 @@ function directHome(el) {
     if (over && !homeAsked) { homeAsked = true; dirRefresh(); }
   }, 1000);
   directHomePaint();
+  if (!dir) dirRefresh();
 }
 
 function directHomePaint() {

@@ -6,7 +6,7 @@
 const connShown = new Set();                                // the addresses whose tools are unfolded
 let connDrawn = '', connBusy = null;
 
-const CONN_TROUBLE = { ...DIR_TROUBLE, key: 'The token was not accepted', address: 'Nothing of this kind is at this address', refused: 'It did not take the request' };
+const CONN_TROUBLE = { ...Object.fromEntries(Object.entries(DIR_TROUBLE).map(([k, t]) => [k, `It ${t[1]}`])), key: 'The token was not accepted', address: 'Nothing of this kind is at this address' };
 const connAll = () => (dir && dir.connections) || [];
 const connSame = (a, b) => a.replace(/\/+$/, '') === b.replace(/\/+$/, '');
 const connIsHa = (url) => /\/api\/mcp(\/|$)/.test(url);
@@ -37,7 +37,7 @@ const connCard = directCard({
 
 function connRow(c, i) {
   const given = c.tools.filter((t) => t.given).length, open = connShown.has(c.url);
-  const is = c.busy ? 'Asking…' : !c.on ? 'Off' : c.up ? `Connected, ${connCount(given)} in use` : c.reads ? CONN_TROUBLE[c.what] || c.what : 'Not asked yet';
+  const is = c.busy ? 'Asking…' : !c.on ? 'Off' : c.up ? `Connected, ${connCount(given)} in use` : c.reads ? 'Not connected' : 'Not asked yet';
   const on = h('input', { type: 'checkbox', id: `conn-on-${i}`, role: 'switch', 'aria-label': `Use ${c.title}` });
   on.checked = c.on; on.onchange = () => connChange((l) => { l[i].on = on.checked; }, `${c.title} ${on.checked ? 'on' : 'off'}`);
   return [h('div', { class: 'row info' },

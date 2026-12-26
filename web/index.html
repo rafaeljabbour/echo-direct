@@ -934,6 +934,9 @@ dialog.modal.ringd-details { width: min(520px, calc(100% - 24px)); }
 .ringd-details-fields .field { justify-items: stretch; }
 .dir-test.ok b { color: var(--ok); }
 .dir-test.bad b { color: var(--bad); }
+.dir-msg { flex: 1 1 240px; padding: 7px 12px; border-radius: 10px; }
+.dir-form-more { margin-top: 16px; }
+.dir-form-more label { color: var(--fg); }
 #direct > div > .card, #direct > div > .callout, #dir-card-needs-ha { max-width: 860px; margin: 0 0 14px; }
 /* a part of the AI page behind its heading, how it stands on the right (direct.js dirFold) */
 .dir-fold > summary { display: flex; align-items: center; gap: 4px 12px; padding: 13px 18px; cursor: pointer; list-style: none; border-radius: var(--radius); }
@@ -942,8 +945,8 @@ dialog.modal.ringd-details { width: min(520px, calc(100% - 24px)); }
 .dir-fold[open] > summary::before { transform: rotate(45deg); }
 .dir-fold > summary:hover .dir-fold-t { color: var(--accent); }
 .dir-fold > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.dir-fold-t { font-weight: 600; flex: 1 0 auto; max-width: 60%; }
-.dir-fold-sum { color: var(--muted); font-size: 13px; text-align: right; overflow-wrap: anywhere; }
+.dir-fold-t { font-weight: 600; }
+.dir-fold-sum { margin-left: auto; color: var(--muted); font-size: 13px; text-align: right; overflow-wrap: anywhere; }
 .dir-fold[open] > summary .dir-fold-sum { visibility: hidden; }
 .dir-fold-body { border-top: 1px solid var(--line); }
 a.home-go, .dir-remove { white-space: nowrap; }

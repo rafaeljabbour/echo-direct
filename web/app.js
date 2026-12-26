@@ -1796,8 +1796,9 @@ function render() {
 function renderTop() {
   const p = $('pills');
   const how = state.direct ? 'Answers directly' : state.ha ? 'Home Assistant connected' : 'Home Assistant not connected';
-  p.replaceChildren(h('span', { class: 'pill ' + (state.ha ? 'ok' : 'bad') }, h('span', { class: 'd' }), how));
-  $('mdot').className = 'mdot ' + (state.ha ? 'ok' : 'bad');
+  const cls = state.direct ? directMark() : state.ha ? 'ok' : 'bad';               // direct_home.js
+  p.replaceChildren(h('span', { class: 'pill ' + cls }, h('span', { class: 'd' }), how));
+  $('mdot').className = 'mdot ' + cls;
   $('mdot').title = how;
   renderOverview();
 }

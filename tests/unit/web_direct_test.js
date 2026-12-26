@@ -1,0 +1,60 @@
+// The AI page and Overview in direct mode (web/direct.js, web/direct_home.js), without a browser: what is said of the services as
+// they did last, what a save sends, and that the first answer is asked for in a window nobody looks at.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const read = (n) => fs.readFileSync(path.join(__dirname, '../../web', n), 'utf8');
+const OPENAI = 'https://api.openai.com/v1', HOME = 'http://192.168.1.20:8790/v1';
+const listeners = {}, calls = [], timers = []; let answer = null;
+const ctx = vm.createContext({
+  console, Intl, setInterval: () => 0, clearTimeout: () => {}, setTimeout: (f, ms) => { timers.push(ms); return 0; },
+  window: { addEventListener: () => {} }, document: { hidden: false, addEventListener: (n, f) => { listeners[n] = f; } },
+  h: (tag, attrs, ...kids) => ({ tag, attrs, text: kids.flat(Infinity).filter((k) => k != null && k !== false).map((k) => (typeof k === 'object' ? k.text : String(k))).join('') }),
+  settingValue: () => undefined, toast: () => {}, errText: String, renderTop: () => {}, state: { direct: true }, curPage: 'overview',
+  echo: { call: async (...a) => { calls.push(a); if (!answer) throw new Error('offline'); return { json: () => answer }; } },
+});
+vm.runInContext(`${read('direct.js')}\n${read('direct_home.js')}\ndirectHomePaint = directWakePaint = () => {};
+  const have = (d) => { dir = d; }, look = (d) => { dir = d; const [cls, , title, text, act] = homeHow(); return { cls, title, text, act: act ? act.text : '' }; };`, ctx);
+const run = (code) => vm.runInContext(code, ctx), look = (d) => { ctx.d = d; return run('look(d)'); };
+
+const works = { what: 'none', ms: 0, said: '' }, is = (what) => ({ what, ms: 0, said: 'its words' });
+const ai = (tried, more) => ({ title: 'ChatGPT', api: 'openai', model: 'm', names: [], has_key: true, goes_to: OPENAI, tried, ...more });
+const part = (tried, more) => ({ has_key: true, goes_to: OPENAI, tried, ...more });
+const all = (r, l, s, more) => ({ direct: true, routes: r ? [r] : [], listen: l, speak: s, trouble: null, usual: {}, wake: [], zone: 'UTC', ...more });
+
+async function main() {
+  // Overview says "Ready" only when all three worked
+  assert.equal(look(all(ai(works), part(works), part(works))).title, 'Ready');
+  assert.deepEqual({ ...look(all(ai(null), part(works), part(works))) }, { cls: '', title: 'Set up, not tried yet', text: 'Ask something, or let the Echo test it.', act: 'Test now' });
+  assert.equal(look(all(ai({ what: 'trying' }), part(null), part(null))).title, 'Trying it…');
+  const refused = look(all(ai(works), part(is('key')), part(null)));
+  assert.equal(refused.cls, 'bad'); assert.match(refused.text, /^The service that hears you did not accept its key\./); assert.equal(refused.act, 'Change…');
+  assert.equal(look(all(ai(is('unreachable')), part(works), part(works))).act, 'Test again');
+  // a second speech service that works stands in for the first; one that failed as well does not
+  const first = part(is('unreachable'), { url: HOME, goes_to: HOME });
+  assert.equal(look(all(ai(works), { ...first, backup: part(works) }, part(works))).title, 'Ready');
+  assert.equal(look(all(ai(works), { ...first, backup: part(is('key')) }, part(works))).title, 'Not working');
+  // only the next thing to set up
+  const none = { has_key: false, goes_to: OPENAI, tried: null };
+  assert.equal(look(all(null, none, none)).text, 'No AI yet.'); assert.equal(run('homeMissing()').length, 1);
+  assert.equal(look(all(ai(works, { goes_to: 'https://api.anthropic.com/v1' }), none, none)).title, 'Not ready'); assert.equal(run('homeMissing()').length, 1);
+
+  // a key is known by its address, and a save names none
+  ctx.d = all(ai(works), part(works), part(works, { url: HOME, goes_to: HOME, has_key: false })); run('have(d)');
+  assert.equal(run("dirHasKey({ api: 'openai' })"), true); assert.equal(run("dirHasKey({ api: 'openai', url: 'https://elsewhere.example/v1' })"), false); assert.equal(run("dirHasKey({ api: 'anthropic' })"), false);
+  assert.doesNotMatch(run('JSON.stringify(dirConfig(dir))'), /key|keep|tried/);
+  // every service has its usual model with it
+  for (const id of ['openai', 'anthropic', 'gemini']) assert.ok(run(`DIR_SERVICE.${id}.models[0] && DIR_SERVICE.${id}.title`), id);
+
+  // the first answer is asked for in a hidden window too, again soon when it failed, and anew when the window is looked at
+  run('dir = null'); ctx.document.hidden = true; calls.length = timers.length = 0;
+  const error = console.error; console.error = () => {}; await run('dirRefresh()'); console.error = error;
+  assert.equal(calls.length, 1); assert.deepEqual(timers, [2000]);
+  answer = all(ai(works), part(works), part(works)); await run('dirRefresh()'); assert.equal(calls.length, 2);
+  await run('dirRefresh()'); assert.equal(calls.length, 2, 'asked while nobody looks');
+  ctx.document.hidden = false; listeners.visibilitychange(); assert.equal(calls.length, 3);
+  console.log('web direct: ok');
+}
+main().catch((e) => { console.error(e); process.exit(1); });

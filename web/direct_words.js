@@ -26,6 +26,8 @@ const DIRECT_PAGES = {
   radio: { intro: 'For smart home experts: the Echo\'s Thread and Zigbee radio, for Home Assistant or Zigbee2MQTT on a computer of yours. Talking to the Echo does not need it.', nav: 'This Echo' },
   plugins: { intro: 'Optional programs by others that run on this Echo, each shut in by itself: another wake word engine, for instance. A plugin gets only what you accept when you install it, with the action button on the Echo.' },
   echos: { intro: 'Your Echos find each other on your Wi-Fi. Paired with their volume buttons, once, they work together: only the one that heard you best answers, and you can talk from one to another (Drop In).' },
+  compare: { intro: 'Your Echos side by side. Click the value you want and it goes to the other Echos in that row. Nothing changes until you press Apply. AIs, their keys and connections are not copied: set those up on each Echo.' },
+  system: { intro: 'This Echo\'s name and network, backups and troubleshooting. To update it, run the update command from the project\'s page on GitHub on the computer you set it up with.' },
 };
 
 const DIRECT_SUB = {

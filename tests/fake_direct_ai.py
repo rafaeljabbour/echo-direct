@@ -1,0 +1,115 @@
+#!/usr/bin/env python3
+"""The ways to ask an AI (src/hassmic/ai_*.c), on build/hassmic-host against a stand-in of each: Claude's Messages, OpenAI's Responses, and
+Chat Completions, which the others have.  What the Echo does is the same in all of them, so the scenes are too.  Each has an Echo of its own,
+and they run at the same time: `fake_direct_ai.py [scene ...]`."""
+import json, os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from fake_direct_faults import Echo, play
+
+THOUGHT = "gAAAA-its-thought"                               # what a model wants to see again, unread, with the tools it used
+
+
+class Messages:
+    route = {"api": "anthropic"}; refuses = "This model does not support the effort parameter."
+    say = staticmethod(lambda words: {"content": [{"type": "thinking", "thinking": "", "signature": THOUGHT}, {"type": "text", "text": words}], "stop_reason": "end_turn"})
+    use = staticmethod(lambda *uses: {"content": [{"type": "thinking", "thinking": "", "signature": THOUGHT}, {"type": "text", "text": "One moment."}] + [{"type": "tool_use", "id": i, "name": n, "input": a} for i, n, a in uses], "stop_reason": "tool_use"})
+    no = staticmethod(lambda: {"content": [{"type": "text", "text": "Well, first"}], "stop_reason": "refusal"})
+    effort = staticmethod(lambda r: r.get("output_config", {}).get("effort")); last = staticmethod(lambda r: r.get("tool_choice") == {"type": "none"}); about = staticmethod(lambda r: r["system"])
+    tools = staticmethod(lambda r: {t["name"]: t["input_schema"] for t in r.get("tools", [])})
+    @staticmethod
+    def talk(r):
+        for m in r["messages"]:
+            for c in [{"type": "text", "text": m["content"]}] if type(m["content"]) is str else m["content"]:
+                yield {"text": lambda: (m["role"], c["text"]), "thinking": lambda: ("thought", c["signature"]), "tool_use": lambda: ("used", c["id"], c["name"], c["input"]), "tool_result": lambda: ("told", c["tool_use_id"], json.loads(c["content"]))}[c["type"]]()
+
+
+class Responses:
+    route = {"api": "openai"}; refuses = "Unsupported parameter: 'reasoning.effort' is not supported with this model."
+    think = {"id": "rs_1", "type": "reasoning", "encrypted_content": THOUGHT, "summary": []}
+    words = staticmethod(lambda words, phase="final_answer": {"id": "msg_1", "type": "message", "status": "completed", "role": "assistant", "phase": phase, "content": [{"type": "output_text", "text": words, "annotations": [], "logprobs": []}]})
+    say = classmethod(lambda c, words: {"status": "completed", "output": [c.think, c.words("How long, I wonder?", "commentary"), c.words(words)]})
+    use = classmethod(lambda c, *uses: {"status": "completed", "output": [c.think, c.words("One moment.", "commentary")] + [{"id": "fc_" + i, "type": "function_call", "status": "completed", "call_id": i, "name": n, "arguments": json.dumps(a)} for i, n, a in uses]})
+    no = staticmethod(lambda: {"status": "completed", "output": [{"id": "msg_1", "type": "message", "role": "assistant", "content": [{"type": "refusal", "refusal": "I can't."}]}]})
+    effort = staticmethod(lambda r: r.get("reasoning", {}).get("effort")); last = staticmethod(lambda r: r.get("tool_choice") == "none"); about = staticmethod(lambda r: r["instructions"])
+    tools = staticmethod(lambda r: {t["name"]: t["parameters"] for t in r.get("tools", [])})
+    @staticmethod
+    def talk(r):
+        assert r["store"] is False and ("reasoning" in r) == (r.get("include") == ["reasoning.encrypted_content"]), r
+        for i in r["input"]:
+            yield {"message": lambda: (i["role"], i["content"] if type(i["content"]) is str else i["content"][0]["text"]), "reasoning": lambda: ("thought", i["encrypted_content"]),
+                   "function_call": lambda: ("used", i["call_id"], i["name"], json.loads(i["arguments"])), "function_call_output": lambda: ("told", i["call_id"], json.loads(i["output"]))}[i.get("type", "message")]()
+
+
+class Chat:
+    route = {"api": "openai"}; refuses = "Function tools with reasoning_effort are not supported for this model. Set reasoning_effort to 'none'."
+    say = staticmethod(lambda words: {"choices": [{"message": {"role": "assistant", "content": words, "refusal": None}}]})
+    use = staticmethod(lambda *uses: {"choices": [{"message": {"role": "assistant", "content": "One moment.", "tool_calls": [{"id": i, "type": "function", "function": {"name": n, "arguments": json.dumps(a)}, "extra_content": {"google": {"thought_signature": THOUGHT}}} for i, n, a in uses]}}]})
+    no = staticmethod(lambda: {"choices": [{"message": {"role": "assistant", "content": None, "refusal": "I can't."}}]})
+    effort = staticmethod(lambda r: r.get("reasoning_effort")); last = staticmethod(lambda r: r.get("tool_choice") == "none"); about = staticmethod(lambda r: r["messages"][0]["content"])
+    tools = staticmethod(lambda r: {t["function"]["name"]: t["function"]["parameters"] for t in r.get("tools", [])})
+    @staticmethod
+    def talk(r):
+        assert [m["role"] == "system" for m in r["messages"]] == [True] + [False] * (len(r["messages"]) - 1), r
+        for m in r["messages"][1:]:
+            if m["role"] == "tool": yield "told", m["tool_call_id"], json.loads(m["content"])
+            elif m.get("content"): yield m["role"], m["content"]
+            for c in m.get("tool_calls", []):
+                if "extra_content" in c: yield "thought", c["extra_content"]["google"]["thought_signature"]
+                yield "used", c["id"], c["function"]["name"], json.loads(c["function"]["arguments"])
+
+
+class One(Echo):
+    """An Echo with one AI, asked over WAY.  script: what it answers next, then "Fine." """
+    def __init__(self, port, way, **route):
+        self.way, self.script = way, []
+        super().__init__(port, lambda service, j: self.script.pop(0) if self.script else way.say("Fine."), lambda at: [{"title": "Ada", "names": [], "key": "K-ada", "model": "m", **({} if way is Responses else {"url": at("ada")}), **way.route, **route}])
+    def start(self): self.env["HASSMIC_OPENAI"] = self.at("openai"); super().start()
+    def ask(self, words, *script):
+        self.script[:] = script; asked, said = super().ask(words); return [list(self.way.talk(r)) for r in asked], said, asked
+
+
+def scenes(way):
+    def tools(port):
+        e = One(port, way)
+        try:
+            talks, said, asked = e.ask("Two timers, please.", way.use(("call_1", "set_timer", {"seconds": 600, "label": "egg"}), ("call_2", "set_timer", {"seconds": 0})), way.say("Only the egg."))
+            mine = [t for t in talks[1] if t[0] != "assistant"]; told = {t[1]: t[2] for t in mine if t[0] == "told"}
+            assert said == "Only the egg.", said
+            assert talks[0] == [("user", "Two timers, please.")] and [t[:3] for t in mine if t[0] == "used"] == [("used", "call_1", "set_timer"), ("used", "call_2", "set_timer")], talks
+            assert ("thought", THOUGHT) in mine and "error" not in told["call_1"] and "error" in told["call_2"], mine
+            assert "voice assistant" in way.about(asked[0]) and way.tools(asked[0])["set_timer"]["required"] == ["seconds"] and not way.last(asked[1]), asked[0]
+            yield "two tools at once: each is told its own result, and its thoughts come back to it"
+            talks, _, _ = e.ask("And now?"); t = talks[0]; assert [x[0] for x in t] == ["user", "used", "used", "told", "told", "assistant", "user"], t
+            assert t[1][3] == {"seconds": 600, "label": "egg"} and t[1][1] == t[3][1] != t[2][1] and t[5] == ("assistant", "Only the egg."), t
+            yield "the next question: what was done and said before"
+            e.stop(); os.remove(e.f("direct-timers.json")); e.start()
+            talks, said, asked = e.ask("On and on.", *[way.use(("call_1", "set_volume", {"change": 1}))] * 6, way.say("Enough."))
+            assert said == "Enough." and [way.last(r) for r in asked] == [False] * 6 + [True] and way.tools(asked[6]), (said, len(asked))
+            yield "tools without end: the seventh time it has to answer"
+        finally: e.stop()
+    def words(port):
+        e = One(port, way)
+        try:
+            _, said, _ = e.ask("Is it true?", way.say("\"Yes\" \u2013 it is.")); assert said == "\"Yes\" \u2013 it is.", said
+            _, said, _ = e.ask("Something bad.", way.no()); assert said == "Sorry, I can't help with that one.", said
+            _, said, _ = e.ask("Nothing.", {}); assert said == "I didn't understand the answer from Ada.", said
+            yield "an answer, a refusal, and nothing at all"
+            if way is Responses:
+                _, said, _ = e.ask("Hm?", {"output": [way.words("Only on the way.", "commentary")]}); assert said == "Only on the way.", said
+                yield "words on the way are said only if there are no others"
+        finally: e.stop()
+    def effort(port):
+        e = One(port, way); refusal = (400, {"error": {"type": "invalid_request_error", "message": way.refuses}})
+        try:
+            usual, least = (None, "none") if way is Chat else ("low", None)
+            if way is Chat: e.conf["routes"][0]["effort"] = usual = "high"; e.configure()
+            _, said, asked = e.ask("Hello?", refusal); assert said == "Fine." and [way.effort(r) for r in asked] == [usual, least] and way.tools(asked[1]), [way.effort(r) for r in asked]
+            _, _, asked = e.ask("Hello?"); assert [way.effort(r) for r in asked] == [least], asked
+            yield "a model that refuses an effort is asked without, the next time at once, and keeps its tools"
+            e.conf["routes"][0]["model"] = "m2"; e.configure(); _, _, asked = e.ask("Hello?"); assert [way.effort(r) for r in asked] == [usual], asked
+            yield "another model is asked as usual"
+        finally: e.stop()
+    for s in (tools, words, effort): s.__name__ = f"{way.__name__.lower()}_{s.__name__}"; yield s
+
+
+if __name__ == "__main__": play([s for way in (Messages, Responses, Chat) for s in scenes(way)], 26500)

@@ -27,6 +27,8 @@ struct dial { const char *base, *auth, *key, *model; void (*address)(struct buf 
 int  wire_dial(struct ws *w, const struct dial *d, struct fault *f);
 void wire_closed(const struct ws *w, struct fault *f);  /* the service ended it by itself: as a fault */
 char *wire_string(const struct json *j, int t);         /* a string of J of any length, to be freed; NULL: none */
+void wire_raw(struct buf *b, const struct json *j, int t);      /* a value of J as it was written, "null" for none */
+char *wire_text(const struct json *j, int t);           /* the same as a string to be freed */
 
 /* OpenAI's Realtime API, for a conversation as for a voice */
 #define OPENAI_AUTH "Authorization: Bearer %s"

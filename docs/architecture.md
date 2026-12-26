@@ -63,7 +63,7 @@ header that says what is needed, never how it is done.
 | Contract | Behind it | Today |
 |---|---|---|
 | **`brain_host.h`**, the body | hear a request, say this, show thinking, volume, timers, a two-way conversation, the other Echos: about 30 functions | our files call `hassmic` directly |
-| **`ai_service.h`**, an AI | one file for each provider | live conversations have this (`struct live_service`, live.h), and so has speaking (`struct speech_way`, speech.h); taking turns has the providers mixed into `proto_direct.c` |
+| **An AI, a voice** | one file for each interface | taking turns (`struct ai_way`, ai.h), live conversations (`struct live_service`, live.h) and speaking (`struct speech_way`, speech.h) have this |
 | **`brain_tool.h`**, a tool | name, description, arguments, run | one list for every AI, but the Echo's own tools and MCP's are run by separate code |
 
 ### Rules

@@ -88,6 +88,21 @@ char *wire_string(const struct json *j, int t)
     return d;
 }
 
+static size_t raw_at(const struct json *j, int t, const char **s)
+{
+    if (t < 0) { *s = "null"; return 4; }
+    int str = json_type(j, t) == J_STR;     /* its quotes */
+    *s = j->s + j->t[t].start - str;
+    return (size_t)(j->t[t].end - j->t[t].start) + 2 * (size_t)str;
+}
+void wire_raw(struct buf *b, const struct json *j, int t) { const char *s; size_t n = raw_at(j, t, &s); put(b, s, n); }
+char *wire_text(const struct json *j, int t)
+{
+    const char *s; size_t n = raw_at(j, t, &s); char *d = malloc(n + 1);
+    if (d) { memcpy(d, s, n); d[n] = 0; }
+    return d;
+}
+
 void openai_address(struct buf *path, const char *base, const char *model)
 {
     size_t n = strlen(base); while (n && base[n - 1] == '/') n--;

@@ -15,6 +15,14 @@ What changed for people using the Echo, newest first. Details and measurements a
 - **Listening** and **Speaking** on the AI page ask for less: the key, and the voice or the language. Your own server's address and
   the model are under **Another service or model**. A server of your own is asked as before.
 
+## 2026-12-26 — ChatGPT thinks before it speaks
+
+- **ChatGPT now thinks a little before it answers, and is no slower for it.** With timers and other tools at hand it was not allowed to think.
+  Asked to "remind me to call my mother", it set a reminder for the next minute 7 times out of 10; now it asked for the time 15 times out of 15.
+  The Echo uses OpenAI's newer interface for this, with your key and settings as they are, and tells OpenAI not to store the conversation.
+- **ChatGPT no longer says a question twice.** "How long? How long?" came from the older interface in one of four such answers.
+- **Models that cannot be told how long to think now work**, such as Claude Haiku 4.5, which refused every question.
+
 ## 2026-12-26 — When something goes wrong in the middle
 
 - **What was done is not done twice.** "Set an egg timer" set it, then the AI had a hiccup, or you pressed the button: asked again, it set a

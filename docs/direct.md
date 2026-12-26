@@ -291,6 +291,10 @@ only one entry's with a label both have (`own`), and a connection's token with t
 new way with the next save. `state/direct-tried` has how each service did last, found by a hash of what it was asked with, so
 the result of another key, model or address does not count. Beside it is the model and voice a speech service took in the place of the ones that are set.
 
+**How an AI is asked** is one file for each kind of interface as well, `ai_<way>.c` ([`ai.h`](../src/hassmic/ai.h)): Claude's Messages, OpenAI's
+Responses, and Chat Completions for Gemini, your own server and everybody else. A way writes the request and reads the answer; the tools, the
+memory and what is done after a refusal are the same for all. Which service has which is said once, in [`ai.c`](../src/hassmic/ai.c).
+
 **How a text becomes sound** is one file for each kind of interface, `speech_<way>.c`, behind three functions (`struct speech_way`,
 [`speech.h`](../src/hassmic/speech.h)): get ready, say this, give up. There are two: `speech_http.c` for `/audio/speech`, and
 `speech_realtime.c` for OpenAI, which ends `/audio/speech` on January 6, 2027. Which service has which is one table in
@@ -307,6 +311,6 @@ before 2026-12-26 still asks the original project: update it once [from the PC](
 ## Tests
 
 `tests/fake_direct.py` runs it on a PC against stand-ins of the services, the settings page included;
-`tests/fake_direct_faults.py` what happens when something goes wrong in the middle of a question; `tests/fake_direct_speak.py` speaking and listening at OpenAI, retired models and voices; `tests/fake_direct_radio.py` the radio; `tests/fake_direct_senses.py` the senses, the alarms and the phone alert; `tests/fake_direct_connect.py` the connections;
+`tests/fake_direct_ai.py` the ways to ask an AI; `tests/fake_direct_faults.py` what happens when something goes wrong in the middle of a question; `tests/fake_direct_speak.py` speaking and listening at OpenAI, retired models and voices; `tests/fake_direct_radio.py` the radio; `tests/fake_direct_senses.py` the senses, the alarms and the phone alert; `tests/fake_direct_connect.py` the connections;
 `tests/fake_direct_page.py` what the Overview shows and does; `tests/fake_direct_live.py` live conversations, against a stand-in of each
 provider.

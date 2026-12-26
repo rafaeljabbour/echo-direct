@@ -314,7 +314,7 @@ function dirAiForm(i) {
   const more = h('details', { class: 'more dir-form-more', open: !fresh }, h('summary', {}, alone ? 'Model, names and more' : 'Model and more'),
     h('div', { class: 'field' }, h('label', { for: 'dir-model' }, 'Model'), model, list, modelHelp),
     dirField('dir-title', 'Title', title, 'What the Echo calls it when it says that it cannot reach it.'), alone ? namesField : null,
-    dirField('dir-effort', 'Thinking', effort, 'How long it thinks before it answers. Usual: low for Claude, the model\'s own for the others. Not every model has this.'), live.box);
+    dirField('dir-effort', 'Thinking', effort, 'How long it thinks before it answers. Usual: low for Claude and ChatGPT, the model\'s own for the others. A model without this is asked without it.'), live.box);
   const f = dirForm(fresh ? 'Add an AI' : `Change ${r.title}`, async (at) => {
     const e = own.put(entryOf()), k = key.value.trim();
     if (service.value === 'other' && dirUrlBad(e.url || '')) return dirBad(url, dirUrlBad(e.url || ''));

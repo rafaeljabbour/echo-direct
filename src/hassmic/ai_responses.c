@@ -1,0 +1,50 @@
+/* OpenAI's Responses API.  Its models think while they have tools only here, and only here do they say which of their words
+ * are for the user: over the older interface (ai_chat.c) both come as one text, and a question was heard twice */
+#include "ai.h"
+#include "direct_wire.h"
+
+static void body(struct buf *b, const struct ai_ask *a)
+{
+    puts_(b, "{\"model\":"); put_json(b, a->model);
+    puts_(b, ",\"store\":false");           /* (else it keeps every conversation for a month) */
+    if (a->effort[0]) { puts_(b, ",\"reasoning\":{\"effort\":"); put_json(b, a->effort); puts_(b, "},\"include\":[\"reasoning.encrypted_content\"]"); }      /* its thoughts, to be given back */
+    puts_(b, ",\"instructions\":"); put_json(b, a->about);
+    if (a->tools->n) { puts_(b, ",\"tools\":["); put(b, a->tools->p, a->tools->n); puts_(b, a->last ? "],\"tool_choice\":\"none\"" : "]"); }
+    puts_(b, ",\"input\":["); put(b, a->talk->p, a->talk->n); puts_(b, "]}");
+}
+
+/* the words of its messages: those on the way (COMMENTARY), or the answer */
+static int words(const struct json *j, int all, int commentary, struct ai_said *s)
+{
+    int n = 0;
+    JSON_EACH(j, all, k) if (json_streq(j, json_get(j, k, "type"), "message") && json_streq(j, json_get(j, k, "phase"), "commentary") == commentary)
+        JSON_EACH(j, json_get(j, k, "content"), c) { n += ai_say(s, j, json_get(j, c, "text")); s->refused |= json_streq(j, json_get(j, c, "type"), "refusal"); }
+    return n;
+}
+static void read_(const struct json *j, struct ai_said *s)
+{
+    int all = json_get(j, 0, "output");
+    JSON_EACH(j, all, k) {
+        ai_comma(&s->own); wire_raw(&s->own, j, k);
+        if (json_streq(j, json_get(j, k, "type"), "function_call")) ai_add(s, wire_string(j, json_get(j, k, "call_id")), wire_string(j, json_get(j, k, "name")), wire_string(j, json_get(j, k, "arguments")), NULL);
+    }
+    if (!s->n && !words(j, all, 0, s)) words(j, all, 1, s);
+}
+
+static void used(struct buf *talk, const struct ai_use *u, int n)
+{
+    for (int i = 0; i < n; i++) {
+        ai_comma(talk); puts_(talk, "{\"type\":\"function_call\",\"call_id\":"); put_json(talk, u[i].id);
+        puts_(talk, ",\"name\":"); put_json(talk, u[i].name); puts_(talk, ",\"arguments\":"); put_json(talk, u[i].args); puts_(talk, "}");
+    }
+}
+static void told(struct buf *talk, const struct ai_use *u, int n)
+{
+    for (int i = 0; i < n; i++) {
+        ai_comma(talk); puts_(talk, "{\"type\":\"function_call_output\",\"call_id\":"); put_json(talk, u[i].id);
+        puts_(talk, ",\"output\":"); put_json(talk, u[i].told ? u[i].told : "{}"); puts_(talk, "}");
+    }
+}
+
+const struct ai_way ai_responses = { .path = "/responses", .auth = OPENAI_AUTH, .headers = (const char *const[]){ "Content-Type: application/json", 0 },
+    .effort = "low", .least = "", .tools = TOOLS_REALTIME, .body = body, .read = read_, .used = used, .told = told };

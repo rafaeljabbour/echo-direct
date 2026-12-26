@@ -2,6 +2,13 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-26 — A month in a few minutes
+
+- **A whole month of use now runs in minutes as a test**, with every change, and three months each night: timers, alarms, reminders, routines, lost Wi-Fi, clocks that jump. It found two faults:
+  - After the Echo's clock had been put back, a reminder that waited for the end of a conversation could come that much later.
+  - A routine whose words no voice could say was silent. It rings now, as a reminder does.
+- **A ring design tried live no longer sticks on a wrong picture** when Amazon's light program wrote at the very same moment.
+
 ## 2026-12-26 — The Echo speaks your language by itself
 
 - **"Tu temporizador de pasta ha terminado."** What the Echo says without an AI (a timer's name, a reminder's first words, a missed alarm, why there is no answer) is now in your language too,

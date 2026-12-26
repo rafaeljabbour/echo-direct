@@ -267,13 +267,17 @@ def reminders(port):
     finally: gate.set(); echo.proc.kill()
 
 
-SCENES = [done, unsure, slow, slowly, refused, asks, clock, reminders]
-if len(sys.argv) == 3 and sys.argv[1] == "-1":
-    i = [s.__name__ for s in SCENES].index(sys.argv[2])
-    for line in SCENES[i](26300 + 2 * i): print("ok  ", line, flush=True)
-else:
-    runs = [subprocess.Popen([sys.executable, os.path.abspath(__file__), "-1", s.__name__], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True) for s in SCENES if len(sys.argv) < 2 or s.__name__ in sys.argv[1:]]
+def play(scenes, first_port):
+    """SCENES of the test that was started, each in a process of its own, all at the same time; or the one its command line names"""
+    if len(sys.argv) == 3 and sys.argv[1] == "-1":
+        i = [s.__name__ for s in scenes].index(sys.argv[2])
+        for line in scenes[i](first_port + 2 * i): print("ok  ", line, flush=True)
+        return
+    runs = [subprocess.Popen([sys.executable, os.path.abspath(sys.argv[0]), "-1", s.__name__], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True) for s in scenes if len(sys.argv) < 2 or s.__name__ in sys.argv[1:]]
     bad = 0
     for p in runs: print(p.communicate()[0], end=""); bad |= p.returncode
     if bad: sys.exit(1)
     print("PASS")
+
+
+if __name__ == "__main__": play([done, unsure, slow, slowly, refused, asks, clock, reminders], 26300)

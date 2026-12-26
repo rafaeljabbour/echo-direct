@@ -30,7 +30,7 @@ Gemini you also need a speech service: OpenAI, or [your own computer](helper.md)
   gets the service's usual model, a title and a name; **Model and more** changes them.
 - **Listening** and **Speaking**: OpenAI, or a server with OpenAI's older audio API (`/audio/transcriptions`, `/audio/speech`), as
   [your own computer](helper.md) has it. Speaking at OpenAI costs about 3 cents for each minute of speech (measured on 2026-12-26).
-- **Models and voices are picked from a list**: first the suggested ones, then what the service itself says it has, the newest first and
+- **Models and voices are picked from a list**: first the suggested ones, then the other models the service itself says it has, the newest first and
   with the day it ends, where the service tells. **Another model** finds the rest, or takes any name you type. Until a key is saved, only the
   suggested ones are there.
 - **A model or a voice that is retired silences nobody.** Where the service does not have what is set, the Echo takes one it has and

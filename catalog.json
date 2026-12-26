@@ -22,7 +22,11 @@
       "think": { "model": "gemini-helium", "models": ["gemini-helium", "gemini-3.5-flash-lite"] },
       "live": {
         "model": "gemini-live-1",
-        "voices": ["Aoede", "Charon", "Fenrir", "Kore", "Leda", "Orus", "Puck", "Zephyr"]
+        "voices": [
+          "Achernar", "Achird", "Algenib", "Algieba", "Alnilam", "Aoede", "Autonoe", "Callirrhoe", "Charon", "Despina",
+          "Enceladus", "Erinome", "Fenrir", "Gacrux", "Iapetus", "Kore", "Laomedeia", "Leda", "Orus", "Puck",
+          "Pulcherrima", "Rasalgethi", "Sadachbia", "Sadaltager", "Schedar", "Sulafat", "Umbriel", "Vindemiatrix", "Zephyr", "Zubenelgenubi"
+        ]
       }
     },
     "other": {

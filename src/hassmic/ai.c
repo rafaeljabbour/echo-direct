@@ -6,12 +6,13 @@
 #include "speech.h"
 
 extern const struct ai_way ai_messages, ai_responses, ai_chat;
-/* Where each lists its models (developers.openai.com/api/reference, platform.claude.com/docs/en/api/models/list, ai.google.dev/api/models and
- * /api/voices, read 2026-12).  Gemini's list at its OpenAI-style address does not say what a model is for, its own does */
+/* Where each lists its models (developers.openai.com/api/reference, platform.claude.com/docs/en/api/models/list, ai.google.dev/api/models,
+ * read 2026-12).  Gemini's list at its OpenAI-style address does not say what a model is for, its own does.
+ * Its list of voices (/voices) is of no use to anyone who picks one: 2150 in December 2026, mostly like "ar-001-advisor-1" */
 static const struct model_list
     list_openai = { .path = "/models", .auth = OPENAI_AUTH, .headers = (const char *const[]){ 0 } },
     list_claude = { .path = "/models?limit=1000", .auth = "x-api-key: %s", .headers = (const char *const[]){ CLAUDE_VERSION, 0 } },
-    list_gemini = { .cut = "/openai", .path = "/models?pageSize=1000", .voices = "/voices", .before = "models/", .auth = "x-goog-api-key: %s", .headers = (const char *const[]){ 0 } };
+    list_gemini = { .cut = "/openai", .path = "/models?pageSize=1000", .before = "models/", .auth = "x-goog-api-key: %s", .headers = (const char *const[]){ 0 } };
 
 static const struct ai_service services[] = {
     { "openai", "openai", OPENAI, &ai_responses, &list_openai },

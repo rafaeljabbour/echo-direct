@@ -102,7 +102,7 @@ const dirDid = (what) => DIR_TROUBLE[what] || [what, 'failed', ''];
 const dirLive = (id) => (dir.live_services || []).find((s) => s.id === id);
 const dirServiceOf = (r) => r.api === 'anthropic' && !r.url ? 'anthropic' : r.url && r.url.replace(/\/+$/, '') === DIR_SERVICE.gemini.url ? 'gemini' : !r.url && r.api !== 'anthropic' ? 'openai' : 'other';
 const dirCalled = (id) => DIR_SERVICE[id].name.split(' (')[0];
-const dirVoices = (ours, list) => ({ first: ours.map((id) => ({ id })), near: list.voices.filter((id) => !ours.includes(id)).map((id) => ({ id })) });
+const dirVoices = (ours) => ({ first: ours.map((id) => ({ id })) });
 const dirNames = (text) => text.split(',').map((x) => x.trim()).filter(Boolean);
 const dirGoesTo = (e) => (e.url || (e.api === 'anthropic' ? 'https://api.anthropic.com/v1' : 'https://api.openai.com/v1')).replace(/\/+$/, '');
 
@@ -252,7 +252,7 @@ async function dirRead(dlg, paint) {
 }
 function dirListOf(e) {
   const at = dirGoesTo(e), s = dir.ai_services.find((x) => x.goes_to === at);
-  return dirLists[s ? s.id : at] || { models: [], voices: [] };
+  return dirLists[s ? s.id : at] || { models: [] };
 }
 // Which models to offer for JOB ("think", "live", "listen", "speak"): first OURS, as far as the service has them, then near: what else it
 // has for that, the newest first.  rest: found only by typing.  Few services say what a model is for, and OpenAI has over a hundred
@@ -283,7 +283,7 @@ function dirPick(id, label, what, ...help) {
     const known = [...first, ...near, ...rest].find((m) => m.id === v), group = (t, list) => list.length > 0 && h('optgroup', { label: t }, list.map(option));
     const next = [usual !== undefined && h('option', { value: '' }, usual ? `${says([...first, ...near, ...rest].find((m) => m.id === usual) || { id: usual })}, the usual one` : 'The usual one'),
       usual === undefined && !v && !was && h('option', { value: '' }, 'Choose…'), v && !was && v !== usual && !offers.some((m) => m.id === v) && option(known || { id: v }),
-      group('Suggested', first.filter((m) => m.id !== usual)), group(at ? `More from ${at}` : 'On this server', near), h('option', { value: '*' }, `Another ${what}…`)].filter(Boolean);
+      ...(near.length ? [group('Suggested', first.filter((m) => m.id !== usual))] : first.filter((m) => m.id !== usual).map(option)), group(at ? `More from ${at}` : 'On this server', near), h('option', { value: '*' }, `Another ${what}…`)].filter(Boolean);
     const sig = next.map((x) => x.outerHTML).join('');
     if (sig !== now) { now = sig; pick.replaceChildren(...next); }
     all.replaceChildren(...(bare ? near : rest).map((m) => h('option', { value: m.id }, m.title || '')));
@@ -317,7 +317,7 @@ function dirLiveFields(was, now, service, called) {
     if (!s) return;
     const at = to.textContent = dirCalled(s.id), list = dirListOf(DIR_SERVICE[s.id]), { model: usual, models = [usual], voice: usualVoice = '', voices = [] } = s.live;
     if (changed) { voice.set(''); model.set(''); }         // they were the other service's
-    voice.fill({ usual: usualVoice, ...dirVoices(voices, list), at }); model.fill({ usual, ...dirOffers('live', models, list.models), at });
+    voice.fill({ usual: usualVoice, ...dirVoices(voices), at }); model.fill({ usual, ...dirOffers('live', models, list.models), at });
   };
   const value = () => {
     if (!dirLive(service()) || (!on.checked && !was)) return null;
@@ -406,7 +406,7 @@ function dirSpeechForm(what, second) {
   const paint = () => {
     const e = { url: url.value.trim() }, usual = dirSuggests(what, e), list = dirListOf(e), at = e.url ? '' : dirCalled('openai');
     own.paint(); model.fill({ usual: usual.model, ...dirOffers(what, [usual.model], list.models), at });
-    voice.fill({ usual: usual.voice || '', ...dirVoices(usual.voices || [], list), at });
+    voice.fill({ usual: usual.voice || '', ...dirVoices(usual.voices || []), at });
   };
   url.oninput = paint; paint();
   const f = dirForm((hears ? 'Listening' : 'Speaking') + (second ? ', backup service' : ''), async (at) => {

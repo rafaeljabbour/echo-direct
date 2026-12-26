@@ -15,8 +15,7 @@
 #define MOST 2000
 
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;        /* a leaf */
-typedef char voice[64];
-static struct list { char base[256]; struct model *m; voice *v; int n, nv, reading; long long until; } lists[16]; static int turn;       /* (as many as the settings may name) */
+static struct list { char base[256]; struct model *m; int n, reading; long long until; } lists[16]; static int turn;       /* (as many as the settings may name) */
 
 static struct list *list_of(const char *base) { for (size_t i = 0; i < sizeof lists / sizeof *lists; i++) if (base[0] && !strcmp(lists[i].base, base)) return &lists[i]; return NULL; }     /* lock held */
 
@@ -63,17 +62,6 @@ static int parse(const struct buf *b, const char *before, struct model **out)
     if (n) { struct model *less = realloc(m, (size_t)n * sizeof *m); *out = less ? less : m; } else free(m);
     return n;
 }
-/* Gemini's voices, those that everybody has: only they can be asked for in a conversation */
-static int parse_voices(const struct buf *b, voice **out)
-{
-    struct json j = { 0 }; int n = 0, all; voice *v = NULL; char type[40];
-    if (b->p && !json_parse(&j, b->p, b->n) && (all = json_len(&j, json_get(&j, 0, "voices"))) > 0 && (v = calloc((size_t)all, sizeof *v)))
-        JSON_EACH(&j, json_get(&j, 0, "voices"), k)
-            if ((!json_str(&j, json_get(&j, k, "type"), type, sizeof type) || strcasestr(type, "prebuilt")) && !name_of(&j, json_get(&j, k, "id"), NULL, v[n], sizeof *v)) n++;
-    json_free(&j);
-    if (n) *out = v; else free(v);
-    return n;
-}
 static int get(const struct job *a, const char *path, struct buf *out)
 {
     static const volatile int never = 0; char base[256]; struct fault f; size_t l = strlen(a->base), c = a->l->cut ? strlen(a->l->cut) : 0;
@@ -83,18 +71,17 @@ static int get(const struct job *a, const char *path, struct buf *out)
 }
 static void *reader(void *arg)
 {
-    struct job *a = arg; struct buf out = { 0 }, says = { 0 }; struct model *m = NULL; voice *v = NULL;
-    int n = get(a, a->l->path, &out) ? 0 : parse(&out, a->l->before, &m), nv = !n || !a->l->voices || get(a, a->l->voices, &says) ? 0 : parse_voices(&says, &v);
-    buf_free(&out); buf_free(&says);
+    struct job *a = arg; struct buf out = { 0 }; struct model *m = NULL;
+    int n = get(a, a->l->path, &out) ? 0 : parse(&out, a->l->before, &m);
+    buf_free(&out);
     pthread_mutex_lock(&lock);
     struct list *l = list_of(a->base);
     if (l) {
         l->reading = 0; l->until = limit_now() + (n ? FRESH_MS : AGAIN_MS);
         if (n) { free(l->m); l->m = m; l->n = n; m = NULL; }       /* (else what was known stays) */
-        if (nv) { free(l->v); l->v = v; l->nv = nv; v = NULL; }
     }
     pthread_mutex_unlock(&lock);
-    free(m); free(v); crypto_wipe(a, sizeof *a); free(a);
+    free(m); crypto_wipe(a, sizeof *a); free(a);
     return NULL;
 }
 void models_want(const char *base, const struct model_list *how, const char *key, int fresh)
@@ -104,7 +91,7 @@ void models_want(const char *base, const struct model_list *how, const char *key
     struct list *l = list_of(base);
     if (!l) {
         l = &lists[turn++ % (int)(sizeof lists / sizeof *lists)];
-        free(l->m); free(l->v); memset(l, 0, sizeof *l); snprintf(l->base, sizeof l->base, "%s", base);
+        free(l->m); memset(l, 0, sizeof *l); snprintf(l->base, sizeof l->base, "%s", base);
     }
     if (!l->reading && (fresh || l->until <= limit_now()) && (a = calloc(1, sizeof *a))) {
         snprintf(a->base, sizeof a->base, "%s", base); a->l = how; snprintf(a->key, sizeof a->key, "%s", key);
@@ -138,8 +125,6 @@ void models_put(struct buf *b, const char *base)
         if (m->does) putf(b, ",\"does\":[%s%s%s]", m->does & DOES_THINK ? "\"think\"" : "", (m->does & (DOES_THINK | DOES_LIVE)) == (DOES_THINK | DOES_LIVE) ? "," : "", m->does & DOES_LIVE ? "\"live\"" : "");
         puts_(b, "}");
     }
-    puts_(b, "],\"voices\":[");
-    for (int i = 0; l && i < l->nv; i++) { if (i) puts_(b, ","); put_json(b, l->v[i]); }
     puts_(b, "]}");
     pthread_mutex_unlock(&lock);
 }
@@ -184,7 +169,7 @@ static int same_kind(const char *a, const char *b) { int x = alike(a, b); return
 int model_like(const char *base, const char *like, int does, int n, char *out, size_t cap)
 {
     struct model *m; int all = models_get(base, &m), k = 0;
-    for (int i = 0; i < all; i++) 
+    for (int i = 0; i < all; i++)
         if ((does == DOES_THINK ? same_kind(m[i].id, like) : alike(m[i].id, like) != 0) && !(does && m[i].does && !(m[i].does & does)) && !over(&m[i])) m[k++] = m[i];
     for (int i = 0; i <= n && i < k; i++) for (int c = i + 1; c < k; c++) if (better(&m[c], &m[i], like)) { struct model t = m[i]; m[i] = m[c]; m[c] = t; }
     if (n < k) snprintf(out, cap, "%s", m[n].id);

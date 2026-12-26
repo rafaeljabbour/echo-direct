@@ -2340,7 +2340,7 @@ static void direct_api(int fd, struct req *r)
     respond_sjson(fd, r, 200, s); free(s);
 }
 
-/* /api/direct-models   GET   the models and voices that the services list (direct_models).  Signed */
+/* /api/direct-models   GET   the models that the services list (direct_models).  Signed */
 static void models_api(int fd, struct req *r)
 {
     if (!signed_ok(r, 0)) { respond_json(fd, 401, "{\"error\":\"not logged in\"}"); return; }

@@ -133,6 +133,7 @@ TESTS = [
     ("direct-words", [PY, "tests/fake_direct_words.py"]),
     ("direct-live-gemini", [PY, "tests/fake_direct_live.py", "gemini"]),
     ("direct-live-openai", [PY, "tests/fake_direct_live.py", "openai"]),
+    ("month", [PY, "tests/fake_direct_month.py"]),
     ("talk-duplex", [PY, "tests/fake_talk_duplex.py"]),
     ("screen", [PY, "tests/fake_screen.py"]),
     ("screen-9", [PY, "tests/fake_screen.py", "--legacy"]),
@@ -166,7 +167,7 @@ DURATIONS = {
     "ring-live-acs": 6, "ring": 5, "ring-designs": 5, "wyoming": 4, "ring-acs": 28, "remote-followup": 2,
     "direct-echos": 112, "direct-serve": 10, "direct-words": 10, "direct-faults": 74, "direct-memory": 116, "direct-phone": 50, "direct-ai": 36, "direct-alarm": 37, "direct-speak": 73, "direct-long": 40, "direct-models": 13,
     "direct": 230, "direct-connect": 52, "direct-radio": 48, "direct-senses": 52, "direct-early": 10, "direct-page": 2, "direct-update": 2,
-    "direct-live-gemini": 120, "direct-live-openai": 128, "artifacts": 1, "otatool": 1, "overlay": 1, "log-detail": 36, "wake-clips": 24
+    "direct-live-gemini": 120, "direct-live-openai": 128, "month": 45, "artifacts": 1, "otatool": 1, "overlay": 1, "log-detail": 36, "wake-clips": 24
 }
 DEFAULT_SECS = 60
 

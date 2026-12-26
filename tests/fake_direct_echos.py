@@ -10,7 +10,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.argv = sys.argv[:1]                                     # fake_direct_live.py's provider: gemini
 from fake_direct_live import ROOT, said, script, seen, serve, sessions, tone, until
 from fake_direct_faults import Tls, made, text
-from webclient import Browser, wait_port
+from webclient import Browser, microphone, wait_port
 
 ARB, last = 28998, [0]                                       # last: when the last wake word was
 PORTS = {f"echo-{x}": 26242 + 10 * i for i, x in enumerate("abcd")}; between = []       # between: what the Echos asked b, each through here
@@ -64,7 +64,7 @@ class Echo:
     def stop(self): self.proc.terminate(); self.proc.wait(10)
     def text(self): return open(self.log, errors="replace").read()
     def room(self, speech):                                 # a second of voice, then silence, over and over; or nobody
-        with open(self.cap, "r+b" if os.path.exists(self.cap) else "wb") as g: g.write((tone(300, 1, 16000) + bytes(32000)) * 2 if speech else bytes(128000))
+        with open(self.cap, "r+b" if os.path.exists(self.cap) else "wb") as g: g.write(microphone((tone(300, 1, 16000) + bytes(32000)) * 2 if speech else bytes(128000)))
     def wake(self): last[0] = time.monotonic(); self.room(True); self.proc.send_signal(signal.SIGUSR1)
     def net(self): return self.page.state()["arbitration"] or {}
     def dropin(self): return self.page.state()["dropin"]

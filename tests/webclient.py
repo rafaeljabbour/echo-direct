@@ -1,6 +1,6 @@
 """A browser's side of the settings page (web.c), written from the protocol with Python's X25519 and BLAKE2b: for tests
 that change settings the way a user now does (features, page-only settings)."""
-import hashlib, http.client, json, os, signal, time
+import array, hashlib, http.client, itertools, json, os, random, signal, time
 os.environ.setdefault("HASSMIC_LOG_TOPICS", "all")     # every topic of the log and its words: tests read the detail (logread.h)
 os.environ.setdefault("HASSMIC_CATALOG", "http://127.0.0.1:9/")        # no test asks the project's repository (direct_catalog.c)
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey, X25519PublicKey
@@ -16,6 +16,14 @@ def req(port, method, path, body=b"", headers=None, src=None):
     c.request(method, path, body=body, headers=headers or {})
     r = c.getresponse(); data = r.read(); c.close()
     return r.status, dict(r.getheaders()), data
+
+
+_dice = random.Random(1); _noise = [_dice.gauss(0, 8) for _ in range(64000)]
+def microphone(sound):
+    """SOUND (samples, or their bytes; a voice peaks at 9000) as an Echo's microphones give it: a talker at -50 dBFS, as micgain.h measured them, in a
+    room with its noise, -72 dBFS.  With loud voices and digital silence in between, what never works in a real room passes here"""
+    if type(sound) is bytes: sound = array.array("h", sound)
+    return array.array("h", (round(v * 146 / 9000 + n) for v, n in zip(sound, itertools.cycle(_noise)))).tobytes()
 
 
 def cap_pos(pid, path):

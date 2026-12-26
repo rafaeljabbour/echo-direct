@@ -2,6 +2,14 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-26 — "Alexa, louder" in one breath
+
+- **A short command said while the wake sound still plays is answered now.** Without Home Assistant, the Echo could not tell it from the echo of its own sound and dropped it: six seconds later it stopped
+  listening as if nothing had been said. Now it has the sound written down to see. That still takes those six seconds; said after the wake sound, or longer than it, a command is answered at once, as before.
+- **Speaking lower than you said the wake word no longer costs half a second.** The words that the Echo had written down already were thrown away then, in about a third of the questions of a test with 80 sentences.
+- After the wake word of a live conversation there are one and a half seconds to say something, as intended, not 0.7; and the Echo listens for six seconds, not five, when nobody speaks.
+- An answer no longer waits for the Echo to write down that it was asked.
+
 ## 2026-12-26 — A question goes on when Home Assistant drops out, and the weather for a week
 
 - **An AI that uses a connected service, such as Home Assistant, just as that goes away now tells you that it does not answer.** Until now the question itself could fail, with the newest Claude

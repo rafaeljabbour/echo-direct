@@ -5,7 +5,7 @@ and the settings page's side of it (/api/direct)."""
 import array, json, math, os, signal, subprocess, sys, tempfile, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from webclient import Browser, req, wait_port
+from webclient import Browser, microphone, req, wait_port
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PORT, WEB = 26155, 26156
@@ -269,7 +269,7 @@ def main():
 
     def talk(speech):                                       # a second of voice every four, or a silent room
         voice = array.array("h", (int(9000 * math.sin(i * 0.15) * (0.6 + 0.4 * math.sin(i * 0.002))) if speech and i < 24000 else 0 for i in range(64000)))
-        with open(cap, "wb") as f: f.write(voice.tobytes())
+        with open(cap, "wb") as f: f.write(microphone(voice))
     talk(True)
     def run():
         p = subprocess.Popen([f"{ROOT}/build/hassmic-host", "-P", "direct", "-p", str(PORT), "-n", "Test Echo", "-B", "-W", str(WEB), "-z", "0"],

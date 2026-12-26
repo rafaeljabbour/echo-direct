@@ -125,6 +125,7 @@ void play_earcon(const short *pcm, size_t samples, unsigned rate)
     echo_add(pcm, samples, rate);
     if (audio_earcon_started) audio_earcon_started(0);
     LOGT(LOG_REQUESTS, "earcon: %zu samples @ %u Hz, peak %d\n", samples, rate, peak);
+    if (rate) usleep((useconds_t)(samples * 1000000ULL / rate));     /* as the mixer: back when it has played */
 }
 
 void play_earcon_while(const short *pcm, size_t samples, unsigned rate, int (*go)(void))

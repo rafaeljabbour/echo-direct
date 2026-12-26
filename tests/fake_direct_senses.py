@@ -5,7 +5,7 @@ text with its address kept to itself."""
 import array, json, math, os, signal, subprocess, sys, tempfile, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from webclient import Browser, req, wait_port
+from webclient import Browser, microphone, req, wait_port
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PORT, WEB = 26165, 26166
@@ -51,7 +51,7 @@ def main():
     write("config", "even_volume=off\nwake_sound=off\n"); write("clock-from", "ha")
     write("direct.json", json.dumps({"listen": {"url": at("stt"), "key": "K-stt"}, "speak": {"url": at("tts"), "key": "K-tts"},
                                      "routes": [{"title": "Haiku", "names": [], "api": "anthropic", "url": at("claude"), "key": "K-claude", "model": "m"}]}))
-    write("cap.raw", array.array("h", (int(9000 * math.sin(i * 0.15) * (0.6 + 0.4 * math.sin(i * 0.002))) if i < 24000 else 0 for i in range(64000))).tobytes(), "wb")
+    write("cap.raw", microphone(array.array("h", (int(9000 * math.sin(i * 0.15) * (0.6 + 0.4 * math.sin(i * 0.002))) if i < 24000 else 0 for i in range(64000)))), "wb")
     write("temp", "21.4"); write("lux", "120"); write("wireless", "Inter-| sta-|\n face |\n wlan0: 0000    0.  199.    0.  0 0 0 0 0 0\n")
     walking, done = threading.Event(), threading.Event()
     def radio():                                            # the level of what the Wi-Fi receives: steady, or somebody walks through

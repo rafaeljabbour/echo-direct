@@ -23,7 +23,7 @@ int micend_hold_ms(int mode) { return mode > 0 && mode < MICEND_MODES ? hold[mod
 void micend_start(struct micend *e, int mode, float talker_db, uint64_t at, int (*speech)(uint64_t from, uint64_t to))
 {
     e->mode = mode > 0 && mode < MICEND_MODES ? mode : MICEND_OFF;
-    e->talker_db = talker_db; e->heard = e->quiet = e->ended = 0;
+    e->talker_db = talker_db; e->heard = e->quiet = e->under = e->ended = 0;
     e->acc = 0; e->acc_n = 0;
     e->at = e->from = at; e->speech = speech; e->vad_frames = e->vad_vetoed = 0;
 }
@@ -36,8 +36,9 @@ int micend_run(struct micend *e, const int16_t *pcm, size_t n, int own)
         if (++e->acc_n < FRAME) continue;
         double db = 10 * log10(e->acc / FRAME / (32768.0 * 32768.0) + 1e-10);
         e->acc = 0; e->acc_n = 0;
-        if (own || e->at + 1 <= e->from) continue;
+        if (e->at + 1 <= e->from) continue;
         int loud = db >= e->talker_db - margin[e->mode], v = loud && e->speech ? e->speech(e->at + 1 - FRAME, e->at + 1) : -1;
+        if (own) { e->under += loud && v; continue; }
         if (v >= 0) { e->vad_frames++; if (!v) e->vad_vetoed++; }
         if (loud && v) { e->heard++; e->quiet = 0; }
         else if (e->heard >= SPEECH_MIN && ++e->quiet * 10 >= hold[e->mode]) e->ended = 1;

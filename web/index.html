@@ -611,8 +611,8 @@ input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--accent); m
 details.more { font-size: 13.5px; color: var(--muted); }
 details.more summary { cursor: pointer; color: var(--accent); font-weight: 560; list-style: none; display: inline-flex; gap: 4px; align-items: center; }
 details.more summary::-webkit-details-marker { display: none; }
-details.more summary::after { content: "›"; transition: transform .15s; display: inline-block; }
-details.more[open] summary::after { transform: rotate(90deg); }
+details.more summary::after { content: ""; width: 6px; height: 6px; margin: -3px 0 0 4px; border: solid currentColor; border-width: 0 1.6px 1.6px 0; transform: rotate(45deg); }
+details.more[open] summary::after { margin-top: 3px; transform: rotate(-135deg); }
 details.more ul { margin: 8px 0 0; padding-left: 18px; }
 details.more li { margin: 4px 0; }
 

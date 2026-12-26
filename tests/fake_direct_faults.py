@@ -305,12 +305,12 @@ def routines(port):
 
 def back(port):
     """The computer at home that listens is switched off, and later on again"""
-    echo = Echo(port, lambda service, j: text("Fine.")); home = port + 60; heard = []; server = None
+    echo = Echo(port, lambda service, j: text("Fine."), HASSMIC_DIRECT_PATIENCE="20"); home = port + 60; heard = []; server = None; ill = []
     class Home(BaseHTTPRequestHandler):
         def log_message(self, *a): pass
         def reply(self, status, j): out = json.dumps(j).encode(); self.send_response(status); self.send_header("Content-Length", str(len(out))); self.end_headers(); self.wfile.write(out)
         def do_GET(self): self.reply(404, {"error": "no such page"})
-        def do_POST(self): self.rfile.read(int(self.headers["Content-Length"])); heard.append(self.path); echo.seen.append(("heard", "home", None, now())); self.reply(200, {"text": "Heard at home."})
+        def do_POST(self): self.rfile.read(int(self.headers["Content-Length"])); heard.append(self.path); echo.seen.append(("heard", "home", None, now())); self.reply(*(500, {"error": "no memory left"}) if ill else (200, {"text": "Heard at home."}))
     instead = lambda: echo.log().count("listening: the other service instead")
     try:
         echo.conf["listen"] = {"url": f"http://127.0.0.1:{home}/v1", "key": "", "model": "m", "backup": {"url": echo.at("stt"), "key": "K"}}; echo.configure(); echo.again()
@@ -320,6 +320,10 @@ def back(port):
         server = ThreadingHTTPServer(("127.0.0.1", home), Home); threading.Thread(target=server.serve_forever, daemon=True).start()
         echo.ask("Hello?"); assert len(heard) == 1 and "answers again" in echo.log(), heard
         yield "it is on again: the next question goes there"
+        ill.append(1); heard.clear(); echo.ask("Hello?"); echo.ask("And now?"); assert len(heard) == 1 and instead() == 1, (heard, instead())
+        yield "it is there and fails: the other one hears that question, and the next one without asking it first"
+        ill.clear(); time.sleep(12); echo.ask("Hello?"); assert len(heard) == 2 and instead() == 1, heard
+        yield "after a while it is tried again"
     except BaseException: print(echo.log()[-3000:]); raise
     finally: echo.proc.kill(); server and server.shutdown()
 

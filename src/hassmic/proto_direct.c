@@ -66,6 +66,7 @@
 #define ASKS 5                              /* questions of the AI that open the microphone in a row, without a wake word between: a TV answers them all */
 #define ROUNDS 6                            /* times an AI may use its tools for one question */
 #define THERE_MS 500                        /* a speech service that is there answers sooner (look_ahead) */
+#define FAILED_S 60                         /* one that was there and failed all the same comes second for so long */
 
 /* ---------------------------------------------------------------- the run (core_lock held) */
 
@@ -437,7 +438,7 @@ static void spare_it(struct use u, int no)  /* U answered without NO */
 
 /* Listening and speaking each have a service and may have a second one ("backup"), which stands in when the first
  * fails.  Which comes first is as saved, or the one at home or in the cloud when somebody asked for that (state/speech) */
-static char down[4][256]; static int down_at;                                       /* note_lock.  The speech services that failed, until they answer again */
+static struct { char base[256]; time_t until; } down[4]; static int down_at;        /* note_lock.  The speech services that failed: until they answer again, and not before UNTIL */
 
 /* a server in this home: a private address (net.h), or a name only the home network knows */
 int direct_home_url(const char *u)
@@ -461,18 +462,19 @@ static int is_down(int o)
 {
     char u[256]; int is = 0; service_url(&conf, o, u, sizeof u);
     pthread_mutex_lock(&note_lock);
-    for (int i = 0; i < 4; i++) is |= !strcmp(down[i], u);
+    for (int i = 0; i < 4; i++) is |= !strcmp(down[i].base, u);
     pthread_mutex_unlock(&note_lock);
     return is;
 }
-static int mark(const char *u, int well)    /* 1: it was otherwise until now */
+static int mark(const char *u, int well, int s)        /* down for S seconds at least.  1: it was otherwise until now */
 {
     int i = 0;
     pthread_mutex_lock(&note_lock);
-    while (i < 4 && strcmp(down[i], u)) i++;
+    while (i < 4 && strcmp(down[i].base, u)) i++;
     int was = i == 4;
-    if (!was && well) down[i][0] = 0;
-    if (was && !well) snprintf(down[down_at++ % 4], sizeof down[0], "%s", u);
+    if (was && !well) { i = down_at++ % 4; snprintf(down[i].base, sizeof down[i].base, "%s", u); }
+    if (well && !was) down[i].base[0] = 0;
+    if (!well) down[i].until = mono() + s;
     pthread_mutex_unlock(&note_lock);
     return was != well;
 }
@@ -480,7 +482,7 @@ static void went(int part, int o, enum trouble t)      /* how O's service did */
 {
     char u[256]; service_url(&conf, o, u, sizeof u);
     did_go((struct use){ parts[part], o }, t, 0);
-    mark(u, !t);
+    mark(u, !t, patience(FAILED_S) / 1000);
 }
 /* PART's services as the user wants them: the first's token, the other's in *THEN (-1 none) */
 static int choice_of(int part, int *then)
@@ -495,6 +497,14 @@ static int service_of(int part, int *then)  /* the same in the order to try them
     *then = swap ? a : b;
     return swap ? b : a;
 }
+static int rests(const char *u)
+{
+    int is = 0;
+    pthread_mutex_lock(&note_lock);
+    for (int i = 0; i < 4; i++) is |= !strcmp(down[i].base, u) && mono() < down[i].until;
+    pthread_mutex_unlock(&note_lock);
+    return is;
+}
 /* While the user still speaks: are the services there?  A computer at home may have been switched off, or on again, and the question would wait for it.
  * The worker's; the end of the question ends it, and it knows nothing then unless there was time enough to answer */
 static void look_ahead(void)
@@ -503,10 +513,10 @@ static void look_ahead(void)
     if (conf_load()) return;
     for (int i = 0; i < 2; i++) { int b, a = choice_of(i, &b); if (b >= 0 && (at_home(a) || is_down(a))) service_url(&conf, a, u[i], sizeof u[i]); }
     for (int i = 0; i < 2; i++) {
-        if (!u[i][0] || (i && !strcmp(u[0], u[1]))) continue;
+        if (!u[i][0] || (i && !strcmp(u[0], u[1])) || rests(u[i])) continue;
         long long began = limit_now(); int there = wire_there(u[i], stopper);
         if (!there && *stopper && limit_now() - began < THERE_MS) return;
-        if (mark(u[i], there)) fprintf(stderr, "direct: %s: its service %s\n", parts[i], there ? "answers again" : "does not answer, the other one is asked first");
+        if (mark(u[i], there, 0)) fprintf(stderr, "direct: %s: its service %s\n", parts[i], there ? "answers again" : "does not answer, the other one is asked first");
     }
 }
 /* the ring's colour while the Echo thinks and speaks: where speech goes; -1 the usual look */

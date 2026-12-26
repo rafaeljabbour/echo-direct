@@ -402,4 +402,4 @@ def main():
     finally: e.p.kill()
 
 
-main()
+if __name__ == "__main__": main()

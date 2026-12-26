@@ -521,11 +521,20 @@ build/testbutton: tests/plugins/testbutton.c sdk/hmplugin.c sdk/hassmic_plugin.h
 	@mkdir -p build
 	cc -O2 -Wall -Wextra -static -Isdk tests/plugins/testbutton.c sdk/hmplugin.c -o $@
 
+# the clock of tests/fake_direct_month.py (glibc's fortified poll would call itself)
+build/fasttime.so: tests/fasttime.c
+	@mkdir -p build
+	cc -O2 -Wall -Wextra -shared -fPIC -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0 $< -o $@ -ldl
+
 # What tests/run.py needs built (CI's test job builds exactly this: a stand-in plugin left out of a list of its own
 # there failed five tests on the runner only, where a PC had it from an earlier make host)
-HOST_TESTS := build/hassmic-host build/hassmic-host-screen build/otatool-host build/plugrun-host build/rcpbridge-host build/zigbeed-host build/testwake build/testnet build/testmusic build/testcall build/testreq build/testbutton build/testlisten build/testptp
+HOST_TESTS := build/hassmic-host build/hassmic-host-screen build/otatool-host build/plugrun-host build/rcpbridge-host build/zigbeed-host build/testwake build/testnet build/testmusic build/testcall build/testreq build/testbutton build/testlisten build/testptp build/fasttime.so
 host-tests: $(HOST_TESTS)
 host: $(HOST_TESTS) $(OUT)/hassmic-qemu
+
+# A whole month of direct mode (about 15 minutes; tests/run.py has a day of it, "month")
+test-month: build/hassmic-host build/fasttime.so
+	.venv/bin/python tests/fake_direct_month.py 31
 
 # Direct mode's tests (or T="<names>") against hassmic with GCC's checkers in it: memory and undefined behavior, or races
 # between threads (its shadow memory needs a fixed layout: setarch -R).  What a checker finds fails the test it was found in
@@ -1027,4 +1036,4 @@ version:
 clean:
 	rm -rf build
 
-.PHONY: all host host-tests test-asan test-tsan narrowing unit-direct_fuzz unit unit-list $(addprefix unit-,$(UNIT_TESTS)) version clean kmod-missing kernel-tools FORCE
+.PHONY: all host host-tests test-month test-asan test-tsan narrowing unit-direct_fuzz unit unit-list $(addprefix unit-,$(UNIT_TESTS)) version clean kmod-missing kernel-tools FORCE

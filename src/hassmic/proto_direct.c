@@ -78,7 +78,7 @@
 /* ---------------------------------------------------------------- the run (core_lock held) */
 
 enum { JOB_NONE, JOB_ANSWER, JOB_SILENCE };
-static pthread_cond_t wake_worker = PTHREAD_COND_INITIALIZER;
+static pthread_cond_t wake_worker;          /* by CLOCK_MONOTONIC: the time of day may be put back meanwhile (direct_start) */
 static int job;
 static int look;                            /* a request began: look_ahead */
 static unsigned gen;
@@ -1553,8 +1553,9 @@ static void live_over(const char *name, long seconds, const struct fault *f)
     own_say(words, sizeof words, failed_as(t, 1), name, NULL);
     plans_say(ITEM_NOTE, words);
 }
-/* A routine: its WORDS as a question to the AI they name, else the usual one.  1: done with, also when the AI failed */
-static int carry_out(unsigned run, const char *words)
+/* A routine: its WORDS as a question to the AI they name, else the usual one.  1: done with, also when the AI failed;
+ * *ALOUD 0: there were words for it, and no voice said them */
+static int carry_out(unsigned run, const char *words, int *aloud)
 {
     char name[80], sorry[SORRY + 640] = "", whole[640]; const char *q; enum trouble t; struct buf did = { 0 };
     int route = route_of(words, json_first(&conf, json_get(&conf, 0, "routes")), &q);
@@ -1572,7 +1573,7 @@ static int carry_out(unsigned run, const char *words)
         if (!a) { size_t k = strlen(own_say(sorry, SORRY, failed_as(t, some), name, NULL)); sorry[k++] = ' '; own_say(sorry + k, sizeof sorry - k, OWN_PLANNED, q, NULL); }
     }
     char *heard = NULL;
-    if (on || some) tell_end(&w, a, on ? sorry : "", 0, &heard);
+    if (on || some) *aloud = tell_end(&w, a, on ? sorry : "", 0, &heard) || !mine(run) || (a && !*a);
     if (did.n || some || (on && a)) remember(q, did.bad ? NULL : did.p, heard ? heard : "");
     early_drop(); buf_free(&did); free(heard); free(a);
     return over;
@@ -1607,8 +1608,9 @@ static void remind(void)
     pthread_mutex_unlock(&core_lock);
     if (!go) return;
     int none = conf_load();
-    if (!none && kind == ITEM_ROUTINE) { if (carry_out(run, words)) plans_said(n, 1); return; }
-    int aloud = !none && speak(run, words);
+    int aloud = 1;
+    if (!none && kind == ITEM_ROUTINE) { if (carry_out(run, words, &aloud)) plans_said(n, aloud); return; }
+    aloud = !none && speak(run, words);
     if (aloud || mine(run)) plans_said(n, aloud);       /* else a request came first: after it */
 }
 
@@ -1620,7 +1622,7 @@ static void *worker(void *arg)
         pthread_mutex_lock(&core_lock);
         int done = 0;                       /* with a conversation */
         while (!job && !look && !early_wanted() && !(waits && at_rest()) && !(at_rest() && (done = over()))) {
-            struct timespec t; clock_gettime(CLOCK_REALTIME, &t); t.tv_sec += waits || unread() ? 1 : 10;
+            struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); t.tv_sec += waits || unread() ? 1 : 10;
             if (pthread_cond_timedwait(&wake_worker, &core_lock, &t)) {
                 int rest = at_rest(); pthread_mutex_unlock(&core_lock);
                 if (rest) { wire_rest(); own_begin(); }
@@ -2268,6 +2270,7 @@ char *direct_models(void)
 
 void direct_start(void)
 {
+    pthread_condattr_t a; pthread_condattr_init(&a); pthread_condattr_setclock(&a, CLOCK_MONOTONIC); pthread_cond_init(&wake_worker, &a); pthread_condattr_destroy(&a);
     atomic_store(&running, 1);
     pthread_t t;
     if (pthread_create(&t, NULL, worker, NULL)) { fprintf(stderr, "direct: not available\n"); return; }

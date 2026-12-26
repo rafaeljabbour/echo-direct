@@ -30,6 +30,10 @@ on:
         description: Hunt for unsteady tests. Every PC test this many times, and only that
         type: number
         default: 0
+      jobs:
+        description: Tests at once on a runner (2 as CI; 6 crowds them, which brings races out sooner)
+        type: number
+        default: 2
   schedule:
     - cron: '17 2 * * 1'                # the weekly hunt (REPEAT)
 
@@ -44,6 +48,7 @@ env:
   NDK_URL: https://dl.google.com/android/repository/android-ndk-r21e-linux-x86_64.zip
   NDK_SHA256: ad7ce5467e18d40050dc51b8e7affc3e635c85bd8c59be62de32352328ed467e
   REPEAT: ${{ inputs.repeat || (github.event_name == 'schedule' && 10) || 0 }}      # not 0: a hunt (tests/run.py --repeat)
+  JOBS: ${{ inputs.jobs || 2 }}
 
 jobs:
   version:
@@ -413,14 +418,14 @@ jobs:
       # serial port binding is not needed for tcp://); only in the shard that has that test
       - name: Node packages
         run: |
-          .venv/bin/python tests/run.py -j 2 --skip unit --shard ${{ matrix.shard }}/$SHARDS -l | grep '^zigbee-z2m ' >/dev/null || exit 0
+          .venv/bin/python tests/run.py -j $JOBS --skip unit --shard ${{ matrix.shard }}/$SHARDS -l | grep '^zigbee-z2m ' >/dev/null || exit 0
           npm ci --ignore-scripts --no-audit --no-fund --prefix tests/zigbee-js
       # Each test in a network namespace of its own (unshare -rn: the tests' ports and hassmic's defaults).  Ubuntu
       # 24.04 lets only programs with an AppArmor profile make user namespaces unless this is off
       - name: User namespaces
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
       - name: Tests
-        run: .venv/bin/python tests/run.py -j 2 --strict --repeat $REPEAT --skip unit --shard ${{ matrix.shard }}/$SHARDS
+        run: .venv/bin/python tests/run.py -j $JOBS --strict --repeat $REPEAT --skip unit --shard ${{ matrix.shard }}/$SHARDS
       - name: Test logs
         if: failure() || env.REPEAT != '0'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7

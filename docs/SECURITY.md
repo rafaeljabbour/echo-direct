@@ -1029,7 +1029,7 @@ while that mode is on.
 ## Updates
 
 Installed only when signed with your `secrets/update.key` (pushed from your PC) or with the project's release key
-(`keys/release.pub`; downloaded by hassmic itself, only once a channel is picked under "Online updates"). Root checks
+(`keys/release.pub`; downloaded by hassmic itself, only once a channel is picked under "Online updates", or in direct mode once somebody presses "Install"). Root checks
 the signature, with the tool and keys from the system partition or the installed copy, before anything is unpacked.
 Your key also opens adb over Wi-Fi; the release key does not.
 

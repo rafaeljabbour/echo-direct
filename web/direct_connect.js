@@ -33,7 +33,7 @@ const connCard = directCard({
         'What such a service answers goes to the AI you asked, like your question does.', dir.direct ? '' : ' Used when the Echo answers directly.')),
       ...all.flatMap(connRow), ...dir.calendars.map(connCalendar),
       h('div', { class: 'card-foot' }, ...(all.length < 4 ? [ha ? null : h('button', { class: all.length ? '' : 'primary', onclick: () => connHaForm() }, 'Connect Home Assistant…'),
-        all.some((c) => connSame(c.url, CONN_SEARCH)) ? null : h('button', { onclick: connSearch }, 'Add web search…')] : []),
+        searchThere() ? null : h('button', { onclick: connSearch }, 'Add web search…')] : []),
         dir.calendars.length < 8 ? dirBtn('calendar', 'Add a calendar…', connCalendarForm) : null,
         all.length < 4 ? h('button', { onclick: () => connForm() }, 'Add another service…') : null),
     ].filter(Boolean));
@@ -123,13 +123,23 @@ function connDialog(title, i, key, entry, done) {
 }
 const connKeyInput = (old) => dirInput('conn-key', '', { type: 'password', placeholder: old && old.has_key ? 'Leave empty to keep the one the Echo has' : '' });
 
+const SEARCH_ASK = 'Let the AIs search the web?', SEARCH_SAYS = 'When an AI looks something up, its search words go to Exa, a search company in the United States, which may keep them and use them to improve its service.';
+const searchThere = () => connAll().some((c) => connSame(c.url, CONN_SEARCH));
 async function connSearch() {
   const at = dir;
-  if (!await ask({ title: 'Let the AIs search the web?', ok: 'Add web search', body: ['When an AI looks something up, its search words go to Exa, a search company in the United States, which may keep them and use them to improve its service.',
-    'It costs nothing and needs no key, but Exa limits how often. If that is not enough, put in a key of your own as its token, with Change.'] })) return;
+  if (await ask({ title: SEARCH_ASK, ok: 'Add web search', body: [SEARCH_SAYS,
+    'It costs nothing and needs no key, but Exa limits how often. If that is not enough, put in a key of your own as its token, with Change.'] })) await searchAdd(at);
+}
+async function searchAdd(at) {
   await connChange((l) => l.push({ title: 'Web search', url: CONN_SEARCH, on: true, off: [] }), 'Web search added', at);
   const i = connAll().findIndex((c) => connSame(c.url, CONN_SEARCH)); if (i >= 0) connTest(i);
 }
+// The same as a part of the first setup: the Overview asks once the Echo answers.  "search-ask" is true from the first AI on (dirAiForm) until the
+// answer, then false; an Echo that was set up before has none, and is not asked
+const searchAsks = () => store('search-ask') === true && !searchThere() && connAll().length < 4 && homeHow()[0] === 'ok';
+function searchFirst() { if (store('search-ask') !== false) store('search-ask', true); }
+async function searchYes() { await searchAdd(dir); if (searchThere()) store('search-ask', false); directHomePaint(); }
+function searchNo() { store('search-ask', false); directHomePaint(); toast('You can add it on the AI page, under Connections'); }
 
 // Home Assistant, from the address a browser opens it with: device control alone (its other address can change Home Assistant itself)
 function connHaUrl(text) {

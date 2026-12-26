@@ -19,6 +19,10 @@ your own server (Ollama, LM Studio). No Alexa, no hub, and no PC once it is inst
   [speak through the Echo](docs/direct.md#from-an-automation), too.
 - **It remembers** what you ask it to, and names and tastes from what you say. That is kept on the Echo, and can be [switched off](docs/direct.md#memory).
 
+**Is it for you?** With Home Assistant, take [echo-dot-assist](https://github.com/Gamer92000/echo-dot-assist): the Echo becomes its voice. Without a server, take this one.\
+**What does it cost?** [About half a cent a question](docs/direct.md#what-a-question-costs) with the suggested models of OpenAI or Claude (prices of December 26, 2026). Gemini has a free tier.\
+**How long does it take?** We think an evening with a cable, a weekend with soldering: you unlock the Echo by hand.
+
 ![The AI page: which AI answers to which name and how each one did last, the services that listen and speak, what the AIs know, what the Echo can do, and your other Echos and programs](docs/img/ai-page.png)
 
 ## Supported Echos
@@ -94,8 +98,8 @@ set up [from Windows](docs/WINDOWS.md) too, and one that runs the original `hass
 
 ## Updating
 
-On the settings page, set **System** > **Online updates** to **Release**. The Overview then shows **Install…** when there is a new version;
-nothing is installed until you press it. Or on the PC you installed from:
+The Echo looks once a day, and the Overview shows **Install…** when there is a new version. Nothing is installed until you press it. An Echo set up
+before this came asks on the Overview first; the switch is **System** > **Online updates**. Or on the PC you installed from:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/rafaeljabbour/echo-direct/main/install.sh | bash -s -- update <the Echo's address>

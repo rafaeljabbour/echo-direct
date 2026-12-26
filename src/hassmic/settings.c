@@ -1066,7 +1066,7 @@ static int settings_write(void)
             char own[64];
             if (!peek_in("config", table[i].name, NULL, own, sizeof own)) fprintf(s.f, "%s=%s\n", table[i].name, own);
             continue;
-        } else { if (!present(i)) continue; format(&table[i], settings_get(&table[i]), v, sizeof v); }
+        } else { if (!present(i) || (i == UPDATES && !update_chosen())) continue; format(&table[i], settings_get(&table[i]), v, sizeof v); }
         fprintf(s.f, "%s=%s\n", table[i].name, v);
     }
     if (statefile_commit(&s)) { fprintf(stderr, "settings: cannot write %s\n", p); return -1; }
@@ -1076,10 +1076,10 @@ static int settings_write(void)
 /* The file before names (one line of numbers): 5 fields (before Bluetooth announcements), 6 (before do not disturb), 7
  * (before their language), 8 (before the mic level: the first three fields held noise suppression, auto gain and volume
  * multiplier for Home Assistant, which ignored them; unused since), 9 (before LED brightness: auto, as stock), 11 (before
- * sound detection: off), 12 (before Wi-Fi motion: off, default sensitivity), 14 (before online updates: off). */
+ * sound detection: off), 12 (before Wi-Fi motion: off, default sensitivity), 14 (before online updates: nobody chose). */
 static int load_old(void)
 {
-    int n, g, m, w, a = 1, d = 0, fmt = 0, la = 1, lb = -1, sd = 0, wm = 0, ws = WIFIMOTION_SENS_DEFAULT, uc = UPDATE_OFF; float v; char l[8] = "", p[300];
+    int n, g, m, w, a = 1, d = 0, fmt = 0, la = 1, lb = -1, sd = 0, wm = 0, ws = WIFIMOTION_SENS_DEFAULT, uc = -1; float v; char l[8] = "", p[300];
     FILE *f; path(p, sizeof p, "settings");
     if (getenv("HASSMIC_SETTINGS")) snprintf(p, sizeof p, "%s", getenv("HASSMIC_SETTINGS"));      /* tests */
     if (!(f = fopen(p, "r"))) return 0;
@@ -1283,7 +1283,7 @@ size_t settings_text(char *out, size_t cap, int export_only)
     for (int pass = 0; pass < (export_only ? 2 : 1); pass++) for (int i = 0; i < nids && n < cap; i++) {
         const struct setting *s = &table[ids[i]];
         if (export_only && (ids[i] == PLUGINS || ids[i] == COMMUNITY) != !pass) continue;
-        if (export_only && !s->export_) continue;
+        if (export_only && (!s->export_ || (ids[i] == UPDATES && !update_chosen()))) continue;     /* (what nobody chose stays open elsewhere too) */
         /* a level fixes it (auto off): with auto on, the level is only what the room made it */
         if (export_only && ids[i] == LED_LEVEL && present(LED_AUTO) && by_day(LED_AUTO)) continue;
         if (export_only && ids[i] == SCR_COLOUR) snprintf(v, sizeof v, "%s", adaptive_colour ? "on" : "off");

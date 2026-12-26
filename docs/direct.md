@@ -65,6 +65,20 @@ and the minutes you talked live with it; what that costs is on your account at t
 on the **Wake word** page. Settings that do nothing without Home Assistant are not shown in direct mode; the foot of
 **Features** lists them.
 
+### What a question costs
+
+About half a cent with the suggested models, so about 4 dollars a month for 30 questions a day. Worked out from the services' price pages on 2026-12-26, not from a bill,
+for a question of 5 seconds and an answer of 8, with OpenAI hearing and speaking:
+
+| Part | Price | A question |
+|---|---|---|
+| Hearing: `gpt-transcribe` | [$0.0045 a minute](https://developers.openai.com/api/docs/pricing) | 0.04 cents |
+| Thinking: `gpt-6-luna` or `claude-haiku-5-5`, 3,300 tokens in and 60 out | $0.10 and $0.50 a million, at [OpenAI](https://developers.openai.com/api/docs/pricing) and at [Claude](https://platform.claude.com/docs/en/about-claude/pricing) | 0.04 cents |
+| Speaking: `gpt-realtime-2.1-mini` | about 3 cents a minute, measured | 0.39 cents |
+
+A long answer costs more, as the voice is most of it. So does a stronger AI: with Claude Sonnet 5.6 a question is about 1.1 cents, with Opus 5.6 about 1.9.
+A question that needs a tool, such as the weather, is asked twice. [Live conversations](#live-conversations) cost more.
+
 ## What it can do
 
 The AI chooses these by itself; just ask. They run on the Echo ([`direct_tools.c`](../src/hassmic/direct_tools.c); what has a time in [`direct_plans.c`](../src/hassmic/direct_plans.c)).
@@ -357,7 +371,7 @@ to four.
 The Echo uses the address `/api/mcp/assist`, which is device control and nothing else. The other one, `/api/mcp`, lets an
 administrator's token change Home Assistant itself.
 
-**Web search:** press **Add web search…**, and the AIs can look things up and read a page: "Alexa, who won the match last night?"
+**Web search:** say **Yes** when the Overview asks at the first setup, or press **Add web search…**, and the AIs can look things up and read a page: "Alexa, who won the match last night?"
 The search words, and the addresses of pages it reads, go to [Exa](https://exa.ai), a search company in the United States. Its
 [privacy policy](https://exa.ai/privacy-policy) says it uses them to improve its products, also to train its models.
 It needs no key: Exa offers search and reading [without one](https://exa.ai/docs/get-started/exa-mcp) for trying them out, with a limit
@@ -569,6 +583,7 @@ If the speaking service fails there is no voice to say it: the ring shows an err
   is sent for that.
 - About once a day the Echo reads the newest suggested names, one small file ([`catalog.json`](../catalog.json)), from this project's
   repository on GitHub. Nothing about you or the Echo is sent. GitHub sees your internet address, as with any page you open there.
+- Once a day it asks GitHub for the newest release of this project, and sends its own version with that. **Online updates** > **Off** ends it.
 - At OpenAI the connection for the voice is opened while the AI still thinks; no words go over it before there is an answer.
 - The words go to the AI that was named, with the time, your town, the names of your lists and what you asked to be remembered; what is on a list, when you ask for it. A question about the weather sends the town asked
   for to Open-Meteo. The last twenty questions and answers of five minutes go along, whichever AI
@@ -658,8 +673,9 @@ takes the place of the usual check for that server, names and dates included. Fo
 The usual updates and plugins come from GitHub, a public service, so nothing here applies to them. An update or plugin server of your own at home can be trusted like any other; the signature is checked all the same.
 With **Check HTTPS certificates** off, media and Music Assistant take any certificate, also in place of a trusted one.
 
-**Online updates** (settings page > **System**) bring this project's releases without a PC. Off, as it comes, the Echo never looks. On
-**Release** it looks every six hours for a finished version, on **Beta** for every one that is built, and the Overview offers it. Press **Install…**:
+**Online updates** (settings page > **System**) bring this project's releases without a PC. On **Release**, as it comes, the Echo looks once a day for a finished
+version, and the Overview offers it. On **Beta** it looks for every one that is built. **Off**: it never looks. It never installs one by itself. What somebody chose stays, and an
+Echo that was on **Off** before this came stays there too: the Overview asks once whether it may look. Press **Install…**:
 the Echo downloads it from GitHub, checks this project's signature and starts again, in about a minute. A version that does not start is undone. An Echo set up
 before 2026-12-26 still asks the original project: update it once [from the PC](../README.md#updating) first.
 

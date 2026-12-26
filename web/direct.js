@@ -425,6 +425,7 @@ function dirAiForm(i) {
     // its key hears and speaks too, where nothing else does yet
     if (service.value !== 'other' && dirSpeaks(service.value) && !e.own) for (const w of ['listen', 'speak']) if (e.url && !dirReady(at[w])) c[w] = { ...c[w], url: e.url };
     await dirSave(c, `${e.title} saved`);
+    if (fresh && !at.routes.length) searchFirst();
     return null;
   }, (at) => { const x = !fresh && at.routes[dirWhere(at, r)]; return fresh ? null : x && dirEntry(x); }, fresh ? null : { label: 'Remove…', do: async () => { if (await ask({ title: `Remove ${r.title}?`, ok: 'Remove', danger: true, body: ['Its settings go from the Echo, and its key too unless something else here uses it.'] })) dirChange((c) => c.routes.splice(i, 1), `${r.title} removed`, began); } });
   paint(fresh);

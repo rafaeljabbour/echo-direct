@@ -47,11 +47,14 @@ To go back to the original, run `DEVICE=<model> scripts/ota-push.sh <the Echo's 
 | Claude | by use, [apart from a Claude subscription](https://support.claude.com/en/articles/9876003) | a speech service: OpenAI, Gemini or [your own computer](helper.md) |
 | Your own server | nothing | the same |
 
-Where you pay, set a spending limit at the service. [More](direct.md#setting-it-up).
+Where you pay, a question costs [about half a cent](direct.md#what-a-question-costs). Set a spending limit at the service. [More](direct.md#setting-it-up).
 
 ## Say something
 
-At **Ready**, say "Alexa, why is the sky blue?". Then "Alexa, set a timer for ten minutes". The Overview has more under **Try saying**,
+At **Ready**, the Overview asks once whether the AIs may search the web, and [says who sees the search words](direct.md#connections). Yes or No, both are fine:
+you can change it later.
+
+Say "Alexa, why is the sky blue?". Then "Alexa, set a timer for ten minutes". The Overview has more under **Try saying**,
 and [here](direct.md#what-it-can-do) is all of it.
 
 It does not answer? The Overview says what is wrong, and [this table](direct.md#when-something-fails) what to do.
@@ -75,8 +78,8 @@ Press **Add a note** under the Echo's name and write its room, "Kitchen". Your o
 
 ## Updates
 
-Set **System** > **Online updates** to **Release**. The Overview then says when there is a new version. Nothing is installed until you press
-**Install…**, and one that does not start is undone by itself.
+The Echo looks for a new version once a day, and the Overview says when there is one. Nothing is installed until you press **Install…**, and one
+that does not start is undone by itself. To switch the looking off: **System** > **Online updates** > **Off**.
 
 ## New router, new password
 

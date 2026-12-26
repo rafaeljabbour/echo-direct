@@ -23,17 +23,25 @@ on:
     branches: [main, release]
   pull_request:
   workflow_dispatch:
+    inputs:
+      repeat:
+        description: Hunt for unsteady tests. Every PC test this many times, and only that
+        type: number
+        default: 0
+  schedule:
+    - cron: '17 2 * * 1'                # the weekly hunt (REPEAT)
 
 permissions:
   contents: read
 
 concurrency:
-  group: build-${{ github.ref }}
+  group: build-${{ github.ref }}${{ (inputs.repeat || github.event_name == 'schedule') && format('-hunt-{0}', github.run_id) || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   NDK_URL: https://dl.google.com/android/repository/android-ndk-r21e-linux-x86_64.zip
   NDK_SHA256: ad7ce5467e18d40050dc51b8e7affc3e635c85bd8c59be62de32352328ed467e
+  REPEAT: ${{ inputs.repeat || (github.event_name == 'schedule' && 10) || 0 }}      # not 0: a hunt (tests/run.py --repeat)
 
 jobs:
   version:
@@ -63,6 +71,7 @@ jobs:
 
   build:
     needs: version
+    if: ${{ !inputs.repeat && github.event_name != 'schedule' }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -334,7 +343,7 @@ jobs:
   test:
     needs: prepare
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: ${{ (inputs.repeat || github.event_name == 'schedule') && 180 || 15 }}
     strategy:
       fail-fast: false
       matrix:
@@ -376,9 +385,9 @@ jobs:
       - name: User namespaces
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
       - name: Tests
-        run: .venv/bin/python tests/run.py -j 2 --strict --skip unit --shard ${{ matrix.shard }}/$SHARDS
+        run: .venv/bin/python tests/run.py -j 2 --strict --repeat $REPEAT --skip unit --shard ${{ matrix.shard }}/$SHARDS
       - name: Test logs
-        if: failure()
+        if: failure() || env.REPEAT != '0'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7
         with:
           name: test-logs-${{ matrix.shard }}
@@ -389,7 +398,7 @@ jobs:
   unit:
     needs: prepare
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: ${{ (inputs.repeat || github.event_name == 'schedule') && 180 || 15 }}
     strategy:
       fail-fast: false
       matrix:
@@ -415,18 +424,32 @@ jobs:
       - name: User namespaces
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
       - name: Tests
-        run: .venv/bin/python tests/run.py --strict --unit ${{ matrix.half }}/2 unit
+        run: .venv/bin/python tests/run.py --strict --repeat $REPEAT --unit ${{ matrix.half }}/2 unit
       - name: Test logs
-        if: failure()
+        if: failure() || env.REPEAT != '0'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7
         with:
           name: unit-logs-${{ matrix.half }}
           path: build/test-logs/
 
+  # A hunt's table: each test, how often it ran and failed, and with what
+  hunt:
+    needs: [test, unit]
+    if: ${{ !cancelled() && (inputs.repeat || github.event_name == 'schedule') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8
+        with:
+          pattern: '*-logs-*'
+          path: hunt
+      - run: python3 tests/run.py --table hunt | tee -a "$GITHUB_STEP_SUMMARY"
+
   # The Drop In voice blueprint in a real Home Assistant (tests/ha_real_dropin.py, which pins its version) against PC
   # Echos, one of them the released build of a tag; and the end of a request heard on the Echo (tests/ha_real_end.py).  A job of its own: Home Assistant comes from PyPI with what its
   # integrations need (a venv of about 1 GB, made fresh: uv takes a minute), and releases do not wait for it.
   home-assistant:
+    if: ${{ !inputs.repeat && github.event_name != 'schedule' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

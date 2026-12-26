@@ -1,0 +1,98 @@
+A80
+event: response.created
+data: {"type": "response.created", "sequence_number": 1, "response": {"status": "in_progress", "output": [], "error": null}}
+
+event: response.output_item.added
+data: {"type": "response.output_item.added", "sequence_number": 1, "output_index": 0, "item": {"type": "message", "id": "m", "role": "assistant", "content": []}}
+
+event: response.output_text.delta
+data: {"type": "response.output_text.delta", "sequence_number": 1, "item_id": "m", "output_index": 0, "content_index": 0, "delta": "Let me look.", "obfuscation": "xxxxxxxxx"}
+
+event: response.output_item.done
+data: {"type": "response.output_item.done", "sequence_number": 1, "output_index": 0, "item": {"type": "message", "id": "m", "role": "assistant", "content": [{"type": "output_text", "text": "Let me look."}]}}
+
+event: response.output_item.added
+data: {"type": "response.output_item.added", "sequence_number": 1, "output_index": 1, "item": {"type": "function_call", "id": "f", "call_id": "call_1", "name": "list_timers", "arguments": "{}"}}
+
+event: response.output_item.done
+data: {"type": "response.output_item.done", "sequence_number": 1, "output_index": 1, "item": {"type": "function_call", "id": "f", "call_id": "call_1", "name": "list_timers", "arguments": "{}"}}
+
+event: response.completed
+data: {"type": "response.completed", "sequence_number": 1, "response": {"status": "completed", "output": [{"type": "message", "id": "m", "role": "assistant", "content": [{"type": "output_text", "text": "Let me look."}]}, {"type": "function_call", "id": "f", "call_id": "call_1", "name": "list_timers", "arguments": "{}"}], "error": null}}
+
+
+====
+event: response.created
+data: {"type": "response.created", "sequence_number": 1, "response": {"status": "in_progress", "output": [], "error": null}}
+
+event: response.output_item.added
+data: {"type": "response.output_item.added", "sequence_number": 1, "output_index": 0, "item": {"type": "message", "id": "m", "role": "assistant", "content": []}}
+
+event: response.output_text.delta
+data: {"type": "response.output_text.delta", "sequence_number": 1, "item_id": "m", "output_index": 0, "content_index": 0, "delta": "Sentence 0 is about a fox who asks for 3", "obfuscation": "xxxxxxxxx"}
+
+event: response.output_text.delta
+data: {"type": "response.output_text.delta", "sequence_number": 1, "item_id": "m", "output_index": 0, "content_index": 0, "delta": ".5 berries. Sentence 1 is about a fox wh", "obfuscation": "xxxxxxxxx"}
+
+event: response.output_text.delta
+data: {"type": "response.output_text.delta", "sequence_number": 1, "item_id": "m", "output_index": 0, "content_index": 0, "delta": "o asks for 3.5 berries. Sentence 2 is ab", "obfuscation": "xxxxxxxxx"}
+
+event: response.output_text.delta
+data: {"type": "response.output_text.delta", "sequence_number": 1, "item_id": "m", "output_index": 0, "content_index": 0, "delta": "out a fox who asks for 3.5 berries. Sent", "obfuscation": "xxxxxxxxx"}
+
+event: response.output_text.delta
+data: {"type": "response.output_text.delta", "sequence_number": 1, "item_id": "m", "output_index": 0, "content_index": 0, "delta": "ence 3 is about a fox who asks for 3.5 b", "obfuscation": "xxxxxxxxx"}
+
+event: response.output_text.delta
+data: {"type": "response.output_text.delta", "sequence_number": 1, "item_id": "m", "output_index": 0, "content_index": 0, "delta": "erries. Sentence 4 is about a fox who as", "obfuscation": "xxxxxxxxx"}
+
+event: response.output_text.delta
+data: {"type": "response.output_text.delta", "sequence_number": 1, "item_id": "m", "output_index": 0, "content_index": 0, "delta": "ks for 3.5 berries. Sentence 5 is about ", "obfuscation": "xxxxxxxxx"}
+
+event: response.output_text.delta
+data: {"type": "response.output_text.delta", "sequence_number": 1, "item_id": "m", "output_index": 0, "content_index": 0, "delta": "a fox who asks for 3.5 berries.", "obfuscation": "xxxxxxxxx"}
+
+event: response.output_item.done
+data: {"type": "response.output_item.done", "sequence_number": 1, "output_index": 0, "item": {"type": "message", "id": "m", "role": "assistant", "content": [{"type": "output_text", "text": "Sentence 0 is about a fox who asks for 3.5 berries. Sentence 1 is about a fox who asks for 3.5 berries. Sentence 2 is about a fox who asks for 3.5 berries. Sentence 3 is about a fox who asks for 3.5 berries. Sentence 4 is about a fox who asks for 3.5 berries. Sentence 5 is about a fox who asks for 3.5 berries."}]}}
+
+event: response.completed
+data: {"type": "response.completed", "sequence_number": 1, "response": {"status": "completed", "output": [{"type": "message", "id": "m", "role": "assistant", "content": [{"type": "output_text", "text": "Sentence 0 is about a fox who asks for 3.5 berries. Sentence 1 is about a fox who asks for 3.5 berries. Sentence 2 is about a fox who asks for 3.5 berries. Sentence 3 is about a fox who asks for 3.5 berries. Sentence 4 is about a fox who asks for 3.5 berries. Sentence 5 is about a fox who asks for 3.5 berries."}]}], "error": null}}
+
+
+====
+{"type":"session.created"}
+====
+event: message
+data: {"object": "chat.completion.chunk", "choices": [{"index": 0, "delta": {"role": "assistant", "content": ""}, "finish_reason": null}]}
+
+event: message
+data: {"object": "chat.completion.chunk", "choices": [{"index": 0, "delta": {"content": "Sentence 0 is about a fox who asks for 3"}, "finish_reason": null}]}
+
+event: message
+data: {"object": "chat.completion.chunk", "choices": [{"index": 0, "delta": {"content": ".5 berries. Sentence 1 is about a fox wh"}, "finish_reason": null}]}
+
+event: message
+data: {"object": "chat.completion.chunk", "choices": [{"index": 0, "delta": {"content": "o asks for 3.5 berries. Sentence 2 is ab"}, "finish_reason": null}]}
+
+event: message
+data: {"object": "chat.completion.chunk", "choices": [{"index": 0, "delta": {"content": "out a fox who asks for 3.5 berries. Sent"}, "finish_reason": null}]}
+
+event: message
+data: {"object": "chat.completion.chunk", "choices": [{"index": 0, "delta": {"content": "ence 3 is about a fox who asks for 3.5 b"}, "finish_reason": null}]}
+
+event: message
+data: {"object": "chat.completion.chunk", "choices": [{"index": 0, "delta": {"content": "erries. Sentence 4 is about a fox who as"}, "finish_reason": null}]}
+
+event: message
+data: {"object": "chat.completion.chunk", "choices": [{"index": 0, "delta": {"content": "ks for 3.5 berries. Sentence 5 is about "}, "finish_reason": null}]}
+
+event: message
+data: {"object": "chat.completion.chunk", "choices": [{"index": 0, "delta": {"content": "a fox who asks for 3.5 berries."}, "finish_reason": null}]}
+
+event: message
+data: {"object": "chat.completion.chunk", "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]}
+
+event: message
+data: {"choices": [], "usage": {"prompt_tokens": 9}}
+
+data: [DONE]

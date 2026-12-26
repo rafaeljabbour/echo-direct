@@ -275,6 +275,14 @@ def hunt(tests, rounds, jobs, timeout, logdir):
     return any(r["failures"] for r in res.values())
 
 
+def checkers(tmp):
+    """for a build with GCC's checkers in it (make test-asan, test-tsan; no other build looks at these): where they
+    write what they find"""
+    to = f"log_path={tmp}/checker"
+    return {"ASAN_OPTIONS": f"{to}:detect_leaks=0:handle_sigill=1",
+            "TSAN_OPTIONS": f"{to}:suppressions={ROOT}/tests/tsan.supp:history_size=4"}
+
+
 def run(name, argv, timeout, logdir, tag=""):
     log = os.path.join(logdir, name + tag + ".log")
     # a temporary folder of its own (TMPDIR, which tempfile and mktemp take): kept as files beside the log if it
@@ -285,10 +293,12 @@ def run(name, argv, timeout, logdir, tag=""):
         f.write("$ " + shlex.join(argv) + "\n"); f.flush()
         try:
             rc = subprocess.run(netns(argv, peer=name in PEER_TESTS, name=name), cwd=ROOT, stdout=f, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
-                                timeout=timeout, env=dict(os.environ, TMPDIR=tmp, TZ="UTC", HASSMIC_LOG_TOPICS="all")).returncode
+                                timeout=timeout, env=dict(os.environ, **checkers(tmp), TMPDIR=tmp, TZ="UTC", HASSMIC_LOG_TOPICS="all")).returncode
         except subprocess.TimeoutExpired:
             rc = "timeout"
             f.write(f"\n*** killed after {timeout} s\n")
+        for found in sorted(glob.glob(os.path.join(tmp, "checker.*"))):         # a test may pass over a process that died of it
+            f.write("\nFAIL: a checker found something\n" + open(found, errors="replace").read()); rc = "checker"
     if rc != 0:
         dest = os.path.join(logdir, name + tag + ".files"); shutil.rmtree(dest, ignore_errors=True); keep(tmp, dest)
     shutil.rmtree(tmp, ignore_errors=True)

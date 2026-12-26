@@ -5,6 +5,7 @@ import array, math, os, re, signal, sys, tempfile, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from esphome_common import tls_files
 from fake_direct_faults import Echo, now, play, text
+from webclient import CHECKED
 
 heard = lambda echo: [s for s in list(echo.seen) if s[0] == "heard"]
 question = lambda request: request["messages"][-1]["content"]
@@ -79,7 +80,7 @@ def endless(port):
         echo.words = "\u0939" * 1300; before = held(); began = talking(echo); echo.until(lambda: heard(echo), "the end of the request", 70); took = heard(echo)[0][3] - began
         assert 55 < took < 65 and echo.seconds == [60], (took, echo.seconds); echo.until(echo.said, "an answer"); echo.idle()
         assert question(echo.asked()[0]) == echo.words and len(echo.seconds) == 1, "not all of its words, or it listens on"
-        assert held() - before < 9000, (before, held())
+        assert CHECKED or held() - before < 9000, (before, held())
         yield "a noise that never pauses: over after a minute, uploaded once, and answered with what is there"
     except BaseException: print(echo.log()[-3000:]); raise
     finally: echo.proc.kill()

@@ -1,0 +1,5 @@
+S22
+data: {"candidates":[{"content":{"parts":[{"inlineData":{"mimeType":"audio/L16;rate=24000","data":"AABkAMgALAGQAfQBWAK8AiADhAPoA0wEsAQUBXgF3AVABqQGCAdsB9AHNAiYCPwI"}}]}}]}
+
+data: {"candidates":[{"content":{"parts":[{"inlineData":{"data":"AABkAMgALAGQAfQBWAK8AiADhAPoA0wEsAQUBXgF3AVABqQGCAdsB9AHNAiYCPwI"}}]},"finishReason":"STOP"}]}
+

@@ -1,0 +1,13 @@
+M12
+{}
+====
+event: message
+data: {"jsonrpc":"2.0","method":"notifications/progress"}
+
+data: {"jsonrpc":"2.0","id":1,
+data: "result":{"tools":[]}}
+
+
+====
+data: x
+

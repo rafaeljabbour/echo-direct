@@ -2,6 +2,16 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-26 — Checked with rubbish
+
+- **Everything that a service, a calendar, a radio station or another program can send to the Echo is now tried with millions of broken and hostile versions of it**, under a memory
+  checker, with every change and for an hour each night.
+- It found one memory fault, in the releases of today: when an AI looked for a list item of more than 200 letters, the Echo read up to 70 bytes too far. Nothing was
+  written or sent anywhere. Fixed.
+- A calendar with an event that has repeated for a thousand years, or with thousands of rules, no longer keeps the Echo busy for minutes: past a limit the answer says that
+  it is only the first part.
+- Events after January 2038 are at the right time.
+
 ## 2026-12-26 — Night mode
 
 - **The Echo can go quiet at night by itself** (**Features** > **Night mode**, off until you switch it on). Between two times you choose it answers softly, makes no wake sound and lets

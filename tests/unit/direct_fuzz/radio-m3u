@@ -1,0 +1,7 @@
+R00
+Content-Type: audio/x-mpegurl
+
+#EXTM3U
+#EXTINF:-1,One
+stream/one?x=y
+https://radio.example/two

@@ -4,6 +4,7 @@
 import array, json, math, os, re, signal, sys, tempfile, threading, time, wave
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from fake_direct_faults import Echo, play, text, use
+from webclient import SLOW
 
 WEEK = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 PEAK = 12000                                                # of the stand-in for stock's alarm tone, half a second long
@@ -74,7 +75,7 @@ def named(port):
     try:
         plan((0, 3, "pasta")); due = e.left()[0]["due"]; e.until(e.said, "its name"); assert time.time() < due and "idle ->" not in log(), log(); spoken(["pasta"]); assert e.said() == ["Your pasta timer is done."], e.said()
         e.until(e.ended, "the end of the ring")
-        clock = lambda what: next(int(l[14:16]) * 60 + float(l[17:23]) for l in log().splitlines() if what in l); assert 0.9 < (clock("alarm: off") - clock("speaking -> idle")) % 3600 < 2, log()
+        clock = lambda what: next(int(l[14:16]) * 60 + float(l[17:23]) for l in log().splitlines() if what in l); assert 0.9 < (clock("alarm: off") - clock("speaking -> idle")) % 3600 < 1 + SLOW, log()
         yield "a timer says its name, made before it is due, and then rings for its whole time"
         plan((0, 2, ""), (3, 3000, "work"), (0, 600, "tea")); e.until(lambda: "rings (" in log(), "the ring"); e.until(lambda: "alarm: off" in log(), "its end"); assert not e.said() and "speaking" not in log(), e.said()
         yield "one without a name rings as ever, and nothing is made for those that are far off"

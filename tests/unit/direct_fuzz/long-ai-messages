@@ -1,0 +1,4 @@
+A00
+{"content":[{"type":"text","text":"b7 c5"},{"type":"tool_use","id":"a4","name":"a4","input":{"kind":"b7 c5"}}]}
+====
+{"error":{"type":"a4","message":"b7 c5"}}

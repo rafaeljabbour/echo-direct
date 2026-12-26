@@ -1,0 +1,4 @@
+A10
+{"stop_reason":"tool_use","content":[{"type":"thinking","thinking":"hm","signature":"s"},{"type":"text","text":"One moment."},{"type":"tool_use","id":"t1","name":"lists","input":{"do":"add","list":"shopping","items":["milk","2 eggs"]}}]}
+====
+{"stop_reason":"end_turn","content":[{"type":"text","text":"Done \u00e9\ud83d\ude00."}]}

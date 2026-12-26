@@ -42,6 +42,8 @@ make host                # build/hassmic-host (PC: file audio + no wake word, SI
 make build/uishot        # the Echo Show's screen UI as PNG pictures, every view (FreeType; build/uishot <dir>)
 make unit                # C unit tests (zigbeed's crypto too; make unit-zb_fuzz fuzzes its parsers, clang); ws/noise are checked against Python reference impls in .venv; the Drop In
                          # blueprint (tests/blueprint_dropin.py); one target each (unit-<name>): make -j unit runs them at once
+make test-asan / test-tsan  # direct mode's tests with GCC's checkers in hassmic; make unit-direct_fuzz (libFuzzer over all it gets from outside),
+                         # make narrowing (32-bit cuts): DEVELOPMENT.md "Checkers"
 make build/plugrun-host build/testwake   # the plugins' launcher and the tests' stand-in plugin for the PC (in make host)
 make build/hassmic-host  # single target
 ```
@@ -329,7 +331,7 @@ tests/otatool_test.sh                         # scripts/otatool.py against the C
 
 `.venv` from `uv sync` (`pyproject.toml` + `uv.lock`; change a version, then `uv lock`). CI (`.github/workflows/build.yml`, DEVELOPMENT.md "CI and releases"): every model with
 `STUBS=1`, PC tests (job `prepare` builds `host-tests` (one object per file, `build/host/`) and hands `build/` and the test packages (`ci-root/`, cached per runner image) on as one artifact;
-eight `test` jobs run `tests/run.py -j 2 --strict --shard K/8`, two `unit` jobs `--unit K/2`, `ha_real_dropin.py` a job of its own; no reruns) on every branch pushed; work goes to a branch, then `tools/land.sh` moves `main` to it once CI passed (not tested again there); a push to `main` publishes `v<version>-beta` (prerelease), a push to `release` publishes
+eight `test` jobs run `tests/run.py -j 2 --strict --shard K/8`, two `unit` jobs `--unit K/2`, `ha_real_dropin.py` a job of its own, `checkers` two (memory, fuzzing of direct mode; races in `nightly.yml`); no reruns) on every branch pushed; work goes to a branch, then `tools/land.sh` moves `main` to it once CI passed (not tested again there); a push to `main` publishes `v<version>-beta` (prerelease), a push to `release` publishes
 `v<version>` (a beta only when some model's `scripts/content-id.sh` differs from the newest release's: no betas for CI or doc
 changes); version = commit time in UTC, `2026.10.02.091530` (`make version`; local builds add `+<commit id>`, CI
 passes `RELEASE=1` for the bare one), bundles `hassmic-<codename>.bundle(.sig)`

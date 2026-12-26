@@ -872,6 +872,7 @@ const char *direct_noticed(const char *text, int replaces, int *number)
     return why;
 }
 void direct_turn(const char *q, const char *did, const char *a) { remember(q, did, a); }
+static int unread(void) { pthread_mutex_lock(&turn_lock); int yes = to_learn.n != 0; pthread_mutex_unlock(&turn_lock); return yes; }
 static int over(void) { pthread_mutex_lock(&turn_lock); int yes = to_learn.n && mono() >= learn_at; pthread_mutex_unlock(&turn_lock); return yes; }
 
 /* How the AIs talk: the settings page shows it, and the user may write their own ("prompt") */
@@ -1559,7 +1560,7 @@ static void *worker(void *arg)
         pthread_mutex_lock(&core_lock);
         int done = 0;                       /* with a conversation */
         while (!job && !look && !early_wanted() && !(waits && at_rest()) && !(at_rest() && (done = over()))) {
-            struct timespec t; clock_gettime(CLOCK_REALTIME, &t); t.tv_sec += waits || to_learn.n ? 1 : 10;
+            struct timespec t; clock_gettime(CLOCK_REALTIME, &t); t.tv_sec += waits || unread() ? 1 : 10;
             if (pthread_cond_timedwait(&wake_worker, &core_lock, &t)) {
                 int rest = at_rest(); pthread_mutex_unlock(&core_lock);
                 if (rest) wire_rest();

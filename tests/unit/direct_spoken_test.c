@@ -97,6 +97,9 @@ int main(void)
         if (*p) { printf("BAD  something is left\n"); bad = 1; }
         n = spoken_words(all[i], most); if (n > strlen(all[i]) || !utf8(all[i], n)) { printf("BAD  words of %zu at %zu\n", i, most); bad = 1; }
     }
+    /* broken text has pieces too: a service that takes less than all of it would be asked for all of it for ever */
+    char broken[200]; memset(broken, 0x8d, sizeof broken - 1); broken[sizeof broken - 1] = 0;
+    if (spoken_piece(broken, 50) != 50 || spoken_words(broken, 100) != 100) { printf("BAD  broken text\n"); bad = 1; }
     /* a text that is still being written */
     sure("Once upon a time there was a fox. He", "Once upon a time there was a fox."); sure("There was a fox. ", ""); sure("There was a fox", ""); sure("Ask Dr. Smith or go on 3. Then", ""); sure("He is \"here!\" And", "He is \"here!\"");
     sure("It is **very good. Really", ""); sure("It is **very good. Really** nice. So", "It is very good. Really nice."); sure("See [the shop. It", ""); sure("Take 2 * 3 there. Then", ""); sure("Take 2 * 3 there.\nThen", "Take 2 * 3 there.");

@@ -106,7 +106,7 @@ def main():
         until(lambda: get()["wifi_motion"]["now"] == 0, "Wi-Fi motion to run in direct mode"); assert get()["wifi_motion"]["ago_s"] == -1
         walking.set(); until(lambda: get()["wifi_motion"]["now"] == 1, "motion"); a, _ = use("room_sense", {})
         assert a["wifi_motion"]["state"].startswith("something moves now") and a["temperature"] == {"celsius": 21.4}, a
-        walking.clear(); until(lambda: get()["wifi_motion"]["now"] == 0, "still again")
+        walking.clear(); until(lambda: get()["wifi_motion"]["now"] == 0, "still again"); until(lambda: get()["wifi_motion"]["ago_s"] >= 10, "longer ago than just now")
         a, _ = use("room_sense", {}); assert a["wifi_motion"]["state"] == "nothing moves" and "ago" in a["wifi_motion"]["last_moved"], a
         print("ok   Wi-Fi motion and temperature run once their settings are on; moving, still, and when it last moved")
         assert "hours must be" in use("notify_on_motion", {"hours": 99})[0]["error"]

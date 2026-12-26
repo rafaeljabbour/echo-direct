@@ -1,0 +1,2 @@
+A20
+{"choices":[{"finish_reason":"stop","message":{"role":"assistant","content":"Hello.","extra_content":{"google":{"thought_signature":"s"}}}}]}

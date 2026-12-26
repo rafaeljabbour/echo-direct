@@ -1,0 +1,2 @@
+D24
+{"models":[{"name":"models/m-1","displayName":"M","supportedGenerationMethods":["generateContent"]},{"name":"models/large-3-live","supportedGenerationMethods":["bidiGenerateContent"]}]}

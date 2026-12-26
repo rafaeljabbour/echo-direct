@@ -1,0 +1,5 @@
+L10
+{"type":"session.updated"}
+{"type":"conversation.item.input_audio_transcription.completed","item_id":"a4","transcript":"b7 c5"}
+{"type":"response.output_audio_transcript.delta","delta":"b7 c5"}
+{"type":"error","error":{"type":"a4","message":"b7 c5"}}

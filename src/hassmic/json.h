@@ -27,6 +27,7 @@ int  json_type(const struct json *j, int tok);                 /* 0 for -1 */
 /* a string unescaped into UTF-8 (cut at a character boundary), a number or true/false as written: 1; null, missing,
  * an object or an array: 0 and "" */
 int  json_str(const struct json *j, int tok, char *out, size_t n);
+int  json_lines(const struct json *j, int tok, char *out, size_t n);    /* the same, but a new line stays one: json_str makes it a space */
 long long json_int(const struct json *j, int tok, long long def);
 double json_num(const struct json *j, int tok, double def);
 int  json_bool(const struct json *j, int tok, int def);        /* true/false; a number: not 0 */

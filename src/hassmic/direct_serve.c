@@ -1,6 +1,6 @@
 /* The Echo as an MCP server (Model Context Protocol) in direct mode: Claude Code or any other program that speaks it can have
  * something said here, set a timer, play the radio, read the senses.  The tools are those the AIs have (direct_tools.c); the ones of
- * connected services are not lent on, nor is Drop In, which opens the microphones.
+ * connected services are not lent on, nor are Drop In, which opens the microphones, and the user's phone.
  *
  * Off until switched on, and then for whoever has the token.  Only its hash is kept (state/direct-serve).  It comes over plain
  * HTTP, as the settings page does, so it is for the home network.

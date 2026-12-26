@@ -75,6 +75,7 @@ The AI chooses these by itself; just ask. They run on the Echo ([`direct_tools.c
 | Reminders, once or on the days you choose | "Remind me at eight tomorrow to take the bins out", "every Monday and Thursday" |
 | Routines: something the AI does by itself at a time | "Every weekday at seven, tell me the weather and play CBC Radio One" |
 | [Lists](#lists): shopping, to-do, packing, any name | "Put milk and eggs on the shopping list", "What do we need?", "Take the milk off" |
+| [Your phone](#your-phone), once set up: a text to it, or a ring | "Send me the shopping list", "Send that address to my phone", "Where is my phone?" |
 | [Remembering](#memory), for good | "Remember that my sister is called Anna", "When I say good morning, tell me the weather and play the news" |
 | Your calendars, once [added](#connections) | "What's on Monday?", "When is the dentist?", "Remind me an hour before the dentist" |
 | Time and date | "What day is it?" |
@@ -106,6 +107,35 @@ each of them still hears its wake word meanwhile.
 
 They are on the Overview, with a tick box for each thing; open the page on your phone in the shop. A list is there as long as something is on it, so there is none to set up. There is room for
 200 things on all of them together, and paired Echos have the same. The AI is told only which lists there are; what is on one it reads when you ask. ([`direct_lists.c`](../src/hassmic/direct_lists.c))
+
+### Your phone
+
+"Alexa, send me the shopping list", "send that address to my phone", "where is my phone?" The text comes as a notification, and a tap on it opens the link, if it has one.
+A routine can do it too: "every Friday at five, send me next week's appointments". ([`direct_phone.c`](../src/hassmic/direct_phone.c))
+
+**To set it up:** **AI** > **Your phone** > **Set up…**. Install the free app [ntfy](https://ntfy.sh) on the phone, type the name that the page shows into it, press **Save**, and a
+test comes. No account is needed. Until then the AI tells you where to do this. Several phones can use the same name; all of them get the texts then, and ring.
+
+**A muted phone stays silent when it is looked for,** unless you allow it in the ntfy app's settings:
+
+| | Switch on | Then |
+|---|---|---|
+| iPhone, ntfy 1.9 or newer | **Critical alerts for max priority** | it makes a sound when muted or in a Focus, once |
+| Android | **Keep alerting for highest priority** | it rings at the volume of alarms until you dismiss it |
+
+Without that, an iPhone makes the short sound of any notification, and an Android phone a sound and a long vibration. A phone that is off or has no network gets the text once it is back,
+within twelve hours. This is from ntfy's documentation and the source of its apps, not tried on phones here.
+
+**What "sent" means:** the server took the text. Whether the phone showed it, no server tells. When the server cannot be reached or refuses it, the AI is told that it was not sent, and why;
+when the connection broke in between, that nobody knows. On ntfy.sh 250 texts a day are free. One text has room for 4,096 bytes, about 4,000 letters; a longer one is refused, not cut.
+
+**A server of your own** works too, under **I have an ntfy server of my own**: its address with the topic, and an access token if the topic is protected. For an iPhone the server needs
+`upstream-base-url: "https://ntfy.sh"`, or texts [can take hours](https://docs.ntfy.sh/config/#ios-instant-notifications). Plain `http://` only within your own network.
+
+**What could go wrong with it:** a text that the AI reads, such as a web page, could try to have something sent. It can only go to your own address, which no tool can change, so nothing
+gets to a stranger that way. Look at a link before you open it, as always.
+
+**With Home Assistant connected,** its own app can do this instead: [expose](#connections) a script there that notifies your phone, and the AI has it as a tool.
 
 ### Alarms
 
@@ -203,7 +233,7 @@ the wake word too, and no others. So a talk in the bedroom stays out of the kitc
 and you can say "drop in on the kitchen". Without a note, or when two have the same, an Echo goes by the name it gave itself (`echo-dot-3-5695c4`).
 
 **Set up one, copy to the others.** On the AI page, **Your other Echos** > **Copy…** gives them all that is on that page in place of what they have: the AIs with their
-keys, listening and speaking, connections, town and instructions. It goes straight from Echo to Echo, sealed as announcements are, and only when
+keys, listening and speaking, connections, town and instructions, but not your phone. It goes straight from Echo to Echo, sealed as announcements are, and only when
 you press the button: no Echo can ask another for its keys. Senses, radio stations, the volume and all other settings stay as they are; **Compare & copy** is for those.
 
 **Announcements:** "Alexa, tell everyone that dinner is ready", or "tell the kids to come down". The others say it once, in their own
@@ -256,9 +286,7 @@ With sound detection on, the Echo says aloud, once it is not in a conversation, 
 or breaking glass, and again after five minutes if it goes on. It cannot listen while it plays something itself, or with
 the microphones off.
 
-**Alert on your phone** sends these two, and the movement you asked to be told of, as a short text to an address you give,
-such as a topic of the free app [ntfy](https://ntfy.sh). It is off until you enter one. Whoever knows the address can read
-the alerts, so choose a long name nobody can guess.
+These two, and the movement you asked to be told of, also go to [your phone](#your-phone), once it is set up.
 
 All of this is a convenience, **not a safety device**: it can miss an alarm, be wrong, or be offline. Keep real smoke and
 CO alarms.
@@ -327,7 +355,7 @@ servers.
 
 - **What it can have done:** say something (`say`), timers, alarms, reminders and routines, the radio and what else plays, the volume, the weather, announcements at your
   other Echos, and what the senses notice. With **Do not disturb** on, nothing is said, and the program is told so.
-- **What it cannot:** hear the room. Drop In is not on offer, nor are the tools of the services under **Connections**. But a routine asks one of your
+- **What it cannot:** hear the room. Drop In is not on offer, nor are your phone and the tools of the services under **Connections**. But a routine asks one of your
   AIs, which has those.
 - **The token is the key to all of it.** It is shown once, and the Echo keeps only a hash of it. **New token…** ends the old one. It goes over your network
   unencrypted, like everything at an `http://` address, so do not open the port to the internet. Web pages in a browser are refused.
@@ -402,8 +430,8 @@ If the speaking service fails there is no voice to say it: the ring shows an err
   send over plain `http://`, so your provider can see which one. Favourites stay on the Echo.
 - What a connected service's tools return, such as the names and states of your devices, goes to the AI that was asked, and
   so do the names and descriptions of its tools with every question. What the AI asks a tool for goes to that service.
-- An alarm's words go to the speaking service, to be said aloud, and to the phone alert's address where there is one.
-  That address is handled like a key.
+- An alarm's words go to the speaking service, to be said aloud, and to your phone where one is set up. Texts to the phone pass through the ntfy server you chose, which can read them and
+  keeps them for a while (ntfy.sh: twelve hours). Whoever knows the address can read them too, so it is handled like a key.
 - Each key goes only to its own service, and is never logged: where a service quotes it in an answer, it is struck out first. The settings page seals it on the way to the Echo and
   never shows it again; a new address takes its key again. On the Echo the keys are in a file that root and `hassmic`
   can read: whoever gets a root shell there has them.
@@ -450,6 +478,6 @@ before 2026-12-26 still asks the original project: update it once [from the PC](
 ## Tests
 
 `tests/fake_direct.py` runs it on a PC against stand-ins of the services, the settings page included;
-`tests/fake_direct_ai.py` the ways to ask an AI; `tests/fake_direct_faults.py` what happens when something goes wrong in the middle of a question; `tests/fake_direct_models.py` the services' lists and the suggested names; `tests/fake_direct_speak.py` speaking and listening at OpenAI and Gemini, retired models and voices; `tests/fake_direct_radio.py` the radio; `tests/fake_direct_senses.py` the senses, the alarms and the phone alert; `tests/fake_direct_connect.py` the connections; `tests/fake_direct_serve.py` other programs;
+`tests/fake_direct_ai.py` the ways to ask an AI; `tests/fake_direct_faults.py` what happens when something goes wrong in the middle of a question; `tests/fake_direct_models.py` the services' lists and the suggested names; `tests/fake_direct_speak.py` speaking and listening at OpenAI and Gemini, retired models and voices; `tests/fake_direct_radio.py` the radio; `tests/fake_direct_senses.py` the senses and what they tell; `tests/fake_direct_phone.py` texts to the phone; `tests/fake_direct_connect.py` the connections; `tests/fake_direct_serve.py` other programs;
 `tests/fake_direct_page.py` what the Overview shows and does; `tests/fake_direct_update.py` a new version from the settings page; `tests/fake_direct_memory.py` what it remembers, and the lists; `tests/fake_direct_live.py` live conversations, against a stand-in of each
 provider.

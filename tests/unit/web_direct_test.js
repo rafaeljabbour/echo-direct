@@ -9,13 +9,13 @@ const read = (n) => fs.readFileSync(path.join(__dirname, '../../web', n), 'utf8'
 const OPENAI = 'https://api.openai.com/v1', HOME = 'http://192.168.1.20:8790/v1', GEMINI = 'https://generativelanguage.googleapis.com/v1beta/openai';
 const values = {}, kept = {}, listeners = {}, calls = [], timers = []; let answer = null;
 const ctx = vm.createContext({
-  console, Intl, setInterval: () => 0, clearTimeout: () => {}, setTimeout: (f, ms) => { timers.push(ms); return 0; },
+  console, Intl, crypto, btoa, Uint8Array, setInterval: () => 0, clearTimeout: () => {}, setTimeout: (f, ms) => { timers.push(ms); return 0; },
   window: { addEventListener: () => {} }, document: { hidden: false, addEventListener: (n, f) => { listeners[n] = f; } },
   h: (tag, attrs, ...kids) => ({ tag, attrs, text: kids.flat(Infinity).filter((k) => k != null && k !== false).map((k) => (typeof k === 'object' ? k.text : String(k))).join('') }),
   settingValue: (n) => values[n], toast: () => {}, errText: String, icon: () => null, directHomePaint: () => {}, store: (k, v) => (v === undefined ? kept[k] : void (kept[k] = v)), renderTop: () => {}, paintStatus: () => {}, state: { direct: true }, curPage: 'overview',
   echo: { call: async (...a) => { calls.push(a); if (!answer) throw new Error('offline'); return { json: () => answer }; } },
 });
-vm.runInContext(`${read('direct.js')}\n${read('direct_home.js')}\n${read('direct_update.js')}\n${read('direct_lists.js')}\ndirectHomePaint = directWakePaint = () => {};
+vm.runInContext(`${read('direct.js')}\n${read('direct_home.js')}\n${read('direct_update.js')}\n${read('direct_lists.js')}\n${read('direct_phone.js')}\ndirectHomePaint = directWakePaint = () => {};
   const have = (d) => { dir = d; }, look = (d) => { dir = d; const [cls, , title, text, act] = homeHow(); return { cls, title, text, act: act ? act.text : '' }; };`, ctx);
 const run = (code) => vm.runInContext(code, ctx), look = (d) => { ctx.d = d; return run('look(d)'); };
 
@@ -103,6 +103,11 @@ async function main() {
   assert.deepEqual(['', 'mon tue wed thu fri sat sun', 'mon tue wed thu fri', 'sat sun', 'thu', 'mon wed fri'].map(days), ['', 'Every day', 'Monday to Friday', 'Every weekend', 'Every Thursday', 'Mon, Wed and Fri']);
   const when = (d) => run(`homeWhen(new Date(2031, 0, 6, 7, 30).getTime(), '${d}'.split(' ').filter(Boolean))`).replace(/\s/g, ' ').replace('a.m.', 'AM');
   assert.equal(when('mon'), 'Every Monday at 7:30 AM'); assert.equal(when('mon thu'), 'Mon and Thu at 7:30 AM, next: Monday'); assert.match(when(''), /^Monday, .*6.* at 7:30 AM$/);
+
+  // the phone's address: a name that is made up is one ntfy takes, another each time; with a token as ntfy reads it back (server_auth.go)
+  const made = new Set(Array.from({ length: 200 }, () => run('phoneName()'))); assert.equal(made.size, 200); for (const n of made) assert.match(n, /^echo(-[a-hjkmnp-z2-9]{4}){3}$/);
+  assert.equal(run("phoneAddress('https://x.example/t', '')"), 'https://x.example/t');
+  for (const token of ['tk_abc', 'tk_abcd', 'tk_a?>~~?']) { ctx.t = token; const q = run("phoneAddress('https://x.example/t', t)").split('?auth=')[1]; assert.match(q, /^[\w-]+$/); assert.equal(Buffer.from(q, 'base64url').toString(), `Bearer ${token}`); }
 
   // the first answer is asked for in a hidden window too, again soon when it failed, and anew when the window is looked at
   run('dir = null'); ctx.document.hidden = true; calls.length = timers.length = 0;

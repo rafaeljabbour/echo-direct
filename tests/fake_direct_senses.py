@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The Echo's own senses in direct mode (src/hassmic/direct_sense.c) on build/hassmic-host: that motion, sound detection
 and temperature run there once their settings are on, what an AI is told of them, the alarm said aloud, and the phone's
-alert with its address kept to itself."""
+text with its address kept to itself."""
 import array, json, math, os, signal, subprocess, sys, tempfile, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -82,13 +82,13 @@ def main():
         assert "wifi motion: moving" not in text() and len(spoken()) == 1 and "sound detection: switched on" not in text()
         print("ok   all off, as at first: light and Wi-Fi told, the rest named with the switch for it, nothing listens")
 
-        b = Browser(WEB); assert req(WEB, "GET", "/api/sense")[0] == 401 and req(WEB, "POST", "/api/sense", b"test")[0] == 401, "unsigned: let in"
+        b = Browser(WEB); assert req(WEB, "GET", "/api/sense")[0] == 401 and req(WEB, "GET", "/api/phone")[0] == 401 and req(WEB, "POST", "/api/phone", b"test")[0] == 401, "unsigned: let in"
         assert b.login_with_button(proc), "no login"
-        def post(body): st, _, out = b.call("POST", "/api/sense", body); return st, json.loads(out)
-        get = lambda: json.loads(b.call("GET", "/api/sense")[2])
+        def post(body): st, _, out = b.call("POST", "/api/phone", body); return st, json.loads(out)
+        get = lambda: json.loads(b.call("GET", "/api/sense")[2]); phone = lambda: json.loads(b.call("GET", "/api/phone")[2])
         save = lambda url: post(lambda c: b"save " + b.seal2(c, json.dumps({"phone": url}).encode()).hex().encode())
         switch = lambda name, v="on": b.call("POST", "/api/set", f"{name}={v}\n".encode())
-        d = get(); assert d["running"] and d["light"]["lux"] == 120 and d["wifi"]["dbm"] == -57 and d["phone"] == {"set": False, "goes_to": "", "last": None} and not d["sound"]["on"], d
+        d = get(); assert d["running"] and d["light"]["lux"] == 120 and d["wifi"]["dbm"] == -57 and phone() == {"set": False, "goes_to": "", "last": None} and not d["sound"]["on"], d
         assert post(b"test")[0] == 400
         for bad in ("ftp://x/topic", "https://ntfy.sh", "https://ntfy.sh/", "https://a:b@ntfy.sh/topic", "https://ntfy.sh/a b", "https:///topic", "https://ntfy.sh/" + "t" * 500): assert save(bad)[0] == 400, bad
         assert post(b"save " + json.dumps({"phone": at("topic-x")}).encode().hex().encode())[0] == 400 and not os.path.exists(f("direct-phone")), "unsealed: taken"
@@ -96,10 +96,10 @@ def main():
                            ("[fd00::1]", 1), ("[fe80::1]", 1), ("[::1]", 1), ("[::ffff:10.0.0.1]", 1), ("10.0.0.1", 1), ("nas", 1), ("nas.local:80", 1)):
             st, d = save(f"http://{host}/topic"); assert st == (200 if home else 400), (host, d)      # without encryption: only in the home network
         secret = "topic-7h1s-1s-s3cr3t"; st, d = save(at(secret))
-        assert st == 200 and d["phone"]["set"] and d["phone"]["goes_to"] == at("")[:-1] and "s3cr3t" not in json.dumps(d) and os.stat(f("direct-phone")).st_mode & 0o777 == 0o600, d
-        seen.clear(); assert post(b"test")[0] == 200; until(lambda: not get()["phone"]["last"]["busy"], "the test"); assert get()["phone"]["last"]["ok"] and b"A test" in phoned()[0][2]
-        phone_says[0] = 403; post(b"test"); until(lambda: not get()["phone"]["last"]["busy"], "the second test"); l = get()["phone"]["last"]; phone_says[0] = 200
-        assert not l["ok"] and "HTTP 403" in l["text"], l
+        assert st == 200 and d["set"] and d["goes_to"] == at("")[:-1] and "s3cr3t" not in json.dumps(d) and os.stat(f("direct-phone")).st_mode & 0o777 == 0o600, d
+        seen.clear(); assert post(b"test")[0] == 200; until(lambda: not phone()["last"]["busy"], "the test"); assert phone()["last"]["ok"] and b"It works" in phoned()[0][2]
+        phone_says[0] = 403; post(b"test"); until(lambda: not phone()["last"]["busy"], "the second test"); l = phone()["last"]; phone_says[0] = 200
+        assert not l["ok"] and "refuses" in l["why"], l
         print("ok   page: the phone's address sealed, for hassmic alone, never shown again; a test, and why one failed; bad ones refused")
 
         switch("wifi_motion"); switch("ambient_temperature")
@@ -127,7 +127,7 @@ def main():
         a, _ = use("room_sense", {}); assert a["sounds"]["last_heard"][0]["sound"] == "smoke_or_co_alarm" and a["sounds"]["last_heard"][0]["times"] > 2, a
         print("ok   a smoke alarm: said after the conversation, not in it, sent to the phone, and not repeated at once; the AI knows of it")
         switch("sound_detection", "off"); d = get(); assert d["sound"]["heard"] == [] and not d["sound"]["on"], d
-        st, d = save(""); assert st == 200 and not d["phone"]["set"] and not os.path.exists(f("direct-phone")), d
+        st, d = save(""); assert st == 200 and not d["set"] and not os.path.exists(f("direct-phone")), d
         print("ok   switched off: what was heard is forgotten, the phone's address gone")
         assert not any(k in text() for k in ("s3cr3t", "K-stt", "K-tts", "K-claude")), "a secret in the log"
         print("ok   no secret in the log\nPASS")

@@ -1,13 +1,12 @@
 /* The Echo's own senses in direct mode: the light sensor, motion (Wi-Fi, ultrasound), sound detection, the room's
  * temperature and the Wi-Fi's strength, told to an AI that asks (room_sense), and what the Echo does by itself: it says
- * aloud that it heard a smoke alarm or breaking glass, and may send that to a phone.
+ * aloud that it heard a smoke alarm or breaking glass, and sends that to the phone (direct_phone.c), once one is set up.
  *
  * The sensors are the ones Home Assistant gets, with the same settings, off unless switched on.  All of it is worked
  * out on the Echo and kept in memory only: which sound and when, never audio.  It leaves the Echo when somebody asks an AI
- * about the room, and as a phone alert where an address was given (docs/direct.md).
+ * about the room, and as a text to the phone where one is set up (docs/direct.md).
  *
  * mu is a leaf: no other lock is taken and nothing called out under it. */
-#include <errno.h>
 #include <math.h>
 #include <pthread.h>
 #include <stdatomic.h>
@@ -18,13 +17,11 @@
 #include <unistd.h>
 #include "ambtemp.h"
 #include "core.h"
-#include "direct.h"
+#include "direct_phone.h"
 #include "direct_sense.h"
 #include "direct_tools.h"
-#include "http.h"
 #include "logread.h"
 #include "sound.h"
-#include "statefile.h"
 #include "ultrasound.h"
 #include "wifimotion.h"
 #include "wifirssi.h"
@@ -41,45 +38,8 @@ enum { BY_WIFI, BY_ULTRASOUND, WAYS };
 static struct { int was, any; time_t since, last; } moved[WAYS] = { { .was = -1 }, { .was = -1 } };      /* mu; any: LAST is one */
 static struct { const char *event; int times; time_t last; } heard[HEARD_MAX]; static int nheard;        /* mu; the newest first */
 static struct { time_t from, until; } notify;                           /* mu; "tell me when something moves", until 0: nobody asked */
-static struct { int seq, busy, ok; char text[160]; time_t at; } sent;   /* mu; the last message to the phone */
 
 static time_t mono(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec; }
-
-/* ---------------------------------------------------------------- the phone: a text POSTed to an address, as ntfy takes it */
-
-#define PHONE_MAX 400
-static void phone_path(char *out, size_t cap)
-{
-    const char *d = getenv("HASSMIC_STATE");
-    snprintf(out, cap, "%s/direct-phone", d ? d : "/data/local/hassmic/state");
-}
-static int phone_url(char out[PHONE_MAX + 2])       /* 1: there is one */
-{
-    char p[300]; FILE *f; phone_path(p, sizeof p); out[0] = 0;
-    if ((f = fopen(p, "r"))) { if (!fgets(out, PHONE_MAX + 2, f)) out[0] = 0; fclose(f); }
-    out[strcspn(out, "\r\n")] = 0;
-    return out[0] != 0;
-}
-static int ignore(void *arg, const void *d, size_t n) { (void)arg; (void)d; (void)n; return 0; }
-/* The address is a secret (whoever knows it reads along): it is in no log line and no answer */
-static int push(const char *text, const char *priority, char *why, size_t cap)
-{
-    char url[PHONE_MAX + 2], prio[40], err[200] = "";
-    if (!phone_url(url)) { snprintf(why, cap, "no address"); return -1; }
-    snprintf(prio, sizeof prio, "Priority: %s", priority);
-    const char *const hdr[] = { "Content-Type: text/plain; charset=utf-8", "Title: Echo", prio, NULL };
-    struct http r = { .url = url, .headers = hdr, .body = text, .body_len = strlen(text), .agent = "hassmic", .verify = 1, .connect_s = 8, .total_s = 20, .data = ignore };
-    int rc = http_run(&r, err, sizeof err);
-    memset(url, 0, sizeof url);
-    if (!rc && r.status >= 200 && r.status < 300) { snprintf(why, cap, "%s", ""); return 0; }
-    if (rc) snprintf(why, cap, "%s", err); else snprintf(why, cap, "the server answered with HTTP %d", r.status);
-    fprintf(stderr, "direct: phone alert: %s\n", why);
-    return -1;
-}
-static void pushed(int rc, const char *why)
-{
-    pthread_mutex_lock(&mu); sent.busy = 0; sent.seq++; sent.ok = !rc; sent.at = mono(); snprintf(sent.text, sizeof sent.text, "%s", why); pthread_mutex_unlock(&mu);
-}
 
 /* ---------------------------------------------------------------- telling: aloud, and on the phone */
 
@@ -87,11 +47,9 @@ struct alert { char text[200]; const char *priority; };
 /* its own thread: tools_say may wait for core_lock, which the detector holds as it tells, and the phone's server may be slow */
 static void *alert_thread(void *arg)
 {
-    struct alert *a = arg; char why[160] = "", url[PHONE_MAX + 2]; int rc = -1;
+    struct alert *a = arg; char why[160]; int rc = -1;
     if (atomic_load(&running)) tools_say(ITEM_ALERT, a->text);
-    int phone = phone_url(url); memset(url, 0, sizeof url);
-    for (int i = 0; phone && rc && i < 3; i++) { if (i) sleep(i == 1 ? 5 : 30); rc = push(a->text, a->priority, why, sizeof why); }
-    if (phone) pushed(rc, why);
+    for (int i = 0; phone_set() && rc && i < 3; i++) { if (i) sleep(i == 1 ? 5 : 30); rc = phone_send(&(struct phone_text){ .text = a->text, .priority = a->priority }, NULL, why, sizeof why); }
     free(a);
     return NULL;
 }
@@ -226,16 +184,15 @@ void sense_room(struct buf *b)
  * memory only: a restart ends it, and the AI is told so */
 void sense_notify(const struct json *j, int a, struct buf *b)
 {
-    long long h = json_int(j, json_get(j, a, "hours"), 8), after = json_int(j, json_get(j, a, "after_minutes"), 2); char url[PHONE_MAX + 2];
+    long long h = json_int(j, json_get(j, a, "hours"), 8), after = json_int(j, json_get(j, a, "after_minutes"), 2);
     int on = 0, ready = 0;
     for (int w = 0; w < WAYS; w++) if (way_there(w) && way_on(w)) { on = 1; ready |= way_now(w) >= 0; }
     if (h == 0) { pthread_mutex_lock(&mu); int was = notify.until > mono(); notify.until = 0; pthread_mutex_unlock(&mu); puts_(b, was ? "{\"stopped\":true}" : "{\"stopped\":true,\"note\":\"it was not watching\"}"); return; }
     if (h < 0 || h > 24 || after < 0 || after > 120) { no(b, "hours must be 1 to 24, or 0 to stop, and after_minutes 0 to 120"); return; }
     if (!on) { no(b, "no motion sensor is on: Wi-Fi motion can be switched on under Senses on the AI page of the speaker's settings page"); return; }
     if (!ready) { no(b, "the motion sensor has no readings yet: try again in a minute"); return; }
-    int phone = phone_url(url); memset(url, 0, sizeof url);
     pthread_mutex_lock(&mu); notify.from = mono() + (time_t)after * 60; notify.until = notify.from + (time_t)h * 3600; pthread_mutex_unlock(&mu);
-    putf(b, "{\"watching\":true,\"starts_in_minutes\":%lld,\"for_hours\":%lld,\"tells\":\"once, %s\",\"note\":\"a restart of the speaker ends it\"}", after, h, phone ? "aloud here and on the phone" : "aloud here only");
+    putf(b, "{\"watching\":true,\"starts_in_minutes\":%lld,\"for_hours\":%lld,\"tells\":\"once, %s\",\"note\":\"a restart of the speaker ends it\"}", after, h, phone_set() ? "aloud here and on the phone" : "aloud here only");
 }
 
 /* ---------------------------------------------------------------- the settings page */
@@ -248,7 +205,7 @@ static void put_way(struct buf *b, int w)
 }
 void sense_status(struct buf *b)
 {
-    float lux = core_lux(), c = ambtemp_present() ? ambtemp_celsius() : NAN; int dbm = wifirssi_read(); char url[PHONE_MAX + 2], t[24]; time_t now = mono();
+    float lux = core_lux(), c = ambtemp_present() ? ambtemp_celsius() : NAN; int dbm = wifirssi_read(); char t[24]; time_t now = mono();
     pthread_mutex_lock(&core_lock); int muted = core_muted(); pthread_mutex_unlock(&core_lock);
     putf(b, "{\"running\":%s,\"muted\":%s,\"light\":", atomic_load(&running) ? "true" : "false", muted ? "true" : "false");
     if (isnan(lux)) puts_(b, "null"); else putf(b, "{\"lux\":%.0f,\"looks\":\"%s\"}", (double)lux, light_word(lux));
@@ -261,56 +218,5 @@ void sense_status(struct buf *b)
     if (isnan(c)) snprintf(t, sizeof t, "null"); else snprintf(t, sizeof t, "%.1f", (double)c);
     putf(b, "]},\"temperature\":{\"have\":%s,\"on\":%s,\"c\":%s},\"wifi\":", ambtemp_present() ? "true" : "false", ambtemp_present() && ambtemp_enable(-1) ? "true" : "false", t);
     if (dbm == WIFIRSSI_UNKNOWN) puts_(b, "null"); else putf(b, "{\"dbm\":%d,\"is\":\"%s\"}", dbm, wifi_word(dbm));
-    int set = phone_url(url); char *h = set ? strstr(url, "://") : NULL;
-    if (h) h[3 + strcspn(h + 3, "/?")] = 0;                 /* the server's name alone: what follows is the secret */
-    puts_(b, set ? ",\"phone\":{\"set\":true,\"goes_to\":" : ",\"phone\":{\"set\":false,\"goes_to\":"); put_json(b, h ? url : ""); memset(url, 0, sizeof url);
-    pthread_mutex_lock(&mu);
-    if (!sent.seq && !sent.busy) puts_(b, ",\"last\":null}}");
-    else {
-        putf(b, ",\"last\":{\"seq\":%d,\"busy\":%s,\"ok\":%s,\"ago_s\":%ld,\"text\":", sent.seq, sent.busy ? "true" : "false", sent.ok ? "true" : "false", sent.seq ? (long)(now - sent.at) : 0L);
-        put_json(b, sent.text); puts_(b, "}}}");
-    }
-    pthread_mutex_unlock(&mu);
-}
-
-int sense_save(const char *text, char *err, size_t cap)
-{
-    struct json j = { 0 }; char url[PHONE_MAX * 2] = "", p[300]; int t, rc = -1; const char *h, *path;
-    if (json_parse(&j, text, strlen(text)) || json_type(&j, t = json_get(&j, 0, "phone")) != J_STR) { snprintf(err, cap, "not understood"); goto out; }
-    json_str(&j, t, url, sizeof url);
-    phone_path(p, sizeof p);
-    if (!url[0]) {
-        if (unlink(p) && errno != ENOENT) snprintf(err, cap, "could not be removed: %s", strerror(errno)); else rc = 0;
-    } else {
-        for (const char *c = url; *c; c++) if ((unsigned char)*c < 0x21 || (unsigned char)*c > 0x7e || *c == '@' || *c == '#') { snprintf(err, cap, "that is not an address the Echo can use"); goto out; }
-        h = !strncmp(url, "https://", 8) ? url + 8 : !strncmp(url, "http://", 7) ? url + 7 : NULL;
-        if (!h) { snprintf(err, cap, "the address must start with https:// or http://"); goto out; }
-        if (h == url + 7 && !direct_home_url(url)) { snprintf(err, cap, "an address outside your home network must start with https://, so that nobody on the way can read it"); goto out; }
-        path = strchr(h, '/');
-        if (path == h || !path || !path[1]) { snprintf(err, cap, "the address needs its topic, as in https://ntfy.sh/a-long-word-only-you-know"); goto out; }
-        size_t n = strlen(url);
-        if (n >= PHONE_MAX) { snprintf(err, cap, "the address is too long"); goto out; }
-        url[n] = '\n';
-        if (statefile_write(p, 0600, url, n + 1)) snprintf(err, cap, "could not be saved: %s", strerror(errno)); else rc = 0;
-    }
-    if (!rc) { pthread_mutex_lock(&mu); if (!sent.busy) memset(&sent, 0, sizeof sent); pthread_mutex_unlock(&mu); fprintf(stderr, "direct: phone alerts %s\n", url[0] ? "set up" : "off"); }
-out:
-    memset(url, 0, sizeof url); json_free(&j);
-    return rc;
-}
-
-static void *try_thread(void *arg)
-{
-    char why[160]; (void)arg;
-    int rc = push("A test from your Echo: phone alerts work.", "default", why, sizeof why);
-    pushed(rc, why);
-    return NULL;
-}
-int sense_try(void)
-{
-    char url[PHONE_MAX + 2]; pthread_t t; int rc = -1, set = phone_url(url); memset(url, 0, sizeof url);
-    pthread_mutex_lock(&mu);
-    if (set && !sent.busy && !pthread_create(&t, NULL, try_thread, NULL)) { pthread_detach(t); sent.busy = 1; rc = 0; }
-    pthread_mutex_unlock(&mu);
-    return rc;
+    puts_(b, "}");
 }

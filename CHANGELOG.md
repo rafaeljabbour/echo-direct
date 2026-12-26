@@ -2,6 +2,14 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-26 — To your phone
+
+- **"Send me the shopping list." "Send that address to my phone."** A text comes to your phone, with a link to tap where there is one.
+- **"Where is my phone?"** It rings. A muted phone does so only after you switched that on in the app's settings; the page says where.
+- **AI** > **Your phone** sets it up in three steps with the free app ntfy, for iPhone and Android, and sends a test. An address that you gave for the phone alert
+  stays, and has moved there from **Senses**.
+- When a text could not be sent, the Echo says so, and why.
+
 ## 2026-12-26 — Connections stay open for a question
 
 - **Answers come a little sooner again**: the Echo connects to your services while you still speak, and asks everything over the same connections. Before,

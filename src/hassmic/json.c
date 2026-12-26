@@ -155,7 +155,7 @@ static size_t put_utf8(char *o, unsigned v)
     return 4;
 }
 
-int json_str(const struct json *j, int t, char *out, size_t n)
+static int str(const struct json *j, int t, char *out, size_t n, char newline)
 {
     if (!n) return 0;
     out[0] = 0;
@@ -173,7 +173,8 @@ int json_str(const struct json *j, int t, char *out, size_t n)
         if (c == '\\') {
             char e = j->s[i + 1]; i += 2;
             switch (e) {
-            case 'n': case 'r': case 't': u[0] = ' '; break;   /* what is shown on one line */
+            case 'n': u[0] = newline; break;
+            case 'r': case 't': u[0] = ' '; break;
             case 'b': case 'f': continue;
             case 'u': {
                 unsigned v = (unsigned)strtoul((char[]){ j->s[i], j->s[i + 1], j->s[i + 2], j->s[i + 3], 0 }, NULL, 16); i += 4;
@@ -183,7 +184,7 @@ int json_str(const struct json *j, int t, char *out, size_t n)
                 }
                 if (v >= 0xD800 && v < 0xE000) v = 0xFFFD;      /* a lone surrogate */
                 if (!v) continue;
-                if (v < 0x20) v = ' ';                         /* control characters: one line, as \n */
+                if (v < 0x20) v = v == '\n' ? (unsigned)newline : ' ';        /* control characters */
                 k = put_utf8(u, v);
             } break;
             default: u[0] = e;
@@ -201,6 +202,8 @@ int json_str(const struct json *j, int t, char *out, size_t n)
     out[o] = 0;
     return 1;
 }
+int json_str(const struct json *j, int t, char *out, size_t n) { return str(j, t, out, n, ' '); }        /* what is shown on one line */
+int json_lines(const struct json *j, int t, char *out, size_t n) { return str(j, t, out, n, '\n'); }
 
 long long json_int(const struct json *j, int t, long long def)
 {

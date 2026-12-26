@@ -61,6 +61,7 @@
 #include "direct_peers.h"
 #include "direct_radio.h"
 #include "direct_serve.h"
+#include "direct_phone.h"
 #include "direct_sense.h"
 #include "direct_tools.h"
 #include "clock.h"
@@ -2438,23 +2439,33 @@ static void station_api(int fd, struct req *r)
     buf_free(&b);
 }
 
-/* /api/sense   GET   what the Echo's senses say now (direct_sense.c); of the phone alert's address only its server
- *              POST  "save <hex>"   {"phone": address, "" for none}, sealed (seal2) -> as GET
- *                    "test"         a message to the phone, in the background: GET has the outcome.  All signed */
+/* /api/sense   GET   what the Echo's senses say now (direct_sense.c).  Signed */
 static void sense_api(int fd, struct req *r)
+{
+    struct buf b = { 0 };
+    if (!signed_ok(r, 0)) { respond_json(fd, 401, "{\"error\":\"not logged in\"}"); return; }
+    sense_status(&b);
+    if (b.bad || !b.p) respond_sjson(fd, r, 503, "{\"error\":\"no memory\"}"); else respond_sjson(fd, r, 200, b.p);
+    buf_free(&b);
+}
+
+/* /api/phone   GET   whether a phone is set up, how the last text did (direct_phone.c); of its address only the server
+ *              POST  "save <hex>"   {"phone": address, "" for none}, sealed (seal2) -> as GET
+ *                    "test" | "ring"   a text to the phone, in the background: GET has the outcome.  All signed */
+static void phone_api(int fd, struct req *r)
 {
     int post = !strcmp(r->method, "POST"); char err[200] = "", ej[440], o[500]; uint8_t pub[32]; struct buf b = { 0 };
     if (!signed_ok(r, post)) { respond_json(fd, 401, "{\"error\":\"not logged in\"}"); return; }
     if (post && !strncmp(r->body, "save ", 5)) {
         char t[2048] = ""; int n = unhex_any((uint8_t *)t, sizeof t - 1, r->body + 5);
         if (n < 0 || unhex(pub, r->pub, 32) || seal2(pub, r->ctr, NULL, "hassmic seal 2", (uint8_t *)t, (size_t)n)) snprintf(err, sizeof err, "bad request");
-        else sense_save(t, err, sizeof err);
+        else phone_save(t, err, sizeof err);
         crypto_wipe(t, sizeof t);
-    } else if (post && !strcmp(r->body, "test")) {
-        if (sense_try()) snprintf(err, sizeof err, "save an address first, or wait for the last test");
+    } else if (post && (!strcmp(r->body, "test") || !strcmp(r->body, "ring"))) {
+        if (phone_try(r->body[0] == 'r')) snprintf(err, sizeof err, "set up a phone first, or wait for the last test");
     } else if (post) snprintf(err, sizeof err, "bad request");
     if (err[0]) { jesc(ej, sizeof ej, err); snprintf(o, sizeof o, "{\"error\":\"%s\"}", ej); respond_sjson(fd, r, 400, o); return; }
-    sense_status(&b);
+    phone_status(&b);
     if (b.bad || !b.p) respond_sjson(fd, r, 503, "{\"error\":\"no memory\"}"); else respond_sjson(fd, r, 200, b.p);
     buf_free(&b);
 }
@@ -4402,6 +4413,7 @@ static void handle(int fd)
     else if (!strcmp(r.path, "/api/screen")) screen_api(fd, &r);
     else if (!strcmp(r.path, "/api/direct")) direct_api(fd, &r);
     else if (!strcmp(r.path, "/api/sense")) sense_api(fd, &r);
+    else if (!strcmp(r.path, "/api/phone")) phone_api(fd, &r);
     else if (!strcmp(r.path, "/api/direct-models")) models_api(fd, &r);
     else if (!strcmp(r.path, "/api/direct-radio")) station_api(fd, &r);
     else if (!strcmp(r.path, "/api/direct-peer")) peer_api(fd, &r);

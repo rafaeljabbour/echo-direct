@@ -14,7 +14,5 @@ void sense_room(struct buf *b);
 void sense_notify(const struct json *j, int args, struct buf *b);
 
 /* The settings page's (web.c /api/sense), in either mode; no lock held */
-void sense_status(struct buf *b);                   /* the phone alert's address never: whether there is one, and its server */
-int  sense_save(const char *json, char *err, size_t cap);      /* {"phone": address, "" for none}.  0, or -1 and why */
-int  sense_try(void);                               /* a test message in the background: sense_status has the outcome.  -1: one is under way, or no address */
+void sense_status(struct buf *b);
 #endif

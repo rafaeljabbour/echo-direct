@@ -80,6 +80,7 @@ set up [from Windows](docs/WINDOWS.md) too, and one that runs the original `hass
 | "set a timer for ten minutes", "remind me every weekday at eight to take out the bins" | on the Echo itself |
 | "wake me at seven", "snooze" | an alarm that rings without the internet too |
 | "put milk on the shopping list" | read it on your phone in the shop, on the Echo's page |
+| "send me the shopping list", "where is my phone?" | it comes to your phone, or the phone rings, with the free app ntfy |
 | "what was that restaurant you told me about yesterday?" | it looks that up in its past conversations |
 | "what's on Monday?" | from your Google, Outlook or iCloud calendar, once you add its address |
 | "play some jazz radio" | internet radio, no account |

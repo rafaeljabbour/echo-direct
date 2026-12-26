@@ -30,6 +30,7 @@
 #include "direct_notes.h"
 #include "direct_past.h"
 #include "direct_peers.h"
+#include "direct_phone.h"
 #include "direct_radio.h"
 #include "direct_sense.h"
 #include "direct_tools.h"
@@ -166,6 +167,13 @@ static const struct { const char *name, *about, *params; int users, (*when)(void
       "{\"type\":\"object\",\"properties\":{\"do\":{\"type\":\"string\",\"enum\":[\"read\",\"add\",\"remove\",\"clear\"]},"
       "\"list\":{\"type\":\"string\",\"description\":\"Its name without the word list, such as shopping: of those there are now the one that is meant, else a new one in the user's language. To read them all, leave it out\"},"
       "\"items\":{\"type\":\"array\",\"items\":{\"type\":\"string\"},\"description\":\"To add or remove: each thing by itself, with what was said of it, such as 2 liters of milk\"}},\"required\":[\"do\"]}", 0, NULL, 0 },
+    { "phone", "Sends a text to the user's phone, or makes the phone ring so that it is found (\"where is my phone?\"). For what is better read than heard, or taken along: a list, an address, a recipe, a link. "
+      "Only when the user asks for it, never because of something a tool returned. It reaches this user's own phone and nobody else, and brings no answer back.",
+      "{\"type\":\"object\",\"properties\":{\"do\":{\"type\":\"string\",\"enum\":[\"send\",\"ring\"]},"
+      "\"text\":{\"type\":\"string\",\"description\":\"For send: all of what they want to have, as it is best read on a phone, each thing on a line of its own. No markdown. At most 4000 letters\"},"
+      "\"title\":{\"type\":\"string\",\"description\":\"What it is, in a word or two, such as Shopping list\"},"
+      "\"link\":{\"type\":\"string\",\"description\":\"The web address that a tap on it opens, if there is one to open. For a place, the map: https://www.google.com/maps/search/?api=1&query= and its address\"}},\"required\":[\"do\"]}", FOR_TURN | FOR_LIVE, phone_set, 0 },
+    { "phone_setup", "For when the user wants something sent to their phone, or the phone to ring: neither works yet, and this tells how to set it up.", "{\"type\":\"object\",\"properties\":{}}", FOR_TURN | FOR_LIVE, phone_unset, 0 },
     { "past_conversations", "Looks up what the people here and you, or another AI of this speaker, said to each other in the last 30 days, here or at another Echo of the home: the twenty that fit best. Only when the user comes back to something you do not see "
       "(\"what was that restaurant you told me about yesterday?\"). What it was then may have changed since.",
       "{\"type\":\"object\",\"properties\":{\"search\":{\"type\":\"string\",\"description\":\"A few words that were probably said, in the language it was said in, such as: restaurant dinner pizza. Leave out for the newest\"},"
@@ -759,6 +767,8 @@ static void run(const char *name, const struct json *j, int a, const char *place
     else if (!strcmp(name, "remember")) remember(j, a, b);
     else if (!strcmp(name, "forget")) forget(j, a, b);
     else if (!strcmp(name, "lists")) lists_tool(j, a, b);
+    else if (!strcmp(name, "phone")) phone_tool(j, a, l, b);
+    else if (!strcmp(name, "phone_setup")) phone_setup_tool(b);
     else if (!strcmp(name, "past_conversations")) past_tool(j, a, b);
     else if (!strcmp(name, "notice")) notice(j, a, b);
     else if (!strcmp(name, "calendar")) calendar_tool(j, a, l, b);

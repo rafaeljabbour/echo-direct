@@ -65,6 +65,20 @@ and the minutes you talked live with it; what that costs is on your account at t
 on the **Wake word** page. Settings that do nothing without Home Assistant are not shown in direct mode; the foot of
 **Features** lists them.
 
+### What a question costs
+
+About half a cent with the suggested models, so about 4 dollars a month for 30 questions a day. Worked out from the services' price pages on 2026-12-26, not from a bill,
+for a question of 5 seconds and an answer of 8, with OpenAI hearing and speaking:
+
+| Part | Price | A question |
+|---|---|---|
+| Hearing: `gpt-transcribe` | [$0.0045 a minute](https://developers.openai.com/api/docs/pricing) | 0.04 cents |
+| Thinking: `gpt-6-luna` or `claude-haiku-5-5`, 3,300 tokens in and 60 out | $0.10 and $0.50 a million, at [OpenAI](https://developers.openai.com/api/docs/pricing) and at [Claude](https://platform.claude.com/docs/en/about-claude/pricing) | 0.04 cents |
+| Speaking: `gpt-realtime-2.1-mini` | about 3 cents a minute, measured | 0.39 cents |
+
+A long answer costs more, as the voice is most of it. So does a stronger AI: with Claude Sonnet 5.6 a question is about 1.1 cents, with Opus 5.6 about 1.9.
+A question that needs a tool, such as the weather, is asked twice. [Live conversations](#live-conversations) cost more.
+
 ## What it can do
 
 The AI chooses these by itself; just ask. They run on the Echo ([`direct_tools.c`](../src/hassmic/direct_tools.c); what has a time in [`direct_plans.c`](../src/hassmic/direct_plans.c)).

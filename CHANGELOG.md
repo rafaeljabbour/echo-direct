@@ -10,6 +10,7 @@ What changed for people using the Echo, newest first. Details and measurements a
 - **An install that failed says why on the Overview**, not only on the System page.
 - **The first setup asks once whether the AIs may search the web**, and says who sees the search words. Yes adds the same connection as **Add web search…**. After a No it is not asked
   again in that browser. An Echo that is set up already is not asked.
+- The README says what a question costs, about half a cent, and which project suits whom.
 
 ## 2026-12-26 — Nothing stops or ends early when the Echo's clock is corrected
 

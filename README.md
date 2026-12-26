@@ -19,6 +19,10 @@ your own server (Ollama, LM Studio). No Alexa, no hub, and no PC once it is inst
   [speak through the Echo](docs/direct.md#from-an-automation), too.
 - **It remembers** what you ask it to, and names and tastes from what you say. That is kept on the Echo, and can be [switched off](docs/direct.md#memory).
 
+**Is it for you?** With Home Assistant, take [echo-dot-assist](https://github.com/Gamer92000/echo-dot-assist): the Echo becomes its voice. Without a server, take this one.\
+**What does it cost?** [About half a cent a question](docs/direct.md#what-a-question-costs) with the suggested models of OpenAI or Claude (prices of December 26, 2026). Gemini has a free tier.\
+**How long does it take?** We think an evening with a cable, a weekend with soldering: you unlock the Echo by hand.
+
 ![The AI page: which AI answers to which name and how each one did last, the services that listen and speak, what the AIs know, what the Echo can do, and your other Echos and programs](docs/img/ai-page.png)
 
 ## Supported Echos

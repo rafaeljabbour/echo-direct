@@ -15,6 +15,9 @@
  * the first connection that checks, and kept (~300 kB): parsing them is the work, not the checks.  Read-only after
  * that, so any thread verifies against them.
  *
+ * A server at home may show a certificate that somebody trusted on the settings page (trust.h): then that one counts for it,
+ * byte for byte, and no other.  The handshake proves that the server has its key.  Everything else fails as ever.
+ *
  * Each connection is used by one reader and one writer at once (ws.c: Music Assistant's session thread reads while
  * the UI's requests are sent, one at a time under its wlock), which mbedTLS does not allow on one context.  So the socket is
  * non-blocking, every mbedTLS call is made under the connection's lock and returns at once (WANT_READ/WANT_WRITE),
@@ -25,6 +28,7 @@
 #include <arpa/inet.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <netdb.h>
 #include <poll.h>
 #include <pthread.h>
 #include <stdio.h>
@@ -37,9 +41,13 @@
 /* out_left (tls_write): whether the record a write left pending is still pending, which no public function says */
 #define MBEDTLS_ALLOW_PRIVATE_ACCESS
 #include "mbedtls/error.h"
+#include "mbedtls/oid.h"
+#include "mbedtls/sha256.h"
 #include "mbedtls/ssl.h"
 #include "mbedtls/x509_crt.h"
 #include "psa/crypto.h"
+#include "net.h"
+#include "trust.h"
 
 /* mbedTLS's own words for a socket's failure (net_sockets.h, which is not built: the sockets are ours) */
 #define ERR_SEND -0x004E
@@ -181,12 +189,51 @@ static int is_address(const char *h)
     return inet_pton(AF_INET, h, b) == 1 || inet_pton(AF_INET6, h, b) == 1;
 }
 
+/* HOST, reached over FD, is a server at home, by its name and by where that led: a public name that somebody made lead into the home is none */
+static int at_home(int fd, const char *host, char at[TRUST_AT])
+{
+    struct sockaddr_storage a = { 0 }; socklen_t l = sizeof a; char port[8];
+    return net_home_name(host) && !getpeername(fd, (struct sockaddr *)&a, &l) && strstr(net_addr_kind((struct sockaddr *)&a), "local") &&
+        !getnameinfo((struct sockaddr *)&a, l, NULL, 0, port, sizeof port, NI_NUMERICSERV) && !trust_at(host, atoi(port), at);
+}
+
+static void print_of(const mbedtls_x509_crt *c, char out[TRUST_PRINT])
+{
+    unsigned char h[32] = { 0 }; out[0] = 0;
+    if (mbedtls_sha256(c->raw.p, c->raw.len, h, 0)) return;
+    for (int i = 0; i < 32; i++) snprintf(out + 2 * i, 3, "%02x", h[i]);
+}
+
+/* The names in C, for somebody to read: whoever made it chose them, so only plain characters */
+static void name_add(char *out, size_t cap, const unsigned char *s, size_t n)
+{
+    size_t l = strlen(out);
+    if (l + n + 3 > cap) return;
+    if (l) { memcpy(out + l, ", ", 2); l += 2; }
+    for (size_t i = 0; i < n; i++) out[l++] = s[i] > ' ' && s[i] < 0x7f ? (char)s[i] : '?';
+    out[l] = 0;
+}
+static void describe(const mbedtls_x509_crt *c, struct trust *s)
+{
+    for (const mbedtls_x509_sequence *q = &c->subject_alt_names; q && q->buf.p; q = q->next) {
+        int kind = q->buf.tag & MBEDTLS_ASN1_TAG_VALUE_MASK; char ip[INET6_ADDRSTRLEN];
+        if (kind == MBEDTLS_X509_SAN_DNS_NAME) name_add(s->names, sizeof s->names, q->buf.p, q->buf.len);
+        else if (kind == MBEDTLS_X509_SAN_IP_ADDRESS && (q->buf.len == 4 || q->buf.len == 16) && inet_ntop(q->buf.len == 4 ? AF_INET : AF_INET6, q->buf.p, ip, sizeof ip))
+            name_add(s->names, sizeof s->names, (unsigned char *)ip, strlen(ip));
+    }
+    const mbedtls_asn1_named_data *cn = s->names[0] ? NULL : mbedtls_asn1_find_named_data(&c->subject, MBEDTLS_OID_AT_CN, MBEDTLS_OID_SIZE(MBEDTLS_OID_AT_CN));
+    if (cn) name_add(s->names, sizeof s->names, cn->val.p, cn->val.len);
+    snprintf(s->until, sizeof s->until, "%04u-%02u-%02u", (unsigned)c->valid_to.year % 10000, (unsigned)c->valid_to.mon % 100, (unsigned)c->valid_to.day % 100);
+}
+
 struct tls *tls_open(int fd, const char *host, int verify, long long deadline_ms, const volatile int *stop, char *err, size_t cap)
 {
     struct tls *t; int rc; mbedtls_x509_crt *ca = NULL;
     /* An address has no name to send (RFC 6066 3: no literal addresses in SNI) and mbedTLS checks the name only
      * where one was set, so an address's certificate is checked here after the handshake, against its IP entries */
     int addr = is_address(host);
+    /* At home the handshake goes through whatever is shown, to see it; nothing is sent or read before it was judged below */
+    struct trust seen = { 0 }; char pin[TRUST_PRINT] = ""; int home = verify && at_home(fd, host, seen.at), pinned = home && trust_pin(seen.at, pin);
     pthread_once(&psa_once, psa_start);
     if (psa_rc != PSA_SUCCESS) { snprintf(err, cap, "TLS: PSA crypto did not start (%d)", (int)psa_rc); return NULL; }
     if (verify && !(ca = ca_chain())) { snprintf(err, cap, "TLS: no CA certificates to check %s against", host); return NULL; }
@@ -199,7 +246,7 @@ struct tls *tls_open(int fd, const char *host, int verify, long long deadline_ms
         { say(t, err, cap, rc, "TLS setup"); goto fail; }
     mbedtls_ssl_conf_min_tls_version(&t->conf, MBEDTLS_SSL_VERSION_TLS1_2);
     mbedtls_ssl_conf_rng(&t->conf, rng, NULL);
-    mbedtls_ssl_conf_authmode(&t->conf, !verify ? MBEDTLS_SSL_VERIFY_NONE : addr ? MBEDTLS_SSL_VERIFY_OPTIONAL : MBEDTLS_SSL_VERIFY_REQUIRED);
+    mbedtls_ssl_conf_authmode(&t->conf, !verify ? MBEDTLS_SSL_VERIFY_NONE : addr || home ? MBEDTLS_SSL_VERIFY_OPTIONAL : MBEDTLS_SSL_VERIFY_REQUIRED);
     if (ca) mbedtls_ssl_conf_ca_chain(&t->conf, ca, NULL);
     if ((rc = mbedtls_ssl_setup(&t->ssl, &t->conf))) { say(t, err, cap, rc, "TLS setup"); goto fail; }
     if ((rc = mbedtls_ssl_set_hostname(&t->ssl, addr ? NULL : host))) { say(t, err, cap, rc, "TLS: the server's name"); goto fail; }
@@ -225,14 +272,22 @@ struct tls *tls_open(int fd, const char *host, int verify, long long deadline_ms
         if (wait_fd(fd, rc == MBEDTLS_ERR_SSL_WANT_WRITE ? 2 : 1, left < SLICE_MS ? (int)left : SLICE_MS) < 0)
             { snprintf(err, cap, "TLS handshake: %s", strerror(errno)); goto fail; }
     }
-    if (verify && addr) {                       /* the chain again, with the address as the name to find */
-        const mbedtls_x509_crt *peer = mbedtls_ssl_get_peer_cert(&t->ssl); uint32_t f = 0;
-        /* mbedTLS's own result under VERIFY_OPTIONAL as well: key usage and serverAuth are checked there, not in
-         * mbedtls_x509_crt_verify (with no name set, a good certificate has no flag in it) */
-        f = mbedtls_ssl_get_verify_result(&t->ssl);
-        if (!peer || f || mbedtls_x509_crt_verify((mbedtls_x509_crt *)peer, ca, NULL, host, &f, NULL, NULL) || f) {
+    if (verify && (addr || home)) {
+        const mbedtls_x509_crt *peer = mbedtls_ssl_get_peer_cert(&t->ssl);
+        /* mbedTLS's own result under VERIFY_OPTIONAL: the chain, a name's match, key usage and serverAuth (with no name set, a good
+         * certificate has no flag in it).  For an address the chain again, with it as the name to find */
+        uint32_t f = mbedtls_ssl_get_verify_result(&t->ssl), g = 0;
+        if (peer && addr && mbedtls_x509_crt_verify((mbedtls_x509_crt *)peer, ca, NULL, host, &g, NULL, NULL)) f |= g ? g : MBEDTLS_X509_BADCERT_OTHER;
+        if (peer && home) print_of(peer, seen.now);
+        int bad = !peer || (pinned ? strcmp(seen.now, pin) != 0 : f != 0);
+        if (home && peer) {
+            if (bad) { describe(peer, &seen); seen.good = !f; seen.known = !(f & MBEDTLS_X509_BADCERT_NOT_TRUSTED); } else seen.now[0] = 0;
+            trust_saw(&seen);
+        }
+        if (bad) {
             char info[160] = "";
             if (!peer) snprintf(info, sizeof info, "none sent");
+            else if (pinned) snprintf(info, sizeof info, "it is not the one that was trusted");
             else if (mbedtls_x509_crt_verify_info(info, sizeof info, "", f) < 0) info[0] = 0;
             info[strcspn(info, "\n")] = 0;
             snprintf(err, cap, "the certificate of %s does not check out: %s", host, info[0] ? info : "?");

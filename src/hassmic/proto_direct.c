@@ -8,7 +8,6 @@
  * counts runs: a worker whose run was given up meanwhile finds another number and drops what it has. */
 #include <errno.h>
 #include <ctype.h>
-#include <netdb.h>
 #include <pthread.h>
 #include <stdarg.h>
 #include <stdatomic.h>
@@ -17,7 +16,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
-#include <sys/socket.h>
 #include <time.h>
 #include <unistd.h>
 #include "ai.h"
@@ -40,6 +38,7 @@
 #include "update.h"
 #include "direct_sense.h"
 #include "direct_tools.h"
+#include "direct_trust.h"
 #include "direct_wire.h"
 #include "http.h"
 #include "json.h"
@@ -289,10 +288,11 @@ static int live_flag(int route, const char *key) { return json_bool(&conf, json_
 /* ---------------------------------------------------------------- asking a server */
 
 /* Why a service gave no answer, for the one who asked: said aloud, and shown on the settings page */
-enum trouble { T_NONE, T_CUT, T_REACH, T_CLOCK, T_KEY, T_CREDIT, T_BUSY, T_MODEL, T_DOWN, T_SLOW, T_REFUSED, T_ODD, T_HERE, T_KINDS };
+enum trouble { T_NONE, T_CUT, T_REACH, T_CERT, T_CLOCK, T_KEY, T_CREDIT, T_BUSY, T_MODEL, T_DOWN, T_SLOW, T_REFUSED, T_ODD, T_HERE, T_KINDS };
 static const struct { const char *id, *say; } troubles[T_KINDS] = {
     [T_NONE] = { "none", "" }, [T_CUT] = { "cut", "" },
     [T_REACH] = { "unreachable", "Sorry, I can't reach %s right now." },
+    [T_CERT] = { "cert", "%s shows a certificate that I can't check, so I didn't send it anything. My settings page says more." },
     [T_CLOCK] = { "clock", "I don't know what time it is yet, and without it I can't connect safely. Please try again in a minute." },
     [T_KEY] = { "key", "%s doesn't accept its key. Please check it on my settings page." },
     [T_CREDIT] = { "credit", "%s has no credit left, or has reached its spending limit. Please check its billing page." },
@@ -331,7 +331,7 @@ static void noted(enum trouble what, const char *who)
 }
 
 /* ERR, http.c's or ws.c's, ended a request without an answer.  No certificate is valid by a clock that nobody has set */
-static enum trouble unanswered(const char *err) { return http_cert_refused(err) && !clock_synced() ? T_CLOCK : http_too_slow(err) ? T_SLOW : T_REACH; }
+static enum trouble unanswered(const char *err) { return http_cert_refused(err) ? clock_synced() ? T_CERT : T_CLOCK : http_too_slow(err) ? T_SLOW : T_REACH; }
 
 /* STATUS and the body of an error.  The services put different things under one status: OpenAI's 429 is too many
  * requests or no credit (insufficient_quota), Anthropic says 400 for no credit and for a spending limit, Gemini 400 for
@@ -469,13 +469,12 @@ static struct { char base[256]; time_t until; } down[4]; static int down_at;    
 /* a server in this home: a private address (net.h), or a name only the home network knows */
 int direct_home_url(const char *u)
 {
-    const struct addrinfo number = { .ai_flags = AI_NUMERICHOST, .ai_socktype = SOCK_STREAM }; struct addrinfo *a; char host[256];
+    char host[256];
     const char *h = strstr(u, "://"); if (!h) return 0;
     h += 3; int v6 = *h == '['; h += v6;
     size_t l = strcspn(h, v6 ? "]" : ":/?#"); if (l >= sizeof host) return 0;
     memcpy(host, h, l); host[l] = 0;
-    if (!getaddrinfo(host, NULL, &number, &a)) { int home = strstr(net_addr_kind(a->ai_addr), "local") != NULL; freeaddrinfo(a); return home; }
-    return !v6 && (!strchr(host, '.') || (l > 6 && !strcasecmp(host + l - 6, ".local")));
+    return net_home_name(host);
 }
 static int at_home(int o) { char u[256]; service_url(&conf, o, u, sizeof u); return direct_home_url(u); }
 static int speech_wish(void)                /* 1 home, 0 cloud, -1 as saved */
@@ -1997,7 +1996,7 @@ char *direct_status(void)
     puts_(&b, ",\"speech_services\":"); speech_services(&b);
     /* where the next request's speech goes, a service that is down now left out: as service_of() will choose */
     for (int i = 0; i < 2; i++) { int x; put_pair(&b, i ? "speaks" : "hears", any ? at_home(service_of(i, &x)) ? "home" : "cloud" : ""); }
-    puts_(&b, ",\"notes\":"); notes_put(&b); puts_(&b, notes_learning(-1) ? ",\"learns\":true,\"past\":" : ",\"learns\":false,\"past\":"); past_put(&b); puts_(&b, ",\"lists\":"); lists_put(&b); puts_(&b, ",\"calendars\":"); calendars_put(&b); peers_fresh(1); puts_(&b, ",\"echos\":["); peers_names(&b); puts_(&b, "],\"update\":"); put_update(&b); puts_(&b, ",\"usage\":"); usage_put(&b); puts_(&b, ",\"timers\":"); plans_items(&b); status_wake(&b);
+    puts_(&b, ",\"notes\":"); notes_put(&b); puts_(&b, notes_learning(-1) ? ",\"learns\":true,\"past\":" : ",\"learns\":false,\"past\":"); past_put(&b); puts_(&b, ",\"lists\":"); lists_put(&b); puts_(&b, ",\"calendars\":"); calendars_put(&b); puts_(&b, ",\"certs\":"); certs_put(&b); peers_fresh(1); puts_(&b, ",\"echos\":["); peers_names(&b); puts_(&b, "],\"update\":"); put_update(&b); puts_(&b, ",\"usage\":"); usage_put(&b); puts_(&b, ",\"timers\":"); plans_items(&b); status_wake(&b);
     puts_(&b, ",\"routes\":[");
     if (any) JSON_EACH(&conf, json_get(&conf, 0, "routes"), r) {
         int k = 0;

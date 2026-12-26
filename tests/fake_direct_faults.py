@@ -2,7 +2,7 @@
 """Direct mode when something goes wrong in the middle of a question, on build/hassmic-host against stand-ins of the services:
 what was done for it stays known, and nobody claims to know what they cannot.  Each scene has an Echo of its own, and they run at the same time:
 `fake_direct_faults.py [scene ...]`."""
-import array, json, math, os, signal, ssl, subprocess, sys, tempfile, threading, time
+import array, hashlib, json, math, os, signal, ssl, subprocess, sys, tempfile, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from webclient import Browser, wait_port
@@ -253,10 +253,70 @@ def clock(port):
         tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); tls.load_cert_chain(pem, pem + ".key")
         safe = ThreadingHTTPServer(("127.0.0.1", 0), BaseHTTPRequestHandler); safe.socket = tls.wrap_socket(safe.socket, server_side=True); threading.Thread(target=safe.serve_forever, daemon=True).start()
         echo.conf["routes"][0]["url"] = f"https://127.0.0.1:{safe.server_port}/v1"; echo.configure()
-        _, words = echo.ask("Hello?"); assert "can't reach Haiku" in words, words
+        _, words = echo.ask("Hello?"); assert words == "Haiku shows a certificate that I can't check, so I didn't send it anything. My settings page says more.", words
         echo.write("clock-from", ""); echo.stop(); echo.start(); echo.browser = None
         _, words = echo.ask("Hello?"); assert words.startswith("I don't know what time it is yet") and echo.page()["trouble"]["what"] == "clock", words
-        yield "a certificate refused before the clock is set: it says so; after it is set, the service cannot be reached"
+        yield "a certificate refused before the clock is set: it says so; after it is set, that the certificate cannot be checked"
+    except BaseException: print(echo.log()[-3000:]); raise
+    finally: echo.proc.kill()
+
+
+def certificate(port):
+    """A server at home with a certificate it made itself: nothing is sent to it until somebody trusts that one, on the settings page, for all there is at it"""
+    came = []
+    class House(BaseHTTPRequestHandler):                    # an AI, a connection, a calendar, the phone's texts and a live conversation, all at one address
+        def log_message(self, *a): pass
+        def give(self, out, code=200): out = out if type(out) is bytes else json.dumps(out).encode(); self.send_response(code); self.send_header("Content-Length", str(len(out))); self.end_headers(); self.wfile.write(out)
+        def do_GET(self): came.append(self.path); self.give(b"BEGIN:VCALENDAR\r\nVERSION:2.0\r\nEND:VCALENDAR\r\n" if self.path == "/cal.ics" else b"", 200 if self.path == "/cal.ics" else 404)
+        def do_POST(self):
+            came.append(self.path); body = self.rfile.read(int(self.headers["Content-Length"])); j = json.loads(body) if body[:1] == b"{" else {}
+            if self.path != "/mcp": return self.give({"id": "x"} if self.path.startswith("/phone") else text("From home."))
+            self.give({"jsonrpc": "2.0", "id": j.get("id"), "result": {"resultType": "complete", "tools": [{"name": "lamp", "description": "Lights.", "inputSchema": {"type": "object", "properties": {}}}]}})
+    class Tls(ThreadingHTTPServer):                         # (a handshake that is refused is no fault of the test's)
+        def finish_request(self, sock, who):
+            try: super().finish_request(context[0].wrap_socket(sock, server_side=True), who)
+            except (ssl.SSLError, OSError): pass
+    def made(name):
+        pem = os.path.join(tempfile.mkdtemp(), name); subprocess.run(["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes", "-days", "2", "-subj", f"/CN={name}", "-keyout", pem + ".key", "-out", pem], check=True, capture_output=True)
+        c = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); c.load_cert_chain(pem, pem + ".key"); return c, hashlib.sha256(ssl.PEM_cert_to_DER_cert(open(pem).read())).hexdigest()
+    (first, a), (second, b) = made("nas"), made("somebody"); context = [first]
+    house = Tls(("127.0.0.1", 0), House); threading.Thread(target=house.serve_forever, daemon=True).start(); at = f"127.0.0.1:{house.server_port}"
+    echo = Echo(port, lambda service, j: text("Fine."), lambda _: [{"title": "Haiku", "names": [], "api": "anthropic", "url": f"https://{at}", "key": "K", "model": "m", "live": {"on": True, "service": "openai"}}])
+    def post(body):
+        echo.page(); st, _, out = echo.browser.call("POST", "/api/direct", body if callable(body) else body.encode()); return st, json.loads(out)
+    def tried(what, *path):
+        """how a test of WHAT went, found at PATH of what the page gets"""
+        assert post(f"test {what}")[0] == 200
+        def outcome():
+            x = echo.page()
+            for p in path: x = x[p]
+            return x if (x.get("what") if "tools" not in x else not x["busy"] and (x["up"] or x["what"] != "none")) not in ("trying", False, None) else None
+        return echo.until(outcome, f"the test of {what}")
+    calendar = lambda: post(lambda c: b"calendar add " + echo.browser.seal2(c, json.dumps({"title": "Home", "url": f"https://{at}/cal.ics"}).encode()).hex().encode())
+    def phone():
+        echo.browser.call("POST", "/api/phone", b"test"); return echo.until(lambda: (lambda l: l and not l["busy"] and l)(echo.page("/api/phone")["last"]), "the phone's text")
+    certs = lambda: [(c["at"], c["pin"], c["now"]) for c in echo.page()["certs"]]; REFUSED = "shows a certificate that I can't check, so I didn't send it anything"
+    def all_refused():
+        came.clear(); assert REFUSED in echo.ask("Hello?")[1]
+        assert tried("0", "routes", 0, "tried")["what"] == "cert" and tried("connection-0", "connections", 0)["what"] == "cert" and tried("live-0", "routes", 0, "live_tried")["what"] == "cert" and not phone()["ok"]
+        assert not came, came
+    try:
+        echo.stop(); echo.conf["connections"] = [{"title": "House", "url": f"https://{at}/mcp"}]; echo.configure(); echo.write("direct-phone", f"https://{at}/phone\n"); echo.start()
+        all_refused(); st, d = calendar(); assert st == 400 and "certificate" in d["error"] and not came, d; assert certs() == [(at, "", a)], certs()
+        yield "an AI, a live conversation, a connection, the phone and a calendar behind a certificate made at home: refused, nothing sent, and the page has its fingerprint"
+        for bad in (f"trust {at} {b}", f"trust {at}", f"trust {at} {a[:-1]}", f"trust {at} {a}0", f"trust {at} {a.upper()}", f"trust 127.0.0.1:1 {a}", f"trust api.openai.com:443 {a}", f"untrust {at}", "untrust "): assert post(bad)[0] == 400, bad
+        assert certs() == [(at, "", a)] and not os.path.exists(echo.f("trusted-certs"))
+        st, d = post(f"trust {at} {a}"); assert st == 200 and [(c["pin"], c["now"]) for c in d["certs"]] == [(a, "")], d; assert os.stat(echo.f("trusted-certs")).st_mode & 0o777 == 0o600
+        assert echo.ask("Hello?")[1] == "From home." and tried("0", "routes", 0, "tried")["what"] == "none" and tried("connection-0", "connections", 0)["up"] and phone()["ok"] and calendar()[0] == 200
+        tried("live-0", "routes", 0, "live_tried"); assert {"/mcp", "/cal.ics"} <= set(came) and any(p.startswith("/realtime") for p in came), came
+        yield "trusted by exactly that fingerprint, and no other: everything at that address works, the live conversation's socket too"
+        echo.again(); assert certs() == [(at, a, "")] and echo.ask("Hello?")[1] == "From home."
+        yield "kept over a restart"
+        context[0] = second; echo.again(); all_refused(); assert certs() == [(at, a, b)] and post(f"trust {at} {a}")[0] == 400
+        yield "another certificate there: refused everywhere, nothing sent, the page has both fingerprints"
+        context[0] = first; assert echo.ask("Hello?")[1] == "From home." and certs() == [(at, a, "")]
+        assert post(f"untrust {at}")[0] == 200 and not certs(); all_refused(); assert certs() == [(at, "", a)]
+        yield "the trust is taken back: refused as at first"
     except BaseException: print(echo.log()[-3000:]); raise
     finally: echo.proc.kill()
 
@@ -350,4 +410,4 @@ def play(scenes, first_port):
     print("PASS")
 
 
-if __name__ == "__main__": play([done, unsure, slow, slowly, refused, asks, clock, reminders, routines, back], 26300)
+if __name__ == "__main__": play([done, unsure, slow, slowly, refused, asks, clock, reminders, routines, back, certificate], 26300)

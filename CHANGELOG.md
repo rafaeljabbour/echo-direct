@@ -2,6 +2,13 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-26 — Your own server, with its own certificate
+
+- **A server at home that made its `https://` certificate itself can be used**: for AIs, listening and speaking, live conversations, Home Assistant and other connections, calendars and
+  your phone. Until now the Echo refused it, and there was no way on. The AI page shows the certificate's fingerprint, and one click trusts exactly that one:
+  [how](docs/direct.md#a-server-at-home-with-its-own-certificate).
+- If another certificate shows up there later, the Echo sends nothing and says so. Public services are checked as before, and there is nothing to click away.
+
 ## 2026-12-26 — Echo Dot 3: no more restart after a day and a half
 
 - **An Echo Dot 3 no longer runs out of memory after about 35 hours.** Amazon's app starter kept trying to start a

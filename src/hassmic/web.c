@@ -62,6 +62,7 @@
 #include "direct_radio.h"
 #include "direct_serve.h"
 #include "direct_phone.h"
+#include "direct_trust.h"
 #include "direct_sense.h"
 #include "direct_tools.h"
 #include "clock.h"
@@ -2314,6 +2315,7 @@ static void respond_secret(int fd, struct req *r, const char *name, char *secret
  *                    "ring stop" | "ring snooze"   what rings now
  *                    "remember <text>" | "forget <number>"   what the AIs are told with every question ("notes" of GET, direct_notes.c); 0: all
  *                    "calendar add <hex>"   {title, url}, sealed as "save" is; read before it is kept (direct_calendar.c) | "calendar remove <title>"
+ *                    "trust <host:port> <fingerprint>" | "untrust <host:port>"   the certificate a server at home showed last ("certs" of GET, trust.h)
  *                    "update look" | "update install"   the newest version on the channel "Online updates" (update.c): "update" of GET has how it goes
  *                    "disconnect"      the phones connected by Bluetooth let go (a2dp_leave)
  *                    "copy"            all that "save" sets goes to the other Echos of the network, sealed -> peers_give()
@@ -2365,6 +2367,8 @@ static void direct_api(int fd, struct req *r)
         if (r->body[5] == 'f' ? past_forget() : past_switch(r->body[6] == 'n')) snprintf(err, sizeof err, "it could not be saved");
     } else if (post && !strncmp(r->body, "calendar remove ", 16)) {
         if (calendar_remove(r->body + 16)) snprintf(err, sizeof err, "it is gone already");
+    } else if (post && (!strncmp(r->body, "trust ", 6) || !strncmp(r->body, "untrust ", 8))) {
+        certs_page(r->body, err, sizeof err);
     } else if (post && (!strcmp(r->body, "update look") || !strcmp(r->body, "update install"))) {
         if (!direct_running() || update_channel(-1) == UPDATE_OFF) snprintf(err, sizeof err, "online updates are off");
         else if (r->body[7] == 'l') update_check();

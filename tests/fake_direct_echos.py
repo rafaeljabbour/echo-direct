@@ -16,6 +16,7 @@ PORTS = {f"echo-{x}": 26242 + 10 * i for i, x in enumerate("abcd")}; between = [
 
 
 CALENDAR = "Work\thttps://cal.example/secret.ics\n"
+CERT = f"nas.lan:8443 {'ab' * 32}\n"                           # a certificate of a server at home that was trusted
 
 
 class Between(http.server.BaseHTTPRequestHandler):
@@ -96,7 +97,7 @@ def main():
         for e in echos: e.wake()
         return n
     threading.Thread(target=http.server.ThreadingHTTPServer(("127.0.0.1", 26249), Between).serve_forever, daemon=True).start()
-    open(os.path.join(a.dir, "direct-calendars"), "w").write(CALENDAR); open(os.path.join(a.dir, "direct-phone"), "w").write("https://ntfy.example/K-phone\n")
+    open(os.path.join(a.dir, "direct-calendars"), "w").write(CALENDAR); open(os.path.join(a.dir, "direct-phone"), "w").write("https://ntfy.example/K-phone\n"); open(os.path.join(a.dir, "trusted-certs"), "w").write(CERT)
     try:
         # ------------------------------------------------------------ each with a network of its own, then in sight of each other
         a.start(ARB); b.start(ARB + 1)
@@ -151,8 +152,8 @@ def main():
         mine, theirs = kept(a), kept(b); assert page(a)["echos"] == ["K\u00fcche"] and page(b)["echos"] == ["Living room"], page(a)["echos"]
         own = {"title": "Second account", "names": ["two"], "api": "openai", "url": mine["routes"][1]["url"], "model": "g", "own": "abcd"}
         mine["routes"].append(own); mine["keys"] = [{"url": own["url"], "key": "K-all"}, {"url": own["url"], "own": "abcd", "key": "K-own"}]; mine["connections"] = [{"title": "House", "url": f"{at}/house", "key": "K-house", "on": False, "off": ["x"]}]; mine["prompt"] = "Be kind."
-        json.dump(mine, open(os.path.join(a.dir, "direct.json"), "w")); n = len(between); assert page(a)["calendars"] == [{"title": "Work", "host": "cal.example", "said": ""}] and not page(b)["calendars"]; page(b, b"remember Tea."); page(a, b"remember Tea."); page(a, b"remember Anna is the sister."); assert page(a, b"copy") == {"copied_to": ["K\u00fcche"], "not_copied_to": []}
-        until(lambda: sorted(x["text"] for x in page(b)["notes"]) == ["Anna is the sister.", "Tea."], "one memory", 5); assert open(os.path.join(b.dir, "direct-calendars")).read() == CALENDAR and open(os.path.join(b.dir, "direct-phone")).read() == "https://ntfy.example/K-phone\n" and page(b)["calendars"][0]["title"] == "Work"; got = kept(b); assert [r["title"] for r in got["routes"]] == [r["title"] for r in mine["routes"]] and got["connections"] == [{**mine["connections"][0]}] and got["prompt"] == "Be kind.", got
+        json.dump(mine, open(os.path.join(a.dir, "direct.json"), "w")); n = len(between); assert page(a)["calendars"] == [{"title": "Work", "host": "cal.example", "goes_to": "https://cal.example", "said": ""}] and not page(b)["calendars"]; page(b, b"remember Tea."); page(a, b"remember Tea."); page(a, b"remember Anna is the sister."); assert page(a, b"copy") == {"copied_to": ["K\u00fcche"], "not_copied_to": []}
+        until(lambda: sorted(x["text"] for x in page(b)["notes"]) == ["Anna is the sister.", "Tea."], "one memory", 5); assert open(os.path.join(b.dir, "direct-calendars")).read() == CALENDAR and open(os.path.join(b.dir, "direct-phone")).read() == "https://ntfy.example/K-phone\n" and open(os.path.join(b.dir, "trusted-certs")).read() == CERT and page(b)["calendars"][0]["title"] == "Work"; got = kept(b); assert [r["title"] for r in got["routes"]] == [r["title"] for r in mine["routes"]] and got["connections"] == [{**mine["connections"][0]}] and got["prompt"] == "Be kind.", got
         r = next(x for x in got["routes"] if x["title"] == "Second account"); keys = {(k["url"], k.get("own")): k["key"] for k in got["keys"]}; assert keys[own["url"], None] == "K-all" and keys[own["url"], r["own"]] == "K-own" and got["rev"] != mine.get("rev"), got
         sent = [x for x in between[n:] if len(x[0]) > 1500]; assert sent and not any(w in x[0] + x[2] for x in sent for w in (b"K-own", b"K-own".hex().encode(), b"K-phone", b"K-phone".hex().encode(), b"cal.example", b"cal.example".hex().encode()))
         json.dump(theirs, open(os.path.join(b.dir, "direct.json"), "w")); assert post(b.web, sent[-1][0])[0] == 403 and kept(b) == theirs

@@ -31,7 +31,10 @@ Put the Echo on a network without internet as a second layer.
   1.2 and 1.3, `src/third_party/mbedtls`; not the firmware's 2016 BoringSSL any more, issue #236). Certificates are
   checked against the authorities the firmware came with (`/system/etc/security/cacerts`): never updated, so a
   server whose chain ends in a newer root is refused. "Check HTTPS certificates" off takes any certificate for
-  media and Music Assistant only; updates, plugins and Amazon are always checked. A redirect to another server
+  media and Music Assistant only; updates, plugins and Amazon are always checked. For a server at home (a home
+  name or address, and a connection that stays there) somebody can trust one certificate by its SHA-256
+  fingerprint on the AI page; any other is then refused there. Public servers are never offered that
+  ([how](direct.md#a-server-at-home-with-its-own-certificate)). A redirect to another server
   carries none of the request's own headers (Amazon's tokens, Music Assistant's).
 
 ## Settings page

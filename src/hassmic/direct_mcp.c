@@ -40,8 +40,8 @@
 #define MIRRORS 8                           /* arguments a tool wants as headers too */
 
 /* What became of a request, by the words the settings page knows */
-enum { OK, REACH, KEY, WHERE, DOWN, REFUSED, ODD, CUT };
-static const char *const outcome[] = { "none", "unreachable", "key", "address", "down", "refused", "odd", "cut" };
+enum { OK, REACH, CERT, KEY, WHERE, DOWN, REFUSED, ODD, CUT };
+static const char *const outcome[] = { "none", "unreachable", "cert", "key", "address", "down", "refused", "odd", "cut" };
 
 static long long now_ms(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec * 1000LL + t.tv_nsec / 1000000; }
 
@@ -187,7 +187,7 @@ static int post(const struct link *l, const char *method, const char *tool, cons
     memset(auth, 0, sizeof auth); free(name); buf_free(&b);
     if (rc == HTTP_CANCELLED) return CUT;
     if (r->big) { snprintf(r->said, sizeof r->said, "its answer is longer than %d kB", REPLY_MAX >> 10); return ODD; }
-    if (rc == HTTP_FAILED) { snprintf(r->said, sizeof r->said, "%s", err[0] ? err : "out of memory"); return REACH; }
+    if (rc == HTTP_FAILED) { snprintf(r->said, sizeof r->said, "%s", err[0] ? err : "out of memory"); return http_cert_refused(err) ? CERT : REACH; }
     if (!id && r->status >= 200 && r->status < 300) return OK;
     clean(&r->body, l->token);
     int json = r->body.p && !json_parse(&r->j, r->body.p, r->body.n) && json_type(&r->j, 0) == J_OBJ, e = json ? json_get(&r->j, 0, "error") : -1;
@@ -663,7 +663,7 @@ int mcp_run(const char *name, const struct json *j, int a, const struct limit *q
     if (unsure) no(out, title, rc == CUT ? "the user interrupted: it may have been done or not" : "no clear answer. It may have been done or not: do not repeat it, tell the user", rc == ODD || rc == DOWN ? r.said : "");
     else if (rc == CUT) no(out, title, "the user interrupted: nothing was done", "");
     else if (rc == KEY) no(out, title, "this service does not accept its token: the user can put a new one in on the AI page", "");
-    else if (rc == REACH) no(out, title, "this service does not answer at the moment; nothing was done", "");
+    else if (rc == REACH || rc == CERT) no(out, title, "this service does not answer at the moment; nothing was done", "");
     else if (rc) no(out, title, "the service could not do this", r.said);
     else if (json_streq(&r.j, json_get(&r.j, r.result, "resultType"), "input_required")) no(out, title, "it asks the user for something that cannot be answered on this speaker", "");
     else {

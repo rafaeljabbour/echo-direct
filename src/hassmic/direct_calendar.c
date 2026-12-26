@@ -60,7 +60,7 @@ static int fetch(struct calendar *c, const struct limit *l, char *why, size_t ca
     if (rc == HTTP_CANCELLED) snprintf(why, cap, "the user interrupted");
     else if (r.status && !good) snprintf(why, cap, r.status == 404 || r.status == 403 || r.status == 401 || r.status == 410 ? "its address is not valid, or no longer (%d): copy it from the calendar again" : "it answered with an error (%d)", r.status);
     else if (rc == HTTP_ENDED || (rc == HTTP_OK && ical_done(new) < 0)) snprintf(why, cap, "what is at this address is not a calendar, or more than fits");
-    else if (rc) snprintf(why, cap, http_too_slow(err) ? "it took too long" : "it cannot be reached");
+    else if (rc) snprintf(why, cap, http_cert_refused(err) ? "it shows a certificate that the Echo cannot check" : http_too_slow(err) ? "it took too long" : "it cannot be reached");
     if (why[0]) { ical_free(new); fprintf(stderr, "direct: a calendar was not read: %s\n", why); return -1; }
     ical_free(c->has); c->has = new; c->read_at = limit_now(); c->about = now;
     return 0;
@@ -119,11 +119,12 @@ int calendar_remove(const char *title)
 }
 void calendars_put(struct buf *b)
 {
-    char host[100];
+    char host[300];
     pthread_mutex_lock(&lock); load(); puts_(b, "[");
     for (int i = 0; i < n; i++) {
-        const char *h = strstr(cal[i]->url, "://"); h = h ? h + 3 : ""; snprintf(host, sizeof host, "%.*s", (int)strcspn(h, ":/?#"), h);
-        puts_(b, i ? ",{\"title\":" : "{\"title\":"); put_json(b, cal[i]->title); puts_(b, ",\"host\":"); put_json(b, host); puts_(b, ",\"said\":"); put_json(b, cal[i]->said); puts_(b, "}");
+        const char *h = strstr(cal[i]->url, "://"); h = h ? h + 3 : cal[i]->url; snprintf(host, sizeof host, "%.*s", (int)strcspn(h, ":/?#"), h);
+        puts_(b, i ? ",{\"title\":" : "{\"title\":"); put_json(b, cal[i]->title); puts_(b, ",\"host\":"); put_json(b, host);
+        snprintf(host, sizeof host, "%.*s", (int)(h - cal[i]->url + strcspn(h, "/?#")), cal[i]->url); puts_(b, ",\"goes_to\":"); put_json(b, host); puts_(b, ",\"said\":"); put_json(b, cal[i]->said); puts_(b, "}");
     }
     puts_(b, "]"); pthread_mutex_unlock(&lock);
 }

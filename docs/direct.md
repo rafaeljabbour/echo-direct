@@ -332,8 +332,8 @@ voice may last as long as it goes on speaking. The button or the wake word ends 
 "I started on that, but couldn't finish" before one of these means that a tool was used already. The next question knows what was
 done, so nothing needs to be undone or repeated by hand.
 
-**When a service at home is off**, the first question waits two seconds for it, then the backup hears or speaks. From then on the backup is asked at once, and the
-Echo looks once a minute, while nobody talks, whether the one at home is back.
+**When a speech service at home is off**, the Echo finds out while you are still talking, and the backup hears and speaks at once. Is it on again, the next
+question goes there.
 
 If the speaking service fails there is no voice to say it: the ring shows an error, and the page has the reason.
 

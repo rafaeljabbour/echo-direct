@@ -12,8 +12,8 @@ What changed for people using the Echo, newest first. Details and measurements a
 
 ## 2026-12-26 — The computer at home may sleep
 
-- **Is the speech server at home off, only the first question waits for it.** The backup answers from then on, and the Echo sees by itself when the one at home is back.
-  Before, every other question took two seconds longer.
+- **Is the speech server at home off, no question waits for it.** The Echo looks for it while you are still talking, and asks the backup at once; when it is on again,
+  the next question goes there. Before, every other question took two seconds longer.
 
 ## 2026-12-26 — The other rooms
 

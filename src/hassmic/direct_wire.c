@@ -54,7 +54,7 @@ int wire_post(const struct post *p, const struct buf *body, struct buf *out, str
 int wire_there(const char *url, const volatile int *stop)
 {
     char err[256];
-    return http_run(&(struct http){ .url = url, .agent = "hassmic", .verify = 1, .connect_s = 2, .total_s = 4, .stop = stop }, err, sizeof err) == HTTP_OK;
+    return http_run(&(struct http){ .url = url, .agent = "hassmic", .verify = 1, .connect_s = 1, .total_s = 2, .stop = stop }, err, sizeof err) == HTTP_OK;
 }
 
 /* HOST, PORT and the rest of the address of an http or https URL: 1 for https, 0, or -1 */

@@ -129,20 +129,20 @@ through it, as only text passes. **Not planned until somebody wants it;** the co
 | Touch buttons for lights and scenes | drawing in the body, contents from the brain | touch works; no screen of this kind yet |
 | Music on several Echos | nothing to build | Music Assistant groups |
 | A voice for each AI | brain | one voice for all today; a route gets an optional `voice` |
-| Routines | brain | nothing |
+| Routines | brain | at a time, once or again and again: `direct_tools.c`; not yet by a phrase or by what the Echo senses |
 | Google Calendar, Gmail: connections that need a sign-in | brain | fixed tokens only |
 | The Echo's own MCP server | brain | nothing |
 
 ### Routines
 
-One feature, and "Good morning" is an example that comes with it.
+**A routine is a request that is kept and asked of the AI later**, as if the user had just said it. It lies beside the reminders, with the
+same times, file and place in the queue of things to say; a reminder is read out, a routine is asked.
 
-- **A routine** has a name, triggers and steps.
-- **Triggers:** a phrase, a time on chosen days, or something the Echo senses, such as movement.
-- **Steps**, in order: say something, ask an AI, use a tool (lights, radio, volume, weather), announce, wait.
-- A tool step uses the same list of tools the AIs have, so every new tool works in routines at once.
-- A step that fails is reported at the end and does not stop the others.
-- A phrase starts a routine without asking an AI, so it is quick, free and works when an AI is down.
+- **No steps to put together.** "Tell me the weather, then play the news" is the whole routine: the AI has the tools and does things in
+  order. Every new tool and every connected service works in routines at once. A builder with steps was planned first; it would have been a second,
+  weaker language beside the user's own.
+- **The price:** it needs an AI and costs one question. When the AI is down, the Echo says so and what was planned.
+- **Open:** other things that start one, such as a phrase ("good morning") or movement. They are new ways into the same request.
 
 ## Releases
 
@@ -158,5 +158,5 @@ A second download becomes useful on the day the brain runs without `hassmic`, fo
 2. The contracts, in steps that each change nothing for the user: the folder and `brain_host.h`, then `ai_service.h`, then
    `brain_tool.h`, each with its check in CI. A beta on both Echos, then a release.
 3. Several Echos: closest one answers, Drop In, announcements. The Show: words on the screen.
-4. Routines, and a voice for each AI.
+4. Routines (done for times), and a voice for each AI.
 5. Sign-in for connections, the Echo's own MCP server, touch buttons.

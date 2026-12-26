@@ -15,7 +15,7 @@ your own server (Ollama, LM Studio). No Alexa, no hub, and no PC once it is inst
 - **Keeps the good hardware.** Amazon's microphone processing and wake word engine stay, so it still hears you across
   the room and over its own music.
 - **Your voice can stay at home.** An old PC can turn speech into words, so no recording leaves the house.
-- **Timers, reminders, the weather, the volume, the time**: the AI does them on the Echo itself.
+- **Timers, reminders, routines, the weather, the volume, the time**: the AI does them on the Echo itself.
 - **Hands for the house.** Connect Home Assistant, or any MCP server, and the AI can switch lights, the TV or a PC.
 - **Internet radio** without an account: "play some jazz radio".
 - **Senses.** Ask whether it is dark or something moves. It can tell you, and your phone, that it may have heard a smoke
@@ -127,6 +127,7 @@ rest: [the original's help](docs/echo-dot-assist.md#when-something-is-wrong).
 
 - [x] Several AIs by name, conversation memory, interrupting
 - [x] Timers, reminders, the time, the weather, internet radio
+- [x] Routines at a time: "every weekday at seven, tell me the weather and play the news"
 - [x] Home Assistant and other MCP servers as tools: lights, TV, plugs
 - [x] A second speech service that stands in when the first is down, and [speech at home](docs/helper.md)
 - [x] Live conversations with Gemini and ChatGPT
@@ -135,7 +136,7 @@ rest: [the original's help](docs/echo-dot-assist.md#when-something-is-wrong).
 - [ ] The brain behind clear contracts, so that a new AI or tool is one file ([the design](docs/architecture.md#the-design))
 - [ ] Drop In by room ("drop in on the kitchen") when there are several Echos to choose from
 - [ ] Announcements on every Echo, and touch buttons on the Show's screen
-- [ ] Routines ("good morning"), and a voice for each AI
+- [ ] A voice for each AI, and routines started by a phrase ("good morning")
 - [ ] Sign-in for services such as Google Calendar
 - [ ] Updates from the settings page in direct mode
 

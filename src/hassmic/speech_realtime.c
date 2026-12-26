@@ -116,7 +116,7 @@ static void drop(void *line)
 {
     struct line *l = line;
     pthread_mutex_lock(&l->mu);
-    l->stop = 1;
+    stop_set(&l->stop, 1);
     if (l->wired) { ws_send(&l->ws, WS_CLOSE, "\x03\xe8", 2); ws_hang_up(&l->ws); }
     pthread_mutex_unlock(&l->mu);
     let_go(l);

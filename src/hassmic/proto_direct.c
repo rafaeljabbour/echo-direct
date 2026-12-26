@@ -1054,7 +1054,7 @@ static void *listening(void *arg)
         int all = atomic_load(&s->all); size_t sent = atomic_load(&s->sent), left = core_tts_queued();
         pthread_mutex_lock(&core_lock);
         s->cut = s->gen != gen || (atomic_load(&s->sent) && core_tts_flushing());
-        if (s->cut && s->gen == gen) stop_run = 1;
+        if (s->cut && s->gen == gen) stop_set(&stop_run, 1);
         pthread_mutex_unlock(&core_lock);
         if (!s->cut && sent > left && sent - left > s->heard) s->heard = sent - left;
         on = !s->cut && !(all && !left);

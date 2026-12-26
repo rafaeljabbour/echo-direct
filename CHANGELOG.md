@@ -2,6 +2,13 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-26 — The setup's "answer from an AI" now takes
+
+Picking "Straight from an AI" in the setup left the Echo waiting for Home Assistant: it restarted the satellite in a way
+that kept the old setting, and the last screen still said it would answer from an AI. The setup now asks for the
+restart the settings page uses and waits until the Echo really answers from an AI. Found on an Echo Show 8. Echos set up
+before this: pick **AI › Answer directly** on the settings page, or reboot the Echo once.
+
 ## 2026-12-25 — Live conversations with Gemini and OpenAI
 
 - **Talk instead of ask.** "Alexa, talk to Gemini": then speak back and forth without the wake word, and interrupt when you like.

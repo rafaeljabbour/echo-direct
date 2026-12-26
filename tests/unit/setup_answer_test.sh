@@ -11,6 +11,12 @@ adb() { echo "$*" >> $Q/calls; }
 PICK=0; answer_ask > /dev/null; [ "$ANSWER/$(cat $Q/setup.answer)" = direct/direct ]; ok_ $? "an AI: direct mode"
 PICK=1; ANSWER=; answer_ask > /dev/null; [ "$ANSWER" = direct ]; ok_ $? "a run that goes on: not asked again"
 answer_set; grep -q "echo direct > /data/local/hassmic/state/connect && chown puffin .*state/connect" $Q/calls; ok_ $? "written as the settings page does, hassmic's own file"
+grep -q "echo connection > /data/local/hassmic/state/restart && chown puffin .*state/restart\"\?$" $Q/calls && ! grep -q kill $Q/calls; ok_ $? "a restart asked of main.sh, which reads the file then: no kill, which kept the old way"
+adb() { case "$*" in *cmdline*) printf '%s\n' "$CMDLINE";; esac; }
+CMDLINE="/data/local/hassmic/hassmic -P esphome -n x"; ! satellite_answers_over direct; ok_ $? "still Home Assistant's: not taken for the AI"
+CMDLINE="/data/local/hassmic/hassmic -P direct -n x"; satellite_answers_over direct; ok_ $? "started over direct: taken"
+CMDLINE="/data/local/hassmic/hassmic -P direct -S"; ! satellite_answers_over direct; ok_ $? "the avahi run (-S) is not the satellite"
+adb() { echo "$*" >> $Q/calls; }
 printf 'SAT_NAME=Kitchen\nSAT_IP=192.168.1.9\n' > $Q/setup.env; done_screen > $Q/end
 grep -q "give it an AI" $Q/end && grep -q "http://192.168.1.9:28931/" $Q/end && ! grep -q "Add it in Home Assistant" $Q/end; ok_ $? "the last screen: the AI page, nothing of Home Assistant"
 rm $Q/setup.answer; answer_ask > /dev/null; done_screen > $Q/end

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Runs the PC tests, each in a network namespace of its own, and prints the log of each one that fails.
 
-    tests/run.py [-j N] [-t secs] [--strict] [--skip name]... [--shard K/N] [--unit K/N] [name ...]
+    tests/run.py [-j N] [-t secs] [--strict] [--skip name]... [--shard K/N] [--unit K/N] [--repeat N] [name ...]
                                                      names: see TESTS (default all); -l lists them
 
 The tests mostly wait (audio at real time, timers of hassmic's), so they overlap well beyond the CPUs.  Each one gets a
@@ -12,6 +12,7 @@ whose text files go into build/test-logs/<name>.files when it fails.  Logs in bu
 each took in build/test-logs/times.json (to keep DURATIONS true).
 Ubuntu 24.04 lets only programs with an AppArmor profile make user namespaces: sysctl
 kernel.apparmor_restrict_unprivileged_userns=0 (CI does).
+The time zone is UTC, as on CI's runners: a test that means another one says so.
 
 --shard K/N runs the K-th of N shards: the tests packed by DURATIONS (each alone on this PC, 2026-12-08) onto -j
 lanes, longest first, so every shard ends at about the same time.  CI runs eight shards, two at a time each, with
@@ -20,10 +21,15 @@ ran again alone and counted as flaky when it passed; in 100 runs that hid three 
 tests whose checks ran ahead of what they checked, and every run had some.  At two at a time a failure is a failure.
 
 A test that fails without --strict runs again alone afterwards (up to RETRY_MAX of them, one after the other): passing
-alone, it counts as flaky (a warning with its first log, <name>.first.log), not a failure; failing again, it fails.
-Locally, with -j 8 or more, that is still handy; a flaky test is worth a look all the same.  --unit K/N runs every
-N-th of make's unit tests from the K-th on (`make unit-list`) in place of `make unit`, for CI's two unit jobs."""
-import argparse, glob, json, os, shlex, shutil, subprocess, sys, tempfile, time
+alone, it is named as flaky, with its first log (<name>.first.log).  That says where to look, not that all is well: the
+run fails all the same, as it would in CI.  The fault is the test's (it looks before what it looks for can be there) or
+a race of hassmic's.  -j is half the CPUs, as crowded as CI's runners (two on four).  --unit K/N runs every
+N-th of make's unit tests from the K-th on (`make unit-list`) in place of `make unit`, for CI's two unit jobs.
+
+--repeat N hunts the unsteady ones: all of it N times, no reruns, the logs of the failures only
+(<name>.<round>.log), and a table of how often each failed and with what (hunt.json; --table DIR puts together those
+found under DIR: CI's hunt, DEVELOPMENT.md "CI and releases")."""
+import argparse, glob, json, os, re, shlex, shutil, subprocess, sys, tempfile, time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -112,6 +118,7 @@ TESTS = [
     ("direct-ai", [PY, "tests/fake_direct_ai.py"]),
     ("direct-models", [PY, "tests/fake_direct_models.py"]),
     ("direct-speak", [PY, "tests/fake_direct_speak.py"]),
+    ("direct-long", [PY, "tests/fake_direct_long.py"]),
     ("direct-connect", [PY, "tests/fake_direct_connect.py"]),
     ("direct-radio", [PY, "tests/fake_direct_radio.py"]),
     ("direct-senses", [PY, "tests/fake_direct_senses.py"]),
@@ -120,6 +127,7 @@ TESTS = [
     ("direct-update", [PY, "tests/fake_direct_update.py"]),
     ("direct-memory", [PY, "tests/fake_direct_memory.py"]),
     ("direct-early", [PY, "tests/fake_direct_early.py"]),
+    ("direct-lossy", [PY, "tests/fake_direct_lossy.py"]),
     ("direct-echos", [PY, "tests/fake_direct_echos.py"]),
     ("direct-serve", [PY, "tests/fake_direct_serve.py"]),
     ("direct-words", [PY, "tests/fake_direct_words.py"]),
@@ -145,8 +153,8 @@ RETRY_MAX = 4           # more failing at once than load makes (at most 2 a run 
 # run's, to bring these up to date.  One missing counts as DEFAULT_SECS
 DURATIONS = {
     "plugins-request": 216, "improv": 196, "plugins": 191, "plugins-sync": 149, "web": 137, "plugins-selftest": 98,
-    "screen": 96, "plugins-net": 95, "wifi": 87, "zigbee-z2m": 87, "plugins-call": 82, "plugins-fetch": 82,
-    "arb-window": 80, "zigbee": 78, "zigbee-choice": 32, "zigbee-rejoin": 63, "screen-9": 77, "wifi-roam": 73, "ma-api": 69, "ota-port": 68,
+    "screen": 96, "plugins-net": 95, "wifi": 112, "zigbee-z2m": 87, "plugins-call": 82, "plugins-fetch": 82,
+    "arb-window": 80, "zigbee": 78, "zigbee-choice": 32, "zigbee-rejoin": 63, "screen-9": 77, "wifi-roam": 84, "ma-api": 69, "ota-port": 68,
     "plugins-community": 61, "esphome": 58, "sources": 58, "screen-words": 57, "dropin": 56, "remote-retry": 55,
     "wifi-join": 54, "arb-duck": 54, "esphome-features": 51, "arb-ringstop": 49, "plugins-race": 47, "plugins-music": 46,
     "mww-migrate": 42, "wakealign": 40, "ring-live": 38, "stop-word": 35, "bt-reconnect": 35, "hfp": 34, "bt-chime": 32,
@@ -156,8 +164,9 @@ DURATIONS = {
     "sendspin-9": 15, "timer-sound": 13, "radio": 13, "talk-duplex": 12, "plugins-button": 12, "volumes": 15,
     "plugins-listen": 11, "arb-join": 10, "arb-ring": 9, "arb-afe": 16, "davs": 8, "remote-bargein": 7, "bt-proxy": 6,
     "ring-live-acs": 6, "ring": 5, "ring-designs": 5, "wyoming": 4, "ring-acs": 28, "remote-followup": 2,
-    "direct-echos": 95, "direct-serve": 10, "direct-words": 10, "direct-faults": 74, "direct-memory": 80, "direct-phone": 50, "direct-ai": 36, "direct-alarm": 45, "direct-speak": 45, "direct-models": 13,
-    "direct-live-gemini": 110, "direct-live-openai": 114, "artifacts": 1, "otatool": 1, "overlay": 1, "log-detail": 25, "wake-clips": 24
+    "direct-echos": 112, "direct-serve": 10, "direct-words": 10, "direct-faults": 74, "direct-memory": 116, "direct-phone": 50, "direct-ai": 36, "direct-alarm": 37, "direct-speak": 73, "direct-long": 40, "direct-models": 13,
+    "direct": 230, "direct-connect": 52, "direct-radio": 48, "direct-senses": 52, "direct-early": 10, "direct-page": 2, "direct-update": 2,
+    "direct-live-gemini": 120, "direct-live-openai": 128, "artifacts": 1, "otatool": 1, "overlay": 1, "log-detail": 36, "wake-clips": 24
 }
 DEFAULT_SECS = 60
 
@@ -226,6 +235,44 @@ def keep(tmp, dest):
             except OSError: pass
 
 
+def first_failure(log):
+    """the line of a failed test's log that says what failed: its first FAIL, else the exception or the kill"""
+    lines = [l.strip() for l in open(log, errors="replace")][1:]
+    for pat in (r"FAIL\b", r"\*\*\* killed", r"(\w+\.)*\w*(Error|Exception|Interrupt|Exit)\b", r"make.*\*\*\*"):
+        for l in lines:
+            if re.match(pat, l): return l
+    return next((l for l in reversed(lines) if l), "(an empty log)")
+
+
+def table(results):
+    """hunts' results, {name: {"runs": n, "failures": [line, ...]}} each, as one Markdown table, the worst first"""
+    total = {}
+    for res in results:
+        for name, r in res.items():
+            t = total.setdefault(name, {"runs": 0, "failures": []}); t["runs"] += r["runs"]; t["failures"] += r["failures"]
+    out = ["| test | runs | failures | first failing line |", "|---|---|---|---|"]
+    for name, r in sorted(total.items(), key=lambda t: (-len(t[1]["failures"]), t[0])):
+        whys = "<br>".join(f"{r['failures'].count(l)}x {l[:200]}".replace("|", "\\|") for l in dict.fromkeys(r["failures"]))
+        out.append(f"| {name} | {r['runs']} | {len(r['failures'])} | {whys} |")
+    return "\n".join(out)
+
+
+def hunt(tests, rounds, jobs, timeout, logdir):
+    """every test ROUNDS times, a round after the other (never one test twice at once: some share files in build/)"""
+    res = {n: {"runs": 0, "failures": []} for n, _ in tests}
+    for i in range(1, rounds + 1):
+        with ThreadPoolExecutor(jobs) as ex:
+            for fut in as_completed([ex.submit(run, n, argv, timeout, logdir, f".{i}") for n, argv in tests]):
+                name, rc, secs, log = fut.result(); res[name]["runs"] += 1
+                if rc == 0: os.remove(log); continue
+                res[name]["failures"].append(first_failure(log))
+                print(f"round {i}: FAIL {name:16} {secs:6.1f} s  {res[name]['failures'][-1]}", flush=True)
+        print(f"round {i} of {rounds} done", flush=True)
+    with open(os.path.join(logdir, "hunt.json"), "w") as f: json.dump(res, f, indent=0)
+    print(table([res]))
+    return any(r["failures"] for r in res.values())
+
+
 def checkers(tmp):
     """for a build with GCC's checkers in it (make test-asan, test-tsan; no other build looks at these): where they
     write what they find"""
@@ -234,8 +281,8 @@ def checkers(tmp):
             "TSAN_OPTIONS": f"{to}:suppressions={ROOT}/tests/tsan.supp:history_size=4"}
 
 
-def run(name, argv, timeout, logdir):
-    log = os.path.join(logdir, name + ".log")
+def run(name, argv, timeout, logdir, tag=""):
+    log = os.path.join(logdir, name + tag + ".log")
     # a temporary folder of its own (TMPDIR, which tempfile and mktemp take): kept as files beside the log if it
     # fails.  Short, under /tmp: sockets go in there, and a unix socket's path has 108 bytes
     tmp = tempfile.mkdtemp(prefix=f"hm-{name}-")
@@ -244,38 +291,42 @@ def run(name, argv, timeout, logdir):
         f.write("$ " + shlex.join(argv) + "\n"); f.flush()
         try:
             rc = subprocess.run(netns(argv, peer=name in PEER_TESTS, name=name), cwd=ROOT, stdout=f, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
-                                timeout=timeout, env=dict(os.environ, **checkers(tmp), TMPDIR=tmp, HASSMIC_LOG_TOPICS="all")).returncode
+                                timeout=timeout, env=dict(os.environ, **checkers(tmp), TMPDIR=tmp, TZ="UTC", HASSMIC_LOG_TOPICS="all")).returncode
         except subprocess.TimeoutExpired:
             rc = "timeout"
             f.write(f"\n*** killed after {timeout} s\n")
         for found in sorted(glob.glob(os.path.join(tmp, "checker.*"))):         # a test may pass over a process that died of it
             f.write("\nFAIL: a checker found something\n" + open(found, errors="replace").read()); rc = "checker"
     if rc != 0:
-        dest = os.path.join(logdir, name + ".files"); shutil.rmtree(dest, ignore_errors=True); keep(tmp, dest)
+        dest = os.path.join(logdir, name + tag + ".files"); shutil.rmtree(dest, ignore_errors=True); keep(tmp, dest)
     shutil.rmtree(tmp, ignore_errors=True)
     return name, rc, time.monotonic() - t0, log
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("-j", type=int, default=len(TESTS), help="tests at once (default: all)")
+    ap.add_argument("-j", type=int, default=max(2, (os.cpu_count() or 4) // 2), help="tests at once (default: half the CPUs, as in CI)")
     ap.add_argument("-t", type=int, default=300, help="seconds before a test is killed")
     ap.add_argument("-l", action="store_true", help="list the tests")
     ap.add_argument("--strict", action="store_true", help="no reruns: a test that fails with the others fails")
     ap.add_argument("--skip", action="append", default=[], metavar="NAME", help="leave this test out (again for more)")
     ap.add_argument("--shard", metavar="K/N", help="only the K-th of N shards (by DURATIONS; -l lists that shard's)")
     ap.add_argument("--unit", metavar="K/N", help="`unit` runs every N-th of make's UNIT_TESTS from the K-th on (CI: in halves)")
+    ap.add_argument("--repeat", type=int, default=0, metavar="N", help="hunt: everything N times, and a table of what failed how often")
+    ap.add_argument("--table", metavar="DIR", help="only the table of the hunts' hunt.json under DIR")
     ap.add_argument("names", nargs="*")
     a = ap.parse_args()
-    table = TESTS
+    if a.table:
+        print(table([json.load(open(f)) for f in glob.glob(os.path.join(a.table, "**", "hunt.json"), recursive=True)])); return
+    known = TESTS
     if a.unit:
         try: k, n = (int(x) for x in a.unit.split("/")); assert 1 <= k <= n
         except (ValueError, AssertionError): sys.exit(f"--unit K/N, 1 <= K <= N: {a.unit}")
         names = subprocess.run(["make", "-s", "unit-list"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split()
         part = ["unit-" + u for i, u in enumerate(names) if i % n == k - 1]
         print(f"unit {k} of {n}: {' '.join(part)}", flush=True)
-        table = [(name, ["make", "-s", "-j4", "-k", *part] if name == "unit" else argv) for name, argv in TESTS]
-    tests = [t for t in table if (not a.names or t[0] in a.names) and t[0] not in a.skip]
+        known = [(name, ["make", "-s", "-j4", "-k", *part] if name == "unit" else argv) for name, argv in TESTS]
+    tests = [t for t in known if (not a.names or t[0] in a.names) and t[0] not in a.skip]
     unknown = (set(a.names) | set(a.skip)) - {n for n, _ in TESTS}
     if unknown: sys.exit(f"no such test: {' '.join(sorted(unknown))} (-l lists them)")
     if a.shard:
@@ -298,20 +349,20 @@ def main():
     gh = os.environ.get("GITHUB_ACTIONS") == "true"
     for f in os.listdir(logdir):
         if f.endswith(".files"): shutil.rmtree(os.path.join(logdir, f), ignore_errors=True)
-    t0 = time.monotonic(); failed = []; flaky = []; times = {}; found = set()
+    tests.sort(key=lambda t: -DURATIONS.get(t[0], DEFAULT_SECS))       # the longest first: none is left alone at the end
+    if a.repeat: sys.exit(hunt(tests, a.repeat, max(1, a.j), a.t, logdir))
+    t0 = time.monotonic(); failed = []; flaky = []; times = {}
     with ThreadPoolExecutor(max(1, a.j)) as ex:
-        for fut in as_completed([ex.submit(run, n, argv, a.t, logdir) for n, argv in sorted(tests, key=lambda t: -DURATIONS.get(t[0], DEFAULT_SECS))]):      # the longest first: none is left alone at the end
+        for fut in as_completed([ex.submit(run, n, argv, a.t, logdir) for n, argv in tests]):
             name, rc, secs, log = fut.result()
             print(f"{'ok  ' if rc == 0 else 'FAIL'} {name:16} {secs:6.1f} s" + ("" if rc == 0 else f"  ({rc})"), flush=True)
-            if rc == "checker": found.add(name)
             if rc != 0: failed.append((name, log))
             else: times[name] = round(secs, 1)
     with open(os.path.join(logdir, "times.json"), "w") as f: json.dump({"jobs": a.j, "times": times}, f, indent=0, sort_keys=True)
-    retry = [f for f in failed if f[0] not in found]        # (a race seen once is one)
-    if retry and not a.strict and len(failed) <= RETRY_MAX and len(tests) > 1:
-        print(f"\nagain, alone: {' '.join(n for n, _ in retry)}", flush=True)
-        argvs = dict(table); again = [f for f in failed if f[0] in found]
-        for name, log in retry:
+    if failed and not a.strict and len(failed) <= RETRY_MAX and len(tests) > 1:
+        print(f"\nagain, alone: {' '.join(n for n, _ in failed)}", flush=True)
+        argvs = dict(known); again = []
+        for name, log in failed:
             first = log[:-len(".log")] + ".first.log"; os.replace(log, first)
             _, rc, secs, log = run(name, argvs[name], a.t, logdir)
             print(f"{'ok  ' if rc == 0 else 'FAIL'} {name:16} {secs:6.1f} s alone" + ("" if rc == 0 else f"  ({rc})"), flush=True)
@@ -321,15 +372,15 @@ def main():
     for name, log in flaky:
         print(f"::group::{name} (flaky: its first run)" if gh else f"\n===== {name}, flaky: its first run ({os.path.relpath(log, ROOT)})")
         sys.stdout.write(open(log, errors="replace").read())
-        if gh: print("::endgroup::"); print(f"::warning title=flaky test::{name} failed with the others and passed alone (first log: test-logs/{name}.first.log)")
+        if gh: print("::endgroup::"); print(f"::error title=flaky test::{name} failed with the others and passed alone (first log: test-logs/{name}.first.log)")
     for name, log in failed:
         print(f"::group::{name}" if gh else f"\n===== {name} ({os.path.relpath(log, ROOT)})")
         sys.stdout.write(open(log, errors="replace").read())
         if gh: print("::endgroup::"); print(f"::error::{name} failed")
-    print(f"\n{len(tests) - len(failed)} of {len(tests)} passed in {time.monotonic() - t0:.1f} s" +
-          (f"; flaky (passed alone): {' '.join(n for n, _ in flaky)}" if flaky else "") +
+    print(f"\n{len(tests) - len(failed) - len(flaky)} of {len(tests)} passed in {time.monotonic() - t0:.1f} s" +
+          (f"; FLAKY (failed with the others, passed alone: CI will fail on it now and then): {' '.join(n for n, _ in flaky)}" if flaky else "") +
           (f"; failed: {' '.join(n for n, _ in failed)}" if failed else ""))
-    sys.exit(1 if failed else 0)
+    sys.exit(1 if failed or flaky else 0)
 
 
 if __name__ == "__main__":

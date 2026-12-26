@@ -1,21 +1,43 @@
 #!/usr/bin/env python3
-"""Internet radio in direct mode (src/hassmic/direct_radio.c) on build/hassmic-host against a stand-in of the directory
-(Radio Browser) and of the stations: a station found and played, stopped, ducked under a request and heard again, a drop
-and the way back, a dead station and what plays instead, what cannot be played, other music, the page's side.
-Its parts run side by side, an Echo each; ONLY=voice, music, trouble, refused or page: that one, ONLY=look: an Echo to look at the
+"""Internet radio and podcasts in direct mode (src/hassmic/direct_radio.c, direct_podcast.c) on build/hassmic-host against a stand-in of the directory
+(Radio Browser, Podcast Index), of the stations and of the shows: a station found and played, stopped, ducked under a request and heard again, a drop
+and the way back, a dead station and what plays instead, what cannot be played, other music, the page's side; a podcast
+found, its newest episode, its place over a question, a stop and a restart, back and forward, older and newer, its end.
+Its parts run side by side, an Echo each; ONLY=voice, music, trouble, refused, page, podcast, shows or odd: that one, ONLY=look: an Echo to look at the
 page's card with, for a minute."""
-import array, json, math, os, signal, struct, subprocess, sys, tempfile, threading, time, urllib.parse
+import array, email.utils, json, math, os, signal, struct, subprocess, sys, tempfile, threading, time, urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from webclient import Browser, req, wait_port
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PARTS = ("voice", "music", "trouble", "refused", "page", "look"); ONLY = os.environ.get("ONLY", "")
+PARTS = ("voice", "music", "trouble", "refused", "page", "podcast", "shows", "odd", "look"); ONLY = os.environ.get("ONLY", "")
 PORT = 26240 + 2 * PARTS.index(ONLY or "look"); WEB = PORT + 1
 SPEECH = array.array("h", (int(6000 * math.sin(i * 0.1)) for i in range(24000))).tobytes()     # 1 s at 24 kHz
 MP3 = open(f"{ROOT}/testdata/sine440_24k.mp3", "rb").read()                 # 1 s
 seen, said, script, asked, listening, cut = [], [""], {}, [], [], threading.Event()
 state_of = {"flaky": 0, "directory": True}
+
+
+FILE = b"ID3\4\0\0" + bytes([0, 300000 >> 14, 300000 >> 7 & 127, 300000 & 127]) + b"\xff\xfb\x90\x44" * 75000 + MP3 * 120       # 2 minutes behind a picture that looks like sound
+TAG = len(FILE) - 120 * len(MP3); parts, sent = [], {}      # which bytes of which file were asked for; how much of a feed went out
+DAY = 1798286400                                            # 2026-12-26 12:00 UTC
+SHOWS = [("The Daily Breadcast", "Someone"), ("The Daily", "The New York Times"), ("The Daily", "A Copy"), ("99 Percent", "A Shop"), ("99% Invisible", "Roman Mars"), ("The 99% Invisible Breakdown", "99% Invisible"),
+         ("Old First", "Archive"), ("Video Only", "TV"), ("Video Only: the sound", "TV"), ("Video Alone", "TV 2"), ("Shaky Show", "Bad Host"), ("No Parts", "Old Host"), ("Quick News", "Radio 1"), ("Odd &amp; Broken", "X"), ("Lost Feed", "X")]
+
+
+def feed(name, at):
+    """The show's RSS, the newest first (Old First: last), as a list of pieces"""
+    n = {"The Daily": 3000, "Old First": 60, "Quick News": 3}.get(name, 5); kind = 'audio/mpeg' if name not in ("Video Only", "Video Alone") else "video/mp4"
+    def one(i):                                             # episode n is the newest
+        slug = urllib.parse.quote(name.replace("&amp;", "and").replace("%", "").replace(" ", "-").lower())
+        when = email.utils.formatdate(DAY - (n - i) * 86400) if i % 2 else time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime(DAY - (n - i) * 86400))
+        return (f"<item><title><![CDATA[Episode {i} of <{name}> ]]]></title><itunes:title>no</itunes:title><!-- <title>no</title> -> --><description><![CDATA[" + "<p title='>'>words</p> " * 60 + "]]></description>"
+                f"<guid isPermaLink=\"false\">{slug}-{i}</guid><pubDate>{when}</pubDate><enclosure length='1' type=\"{kind}\" url=\"{at}/t/{slug}-{i}.mp{3 + (name in ('Video Only', 'Video Alone'))}?a=1&amp;b=2\"/><itunes:duration>{'2:00' if i % 2 else '120'}</itunes:duration></item>\n").encode()
+    order = range(1, n + 1) if name == "Old First" else range(n, 0, -1)
+    head = f"<?xml version='1.0'?><rss><channel><title>{name}</title><image><title>x</title></image>".encode()
+    if name.startswith("Odd"): return [head, b"<item><title>No file</title></item><item><title>Unfinished", b" &#233;&#x1F600;&bogus; &amp;amp; \xff\xc3 end</title><enclosure url='", f"{at}/t/odd-1.mp3".encode(), b"' type='audio/mpeg'></enclosure></item></channel>"]
+    return [head] + [one(i) for i in order] + [b"</channel></rss>"]
 
 
 def uid(n): return f"00000000-0000-4000-8000-{n:012d}"
@@ -65,6 +87,24 @@ class Web(BaseHTTPRequestHandler):
             hit = [s for s in all_ if ("name" not in q or q["name"].lower() in low(s, "name")) and ("tag" not in q or q["tag"].lower() in low(s, "tags"))
                    and ("state" not in q or q["state"].lower() in low(s, "state")) and q.get("countrycode", s["countrycode"]) == s["countrycode"]]
             return self.answer(200, json.dumps(sorted(hit, key=lambda s: -s["clickcount"])[:int(q["limit"])]).encode())
+        if u.path == "/podcasts":
+            asked.append((u.path, q, dict(self.headers)))
+            if not state_of["directory"]: return self.answer(503, b"busy")
+            words = q["term"].lower().replace("%", "").split()
+            hit = [s for s in SHOWS if all(w in (s[0] + " " + s[1]).lower().replace("%", "").replace(":", "").split() for w in words)]
+            return self.answer(200, json.dumps({"results": [{"collectionName": n, "artistName": a, "feedUrl": f"{at}/feed/{urllib.parse.quote(n)}" + ("?copy" if a == "A Copy" else "")} for n, a in hit]}).encode())
+        if u.path.startswith("/feed/"):
+            name = urllib.parse.unquote(u.path[6:]); sent[name] = 0
+            if name == "Lost Feed" or state_of.get("feeds") == "gone": return self.answer(404, b"")
+            self.send_response(200); self.end_headers()
+            try:
+                for piece in feed(name, at): self.wfile.write(piece); sent[name] += len(piece)
+            except OSError: pass
+            return
+        if u.path.startswith("/t/"):                        # a counting service in front of the file, as most shows have
+            assert q == {"a": "1", "b": "2"} or "odd" in u.path, self.path
+            self.send_response(302); self.send_header("Location", "/ep/" + u.path[3:]); self.end_headers(); return
+        if u.path.startswith("/ep/"): return self.episode(u.path[4:-4])
         if u.path.endswith("/models"): return self.answer(404, b"")
         if u.path == "/list.pls": return self.answer(200, b"[playlist]\r\nNumberOfEntries=1\r\nFile1=/moved\r\nTitle1=x\r\n", "audio/x-scpls")
         if u.path == "/moved": self.send_response(302); self.send_header("Location", "/live/jazz91"); self.end_headers(); return
@@ -74,6 +114,17 @@ class Web(BaseHTTPRequestHandler):
         if u.path == "/ogg": return self.answer(200, b"OggS" + bytes(20000), "application/ogg")
         if u.path in ("/gone", "/live/dead2") : return self.answer(404, b"")
         self.stream(u.path[6:])
+
+    def episode(self, name):
+        rng = self.headers.get("Range"); a = int(rng[6:].split("-")[0]) if rng else 0; parts.append((name, a)); out = FILE[:TAG + 3 * len(MP3)] if name.startswith("quick") else FILE
+        if a >= len(out): return self.answer(416, b"")
+        if name.startswith("no-parts"): a = 0
+        self.send_response(206 if rng and not name.startswith("no-parts") else 200); self.send_header("Content-Type", "application/octet-stream"); self.send_header("Content-Length", str(len(out) - a)); self.end_headers()
+        end = a + 60000 if name.startswith("shaky") and a else len(out); listening.append(name)
+        if name.startswith("shaky") and not a: end = TAG // 2       # it hangs up in the middle of the tag, and then again and again
+        try: self.wfile.write(out[a:end])
+        except OSError: pass
+        finally: listening.remove(name)
 
     def stream(self, name):                                 # real time, a second and a half ahead, as a station sends
         if name == "flaky":
@@ -125,7 +176,7 @@ class Echo:
 
     def run(self):
         env = dict(os.environ, HASSMIC_STATE=self.dir, HASSMIC_PLAY=self.f("play"), HASSMIC_CAP=self.f("cap"), HASSMIC_CLOCK_FROM=self.f("clock-from"), HASSMIC_RADIO_MUSIC=self.f("radio"),
-                   HASSMIC_RADIO_DIRECTORY=f"http://127.0.0.1:9,{self.at}", HASSMIC_RADIO_BACKOFF_MS="60", HASSMIC_FAKE_SOURCE=self.f("other"), HASSMIC_TZDATA=self.f("tzdata"), HASSMIC_LOG_TOPICS="all")
+                   HASSMIC_RADIO_DIRECTORY=f"http://127.0.0.1:9,{self.at}", HASSMIC_RADIO_BACKOFF_MS="60", HASSMIC_PODCAST_DIRECTORY=f"{self.at}/podcasts?term=", HASSMIC_FAKE_SOURCE=self.f("other"), HASSMIC_TZDATA=self.f("tzdata"), HASSMIC_LOG_TOPICS="all")
         self.p = subprocess.Popen([f"{ROOT}/build/hassmic-host", "-P", "direct", "-p", str(PORT), "-n", "Test Echo", "-B", "-W", str(WEB), "-z", "0"], env=env, stderr=open(self.f("log"), "a"), start_new_session=True)
         wait_port(PORT, secs=20); time.sleep(0.3)
 
@@ -251,9 +302,87 @@ def page(e):
     print("ok   favourites: kept, played by their names without a search, one that moved found again")
 
 
+def secs(clock): v = 0; [v := v * 60 + int(x) for x in clock.split(":")]; return v
+def kept(e): f = e.f("direct-podcasts.json"); return json.load(open(f)) if os.path.exists(f) else []
+
+
+def podcast(e):
+    a = e.tool("Play the latest Daily.", action="play", kind="podcast", search="The Daily New York Times")
+    assert a == {"podcast": "The Daily", "by": "The New York Times", "episode": "Episode 3000 of <The Daily> ]", "date": "Saturday 2026-12-26 12:00", "length": "2:00", "playing": True}, a
+    assert [x[1] for x in asked] == [{"term": "The Daily New York Times"}] and asked[0][2]["User-Agent"] == "hassmic", asked
+    size = sum(map(len, feed("The Daily", e.at))); time.sleep(0.3); assert sent["The Daily"] < size / 3, (sent, size); e.grows()
+    assert e.level() > 1000 and parts == [("the-daily-3000", 0)], parts; d = array.array("h", open(e.f("radio"), "rb").read()[:80000]); assert max(abs(d[i + 2] - d[i]) for i in range(0, len(d) - 2, 2)) < 6000, "the picture is played as sound"
+    print("ok   the newest episode of a show with 3000: the feed is left early, the picture before the sound skipped")
+
+    time.sleep(1); seen.clear(); script.clear(); said[0] = "What time is it?"; open(e.f("play"), "wb").close(); e.p.send_signal(signal.SIGUSR1); time.sleep(1); n = e.heard()
+    until(lambda: os.path.getsize(e.f("play")) >= len(SPEECH) or e.heard() != n, "the reply", 15); assert os.path.getsize(e.f("play")) >= len(SPEECH), "it talks on under the question"; e.grows("it goes on"); assert len(parts) == 1, parts
+    print("ok   a question in between: silent, not only quieter, and then on from there")
+
+    a = e.tool("No more of it.", action="stop"); assert a == {"stopped": True}, a; assert e.silent(); k = until(lambda: [x for x in kept(e) if x["ms"] > 2000], "its place kept")[0]
+    assert k["show"] == "The Daily" and abs((k["byte"] - TAG) / len(MP3) * 1000 - k["ms"]) < 400 and not k["ended"] and os.stat(e.f("direct-podcasts.json")).st_mode & 0o777 == 0o600, (k, TAG, len(MP3))
+    e.p.kill(); e.p.wait(5); e.run(); asked.clear()
+    a = e.tool("Go on where I was.", action="resume"); assert a["episode"].startswith("Episode 3000 ") and 0 <= secs(a["goes_on_at"]) - k["ms"] // 1000 <= 1 and a["playing"] is True, (a, k)
+    assert parts[-1] == ("the-daily-3000", k["byte"]) and not asked, (parts, k); e.grows()
+    print("ok   stopped, the power cut, \"go on where I was\": from that byte, without the directory")
+
+    time.sleep(1.5); a = e.tool("Thirty seconds on.", action="seek", seconds=30); at = secs(a["goes_on_at"]); assert 30 + k["ms"] // 1000 <= at < 40 + k["ms"] // 1000, (a, k); assert abs((parts[-1][1] - TAG) / len(MP3) - at) < 2, (parts, at)
+    time.sleep(1.5); a = e.tool("Back 20.", action="seek", seconds=-20); assert at - 20 <= secs(a["goes_on_at"]) < at - 10, (a, at)
+    a = e.tool("From the beginning.", action="seek", seconds=-99999); assert "goes_on_at" not in a and parts[-1][1] == 0, (a, parts); e.grows()
+    time.sleep(1.2); assert "not that long" in e.tool("An hour on.", action="seek", seconds=3600)["error"]; e.grows()
+    print("ok   thirty seconds on, back, to the beginning; not past its end")
+
+    a = e.tool("The episode before.", action="previous"); assert a["episode"].startswith("Episode 2999 ") and a["date"].startswith("Friday 2026-12-25"), a
+    a = e.tool("The next.", "music", do="next"); assert a == {"done": True}, a; until(lambda: parts[-1][0] == "the-daily-3000", "the newer one"); assert "no newer" in e.tool("Next.", action="next")["error"]
+    f = e.f("direct-podcasts.json"); e.tool("No more of it.", action="stop"); e.p.kill(); e.p.wait(5); s = json.load(open(f))
+    h = 14695981039346656037
+    for c in b"the-daily-2700": h = (h ^ c) * 1099511628211 % 2 ** 64
+    s[0].update(id=f"{h:016x}", episode="Episode 2700", byte=TAG + 10 * len(MP3), ms=10000, ended=False)
+    with open(f, "w") as g: json.dump(s, g)
+    e.run(); a = e.tool("Go on.", action="resume", search="the daily", kind="podcast"); assert a["episode"].startswith("Episode 2700 ") and a["goes_on_at"] == "0:10", a
+    for want in range(2699, 2696, -1): a = e.tool("The one before.", action="previous"); assert a["episode"].startswith(f"Episode {want} "), a
+    print("ok   older and newer episodes, also around one from long ago")
+
+
+def shows(e):
+    a = e.tool("Play 99 percent invisible.", action="play", kind="podcast", search="99 percent invisible"); assert (a["podcast"], a["by"]) == ("99% Invisible", "Roman Mars"), a
+    a = e.tool("Play the Daily.", action="play", kind="podcast", search="The Daily"); assert a["by"] == "The New York Times" and "note" not in a, a
+    a = e.tool("Play the Daily.", action="play", kind="podcast", search="the breadcast podcast by someone"); assert a["podcast"] == "The Daily Breadcast" and "exactly" in a["note"], a
+    a = e.tool("Play the video.", action="play", kind="podcast", search="Video Only"); assert a["podcast"] == "Video Only: the sound", a
+    a = e.tool("Play Old First.", action="play", kind="podcast", search="Old First"); assert a["episode"].startswith("Episode 60 "), a; a = e.tool("The one before.", action="previous"); assert a["episode"].startswith("Episode 59 "), a
+    print("ok   a name said otherwise, one of two shows of a name, a feed with the oldest first")
+    a = e.tool("Play the news.", action="play", kind="podcast", search="Quick News Radio 1"); assert a["playing"] is True and a["podcast"] == "Quick News", a
+    until(lambda: any(k["show"] == "Quick News" and k["ended"] for k in kept(e)), "its end", 12); assert e.silent(); n = parts.count(("quick-news-3", 0)); assert n == 1 and "given up" not in e.text(), parts
+    d = open(e.f("radio"), "rb").read(); a = e.tool("Go on.", action="resume"); assert "no newer one" in a["error"], a
+    a = e.tool("Play the news again.", action="play", kind="podcast", search="Quick News"); assert a["playing"] is True and "goes_on_at" not in a, a
+    print("ok   an episode's end: silence, no error, nothing after it; played again it begins at the beginning")
+    a = e.tool("Go on with 99% Invisible.", action="resume", search="99% Invisible"); assert a["podcast"] == "99% Invisible" and a["playing"] is True, a
+    a = e.tool("Play some jazz.", action="play", search="Smooth Jazz World"); assert a["station"] == "Smooth Jazz World", a; until(lambda: listening == ["smooth"], "the station alone")
+    assert "live" in e.tool("Back.", action="seek", seconds=-30)["error"] and "heard here" in e.tool("Go on.", action="resume", search="Serial")["error"]
+    with open(e.f("other"), "w") as f: f.write("play")
+    until(lambda: not listening, "other music started"); a = e.tool("Go on where I was.", action="resume"); assert a["podcast"] == "99% Invisible", a; until(lambda: open(e.f("other")).read().strip() == "paused", "the other music pauses")
+    print("ok   each show has its place; the radio and other music in between")
+
+
+def odd(e):
+    a = e.tool("Shaky.", action="play", kind="podcast", search="Shaky Show"); assert a["playing"] is True, a; t = time.time(); e.grows(); until(lambda: len(parts) > 4, "connected again and again", 20)
+    at = [x[1] for x in parts]; assert at[0] == 0 and at[1] and all(y == x + 60000 for x, y in zip(at[1:], at[2:])), at; print("ok   a server that hangs up, also inside the picture: asked for the rest each time, nothing twice")
+    a = e.tool("No parts.", action="play", kind="podcast", search="No Parts"); e.grows(); time.sleep(1.2); a = e.tool("On.", action="seek", seconds=60); assert secs(a["goes_on_at"]) >= 60 and a["playing"] is True, a; e.grows(); print("ok   one that sends no parts of a file: the rest of it is picked out")
+    a = e.tool("Odd.", action="play", kind="podcast", search="Odd & Broken"); assert a["podcast"] == "Odd & Broken" and a["episode"] == "Unfinished é😀&bogus; &amp; end" and "date" not in a, a
+    e.tool("No more of it.", action="stop"); state_of["feeds"] = "gone"; e.p.kill(); e.p.wait(5); e.run(); a = e.tool("Go on.", action="resume"); assert a["podcast"] == "Odd & Broken" and a["playing"] is True, a; state_of["feeds"] = ""
+    for what, why in (("Video Alone", "cannot play"), ("Lost Feed", "cannot be reached"), ("Nothing At All", "no podcast of that name")):
+        a = e.tool("Try.", action="play", kind="podcast", search=what); assert why in a["error"], (what, a)
+    state_of["directory"] = False; a = e.tool("Try.", action="play", kind="podcast", search="Quick News"); state_of["directory"] = True; assert "directory of podcasts cannot be reached" in a["error"], a
+    assert "known" in e.tool("Keep it.", action="keep")["error"]; print("ok   titles and feeds as they come; what cannot be played or found is said; a feed that is gone: the file goes on")
+    b = Browser(WEB); assert b.login_with_button(e.p), "no login"
+    get = lambda: json.loads(b.call("GET", "/api/direct-radio")[2]); do = lambda x, want=200: (lambda r: r[0] == want or print(x, r))(b.call("POST", "/api/direct-radio", x.encode()))
+    e.tool("99.", action="play", kind="podcast", search="99% Invisible Roman Mars"); time.sleep(1.5); d = get(); assert d["state"] == "playing" and d["station"] is None and d["podcast"]["show"] == "99% Invisible" and d["podcast"]["length"] == 120, d; assert "127.0.0.1" not in json.dumps(d)
+    assert do("seek 30"); until(lambda: get()["podcast"]["at"] >= 30, "thirty on"); assert do("stop"); d = get(); assert d["state"] == "paused" and e.silent(); assert do("seek -30"); x = get(); assert x["state"] == "paused" and x["podcast"]["at"] == max(0, d["podcast"]["at"] - 30), (d, x)
+    assert do("go"); until(lambda: get()["state"] == "playing", "it goes on"); assert do("seek 9999", 400) and do("seek", 200) and do("go", 400); print("ok   page: what plays, back and forward, pause and going on")
+
+
 def main():
     if not ONLY:
-        runs = [subprocess.Popen([sys.executable, os.path.abspath(__file__)], env=dict(os.environ, ONLY=part), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True) for part in PARTS[:5]]
+        runs = [subprocess.Popen([sys.executable, os.path.abspath(__file__)], env=dict(os.environ, ONLY=part), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True) for part in PARTS[:-1]]
         for r in runs: print(r.communicate()[0], end="")
         if any(r.returncode for r in runs): sys.exit(1)
         print("PASS"); return
@@ -266,7 +395,7 @@ def main():
                 if e.text().count("login waits") > e.text().count("login approved"): e.p.send_signal(signal.SIGUSR2)
                 time.sleep(0.5)
             return
-        {"voice": voice, "music": music, "trouble": trouble, "refused": refused, "page": page}[ONLY](e)
+        {"voice": voice, "music": music, "trouble": trouble, "refused": refused, "page": page, "podcast": podcast, "shows": shows, "odd": odd}[ONLY](e)
         text = e.text(); assert not any(k in text for k in ("K-stt", "K-tts", "K-claude")), "a key in the log"
     except BaseException:
         print("".join(open(e.f("log")).readlines()[-50:]), file=sys.stderr); raise

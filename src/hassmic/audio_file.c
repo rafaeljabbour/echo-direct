@@ -151,6 +151,18 @@ static long long s_queued_us(struct stream *s)
     return q > s->burst_us ? q - s->burst_us : 0;              /* what the track holds is not seen */
 }
 
+/* An output plays on while the computer stands still, and runs dry: said here, where it is the computer's doing and not
+ * hassmic's (tests/fake_ma_sendspin.py): a thread that only sleeps 5 ms woke much later, or the file took that long */
+static void held_up(const char *by, long long us)
+{
+    if (us > 50000) fprintf(stderr, "audio: this computer held hassmic up for %lld ms (%s)\n", us / 1000, by);
+}
+static void *held_up_thread(void *arg)
+{
+    for (;;) { long long t = raw_us(); usleep(5000); held_up("asleep", raw_us() - t - 5000); }
+    return arg;
+}
+
 static int s_write_raw(struct stream *s, const void *data, size_t len);
 /* tests: the gain into the file as the mixer would get it, and into the log when it changes */
 static float music_gain = 1;
@@ -186,7 +198,9 @@ static int s_write_raw(struct stream *s, const void *data, size_t len)
     if (!s->f) return -1;
     s_queued_us(s);
     if (!s->t0) s->t0 = raw_us();
+    long long t = raw_us();
     fwrite(data, 1, len, s->f); fflush(s->f); s->written += len;
+    held_up("its file", raw_us() - t);
     while (s_queued_us(s) > 200000) usleep(2000);
     return 0;
 }
@@ -199,6 +213,8 @@ int       music_open(unsigned rate, unsigned channels)
     int r = s_open(&music, "HASSMIC_MUSIC", "/tmp/hassmic_music.raw", rate, channels);
     music.speed = ppm ? 1 + atof(ppm) * 1e-6 : 1;
     music.burst_us = burst ? atoll(burst) * 1000 : 0;
+    static int watched; pthread_t t;
+    if (ppm && !watched && !pthread_create(&t, NULL, held_up_thread, NULL)) { pthread_detach(t); watched = 1; }
     return r;
 }
 long long music_prime_us(void) { return music.burst_us ? 150000 : 0; }   /* as audio_android.c's, where there is a burst */

@@ -2309,7 +2309,7 @@ static void respond_secret(int fd, struct req *r, const char *name, char *secret
  *                                      "rev" as GET gave it; 409: something else was saved since
  *                    "test <what>"     listen, speak, an AI's number, live-<its number> or connection-<number>, in the background: GET has the outcome
  *                    "speech home" | "speech cloud" | "speech saved"   which speech service comes first
- *                    "plan {...}"      a reminder or routine, as the AIs set one: "text", "at", "repeat", "carry_out"; with "alarm": true an alarm (direct_tools.c)
+ *                    "plan {...}"      a reminder or routine, as the AIs set one: "text", "at", "repeat", "carry_out"; with "alarm": true an alarm; with "number" and "kind" it changes that one, as change_timer does (direct_plans.c)
  *                    "cancel <number>"   a timer, alarm, reminder or routine ("timers" of GET); 0: all
  *                    "ring stop" | "ring snooze"   what rings now
  *                    "remember <text>" | "forget <number>"   what the AIs are told with every question ("notes" of GET, direct_notes.c); 0: all
@@ -2345,24 +2345,22 @@ static void direct_api(int fd, struct req *r)
     } else if (post && sscanf(r->body, "speech %19s", what) == 1) {
         if (direct_speech(what)) snprintf(err, sizeof err, "bad request");
     } else if (post && !strncmp(r->body, "plan ", 5)) {
-        tools_plan(r->body + 5, err, sizeof err);
+        plans_page(r->body + 5, err, sizeof err);
     } else if (post && (!strcmp(r->body, "ring stop") || !strcmp(r->body, "ring snooze"))) {
         time_t then;
-        if (!tools_ring(r->body[6] == 'n' ? TOOLS_SNOOZE_MIN : 0, &then)) snprintf(err, sizeof err, "it is over already");
+        if (!plans_ring(r->body[6] == 'n' ? PLANS_SNOOZE_MIN : 0, &then)) snprintf(err, sizeof err, "it is over already");
     } else if (post && !strncmp(r->body, "cancel ", 7) && isdigit((unsigned char)r->body[7]) && strspn(r->body + 7, "0123456789") == strlen(r->body + 7) && strlen(r->body + 7) < 10) {
-        if (!tools_cancel(atoi(r->body + 7))) snprintf(err, sizeof err, "it is over already");
+        if (!plans_cancel(atoi(r->body + 7))) snprintf(err, sizeof err, "it is over already");
     } else if (post && !strncmp(r->body, "remember ", 9)) {
         int number; const char *why = notes_add(r->body + 9, &number);
         if (why) snprintf(err, sizeof err, "%s", why);
     } else if (post && !strncmp(r->body, "list ", 5)) {
-        struct json j = { 0 }; struct buf b = { 0 }; char no[200] = "bad request";       /* as the AIs do it */
-        if (!json_parse(&j, r->body + 5, strlen(r->body + 5)) && json_type(&j, 0) == J_OBJ) { lists_tool(&j, 0, &b); json_free(&j); if (!b.bad && b.p && !json_parse(&j, b.p, b.n)) json_str(&j, json_get(&j, 0, "error"), no, sizeof no); }
-        snprintf(err, sizeof err, "%s", no); json_free(&j); buf_free(&b);
+        lists_page(r->body + 5, err, sizeof err);
     } else if (post && sscanf(r->body, "forget %9[0-9]", what) == 1) {
         if (!atoi(what)) direct_unlearn();
         if (!notes_forget(atoi(what))) snprintf(err, sizeof err, "it is forgotten already");
     } else if (post && (!strcmp(r->body, "learn on") || !strcmp(r->body, "learn off"))) {
-        int on = r->body[7] == 'n'; if (!on) direct_unlearn(); if (notes_learning(on) != on) snprintf(err, sizeof err, "it could not be saved");
+        int on = r->body[7] == 'n'; if (notes_learning(on) != on) snprintf(err, sizeof err, "it could not be saved"); if (!on) direct_unlearn();
     } else if (post && (!strcmp(r->body, "past on") || !strcmp(r->body, "past off") || !strcmp(r->body, "past forget"))) {
         if (r->body[5] == 'f' ? past_forget() : past_switch(r->body[6] == 'n')) snprintf(err, sizeof err, "it could not be saved");
     } else if (post && !strncmp(r->body, "calendar remove ", 16)) {
@@ -2426,9 +2424,9 @@ static void mcp_api(int fd, struct req *r)
     crypto_wipe(r->bearer, sizeof r->bearer); buf_free(&b);
 }
 
-/* /api/direct-radio   GET   what plays, the favourites, the last search (direct_radio.c)
+/* /api/direct-radio   GET   what plays, a station or a podcast, the favourites, the last search (direct_radio.c)
  *                     POST  "search <words>" (in the background: GET has what was found), "play <id>", "stop", "star <id>",
- *                           "unstar <id>", "name <id> <text>" -> as GET.  All signed */
+ *                           "unstar <id>", "name <id> <text>"; for a podcast "stop", "go", "seek <seconds>" -> as GET.  All signed */
 static void station_api(int fd, struct req *r)
 {
     int post = !strcmp(r->method, "POST"); char err[200] = "", ej[440], o[500]; struct buf b = { 0 };

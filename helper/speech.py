@@ -17,7 +17,7 @@ import onnxruntime
 import soxr
 from piper_tts import PiperVoice
 
-BODY_MAX = 8 << 20          # four minutes of what the Echo sends, which stops at 15 seconds
+BODY_MAX = 8 << 20          # four minutes of what the Echo sends, which stops at one
 RATE = 24000                # what OpenAI's "pcm" is
 onnxruntime.disable_telemetry_events()
 models = Path(sys.argv[1])

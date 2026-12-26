@@ -1751,6 +1751,7 @@ static void mute_update(int was, int sound)   /* lock held: ring, sound + Home A
     if (now) { wake_ring_clear(); req_ending(PLUGIN_REQEND_MUTED); mics_off(); req_end(); led("-s", "mics-off_on"); }
     else { led("-u", "mics-off_on"); led("-s", "mics-off_end"); mics_on(); }
     if (connected && proto->mute_changed) proto->mute_changed(now);
+    arb_muted(now);
     ultrasound_mute(now);                               /* its motion comes from the microphones too */
     tell_plugins();
 }
@@ -3243,11 +3244,10 @@ static long long mono_ms(void);
  * still runs, and must not silence the others.  One ring for all of them; each new one gives the ring its full time
  * again; one press stops them all (the Echo cannot ask which).  Home Assistant sees "Timer ringing" and their names.
  * An alarm clock's ring (core_alarm_rings, direct mode) is one of them that has to wake somebody: stock's alarm tone, softly at
- * first and louder over ALARM_RISE_MS, at ALARM_LEVEL at least however far the speaker was turned down (alarm_wakes), for an
- * hour as a clock radio does (Sony's ICF-C1: about 60 minutes), whatever timer_ring says */
+ * first and louder over ALARM_RISE_MS, at ALARM_LEVEL at least however far the speaker was turned down (alarm_wakes), for as
+ * long as its caller says, whatever timer_ring does */
 #define RINGING_MAX 4
 static struct { char id[40], name[64]; int wakes; } ringing[RINGING_MAX];  /* lock held: in the order they finished */
-#define ALARM_RING_MS (3600 * 1000LL)
 #define ALARM_RISE_MS 30000
 #define ALARM_RISE_DB 18
 #define ALARM_LEVEL 60
@@ -3372,7 +3372,7 @@ static void alarm_set(int on)          /* lock held */
     ringstop_ringing(on);               /* the other Echos may end it (timer_stop_from_others, issue #161) */
 }
 
-static void ring_begin(const char *id, const char *name, unsigned total, int wakes)       /* lock held */
+static void ring_begin(const char *id, const char *name, unsigned total, int wakes_s)     /* lock held.  WAKES_S: an alarm clock, for that long */
 {
     int i = running_find(id);
     if (i >= 0) { running_drop(i); running_stale_at(); }
@@ -3386,8 +3386,8 @@ static void ring_begin(const char *id, const char *name, unsigned total, int wak
     if (i == nringing) nringing++;
     snprintf(ringing[i].id, sizeof ringing[i].id, "%s", id);
     timer_label(ringing[i].name, sizeof ringing[i].name, name, total);   /* never blank while it rings */
-    ringing[i].wakes = wakes;
-    long long until = wakes ? mono_ms() + ALARM_RING_MS : timer_ring_s ? mono_ms() + timer_ring_s * 1000LL : LLONG_MAX;
+    ringing[i].wakes = wakes_s > 0;
+    long long until = wakes_s ? mono_ms() + wakes_s * 1000LL : timer_ring_s ? mono_ms() + timer_ring_s * 1000LL : LLONG_MAX;
     if (!atomic_load(&alarm_on) || until > atomic_load(&alarm_until)) atomic_store(&alarm_until, until);
     alarm_wakes_now();
     log_private("alarm: %s rings (%d ringing)", ringing[i].name, nringing);       /* (a timer's name, as it was said) */
@@ -3397,7 +3397,7 @@ static void ring_begin(const char *id, const char *name, unsigned total, int wak
 }
 
 void core_timer_finished(const char *id, const char *name, unsigned total) { ring_begin(id, name, total, 0); }
-void core_alarm_rings(const char *id, const char *name) { ring_begin(id, name, 0, 1); }
+void core_alarm_rings(const char *id, const char *name, int s) { ring_begin(id, name, 0, s); }
 int core_rings(const char *id) { for (int i = 0; i < nringing; i++) if (!strcmp(ringing[i].id, id)) return 1; return 0; }
 
 void core_timer_cancelled(const char *id)

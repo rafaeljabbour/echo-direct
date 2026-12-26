@@ -13,8 +13,10 @@ void peers_node(const char *name, char node[64]);       /* the Echo that peers_n
 /* TEXT said aloud at the Echo NAME, NULL: at all others.  What the AI is told of it, as JSON.  L: the question's limit */
 #define PEERS_TEXT 300                      /* bytes */
 void peers_say(const char *name, const char *text, const struct limit *l, struct buf *b);
-/* TOOL with the arguments ARGS (of J) done at the Echo NAME; into B what it tells of it, or {"error"} */
-void peers_tool(const char *name, const char *tool, const struct json *j, int args, const struct limit *l, struct buf *b);
+/* TOOL with the arguments ARGS (of J) done at the Echo NAME; into B what it tells of it, or {"error"}.  SPEAKS: the version of the exchange that
+ * the request needs, 0 any; an Echo of an earlier one is not asked: it would do something else.  2 (PEERS_SPEAK): days as a list, and one that is gone known by its mark */
+#define PEERS_SPEAK 2
+void peers_tool(const char *name, const char *tool, const struct json *j, int args, int speaks, const struct limit *l, struct buf *b);
 /* The same at all others, at the same time as it was made here: into B a member ",<name>: what it tells" for each */
 void peers_tool_all(const char *tool, const struct json *j, int args, const struct limit *l, struct buf *b);
 /* The Echos that heard the last wake word too; what was asked with it, done and answered here goes to them: the next question may be theirs */

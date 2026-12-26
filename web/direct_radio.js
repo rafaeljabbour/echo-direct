@@ -1,4 +1,4 @@
-// The AI page's card "Radio" (direct_radio.c): what plays, the favourites, and a search in the directory of stations the
+// The AI page's card "Radio & podcasts" (direct_radio.c): what plays, the favourites, and a search in the directory of stations the
 // Echo asks (Radio Browser).  GET /api/direct-radio has all of it; stations are named by their id, never by an address.
 
 let dirRadioNow = null, dirRadioTimer = null, dirRadioAsked = 0, dirRadioSig = '';
@@ -12,18 +12,20 @@ const dirRadioLand = (cc) => { try { return cc ? new Intl.DisplayNames(['en'], {
 const dirRadioBox = h('input', { type: 'search', id: 'radio-words', placeholder: 'CBC Radio One, jazz, Toronto…', maxlength: 70, autocomplete: 'off', enterkeyhint: 'search' });
 
 const dirRadioCard = directCard({
-  id: 'radio', title: 'Radio', order: 50, open: false,
+  id: 'radio', title: 'Radio & podcasts', order: 50, open: false,
   summary: () => {
     if (!dirRadioNow) return '';
-    const n = dirRadioNow.favourites.length;
-    return dirRadioNow.station && dirRadioIs(dirRadioNow.station.id) ? `${dirRadioNow.station.name}, ${DIR_RADIO_STATE[dirRadioNow.state]}` : n ? `${n} favourite${n > 1 ? 's' : ''}` : 'Internet radio, no account needed';
+    const n = dirRadioNow.favourites.length, pod = dirRadioNow.podcast;
+    if (pod) return `${pod.show}, ${dirPodcastState()}`;
+    return dirRadioNow.station && dirRadioIs(dirRadioNow.station.id) ? `${dirRadioNow.station.name}, ${DIR_RADIO_STATE[dirRadioNow.state]}` : n ? `${n} favourite${n > 1 ? 's' : ''}` : 'No account needed';
   },
   render: (el) => {
     if (!dirRadioNow) { el.append(h('div', { class: 'row info' }, h('p', { class: 'help' }, 'Reading…'))); return; }
-    if (!dirRadioNow.running) { el.append(h('div', { class: 'row info' }, h('p', { class: 'help' }, 'The radio works when the Echo answers directly. Home Assistant plays stations of its own.'))); return; }
+    if (!dirRadioNow.running) { el.append(h('div', { class: 'row info' }, h('p', { class: 'help' }, 'Radio and podcasts work when the Echo answers directly. Home Assistant plays stations of its own.'))); return; }
     const s = dirRadioNow.search, now = dirRadioNow.station, typing = document.activeElement === dirRadioBox;
     el.append(...[
-      h('div', { class: 'row info' }, h('p', { class: 'help' }, 'Say “play some jazz radio”, “play CBC Radio One”, “next station” or “stop the radio”. “Save this station” makes it a favourite.')),
+      h('div', { class: 'row info' }, h('p', { class: 'help' }, 'Say “play some jazz radio”, “play CBC Radio One”, “next station” or “stop the radio”. “Save this station” makes it a favourite. For podcasts: “play the latest Daily”, “back thirty seconds”, “go on where I was”.')),
+      dirRadioNow.podcast && dirPodcastRow(dirRadioNow.podcast),
       now && dirRadioRow(now, dirRadioNow.state === 'failed' ? `Does not play: ${dirRadioNow.why}` : DIR_RADIO_STATE[dirRadioNow.state] || ''),
       ...dirRadioNow.favourites.filter((f) => !now || f.id !== now.id).map((f) => dirRadioRow(f, '')),
       h('form', { class: 'row info', onsubmit: (e) => { e.preventDefault(); const w = dirRadioBox.value.trim(); if (w) dirRadioPost(`search ${w}`); else dirRadioBox.focus(); } },
@@ -36,6 +38,17 @@ const dirRadioCard = directCard({
   },
 });
 
+const dirMinutes = (s) => `${Math.floor(s / 60)}`;
+const dirPodcastState = () => dirRadioNow.state === 'paused' ? 'paused' : dirRadioNow.state === 'failed' ? `does not play: ${dirRadioNow.why}` : DIR_RADIO_STATE[dirRadioNow.state];
+function dirPodcastRow(p) {
+  const on = ['tuning', 'playing', 'reconnecting'].includes(dirRadioNow.state);
+  const time = p.length ? `${dirMinutes(p.at)} of ${dirMinutes(p.length + 30)} min` : `${dirMinutes(p.at)} min`;
+  const move = (secs, text, label) => h('button', { onclick: () => dirRadioPost(`seek ${secs}`), 'data-k': `podcast ${secs}`, 'aria-label': label }, text);
+  return h('div', { class: 'row info' },
+    h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, p.episode), h('div', { class: 'row-val' }, [p.show, dirPodcastState(), time].filter(Boolean).join(' · ')),
+      p.length ? h('div', { class: 'progress thin' }, h('div', { style: `width:${Math.min(100, p.at / p.length * 100)}%` })) : null),
+    h('div', { class: 'ctl btns' }, move(-30, '−30 s', 'Back 30 seconds'), h('button', { 'data-k': 'podcast go', onclick: () => dirRadioPost(on ? 'stop' : 'go') }, on ? 'Pause' : 'Go on'), move(30, '+30 s', 'On 30 seconds')));
+}
 function dirRadioRow(s, state) {
   const on = dirRadioIs(s.id), star = dirRadioStar(s.id);
   const what = [state && state[0].toUpperCase() + state.slice(1), dirRadioLand(s.country), s.own && s.name].filter(Boolean).join(' · ');
@@ -56,7 +69,7 @@ function dirRadioName(s) {
 async function dirRadioSend(body) { const r = (await echo.call('POST', '/api/direct-radio', enc.encode(body))).json(); dirRadioAsked++; dirRadioTake(r); }
 async function dirRadioPost(body) { try { await dirRadioSend(body); } catch (e) { toast(errText(e)); } }
 function dirRadioTake(r) {
-  const sig = JSON.stringify(r); dirRadioNow = r;
+  const p = r.podcast, sig = JSON.stringify([r, p && Math.floor(p.at / 15)], (k, v) => k === 'at' ? 0 : v); dirRadioNow = r;     // (a podcast's place moves on: drawn again four times a minute)
   if (sig !== dirRadioSig) { dirRadioSig = sig; dirRadioCard.redraw(); }
   dirRadioNext();
 }

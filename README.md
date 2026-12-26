@@ -12,9 +12,11 @@ your own server (Ollama, LM Studio). No Alexa, no hub, and no PC once it is inst
 - **A name picks the AI.** "Alexa, ..." asks your usual one, "Alexa, smart ..." a stronger one, "Alexa, local ..." the
   one on your own computer.
 - **One key is enough.** The Echo serves its own settings page: paste a key, and it says whether it works.
+- **Interrupt it.** Say its name while it speaks, and it listens at once.
 - **It still hears you across the room**, and over its own music: Amazon's microphone processing and wake word engine stay.
-- **Alarms, timers, reminders, routines, lists, the weather, internet radio**: done on the Echo itself.
-- **Hands for the house.** Connect Home Assistant, or any MCP server, for the lights, the TV or a PC.
+- **Alarms, timers, reminders, routines, lists, the weather, internet radio, podcasts**: done on the Echo itself.
+- **Hands for the house.** Connect Home Assistant, or any MCP server, for the lights, the TV or a PC. Your automations can
+  [speak through the Echo](docs/direct.md#from-an-automation), too.
 - **It remembers** what you ask it to, and names and tastes from what you say. That is kept on the Echo, and can be [switched off](docs/direct.md#memory).
 
 ![The AI page: who answers to which name, the services that listen and speak, your place, and the folded parts below](docs/img/ai-page.png)
@@ -84,6 +86,7 @@ set up [from Windows](docs/WINDOWS.md) too, and one that runs the original `hass
 | "what was that restaurant you told me about yesterday?" | it looks that up in its past conversations |
 | "what's on Monday?" | from your Google, Outlook or iCloud calendar, once you add its address |
 | "play some jazz radio" | internet radio, no account |
+| "play the latest Daily", "back thirty seconds", "go on where I was" | podcasts, no account. "Play the news" asks once which one you like |
 | "turn off the kitchen lights", "open Netflix on the TV" | through Home Assistant or another MCP server, if you connect one |
 | "drop in on the kitchen" | you talk to whoever is there |
 | "tell everyone that dinner is ready" | your other Echos say it aloud |
@@ -107,8 +110,9 @@ ways](docs/start.md#going-back), and what differs between models. Once Amazon ha
 
 ## When something is wrong
 
-The Echo says aloud why it cannot answer, and the AI page has [the details](docs/direct.md#when-something-fails). For the
-rest: [the original's help](docs/echo-dot-assist.md#when-something-is-wrong).
+If a speech service is down, a second one takes over, once you have set one up. Otherwise the Echo says aloud why it
+cannot answer, and the AI page has [the details](docs/direct.md#when-something-fails). For the rest: [the original's
+help](docs/echo-dot-assist.md#when-something-is-wrong).
 
 ## How it works
 
@@ -121,8 +125,9 @@ rest: [the original's help](docs/echo-dot-assist.md#when-something-is-wrong).
    on the Echo    speaker
 ```
 
-Nothing is uploaded until the wake word or the button, and only when somebody spoke. Each key goes to its own service
-only. [Direct mode in detail](docs/direct.md).
+Nothing is uploaded until the wake word or the button, and only when somebody spoke. What you say stays out
+of the Echo's log unless you switch that on. Each key goes to its own service only. [Direct mode in
+detail](docs/direct.md).
 
 The code has two halves. **The body** hears, speaks and shows: that is echo-dot-assist, and its updates are merged here.
 **The brain** decides what to say and do: the AIs, the memory, the tools and the connections. That half is ours.

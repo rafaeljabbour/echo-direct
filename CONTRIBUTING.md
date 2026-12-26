@@ -37,6 +37,9 @@ make unit                                        # the C unit tests
 make DEVICE=radar STUBS=1                        # it builds for an Echo; no Amazon firmware needed (NDK r21e in toolchain/)
 ```
 
+GitHub runs all of it for every branch you push, also in your fork once you switch its Actions on. Wait for that before
+you ask for a merge. A test that fails only now and then has a fault too: say so, do not just run it again.
+
 [DEVELOPMENT.md](DEVELOPMENT.md) has every test, the other packages some need, and how to put a build on your own Echo.
 
 ## Describe the change

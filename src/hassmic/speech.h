@@ -35,6 +35,7 @@ struct speech_service {
     speech_hear *hear;
     const char *language[2];                /* what its models for listening call the language, and what others there do */
     const struct speech_way *way;
+    size_t most;                            /* bytes of a text it says at once: a longer one goes to it in pieces */
 };
 const struct speech_service *speech_at(const char *base);       /* never NULL */
 void speech_services(struct buf *b);        /* for the settings page: [{goes_to, listen, speak}], the last one's goes_to "": any other */

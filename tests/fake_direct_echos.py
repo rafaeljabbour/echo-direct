@@ -173,9 +173,16 @@ def main():
         n = len(between); a.start(ARB); b.start(ARB); together(a, b); until(lambda: len(notes(a)) == 60 and notes(a) == notes(b), "both have all of it", 30); time.sleep(3); m = len(between); time.sleep(6); assert len(between) - m < 3 and m - n < 40, (m - n, len(between) - m)
         assert page(a, b"copy")["copied_to"] == ["K\u00fcche"] and "no room" in page(a, b"remember One more.")["error"]; page(b, b"forget 0"); until(lambda: not notes(a), "all of it gone", 20); json.dump(theirs, open(os.path.join(b.dir, "direct.json"), "w"))
         print("ok   two full memories become one, one of them from a wrong clock, and are at rest then; what is forgotten is nowhere any more; the AIs are copied all the same")
-        lists = lambda e: page(e)["lists"]; page(a, b'list {"do":"add","list":"shopping","items":["Milk","Eggs"]}'); until(lambda: lists(b) == [{"list": "shopping", "items": ["Milk", "Eggs"]}], "the list at the other one", 5)
-        page(b, b'list {"do":"remove","list":"shopping","items":["Milk"]}'); until(lambda: [x["items"] for x in lists(a)] == [["Eggs"]], "taken off there, off here", 5); page(a, b'list {"do":"clear","list":"shopping"}'); until(lambda: not lists(b), "cleared for both", 5)
+        lists = lambda e: [{k: x[k] for k in ("list", "items")} for x in page(e)["lists"]]; page(a, b'list {"do":"add","list":"shopping","items":["Milk","Eggs"]}'); until(lambda: lists(b) == [{"list": "shopping", "items": ["Milk", "Eggs"]}], "the list at the other one", 5)
+        page(b, b'list {"do":"remove","marks":["%s"]}' % page(b)["lists"][0]["marks"][0].encode()); until(lambda: [x["items"] for x in lists(a)] == [["Eggs"]], "taken off there, off here", 5); page(a, b'list {"do":"clear","list":"shopping"}'); until(lambda: not lists(b), "cleared for both", 5)
         print("ok   the lists are the same at both")
+        # ------------------------------------------------------------ one of an older version, which says none
+        page(a, b"remember Tea."); until(lambda: notes(b) == ["Tea."], "a note for both", 5); b.stop(); b.env["HASSMIC_PEER_SPEAKS"] = "0"; b.start(ARB); together(a, b); at_ = time.strftime("%Y-%m-%dT%H:%M", time.localtime(time.time() + 7200))
+        d_ = use(a, "set_reminder", echo="K\u00fcche", text="Vitamins", at=at_, repeat=["mon", "thu"]); assert "older" in d_.get("error", "") and not timers(b), (d_, timers(b))
+        assert use(a, "set_reminder", echo="K\u00fcche", text="Vitamins", at=at_)["set"] and use(a, "cancel_timer", echo="K\u00fcche", number=0, kind="reminder") == {"cancelled": 1}
+        page(a, b"forget 0"); page(a, b"remember Bruno is the dog."); until(lambda: "Bruno is the dog." in notes(b), "what it can be told", 5); time.sleep(1); assert notes(b) == ["Bruno is the dog.", "Tea."] and notes(a) == ["Bruno is the dog."], (notes(a), notes(b))
+        b.stop(); del b.env["HASSMIC_PEER_SPEAKS"]; b.start(ARB); together(a, b); until(lambda: notes(a) == notes(b) == ["Bruno is the dog."], "the same once it is updated", 15); page(a, b"forget 0"); until(lambda: not notes(b), "forgotten at both", 5)
+        print("ok   an Echo of an older version is not asked for what it would misunderstand: days to repeat on, and what is forgotten; updated, it has the same")
         for e, t in ((a, "pizza"), (b, "sushi")): open(os.path.join(e.dir, "direct-past"), "w").write(line(t))
         d_ = use(a, "past_conversations", search="eat"); assert [x["you"] for x in d_["here"]["newest_first"]][-1] == "At the pizza place." and [x["you"] for x in d_["K\u00fcche"]["newest_first"]] == ["At the sushi place."] and len(d_) == 2, d_
         assert "echo" not in tool(a, "past_conversations")["input_schema"]["properties"]; print("ok   past conversations: those at the other Echo are found too")

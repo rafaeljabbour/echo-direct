@@ -14,14 +14,15 @@
  * What must hold: no read or write out of place, nothing undefined, nothing leaked, no thread that stays, and what we write as
  * JSON is JSON.
  *
- * Four files keep what is wanted here to themselves: PART 1 to 4 are they, each with one function more. */
+ * Five files keep what is wanted here to themselves: PART 1 to 5 are they, each with one function more. */
 #include <stddef.h>
 #include <stdint.h>
 void fuzz_live(int which, const char *text, size_t n);
-void fuzz_radio(const char *text, size_t n);     /* TEXT NULL: over the network */
+void fuzz_radio(const char *text, size_t n, int live);     /* TEXT NULL: over the network; LIVE 0: a podcast's file */
 void fuzz_radio_ready(void);
 void fuzz_catalog(const char *text, size_t n);
 void fuzz_later(void);
+void fuzz_no_shows(void);
 
 #if PART == 1           /* ---------------------------------------------- a live conversation, without the room's sound */
 #define _GNU_SOURCE
@@ -58,13 +59,13 @@ void fuzz_live(int which, const char *text, size_t n)
 }
 
 #elif PART == 2         /* ---------------------------------------------- a radio station */
-#include "../../src/hassmic/direct_radio.c"
+#include "../../src/hassmic/direct_player.c"
 
 /* "Name: value" lines, an empty one, then the stream: what it is, what a playlist names, and its frames until there are no more */
-void fuzz_radio(const char *text, size_t n)
+void fuzz_radio(const char *text, size_t n, int live)
 {
     struct stream *s = calloc(1, sizeof *s); struct player *p = calloc(1, sizeof *p); size_t at = 0; char line[300], *next = malloc(HTTP_URL_MAX);
-    s->ring = malloc(RING); pthread_mutex_init(&s->m, NULL); cond_mono(&s->c); atomic_store(&s->refs, 1); snprintf(s->from, sizeof s->from, "https://radio.example/a/list.m3u");
+    s->ring = malloc(RING); pthread_mutex_init(&s->m, NULL); cond_mono(&s->c); atomic_store(&s->refs, 1); s->live = live; snprintf(s->from, sizeof s->from, "https://radio.example/a/list.m3u");
     on_field(s, "", "");
     if (!text) { snprintf(s->url, sizeof s->url, "https://radio.example/a/list.m3u"); fetch_once(s); }
     while (at < n) {
@@ -75,7 +76,7 @@ void fuzz_radio(const char *text, size_t n)
     }
     if (text) on_head(s, 200, -1);
     for (size_t k; at < n && n - at < RING / 2; at += k) { k = n - at < 1000 ? n - at : 1000; uint8_t *d = malloc(k); memcpy(d, text + at, k); int over = on_data(s, d, k); free(d); if (over) break; }
-    if (!s->decided && s->nfirst) decide(s);
+    if (!s->decided && s->nfirst) decide(s, 1);
     if (s->decided == K_LIST) list_first(s, next, HTTP_URL_MAX);
     mp3dec_init(&p->mp3); p->open = 1; p->rate = 44100; p->g = 1;
     for (int more = s->kind != K_UNKNOWN; more; ) {
@@ -93,12 +94,12 @@ void fuzz_radio(const char *text, size_t n)
 /* A player that has no speaker: every other request plays, the others fail, both at once */
 static void *plays(void *arg)
 {
-    unsigned did = 0; (void)arg;
+    unsigned did = 0; struct tune t; const struct tune_source *of; (void)arg;
     pthread_mutex_lock(&R.lock);
     for (;;) {
         while (!R.want || R.gen == did) pthread_cond_wait(&R.cond, &R.lock);
-        did = R.gen;
-        if (did % 2) R.state = PLAYING; else { R.want = 0; R.state = FAILED; snprintf(R.why, sizeof R.why, "no speaker"); }
+        did = R.gen; t = R.list[R.at]; of = R.of;
+        if (did % 2) { pthread_mutex_unlock(&R.lock); of->began(&t); if (of->left) of->left(&t, 0); pthread_mutex_lock(&R.lock); if (R.gen == did) R.state = PLAYER_PLAYING; } else { R.want = 0; R.state = PLAYER_FAILED; snprintf(R.why, sizeof R.why, "no speaker"); }
         pthread_cond_broadcast(&R.cond);
     }
     return NULL;
@@ -123,6 +124,10 @@ void fuzz_catalog(const char *text, size_t n)
     buf_free(&b); free(t);
 }
 
+#elif PART == 5         /* ---------------------------------------------- the shows that were heard */
+#include "../../src/hassmic/direct_podcast.c"
+void fuzz_no_shows(void) { pthread_mutex_lock(&P.lock); P.n = 0; pthread_mutex_unlock(&P.lock); }
+
 #else                   /* ---------------------------------------------- the target */
 #include "../../src/hassmic/proto_direct.c"
 #include <fcntl.h>
@@ -133,6 +138,7 @@ void fuzz_catalog(const char *text, size_t n)
 #include "../../src/hassmic/direct_calendar.h"
 #include "../../src/hassmic/direct_phone.h"
 #include "../../src/hassmic/direct_serve.h"
+#include "../../src/hassmic/direct_spoken.h"
 
 #define NOW 1798300000                      /* 2026-12-26, whatever the clock says: seeds have dates in them */
 #define PIECES 24
@@ -348,7 +354,7 @@ static void k_post(int which, char *arg)    /* ARG: a body, as web.c hands it on
         }
         settle(); write_settings(); mcp_fresh(&(struct json){ 0 });
         break;
-    case 2: tools_plan(arg, err, sizeof err); tools_items(&b); is_json("the timers", &b, "", ""); break;
+    case 2: plans_page(arg, err, sizeof err); plans_items(&b); is_json("the timers", &b, "", ""); break;
     case 3: calendar_add(arg, err, sizeof err); calendars_put(&b); is_json("the calendars", &b, "", ""); break;
     case 4: phone_save(arg, err, sizeof err); phone_try(0); settle(); phone_status(&b); is_json("the phone", &b, "", ""); break;
     case 5: for (char *l; (l = strsep(&arg, "\n")); settle()) radio_page_do(l, err, sizeof err);
@@ -360,7 +366,14 @@ static void k_post(int which, char *arg)    /* ARG: a body, as web.c hands it on
     }
     buf_free(&b);
 }
-static void k_radio(int which, char *arg) { (void)which; (void)arg; fuzz_radio(NULL, 0); }
+static void k_voice(int which, char *arg)   /* ARG: an answer as an AI writes it, on its way to a voice */
+{
+    struct buf b = { 0 }; spoken(&b, arg);
+    for (size_t at = 0, k; at < b.n; at += k) { size_t most = 4 + (size_t)which * 30; k = spoken_piece(b.p + at, most); if (!k || k > most || k > b.n - at) bad("a piece", &b); }
+    if (b.n && spoken_words(b.p, b.n / 2) > b.n / 2) bad("words", &b);
+    buf_free(&b);
+}
+static void k_radio(int which, char *arg) { (void)arg; fuzz_radio(NULL, 0, which % 2); }
 static void k_peer_asks(int which, char *arg)
 {
     struct buf body = { 0 }, out = { 0 }; (void)which;
@@ -375,7 +388,11 @@ static void k_peer_answers(int which, char *arg)
     sealed = 1;
     if (json_parse(&a, arg, strlen(arg)) || json_type(&a, 0) != J_OBJ) { json_free(&a); json_parse(&a, "{}", 2); }
     if (which % 3 == 0) { peers_fresh(1); settle(); peers_names(&b); is_json("the rooms", &b, "[", "]"); }
-    else if (which % 3 == 1) { peers_tool("echo-a", "list_timers", &a, 0, &s, &b); is_json("a tool there", &b, "", ""); }
+    else if (which % 3 == 1) {
+        if (which > 5) { puts_(&b, "{\"here\":{}"); peers_tool_all("list_timers", &a, 0, &s, &b); puts_(&b, "}"); }
+        else peers_tool("echo-a", "list_timers", &a, 0, which > 2 ? PEERS_SPEAK : 0, &s, &b);
+        is_json("a tool there", &b, "", "");
+    }
     else { peers_say(NULL, "Dinner is ready", &s, &b); is_json("who was told", &b, "", ""); peers_heard(&near); peers_turn(&(struct peers){ 1, { "echo-a" } }, "Who?", "{}", "Me"); }
     settle(); json_free(&a); sealed = 0;
 }
@@ -396,7 +413,7 @@ static void whole_json(const char *d, size_t n)
 /* takes: the first piece is for the call, not for a connection */
 static const struct { char letter; int takes; void (*run)(int which, char *arg); } kinds[] = {
     { 'A', 0, k_think }, { 'H', 0, k_hear }, { 'S', 0, k_speak }, { 'L', 1, k_live }, { 'W', 0, k_ready }, { 'M', 1, k_mcp }, { 'C', 1, k_calendar }, { 'D', 0, k_models },
-    { 'K', 1, k_catalog }, { 'R', 0, k_radio }, { 'T', 1, k_tool }, { 'P', 1, k_post }, { 'E', 1, k_peer_asks }, { 'F', 1, k_peer_answers }, { 'J', 1, k_json },
+    { 'K', 1, k_catalog }, { 'R', 0, k_radio }, { 'T', 1, k_tool }, { 'P', 1, k_post }, { 'E', 1, k_peer_asks }, { 'F', 1, k_peer_answers }, { 'J', 1, k_json }, { 'V', 1, k_voice },
 };
 
 /* ---------------------------------------------------------------- */
@@ -409,7 +426,6 @@ int LLVMFuzzerInitialize(int *argc, char ***argv)
     setenv("HASSMIC_STATE", dir, 1); setenv("TZ", "America/Toronto", 1); setenv("HASSMIC_DIRECT_PATIENCE", "100", 1);
     write_settings();
     atomic_store(&running, 1); core_name = "Echo";
-    mic = malloc(REQUEST_S * RATE * 2);
     if (serve_switch(1, token)) abort();
     tools_start(&(struct tool_hooks){ nothing, speech_choice });
     fuzz_radio_ready();
@@ -425,11 +441,11 @@ static void forget_all(void)
     if (turns) forget(turns);
     if (to_learn.n) unlearned(to_learn.n);
     ntried = 0; memset(spare, 0, sizeof spare); memset(down, 0, sizeof down); voice_gone[0] = 0; memset(&took, 0, sizeof took); memset(&note, 0, sizeof note);
-    tools_cancel(0); notes_forget(0); tools_ring(0, NULL); past_forget();
+    plans_cancel(0); notes_forget(0); plans_ring(0, NULL); past_forget(); fuzz_no_shows();
     for (int i = 0; i < 2; i++) { struct shared *s = i ? &shared_notes : &shared_lists; shared_open(s); if (s->n) { s->n = 0; shared_keep(s); } shared_close(s); }
     { char e[200]; if (phone_set()) phone_save("{\"phone\":\"\"}", e, sizeof e); }
     while (calendars()) { struct buf b = { 0 }; struct json j = { 0 }; char t[300]; calendars_put(&b); if (json_parse(&j, b.p, b.n) || !json_str(&j, json_get(&j, json_first(&j, 0), "title"), t, sizeof t) || calendar_remove(t)) abort(); json_free(&j); buf_free(&b); }
-    for (int n; ; ) { char w[600]; enum item_kind k; if (!(n = tools_next(w, sizeof w, &k))) break; tools_said(n, 1); }       /* what somebody had said here */
+    for (int n; ; ) { char w[600]; enum item_kind k; if (!(n = plans_next(w, sizeof w, &k))) break; plans_said(n, 1); }       /* what somebody had said here */
 }
 /* D with what is to be repeated written out, in memory as large as that */
 static char *longer(const char *d, size_t n, size_t *len)
@@ -455,7 +471,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
     while (k < sizeof kinds / sizeof *kinds && kinds[k].letter != d[0]) k++;
     if (k == sizeof kinds / sizeof *kinds) return -1;
     grain = grains[(uint8_t)d[2] % 5];
-    if (d[0] == 'R' && d[1] == '0') { fuzz_radio(d + 4, size - 4); return 0; }          /* (likewise) */
+    if (d[0] == 'R' && (d[1] == '0' || d[1] == '2')) { fuzz_radio(d + 4, size - 4, d[1] == '0'); return 0; }          /* (likewise) */
     if (d[0] == 'J') { whole_json(d + 4, size - 4); return 0; }
     d = all = longer(d, size, &size); npieces = next_piece = 0; at = 4;
     for (int first = kinds[k].takes; ; first = 0) {

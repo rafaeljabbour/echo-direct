@@ -6,8 +6,8 @@
  * derive (arb_derive): "<nonce><mac><text>" in hex digits.  An answer is bound to its request's nonce.  A request says whom it is
  * for and when it was made, and one that has something done is taken once: a recording of it is worth nothing to anybody.
  *
- *   {"to": node, "at": unix time, "do": "room"}               -> {"room": the note on its settings page, "" for none, and shared_sum() of each thing they share}
- *   {... "do": "notes", "notes": shared_give() of some}       -> {"notes": shared_give() of all}; the same with "lists"
+ *   {"to": node, "at": unix time, "speaks": PEERS_SPEAK, "do": "room"} -> {"room": the note on its settings page, "" for none, "speaks", and shared_sum() of each thing they share}
+ *   {... "do": "notes", "notes": shared_give() of some}       -> {"notes": shared_give() of all}; the same with "lists"; without what is gone to one that does not speak 2
  *   {... "do": "say", "from": room or "", "text": ...}        -> {"said": true} or {"no": why not}
  *   {... "do": "tool", "name": ..., "args": {...}}            -> {"told": what the tool told, as JSON} or {"no": why not}
  *   {... "do": "turn", "q": ..., "did": [...], "a": ...}     -> {"known": true}: a question whose wake word both heard and the asking one answered
@@ -67,6 +67,10 @@ static char *opened(const char *s, const uint8_t key[32], const uint8_t *ad, uin
 
 /* ---------------------------------------------------------------- asking another */
 
+static const char OLDER[] = "its software is older and cannot do this yet";
+static int speaks(void) { const char *t = getenv("HASSMIC_PEER_SPEAKS"); return t ? atoi(t) : PEERS_SPEAK; }      /* (tests: 0, as an Echo of before December 26, 2026, which says nothing of it) */
+static void put_speaks(struct buf *b) { if (speaks()) putf(b, "\"speaks\":%d,", speaks()); }
+static int its_speaks(const struct json *j) { return (int)json_int(j, json_get(j, 0, "speaks"), 0); }
 /* Asks NODE to do ASK (the JSON's members after "at"), for at most MS.  The text of its answer in J, to be freed with it; NULL: none, WHY in a few words */
 static char *ask(const char *node, const struct buf *ask, int ms, const struct limit *l, struct json *j, const char **why)
 {
@@ -76,14 +80,14 @@ static char *ask(const char *node, const struct buf *ask, int ms, const struct l
     if (arb_member(node, id, &ip) || arb_derive(LABEL, key)) return NULL;
     if (t && (p = strstr(t, node)) && p[strlen(node)] == '=') port = atoi(p + strlen(node) + 1);
     inet_ntop(AF_INET, &(struct in_addr){ ip }, where, sizeof where); snprintf(at, sizeof at, "http://%s:%d", where, port);
-    puts_(&q, "{\"to\":"); put_json(&q, node); putf(&q, ",\"at\":%lld,", (long long)time(NULL)); put(&q, ask->p, ask->n); puts_(&q, "}"); q.bad |= ask->bad;
+    puts_(&q, "{\"to\":"); put_json(&q, node); putf(&q, ",\"at\":%lld,", (long long)time(NULL)); put_speaks(&q); put(&q, ask->p, ask->n); puts_(&q, "}"); q.bad |= ask->bad;
     seal(&body, key, NULL, &q, nonce); if (q.p) crypto_wipe(q.p, q.n);
     if (body.n > WEB_PEER_MAX) *why = "it is too much to send";
     else if (!wire_post(&(struct post){ .base = at, .path = "/api/direct-peer", .auth = "", .key = "", .headers = (const char *const[]){ "Content-Type: text/plain", NULL }, .connect_s = 2,
                                    .total_s = limit_s(limit_end(l, ms)), .stop = l ? l->stop : NULL }, &body, &out, &f)) {
         *why = "it gave no answer that makes sense";
         if (out.p && !out.bad && (text = opened(out.p, key, nonce, back)) && json_parse(j, text, strlen(text))) { free(text); text = NULL; }
-    } else if (f.status == 404) *why = "its software is older and cannot do this yet";
+    } else if (f.status == 404) *why = OLDER;
     else if (f.status == 403) *why = "it did not take the request; the clock of one of the two may be wrong";
     crypto_wipe(key, sizeof key); buf_free(&q); buf_free(&body); buf_free(&out);
     return text;
@@ -108,15 +112,15 @@ static int members(struct peer *p)          /* those of the network heard from l
     json_free(&j);
     return n;
 }
-/* S becomes the same at NODE and here: first what it has, then those of ours that it lacks, in as many requests as it takes */
-static void share(struct shared *s, const char *node)
+/* S becomes the same at NODE and here: first what it has, then those of ours that it lacks, in as many requests as it takes.  GONE: also what is gone */
+static void share(struct shared *s, const char *node, int gone)
 {
     struct buf q = { 0 }; int more = 1; char *before = NULL, open[60]; snprintf(open, sizeof open, "\"do\":\"%s\",\"%s\":", s->name, s->name); puts_(&q, open); puts_(&q, "[]");
     for (int k = 0; more && k < 20; k++) {
         struct json j = { 0 }; const char *why; char *text = ask(node, &q, ASK_MS, NULL, &j, &why); int theirs = text ? json_get(&j, 0, s->name) : -1;
         more = 0;
         if (text && before && !strcmp(text, before)) theirs = -1;       /* it took nothing of the last ones, so it would not of the next */
-        if (theirs >= 0) { shared_take(s, &j, theirs); q.n = 0; puts_(&q, open); more = shared_give(s, &q, &j, theirs, WEB_BODY_MAX / 3); }
+        if (theirs >= 0) { shared_take(s, &j, theirs); q.n = 0; puts_(&q, open); more = shared_give(s, &q, &j, theirs, gone, WEB_BODY_MAX / 3); }
         json_free(&j); free(before); before = text;
     }
     free(before); buf_free(&q);
@@ -131,7 +135,7 @@ static void *read_rooms(void *arg)
             struct json j = { 0 }; char *text = ask(p[i].node, &q, ASK_MS, NULL, &j, &why);
             if (text) json_str(&j, json_get(&j, 0, "room"), p[i].room, sizeof p[i].room);
             now = sums_now(); all &= text != NULL;
-            for (size_t k = 0; text && k < SAME; k++) if (json_str(&j, json_get(&j, 0, same[k]->sum), its, sizeof its) && its[0] && strcmp(its, now.of[k])) share(same[k], p[i].node);
+            for (size_t k = 0; text && k < SAME; k++) if (json_str(&j, json_get(&j, 0, same[k]->sum), its, sizeof its) && its[0] && strcmp(its, now.of[k])) share(same[k], p[i].node, its_speaks(&j) >= 2);
             json_free(&j); free(text);
         }
         now = sums_now();
@@ -221,13 +225,15 @@ void peers_say(const char *name, const char *text, const struct limit *l, struct
 void peers_tool_all(const char *tool, const struct json *j, int args, const struct limit *l, struct buf *b)
 {
     struct peer p[PEERS]; int n = named(p);
-    for (int i = 0; i < n; i++) { puts_(b, ","); put_json(b, p[i].room); puts_(b, ":"); peers_tool(p[i].room, tool, j, args, l, b); }
+    for (int i = 0; i < n; i++) { puts_(b, ","); put_json(b, p[i].room); puts_(b, ":"); peers_tool(p[i].room, tool, j, args, 0, l, b); }
 }
-void peers_tool(const char *name, const char *tool, const struct json *j, int args, const struct limit *l, struct buf *b)
+void peers_tool(const char *name, const char *tool, const struct json *j, int args, int needs, const struct limit *l, struct buf *b)
 {
-    char node[64], no[200]; const char *why; struct json r = { 0 }; struct buf q = { 0 }; peers_node(name, node);
+    char node[64], no[200], *text = NULL; const char *why = NULL; struct json r = { 0 }; struct buf q = { 0 }; peers_node(name, node);
+    if (needs) { puts_(&q, "\"do\":\"room\""); if ((text = ask(node, &q, ASK_MS, l, &r, &why))) why = its_speaks(&r) < needs ? OLDER : NULL; json_free(&r); r = (struct json){ 0 }; free(text); text = NULL; q.n = 0; }
     puts_(&q, "\"do\":\"tool\",\"name\":"); put_json(&q, tool); puts_(&q, ",\"args\":"); wire_raw(&q, j, args);
-    char *text = ask(node, &q, TOOL_MS, l, &r, &why); int told = text ? json_get(&r, 0, "told") : -1;
+    if (!why) text = ask(node, &q, TOOL_MS, l, &r, &why);
+    int told = text ? json_get(&r, 0, "told") : -1;
     if (told >= 0) wire_raw(b, &r, told);
     else {
         if (text && json_str(&r, json_get(&r, 0, "no"), no, sizeof no)) why = no;
@@ -291,7 +297,7 @@ static const char *tool_here(const struct json *j, struct buf *b)      /* NULL, 
     struct limit l = { NULL, limit_now() + TOOL_MS - 1000 }; struct buf told = { 0 }; char name[40]; const char *no = NULL;
     json_str(j, json_get(j, 0, "name"), name, sizeof name);
     if (!direct_running()) return "it answers through Home Assistant";
-    if (tools_run_asked(name, j, json_get(j, 0, "args"), &l, &told)) no = "its software is older and cannot do this yet";
+    if (tools_run_asked(name, j, json_get(j, 0, "args"), &l, &told)) no = OLDER;
     else { puts_(b, "{\"told\":"); puts_(b, told.p ? told.p : "{}"); puts_(b, "}"); b->bad |= told.bad; }
     buf_free(&told);
     return no;
@@ -323,14 +329,14 @@ int peers_answer(const char *body, struct buf *out)
     json_str(&j, json_get(&j, 0, "to"), to, sizeof to); json_str(&j, json_get(&j, 0, "do"), what, sizeof what);
     if (strcmp(to, core_node_name()) || at < now - SKEW_S || at > now + SKEW_S) goto out;
     for (size_t i = 0; i < SAME; i++) if (!strcmp(what, same[i]->name)) s = same[i];
-    if (!strcmp(what, "room")) { struct sums now = sums_now(); web_note(room, sizeof room); puts_(&a, "{\"room\":"); put_json(&a, room); for (size_t i = 0; i < SAME; i++) putf(&a, ",\"%s\":\"%s\"", same[i]->sum, now.of[i]); puts_(&a, "}"); }
-    else if (s) { shared_take(s, &j, json_get(&j, 0, s->name)); putf(&a, "{\"%s\":", s->name); shared_give(s, &a, NULL, -1, 0); puts_(&a, "}"); }     /* (twice does no harm) */
+    if (!strcmp(what, "room")) { struct sums now = sums_now(); web_note(room, sizeof room); puts_(&a, "{"); put_speaks(&a); puts_(&a, "\"room\":"); put_json(&a, room); for (size_t i = 0; i < SAME; i++) putf(&a, ",\"%s\":\"%s\"", same[i]->sum, now.of[i]); puts_(&a, "}"); }
+    else if (s) { shared_take(s, &j, json_get(&j, 0, s->name)); putf(&a, "{\"%s\":", s->name); shared_give(s, &a, NULL, -1, its_speaks(&j) >= 2, 0); puts_(&a, "}"); }     /* (twice does no harm) */
     else if (!first_time(nonce)) goto out;
     else if (!strcmp(what, "say")) { if (!(no = say_here(&j))) puts_(&a, "{\"said\":true}"); }
     else if (!strcmp(what, "tool")) no = tool_here(&j, &a);
     else if (!strcmp(what, "turn")) { turn_here(&j); puts_(&a, "{\"known\":true}"); }
     else if (!strcmp(what, "take")) { if (take_here(&j, why, sizeof why)) no = why; else puts_(&a, "{\"taken\":true}"); }
-    else no = "its software is older and cannot do this yet";
+    else no = OLDER;
     if (no) { puts_(&a, "{\"no\":"); put_json(&a, no); puts_(&a, "}"); }
     seal(out, key, nonce, &a, mine);
     rc = out->bad ? -1 : 0;

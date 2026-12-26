@@ -32,6 +32,7 @@ const DIRECT_PAGES = {
 const DIRECT_SUB = {
   mic_level: 'How loud your voice is sent to be understood',
   do_not_disturb: 'No Drop In from your other Echos',
+  timer_stop_from_others: '"Stop" said to another Echo stops a timer or an alarm here too',
   wake_word_in_request: 'The wake word is sent along with your question',
   https_verify: 'Makes sure a music server is the one it says it is',
   log_network: 'Connections, clock, network',
@@ -57,8 +58,8 @@ const DIRECT_HELP = {
   answer_by_voice: 'Lets you answer a ringing Drop In (with "After the action button") or a plugin\'s call by saying "<wake word>, answer" to the Echo that rings. Phone calls over Bluetooth can be answered that way anyway. The cost: a TV that says the same while it rings answers too. Off by default.',
   drop_in: 'Talk between two of your Echos, as Alexa\'s Drop In: ask for it ("drop in on the other Echo"), or use the Drop In button of an Echo on the Echos page. End it with the action button, "<wake word>, stop" or "hang up", on either Echo. The ring shows green meanwhile. Off: this Echo neither calls nor can be called. Only Echos paired with this one can call it, never with do not disturb on, the microphones off, or while it is in a live conversation.',
   duck_for_others: 'Turns this Echo\'s music down while another Echo near you answers, and back up when that one is done. An Echo in another room that did not hear you plays on. Needs the Echos paired and arbitration on (Echos page), on both. On by default.',
-  timer_stop_from_others: 'While a timer or an alarm rings here, "<wake word>, stop" said to any other of your paired Echos stops it too, in whatever room that is. Set it on the Echo whose ring may be ended that way. Off by default.',
-  timer_stop_any: 'While a timer rings, whatever you say after the wake word stops it. The cost: a question during the ring is not answered. Off by default.',
+  timer_stop_from_others: 'While a timer or an alarm rings here, "<wake word>, stop" said to any other of your paired Echos stops it too, in whatever room that is: a "stop" for the music in the kitchen ends the alarm in the bedroom first. Set it on the Echo whose ring may be ended that way. Off by default.',
+  timer_stop_any: 'While a timer rings, whatever you say after the wake word stops it. The cost: a question during the ring is not answered. An alarm rings on until you say "stop". Off by default.',
   screen_clock: 'Where the screen would go dark, it shows the time and the date instead. A touch brings the face back. Off by default.',
   sendspin_unpaired: 'Lets any Music Assistant server on the network play here without pairing. Off: only one that was given this Echo\'s pairing token may play.',
   https_verify: 'Whether the Echo checks who it is talking to when a Music Assistant server uses https://. Leave it on, unless your own server has a certificate it made itself. The AIs and speech services are always checked.',

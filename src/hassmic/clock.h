@@ -3,6 +3,7 @@
 #define CLOCK_H
 #include <stddef.h>
 #include <stdint.h>
+#include <time.h>
 
 /* From here on every line hassmic (and what it runs) writes to stderr starts with when it was written.  Call once, early,
  * before any thread starts.  The log keeps its lines when hassmic dies: a process of its own writes them out. */
@@ -26,6 +27,8 @@ int  clock_zone_country(const char *zone, char cc[3]);      /* the country a zon
  * 0, 0 or out of range: none.  Any lock may be held. */
 void clock_home(double lat, double lon);
 void clock_home_expect(void);                   /* zone.home asked for: the zone waits up to 2 s for it (once a run) */
+/* the time here.  The zone may have changed since the last call (another process or thread learned it): localtime_r alone need not look */
+static inline void local_time(time_t t, struct tm *tm) { tzset(); localtime_r(&t, tm); }
 int  clock_synced(void);                        /* root set the clock since boot, from Home Assistant or NTP */
 int  clock_ha(void);                            /* root set it from Home Assistant since boot (its keyed link) */
 /* an NTP server's time (sntp.c), right at CLOCK_BOOTTIME boot_cs (centiseconds), handed to root as Home Assistant's

@@ -11,8 +11,8 @@ const values = {}, kept = {}, listeners = {}, calls = [], timers = []; let answe
 const ctx = vm.createContext({
   console, Intl, crypto, btoa, Uint8Array, setInterval: () => 0, clearTimeout: () => {}, setTimeout: (f, ms) => { timers.push(ms); return 0; },
   window: { addEventListener: () => {} }, document: { hidden: false, addEventListener: (n, f) => { listeners[n] = f; } },
-  h: (tag, attrs, ...kids) => ({ tag, attrs, text: kids.flat(Infinity).filter((k) => k != null && k !== false).map((k) => (typeof k === 'object' ? k.text : String(k))).join('') }),
-  settingValue: (n) => values[n], toast: () => {}, errText: String, icon: () => null, directHomePaint: () => {}, store: (k, v) => (v === undefined ? kept[k] : void (kept[k] = v)), renderTop: () => {}, paintStatus: () => {}, state: { direct: true }, curPage: 'overview',
+  h: (tag, attrs, ...kids) => ({ tag, attrs, kids: kids.flat(Infinity), text: kids.flat(Infinity).filter((k) => k != null && k !== false).map((k) => (typeof k === 'object' ? k.text : String(k))).join('') }),
+  titled: (title, ...rows) => ({ tag: 'div', attrs: {}, kids: rows.flat(Infinity), text: title }), settingValue: (n) => values[n], toast: () => {}, errText: String, icon: () => null, directHomePaint: () => {}, store: (k, v) => (v === undefined ? kept[k] : void (kept[k] = v)), renderTop: () => {}, paintStatus: () => {}, state: { direct: true }, curPage: 'overview',
   echo: { call: async (...a) => { calls.push(a); if (!answer) throw new Error('offline'); return { json: () => answer }; } },
 });
 vm.runInContext(`${read('direct.js')}\n${read('direct_home.js')}\n${read('direct_update.js')}\n${read('direct_lists.js')}\n${read('direct_phone.js')}\ndirectHomePaint = directWakePaint = () => {};
@@ -108,6 +108,11 @@ async function main() {
   const made = new Set(Array.from({ length: 200 }, () => run('phoneName()'))); assert.equal(made.size, 200); for (const n of made) assert.match(n, /^echo(-[a-hjkmnp-z2-9]{4}){3}$/);
   assert.equal(run("phoneAddress('https://x.example/t', '')"), 'https://x.example/t');
   for (const token of ['tk_abc', 'tk_abcd', 'tk_a?>~~?']) { ctx.t = token; const q = run("phoneAddress('https://x.example/t', t)").split('?auth=')[1]; assert.match(q, /^[\w-]+$/); assert.equal(Buffer.from(q, 'base64url').toString(), `Bearer ${token}`); }
+
+  // ticked off a list: by what the entry is known by, not by its words
+  const find = (n, tag, out = []) => { if (n && n.attrs) { if (n.tag === tag) out.push(n); (n.kids || []).forEach((k) => find(k, tag, out)); } return out; };
+  ctx.d = { ...all(ai(works), part(works), part(works)), lists: [{ list: 'shopping', items: ['Milk', 'Milk chocolate'], marks: ['#1', '#2'] }] }; run('have(d)'); calls.length = 0; answer = ctx.d;
+  await find(run('homeLists()'), 'button').find((b) => b.attrs['aria-label'] === 'Done: Milk chocolate').attrs.onclick(); assert.equal(calls[0][2], 'list {"do":"remove","marks":["#2"]}'); answer = null;
 
   // the first answer is asked for in a hidden window too, again soon when it failed, and anew when the window is looked at
   run('dir = null'); ctx.document.hidden = true; calls.length = timers.length = 0;

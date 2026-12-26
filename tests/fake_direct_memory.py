@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """What direct mode remembers without being asked to, on build/hassmic-host: facts that an AI notices once a conversation is over
 (direct_notes.c, proto_direct.c learn), and what was said in the last weeks (direct_past.c).  Both until they are switched off."""
-import json, os, signal, stat, sys, time
+import json, os, signal, stat, sys, threading, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from fake_direct_faults import BUSY, Echo, play, text, use
 
@@ -15,7 +15,7 @@ def post(echo, body): echo.page(); st, _, out = echo.browser.call("POST", "/api/
 
 def noticed(port):
     """A conversation counts as over after 6 s here (2 % of 5 minutes)"""
-    script = []; echo = Echo(port, lambda service, j: script.pop(0) if learns(j) and script else text("Fine."), HASSMIC_DIRECT_PATIENCE="2", routes=lambda at: [{"title": t, "names": [t.lower()], "api": "anthropic", "url": at(t.lower()), "key": "K", "model": "m"} for t in ("Usual", "Other")])
+    script = []; echo = Echo(port, lambda service, j: (lambda x: x() if callable(x) else x)(script.pop(0) if learns(j) and script else text("Fine.")), HASSMIC_DIRECT_PATIENCE="2", routes=lambda at: [{"title": t, "names": [t.lower()], "api": "anthropic", "url": at(t.lower()), "key": "K", "model": "m"} for t in ("Usual", "Other")])
     notes = lambda: [(x["number"], x["text"], x["noticed"]) for x in echo.page()["notes"]]
     looks = lambda: [r for r in echo.asked() if learns(r)]
     try:
@@ -45,7 +45,12 @@ def noticed(port):
         echo.ask("What now?"); echo.until(lambda: any("oboe" in x[1] for x in notes()), "the next look, at that too", 20); assert looks()[-1]["messages"][0]["content"] == "- I play the oboe.\n- What now?\n", looks()[-1]["messages"]
         n = len(notes()); time.sleep(7); assert all("oboe" not in r["messages"][0]["content"] for r in looks()[3:]), "looked through again"
         yield "the AI could not look through it: it is looked through later, once"
-        assert post(echo, "learn off")[1]["learns"] is False and len(notes()) == n; echo.ask("I like cocoa."); time.sleep(8); assert not looks()
+        for how in "forget 0", "learn off":
+            post(echo, "learn on"); open_, script[:] = threading.Event(), [lambda: open_.wait(10) and keep(("Has a daughter called Mia.", 0)), text("done")]
+            echo.ask("My daughter is called Mia."); echo.until(looks, "a look at it"); assert post(echo, how)[0] == 200; open_.set(); time.sleep(2); assert not any("Mia" in x[1] for x in notes()), (how, notes())
+            post(echo, "remember The user has a dog."); script.clear()
+        yield "all is to be forgotten, or no more learned, while an AI looks through the words: nothing of it is kept"
+        n = len(notes()); assert post(echo, "learn off")[1]["learns"] is False; echo.ask("I like cocoa."); time.sleep(8); assert not looks()
         yield "switched off, nothing new is kept"
     except BaseException: print(echo.log()[-3000:]); raise
     finally: echo.proc.kill()
@@ -54,26 +59,27 @@ def noticed(port):
 def past(port):
     """What was said is kept here, and looked up"""
     script = []; echo = Echo(port, lambda service, j: script.pop(0) if script else text("Try Pizzeria Libretto."))
-    def look(**args): script[:] = [use("past_conversations", **args), text("That one.")]; return told(echo.ask("What was it?")[0][1])[-1]["here"]
+    def ask(words): r = echo.ask(words); echo.idle(); return r        # (what was heard is written down once it was)
+    def look(**args): script[:] = [use("past_conversations", **args), text("That one.")]; return told(ask("What was it?")[0][1])[-1]["here"]
     said = lambda a: [x["user"] for x in a["newest_first"]]; p = echo.f("direct-past")
     try:
-        assert echo.page()["past"] == {"on": True, "count": 0} and post(echo, "past off")[1]["past"]["on"] is False; asked, _ = echo.ask("Where can we eat pizza?"); assert "past_conversations" not in tools(asked[0]) and not os.path.exists(p)
+        assert echo.page()["past"] == {"on": True, "count": 0} and post(echo, "past off")[1]["past"]["on"] is False; asked, _ = ask("Where can we eat pizza?"); assert "past_conversations" not in tools(asked[0]) and not os.path.exists(p)
         assert post(echo, "past on")[1]["past"] == {"on": True, "count": 0}
         yield "on as it comes; switched off, the AI is not offered it"
-        asked, _ = echo.ask("Where can we eat pizza?"); assert "past_conversations" in tools(asked[0]) and stat.S_IMODE(os.stat(p).st_mode) == 0o600
-        echo.ask("Is it far?"); a = look(search="restaurant pizza"); assert said(a)[-1] == "Where can we eat pizza?" and a["newest_first"][0]["you"] == "Try Pizzeria Libretto." and time.strftime("%Y-%m-%d") in a["newest_first"][0]["when"], a
+        asked, _ = ask("Where can we eat pizza?"); assert "past_conversations" in tools(asked[0]) and stat.S_IMODE(os.stat(p).st_mode) == 0o600
+        ask("Is it far?"); a = look(search="restaurant pizza"); assert said(a)[-1] == "Where can we eat pizza?" and a["newest_first"][0]["you"] == "Try Pizzeria Libretto." and time.strftime("%Y-%m-%d") in a["newest_first"][0]["when"], a
         assert len(said(look(search="elephant"))) == 3 and echo.page()["past"]["count"] == 4
         yield "looked up by a few words: what was asked, answered, and when"
         now = int(time.time()); old = lambda days, q: json.dumps({"at": now - days * 86400, "user": q, "you": "Yes. " + "\u00e9" * 900}) + "\n"
         echo.write("direct-past", old(40, "Older than that?") + old(20, "Three weeks ago?") + old(2, "The day before yesterday?") + '{"at": 17'); echo.again()
         a = look(days=30); assert said(a) == ["The day before yesterday?", "Three weeks ago?"], said(a); assert said(look(days=1))[-1] != "The day before yesterday?"; a = look(days=5); assert said(a)[1:] == ["What was it?", "The day before yesterday?"] and len(a["newest_first"][2]["you"].encode()) < 1400, a
-        echo.write("direct-past", old(2, "The day before yesterday?") + '{"at": 17'); echo.again(); echo.ask("Kept?"); a = look(days=30); assert said(a) == ["Kept?", "The day before yesterday?"], a
+        echo.write("direct-past", old(2, "The day before yesterday?") + '{"at": 17'); echo.again(); ask("Kept?"); a = look(days=30); assert said(a) == ["Kept?", "The day before yesterday?"], a
         yield "of the days asked for, and nothing older than thirty; a line that a power cut broke does no harm"
-        echo.write("direct-past", "".join(old(1, f"Question {i}?" if i != 300 else "Elephants?") for i in range(600))); echo.again(); echo.ask("One more?"); assert 495 <= echo.page()["past"]["count"] <= 501, echo.page()["past"]
+        echo.write("direct-past", "".join(old(1, f"Question {i}?" if i != 300 else "Elephants?") for i in range(600))); echo.again(); ask("One more?"); assert 495 <= echo.page()["past"]["count"] <= 501, echo.page()["past"]
         a = look(search="question"); assert len(a["newest_first"]) == 20 and a["left_out"] > 400 and said(a)[0] == "Question 599?", (said(a), a["left_out"]); a = said(look(search="big elephant")); assert len(a) == 20 and a[-1] == "Elephants?" and "Question 599?" in a, a
         yield "never more than six hundred, and twenty for one look: what has the words, then the newest"
-        assert post(echo, "past forget")[1]["past"] == {"on": True, "count": 0} and not os.path.exists(p); echo.ask("Again?"); assert echo.page()["past"]["count"] == 1
-        assert post(echo, "past off")[1]["past"] == {"on": False, "count": 0} and not os.path.exists(p); echo.ask("Now?"); assert not os.path.exists(p)
+        assert post(echo, "past forget")[1]["past"] == {"on": True, "count": 0} and not os.path.exists(p); ask("Again?"); assert echo.page()["past"]["count"] == 1
+        assert post(echo, "past off")[1]["past"] == {"on": False, "count": 0} and not os.path.exists(p); ask("Now?"); assert not os.path.exists(p)
         yield "forgotten at once; switched off, all of it is deleted"
     except BaseException: print(echo.log()[-3000:]); raise
     finally: echo.proc.kill()
@@ -98,8 +104,17 @@ def lists(port):
         assert "one of" in post(echo, "list {}")[1]["error"] and post(echo, "list nonsense")[0] == 400; post(echo, 'list {"do":"add","list":"shopping","items":["Eggs"]}'); assert page()["shopping"] == ["2 liters of milk", "salt: fine", "Eggs"], page()
         echo.again(); assert page() == {"shopping": ["2 liters of milk", "salt: fine", "Eggs"], "to  do": ["call Anna"]}, page(); assert stat.S_IMODE(os.stat(echo.f("direct-lists")).st_mode) == 0o600
         yield "the page does the same; kept over a restart, and what makes no sense is refused in words"
+        listed = lambda name: next(x for x in echo.page()["lists"] if x["list"] == name); on = lambda what, **args: post(echo, "list " + json.dumps({"do": what, **args}))
+        on("add", list="shop", items=["Milk", "Milk chocolate", "Eggs"]); milk, choc, eggs = listed("shop")["marks"]
+        assert on("remove", marks=[milk])[0] == 200; st, a = on("remove", marks=[milk]); assert st == 400 and "off the list" in a["error"] and listed("shop")["items"] == ["Milk chocolate", "Eggs"], (st, a, listed("shop"))
+        assert on("remove", marks=[eggs, choc])[0] == 200 and "shop" not in page()
+        yield "ticked off twice, as by two phones: only that one goes, not another with the same word"
+        long_ = ["\u00fc" * 98, "z" * 260]; a = do(do="add", list="shopping", items=[*long_, "Jam"]); assert a["added"] == ["Jam"] and a["no_room_for"][0] == long_[0] and a["no_room_for"][1].startswith("zzz"), a
+        st, a = on("add", list="shopping", items=[*long_, "Tea"]); assert st == 400 and "\u00fc\u00fc\u2026" in a["error"] and "zzz\u2026" in a["error"] and "Tea" not in a["error"] and page()["shopping"][3:] == ["Jam", "Tea"], (st, a)
+        assert on("remove", marks=listed("shopping")["marks"][3:])[0] == 200
+        yield "what is too long is named, to the AI and on the page"
         a = do(do="clear", list="shopping"); assert len(a["removed"]) == 3 and a["now_on_it"] == [] and list(page()) == ["to  do"] and "milk" not in open(echo.f("direct-lists")).read(), a
-        a = do(do="add", list="big", items=[f"Thing {i}" for i in range(210)]); assert len(a["added"]) == 199 and len(a["no_room_for"]) == 11, a
+        a = do(do="add", list="big", items=[f"Thing {i}" for i in range(210)]); assert len(a["added"]) == 199 and len(a["no_room_for"]) == 11, a; st, a = on("add", list="big", items=["Insulin", "A", "B", "C", "D"]); assert st == 400 and "Insulin" in a["error"] and "and 2 more" in a["error"] and "200 things" in a["error"], (st, a)
         yield "cleared, its words are gone from the Echo; two hundred things at most"
     except BaseException: print(echo.log()[-3000:]); raise
     finally: echo.proc.kill()

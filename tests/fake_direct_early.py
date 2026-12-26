@@ -23,12 +23,64 @@ def pauses(port):
         numbered(echo, 0.2); asked, _ = echo.ask(); time.sleep(0.3)
         assert len(heard(echo)) == 1 and question(asked[0]) == "Words 1." and words_ms(echo)[-1] < 150, (heard(echo), words_ms(echo))
         yield "a question without a pause: asked for once, and its words are there when it is over"
-        n = numbered(echo); echo.idle(); echo.seen.clear(); echo.room(False); speech = [i % 16000 < 8000 for i in range(64000)]
-        echo.proc.send_signal(signal.SIGUSR1); time.sleep(0.4)
-        with open(echo.f("cap.raw"), "r+b") as g: g.write(array.array("h", (int(9000 * math.sin(i * 0.15)) if on else 0 for i, on in enumerate(speech))).tobytes())
-        time.sleep(5); assert not echo.asked(), "answered in the middle of it"; echo.room(False); over = now()
-        echo.until(echo.said, "an answer"); assert n[0] == len(heard(echo)) == 4 and question(echo.asked()[0]) == "Words 4." and heard(echo)[-1][3] > over, (n, heard(echo), over)
+        # A pause lasts until its try is there, and the end is 1.25 s off: a busy computer that stands still for a moment misses neither
+        echo.stop()
+        with open(echo.f("config"), "a") as g: g.write("end_of_request=relaxed\n")
+        echo.start(); n = numbered(echo); echo.seen.clear()
+        voice = array.array("h", (int(9000 * math.sin(i * 0.15)) for i in range(64000))).tobytes()
+        def talker(on):
+            with open(echo.f("cap.raw"), "r+b") as g: g.write(voice if on else bytes(len(voice)))
+        echo.proc.send_signal(signal.SIGUSR1)
+        for i in range(5):
+            talker(True); time.sleep(1); talker(False)
+            if i < 3: echo.until(lambda: len(heard(echo)) > i, f"try {i + 1}", 5)
+            else: time.sleep(0.6)
+            assert not echo.asked(), "answered in the middle of it"
+        over = now(); echo.until(echo.said, "an answer"); assert n[0] == len(heard(echo)) == 4 and question(echo.asked()[0]) == "Words 4." and heard(echo)[-1][3] > over, (n, heard(echo), over)
         yield "somebody who pauses five times: three tries, and the AI gets the whole"
+    except BaseException: print(echo.log()[-3000:]); raise
+    finally: echo.proc.kill()
+
+
+def talking(echo):
+    """somebody begins, and goes on without a pause"""
+    echo.idle(); echo.seen.clear(); echo.seconds.clear(); began = now(); echo.proc.send_signal(signal.SIGUSR1); time.sleep(0.3); echo.write("cap.raw", array.array("h", (int(9000 * math.sin(i * 0.15)) for i in range(64000))).tobytes()); return began
+
+
+def long(port):
+    """A request of twenty seconds"""
+    echo = Echo(port, lambda service, j: text("Fine."))
+    try:
+        talking(echo); time.sleep(20); assert not echo.seen, "cut while the user still speaks"
+        echo.write("cap.raw", bytes(128000)); echo.until(echo.said, "an answer"); assert 20 <= echo.seconds[-1] <= 24 and len(echo.asked()) == 1, echo.seconds
+        yield "a request of twenty seconds: not cut, and the whole of it is written down"
+    except BaseException: print(echo.log()[-3000:]); raise
+    finally: echo.proc.kill()
+
+
+def interrupted(port):
+    """The wake word during a long answer.  The log is as it comes, without tests/run.py's HASSMIC_LOG_TOPICS"""
+    os.environ.pop("HASSMIC_LOG_TOPICS", None); echo = Echo(port, lambda service, j: text("Quokka."))
+    def voice(h): sound = array.array("h", (int(6000 * math.sin(i * 0.1)) for i in range(24000 * 12))).tobytes(); h.send_response(200); h.send_header("Content-Length", str(len(sound))); h.end_headers(); h.wfile.write(sound)
+    try:
+        echo.voice = voice; echo.ask("Zanzibar."); time.sleep(1); began = now(); echo.voice = None; echo.ask("Marzipan."); took = now() - began
+        assert took < 6 and question(echo.asked()[0]) == "Marzipan.", took
+        yield "its name while it speaks: it listens at once, and answers that"
+        found = [w for w in ("zanzibar", "marzipan", "quokka") if w in echo.log().lower()]; assert not found and "direct: " in echo.log(), found
+        yield "what was said and answered is not in the log"
+    except BaseException: print(echo.log()[-3000:]); raise
+    finally: echo.proc.kill()
+
+
+def endless(port):
+    """A TV after a false wake that never pauses"""
+    echo = Echo(port, lambda service, j: text("Fine.")); held = lambda: int(re.search(r"VmRSS:\s+(\d+)", open(f"/proc/{echo.proc.pid}/status").read())[1])
+    try:
+        echo.words = "\u0939" * 1300; before = held(); began = talking(echo); echo.until(lambda: heard(echo), "the end of the request", 70); took = heard(echo)[0][3] - began
+        assert 55 < took < 65 and echo.seconds == [60], (took, echo.seconds); echo.until(echo.said, "an answer"); echo.idle()
+        assert question(echo.asked()[0]) == echo.words and len(echo.seconds) == 1, "not all of its words, or it listens on"
+        assert held() - before < 9000, (before, held())
+        yield "a noise that never pauses: over after a minute, uploaded once, and answered with what is there"
     except BaseException: print(echo.log()[-3000:]); raise
     finally: echo.proc.kill()
 
@@ -66,4 +118,18 @@ def lines(port):
     finally: echo.proc.kill()
 
 
-if __name__ == "__main__": play([pauses, slow, lines], 26740)
+def softly(port):
+    """The last word is said softly, after the pause at which the words were found out"""
+    echo = Echo(port, lambda service, j: text("Fine."))
+    try:
+        echo.room(False); echo.proc.send_signal(signal.SIGUSR1); time.sleep(0.4)
+        loud = lambda i: 146 if i < 24000 else 36 if 25280 <= i < 33280 else 0          # as people sound at the microphones; 12 dB less
+        with open(echo.f("cap.raw"), "r+b") as g: g.write(array.array("h", (int(loud(i) * math.sin(i * 0.15)) for i in range(64000))).tobytes())
+        echo.until(echo.said, "an answer"); wav = heard(echo)[-1][2].partition(b"WAVE")[2].partition(b"data")[2][4:]; pcm = array.array("h", wav[:len(wav) // 320 * 320])
+        level = [math.sqrt(sum(x * x for x in pcm[i:i + 160]) / 160) for i in range(0, len(pcm) - 159, 160)]; top = max(level); soft = sum(top / 8 < x < top / 2.5 for x in level)
+        assert soft >= 45, (soft, [int(x) for x in level]); yield "a last word said softly goes to the speech service too"
+    except BaseException: print(echo.log()[-3000:]); raise
+    finally: echo.proc.kill()
+
+
+if __name__ == "__main__": play([pauses, softly, long, interrupted, endless, slow, lines], 26740)

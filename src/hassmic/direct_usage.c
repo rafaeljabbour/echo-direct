@@ -26,10 +26,10 @@ static void load(void)
 }
 static int this_month(void)                 /* what is there is this month's, an older one's is gone.  0: nobody knows the month; lock held */
 {
-    char now[8]; struct tm tm; time_t t = time(NULL);
+    char now[8]; struct tm tm;
     if (!clock_synced()) return 0;
     if (!loaded) load();
-    tzset(); localtime_r(&t, &tm); strftime(now, sizeof now, "%Y-%m", &tm);
+    local_time(time(NULL), &tm); strftime(now, sizeof now, "%Y-%m", &tm);
     if (strcmp(now, month)) { strcpy(month, now); n = 0; }
     return 1;
 }

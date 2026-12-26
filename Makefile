@@ -411,13 +411,10 @@ $(OUT)/mbedtls/%.o: $(MBEDTLS_DIR)/library/%.c $(MBEDTLS_H)
 # SAN=address,undefined or SAN=thread: the PC build with GCC's checkers in it (make test-asan, test-tsan).  Its objects
 # lie beside the usual ones; build/hassmic-host is the one asked for last (build/.san), so the tests need not know.
 # Undefined behavior is a trap, which the memory checker reports ("ILL", and where): the other one's own words go past log_path.
-# A flag that is volatile (http.h's stop and those like it) is one word that says "give up" and guards nothing: the thread
-# checker is told of these reads and writes apart, and tests/tsan_volatile.c lets them pass
 SAN       ?=
 comma     := ,
 SAN_TAG   := $(if $(SAN),-$(subst $(comma),-,$(SAN)))
-SAN_FLAGS := $(if $(SAN),-O1 -g -fno-omit-frame-pointer -fsanitize=$(SAN) $(if $(findstring undefined,$(SAN)),-fsanitize-trap=undefined) $(if $(findstring thread,$(SAN)),--param=tsan-distinguish-volatile=1))
-SAN_C     := $(if $(findstring thread,$(SAN)),tests/tsan_volatile.c)
+SAN_FLAGS := $(if $(SAN),-O1 -g -fno-omit-frame-pointer -fsanitize=$(SAN) $(if $(findstring undefined,$(SAN)),-fsanitize-trap=undefined))
 build/.san: FORCE
 	@mkdir -p build; echo '$(SAN)' | cmp -s - $@ || echo '$(SAN)' > $@
 build/mbedtls-host$(SAN_TAG)/%.o: $(MBEDTLS_DIR)/library/%.c $(MBEDTLS_H)
@@ -427,7 +424,7 @@ $(OUT)/libmbedtls.a: $(patsubst $(MBEDTLS_DIR)/library/%.c,$(OUT)/mbedtls/%.o,$(
 	rm -f $@; $(AR_ARM) rcsD $@ $^
 build/libmbedtls-host$(SAN_TAG).a: $(patsubst $(MBEDTLS_DIR)/library/%.c,build/mbedtls-host$(SAN_TAG)/%.o,$(MBEDTLS_C))
 	rm -f $@; ar rcsD $@ $^
-HASSMIC := src/hassmic/main.c src/hassmic/wyoming.c src/hassmic/proto_wyoming.c src/hassmic/proto_direct.c src/hassmic/direct_tools.c src/hassmic/direct_sense.c src/hassmic/direct_phone.c src/hassmic/direct_radio.c src/hassmic/direct_mcp.c src/hassmic/direct_wire.c src/hassmic/ai.c src/hassmic/ai_messages.c src/hassmic/ai_responses.c src/hassmic/ai_chat.c src/hassmic/direct_models.c src/hassmic/direct_catalog.c src/hassmic/direct_peers.c src/hassmic/direct_serve.c src/hassmic/direct_usage.c src/hassmic/direct_shared.c src/hassmic/direct_notes.c src/hassmic/direct_lists.c src/hassmic/direct_past.c src/hassmic/direct_calendar.c src/hassmic/ical.c build/catalog.c $(sort $(wildcard src/hassmic/speech*.c)) src/hassmic/live.c src/hassmic/live_gemini.c src/hassmic/live_openai.c src/hassmic/proto_esphome.c src/hassmic/buttons.c $(RING) $(SCREEN) src/hassmic/ringdesign.c src/hassmic/ringlive.c src/hassmic/musiclight.c src/hassmic/ledq.c \
+HASSMIC := src/hassmic/main.c src/hassmic/wyoming.c src/hassmic/proto_wyoming.c src/hassmic/proto_direct.c $(sort $(wildcard src/hassmic/direct_*.c)) src/hassmic/ai.c src/hassmic/ai_messages.c src/hassmic/ai_responses.c src/hassmic/ai_chat.c src/hassmic/ical.c build/catalog.c $(sort $(wildcard src/hassmic/speech*.c)) src/hassmic/live.c src/hassmic/live_gemini.c src/hassmic/live_openai.c src/hassmic/proto_esphome.c src/hassmic/buttons.c $(RING) $(SCREEN) src/hassmic/ringdesign.c src/hassmic/ringlive.c src/hassmic/musiclight.c src/hassmic/ledq.c \
            src/hassmic/sendspin.c src/hassmic/mass.c src/hassmic/json.c src/hassmic/arb.c src/hassmic/dropin.c src/hassmic/call.c src/hassmic/duck.c src/hassmic/ringstop.c src/hassmic/ble.c src/hassmic/ble_crypto.c src/hassmic/a2dp.c src/hassmic/a2dp_codecs.c src/hassmic/hfp.c src/hassmic/scoaudio.c src/hassmic/cvsd.c src/hassmic/msbc.c src/hassmic/sbc.c src/hassmic/btout.c src/hassmic/ota.c src/hassmic/update.c src/hassmic/sources.c src/hassmic/tls.c src/hassmic/http.c src/hassmic/https.c src/hassmic/adbwifi.c src/hassmic/radio.c src/hassmic/wifi.c src/hassmic/netaddr.c src/hassmic/improv.c src/hassmic/wifimotion.c src/hassmic/wifirssi.c src/hassmic/ultrasound.c src/hassmic/ambtemp.c src/hassmic/jack.c src/hassmic/spkgain.c src/hassmic/ws.c src/hassmic/net.c src/hassmic/noise.c src/hassmic/hash.c src/hassmic/sounds.c src/hassmic/soundpack.c src/hassmic/wakeclip.c src/hassmic/micgain.c src/hassmic/micend.c src/hassmic/wakeauto.c src/hassmic/afemeta.c src/hassmic/wordtail.c src/hassmic/scorebias.c src/hassmic/stopcheck.c src/hassmic/wakealign.c src/hassmic/micdenoise.c src/hassmic/earsup.c src/hassmic/settings.c src/hassmic/web.c src/hassmic/artifacts.c src/hassmic/dha.c src/hassmic/afe_parcel.c src/hassmic/davs.c src/hassmic/diag.c src/hassmic/clock.c src/hassmic/sntp.c src/hassmic/tz.c src/hassmic/apcountry.c src/hassmic/geo.c build/geo_data.c src/hassmic/statefile.c src/hassmic/volcurve.c src/hassmic/resample.c build/web_assets.c \
            src/hassmic/wake.c src/hassmic/wake_mww.c src/hassmic/mww_features.c src/hassmic/mww_model.c src/hassmic/mww_store.c \
            src/hassmic/plugin.c src/hassmic/plugin_store.c src/hassmic/plugin_fetch.c src/hassmic/plugin_index.c src/hassmic/plugin_net.c src/hassmic/logread.c \
@@ -465,11 +462,11 @@ host_obj = $(patsubst %.c,build/host$(SAN_TAG)/%.o,$(1))
 build/host$(SAN_TAG)/%.o: %.c $(HASSMIC_H) build/.device
 	@mkdir -p $(@D)
 	cc -O2 -Wall -Wextra $(DEFS) $(SAN_FLAGS) -Isrc/include -Isdk -Isrc/hassmic $(MBEDTLS_INC) -c $< -o $@
-build/hassmic-host: $(call host_obj,$(HASSMIC) $(HOST_PC)) build/libmbedtls-host$(SAN_TAG).a build/.san $(SAN_C)
+build/hassmic-host: $(call host_obj,$(HASSMIC) $(HOST_PC)) build/libmbedtls-host$(SAN_TAG).a build/.san
 	cc $(SAN_FLAGS) $(filter %.o %.c,$^) -o $@ build/libmbedtls-host$(SAN_TAG).a -lpthread -lm -ldl -lopus -lz
 
 # The same with a screen whatever $(DEVICE) has (screen.c, the band): tests/fake_screen.py, with a stand-in UI.
-build/hassmic-host-screen: $(call host_obj,$(filter-out $(RING) $(SCREEN),$(HASSMIC)) src/hassmic/ring_band.c src/hassmic/screen.c $(HOST_PC)) build/libmbedtls-host$(SAN_TAG).a build/.san $(SAN_C)
+build/hassmic-host-screen: $(call host_obj,$(filter-out $(RING) $(SCREEN),$(HASSMIC)) src/hassmic/ring_band.c src/hassmic/screen.c $(HOST_PC)) build/libmbedtls-host$(SAN_TAG).a build/.san
 	cc $(SAN_FLAGS) $(filter %.o %.c,$^) -o $@ build/libmbedtls-host$(SAN_TAG).a -lpthread -lm -ldl -lopus -lz
 
 # ARM build with file audio but the device's wake word engine, for running under qemu-arm (tools/qrun.sh).
@@ -551,7 +548,7 @@ UNIT := $(MBEDTLS_INC) src/hassmic/hash.c src/hassmic/ws.c src/hassmic/tls.c src
 UNIT_TESTS := hash http ws noise ble_crypto micgain micend wakeauto afemeta wordtail scorebias stopcheck wakealign wifimotion wifirssi ultrasound ambtemp jack spkgain tz apcountry geo statefile ledq micdenoise earsup dha_jwt a2dp_codecs cvsd msbc scoaudio \
 	sbc web_crypto web_tar web_soundpack web_matrix web_loudness ring_pack mww blueprint_dropin buttons buttons_privacy buttons_grab afe_parcel lux ring_band ringlive ringviz sounds wifictl ringbar volcurve band_map setup_wipe setup_fixed firmware kiosk backlight avahi hasslink stockreset ledc alexaoff trial setup_answer \
 	screen ui touch json pb uninstall_boot sysinstall_aligners resample mixsteer tsguard playclose fork_release plugrun plugmsg hmplugin plugin_store plugin_broker plugin_index logread ha_names call dropin web_browse web_rows web_wall netio \
-	zb_crypto notice triage esphome_version wiki web_peer_labels web_direct helper_speech direct_radio catalog ical
+	zb_crypto notice triage esphome_version wiki web_peer_labels web_direct helper_speech direct_podcast direct_radio direct_shared direct_spoken catalog ical
 unit: $(addprefix unit-,$(UNIT_TESTS))
 unit-list:                              # CI splits make unit by these
 	@echo $(UNIT_TESTS)
@@ -623,10 +620,10 @@ unit-plugfuzz:
 FUZZ_CC   ?= clang
 FUZZ_JOBS ?= 1
 FUZZED    := src/hassmic/http.c src/hassmic/ws.c src/hassmic/json.c $(wildcard src/hassmic/direct_*.c src/hassmic/ai*.c src/hassmic/speech*.c src/hassmic/live*.c) src/hassmic/ical.c src/hassmic/proto_direct.c
-FUZZ_PART := src/hassmic/live.c src/hassmic/direct_radio.c src/hassmic/direct_peers.c src/hassmic/direct_catalog.c src/hassmic/proto_direct.c
+FUZZ_PART := src/hassmic/live.c src/hassmic/direct_player.c src/hassmic/direct_peers.c src/hassmic/direct_catalog.c src/hassmic/direct_podcast.c src/hassmic/proto_direct.c
 FUZZ_WRAP := pthread_create time getaddrinfo getnameinfo net_first net_connect tls_open tls_read tls_write tls_error tls_version tls_closed_clean tls_free \
              sha1 crypto_aead_unlock arb_derive arb_member arb_members_json clock_synced a2dp_pair a2dp_pairing
-FUZZ_O    := $(patsubst %.c,build/fuzz/%.o,$(filter-out $(FUZZ_PART),$(HASSMIC) $(HOST_PC))) $(foreach n,0 1 2 3 4,build/fuzz/part$(n).o)
+FUZZ_O    := $(patsubst %.c,build/fuzz/%.o,$(filter-out $(FUZZ_PART),$(HASSMIC) $(HOST_PC))) $(foreach n,0 1 2 3 4 5,build/fuzz/part$(n).o)
 FUZZ_C     = $(FUZZ_CC) -O1 -g -DBUF_ROOM=1 $(DEFS) -Isrc/include -Isdk -Isrc/hassmic $(MBEDTLS_INC)
 FUZZ_SAN  := -fsanitize=fuzzer-no-link,address,undefined -fno-sanitize-recover=all
 build/fuzz/%.o: %.c $(HASSMIC_H) build/.device
@@ -738,14 +735,26 @@ unit-jack:
 unit-spkgain:
 	@mkdir -p build
 	cc -O2 -Wall -Wextra -Isrc/hassmic tests/unit/spkgain_test.c src/hassmic/spkgain.c src/hassmic/logread.c -lpthread -o build/spkgain_test && build/spkgain_test
-# internet radio's inside (direct_radio.c) with stand-ins for the network and the core: rubbish from a station, calls
+# internet radio's inside (direct_radio.c, direct_player.c) with stand-ins for the network and the core: rubbish from a station, calls
 unit-direct_radio:
 	@mkdir -p build
-	cc -O1 -g -Wall -Wextra -Wno-missing-braces -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc/hassmic -Isrc/include tests/unit/direct_radio_test.c src/hassmic/json.c -lm -lpthread -o build/direct_radio_test && build/direct_radio_test
+	cc -O1 -g -Wall -Wextra -Wno-missing-braces -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc/hassmic -Isrc/include tests/unit/direct_radio_test.c src/hassmic/direct_podcast.c src/hassmic/direct_match.c src/hassmic/json.c -lm -lpthread -o build/direct_radio_test && build/direct_radio_test
+# a podcast's feed (direct_podcast.c) byte by byte, in every order, and rubbish
+unit-direct_podcast:
+	@mkdir -p build
+	cc -O1 -g -Wall -Wextra -Wno-missing-braces -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc/hassmic -Isrc/include tests/unit/direct_podcast_test.c src/hassmic/direct_match.c src/hassmic/json.c -lpthread -o build/direct_podcast_test && build/direct_podcast_test
+# what paired Echos have the same (direct_shared.c): several in one program, one off for long, full ones, older files
+unit-direct_shared:
+	@mkdir -p build
+	cc -O1 -g -Wall -Wextra -D_GNU_SOURCE -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc/hassmic -Isrc/include tests/unit/direct_shared_test.c src/hassmic/json.c src/hassmic/statefile.c src/third_party/monocypher.c -lpthread -o build/direct_shared_test && build/direct_shared_test
 # calendars (ical.c) byte by byte, with a big one and rubbish
 unit-ical:
 	@mkdir -p build
 	cc -O1 -g -Wall -Wextra -D_GNU_SOURCE -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc/hassmic -Wl,--wrap=mktime tests/unit/ical_test.c src/hassmic/ical.c -o build/ical_test && build/ical_test
+# written text as it is said, and the pieces of a long one (direct_spoken.c)
+unit-direct_spoken:
+	@mkdir -p build
+	cc -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc/hassmic tests/unit/direct_spoken_test.c src/hassmic/direct_spoken.c -o build/direct_spoken_test && build/direct_spoken_test
 unit-tz:
 	@mkdir -p build
 	cc -O2 -Wall -Wextra -Isrc/hassmic tests/unit/tz_test.c src/hassmic/tz.c -o build/tz_test && .venv/bin/python tests/unit/tz_ref.py build/tz_test
@@ -798,7 +807,7 @@ unit-helper_speech:
 unit-avahi:
 	.venv/bin/python tests/unit/avahi_test.py
 # a Wi-Fi link up that carries nothing back, joined again (issue #367): main.sh hass_link
-unit-hasslink:
+unit-hasslink: build/otatool-host
 	.venv/bin/python tests/unit/hasslink_test.py
 # Amazon's own factory reset stopped while the button's hold resets nothing (issue #429): main.sh stock_reset
 unit-stockreset:

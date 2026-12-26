@@ -2,11 +2,48 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-26 — No more long waits for a lost packet
+
+- **A moment without Wi-Fi no longer makes a question wait for seconds.** When something sent to a service gets lost, the Echo tries over a second connection at once and takes
+  the first that works. A service that is only thinking is not asked twice. When a step takes far longer than usual, the log says why (`direct: slow:`).
+
+## 2026-12-26 — Echo Dot 3: no more restart after a day and a half
+
+- **An Echo Dot 3 no longer runs out of memory after about 35 hours.** Amazon's app starter kept trying to start a
+  metrics app that cannot reach the cloud and lost a little memory each time, about 30 MB an hour, until the Dot restarted
+  by itself. It is stopped now, as on the newer models. Found and measured by the owner of six Dot 3s ([echo-dot-assist#454](https://github.com/Gamer92000/echo-dot-assist/issues/454)).
+
+## 2026-12-26 — Stories to the end
+
+- **"Tell me a story."** A long answer is said to its end. Until now it stopped in the middle of a sentence after about three minutes, much sooner in Hindi, and
+  nobody was told. After ten minutes the Echo stops and says that there is more; ask it to go on.
+- **No more "asterisk asterisk".** Headings, lists, links, emoji and other marks in an answer are not read aloud. An Echo Show still shows them.
+- **An AI of your own that thinks aloud** (`<think>`) keeps its thoughts to itself: only the answer is spoken.
+- Stopped in the middle? The AI now knows how far you heard it, so "go on" continues there.
+
+## 2026-12-26 — Steadier, and open to automations
+
+- **An automation of Home Assistant can speak through the Echo** in direct mode, with one `rest_command` to copy: [how](docs/direct.md#from-an-automation).
+  Node-RED and scripts can too. A request without an `id` is now answered with what is missing; before, it was taken and nothing happened.
+- **A request may last a minute.** Before, it was cut after 15 seconds and answered while you still spoke. It ends when you pause, as always.
+- **A router that ignores ping no longer makes an Echo leave the Wi-Fi**, up to once an hour, in direct mode or while Home Assistant is off. It concerned the
+  Echo Dots, the Echo 2 and the Echo 4.
+
+## 2026-12-26 — Podcasts and the news
+
+- **"Play the latest Daily", "play the podcast 99% Invisible".** The Echo finds the show and plays its newest episode itself: no account, no app, no computer.
+- **"Back thirty seconds", "the episode before", "go on where I was"**: for each show, also after a power cut. While you ask something the episode waits, so you miss nothing.
+- **"Play the news"** asks once which news podcast you want, and remembers it.
+- **AI** > **Radio & podcasts** shows what plays, with a pause and 30 seconds back and on.
+
+## 2026-12-26 — "Five more minutes"
+
+- **"Five more minutes." "No, make it seven in the evening." "Only on weekdays."** The timer, alarm or reminder that is set is changed, in one step. Before, the AI had
+  to look it up, delete it and set another, and could leave you with two.
+- A timer on the **Overview** has a button **+5 min**.
+
 ## 2026-12-26 — To your phone
 
-- **A home whose IPv6 leads nowhere no longer waits for it.** The Echo tried a server's addresses one after another, up to
-  ten seconds for each, before every connection. Now the next one is tried after a quarter second, and the first to answer
-  is taken.
 - **"Send me the shopping list." "Send that address to my phone."** A text comes to your phone, with a link to tap where there is one.
 - **"Where is my phone?"** It rings. A muted phone does so only after you switched that on in the app's settings; the page says where.
 - **AI** > **Your phone** sets it up in three steps with the free app ntfy, for iPhone and Android, and sends a test. An address that you gave for the phone alert
@@ -18,6 +55,20 @@ What changed for people using the Echo, newest first. Details and measurements a
 - **Answers come a little sooner again**: the Echo connects to your services while you still speak, and asks everything over the same connections. Before,
   each step of a question made its own.
 - **Gemini answers about a second sooner**: it is told to think briefly, as Claude and ChatGPT are. **AI** > the entry > **Thinking** changes it.
+- **A home whose IPv6 leads nowhere no longer waits for it.** The Echo tried a server's addresses one after another, up to
+  ten seconds for each, before every connection. Now the next one is tried after a quarter second, and the first to answer
+  is taken.
+
+## 2026-12-26 — Alarms, lists and the memory, put right
+
+- **An alarm rings on after a restart, however long it has rung**, for the rest of its hour. After ten minutes the Echo said that it was missed.
+- **Tick something off twice, as two phones can, and only that one goes.** "Milk" could take "Milk chocolate" with it.
+- The page and the AI say so when something is too long for a list, or the lists are full.
+- **"Forget everything" and switching learning off also stop an AI that is looking through your words just then.** It could still keep something from them.
+- A last word that you say softly after a short pause is heard again.
+- An Echo that was off for weeks no longer brings back what was bought meanwhile, and Echos with very full lists end up with the same.
+- **Update all your paired Echos.** One with an older version cannot set a reminder that repeats when you ask at another Echo, and the AI now says so. What you have
+  forgotten at a new one is still known to the older one until you update it.
 
 ## 2026-12-26 — An alarm clock
 
@@ -46,6 +97,7 @@ What changed for people using the Echo, newest first. Details and measurements a
 
 - **Up to 0.4 seconds sooner, with every AI and every speech service.** The Echo has your words written down at the first short pause; when you say nothing more,
   the AI gets them the moment you are done.
+- A question with pauses costs more requests to the speech service, up to four in place of one. That is paid for, or counts against a free plan's daily limit.
 - With **Requests** in the log switched on there is a line for each answer: how long the words, the AI and the voice took.
 
 ## 2026-12-26 — The memory, put right

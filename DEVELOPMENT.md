@@ -74,8 +74,10 @@ make unit                                         # C unit tests; microWakeWord 
                                                  # unit-<name>, UNIT_TESTS), so make -j unit runs them at once
 .venv/bin/python tests/run.py [-j N] [name ...]  # every PC test below, N at once, each in a network namespace of its own
                                                  # (unshare -rn); logs of those that fail, all in build/test-logs/;
-                                                 # one that failed with the others runs again alone: passing then, it is
-                                                 # flaky (a warning, <name>.first.log), not a failure; --strict: no reruns;
+                                                 # N is half the CPUs unless given, as crowded as in CI; one that
+                                                 # failed runs again alone: passing then, it is named as FLAKY
+                                                 # (<name>.first.log), and the run fails all the same; --strict: no
+                                                 # reruns; --repeat N: everything N times and a table of what failed;
                                                  # --skip <name> leaves one out; --shard K/N the K-th of N shards packed by
                                                  # each test's time (DURATIONS), --unit K/N a part of make unit (CI's way)
 .venv/bin/python tests/blueprint_dropin.py        # the Drop In blueprint against stand-ins of Home Assistant's registries,
@@ -338,6 +340,19 @@ The release job's fetch prunes the tags (`--prune --prune-tags`), so a tag delet
 Echos that installed that release keep it; a plugin built against its SDK names a version no later build carries
 the same way, which is why it is the newer (or the beta) of the two that goes.
 
+**From a branch to `main`.** Every branch that is pushed gets the whole build and all tests; only `main` and `release`
+publish. So work goes to a branch, and to `main` once CI passed it: `tools/land.sh` on the branch pushes it, waits for
+CI and moves `main` to that very commit. What fails runs once more on another runner; `land.sh` names it, and it is an
+unsteady test to repair. A commit that passed is not tested again on `main` or `release` (the version
+job's `tested`): they build and publish it, in about half the time. A push straight to `main` still works and is
+tested there, but then a failure shows when it is on `main` already.
+
+**Unsteady tests.** A test that fails now and then is a fault to repair: either it looks before what it looks for can
+be there (wait for the thing itself; no longer sleep, no retry), or hassmic has a race. A hunt runs every test many
+times, as crowded as CI does, on GitHub's runners, and prints a table (test, runs, failures, first failing line) in the
+run's summary: every Monday by itself, or `gh workflow run build.yml -r <branch> -f repeat=8` (about 5 minutes a
+round). `-f jobs=6` crowds the runners, which brings a rare race out sooner; look at what fails there before you call it one. For one test on a PC: `tests/run.py --repeat 20 <name>`.
+
 **The tests in CI.** One job, `prepare`, gets the packages the tests need (libopus, sbc-tools, mksh, netcat; their
 files under `ci-root/`, kept in the Actions cache per runner image, so apt runs only when GitHub's image is new),
 builds `make host-tests` against them and hands both on as one artifact (`tests-env`: `build/` and `ci-root/`, which
@@ -348,7 +363,7 @@ of them ran at once on one runner and a failure ran again alone; across 100 runs
 that load, and three races of hassmic's own hid among them as "flaky". The shards are packed by `DURATIONS` in
 `tests/run.py` (each test's time alone): a test that grows or a new one goes there (`build/test-logs/times.json` has
 what a run measured), or a shard runs long. The longest test bounds a shard (plugins-request, 216 s); the whole takes
-about six minutes from the push. A failed shard uploads `test-logs-<K>` (the logs and each failed test's temporary
+about seven minutes from the push. A failed shard uploads `test-logs-<K>` (the logs and each failed test's temporary
 files, `<name>.files/`).
 
 **Checkers.** Direct mode reads what services, calendars, radio stations, tool servers and other Echos send, so its

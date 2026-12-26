@@ -90,7 +90,8 @@ static int answer(const struct served *q, const struct json *j, struct buf *b)
 {
     char method[64], version[24] = "", name[64]; int params = json_get(j, 0, "params"), meta = json_get(j, params, "_meta");
     if (json_type(j, 0) != J_OBJ) { error(b, j, 0, -32600, "one request at a time, as an object"); puts_(b, "}}"); return 400; }
-    if (json_get(j, 0, "id") < 0 || !json_str(j, json_get(j, 0, "method"), method, sizeof method)) return 202;      /* a note, or an answer: nothing here waits for one */
+    if (!json_str(j, json_get(j, 0, "method"), method, sizeof method) || !strncmp(method, "notifications/", 14)) return 202;      /* an answer, or a note: nothing here waits for one */
+    if (json_get(j, 0, "id") < 0) { error(b, j, 0, -32600, "a request needs an \"id\", such as 1"); puts_(b, "}}"); return 400; }      /* (202 would tell whoever wrote it by hand that it was done) */
     json_str(j, json_get(j, meta, META "protocolVersion"), version, sizeof version);
     const char *asked = version[0] ? version : q->version; int newest = !strcmp(asked, MCP_NEWEST);
     if (asked[0] && strcmp(method, "initialize") && !known(asked)) {

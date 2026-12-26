@@ -126,14 +126,16 @@ through it, as only text passes. **Not planned until somebody wants it;** the co
 | Only the closest Echo answers | body, switched on for direct mode | `arb.c`, in direct mode too; there Echos are paired with their buttons |
 | Drop In | the same; starting one by voice is a tool of the brain | `dropin.c`, and `drop_in` in `direct_tools.c` |
 | Echos that ask each other something: rooms, announcements, tools used in another room, one memory, the AI page's settings | brain | `direct_peers.c`: a sealed request from Echo to Echo, its key and the address from `arb.c`. Not the network's broadcast messages: those are short, and nobody knows whether they arrived |
+| What is written, as it is said | brain | `direct_spoken.c`: text in, text out, for every AI and every voice. It also cuts off the first piece of a longer text, so that an answer could be said while the AI still writes: not built, it saves 0.15 s |
 | Words on the Show's screen | brain, through the door | `screen_words()`, called by direct mode too; not for live conversations |
 | Touch buttons for lights and scenes | drawing in the body, contents from the brain | touch works; no screen of this kind yet |
 | Music on several Echos | nothing to build | Music Assistant groups |
-| Routines | brain | at a time, once or again and again: `direct_tools.c`; by a phrase: something remembered (`direct_notes.c`), which the AI acts on by itself; not yet by what the Echo senses |
+| Routines | brain | at a time, once or again and again: `direct_plans.c`, a row for each kind; by a phrase: something remembered (`direct_notes.c`), which the AI acts on by itself; not yet by what the Echo senses |
 | Memory | brain | facts that go with every question, asked for or noticed: `direct_notes.c`, `learn()` in `proto_direct.c`; past conversations, looked up by a tool: `direct_past.c`. Notes are the same on all paired Echos: `direct_shared.c` keeps such a set and `direct_peers.c` compares it, the later state of a text counts; past conversations stay where they were, and a look-up asks all |
 | Lists | brain | `direct_lists.c`: one more set of `direct_shared.c`, the same on all paired Echos. Another thing to share is a line in the table of `direct_peers.c` |
 | Texts to the phone, and its ring | brain | `direct_phone.c`: one address, for the AIs, the senses and the page. ntfy alone, no contract for several services: it needs neither an account nor another computer. In homes with Home Assistant its own app is the usual one (528,000 of 615,000 installations that report their integrations, against 2,500 with ntfy and 5,000 with Pushover, [December 2026](https://analytics.home-assistant.io)), and that is reached through the connection to Home Assistant. A second service would be another `phone_send` |
 | Calendars, to read | brain | `direct_calendar.c`, by their secret address, and `ical.c`, which reads the format and knows nothing of the network |
+| Radio, podcasts | brain | one player, `direct_player.c`: a list, fetching, playing, the button, the quiet while the Echo speaks. What to play comes from a source behind `struct tune_source`: `direct_radio.c` (stations, live) and `direct_podcast.c` (files, with a place and an end). The podcasts' directory is a row of data: another one with an answer of that shape is a changed row |
 | Writing to a calendar, Gmail: connections that need a sign-in | brain | fixed tokens only |
 | The Echo's own MCP server | brain | `direct_serve.c`; which tools are for programs only, or not for them, is a column of the list in `direct_tools.c` |
 

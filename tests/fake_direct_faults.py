@@ -17,12 +17,13 @@ now = time.monotonic
 
 class Echo:
     """A pretend Echo and its services.  BRAIN(service, request) answers for the AIs: a body, or (status, body).  TLS: the services' certificate, as a PEM file;
-    their connections stay open then, as the real ones'.  over: (when, the client's port) of each connection, and of each request with its service"""
+    their connections stay open then, as the real ones'.  over: (when, the client's port) of each connection, and of each request with its service.  seconds: how
+    much sound each request to listen brought.  lines: the services' end of each connection, by the client's port"""
     def __init__(self, port, brain, routes=None, tls=None, **env):
-        self.port, self.brain, self.words, self.seen, self.state, self.lists, self.fetched = port, brain, "Do it.", [], tempfile.mkdtemp(), {}, []; self.scheme, self.opened, self.over = "https" if tls else "http", [], []; echo = self; self.voice = self.browser = None; self.hear = lambda: None
+        self.port, self.brain, self.words, self.seen, self.state, self.lists, self.fetched = port, brain, "Do it.", [], tempfile.mkdtemp(), {}, []; self.scheme, self.opened, self.over, self.seconds, self.lines = "https" if tls else "http", [], [], [], {}; echo = self; self.voice = self.browser = None; self.hear = lambda: None
         class Cloud(BaseHTTPRequestHandler):
             protocol_version = "HTTP/1.1" if tls else "HTTP/1.0"
-            def setup(self): super().setup(); echo.opened.append((now(), self.client_address[1]))
+            def setup(self): super().setup(); echo.opened.append((now(), self.client_address[1])); echo.lines[self.client_address[1]] = self.connection
             def log_message(self, *a): pass
             def do_GET(self):                               # a service's list of what it has: lists[path]; fetched: (path, headers)
                 echo.fetched.append((self.path, dict(self.headers))); out = echo.lists.get(self.path); out = out if type(out) is bytes else json.dumps(out).encode()
@@ -30,8 +31,9 @@ class Echo:
             def do_POST(self):
                 body = self.rfile.read(int(self.headers["Content-Length"])); service, _, path = self.path[1:].partition("/")
                 kind = {"audio/transcriptions": "heard", "audio/speech": "said"}.get(path, "asked")
-                j = None if kind == "heard" else json.loads(body); echo.over.append((now(), self.client_address[1], service))
+                j = body if kind == "heard" else json.loads(body); echo.over.append((now(), self.client_address[1], service))
                 echo.seen.append((kind, service, j, now()))
+                if kind == "heard": echo.seconds.append(len(body) // 32000)
                 if kind == "said" and echo.voice: return echo.voice(self)
                 if kind == "heard": echo.hear()
                 out = {"text": echo.words} if kind == "heard" else SPEECH if kind == "said" else echo.brain(service, j)
@@ -229,7 +231,7 @@ def asks(port):
         n = len(echo.said()); echo.words = words; echo.room(True); echo.until(lambda: len(echo.said()) > n, f"an answer to {words!r}, which followed a question"); echo.room(False); return echo.said()[-1]
     try:
         answers[:] = ["Which city?", "\u00ab\u03a0\u03bf\u03cd;\u00bb", "\u300c\u3069\u3053\uff1f\u300d", "**\u0623\u064a\u0646\u061f** ", "Have fun."]; echo.ask("Scout, plan my weekend.")
-        for want in answers[:]: assert answered("Paris.") == want
+        for want in answers[:]: assert answered("Paris.") == want.strip("* ")
         assert who == ["Scout"] * 5, who
         yield "a question, also in Greek, Japanese and Arabic, in quotes or bold: the Echo listens, and the AI that asked hears the answer"
         n = len(echo.seen); echo.room(True); time.sleep(5); assert len(echo.seen) == n, echo.seen[n:]; echo.room(False)

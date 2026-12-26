@@ -174,30 +174,40 @@ async def paired(env, state):
         ctl_events = []
         client.group.add_event_listener(lambda g, e: ctl_events.append(type(e).__name__))
         client.group.group_role("controller").set_supported_commands([MediaCommand.PLAY, MediaCommand.PAUSE, MediaCommand.NEXT])
-        stream = client.group.start_stream()
-        n, phase = 4800, 0
-        # 8 s of 440 Hz (the rate's integral is held for 5 s after the start's snap: time for it to learn after that), then
-        # 0.3 s of silence: the server's FLAC encoder holds back what does not fill a block of 4608
-        # samples until the stream ends, which was the tone's last 64 ms (played 3.936 s of 4, never "out")
-        for i in range(TONE_S * 10 + 3):
-            k = np.arange(phase, phase + n); s = (8000 * np.sin(2 * np.pi * 440 * k / 48000) * (i < TONE_S * 10)).astype("<i2")
-            phase += n
-            stream.prepare_audio(np.repeat(s, 2).tobytes(), fmt)
-            await stream.commit_audio()
-            await stream.sleep_to_limit_buffer(1_000_000)
-            if i == 15: player_.set_volume(30)
-            if i == 25: proc.send_signal(signal.SIGUSR2)      # action button while music plays
-        # the last second sent is still queued in the player: played out once the file holds silence after the tone
-        # (audio_file.c writes at real time)
-        def tone_out():
-            pcm = np.frombuffer(open(music, "rb").read(), dtype="<i2")
-            nz = np.flatnonzero(np.abs(pcm) > 100)
-            return len(nz) > 0 and len(pcm) - nz[-1] > 2 * 4800
-        await until(lambda: "ControllerPauseEvent" in ctl_events and player_.volume == 30 and tone_out())
+        # A computer that stands still for longer than the output's queue (0.12 s) empties it, whatever hassmic does. The
+        # stand-in output says when that happened (audio_file.c held_up): only then the tone is played anew, and the same
+        # is asked of it.  A resync without that is hassmic's, and fails
+        for again in range(5):
+            mark = len(log())
+            stream = client.group.start_stream()
+            n, phase = 4800, 0
+            # 8 s of 440 Hz (the rate's integral is held for 5 s after the start's snap: time for it to learn after that), then
+            # 0.3 s of silence: the server's FLAC encoder holds back what does not fill a block of 4608
+            # samples until the stream ends, which was the tone's last 64 ms (played 3.936 s of 4, never "out")
+            for i in range(TONE_S * 10 + 3):
+                k = np.arange(phase, phase + n); s = (8000 * np.sin(2 * np.pi * 440 * k / 48000) * (i < TONE_S * 10)).astype("<i2")
+                phase += n
+                stream.prepare_audio(np.repeat(s, 2).tobytes(), fmt)
+                await stream.commit_audio()
+                await stream.sleep_to_limit_buffer(1_000_000)
+                if i == 15: player_.set_volume(30)
+                if i == 25: proc.send_signal(signal.SIGUSR2)      # action button while music plays
+            # the last second sent is still queued in the player: played out once the file holds silence after the tone
+            # (audio_file.c writes at real time)
+            def tone_out():
+                pcm = np.frombuffer(open(music, "rb").read(), dtype="<i2")
+                nz = np.flatnonzero(np.abs(pcm) > 100)
+                return len(nz) > 0 and len(pcm) - nz[-1] > 2 * 4800
+            await until(lambda: "ControllerPauseEvent" in ctl_events and player_.volume == 30 and tone_out())
+            await client.group.stop()
+            await until(lambda: "sendspin: stream end" in log())
+            await until(lambda: "sendspin: output closed" in log()[mark:])
+            said = log()[mark:]
+            if again == 4 or not ("resynced" in said and "held hassmic up" in said): break
+            print("(the computer stood still while the tone played: played anew)", flush=True)
+            open(music, "wb").close()
         check("ControllerPauseEvent" in ctl_events, f"action button during playback sends controller pause: {ctl_events}")
         check(player_.volume == 30, f"volume command applied and echoed in client/state: {player_.volume}")
-        await client.group.stop()
-        await until(lambda: "sendspin: stream end" in log())
         check(not os.path.exists(mreq), "a server connected all along: no mDNS announcements")
         # what the rate learnt of the slow clock, kept when the output closes: the Echo's ppm, a Bluetooth speaker's
         dfile = os.path.join(state, "sendspin.drift")
@@ -222,7 +232,7 @@ async def paired(env, state):
             jumps = np.abs(np.diff(ph) - 2 * np.pi * 440 / 48000)
             # 0.000 as FLAC, Opus and PCM; 6 frames nudged at once showed as 0.23 (the analytic signal spreads a step)
             check(jumps[2000:-2000].max() < 0.03, f"tone is continuous (max phase step error {jumps[2000:-2000].max():.3f} rad)")
-        resyncs = [l for l in log().splitlines() if "resynced" in l]
+        resyncs = [l for l in log()[mark:].splitlines() if "resynced" in l]
         check(not resyncs, f"an output clock 500 ppm slow is followed without a resync: {resyncs[:2]}")
         lead = nz[0] / 48000 if len(nz) else -1
         check(0 <= lead < 2.0, f"silence padded before the scheduled start: {lead:.3f} s")

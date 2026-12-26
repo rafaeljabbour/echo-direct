@@ -1,10 +1,13 @@
-/* Internet radio's inside (src/hassmic/direct_radio.c), under ASan, with stand-ins for the network and the core: what a
+/* Internet radio's inside (src/hassmic/direct_radio.c, direct_player.c), under ASan, with stand-ins for the network and the core: what a
  * stream is told by, playlists, the titles between the audio, what a call does to it, and rubbish of every kind. */
 #define _GNU_SOURCE
 #define MINIMP3_IMPLEMENTATION
 #define MINIMP3_NO_SIMD
 #include <assert.h>
 #include <stdarg.h>
+#include "../../src/hassmic/direct_player.c"
+#define now_ms radio_now_ms                /* (both files in one here) */
+#undef AGENT
 #include "../../src/hassmic/direct_radio.c"
 
 pthread_mutex_t core_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -52,7 +55,7 @@ int http_run(struct http *r, char *err, size_t cap)
 static void until(int (*f)(void), const char *what) { for (int i = 0; i < 800; i++) { if (f()) return; usleep(10000); } fprintf(stderr, "timeout: %s\n", what); exit(1); }
 static int sounds(void) { return atomic_load(&music) && atomic_load(&opened); }
 static int silent(void) { return !atomic_load(&music) && !atomic_load(&opened) && !atomic_load(&fetchers); }
-static struct stream *blank(void) { struct stream *s = calloc(1, sizeof *s); s->ring = malloc(RING); pthread_mutex_init(&s->m, NULL); cond_mono(&s->c); atomic_store(&s->refs, 1); strcpy(s->from, "http://a/"); return s; }
+static struct stream *blank(void) { struct stream *s = calloc(1, sizeof *s); s->live = 1; s->ring = malloc(RING); pthread_mutex_init(&s->m, NULL); cond_mono(&s->c); atomic_store(&s->refs, 1); strcpy(s->from, "http://a/"); return s; }
 static int first_of(const char *text, char *out, size_t cap) { struct stream *s = blank(); put(&s->list, text, strlen(text)); int r = list_first(s, out, cap); stream_free(s); return r; }
 
 int main(void)
@@ -71,15 +74,16 @@ int main(void)
     printf("ok   what a stream is, playlists\n");
 
     fold("  R\xc3\xa9seau \xe2\x99\xa5 'L'Ann\xc3\xa9""e' ONE.fm ", a, sizeof a); assert(!strcmp(a, "reseau \xe2\x99\xa5 lannee 1 fm"));
-    struct want w; want_of(&w, "the radio station", ""); assert(w.n == 3); want_of(&w, "CBC Radio One", ""); assert(w.n == 2 && !strcmp(w.word[1], "1"));
+    struct want w; want_of(&w, "the radio station", ""); assert(w.s.n == 3); want_of(&w, "CBC Radio One", ""); assert(w.s.n == 2 && !strcmp(w.s.word[1], "1"));
     printf("ok   words\n");
 
-    /* the titles out, whatever the pieces: the audio comes through whole */
+    /* the titles out, whatever the pieces: the audio comes through whole, but the tag it begins with */
+    size_t tag = 10 + mp3[9]; assert(!memcmp(mp3, "ID3", 3) && mp3_header(mp3 + tag));
     for (size_t piece = 1; piece < 5000; piece = piece * 3 + 1) {
         struct stream *s = blank(); struct buf in = { 0 }; on_field(s, "", ""); on_field(s, "icy-metaint", "700"); on_field(s, "content-type", "audio/mpeg"); assert(!on_head(s, 200, -1));
         for (size_t i = 0; i < 5600; i += 700) { put(&in, mp3 + i, 700); put(&in, i % 1400 ? "\1StreamTitle='x'" : "\0", i % 1400 ? 17 : 1); }
         for (size_t i = 0; i < in.n; i += piece) assert(!on_data(s, in.p + i, in.n - i < piece ? in.n - i : piece));
-        assert(s->decided == K_MP3 && s->n == 5600 && !memcmp(s->ring, mp3, 5600)); buf_free(&in); stream_free(s);
+        assert(s->decided == K_MP3 && s->n == 5600 - tag && !memcmp(s->ring, mp3 + tag, s->n)); buf_free(&in); stream_free(s);
     }
     printf("ok   titles between the audio\n");
 
@@ -105,15 +109,15 @@ int main(void)
     free(p); assert(decoded > 0);
     printf("ok   rubbish\n");
 
-    radio_begin(); struct station st = { .id = "00000000-0000-4000-8000-000000000001", .name = "One", .url = "http://station/1" };
-    start(&st, 1, 0); until(sounds, "it plays");
+    radio_begin(); struct tune st = { .id = "00000000-0000-4000-8000-000000000001", .name = "One", .url = "http://station/1" };
+    player_start(&source, &st, 1, 0); until(sounds, "it plays");
     atomic_store(&call, CALL_DROPIN); atomic_store(&call_state, CALL_LIVE); src_pause(); until(silent, "a call pauses it");
     src_unyield(); usleep(200000); assert(silent());           /* another source ended during the call */
     atomic_store(&call_state, CALL_IDLE); src_unyield(); atomic_store(&call, CALL_NOBODY); until(sounds, "it comes back after the call");
     src_pause(); until(silent, "other music pauses it"); src_unyield(); usleep(200000); assert(silent() && !src_button(1));
-    start(&st, 1, 0); until(sounds, "it plays"); assert(src_stop() && !src_stop()); until(silent, "stop"); atomic_store(&call, CALL_DROPIN); src_pause(); atomic_store(&call, CALL_NOBODY); src_unyield(); usleep(200000); assert(silent());
+    player_start(&source, &st, 1, 0); until(sounds, "it plays"); assert(src_stop() && !src_stop()); until(silent, "stop"); atomic_store(&call, CALL_DROPIN); src_pause(); atomic_store(&call, CALL_NOBODY); src_unyield(); usleep(200000); assert(silent());
     assert(src_button(1)); until(sounds, "the button goes on with it"); assert(src_button(0)); until(silent, "the button stops it");
-    int n = atomic_load(&wrote); for (int i = 0; i < 60; i++) { start(&st, 1, 0); usleep((useconds_t)(rand() % 20000)); if (i % 2) src_stop(); }
+    int n = atomic_load(&wrote); for (int i = 0; i < 60; i++) { player_start(&source, &st, 1, 0); usleep((useconds_t)(rand() % 20000)); if (i % 2) src_stop(); }
     src_stop(); until(silent, "after a storm of requests"); usleep(100000); int m = atomic_load(&wrote); usleep(300000); assert(atomic_load(&wrote) == m && m >= n);
     printf("ok   calls, other music, the button, many requests at once\nPASS\n");
     return 0;

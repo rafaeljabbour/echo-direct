@@ -19,6 +19,7 @@ int  direct_speech(const char *where);      /* "home", "cloud" or "saved": which
 int  direct_wake(const char *id);           /* the wake word to listen for, by its id in direct_status.  0, -1: none of that id, -2: it is the live conversations' */
 int  direct_connect(int direct);            /* direct mode or Home Assistant from the next start, and that start now.  -1 not
                                                written, -2 no AI set up yet */
-void direct_unlearn(void);                  /* what people said and no AI looked through yet is let go: everything is to be forgotten, or nothing learned */
+void direct_unlearn(void);                  /* what people said and no AI looked through yet is let go, also where one is at it: everything is to be forgotten, or nothing learned.  Before what is known goes */
+const char *direct_noticed(const char *text, int replaces, int *number);      /* notes_notice for the AI that looks through it now, unless that was let go meanwhile */
 void direct_turn(const char *q, const char *did, const char *a);        /* what was said at another Echo that this one heard being asked too (direct_peers.c) */
 #endif

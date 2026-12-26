@@ -63,7 +63,7 @@ void ai_message(struct buf *talk, const char *role, const char *text)
 }
 int ai_say(struct ai_said *s, const struct json *j, int t)
 {
-    char *d = wire_string(j, t); int some = d && d[0];
+    char *d = wire_lines(j, t); int some = d && d[0];
     if (some) puts_(&s->text, d);
     free(d);
     return some;

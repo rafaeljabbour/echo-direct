@@ -66,11 +66,11 @@ on the **Wake word** page. Settings that do nothing without Home Assistant are n
 
 ## What it can do
 
-The AI chooses these by itself; just ask. They run on the Echo ([`direct_tools.c`](../src/hassmic/direct_tools.c)).
+The AI chooses these by itself; just ask. They run on the Echo ([`direct_tools.c`](../src/hassmic/direct_tools.c); what has a time in [`direct_plans.c`](../src/hassmic/direct_plans.c)).
 
 | | For example |
 |---|---|
-| Timers | "Set a pasta timer for nine minutes", "How long is left?" |
+| Timers | "Set a pasta timer for nine minutes", "How long is left?", "Five more minutes" |
 | [Alarms](#alarms), once or on the days you choose | "Wake me at seven", "Wake me at 6:30 on weekdays", "Snooze", "Cancel my alarm" |
 | Reminders, once or on the days you choose | "Remind me at eight tomorrow to take the bins out", "every Monday and Thursday" |
 | Routines: something the AI does by itself at a time | "Every weekday at seven, tell me the weather and play CBC Radio One" |
@@ -82,6 +82,7 @@ The AI chooses these by itself; just ask. They run on the Echo ([`direct_tools.c
 | Weather, from [Open-Meteo](https://open-meteo.com) | "Do I need an umbrella tonight?" |
 | Volume | "A bit louder" |
 | Internet radio (below) | "Play some jazz radio", "Play CBC Radio One", "Next station", "Stop the radio" |
+| [Podcasts](#podcasts) and the news | "Play the latest Daily", "Back thirty seconds", "The episode before", "Go on where I was", "Play the news" |
 | Music that already plays, from a phone or Music Assistant | "Skip this one" |
 | The web, once you added [web search](#connections) | "Who won the match last night?" |
 | Bluetooth: pairing and disconnecting | "Let my phone connect", "Disconnect my phone" |
@@ -150,7 +151,7 @@ first and at full volume after half a minute.
   To choose another volume for alarms and timers: **Sound** > **Separate volumes**.
 - **It needs no internet, no AI and no speech service**, and rings in Do not disturb, over music and in a live conversation. During a question it waits for
   the end of the answer. A routine or a reminder for the same time waits until you ended the ring: "wake me at seven" and "every day at seven, tell me the weather" go well together.
-- **After a restart** it rings on, or as soon as the Echo is back. One that is more than ten minutes late does not ring any more: the Echo says that it was missed.
+- **After a restart** it rings on for the rest of its hour, or begins as soon as the Echo is back. One that did not ring yet and is more than ten minutes late does not ring any more: the Echo says that it was missed.
 
 > [!IMPORTANT]
 > **A power cut can stop it.** The clock of an Echo Dot has no battery: after a power cut the Echo needs the internet once to know the time. Until then no
@@ -241,6 +242,8 @@ voice: "From Living room: Kids, come down." If one was not reached, or has **Do 
 does not take them. The message goes straight from Echo to Echo, sealed with a key that only paired Echos have. The other Echo's speaking service gets it to say it.
 ([`direct_peers.c`](../src/hassmic/direct_peers.c))
 
+**Keep all paired Echos on the same version.** An older one cannot set what repeats on some days when you ask at another, which the AI tells you, and does not hear of what you have forgotten.
+
 **In another room:** "Alexa, set a pasta timer for nine minutes in the kitchen", "how long is left in the kitchen?", "turn the bedroom down", "play jazz in the kitchen".
 Timers, alarms, reminders, routines, the volume, the radio, pause and play, Bluetooth pairing and the senses work at any paired Echo that has its room as a note. The AI hears back what
 the other Echo did, or why not.
@@ -261,7 +264,7 @@ directory kept by volunteers, and plays them itself: no account, no computer
 you (by the AI page's town and time zone), and that many people listen to. If one does not play, it tries the next.
 
 - "Next station" goes on through what the last search found. "Play the radio" is the station you heard last.
-- "Save this station" makes it a favourite. The **Radio** card on the AI page has the favourites too, with a search, and
+- "Save this station" makes it a favourite. The **Radio & podcasts** card on the AI page has the favourites too, with a search, and
   you can give one a name of your own: "play dinner music".
 - It behaves like other music: quieter while you talk to the Echo or a timer rings, paused for a call and back after it.
   "Stop" and the action button stop it, and the button goes on with it within half an hour. Other music that starts ends it.
@@ -269,7 +272,25 @@ you (by the AI page's town and time zone), and that many people listen to. If on
 
 **What plays:** MP3, which most stations send. AAC plays only if the Echo's own firmware has a decoder for it; without
 one the search leaves those stations out. HLS (some broadcasters' own streams), Ogg, Opus and FLAC do not play. A station can
-be blocked outside its country, and single songs, albums and podcasts are not radio.
+be blocked outside its country, and single songs and albums are not radio.
+
+## Podcasts
+
+The Echo finds a show by its name in [Podcast Index](https://podcastindex.org), a directory made for apps that anybody may
+use without a key, reads the show's own list of episodes and plays them itself
+([`direct_podcast.c`](../src/hassmic/direct_podcast.c)). No account, no computer, no app.
+
+- **"Play the podcast 99% Invisible"** plays the newest episode. A name many shows share needs who makes it: "The Daily from the New York Times".
+- **"Back thirty seconds", "on two minutes", "from the beginning"**, and **"the episode before"** and "the next one".
+- **"Go on where I was"** goes on in the show you heard last, "go on with The Daily" in that one, also days later and after a power cut. The Echo
+  keeps the place for the last 20 shows; another Echo does not know it.
+- **It waits while you ask something**, and while a timer rings, and goes on from there. At the end of an episode it is silent; "go on" is then the next newer one.
+- **"Play the news"**: the first time, the AI asks which news podcast you want, and remembers it. Many broadcasters have a short one
+  each hour, such as NPR News Now or CBC's The World This Hour. Say "from now on, the news is ..." to change it.
+- The **Radio & podcasts** card shows what plays, with a pause and 30 seconds back and on.
+
+**What plays:** MP3, which all of 177 popular shows from eight countries use (2026-12-26). Shows with pictures, and those that are only in one company's app,
+do not. A few services put other advertisements into the file each time it is fetched; "where I was" can then be off by their length.
 
 ## What it notices by itself
 
@@ -355,21 +376,88 @@ servers.
 
 - **What it can have done:** say something (`say`), timers, alarms, reminders and routines, the radio and what else plays, the volume, the weather, announcements at your
   other Echos, and what the senses notice. With **Do not disturb** on, nothing is said, and the program is told so.
+- **From an automation** it needs one request, and no program at all: [below](#from-an-automation).
 - **What it cannot:** hear the room. Drop In is not on offer, nor are your phone and the tools of the services under **Connections**. But a routine asks one of your
   AIs, which has those.
 - **The token is the key to all of it.** It is shown once, and the Echo keeps only a hash of it. **New token…** ends the old one. It goes over your network
   unencrypted, like everything at an `http://` address, so do not open the port to the internet. Web pages in a browser are refused.
 
+### From an automation
+
+Home Assistant, Node-RED or a script has the Echo speak with one request. The Echo stays in direct mode, and needs no connection to Home Assistant for it.
+
+1. On the Echo: **AI** > **Other programs** > **Switch on…**, and copy the token (it starts with `echo_`). It works for any number of programs. **New token…** makes
+   another if you have lost it, and the old one ends.
+2. In Home Assistant's `secrets.yaml`, with your token:
+
+   ```yaml
+   echo_token: "Bearer echo_0123456789abcdef0123456789abcdef"
+   ```
+3. In `configuration.yaml`, with your Echo's address. Then restart Home Assistant once.
+
+   ```yaml
+   rest_command:
+     echo_say:
+       url: "http://192.168.1.50:28931/mcp"
+       method: post
+       headers:
+         Authorization: !secret echo_token
+       content_type: "application/json"
+       payload: >-
+         {"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+          "params": {"name": "say", "arguments": {"message": {{ message | to_json }}}}}
+   ```
+4. Use it in an automation, with your own trigger. The message may be a template, and has at most 300 letters:
+
+   ```yaml
+   automation:
+     - alias: "The washing machine is done"
+       triggers:
+         - trigger: state
+           entity_id: binary_sensor.washing_machine
+           from: "on"
+           to: "off"
+       actions:
+         - action: rest_command.echo_say
+           data:
+             message: "The washing machine is done."
+   ```
+
+The Echo answers as soon as it has the message, and says it when it is free. Give it a fixed address in your router. A wrong token is a warning in Home Assistant's log
+(status code 401). **Do not disturb** is none, as the request itself went well: if you need to know, add `response_variable: echo` to the action, and
+`echo.content.result.isError` is true.
+
+**With curl:**
+
+```sh
+curl http://192.168.1.50:28931/mcp -H "Authorization: Bearer echo_0123456789abcdef0123456789abcdef" -d '{"id": 1, "method": "tools/call", "params": {"name": "say", "arguments": {"message": "Dinner is ready."}}}'
+```
+
+**With Node-RED:** an *http request* node with POST, the same address, bearer authentication with the token, and the object after `-d` as `msg.payload`.
+
+In place of `say` go the other tools, such as `set_timer` with `{"seconds": 600, "label": "pasta"}`. The method `tools/list` lists them with what they take.
+
+### For those who write programs
+
 The Echo speaks MCP over Streamable HTTP without sessions, in the versions 2026-07-28, 2025-11-25, 2025-06-18 and 2025-03-26
-([`direct_serve.c`](../src/hassmic/direct_serve.c)).
+([`direct_serve.c`](../src/hassmic/direct_serve.c)). A program of the versions with a greeting may leave it out. Every request needs an `id`.
 
 ## What direct mode does not do
 
 The AIs answer in your language, but the Echo's own sentences (what is wrong, a reminder's first words) and "talk to ..." are
 English only so far.
 
-These need Home Assistant for now: announcements from an automation, playing from an address, and the Bluetooth proxy. The AIs look things up
+These need the connection to Home Assistant for now: playing from an address, and the Bluetooth proxy. An automation can [speak through the Echo](#from-an-automation) without it. The AIs look things up
 online only once you added [web search](#connections).
+
+## Long answers
+
+A story or a recipe is said to its end. The wake word, the button or "stop" ends it at once, and the AI is then told only as much of its answer as
+you heard, to a few words. So "go on" can continue there. After about ten minutes the Echo stops at the end of a sentence and says that there is more:
+speech is billed by the minute, and perhaps nobody is in the room any more. A question at the end is followed by listening, as after a short answer.
+
+What is written for the eye is not read aloud: asterisks, headings, bullets, code marks and emoji. Of a link you hear its words, of a bare address the
+name of the site. An Echo Show shows the answer as it was written.
 
 ## When something fails
 
@@ -390,6 +478,9 @@ The Echo says why, and the AI page keeps the last reason with the service's own 
 slow. A cloud service has 30 seconds of that for each request, and so has a service at home that has a second one to stand in for it. The
 voice may last as long as it goes on speaking. The button or the wake word ends the wait at any time.
 
+**Now and then one question takes much longer?** The log then has a line with `direct: slow:` that says which step it was, how long it took and otherwise takes, whether the
+connection was a new one, and how many packets had to be sent again. Many of those point to a weak Wi-Fi. It has no words of yours in it.
+
 "I started on that, but couldn't finish" before one of these means that a tool was used already. The next question knows what was
 done, so nothing needs to be undone or repeated by hand.
 
@@ -402,10 +493,13 @@ If the speaking service fails there is no voice to say it: the ring shows an err
 
 - Audio goes to the `listen` service, only after the wake word or the button, and only when a voice was heard (a TV's
   counts). If that service fails it goes to the second one, where you set one up.
-- It goes at your first short pause (0.3 seconds), so that the words are there when you are done. When you go on, the Echo drops that and
-  sends the whole again, three times at most and then at the end: somebody who pauses often uses a little more of the service.
+- It goes at your first short pause (0.3 seconds), so that the words are there when you are done. When you go on, even softly, the Echo drops that and
+  sends the whole again, three times at most and then at the end: a question with pauses costs up to four requests in place of one.
+- A request ends when you pause, and after a minute at the latest: what was heard until then is answered. So a TV that never pauses after a false wake sends a minute at most.
 - While you still speak, the Echo connects to the services it will ask: the one for listening, and your usual AI, or the one you named once that
   is understood. Nothing is sent over a connection until there is something to ask, and they are closed a few seconds after the conversation.
+- When the network loses what was sent, the Echo opens another connection to the same service, and sends the request again over it as long as nothing
+  says that the first one arrived. A service that has it and is only slow is not asked twice.
 - About once a day, and when a model is refused, each service that is set up is asked for its list of models. Nothing but the key
   is sent for that.
 - About once a day the Echo reads the newest suggested names, one small file ([`catalog.json`](../catalog.json)), from this project's
@@ -428,6 +522,10 @@ If the speaking service fails there is no voice to say it: the ring shows an err
 - A search for a station sends its words, and a two-letter country, to Radio Browser, and then which station was started: it
   counts listeners that way. The station sees your internet address while it plays, as any website does. Many stations
   send over plain `http://`, so your provider can see which one. Favourites stay on the Echo.
+- A search for a podcast sends its words to Podcast Index, and nothing else; its server sees your internet address, and says it deletes its logs after
+  90 days. Then the Echo fetches the list of episodes and the episode from the show's own servers, often through a service that counts listeners for it. They
+  see your internet address and which episode, as with any podcast app; the Echo sends no name or number of its own. What you heard and where you stopped
+  stays on the Echo (`state/direct-podcasts.json`), but the AI is told the title when you ask for one.
 - What a connected service's tools return, such as the names and states of your devices, goes to the AI that was asked, and
   so do the names and descriptions of its tools with every question. What the AI asks a tool for goes to that service.
 - An alarm's words go to the speaking service, to be said aloud, and to your phone where one is set up. Texts to the phone pass through the ntfy server you chose, which can read them and
@@ -457,6 +555,12 @@ memory and what is done after a refusal are the same for all. Which service has 
 (`speech_hear`) in the same files. Which service has which is one table in [`speech.c`](../src/hassmic/speech.c). Another is one file and one line
 there, and the settings page offers it once it is named in `DIR_SERVICE` ([`direct.js`](../web/direct.js)).
 
+**How an answer is said** (`speak()` in [`proto_direct.c`](../src/hassmic/proto_direct.c)): what a model thought is taken out where the answer is read
+(`ai_chat.c`, for servers that leave it in the text), so nothing after that sees it. [`direct_spoken.c`](../src/hassmic/direct_spoken.c) turns the written text into spoken text just before the voice, for
+every service alike, and cuts it into pieces that end with a sentence. How much a service says at once is its own limit, in the table of `speech.c`; one that takes less says so and gets less.
+The next piece is asked for once the one before is there and at most 30 seconds are left to play, so those bridge the wait and little is paid for that nobody hears. The log says how much was
+left ("the next piece of it comes with ... ms still to play"; 0 is a gap). How far the speaker came is known by the sound; within a piece the words are taken to be evenly spread.
+
 **No name of a model or a voice is in the code** (`make unit-catalog` looks). The suggested ones are in
 [`catalog.json`](../catalog.json); any other works by its name alone. To suggest a new model, change that file: Echos in direct mode
 read it from the default branch within a day (a fork's Echos from the fork, as its updates). `HASSMIC_CATALOG` is another address for tests.
@@ -478,6 +582,20 @@ before 2026-12-26 still asks the original project: update it once [from the PC](
 ## Tests
 
 `tests/fake_direct.py` runs it on a PC against stand-ins of the services, the settings page included;
-`tests/fake_direct_ai.py` the ways to ask an AI; `tests/fake_direct_faults.py` what happens when something goes wrong in the middle of a question; `tests/fake_direct_models.py` the services' lists and the suggested names; `tests/fake_direct_speak.py` speaking and listening at OpenAI and Gemini, retired models and voices; `tests/fake_direct_radio.py` the radio; `tests/fake_direct_senses.py` the senses and what they tell; `tests/fake_direct_phone.py` texts to the phone; `tests/fake_direct_connect.py` the connections; `tests/fake_direct_serve.py` other programs;
-`tests/fake_direct_page.py` what the Overview shows and does; `tests/fake_direct_update.py` a new version from the settings page; `tests/fake_direct_memory.py` what it remembers, and the lists; `tests/fake_direct_live.py` live conversations, against a stand-in of each
+`tests/fake_direct_ai.py` the ways to ask an AI;
+`tests/fake_direct_faults.py` what happens when something goes wrong in the middle of a question;
+`tests/fake_direct_lossy.py` a network that loses what is sent;
+`tests/fake_direct_models.py` the services' lists and the suggested names;
+`tests/fake_direct_speak.py` speaking and listening at OpenAI and Gemini, retired models and voices;
+`tests/fake_direct_long.py` long answers, the silence between their pieces, and what counts as said;
+`tests/fake_direct_radio.py` the radio and podcasts;
+`tests/fake_direct_senses.py` the senses, the alarms and what they tell;
+`tests/fake_direct_phone.py` texts to the phone;
+`tests/fake_direct_connect.py` the connections;
+`tests/fake_direct_serve.py` other programs;
+`tests/fake_direct_page.py` what the Overview shows and does;
+`tests/fake_direct_update.py` a new version from the settings page;
+`tests/fake_direct_memory.py` what it remembers, and the lists;
+`tests/unit/direct_shared_test.c` how paired Echos come to have the same;
+`tests/fake_direct_live.py` live conversations, against a stand-in of each
 provider.

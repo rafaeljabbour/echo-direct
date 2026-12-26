@@ -21,7 +21,7 @@ int  ws_connect_tls(struct ws *w, const char *host, int port, const char *path, 
  * set by another thread, ends it, though not the lookup and the TCP connection (5 s an address).  -1 with the reason in
  * ERR; where the server answered with something else than an upgrade, *STATUS is its HTTP status (else 0) and ERR the
  * start of its body */
-struct ws_dial { const char *host, *path, *const *headers; int port, tls; const volatile int *stop; };
+struct ws_dial { const char *host, *path, *const *headers; int port, tls; const volatile int *stop; const int *fd; struct tls *t; };     /* FD: a connection that stands (T: its TLS) and is ws_dial's from then on, NULL: it makes one */
 int  ws_dial(struct ws *w, const struct ws_dial *d, int *status, char *err, size_t cap);
 /* the receive timeout of a client's connection: silence this long ends ws_recv (0) */
 void ws_timeout(struct ws *w, int secs);

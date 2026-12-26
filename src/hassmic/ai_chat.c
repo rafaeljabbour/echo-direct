@@ -1,5 +1,10 @@
 /* Chat Completions, as OpenAI had it first and nearly every other service and server at home has it */
+#define _GNU_SOURCE                         /* strcasestr */
 #include "ai.h"
+#include <ctype.h>
+#include <stdlib.h>
+#include <string.h>
+#include <strings.h>
 #include "direct_wire.h"
 
 static void body(struct buf *b, const struct ai_ask *a)
@@ -10,10 +15,43 @@ static void body(struct buf *b, const struct ai_ask *a)
     puts_(b, ",\"messages\":["); ai_message(b, "system", a->about); ai_comma(b); put(b, a->talk->p, a->talk->n); puts_(b, "]}");
 }
 
+/* A server at home may put what its model thought in front of the answer, and only that is for the user.  Most give it in a field of its own, which is not
+ * read here ("reasoning": Ollama, vLLM; "reasoning_content": llama.cpp, LM Studio).  It is in the text all the same with llama.cpp's --reasoning-format
+ * none, vLLM without a parser, LM Studio unless told, and with a model whose marks the server does not know.  The marks are the models', as Open WebUI,
+ * vLLM and llama.cpp know them (read 2026-12) */
+static const struct { const char *from, *to; } thoughts[] = {
+    { "<think>", "</think>" }, { "<thinking>", "</thinking>" }, { "<thought>", "</thought>" }, { "<reasoning>", "</reasoning>" }, { "<reason>", "</reason>" },
+    { "<seed:think>", "</seed:think>" }, { "<mm:think>", "</mm:think>" }, { "[THINK]", "[/THINK]" }, { "\u25c1think\u25b7", "\u25c1/think\u25b7" },
+    { "<|begin_of_thought|>", "<|end_of_thought|>" }, { "<|START_THINKING|>", "<|END_THINKING|>" }, { "<|channel>thought", "<channel|>" },
+    { "<|channel|>analysis<|message|>", "<|channel|>final<|message|>" },
+};
+static const char *answer_of(const char *s)     /* S after it, "" when there is nothing else */
+{
+    size_t i = 0; const size_t n = sizeof thoughts / sizeof *thoughts;
+    while (i < n) {
+        const char *to = strcasestr(s, thoughts[i].to), *from = strcasestr(s, thoughts[i].from);
+        while (isspace((unsigned char)*s)) s++;
+        if (from == s && !to) return "";                    /* it never came to an end */
+        if (to && (from == s || !from || from > to)) { s = to + strlen(thoughts[i].to); i = 0; }      /* (the first mark may be missing: some models find it in their prompt) */
+        else i++;
+    }
+    return s;
+}
+static void say(struct ai_said *s, const struct json *j, int t)
+{
+    char *d = wire_lines(j, t);
+    if (d) puts_(&s->text, answer_of(d));
+    free(d);
+}
+
 static void read_(const struct json *j, struct ai_said *s)
 {
     int its = json_get(j, json_first(j, json_get(j, 0, "choices")), "message"), uses = json_get(j, its, "tool_calls");
-    if (json_len(j, uses) <= 0) { ai_say(s, j, json_get(j, its, "content")); s->refused = json_type(j, json_get(j, its, "refusal")) == J_STR; return; }
+    if (json_len(j, uses) <= 0) {
+        int c = json_get(j, its, "content"); say(s, j, c);
+        if (json_type(j, c) == J_ARR) JSON_EACH(j, c, k) say(s, j, json_get(j, k, "text"));       /* (Mistral's, in parts: the others are its thoughts) */
+        s->refused = json_type(j, json_get(j, its, "refusal")) == J_STR; return;
+    }
     puts_(&s->own, "{\"role\":\"assistant\",\"content\":"); wire_raw(&s->own, j, json_get(j, its, "content")); puts_(&s->own, ",\"tool_calls\":"); wire_raw(&s->own, j, uses); puts_(&s->own, "}");
     JSON_EACH(j, uses, k) { int f = json_get(j, k, "function"); ai_add(s, wire_string(j, json_get(j, k, "id")), wire_string(j, json_get(j, f, "name")), wire_string(j, json_get(j, f, "arguments")), NULL); }
 }

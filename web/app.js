@@ -1795,8 +1795,7 @@ function render() {
 
 function renderTop() {
   const p = $('pills');
-  const how = state.direct ? 'Answers directly' : state.ha ? 'Home Assistant connected' : 'Home Assistant not connected';
-  const cls = state.direct ? directMark() : state.ha ? 'ok' : 'bad';               // direct_home.js
+  const [cls, how] = state.direct ? directMark() : state.ha ? ['ok', 'Home Assistant connected'] : ['bad', 'Home Assistant not connected'];      // direct_home.js
   p.replaceChildren(h('span', { class: 'pill ' + cls }, h('span', { class: 'd' }), how));
   $('mdot').className = 'mdot ' + cls;
   $('mdot').title = how;
@@ -4150,7 +4149,7 @@ function buildSystem(el, list) {
       list.filter((s) => s.group === 'System' && (!s.name.startsWith('kiosk_') || state.kiosk_app) && s.name !== 'internet_time').map(settingRow)),
     titled('Time', named('clock', clockRow()), list.filter((s) => s.name === 'internet_time').map(settingRow), named('time-server', timeServerRow())),
     titled('Where software comes from', named('sources', sourcesBox)),
-    titled('When something is wrong', named('log', logRow()),
+    titled('When something is wrong', named('log', logRow()), state.direct ? named('load', loadRow()) : null,      // direct_home.js
       named('debug', infoRow('Debug access', 'A root shell over Wi-Fi for 30 minutes', act('Opens adb over Wi-Fi for 30 minutes: a root shell on this Echo for anyone on your network while it is open. Only for troubleshooting. Opening needs a press of the action button, even from an approved browser.'), adbBox)),
       named('restart', infoRow('Restart', 'Back in about a minute, nothing is forgotten', HELP.restart.help, h('button', { onclick: restartEcho }, 'Restart…'))),
       named('factory-reset', infoRow('Factory reset', 'Forgets everything this Echo was told', ('Forgets everything this Echo was told: settings, name, Home Assistant\'s key, approved browsers, Bluetooth pairings, and its Wi-Fi networks. It then waits to be set up again, like after the install: the Home Assistant app finds it over Bluetooth. The same as holding the action button for 10 seconds.'.replace(echo.hello.action === 'volume_keys' ? / The same as holding.*$/ : /^$/, '')),

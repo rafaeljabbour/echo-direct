@@ -12,6 +12,10 @@ async function updInstall() {
   if (await ask({ title: `Install version ${u.latest}?`, ok: 'Install', body: ['The Echo downloads it, checks that it is genuine and starts again. It does not answer for about a minute. Your settings stay.',
     'If the new version does not start, the Echo goes back to this one by itself.'] })) updAsk('install');
 }
+// Off is where everybody starts, as nothing calls out unasked.  So the Overview asks, once it answers; after a No never again in this browser
+const updAsks = () => settingValue('online_updates') === 'off' && !store('updates-no') && homeHow()[0] === 'ok';
+async function updYes() { await set('online_updates', 'release'); if (updCheck.why) toast('Not switched on: this Echo cannot reach GitHub'); directHomePaint(); }
+function updNo() { store('updates-no', true); directHomePaint(); toast('You can switch it on under System, Online updates'); }
 const updNotes = () => (/^https:\/\//.test(dir.update.url) ? dirLink(dir.update.url, 'What is new') : null);
 
 function updStatus() {

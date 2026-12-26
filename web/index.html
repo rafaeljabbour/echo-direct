@@ -84,6 +84,7 @@ h1 { font-size: 16px; line-height: 1.25; margin: 0; font-weight: 650; letter-spa
         background: var(--surface-2); border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
 .pill .d { width: 7px; height: 7px; border-radius: 50%; background: var(--faint); }
 .pill.ok { color: var(--ok); } .pill.ok .d { background: var(--ok); }
+.pill.new .d { background: var(--accent); }
 .pill.bad { color: var(--bad); } .pill.bad .d { background: var(--bad); }
 .echo-acts { display: flex; gap: 6px; flex-wrap: wrap; }
 
@@ -115,7 +116,7 @@ main { min-width: 0; padding: 28px 36px 40px; }
 .mtop .puck { width: 26px; height: 26px; box-shadow: inset 0 0 0 2px var(--ring); }
 .mtop b { flex: 1; min-width: 0; font-weight: 640; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mdot { width: 9px; height: 9px; border-radius: 50%; background: var(--faint); flex: none; }
-.mdot.ok { background: var(--ok); } .mdot.bad { background: var(--bad); }
+.mdot.new { background: var(--accent); } .mdot.ok { background: var(--ok); } .mdot.bad { background: var(--bad); }
 .scrim { display: none; position: fixed; inset: 0; z-index: 25; background: rgba(8, 12, 16, .5); }
 @media (max-width: 960px) {
   .shell { display: block; }
@@ -972,6 +973,7 @@ dialog.modal.mass .dir-tick input[type=checkbox] { width: 16px; flex: none; }
 .home-ic { width: 44px; height: 44px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--surface-2); color: var(--muted); }
 .home-ic svg.i { width: 24px; height: 24px; }
 .home-head.ok .home-ic { background: var(--ok-soft); color: var(--ok); }
+.home-head.new .home-ic { background: var(--accent-soft); color: var(--accent); }
 .home-head.warn .home-ic { background: var(--warn-soft); color: var(--warn); }
 .home-head.bad .home-ic { background: var(--bad-soft); color: var(--bad); }
 .home-now .row-label:empty { display: none; }

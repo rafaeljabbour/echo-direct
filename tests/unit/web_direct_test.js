@@ -7,12 +7,12 @@ const vm = require('node:vm');
 
 const read = (n) => fs.readFileSync(path.join(__dirname, '../../web', n), 'utf8');
 const OPENAI = 'https://api.openai.com/v1', HOME = 'http://192.168.1.20:8790/v1', GEMINI = 'https://generativelanguage.googleapis.com/v1beta/openai';
-const listeners = {}, calls = [], timers = []; let answer = null;
+const values = {}, kept = {}, listeners = {}, calls = [], timers = []; let answer = null;
 const ctx = vm.createContext({
   console, Intl, setInterval: () => 0, clearTimeout: () => {}, setTimeout: (f, ms) => { timers.push(ms); return 0; },
   window: { addEventListener: () => {} }, document: { hidden: false, addEventListener: (n, f) => { listeners[n] = f; } },
   h: (tag, attrs, ...kids) => ({ tag, attrs, text: kids.flat(Infinity).filter((k) => k != null && k !== false).map((k) => (typeof k === 'object' ? k.text : String(k))).join('') }),
-  settingValue: () => undefined, toast: () => {}, errText: String, renderTop: () => {}, paintStatus: () => {}, state: { direct: true }, curPage: 'overview',
+  settingValue: (n) => values[n], toast: () => {}, errText: String, icon: () => null, directHomePaint: () => {}, store: (k, v) => (v === undefined ? kept[k] : void (kept[k] = v)), renderTop: () => {}, paintStatus: () => {}, state: { direct: true }, curPage: 'overview',
   echo: { call: async (...a) => { calls.push(a); if (!answer) throw new Error('offline'); return { json: () => answer }; } },
 });
 vm.runInContext(`${read('direct.js')}\n${read('direct_home.js')}\n${read('direct_update.js')}\n${read('direct_lists.js')}\ndirectHomePaint = directWakePaint = () => {};
@@ -40,8 +40,17 @@ async function main() {
   assert.equal(look(all(ai(works), { ...first, backup: part(is('key')) }, part(works))).title, 'Not working');
   // only the next thing to set up
   const none = { has_key: false, goes_to: OPENAI, tried: null };
-  assert.equal(look(all(null, none, none)).text, 'No AI yet.'); assert.equal(run('homeMissing()').length, 1);
-  assert.equal(look(all(ai(works, { goes_to: 'https://api.anthropic.com/v1' }), none, none)).title, 'Not ready'); assert.equal(run('homeMissing()').length, 1);
+  // a new Echo is no fault, and is told what is free; the mark at the top says what its dot does
+  assert.deepEqual({ ...look(all(null, none, none)) }, { cls: 'new', title: 'Almost there', text: 'No AI yet.', act: '' }); assert.equal(run('homeMissing()').length, 1);
+  assert.match(run('homeMissing()[0][1]'), /To try it without paying, take Gemini\./); assert.deepEqual([...run('directMark()')], ['new', 'Almost there']);
+  look(all(ai(is('key')), part(works), part(works))); assert.deepEqual([...run('directMark()')], ['bad', 'Not working']);
+  // new versions: asked for once the Echo answers, while it does not look for them; after a No never again
+  const asks = (d) => { look(d); return run('updAsks()'); }, ready = all(ai(works), part(works), part(works)); values.online_updates = 'off';
+  assert.equal(asks(all(null, none, none)), false); assert.equal(asks(all(ai(null), part(works), part(works))), false); assert.equal(asks(ready), true);
+  assert.match(run('homeStatus().text'), /Let the Echo look for them\?.*YesNo/);
+  values.online_updates = 'release'; assert.equal(asks(ready), false); values.online_updates = 'off'; run('updNo()'); assert.equal(asks(ready), false); assert.doesNotMatch(run('homeStatus().text'), /look for them/);
+  values.mute = true; assert.deepEqual([look(ready).cls, look(ready).title], ['bad', 'Not ready']); delete values.mute; delete values.online_updates; assert.deepEqual([...(look(ready), run('directMark()'))], ['ok', 'Answers directly']);
+  assert.equal(look(all(ai(works, { goes_to: 'https://api.anthropic.com/v1' }), none, none)).title, 'Almost there'); assert.equal(run('homeMissing()').length, 1);
 
   // a key is known by its address, and a save names none
   ctx.d = all(ai(works), part(works), part(works, { url: HOME, goes_to: HOME, has_key: false })); run('have(d)');

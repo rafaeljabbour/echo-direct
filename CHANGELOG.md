@@ -4,6 +4,9 @@ What changed for people using the Echo, newest first. Details and measurements a
 
 ## 2026-12-26 — An easier first day
 
+- **The key window says what each service costs**, and what to take to try it without paying.
+- A new Echo says "Almost there" in place of "Not ready", and suggests what to say once it can answer. Then it asks, once in each browser,
+  whether to look for new versions.
 - The setup warns before it installs into a live USB stick's memory, and its last screen speaks of the AI in a dry run too.
 - The settings page is also at `http://<the Echo's name>.local:28931/`, such as `echo-2-5695c4.local`. Not tried on a real Echo yet.
 

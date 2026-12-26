@@ -14,7 +14,7 @@ const dirAgo = (s) => s < 90 ? 'just now' : s < 5400 ? `${Math.round(s / 60)} mi
 function homeMissing() {
   const out = [];
   if (settingValue('mute')) out.push(['The microphones are off', 'Switch Mute off below, or press the microphone button on the Echo.', null]);
-  if (!dir.routes.length) out.push(['No AI yet', `${dirOneKey()}${dir.echos.length ? ' Or copy it all from another Echo: on its AI page, under Your other Echos.' : ''}`, () => dirAiForm()]);
+  if (!dir.routes.length) out.push(['No AI yet', `${dirOneKey()} To try it without paying, take ${dirOr(dirNamed.filter((id) => DIR_SERVICE[id].free))}.${dir.echos.length ? ' Or copy it all from another Echo: on its AI page, under Your other Echos.' : ''}`, () => dirAiForm()]);
   else if (!dirReady(dir.listen)) out.push(['Nothing turns your voice into words yet', `It needs a speech service: one ${dirOr(dirNamed.filter(dirSpeaks))} key does listening and speaking.`, () => dirSpeechForm('listen')]);
   else if (!dirReady(dir.speak)) out.push(['Nothing reads the answers aloud yet', `It needs a speech service, such as ${dirOr(dirNamed.filter(dirSpeaks))}.`, () => dirSpeechForm('speak')]);
   if (state.clock && state.clock.warn) out.push(['The Echo does not know the time yet', 'It asks the internet for it: check that it is online.', '#/system/clock']);
@@ -28,7 +28,8 @@ function homeChain() {
 // [class, icon, title, text, button] for the head, and for the mark at the top of the page (app.js renderTop)
 function homeHow() {
   const bad = homeMissing(), t = dir.trouble;
-  if (bad.length) return ['bad', 'warn', 'Not ready', `${bad[0][0]}.`];
+  // something to set up is no fault: that is one with nothing to press here
+  if (bad.length) return bad[0][2] instanceof Function ? ['new', 'sparkle', 'Almost there', `${bad[0][0]}.`] : ['bad', 'warn', 'Not ready', `${bad[0][0]}.`];
   const chain = homeChain(), failed = chain.find(([, , x]) => dirFailed(x)), todo = chain.filter(([, , x]) => !x).map(([at]) => at);
   if (failed) { const [, does, fix] = dirDid(failed[2].what); return ['bad', 'warn', 'Not working', `${failed[1]} ${does}. ${fix}`,
     ['key', 'model'].includes(failed[2].what) ? dirBtn('mend', 'Change…', () => (failed[0] === '0' ? dirAiForm(0) : dirSpeechForm(...failed[0].split('-')))) : dirBtn('mend', 'Test again', () => dirTry(failed[0]))]; }
@@ -38,7 +39,11 @@ function homeHow() {
   return ['ok', 'check', 'Ready', `Say “${homeWake()}”, then ask. ${dir.routes[0].title} answers.`];
 }
 
-const directMark = () => (dir ? homeHow()[0] : '');
+// The mark at the top of every page: [class, text].  Never a red dot beside good words
+function directMark() {
+  const [cls, , title] = dir ? homeHow() : [''];
+  return [cls, ['new', 'bad'].includes(cls) ? title : 'Answers directly'];
+}
 
 function homeStatus() {
   const bad = homeMissing(), t = dir.trouble, r = dir.routes[0], [cls, ic, title, text, act] = homeHow();
@@ -58,6 +63,7 @@ function homeStatus() {
     dir.hears && !bad.length ? row('Your speech is handled', both ? where[dir.hears] : `Hearing: ${where[dir.hears].toLowerCase()} · Speaking: ${where[dir.speaks].toLowerCase()}`,
       (stands ? 'The service that comes first did not answer lately, so the second one stands in. ' : '')
       + (both && dir.hears === 'home' ? 'Your voice stays in your home. The words of a question go to the AI that answers.' : both ? 'The sound of your question goes to an online service, after the wake word only.' : 'After the wake word only.')) : null,
+    updAsks() ? row('New versions', 'Let the Echo look for them?', 'Nothing is installed until you press it.', [dirBtn('update yes', 'Yes', updYes), dirBtn('update no', 'No', updNo)]) : null,
     t && row('Last trouble', `${homeWho(t.who)} ${dirDid(t.what)[1]}`, `${big(dirAgo(t.ago_s))}. ${dirDid(t.what)[2]} It goes away once a question is answered.`,
       h('a', { class: 'home-go', href: '#/ai' }, 'Look')));
 }
@@ -134,19 +140,23 @@ function directHomePaint() {
   const asked = sum('questions'), talked = Math.round(sum('live_s') / 60);
   keepFocus(homeBox.tiles, () => homeBox.tiles.replaceChildren(...[
     tile('wifi', 'Wi-Fi', w && w.ssid ? w.ssid : 'Not known yet', (w && w.ip) || location.hostname, '#/system/wifi'),
-    tile('sliders', 'Software', state.device.version, updNew() ? `Version ${dir.update.latest} is ready` : settingValue('online_updates') === 'off' ? 'It does not look for updates' : 'hassmic, direct mode', '#/system/online_updates'),
-    used.length ? tile('talk', 'This month', [asked || !talked ? n(asked, 'question') : null, talked ? `${n(talked, 'minute')} live` : null].filter(Boolean).join(', '), used.length > 1 ? used.map((x) => `${x.name} ${[x.questions || null, x.live_s >= 30 ? `${Math.round(x.live_s / 60)} min` : null].filter(Boolean).join(' + ')}`).join(' · ') : used[0].name, '#/ai') : null,
-    d.soc_temp !== null ? tile('thermo', 'Chip temperature', `${Math.round(d.soc_temp)} °C`, d.cpu !== null ? `Busy: ${d.cpu} %` : null) : d.cpu !== null ? tile('wave', 'Processor', `${d.cpu} %`, 'how busy it is') : null].filter(Boolean)));
+    tile('sliders', 'Software', state.device.version, updNew() ? `Version ${dir.update.latest} is ready` : settingValue('online_updates') === 'off' ? 'It does not look for new versions' : 'Looks for new versions by itself', '#/system/online_updates'),
+    used.length ? tile('talk', 'This month', [asked || !talked ? n(asked, 'question') : null, talked ? `${n(talked, 'minute')} live` : null].filter(Boolean).join(', '), used.length > 1 ? used.map((x) => `${x.name} ${[x.questions || null, x.live_s >= 30 ? `${Math.round(x.live_s / 60)} min` : null].filter(Boolean).join(' + ')}`).join(' · ') : used[0].name, '#/ai') : null].filter(Boolean)));
+  if (homeLoad) homeLoad.textContent = [d.cpu !== null ? `${d.cpu} % busy` : null, d.soc_temp !== null ? `${Math.round(d.soc_temp)} °C` : null].filter(Boolean).join(' · ') || 'Not known';
   ovEchos.classList.toggle('hidden', !others.size);
   if (others.size) keepFocus(ovEchos, drawOvEchos);
   if (!dir) return;
   // drawn anew only when it says something else: nothing moves under the hand, and a screen reader is not told twice
   const sig = JSON.stringify([dir.routes, dir.listen, dir.speak, dir.hears, dir.speaks, dir.wish, dir.place, dir.wake, dir.update, dir.trouble && [dir.trouble.who, dir.trouble.what, dirAgo(dir.trouble.ago_s)],
-    dir.timers.map((t) => [t.number, t.text, Math.round((dirAt / 1000 + t.left_s) / 5)]), dir.lists, settingValue('mute'), state.clock && state.clock.warn]);
+    dir.timers.map((t) => [t.number, t.text, Math.round((dirAt / 1000 + t.left_s) / 5)]), dir.lists, settingValue('mute'), state.clock && state.clock.warn, updAsks()]);
   if (sig === homeSig) return;
   homeSig = sig; homeAsked = false;
-  for (const [box, draw] of [[homeBox.now, homeStatus], [homeBox.timers, homeTimers], [homeBox.lists, homeLists], [homeBox.say, homeTry]]) keepFocus(box, () => box.replaceChildren(draw()));
+  for (const [box, draw] of [[homeBox.now, homeStatus], [homeBox.timers, homeTimers], [homeBox.lists, homeLists], [homeBox.say, () => (homeMissing().length ? '' : homeTry())]]) keepFocus(box, () => box.replaceChildren(draw()));
 }
+
+// How hard the Echo works, on the System page
+let homeLoad = null;
+function loadRow() { homeLoad = h('div', { class: 'row-val' }); return infoRow('Processor', 'How busy it is, and how warm', null, null, null, homeLoad); }
 
 // ---------------------------------------------------------------- the Wake word page: which word
 

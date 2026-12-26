@@ -82,12 +82,15 @@ function dirCardPaint(card) {
 const dirCardEls = () => dirCards.map((c) => c.el || (c.el = dirFold(c.id, c.title, c.open, () => c.summary ? c.summary() : '', (el) => c.render(el))));
 
 // What there is to know of each service, but the names of its models and voices, which the Echo has (dirThinks, dirLive): title and
-// names are what a new AI of it is called, note: what to know before making a key
+// names are what a new AI of it is called, note: what to know before making a key, free: its usual models cost nothing at first.  As the
+// services say (2026-12-26): help.openai.com/en/articles/9039756, support.claude.com/en/articles/9876003, ai.google.dev/gemini-api/docs/pricing
 const DIR_SERVICE = {
-  openai: { name: 'OpenAI (ChatGPT)', title: 'ChatGPT', names: 'chatgpt, chat gpt', api: 'openai', url: '', keys: 'https://platform.openai.com/api-keys', list: 'https://platform.openai.com/docs/models' },
-  anthropic: { name: 'Claude (Anthropic)', title: 'Claude', names: 'claude', api: 'anthropic', url: '', keys: 'https://platform.claude.com/settings/keys', list: 'https://platform.claude.com/docs/en/about-claude/models/overview' },
+  openai: { name: 'OpenAI (ChatGPT)', title: 'ChatGPT', names: 'chatgpt, chat gpt', api: 'openai', url: '', keys: 'https://platform.openai.com/api-keys', list: 'https://platform.openai.com/docs/models',
+    note: 'You pay OpenAI for what you use, apart from a ChatGPT subscription: set up billing there first.' },
+  anthropic: { name: 'Claude (Anthropic)', title: 'Claude', names: 'claude', api: 'anthropic', url: '', keys: 'https://platform.claude.com/settings/keys', list: 'https://platform.claude.com/docs/en/about-claude/models/overview',
+    note: 'You pay Anthropic for what you use, apart from a Claude subscription.' },
   gemini: { name: 'Gemini (Google)', title: 'Gemini', names: 'gemini', api: 'openai', url: 'https://generativelanguage.googleapis.com/v1beta/openai', keys: 'https://aistudio.google.com/apikey', list: 'https://ai.google.dev/gemini-api/docs/models',
-    note: 'Google has a free tier with a daily limit; what you say there may be used to improve its products.' },
+    free: true, note: 'Google has a free tier with a daily limit; what you say there may be used to improve its products.' },
   other: { name: 'Your own server, or another service', title: '', names: '', api: 'openai', url: null },
 };
 // How a service did: in a word, what it did, what to do about it

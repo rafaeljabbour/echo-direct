@@ -30,7 +30,7 @@ class Echo:
             def do_POST(self):
                 body = self.rfile.read(int(self.headers["Content-Length"])); service, _, path = self.path[1:].partition("/")
                 kind = {"audio/transcriptions": "heard", "audio/speech": "said"}.get(path, "asked")
-                j = None if kind == "heard" else json.loads(body); echo.over.append((now(), self.client_address[1], service))
+                j = body if kind == "heard" else json.loads(body); echo.over.append((now(), self.client_address[1], service))
                 echo.seen.append((kind, service, j, now()))
                 if kind == "said" and echo.voice: return echo.voice(self)
                 if kind == "heard": echo.hear()

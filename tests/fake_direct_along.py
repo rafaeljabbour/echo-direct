@@ -154,7 +154,7 @@ def odd(port):
     """Endings that void or shorten what came"""
     e = Along(port, Messages); text = story(12)
     try:
-        said = e.whole("Something bad.", {**Messages.say(text), "stop_reason": "refusal"}); assert said[-1] == "Sorry, I can't help with that one." and text.startswith(" ".join(said[:-1])) and len(said) < 13, said
+        said = e.whole("Something bad.", {**Messages.say(text), "stop_reason": "refusal"}); assert said[-1] == "Sorry, I can't help with that." and text.startswith(" ".join(said[:-1])) and len(said) < 13, said
         yield "it refuses in the middle: what was said stays, and nothing more of it"
         said = e.whole("Tell me.", {**Messages.say(text + " And th"), "stop_reason": "max_tokens"}); assert " ".join(said) == text + " There is more, but I stop here. Ask me to go on.", said
         yield "it ends at its limit: the whole sentences that came, each once, and that there is more"

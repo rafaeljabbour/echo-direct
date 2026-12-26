@@ -178,7 +178,7 @@ def slow(port):
         assert echo.page()["trouble"]["what"] == "slow"
         yield "an AI in the cloud that hangs: said soon, and on the page"
         echo.brain = lambda service, j: text("Fine."); echo.conf["listen"]["url"] = echo.at("stt", CLOUD); echo.configure(); echo.hear = hang
-        _, words = echo.ask("Hello?"); assert words == "the speech recognition took too long to answer. Please try again.", words
+        _, words = echo.ask("Hello?"); assert words == "The speech recognition took too long to answer. Please try again.", words
         echo.hear = lambda: None; yield "speech recognition that hangs: the same"
         def trickle(h):                                     # as long as it goes on speaking, it may
             h.send_response(200); h.end_headers()

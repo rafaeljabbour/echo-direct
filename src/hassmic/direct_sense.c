@@ -17,6 +17,7 @@
 #include <unistd.h>
 #include "ambtemp.h"
 #include "core.h"
+#include "direct_own.h"
 #include "direct_phone.h"
 #include "direct_sense.h"
 #include "direct_tools.h"
@@ -43,7 +44,7 @@ static time_t mono(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t)
 
 /* ---------------------------------------------------------------- telling: aloud, and on the phone */
 
-struct alert { char text[200]; const char *priority; };
+struct alert { char text[OWN_MAX]; const char *priority; };
 /* its own thread: plans_say may wait for core_lock, which the detector holds as it tells, and the phone's server may be slow */
 static void *alert_thread(void *arg)
 {
@@ -53,20 +54,20 @@ static void *alert_thread(void *arg)
     free(a);
     return NULL;
 }
-static void tell(const char *text, const char *priority)
+static void tell(enum own what, const char *priority)
 {
     struct alert *a = calloc(1, sizeof *a); pthread_t t;
-    if (a) { snprintf(a->text, sizeof a->text, "%s", text); a->priority = priority; }
+    if (a) { own_say(a->text, sizeof a->text, what, NULL, NULL); a->priority = priority; }
     if (!a || pthread_create(&t, NULL, alert_thread, a)) { free(a); fprintf(stderr, "direct: an alert could not be told\n"); return; }
     pthread_detach(t);
 }
 
 /* ---------------------------------------------------------------- sounds */
 
-/* the two that are told unasked.  "may have": the detector is mistaken now and then, and nothing checks it here */
-static const struct { const char *event, *text, *priority; } alarms[] = {
-    { "smoke_or_co_alarm", "I may have heard a smoke or carbon monoxide alarm. Please check.", "urgent" },
-    { "glass_break", "I may have heard glass breaking. Please check.", "high" },
+/* the two that are told unasked */
+static const struct { const char *event; enum own what; const char *priority; } alarms[] = {
+    { "smoke_or_co_alarm", OWN_SMOKE, "urgent" },
+    { "glass_break", OWN_GLASS, "high" },
 };
 #define ALARMS (sizeof alarms / sizeof *alarms)
 static time_t quiet_until[ALARMS];          /* mu */
@@ -83,7 +84,7 @@ void sense_heard(const char *event)
     for (size_t k = 0; k < ALARMS; k++) if (!strcmp(alarms[k].event, event) && now >= quiet_until[k]) { quiet_until[k] = now + AGAIN_S; due = (int)k; }
     pthread_mutex_unlock(&mu);
     LOGT(LOG_REQUESTS, "direct: heard: %s\n", event);
-    if (due >= 0) tell(alarms[due].text, alarms[due].priority);
+    if (due >= 0) tell(alarms[due].what, alarms[due].priority);
 }
 
 /* ---------------------------------------------------------------- motion */
@@ -106,7 +107,7 @@ static void motion_changed(int w)           /* that sensor's thread, no locks he
     if (m == 1 && moved[w].was != 1 && now >= notify.from && now < notify.until) { asked = 1; notify.until = 0; }
     moved[w].was = m;
     pthread_mutex_unlock(&mu);
-    if (asked) tell("You asked me to tell you when something moves: I just noticed movement.", "default");
+    if (asked) tell(OWN_MOTION, "default");
 }
 static void wifi_moved(void) { motion_changed(BY_WIFI); }
 static void ultrasound_moved(void) { motion_changed(BY_ULTRASOUND); }

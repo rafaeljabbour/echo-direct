@@ -13,6 +13,7 @@
  *   {... "do": "turn", "q": ..., "did": [...], "a": ...}     -> {"known": true}: a question whose wake word both heard and the asking one answered
  *   {... "do": "take", "settings": direct.json, keys and all, "calendars": calendars_give(), "phone": phone_give(), "certs": certs_give()} -> {"taken": true} or {"no": why not} */
 #include "direct_peers.h"
+#include "direct_own.h"
 #include <arpa/inet.h>
 #include <pthread.h>
 #include <stdio.h>
@@ -286,12 +287,11 @@ static int first_time(const uint8_t nonce[NONCE])
 }
 static const char *say_here(const struct json *j)      /* NULL, or why not */
 {
-    char text[PEERS_TEXT + 1], from[96], all[sizeof text + sizeof from + 16];
+    char text[PEERS_TEXT + 1], from[96], all[sizeof text + sizeof from + OWN_MAX];
     if (!direct_running()) return "it answers through Home Assistant, which makes its announcements";
     if (!json_str(j, json_get(j, 0, "text"), text, sizeof text) || !text[0]) return tools_aloud("");
     json_str(j, json_get(j, 0, "from"), from, sizeof from);
-    snprintf(all, sizeof all, "%s%s: %s", from[0] ? "From " : "Announcement", from, text);
-    return tools_aloud(all);
+    return tools_aloud(from[0] ? own_say(all, sizeof all, OWN_FROM_ROOM, from, text) : own_say(all, sizeof all, OWN_FROM_HOME, text, NULL));
 }
 static const char *tool_here(const struct json *j, struct buf *b)      /* NULL, or why not */
 {

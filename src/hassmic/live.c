@@ -7,6 +7,7 @@
  * (the microphone), `hands` (the tools) and `owner`, which feeds the speaker, watches the clock and cleans up.
  * Lock: `mu`, after core_lock or call.c's tx_mu, and nothing is taken or waited for under it but its own conditions. */
 #include "live.h"
+#include "direct_own.h"
 #include <ctype.h>
 #include <math.h>
 #include <pthread.h>
@@ -598,6 +599,7 @@ static void *owner(void *arg)
 /* ---------------------------------------------------------------- the start */
 
 /* This conversation's turn: one before it has a moment to end */
+static int busy(struct fault *f, enum own why) { char s[240]; return fault_is(f, FAULT_BUSY, own_say(s, sizeof s, why, NULL, NULL)); }
 static int take(const struct live_ask *a, struct fault *f)
 {
     const struct live_service *sv = NULL; int rc = 0;
@@ -607,7 +609,7 @@ static int take(const struct live_ask *a, struct fault *f)
     if (!sv) return fault_is(f, 400, "no such live service");
     pthread_mutex_lock(&mu);
     for (long long until = tls_now_ms() + 5000; s.phase != OFF && tls_now_ms() < until; ) wait_ms(&moved, 100);
-    if (s.phase != OFF) rc = fault_is(f, FAULT_BUSY, "the last conversation is still ending");
+    if (s.phase != OFF) rc = busy(f, OWN_LIVE_ENDING);
     else if (!(s.mic = malloc(MIC_MAX * 2))) { reset(); rc = fault_is(f, 503, "no memory"); }
     else {
         s.phase = SETUP; s.id++; s.sv = sv; s.over = a->over; s.kept = a->kept; s.ws.fd = -1;
@@ -658,7 +660,7 @@ int live_try(const struct live_ask *a, struct fault *f)
 int live_talk(const struct live_ask *a, const volatile int *stop, struct fault *f)
 {
     pthread_t t; int gen, go;
-    if (call_claimed() != CALL_NOBODY && call_claimed() != CALL_TALK) { memset(f, 0, sizeof *f); return fault_is(f, FAULT_BUSY, "I'm in a call"); }
+    if (call_claimed() != CALL_NOBODY && call_claimed() != CALL_TALK) { memset(f, 0, sizeof *f); return busy(f, OWN_LIVE_IN_CALL); }
     if (take(a, f)) return -1;
     if (stop_is(stop)) live_cancel();
     if (reach(a, f)) return give_back(f);
@@ -667,13 +669,13 @@ int live_talk(const struct live_ask *a, const volatile int *stop, struct fault *
         s.sv->text(a->first);
     }
     for (size_t i = 0; i < a->n && !s.stop; i += PIECE) send_pcm(a->pcm + i, a->n - i < PIECE ? a->n - i : PIECE);
-    if (call_claim(CALL_TALK)) { fault_is(f, FAULT_BUSY, "I'm in a call"); return give_back(f); }
+    if (call_claim(CALL_TALK)) { busy(f, OWN_LIVE_IN_CALL); return give_back(f); }
     pthread_mutex_lock(&mu);
     if ((go = !s.stop)) { s.phase = TALK; s.began = s.active = tls_now_ms(); }
     pthread_mutex_unlock(&mu);
     if (!go || (gen = call_begin(CALL_TALK, CALL_CODEC_PCM, mic_frame, (void *)(intptr_t)s.id)) < 0) {
         call_release(CALL_TALK);
-        if (go) fault_is(f, FAULT_BUSY, "the speaker is taken");
+        if (go) busy(f, OWN_LIVE_TAKEN);
         return give_back(f);
     }
     s.gen = gen;

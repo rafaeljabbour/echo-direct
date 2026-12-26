@@ -884,8 +884,8 @@ static void put_done(struct buf *talk, const struct ai_way *way, int i)
     if (s.n) { way->used(talk, s.use, s.n); way->told(talk, s.use, s.n); }
     json_free(&j); buf_free(&all); ai_free(&s);
 }
-/* TALK from its start: with EARLIER the last turns, what was done for them only where the model takes TOOLS; then Q */
-static void begin_talk(struct buf *talk, const struct ai_way *way, int earlier, int tools, const char *q)
+/* TALK from its start: with EARLIER the last turns, what was done for them only where the model takes TOOLS; then Q.  The bytes before Q */
+static size_t begin_talk(struct buf *talk, const struct ai_way *way, int earlier, int tools, const char *q)
 {
     talk->n = 0;
     if (earlier) {
@@ -893,7 +893,9 @@ static void begin_talk(struct buf *talk, const struct ai_way *way, int earlier, 
         for (int i = 0; i < turns; i++) { ai_message(talk, "user", turn[i].q); if (tools) put_done(talk, way, i); ai_message(talk, "assistant", turn[i].a); }
         pthread_mutex_unlock(&turn_lock);
     }
+    size_t before = talk->n;
     ai_message(talk, "user", q);
+    return before;
 }
 /* The tools the AI asked for, run, and added to DID */
 static void use_tools(struct ai_said *s, enum tool_user who, const char *place, struct buf *did)
@@ -942,7 +944,7 @@ static enum trouble think_as(int route, const struct names *names, void *arg)
     if (of->about) puts_(&about, of->about); else told_first(&about);
     size_t bare = about.n;
     if (hands && !(no & (NO_TOOLS | NO_HANDS))) mcp_about(&about, stopper);
-    begin_talk(&talk, way, earlier, !(no & NO_TOOLS), q);
+    size_t past = begin_talk(&talk, way, earlier, !(no & NO_TOOLS), q);       /* the earlier turns in it */
     for (int round = 0, more = 1; more && round <= ROUNDS; round++) {
         struct buf b = { 0 }, out = { 0 }, tools = { 0 }; struct json j = { 0 }; struct ai_said s = { 0 }; int lent = 0;
         const char *e = no & NO_EFFORT ? at->least : effort;
@@ -950,12 +952,17 @@ static enum trouble think_as(int route, const struct names *names, void *arg)
         way->body(&b, &(struct ai_ask){ .model = model, .effort = e, .about = about.p ? about.p : "", .talk = &talk, .tools = &tools, .last = round == ROUNDS, .most = of->most });      /* (the last time it says what came of it) */
         b.bad |= talk.bad | about.bad | tools.bad; more = 0;
         why = ask(model, base, way->path, way->auth, key, way->headers, &b, &out);
-        if (why == T_REFUSED || why == T_ROOM) {        /* once more without what it may be for: some models take no tools, some no effort, and some not both */
+        if (why == T_ROOM && past) {        /* once more without the earlier turns, which would be too much for the next question as well */
+            fprintf(stderr, "direct: %s: no room for the earlier turns, they are forgotten\n", model);
+            pthread_mutex_lock(&turn_lock); forget(turns); pthread_mutex_unlock(&turn_lock);
+            talk.n -= past + 1; memmove(talk.p, talk.p + past + 1, talk.n + 1);        /* (and the comma) */
+            past = 0; earlier = 0; more = 1; round--;
+        } else if (why == T_REFUSED || why == T_ROOM) { /* once more without what it may be for: some models take no tools, some no effort, and some not both */
             int less = strcmp(e, at->least) && (strcasestr(said, "effort") || strcasestr(said, "thinking")) ? NO_EFFORT : lent ? NO_HANDS : tools.n && !did->n && strcasestr(said, "tool") ? NO_TOOLS : 0;
             if (less) {
                 fprintf(stderr, "direct: %s: once more without %s\n", model, less == NO_EFFORT ? "an effort" : less == NO_HANDS ? "the connected services' tools" : "tools");
                 if (less != NO_EFFORT && about.p) about.p[about.n = bare] = 0;
-                if (less == NO_TOOLS) begin_talk(&talk, way, earlier, 0, q);
+                if (less == NO_TOOLS) past = begin_talk(&talk, way, earlier, 0, q);
                 no |= less; learned = more = 1; round--;
             }
         } else if (!why) {

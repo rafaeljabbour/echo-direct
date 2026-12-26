@@ -1,0 +1,130 @@
+#define _GNU_SOURCE                         /* strcasestr */
+#include "direct_past.h"
+#include <fcntl.h>
+#include <pthread.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <time.h>
+#include <unistd.h>
+#include "clock.h"
+#include "statefile.h"
+
+/* state/direct-past: a line for each question, {"at", "user", "you"}, the oldest first.  state/direct-past-off is there while this is off */
+#define DAYS 30
+#define MOST 600                            /* lines; past them, or a day after the oldest is too old, the file is written anew with at most KEEP */
+#define KEEP 500
+#define FOUND 20                            /* for one look */
+#define TEXT 700                            /* bytes of a question or an answer: its beginning */
+static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;        /* a leaf */
+static int count = -1; static long long oldest;                 /* of the file; -1: not read yet */
+
+static void in_state(char *out, size_t cap, const char *name) { const char *d = getenv("HASSMIC_STATE"); snprintf(out, cap, "%s/%s", d ? d : "/data/local/hassmic/state", name); }
+static void state_path(char *out, size_t cap) { in_state(out, cap, "direct-past"); }
+/* Every line, handed to EACH with its time (EACH NULL: only counted).  Lock held */
+static void lines(void (*each)(void *arg, const char *line, const struct json *j, long long at), void *arg)
+{
+    char p[300], *line = NULL; size_t cap = 0; ssize_t n; FILE *f; state_path(p, sizeof p);
+    count = 0; oldest = 0;
+    if (!(f = fopen(p, "r"))) return;
+    while ((n = getline(&line, &cap, f)) > 0) {
+        struct json j = { 0 }; long long at;
+        if (!json_parse(&j, line, (size_t)n) && (at = json_int(&j, json_get(&j, 0, "at"), 0)) > 0) { if (!count++) oldest = at; if (each) each(arg, line, &j, at); }     /* (a line cut by a power loss is none) */
+        json_free(&j);
+    }
+    free(line); fclose(f);
+}
+int past_on(void) { char p[300]; in_state(p, sizeof p, "direct-past-off"); return access(p, F_OK) != 0; }
+static int empty(void) { char p[300]; state_path(p, sizeof p); count = 0; oldest = 0; return unlink(p) && !access(p, F_OK) ? -1 : 0; }
+int past_switch(int on)
+{
+    char p[300]; in_state(p, sizeof p, "direct-past-off");
+    pthread_mutex_lock(&lock);
+    int rc = on ? unlink(p) && !past_on() ? -1 : 0 : statefile_write(p, 0600, "", 0);
+    if (!on && empty()) rc = -1;
+    pthread_mutex_unlock(&lock);
+    return rc;
+}
+int past_forget(void)
+{
+    pthread_mutex_lock(&lock); int rc = empty(); pthread_mutex_unlock(&lock);
+    return rc;
+}
+
+struct keeping { struct buf b; long long from; int skip; };
+static void keep_line(void *arg, const char *line, const struct json *j, long long at)
+{
+    struct keeping *k = arg; (void)j;
+    if (k->skip > 0) k->skip--; else if (at >= k->from) { puts_(&k->b, line); if (line[strlen(line) - 1] != '\n') puts_(&k->b, "\n"); }
+}
+static void trim(long long now)             /* lock held */
+{
+    char p[300]; struct keeping k = { .from = now - DAYS * 86400LL, .skip = count - KEEP }; state_path(p, sizeof p);
+    lines(keep_line, &k);
+    if (!k.b.bad) statefile_write(p, 0600, k.b.p ? k.b.p : "", k.b.n);
+    buf_free(&k.b); count = -1;
+}
+static void put_text(struct buf *b, const char *s)
+{
+    char t[TEXT + 1]; size_t n = strlen(s);
+    if (n > TEXT) { n = TEXT; while (n && ((unsigned char)s[n] & 0xc0) == 0x80) n--; }
+    memcpy(t, s, n); t[n] = 0; put_json(b, t);
+}
+void past_add(const char *q, const char *a)
+{
+    struct buf b = { 0 }; char p[300]; long long now = time(NULL); state_path(p, sizeof p);
+    if (!clock_synced() || !q[0]) return;
+    putf(&b, "{\"at\":%lld,\"user\":", now); put_text(&b, q); puts_(&b, ",\"you\":"); put_text(&b, a); puts_(&b, "}\n");
+    pthread_mutex_lock(&lock);
+    if (past_on() && !b.bad) {
+        if (count < 0) lines(NULL, NULL);
+        if (count >= MOST || (count && oldest < now - (DAYS + 1) * 86400LL)) trim(now);
+        int fd = open(p, O_WRONLY | O_APPEND | O_CREAT | O_CLOEXEC, 0600); FILE *f = fd < 0 ? NULL : fdopen(fd, "a");
+        if (f) { fwrite(b.p, 1, b.n, f); fclose(f); if (count >= 0 && !count++) oldest = now; }
+    }
+    pthread_mutex_unlock(&lock);
+    buf_free(&b);
+}
+void past_put(struct buf *b)
+{
+    pthread_mutex_lock(&lock);
+    int on = past_on(); if (on && count < 0) lines(NULL, NULL);
+    putf(b, "{\"on\":%s,\"count\":%d}", on ? "true" : "false", on ? count : 0);
+    pthread_mutex_unlock(&lock);
+}
+
+/* ---------------------------------------------------------------- looked up */
+
+struct hit { long long at; int words, order; char *q, *a; };
+struct look { char word[8][40]; int words, n, all; long long from; struct hit hit[FOUND]; };
+static int better(const struct hit *x, const struct hit *y) { return x->words != y->words ? x->words > y->words : x->order > y->order; }
+static void look_line(void *arg, const char *line, const struct json *j, long long at)
+{
+    struct look *l = arg; static char q[TEXT * 2], a[TEXT * 2]; struct hit h = { .at = at, .order = l->all }; (void)line;      /* (under the lock) */
+    if (at < l->from) return;
+    json_str(j, json_get(j, 0, "user"), q, sizeof q); json_str(j, json_get(j, 0, "you"), a, sizeof a);
+    for (int i = 0; i < l->words; i++) h.words += strcasestr(q, l->word[i]) || strcasestr(a, l->word[i]);
+    if (l->words && !h.words) return;
+    h.order = l->all++;
+    int at_ = l->n < FOUND ? l->n : 0;      /* a free place, or that of the worst one */
+    if (l->n == FOUND) { for (int i = 1; i < FOUND; i++) if (better(&l->hit[at_], &l->hit[i])) at_ = i; if (better(&l->hit[at_], &h)) return; free(l->hit[at_].q); free(l->hit[at_].a); } else l->n++;
+    h.q = strdup(q); h.a = strdup(a); l->hit[at_] = h;
+}
+static int newest_first(const void *x, const void *y) { return ((const struct hit *)y)->order - ((const struct hit *)x)->order; }
+void past_tool(const struct json *j, int args, struct buf *b)
+{
+    static const char gaps[] = " \t\n,.;:?!\"'"; struct look l = { .from = 0 }; char s[300], *save, when[60]; struct tm tm; long long days = json_int(j, json_get(j, args, "days"), DAYS);
+    json_str(j, json_get(j, args, "search"), s, sizeof s);
+    for (char *w = strtok_r(s, gaps, &save); w && l.words < 8; w = strtok_r(NULL, gaps, &save)) if (strlen(w) > 2) snprintf(l.word[l.words++], sizeof *l.word, "%s", w);
+    l.from = time(NULL) - (days < 1 ? 1 : days > DAYS ? DAYS : days) * 86400LL;
+    pthread_mutex_lock(&lock); lines(look_line, &l); pthread_mutex_unlock(&lock);
+    qsort(l.hit, (size_t)l.n, sizeof *l.hit, newest_first);
+    puts_(b, "{\"newest_first\":[");
+    for (int i = 0; i < l.n; i++) {
+        time_t t = l.hit[i].at; localtime_r(&t, &tm); strftime(when, sizeof when, "%A %Y-%m-%d %H:%M", &tm);
+        putf(b, "%s{\"when\":\"%s\",\"user\":", i ? "," : "", when); put_json(b, l.hit[i].q ? l.hit[i].q : ""); puts_(b, ",\"you\":"); put_json(b, l.hit[i].a ? l.hit[i].a : ""); puts_(b, "}");
+        free(l.hit[i].q); free(l.hit[i].a);
+    }
+    putf(b, "],\"left_out\":%d}", l.all - l.n);
+}

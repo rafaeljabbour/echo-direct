@@ -97,6 +97,17 @@ If the AI cannot be reached, the Echo says so, and what it was about.
 room for 40 things of 200 letters. The AI page lists them under **What the AIs remember**, to add and to forget; or say "forget my sister's name". **Copy…** under **Your other Echos** adds them to
 what those remember. ([`direct_notes.c`](../src/hassmic/direct_notes.c))
 
+**It also notices things by itself.** Five minutes after a conversation the AI you spoke with last gets what people said in it once more, their words only, and may keep a lasting fact: a name, a taste, where
+you live. When something changed ("we moved to Toronto"), the new fact takes the old one's place. It is told to leave out health, money, passwords and passing moods. The page marks what came this way
+**Noticed in a conversation**, twenty at most, and it never touches what you asked for yourself. This costs one more small question for each conversation, and it does not know who spoke:
+what a guest says of themselves can be kept too.
+
+**Past conversations** are kept on this Echo for 30 days, up to 600 questions with their answers. They do not go along with your questions: when you come back to something ("what was that restaurant you
+told me about yesterday?"), the AI looks it up, and gets what it finds. ([`direct_past.c`](../src/hassmic/direct_past.c))
+
+Both are on, each with its own switch under **What the AIs remember**. Without the first, nothing new is noticed and what is there stays until you forget it. Without the second, nothing is kept and what was
+kept is deleted. With an AI at home, none of it leaves your home.
+
 **When the answer is a question** ("Which city?"), the Echo listens again, without the wake word, and the AI that asked hears what you
 say. Say nothing, and it ends quietly after six seconds. After five such questions in a row it waits for its wake word, so that a TV cannot keep it
 talking. If you do not want this, add "Never end with a question" to the **Instructions** on the AI page. With several Echos, only the one that asked listens;
@@ -329,8 +340,9 @@ If the speaking service fails there is no voice to say it: the ring shows an err
 - The words go to the AI that was named, with the time, your town and what you asked to be remembered. A question about the weather sends the town asked
   for to Open-Meteo. The last twenty questions and answers of five minutes go along, whichever AI
   answered them, also those of a live conversation, and what its tools told it for them (about 30 kB of it at most, then the oldest are forgotten), also where
-  no answer came of it. They are
-  kept in memory only.
+  no answer came of it.
+- [What it remembers](#what-it-can-do) by itself: after a conversation your own words of it go once more to the AI you spoke with last. Past conversations stay on the Echo, and
+  an AI gets of them only what it looks up for a question. Both can be switched off.
 - Sound detection runs on the Echo: its audio is not kept or sent anywhere. Which sounds it heard and when, and when
   something last moved, are kept in memory only, and go to the AI when somebody asks about the room.
 - When you ask about your calendar, the Echo fetches it from the service that keeps it, and the AI you asked gets the events of the days in question: name, place and time, not the
@@ -393,5 +405,5 @@ before 2026-12-26 still asks the original project: update it once [from the PC](
 
 `tests/fake_direct.py` runs it on a PC against stand-ins of the services, the settings page included;
 `tests/fake_direct_ai.py` the ways to ask an AI; `tests/fake_direct_faults.py` what happens when something goes wrong in the middle of a question; `tests/fake_direct_models.py` the services' lists and the suggested names; `tests/fake_direct_speak.py` speaking and listening at OpenAI and Gemini, retired models and voices; `tests/fake_direct_radio.py` the radio; `tests/fake_direct_senses.py` the senses, the alarms and the phone alert; `tests/fake_direct_connect.py` the connections; `tests/fake_direct_serve.py` other programs;
-`tests/fake_direct_page.py` what the Overview shows and does; `tests/fake_direct_update.py` a new version from the settings page; `tests/fake_direct_live.py` live conversations, against a stand-in of each
+`tests/fake_direct_page.py` what the Overview shows and does; `tests/fake_direct_update.py` a new version from the settings page; `tests/fake_direct_memory.py` what it remembers; `tests/fake_direct_live.py` live conversations, against a stand-in of each
 provider.

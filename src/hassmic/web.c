@@ -56,6 +56,7 @@
 #include "direct.h"
 #include "direct_calendar.h"
 #include "direct_notes.h"
+#include "direct_past.h"
 #include "direct_peers.h"
 #include "direct_radio.h"
 #include "direct_serve.h"
@@ -2316,6 +2317,8 @@ static void respond_secret(int fd, struct req *r, const char *name, char *secret
  *                    "pairing"         this Echo's Sendspin pairing token, for Music Assistant, sealed for this browser alone
  *                                      (seal2 "hassmic seal back 3") -> {"pairing": {"nonce", "sealed"}}; direct mode only: with
  *                                      Home Assistant that hands it over (proto_esphome.c)
+ *                    "learn on" | "learn off"   the AI keeps facts by itself once a conversation is over ("learns")
+ *                    "past on" | "past off" | "past forget"   questions and answers are kept to be looked up (direct_past.c, "past"); off deletes them
  *                    "serve on" | "serve off"   other programs may use the Echo (direct_serve.c); on: {"token": {"nonce", "sealed"}}, as above
  *                    "connect direct" | "connect ha"   how the Echo answers; it starts again.  All signed */
 static void direct_api(int fd, struct req *r)
@@ -2346,6 +2349,10 @@ static void direct_api(int fd, struct req *r)
         if (why) snprintf(err, sizeof err, "%s", why);
     } else if (post && sscanf(r->body, "forget %9[0-9]", what) == 1) {
         if (!notes_forget(atoi(what))) snprintf(err, sizeof err, "it is forgotten already");
+    } else if (post && (!strcmp(r->body, "learn on") || !strcmp(r->body, "learn off"))) {
+        int on = r->body[7] == 'n'; if (notes_learning(on) != on) snprintf(err, sizeof err, "it could not be saved");
+    } else if (post && (!strcmp(r->body, "past on") || !strcmp(r->body, "past off") || !strcmp(r->body, "past forget"))) {
+        if (r->body[5] == 'f' ? past_forget() : past_switch(r->body[6] == 'n')) snprintf(err, sizeof err, "it could not be saved");
     } else if (post && !strncmp(r->body, "calendar remove ", 16)) {
         if (calendar_remove(r->body + 16)) snprintf(err, sizeof err, "it is gone already");
     } else if (post && (!strcmp(r->body, "update look") || !strcmp(r->body, "update install"))) {

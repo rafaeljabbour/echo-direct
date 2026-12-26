@@ -24,6 +24,7 @@
 #include "direct_calendar.h"
 #include "direct_mcp.h"
 #include "direct_notes.h"
+#include "direct_past.h"
 #include "direct_peers.h"
 #include "direct_radio.h"
 #include "direct_sense.h"
@@ -146,6 +147,13 @@ static const struct { const char *name, *about, *params; int users, (*when)(void
       "{\"type\":\"object\",\"properties\":{\"from\":{\"type\":\"string\",\"description\":\"The first day, YYYY-MM-DD; today if left out\"},"
       "\"days\":{\"type\":\"integer\",\"description\":\"How many days from there: 1 for one day, 7 for a week\"},"
       "\"search\":{\"type\":\"string\",\"description\":\"Only events with this in their name or place, one word as it is probably written there, such as dentist: looks through a whole year from the first day, whatever days is\"}}}", FOR_TURN | FOR_LIVE, calendars, 0 },
+    { "past_conversations", "Looks up what the people here and you, or another AI of this speaker, said to each other in the last 30 days. Only when the user comes back to something you do not see "
+      "(\"what was that restaurant you told me about yesterday?\"). What it was then may have changed since.",
+      "{\"type\":\"object\",\"properties\":{\"search\":{\"type\":\"string\",\"description\":\"A few words that were probably said, in the language it was said in, such as: restaurant dinner pizza. Leave out for all of the days\"},"
+      "\"days\":{\"type\":\"integer\",\"description\":\"How many days back, 1 to 30\"}}}", FOR_TURN | FOR_LIVE, past_on, 0 },
+    { "notice", "Keeps one lasting fact.",
+      "{\"type\":\"object\",\"properties\":{\"fact\":{\"type\":\"string\",\"description\":\"One short sentence that makes sense by itself in a year, at most 200 letters, in the user's language\"},"
+      "\"replaces\":{\"type\":\"integer\",\"description\":\"The number of the noticed fact that this one brings up to date; 0 for a new one\"}},\"required\":[\"fact\",\"replaces\"]}", FOR_LEARNING, NULL, 0 },
     { "speech_service", "Reads or changes where speech is processed: \"home\" is the user's own computer (private, local), \"cloud\" is an online "
       "service. Changes both listening and the voice, from the next sentence on. Only when the user asks for it.",
       "{\"type\":\"object\",\"properties\":{\"use\":{\"type\":\"string\",\"enum\":[\"home\",\"cloud\",\"just tell me\"]}},\"required\":[\"use\"]}", 0, NULL, 0 },
@@ -192,7 +200,7 @@ static void echos_put(struct buf *b, enum tool_style s, enum tool_user u)
     }
     buf_free(&names); buf_free(&p); buf_free(&a);
 }
-static int given(size_t i, enum tool_user u) { return (!tools[i].users || (tools[i].users & (int)u)) && (!tools[i].when || tools[i].when()); }
+static int given(size_t i, enum tool_user u) { return ((!tools[i].users && u != FOR_LEARNING) || (tools[i].users & (int)u)) && (!tools[i].when || tools[i].when()); }
 /* PARAMS and which Echo is to do it: NAMES the others there are now.  It has to be chosen each time, HERE too: left out when it is this one,
  * AIs forgot it for another, or went on with the one they had named before */
 static void put_there(struct buf *b, const char *params, const struct buf *names)
@@ -218,13 +226,13 @@ void tools_list(struct buf *b, enum tool_style s, enum tool_user u)
         tool_put(b, s, tools[i].name, about.p ? about.p : "\"\"", params.p ? params.p : "{}"); buf_free(&about); buf_free(&params);
     }
     buf_free(&names);
-    echos_put(b, s, u);
+    if (u != FOR_LEARNING) echos_put(b, s, u);
 }
 int tools_have(const char *name, enum tool_user u)
 {
     struct buf names = { 0 }; int others = peers_names(&names); buf_free(&names);
     for (size_t i = 0; i < sizeof tools / sizeof *tools; i++) if (!strcmp(tools[i].name, name)) return given(i, u);
-    return others && (!strcmp(name, ANNOUNCE) || (!strcmp(name, DROP_IN) && can_drop_in(u)));
+    return others && u != FOR_LEARNING && (!strcmp(name, ANNOUNCE) || (!strcmp(name, DROP_IN) && can_drop_in(u)));
 }
 
 /* ---------------------------------------------------------------- the time */
@@ -607,6 +615,12 @@ static void remember(const struct json *j, int a, struct buf *b)
     const char *why = notes_add(text, &number);
     if (why) no(b, why); else putf(b, "{\"remembered\":true,\"number\":%d}", number);
 }
+static void notice(const struct json *j, int a, struct buf *b)
+{
+    char text[NOTE_TEXT + 8]; int number; json_str(j, json_get(j, a, "fact"), text, sizeof text);
+    const char *why = notes_notice(text, (int)json_int(j, json_get(j, a, "replaces"), 0), &number);
+    if (why) no(b, why); else { putf(b, "{\"kept\":true,\"number\":%d}", number); log_private("direct: noticed: %s", text); }
+}
 static void forget(const struct json *j, int a, struct buf *b)
 {
     int gone = notes_forget((int)json_int(j, json_get(j, a, "number"), -1));
@@ -637,6 +651,8 @@ static void run(const char *name, const struct json *j, int a, const char *place
     else if (!strcmp(name, "notify_on_motion")) sense_notify(j, a, b);
     else if (!strcmp(name, "remember")) remember(j, a, b);
     else if (!strcmp(name, "forget")) forget(j, a, b);
+    else if (!strcmp(name, "past_conversations")) past_tool(j, a, b);
+    else if (!strcmp(name, "notice")) notice(j, a, b);
     else if (!strcmp(name, "calendar")) calendar_tool(j, a, l, b);
     else if (!strcmp(name, "speech_service")) speech_service(j, a, b);
     else if (!strcmp(name, DROP_IN)) drop_in(j, a, l, b);

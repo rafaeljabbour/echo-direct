@@ -23,7 +23,8 @@ your own server (Ollama, LM Studio). No Alexa, no hub, and no PC once it is inst
   alarm or breaking glass; it does not replace a real one.
 - **A real conversation.** It remembers the last few questions, and you can interrupt it.
 - **It knows your calendar.** "When is my dentist appointment?" Google, Outlook or iCloud, without a sign-in.
-- **It remembers for good** what you ask it to: "when I say good morning, tell me the weather and play the news".
+- **It remembers for good** what you ask it to, and learns names and tastes from what you say. "What was that restaurant you told me about
+  yesterday?" works too. It is kept on the Echo, and you can [switch it off](docs/direct.md#what-it-can-do).
 - **Or a live one**, with Gemini or ChatGPT: "Alexa, talk to Gemini", then speak back and forth
   [without the wake word](docs/direct.md#live-conversations).
 - **Several Echos work together.** Only the one that heard you best answers, and you can

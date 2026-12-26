@@ -14,7 +14,7 @@
 #include "speech.h"
 #include "../third_party/monocypher.h"
 
-#define WAITS_MAX (300 * SPEECH_RATE * 2)   /* sound that waits; no text of SAY_MAX is that long */
+#define WAITS_MAX (300 * SPEECH_RATE * 2)   /* sound that waits; no text that goes here at once (speech.c) is that long */
 
 struct line {
     pthread_mutex_t mu; pthread_cond_t moved; int refs; volatile int stop;

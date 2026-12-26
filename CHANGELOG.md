@@ -2,6 +2,14 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-26 — Stories to the end
+
+- **"Tell me a story."** A long answer is said to its end. Until now it stopped in the middle of a sentence after about three minutes, much sooner in Hindi, and
+  nobody was told. After ten minutes the Echo stops and says that there is more; ask it to go on.
+- **No more "asterisk asterisk".** Headings, lists, links, emoji and other marks in an answer are not read aloud. An Echo Show still shows them.
+- **An AI of your own that thinks aloud** (`<think>`) keeps its thoughts to itself: only the answer is spoken.
+- Stopped in the middle? The AI now knows how far you heard it, so "go on" continues there.
+
 ## 2026-12-26 — Steadier, and open to automations
 
 - **An automation of Home Assistant can speak through the Echo** in direct mode, with one `rest_command` to copy: [how](docs/direct.md#from-an-automation).

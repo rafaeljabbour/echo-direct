@@ -450,6 +450,15 @@ English only so far.
 These need the connection to Home Assistant for now: playing from an address, and the Bluetooth proxy. An automation can [speak through the Echo](#from-an-automation) without it. The AIs look things up
 online only once you added [web search](#connections).
 
+## Long answers
+
+A story or a recipe is said to its end. The wake word, the button or "stop" ends it at once, and the AI is then told only as much of its answer as
+you heard, to a few words. So "go on" can continue there. After about ten minutes the Echo stops at the end of a sentence and says that there is more:
+speech is billed by the minute, and perhaps nobody is in the room any more. A question at the end is followed by listening, as after a short answer.
+
+What is written for the eye is not read aloud: asterisks, headings, bullets, code marks and emoji. Of a link you hear its words, of a bare address the
+name of the site. An Echo Show shows the answer as it was written.
+
 ## When something fails
 
 The Echo says why, and the AI page keeps the last reason with the service's own words.
@@ -541,6 +550,12 @@ memory and what is done after a refusal are the same for all. Which service has 
 (`speech_hear`) in the same files. Which service has which is one table in [`speech.c`](../src/hassmic/speech.c). Another is one file and one line
 there, and the settings page offers it once it is named in `DIR_SERVICE` ([`direct.js`](../web/direct.js)).
 
+**How an answer is said** (`speak()` in [`proto_direct.c`](../src/hassmic/proto_direct.c)): what a model thought is taken out where the answer is read
+(`ai_chat.c`, for servers that leave it in the text), so nothing after that sees it. [`direct_spoken.c`](../src/hassmic/direct_spoken.c) turns the written text into spoken text just before the voice, for
+every service alike, and cuts it into pieces that end with a sentence. How much a service says at once is its own limit, in the table of `speech.c`; one that takes less says so and gets less.
+The next piece is asked for once the one before is there and at most 30 seconds are left to play, so those bridge the wait and little is paid for that nobody hears. The log says how much was
+left ("the next piece of it comes with ... ms still to play"; 0 is a gap). How far the speaker came is known by the sound; within a piece the words are taken to be evenly spread.
+
 **No name of a model or a voice is in the code** (`make unit-catalog` looks). The suggested ones are in
 [`catalog.json`](../catalog.json); any other works by its name alone. To suggest a new model, change that file: Echos in direct mode
 read it from the default branch within a day (a fork's Echos from the fork, as its updates). `HASSMIC_CATALOG` is another address for tests.
@@ -562,6 +577,19 @@ before 2026-12-26 still asks the original project: update it once [from the PC](
 ## Tests
 
 `tests/fake_direct.py` runs it on a PC against stand-ins of the services, the settings page included;
-`tests/fake_direct_ai.py` the ways to ask an AI; `tests/fake_direct_faults.py` what happens when something goes wrong in the middle of a question; `tests/fake_direct_models.py` the services' lists and the suggested names; `tests/fake_direct_speak.py` speaking and listening at OpenAI and Gemini, retired models and voices; `tests/fake_direct_radio.py` the radio and podcasts; `tests/fake_direct_senses.py` the senses, the alarms and what they tell; `tests/fake_direct_phone.py` texts to the phone; `tests/fake_direct_connect.py` the connections; `tests/fake_direct_serve.py` other programs;
-`tests/fake_direct_page.py` what the Overview shows and does; `tests/fake_direct_update.py` a new version from the settings page; `tests/fake_direct_memory.py` what it remembers, and the lists; `tests/unit/direct_shared_test.c` how paired Echos come to have the same; `tests/fake_direct_live.py` live conversations, against a stand-in of each
+`tests/fake_direct_ai.py` the ways to ask an AI;
+`tests/fake_direct_faults.py` what happens when something goes wrong in the middle of a question;
+`tests/fake_direct_models.py` the services' lists and the suggested names;
+`tests/fake_direct_speak.py` speaking and listening at OpenAI and Gemini, retired models and voices;
+`tests/fake_direct_long.py` long answers, the silence between their pieces, and what counts as said;
+`tests/fake_direct_radio.py` the radio and podcasts;
+`tests/fake_direct_senses.py` the senses, the alarms and what they tell;
+`tests/fake_direct_phone.py` texts to the phone;
+`tests/fake_direct_connect.py` the connections;
+`tests/fake_direct_serve.py` other programs;
+`tests/fake_direct_page.py` what the Overview shows and does;
+`tests/fake_direct_update.py` a new version from the settings page;
+`tests/fake_direct_memory.py` what it remembers, and the lists;
+`tests/unit/direct_shared_test.c` how paired Echos come to have the same;
+`tests/fake_direct_live.py` live conversations, against a stand-in of each
 provider.

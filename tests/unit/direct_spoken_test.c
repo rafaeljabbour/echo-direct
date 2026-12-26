@@ -1,0 +1,88 @@
+/* direct_spoken.c: what an AI writes, as a voice is to say it; and a long text in pieces */
+#include "direct_spoken.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+void put(struct buf *b, const void *d, size_t n) { b->p = realloc(b->p, b->n + n + 1); memcpy(b->p + b->n, d, n); b->p[b->n += n] = 0; }
+void puts_(struct buf *b, const char *s) { put(b, s, strlen(s)); }
+void buf_free(struct buf *b) { free(b->p); memset(b, 0, sizeof *b); }
+
+static int bad;
+static void is(const char *written, const char *want)
+{
+    struct buf b = { 0 }; char *exact = strdup(written); spoken(&b, exact);       /* (its very size: ASan sees a byte read past it) */
+    if (strcmp(b.p ? b.p : "", want)) { printf("BAD  %s\n  is   %s\n  want %s\n", written, b.p ? b.p : "", want); bad = 1; }
+    buf_free(&b); free(exact);
+}
+static void same(const char *s) { is(s, s); }
+/* S in pieces of MOST: these, with bars between */
+static void cuts(const char *s, size_t most, const char *want)
+{
+    struct buf b = { 0 }; char *exact = strdup(s); const char *p = exact; size_t n;
+    while ((n = spoken_piece(p, most))) {
+        if (n > most) { printf("BAD  %zu bytes of %zu\n", n, most); bad = 1; }
+        if (b.n) puts_(&b, "|");
+        put(&b, p, n); p += n; while (*p == ' ') p++;
+    }
+    if (strcmp(b.p, want)) { printf("BAD  pieces of %zu\n  is   %s\n  want %s\n", most, b.p, want); bad = 1; }
+    buf_free(&b); free(exact);
+}
+static int utf8(const char *s, size_t n)
+{
+    for (size_t i = 0; i < n; ) {
+        unsigned char c = (unsigned char)s[i++]; int k = c >= 0xf0 ? 3 : c >= 0xe0 ? 2 : c >= 0xc0 ? 1 : 0;
+        if (c >= 0x80 && c < 0xc0) return 0;
+        while (k--) if (i >= n || ((unsigned char)s[i++] & 0xc0) != 0x80) return 0;
+    }
+    return 1;
+}
+
+int main(void)
+{
+    /* marks */
+    is("It is **four**. \U0001f600 - [source](https://x.org)", "It is four. - source");
+    is("*Yes*, a **very *good* one** and ***this*** too, __really__, _so_ it is.", "Yes, a very good one and this too, really, so it is.");
+    is("**Note:** one. **bold *both***", "Note: one. bold both"); is("Use `ls -l *.c` and ``a`b``.", "Use ls -l *.c and a`b.");
+    is("Now ~~5~~ 4 euros.", "Now 4 euros."); is("\\*as it is\\* and a\\_b", "*as it is* and a_b");
+    is("\u8fd9\u662f**\u91cd\u70b9**\u5185\u5bb9\u3002", "\u8fd9\u662f\u91cd\u70b9\u5185\u5bb9\u3002"); is("\u092f\u0939 **\u091c\u093c\u0930\u0942\u0930\u0940** \u0939\u0948\u0964", "\u092f\u0939 \u091c\u093c\u0930\u0942\u0930\u0940 \u0939\u0948\u0964");
+    is("\uc774\uac83\uc740 **\uc911\uc694**\ud569\ub2c8\ub2e4.", "\uc774\uac83\uc740 \uc911\uc694\ud569\ub2c8\ub2e4.");
+    /* lines */
+    is("# Pancakes\n\nYou need:\n- 2 eggs\n- **milk**\n* [ ] flour!\n\nMix it.\n---\n1. Heat the pan\n2. Pour", "Pancakes. You need: 2 eggs. milk. flour! Mix it. 1. Heat the pan. 2. Pour");
+    is("## Closed ##\r\nIt is \"4\".\r\nEasy.", "Closed. It is \"4\". Easy."); is("> He said\n> so.", "He said so."); is("Roses are red\nViolets are blue\n\nThe end", "Roses are red Violets are blue. The end");
+    is("Run:\n```sh\nmake *all* # now\n```\nDone.", "Run: make *all* # now. Done.");
+    is("| Day | High |\n|---|:--:|\n| Mon | 3.5 |", "Day, High. Mon, 3.5"); is("  \u2022 one\n  \u2022 two", "one. two");
+    /* addresses */
+    is("See https://www.example.org/a_b?c=(d).", "See example.org."); is("(at http://10.0.0.5:8080/x)", "(at 10.0.0.5)"); is("Go to <https://x.org/y> now", "Go to x.org now"); is("www.example.com, please", "example.com, please");
+    is("[Python (language)](https://en.wikipedia.org/wiki/Python_(language) \"Title\"), and ![a cat](cat.png)", "Python (language), and a cat"); is("[https://x.org/long](https://x.org/long)", "x.org"); is("\u898b\u3066https://x.org/a\u3002\u306f\u3044", "\u898b\u3066x.org\u3002\u306f\u3044");
+    is("**[Bold](https://x.org)**: yes", "Bold: yes");
+    /* pictures */
+    is("Hi \U0001f44b\U0001f3fd! Fine \U0001f468\u200d\U0001f469\u200d\U0001f467 \u2764\ufe0f.", "Hi! Fine."); is("Press 1\ufe0f\u20e3 now \u2705 \U0001f1e8\U0001f1e6 \u27a1\ufe0f go", "Press 1 now go"); is("\U0001f44d", "");
+    /* what is no mark */
+    same("2 * 3 * 4 is 24, and 2*3*4 too."); same("5 - 3 = 2"); same("I like C# and F\u266f, #1 and #2."); same("Sagittarius A* and B* and M*A*S*H"); same("The * and the * key"); same("5* here, 4* there"); same("*NSYNC and E*TRADE");
+    same("snake_case and my_other_var, _ alone"); same("3.5 <3 x > y"); same("a\u0304 \u0939\u093f\u0928\u094d\u200d\u0926\u0940 \u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645 \u4f60\u597d\u3002 \u0445*\u0439 \u0438 \u043f*\u0446"); same("20 \u00b0C \u2192 68 \u00b0F, \u00bd, 50 % \u2013 \u20ac3"); same("array[0](x), [sic] (see there), a ~ b ~ c");
+    same("me@example.org and x.org"); same("rock`n`roll"); same("-5 degrees"); same("#1 is good"); same("What? No!"); same("**"); same("["); same("\\"); same("Is it?");
+    is("", ""); is(" \n ", ""); is("\xf0\x9f", "\xf0\x9f"); is("[[[[", "[[[["); is("```", ""); is("|", "|"); is("#", "#"); is("- ", "-");
+    /* pieces */
+    cuts("One. Two. Three.", 100, "One. Two. Three."); cuts("One is here. Two is \"there.\" Three!", 30, "One is here. Two is \"there.\"|Three!"); cuts("It is 3.5 at x.org now, no?", 14, "It is 3.5 at|x.org now, no?");
+    cuts("\u4f60\u597d\u3002\u4e16\u754c\u5f88\u5927\u3002\u518d\u89c1", 18, "\u4f60\u597d\u3002|\u4e16\u754c\u5f88\u5927\u3002|\u518d\u89c1"); cuts("\u4e00\u4e8c\u4e09\u56db\u4e94", 7, "\u4e00\u4e8c|\u4e09\u56db|\u4e94"); cuts("\u4e00\u4e8c\uff0c\u4e09\u56db\u4e94", 12, "\u4e00\u4e8c\uff0c|\u4e09\u56db\u4e94");
+    cuts("\u092f\u0939 \u090f\u0915 \u0939\u0948\u0964 \u0926\u094b \u0939\u0948\u0964", 30, "\u092f\u0939 \u090f\u0915 \u0939\u0948\u0964|\u0926\u094b \u0939\u0948\u0964"); cuts("\u0647\u0644 \u0647\u0630\u0627\u061f \u0646\u0639\u0645\u06d4", 20, "\u0647\u0644 \u0647\u0630\u0627\u061f|\u0646\u0639\u0645\u06d4"); cuts("abcdefghij", 4, "abcd|efgh|ij");
+    /* every text in pieces of every size is whole again, and no character is cut */
+    static const char *const all[] = { "Dr. Smith had 3.5 z.B. eggs... \"Why?\" he said. \U0001f600 Then, nothing", "\u4f60\u597d\u3002\u201c\u4e16\u754c\uff01\u201d\u5f88\uff0c\u5927", "\u092f\u0939 \u0939\u0948\u0964\u0926\u094b \u0964", "\u0647\u0644\u061f \u0646\u0639\u0645." };
+    for (size_t i = 0; i < 4; i++) for (size_t most = 4; most < 90; most++) {
+        const char *p = all[i]; size_t n;
+        while ((n = spoken_piece(p, most))) { if (n > most || !utf8(p, n)) { printf("BAD  text %zu, pieces of %zu\n", i, most); bad = 1; } p += n; }
+        if (*p) { printf("BAD  something is left\n"); bad = 1; }
+        n = spoken_words(all[i], most); if (n > strlen(all[i]) || !utf8(all[i], n)) { printf("BAD  words of %zu at %zu\n", i, most); bad = 1; }
+    }
+    /* rubbish, every end of it: nothing is read past it, and it comes to an end */
+    static const char some[] = "*_`~[]()<>#|-\\ \nab1.:/!\xe2\x9d\xa4\xef\xb8\x8f\xf0\x9f\x98\x80http://w"; unsigned seed = 1;
+    for (int i = 0; i < 60000; i++) {
+        char t[60]; size_t n = (seed = seed * 1103515245 + 12345) / 65536 % (sizeof t - 1);
+        for (size_t k = 0; k < n; k++) t[k] = some[(seed = seed * 1103515245 + 12345) / 65536 % (sizeof some - 1)];
+        t[n] = 0; struct buf b = { 0 }; char *exact = strdup(t); spoken(&b, exact); free(exact); buf_free(&b);
+    }
+    if (bad) return 1;
+    puts("direct_spoken: ok");
+    return 0;
+}

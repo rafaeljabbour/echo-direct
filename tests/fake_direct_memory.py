@@ -59,26 +59,27 @@ def noticed(port):
 def past(port):
     """What was said is kept here, and looked up"""
     script = []; echo = Echo(port, lambda service, j: script.pop(0) if script else text("Try Pizzeria Libretto."))
-    def look(**args): script[:] = [use("past_conversations", **args), text("That one.")]; return told(echo.ask("What was it?")[0][1])[-1]["here"]
+    def ask(words): r = echo.ask(words); echo.idle(); return r        # (what was heard is written down once it was)
+    def look(**args): script[:] = [use("past_conversations", **args), text("That one.")]; return told(ask("What was it?")[0][1])[-1]["here"]
     said = lambda a: [x["user"] for x in a["newest_first"]]; p = echo.f("direct-past")
     try:
-        assert echo.page()["past"] == {"on": True, "count": 0} and post(echo, "past off")[1]["past"]["on"] is False; asked, _ = echo.ask("Where can we eat pizza?"); assert "past_conversations" not in tools(asked[0]) and not os.path.exists(p)
+        assert echo.page()["past"] == {"on": True, "count": 0} and post(echo, "past off")[1]["past"]["on"] is False; asked, _ = ask("Where can we eat pizza?"); assert "past_conversations" not in tools(asked[0]) and not os.path.exists(p)
         assert post(echo, "past on")[1]["past"] == {"on": True, "count": 0}
         yield "on as it comes; switched off, the AI is not offered it"
-        asked, _ = echo.ask("Where can we eat pizza?"); assert "past_conversations" in tools(asked[0]) and stat.S_IMODE(os.stat(p).st_mode) == 0o600
-        echo.ask("Is it far?"); a = look(search="restaurant pizza"); assert said(a)[-1] == "Where can we eat pizza?" and a["newest_first"][0]["you"] == "Try Pizzeria Libretto." and time.strftime("%Y-%m-%d") in a["newest_first"][0]["when"], a
+        asked, _ = ask("Where can we eat pizza?"); assert "past_conversations" in tools(asked[0]) and stat.S_IMODE(os.stat(p).st_mode) == 0o600
+        ask("Is it far?"); a = look(search="restaurant pizza"); assert said(a)[-1] == "Where can we eat pizza?" and a["newest_first"][0]["you"] == "Try Pizzeria Libretto." and time.strftime("%Y-%m-%d") in a["newest_first"][0]["when"], a
         assert len(said(look(search="elephant"))) == 3 and echo.page()["past"]["count"] == 4
         yield "looked up by a few words: what was asked, answered, and when"
         now = int(time.time()); old = lambda days, q: json.dumps({"at": now - days * 86400, "user": q, "you": "Yes. " + "\u00e9" * 900}) + "\n"
         echo.write("direct-past", old(40, "Older than that?") + old(20, "Three weeks ago?") + old(2, "The day before yesterday?") + '{"at": 17'); echo.again()
         a = look(days=30); assert said(a) == ["The day before yesterday?", "Three weeks ago?"], said(a); assert said(look(days=1))[-1] != "The day before yesterday?"; a = look(days=5); assert said(a)[1:] == ["What was it?", "The day before yesterday?"] and len(a["newest_first"][2]["you"].encode()) < 1400, a
-        echo.write("direct-past", old(2, "The day before yesterday?") + '{"at": 17'); echo.again(); echo.ask("Kept?"); a = look(days=30); assert said(a) == ["Kept?", "The day before yesterday?"], a
+        echo.write("direct-past", old(2, "The day before yesterday?") + '{"at": 17'); echo.again(); ask("Kept?"); a = look(days=30); assert said(a) == ["Kept?", "The day before yesterday?"], a
         yield "of the days asked for, and nothing older than thirty; a line that a power cut broke does no harm"
-        echo.write("direct-past", "".join(old(1, f"Question {i}?" if i != 300 else "Elephants?") for i in range(600))); echo.again(); echo.ask("One more?"); assert 495 <= echo.page()["past"]["count"] <= 501, echo.page()["past"]
+        echo.write("direct-past", "".join(old(1, f"Question {i}?" if i != 300 else "Elephants?") for i in range(600))); echo.again(); ask("One more?"); assert 495 <= echo.page()["past"]["count"] <= 501, echo.page()["past"]
         a = look(search="question"); assert len(a["newest_first"]) == 20 and a["left_out"] > 400 and said(a)[0] == "Question 599?", (said(a), a["left_out"]); a = said(look(search="big elephant")); assert len(a) == 20 and a[-1] == "Elephants?" and "Question 599?" in a, a
         yield "never more than six hundred, and twenty for one look: what has the words, then the newest"
-        assert post(echo, "past forget")[1]["past"] == {"on": True, "count": 0} and not os.path.exists(p); echo.ask("Again?"); assert echo.page()["past"]["count"] == 1
-        assert post(echo, "past off")[1]["past"] == {"on": False, "count": 0} and not os.path.exists(p); echo.ask("Now?"); assert not os.path.exists(p)
+        assert post(echo, "past forget")[1]["past"] == {"on": True, "count": 0} and not os.path.exists(p); ask("Again?"); assert echo.page()["past"]["count"] == 1
+        assert post(echo, "past off")[1]["past"] == {"on": False, "count": 0} and not os.path.exists(p); ask("Now?"); assert not os.path.exists(p)
         yield "forgotten at once; switched off, all of it is deleted"
     except BaseException: print(echo.log()[-3000:]); raise
     finally: echo.proc.kill()

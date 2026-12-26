@@ -36,6 +36,7 @@
 #include "direct_lists.h"
 #include "direct_notes.h"
 #include "direct_past.h"
+#include "direct_spoken.h"
 #include "update.h"
 #include "direct_sense.h"
 #include "direct_tools.h"
@@ -58,7 +59,7 @@
 #define WORDS_MAX 4096                      /* bytes of its words: a minute, also in a script of three bytes a letter */
 #define SILENCE_S 6                         /* nobody spoken by then: the turn ends, and nothing is uploaded */
 #define HEARD_MIN 30                        /* 10 ms frames of the talker that make a request (as micend.c's) */
-#define SAY_MAX 3000                        /* bytes of an answer that are spoken */
+#define ALOUD_S 600                         /* of one answer.  An AI may write for an hour, and a voice in an empty room costs money: a story for the evening is shorter */
 #define TURNS 20                            /* earlier questions and answers sent along.  (With few, Claude saw answers of its own whose start was gone, and took them back as made up) */
 #define FORGET_S 300
 #define LEARN_MAX 6000                      /* bytes of what people said, waiting to be looked through */
@@ -1000,7 +1001,8 @@ static void learn(void)
 
 /* ---------------------------------------------------------------- the reply */
 
-struct speech { unsigned gen; int began, odd; char half; };
+/* What is being said.  heard: the bytes of its sound that were played, which `listening` follows; cut: the wake word, the button or "stop" ended it */
+struct speech { unsigned gen; int began, odd; char half; int more; atomic_size_t sent; atomic_int all; size_t heard; int cut; };
 
 static int speech_data(void *arg, const void *d, size_t n)
 {
@@ -1015,12 +1017,32 @@ static int speech_data(void *arg, const void *d, size_t n)
         if (!s->began) return 1;
     }
     if (core_tts_flushing()) return 1;      /* the wake word or the button cut it */
+    if (s->more) LOGT(LOG_REQUESTS, "direct: the next piece of it comes with %zu ms still to play\n", core_tts_queued() / (SPEECH_RATE * 2 / 1000));
+    s->more = 0; atomic_fetch_add(&s->sent, n);
     if (s->odd && n) { char w[2] = { s->half, *p++ }; n--; s->odd = 0; core_tts_data(w, 2); }     /* a sample over two pieces */
     if (n & 1) { s->half = p[n - 1]; s->odd = 1; n--; }
     if (n) core_tts_data(p, n);
     /* half a minute ahead at most: the server waits meanwhile */
     while (core_tts_queued() > 30 * SPEECH_RATE * 2 && !stop_is(&stop_run) && !core_tts_flushing()) nanosleep(&(struct timespec){ 0, 50000000 }, NULL);
     return 0;
+}
+
+/* Beside the worker, which waits for a service or the speaker: how far the speaker is, and an end from outside ends the request as well.  Until all of
+ * it is played.  (The end is only pushed after that: with it the mark of the cut is gone) */
+static void *listening(void *arg)
+{
+    struct speech *s = arg;
+    for (int on = 1; on; ) {
+        int all = atomic_load(&s->all); size_t sent = atomic_load(&s->sent), left = core_tts_queued();
+        pthread_mutex_lock(&core_lock);
+        s->cut = s->gen != gen || (atomic_load(&s->sent) && core_tts_flushing());
+        if (s->cut && s->gen == gen) stop_run = 1;
+        pthread_mutex_unlock(&core_lock);
+        if (!s->cut && sent > left && sent - left > s->heard) s->heard = sent - left;
+        on = !s->cut && !(all && !left);
+        if (on) nanosleep(&(struct timespec){ 0, 20000000 }, NULL);
+    }
+    return NULL;
 }
 
 /* The voice's connection that was opened for the answer while the AI thinks, and for which entry.  The worker's */
@@ -1042,7 +1064,7 @@ static void early_open(void)
 }
 
 /* TEXT as speech, piece by piece to DATA */
-struct to_say { char text[SAY_MAX + 1]; int (*data)(void *, const void *, size_t); void *arg; };
+struct to_say { const char *text; int (*data)(void *, const void *, size_t); void *arg; };
 static enum trouble voice_as(int o, const struct names *n, void *arg)
 {
     struct to_say *t = arg; struct speaking s; struct fault f; void *line = early.o == o ? early.line : NULL;
@@ -1054,10 +1076,7 @@ static enum trouble voice_as(int o, const struct names *n, void *arg)
 }
 static enum trouble voice_it(int o, const char *text, int (*data)(void *, const void *, size_t), void *arg)
 {
-    struct to_say t = { .data = data, .arg = arg }; size_t n = strlen(text);
-    if (n > SAY_MAX) { n = SAY_MAX; while (n && ((unsigned char)text[n] & 0xc0) == 0x80) n--; }     /* a whole character */
-    memcpy(t.text, text, n); t.text[n] = 0;
-    return with_names(SAY, o, voice_as, &t);
+    return with_names(SAY, o, voice_as, &(struct to_say){ text, data, arg });
 }
 
 /* TEXT ends in a question, in any script (the Greek mark is a semicolon), whatever quote or bracket closes after it */
@@ -1072,33 +1091,91 @@ static int asks(const char *text)
 #undef ENDS
     return 0;
 }
-/* 1: TEXT is (being) spoken, and the run ends with the playback.  LISTEN: then the user is heard without the wake word */
-static int speak(unsigned run, const char *text, int listen)
+/* One piece of TEXT with O's service: its bytes in *N.  One that takes less at once than its kind does says so, and is asked again with half of it */
+static size_t takes_less;                   /* the worker's.  Bytes, 0: none said so */
+static enum trouble say_piece(int o, const char *text, struct speech *s, size_t *n)
 {
-    struct speech s = { .gen = run }; int then, o = service_of(SAY, &then); enum trouble t;
+    size_t most = speech_of(o)->most; enum trouble t; const size_t before = atomic_load(&s->sent);
+    if (takes_less && takes_less < most) most = takes_less;
+    for (;;) {
+        *n = spoken_piece(text, most); s->odd = 0;
+        char *piece = strndup(text, *n); if (!piece) { snprintf(said, sizeof said, "no memory"); return T_DOWN; }
+        t = voice_it(o, piece, speech_data, s); free(piece);
+        if (t != T_REFUSED || atomic_load(&s->sent) > before || *n < 200 || !(strcasestr(said, "character") || strcasestr(said, "length") || strcasestr(said, "too long"))) break;
+        takes_less = most = *n / 2;
+        fprintf(stderr, "direct: text to speech: too long, once more with %zu bytes\n", most);
+    }
+    if (t != T_CUT) went(SAY, o, t);
+    return t;
+}
+/* Where in the text and in its sound a piece ended */
+struct mark { size_t text, sound; };
+/* What the user has heard of TEXT after HEARD bytes of its sound: its bytes.  N MARKS.  How long the piece that is not all there yet will be, the ones before it tell */
+static size_t heard_of(const char *text, const struct mark *mark, size_t n, size_t heard, double pace)
+{
+    struct mark was = { 0, 0 };
+    for (size_t i = 0; i < n; was = mark[i++]) {
+        if (heard >= mark[i].sound) continue;
+        return spoken_words(text, was.text + (size_t)((double)(mark[i].text - was.text) * (double)(heard - was.sound) / (double)(mark[i].sound - was.sound)));
+    }
+    return spoken_words(text, was.text + (size_t)((double)(heard - was.sound) * pace));
+}
+/* 1: WRITTEN was spoken, or a part of it, and the run ends with the playback.  LISTEN: when it ends in a question the user is heard without the wake
+ * word.  *SAID, when given: what the user heard of it, "" nothing; to be freed, NULL: no memory.
+ * The next piece is asked for as soon as the one before is there and half a minute of it at most is still to play (speech_data), so none is paid for
+ * that nobody waits for, and what plays bridges the wait */
+static int speak(unsigned run, const char *written, int listen, char **said_)
+{
+    static const char more[] = "There is more, but I stop here. Ask me to go on.";
+    static double pace = 15.0 / (SPEECH_RATE * 2);      /* bytes of text for a byte of sound, as it was last.  The worker's */
+    struct speech s = { .gen = run }; struct buf plain = { 0 }, marks = { 0 }; int then, o = service_of(SAY, &then), left = 0; enum trouble t = T_NONE; pthread_t ear; size_t at = 0, n;
+    spoken(&plain, written);
+    const char *text = plain.n && !plain.bad ? plain.p : written;       /* (nothing but a picture: the voice has a word for it) */
+    int hears = !pthread_create(&ear, NULL, listening, &s);
     if (!at_home(o)) colour(run, 0);
     question_end = 0;                       /* also why there is no answer is to be heard */
-    hurry = then >= 0; t = voice_it(o, text, speech_data, &s); hurry = 0;
-    if (t != T_CUT) went(SAY, o, t);
-    if (t && t != T_CUT && !s.began && then >= 0) {
-        fprintf(stderr, "direct: speaking: the other service instead\n");
-        colour(run, at_home(then));
-        if ((t = voice_it(then, text, speech_data, &s)) != T_CUT) went(SAY, then, t);
+    while (!t && !left && text[at]) {
+        size_t before = atomic_load(&s.sent);
+        left = before / (SPEECH_RATE * 2 / 1000) >= (size_t)patience(ALOUD_S);
+        const char *now = left ? more : text + at;
+        s.more = at > 0;
+        hurry = then >= 0; t = say_piece(o, now, &s, &n); hurry = 0;
+        if (t && t != T_CUT && atomic_load(&s.sent) == before && then >= 0) {
+            fprintf(stderr, "direct: speaking: the other service instead\n");
+            colour(run, at_home(then)); o = then; then = -1;
+            t = say_piece(o, now, &s, &n);
+        }
+        if (t || left) break;
+        for (at += n; text[at] == ' ' || text[at] == '\n'; ) at++;
+        size_t sent = atomic_load(&s.sent);
+        if (sent > before) { put(&marks, &(struct mark){ at, sent }, sizeof(struct mark)); if (n > 30) pace = (double)n / (double)(sent - before); }
     }
     if (t) noted(t, "Speaking");
-    if (listen && !t && s.began) {          /* (as Home Assistant's continue_conversation) */
+    if (listen && !t && !left && s.began && asks(text)) {      /* (as Home Assistant's continue_conversation) */
         pthread_mutex_lock(&core_lock); if (run == gen && !core_tts_flushing()) core_restart_after(); pthread_mutex_unlock(&core_lock);
     }
+    atomic_store(&s.all, 1); if (hears) pthread_join(ear, NULL);
+    if (said_) {
+        if (!t && !left && !s.cut) *said_ = strdup(written);
+        else {
+            size_t end = marks.n >= sizeof(struct mark) ? ((const struct mark *)(const void *)(marks.p + marks.n))[-1].sound : 0;
+            if (left && s.heard > end) s.heard = end;      /* (what plays then is `more`) */
+            n = marks.bad ? 0 : heard_of(text, (const struct mark *)(const void *)marks.p, marks.n / sizeof(struct mark), s.heard, pace);
+            struct buf b = { 0 }; put(&b, text, n); if (left && !t && !s.cut) { puts_(&b, " "); puts_(&b, more); }
+            *said_ = b.bad ? NULL : b.p ? b.p : strdup("");
+        }
+    }
     if (s.began) core_tts_end();            /* also for one cut short: main.c waits for it before the next run */
+    buf_free(&plain); buf_free(&marks);
     return s.began;
 }
 /* the same as the answer to a request, whose words go to the Show's screen too */
-static int say(unsigned run, const char *text, int listen)
+static int say(unsigned run, const char *text, int listen, char **heard)
 {
     pthread_mutex_lock(&core_lock); if (run == gen) screen_words(SCREEN_WORDS_REPLY, text); pthread_mutex_unlock(&core_lock);
-    return speak(run, text, listen);
+    return speak(run, text, listen, heard);
 }
-static int reply(unsigned run, const char *text) { return say(run, text, 0); }
+static int reply(unsigned run, const char *text) { return say(run, text, 0, NULL); }
 
 /* ---------------------------------------------------------------- a live conversation (live.c, docs/live.md) */
 
@@ -1285,12 +1362,11 @@ static void answer(unsigned run, const int16_t *pcm, size_t n, int word, int kno
         size_t k = did.n ? (size_t)snprintf(sorry, sizeof sorry, "I started on that, but couldn't finish. ") : 0;
         snprintf(sorry + k, sizeof sorry - k, troubles[t].say, name);
     }
-    if (did.n || (on && a)) spoke(q, did.bad ? NULL : did.p, !on ? "" : a ? a : sorry);
-    buf_free(&did);
-    int question = a && follow < ASKS && strlen(a) <= SAY_MAX && asks(a);
-    if (question) id_of((struct use){ "ai", route }, asker);
-    if (on && !say(run, a ? a : sorry, question)) failed(run);
-    free(a);
+    char *heard = NULL;
+    if (a) id_of((struct use){ "ai", route }, asker);
+    if (on && !say(run, a ? a : sorry, a && follow < ASKS, &heard)) failed(run);
+    if (did.n || (on && a)) spoke(q, did.bad ? NULL : did.p, heard ? heard : "");
+    buf_free(&did); free(heard); free(a);
 }
 
 /* Reminders that came due and what else the Echo says by itself (direct_plans.c has them), once it is free */
@@ -1325,9 +1401,10 @@ static int carry_out(unsigned run, const char *words)
         noted(t, name); did_go((struct use){ "ai", route }, t, 0);
         if (!a) { size_t k = (size_t)snprintf(sorry, sizeof sorry, troubles[t].say, name); snprintf(sorry + k, sizeof sorry - k, " You had planned for now: %s", q); }
     }
-    if (did.n || (on && a)) remember(q, did.bad ? NULL : did.p, !on ? "" : a ? a : sorry);
-    if (on) speak(run, a ? a : sorry, 0);
-    early_drop(); buf_free(&did); free(a);
+    char *heard = NULL;
+    if (on) speak(run, a ? a : sorry, 0, &heard);
+    if (did.n || (on && a)) remember(q, did.bad ? NULL : did.p, heard ? heard : "");
+    early_drop(); buf_free(&did); free(heard); free(a);
     return over;
 }
 static void remind(void)
@@ -1340,7 +1417,7 @@ static void remind(void)
     if (!go) return;
     int none = conf_load();
     if (!none && kind == ITEM_ROUTINE) { if (carry_out(run, words)) plans_said(n, 1); return; }
-    int aloud = !none && speak(run, words, 0);
+    int aloud = !none && speak(run, words, 0, NULL);
     if (aloud || mine(run)) plans_said(n, aloud);       /* else a request came first: after it */
 }
 

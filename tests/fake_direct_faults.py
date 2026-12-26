@@ -231,7 +231,7 @@ def asks(port):
         n = len(echo.said()); echo.words = words; echo.room(True); echo.until(lambda: len(echo.said()) > n, f"an answer to {words!r}, which followed a question"); echo.room(False); return echo.said()[-1]
     try:
         answers[:] = ["Which city?", "\u00ab\u03a0\u03bf\u03cd;\u00bb", "\u300c\u3069\u3053\uff1f\u300d", "**\u0623\u064a\u0646\u061f** ", "Have fun."]; echo.ask("Scout, plan my weekend.")
-        for want in answers[:]: assert answered("Paris.") == want
+        for want in answers[:]: assert answered("Paris.") == want.strip("* ")
         assert who == ["Scout"] * 5, who
         yield "a question, also in Greek, Japanese and Arabic, in quotes or bold: the Echo listens, and the AI that asked hears the answer"
         n = len(echo.seen); echo.room(True); time.sleep(5); assert len(echo.seen) == n, echo.seen[n:]; echo.room(False)

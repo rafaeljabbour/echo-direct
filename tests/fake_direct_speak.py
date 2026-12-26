@@ -120,8 +120,8 @@ def says(port):
         assert not any(i[0] == "old" for i in echo.seen); assert "K-openai" not in echo.log()
         yield "the text is read out, not answered; the model for listening gets the language as it wants it"
         async def long(x): await x.begin(); await x.sound(tone(1) * 35, 48000); await asyncio.sleep(3); assert not x.over, "a ping was left unanswered"; await x.sound(tone(1) * 5, 48000); await x.done(); x.whole = True
-        story = "One more sentence. " * 200; s.script[:] = [long]; echo.brain = lambda service, j: text(story); _, words = echo.ask("Tell me a story.")
-        assert len(words) == 3000 and story.startswith(words); echo.until(lambda: getattr(s.sessions[-1], "whole", False), "all of the long text", 8); time.sleep(0.3); assert not s.sessions[-1].over; echo.button()
+        story = "One more sentence. " * 100; s.script[:] = [long]; echo.brain = lambda service, j: text(story); _, words = echo.ask("Tell me a story.")
+        assert words == story.strip(); echo.until(lambda: getattr(s.sessions[-1], "whole", False), "all of the long text", 8); time.sleep(0.3); assert not s.sessions[-1].over; echo.button()
         yield "a long text: what does not fit before the speaker waits, and the connection stays alive meanwhile"
     except BaseException: print(echo.log()[-3000:]); raise
     finally: gate.set(); echo.proc.kill()

@@ -16,7 +16,7 @@ function certSays(url) {
 }
 function certBtn(k, url) {
   const c = certOf(url);
-  return c ? dirBtn(k, 'Look at it…', () => certLook(c), { 'aria-label': `Look at the certificate of ${c.at}` }) : null;
+  return c ? dirBtn(k, 'Look at it…', () => certLook(c), { 'aria-label': `Look at it: the certificate of ${c.at}` }) : null;
 }
 // Somebody looks at C and decides: true when it is trusted, or needs no trust any more
 async function certLook(c) {

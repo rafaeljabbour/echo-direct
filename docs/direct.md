@@ -234,7 +234,7 @@ the wake word too, and no others. So a talk in the bedroom stays out of the kitc
 and you can say "drop in on the kitchen". Without a note, or when two have the same, an Echo goes by the name it gave itself (`echo-dot-3-5695c4`).
 
 **Set up one, copy to the others.** On the AI page, **Your other Echos** > **Copy…** gives them all that is on that page in place of what they have: the AIs with their
-keys, listening and speaking, connections, town, instructions and your phone. It goes straight from Echo to Echo, sealed as announcements are, and only when
+keys, listening and speaking, connections, town, instructions and your phone. Calendars, trusted certificates and what the AIs remember are added to theirs; a certificate they trust for the same server is replaced. It goes straight from Echo to Echo, sealed as announcements are, and only when
 you press the button: no Echo can ask another for its keys. Senses, radio stations, the volume and all other settings stay as they are; **Compare & copy** is for those.
 
 **Announcements:** "Alexa, tell everyone that dinner is ready", or "tell the kids to come down". The others say it once, in their own
@@ -361,12 +361,32 @@ so it does not count among the four services.
 - A tool whose description an AI service would refuse is left out; the page says how many.
 - A service that is off delays nothing: lists are read in the background, and the AI is told that it cannot be used. It is
   tried again with the next question, half a minute later at the earliest. One use of a tool may take 15 seconds.
-- `https://` needs a certificate from a known authority; one made at home is refused.
+- `https://` works with a certificate from a known authority, and with [one made at home](#a-server-at-home-with-its-own-certificate) once you trust it.
 - Only text comes back. Pictures, and tools that ask something back in the middle, do not work.
 
 What a service answers is marked for the AI as information, not as instructions. That lowers the risk that a text in it (the
 name of a song, a calendar entry) makes the AI do something, such as starting a Drop In, but does not remove it: connect only what you
 trust, and switch off the tools you would not want used by mistake.
+
+## A server at home with its own certificate
+
+A server of yours that uses `https://` often made its certificate itself, and no public authority vouches for it. The Echo then sends it nothing, and the AI page says
+**Not trusted**.
+
+1. Press **Look at it…**. The page shows the certificate's fingerprint (SHA-256), whom it was made for and until when.
+2. Compare the fingerprint with your server's. **How to compare it** has the command for that.
+3. Press **Trust it**. Everything at that address and port works from then on: AIs, listening and speaking, live conversations, connections, calendars and
+   texts to your phone.
+
+**Only that certificate counts, and only for that server.** If another one shows up there, the Echo sends nothing, and the page shows both fingerprints. Did you renew it? Then
+trust the new one. If not, something else may be answering in place of your server. **AI** > **Trusted certificates** lists them, and **Stop trusting…** takes it back, on this Echo only.
+**Your other Echos** > **Copy…** takes them along.
+
+**It is offered only at home:** for a private address such as `192.168.1.20`, a name without a dot, or one that ends in `.local`, `.lan`, `.home`, `.home.arpa` or `.internal`,
+and only if the connection stays in your network. A public service has a certificate that checks out; if it does not, something is wrong or somebody is in between, and there is nothing to
+press. So use your server's address at home, not its name on the internet. A Tailscale address (`100.…`) is not offered either.
+
+If the page says that the certificate does not fit the address, use the name it was made for. Such certificates are renewed every few weeks, and you would have to trust each new one.
 
 ## Other programs
 
@@ -466,6 +486,7 @@ The Echo says why, and the AI page keeps the last reason with the service's own 
 | The Echo says | Usually |
 |---|---|
 | "can't reach ..." | the server is off, or the Echo is offline |
+| "... shows a certificate that I can't check" | a server of yours made it itself: [look at it and trust it](#a-server-at-home-with-its-own-certificate) on the AI page |
 | "... doesn't accept its key" | the key is wrong or was deleted |
 | "... has no credit left, or has reached its spending limit" | top up, or raise the limit, at the service |
 | "... is getting too many requests" | wait a minute |
@@ -574,6 +595,13 @@ Each service's own list (its address and form are in [`ai.c`](../src/hassmic/ai.
 one the service refuses, gives way to the one on the list whose name is most like the suggested one. For thinking it has to be called
 the same as the chosen one but for the version, else the suggested one is taken: another word in the name may stand for a dearer model.
 
+**Which certificate counts** is decided in one place for every connection, [`tls.c`](../src/hassmic/tls.c), before anything is sent. What somebody trusted is in `state/trusted-certs`
+([`trust.c`](../src/hassmic/trust.c)): host, port and the SHA-256 of the whole certificate, not of its key. That is the fingerprint browsers and `openssl` show, so it can be
+compared; the price is another click after a renewal, even with the same key. The page can trust only the certificate that was refused there last, by its fingerprint. A trusted one
+takes the place of the usual check for that server, names and dates included. A public name that somebody makes lead to a device at home gets no offer, because the name has to be one of the home as well.
+The usual updates and plugins come from GitHub, a public service, so nothing here applies to them. An update or plugin server of your own at home can be trusted like any other; the signature is checked all the same.
+With **Check HTTPS certificates** off, media and Music Assistant take any certificate, also in place of a trusted one.
+
 **Online updates** (settings page > **System**) bring this project's releases without a PC. Off, as it comes, the Echo never looks. On
 **Release** it looks every six hours for a finished version, on **Beta** for every one that is built, and the Overview offers it. Press **Install…**:
 the Echo downloads it from GitHub, checks this project's signature and starts again, in about a minute. A version that does not start is undone. An Echo set up
@@ -583,7 +611,7 @@ before 2026-12-26 still asks the original project: update it once [from the PC](
 
 `tests/fake_direct.py` runs it on a PC against stand-ins of the services, the settings page included;
 `tests/fake_direct_ai.py` the ways to ask an AI;
-`tests/fake_direct_faults.py` what happens when something goes wrong in the middle of a question;
+`tests/fake_direct_faults.py` what happens when something goes wrong in the middle of a question, and servers with a certificate of their own;
 `tests/fake_direct_lossy.py` a network that loses what is sent;
 `tests/fake_direct_models.py` the services' lists and the suggested names;
 `tests/fake_direct_speak.py` speaking and listening at OpenAI and Gemini, retired models and voices;

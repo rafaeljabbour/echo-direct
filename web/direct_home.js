@@ -20,10 +20,10 @@ function homeMissing() {
   if (state.clock && state.clock.warn) out.push(['The Echo does not know the time yet', 'It asks the internet for it: check that it is online. Until then no alarm rings, and no reminder comes.', '#/system/clock']);
   return out;
 }
-// The three that a question needs, each as it did last: [its place for a test, who, how].  A second speech service stands in
+// The three that a question needs, each as it did last: [its place for a test, who, how, where].  A second speech service stands in
 function homeChain() {
   const best = (w) => { const b = dir[w].backup; return dirFailed(dir[w].tried) && b && !dirFailed(b.tried) ? [`${w}-backup`, b] : [w, dir[w]]; };
-  return [['0', dir.routes[0], dir.routes[0].title], [...best('listen'), homeWho('Listening')], [...best('speak'), homeWho('Speaking')]].map(([at, s, who]) => [at, who, s.tried]);
+  return [['0', dir.routes[0], dir.routes[0].title], [...best('listen'), homeWho('Listening')], [...best('speak'), homeWho('Speaking')]].map(([at, s, who]) => [at, who, s.tried, s.goes_to]);
 }
 // [class, icon, title, text, button] for the head, and for the mark at the top of the page (app.js renderTop)
 function homeHow() {
@@ -31,8 +31,8 @@ function homeHow() {
   // something to set up is no fault: that is one with nothing to press here
   if (bad.length) return bad[0][2] instanceof Function ? ['new', 'sparkle', 'Almost there', `${bad[0][0]}.`] : ['bad', 'warn', 'Not ready', `${bad[0][0]}.`];
   const chain = homeChain(), failed = chain.find(([, , x]) => dirFailed(x)), todo = chain.filter(([, , x]) => !x).map(([at]) => at);
-  if (failed) { const [, does, fix] = dirDid(failed[2].what); return ['bad', 'warn', 'Not working', `${failed[1]} ${does}. ${fix}`,
-    ['key', 'model'].includes(failed[2].what) ? dirBtn('mend', 'Change…', () => (failed[0] === '0' ? dirAiForm(0) : dirSpeechForm(...failed[0].split('-')))) : dirBtn('mend', 'Test again', () => dirTry(failed[0]))]; }
+  if (failed) { const [, does, fix] = dirDid(failed[2].what), cert = failed[2].what === 'cert' && certOf(failed[3]); return ['bad', 'warn', 'Not working', `${failed[1]} ${does}. ${cert ? 'Nothing was sent to it.' : fix}`,
+    cert ? dirBtn('mend', 'Look at it…', () => certLook(cert)) : ['key', 'model'].includes(failed[2].what) ? dirBtn('mend', 'Change…', () => (failed[0] === '0' ? dirAiForm(0) : dirSpeechForm(...failed[0].split('-')))) : dirBtn('mend', 'Test again', () => dirTry(failed[0]))]; }
   if (chain.some(([, , x]) => x && x.what === 'trying')) return ['', 'refresh', 'Trying it…', 'A short test of each service, once.'];
   if (todo.length) return ['', 'talk', 'Set up, not tried yet', 'Ask something, or let the Echo test it.', dirBtn('try', 'Test now', () => dirTry(...todo))];
   if (t) return ['warn', 'warn', 'Something went wrong last time', `${homeWho(t.who)} ${dirDid(t.what)[1]}.`];

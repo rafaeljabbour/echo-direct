@@ -99,7 +99,7 @@ def main():
         assert [x["number"] for x in post(b"remember Tea, not coffee.")[1]["notes"]] == [1, 2] and [x["number"] for x in post(b"forget 1")[1]["notes"]] == [2] and os.stat(f("direct-notes")).st_mode & 0o777 == 0o600
         server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Calendars); threading.Thread(target=server.serve_forever, daemon=True).start(); at_ = f"http://127.0.0.1:{server.server_port}"
         add = lambda title, url, more=b"": post(lambda c: b"calendar add " + b.seal2(c, json.dumps({"title": title, "url": url}).encode() + more).hex().encode()); names = lambda: [x["title"] for x in get()["calendars"]]
-        st, a = add("Family", at_ + "/S3cret.ics"); assert st == 200 and a["calendars"] == [{"title": "Family", "host": "127.0.0.1", "said": ""}], a
+        st, a = add("Family", at_ + "/S3cret.ics"); assert st == 200 and a["calendars"] == [{"title": "Family", "host": "127.0.0.1", "goes_to": at_, "said": ""}], a
         for t, u, why in (("family", at_ + "/moved", "already"), ("", at_ + "/moved", "title"), ("x" * 61, at_ + "/moved", "title"), ("Page", at_ + "/page", "not a calendar"), ("Gone", at_ + "/gone", "404"), ("Off", "http://127.0.0.1:9/x", "reached"),
                           ("Plain", "http://cal.example/x.ics", "https"), ("File", "file:///etc/passwd", "address"), ("Two", at_ + "/moved x", "address"), ("Who", "https://me:pw@cal.example/x", "address")):
             st, a = add(t, u); assert st == 400 and why in a["error"] and names() == ["Family"], (t, a)

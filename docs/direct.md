@@ -66,7 +66,7 @@ on the **Wake word** page. Settings that do nothing without Home Assistant are n
 
 ## What it can do
 
-The AI chooses these by itself; just ask. They run on the Echo ([`direct_tools.c`](../src/hassmic/direct_tools.c)).
+The AI chooses these by itself; just ask. They run on the Echo ([`direct_tools.c`](../src/hassmic/direct_tools.c); what has a time in [`direct_plans.c`](../src/hassmic/direct_plans.c)).
 
 | | For example |
 |---|---|

@@ -1,0 +1,371 @@
+/* All that has a time in direct mode: timers, alarms, reminders and routines, and what the Echo says by itself.
+ *
+ * It is kept here and in state/direct-timers.json, by the wall clock, so that a restart or a power cut
+ * loses none.  A timer rings as Home Assistant's do (core_timer_running, core_timer_finished): the ring's animation,
+ * "stop", the button and the screen are main.c's.  So does an alarm (core_alarm_rings), which stays in the file until its ring
+ * was ended, so a restart in the middle of it rings on; it needs no network, no AI and no voice.  A reminder is spoken, a routine is a question
+ * kept for later: the AI is asked it when its time comes. */
+#include "direct_plans.h"
+#include <errno.h>
+#include <pthread.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <strings.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#include "clock.h"
+#include "core.h"
+#include "direct_tools.h"
+#include "statefile.h"
+
+/* ---------------------------------------------------------------- the time */
+
+static void local(time_t t, struct tm *tm) { tzset(); localtime_r(&t, tm); }       /* (the zone may have come since) */
+static void path(char *out, size_t cap)     /* of the list below */
+{
+    const char *d = getenv("HASSMIC_STATE");
+    snprintf(out, cap, "%s/direct-timers.json", d ? d : "/data/local/hassmic/state");
+}
+/* Whether the Echo's time can be gone by.  Set since the start (clock.c), or else no earlier than when the list was last written, which is only done by
+ * a right clock: the clock chip ran on through a restart.  After a power cut it does not on an Echo without a battery for it: 1970, until
+ * the network has the time again */
+static int time_known(void) { char p[300]; struct stat s; path(p, sizeof p); return clock_synced() || (!stat(p, &s) && time(NULL) >= s.st_mtime); }
+
+void plans_now(struct buf *b)
+{
+    time_t t = time(NULL); struct tm tm; char s[100];
+    if (!time_known()) { puts_(b, "The speaker does not know the current time yet."); return; }
+    local(t, &tm); strftime(s, sizeof s, "It is %A, %d %B %Y, %H:%M (%Z).", &tm); puts_(b, s);
+}
+
+/* ---------------------------------------------------------------- timers and reminders */
+
+static const char *const days[] = { "sun", "mon", "tue", "wed", "thu", "fri", "sat" };       /* (as tm_wday) */
+#define EVERY_DAY 127
+#define WORK_DAYS 62
+#define ITEMS_MAX 40
+#define ASIDE_MAX 8                         /* alerts and notes that wait; one more and the oldest goes */
+#define TIMERS_MAX 8                        /* main.c shows and rings that many */
+/* What there is to know of each kind.  name: the user's own, which are saved, listed and can be cancelled; NULL: the Echo's, forgotten by a restart.  rings: at its
+ * time, else it is said.  ring_s: how late it may still ring, later it is said instead.  late_s: how late anything comes of it at all, for one that
+ * was due while the Echo was off; 0: always.  words: what is said, twice the text (timed: its time); NULL: nothing ever is */
+enum { NO_RING, RINGS_ONCE, RINGS_ON };     /* once: main.c has it from then on.  On: it stays here until its ring was ended */
+static const struct kind { const char *name; int rings, ring_s, late_s, timed; const char *words; } kinds[] = {
+    [ITEM_TIMER] = { "timer", .rings = RINGS_ONCE, .late_s = 12 * 3600 },
+    [ITEM_REMINDER] = { "reminder", .late_s = 12 * 3600, .words = "Here's your reminder: %s. Again: %s." },
+    [ITEM_ROUTINE] = { "routine", .late_s = 15 * 60, .words = "%s" },               /* what belongs to the morning is not done at noon */
+    [ITEM_ALARM] = { "alarm", .rings = RINGS_ON, .ring_s = 10 * 60, .late_s = 12 * 3600, .timed = 1,       /* later than that it wakes nobody in time any more */
+                     .words = "Sorry, I missed your alarm for %s. I was off then, or did not know the time." },
+    [ITEM_ALERT] = { .words = "%s Again: %s" },
+    [ITEM_NOTE] = { .words = "%s" },
+};
+/* DAYS: it comes again on these, a bit each, 0 not; at MINUTE of the day, which DUE is not on a day whose clocks skip it.  SNOOZED: rings then
+ * instead, 0 not; DUE stays, for the next day.  RINGS: it does now (not saved) */
+struct item { int number; enum item_kind kind; int days, minute; unsigned total; time_t due, snoozed; int rings; char text[400]; };       /* alerts and notes have numbers below 0, and are due at 0 */
+static struct item items[ITEMS_MAX + ASIDE_MAX]; static int nitems, last_number, last_aside, loaded;     /* items_lock; core_lock may be taken under it, never the other way */
+static pthread_mutex_t items_lock = PTHREAD_MUTEX_INITIALIZER;
+static void (*said_due)(void);
+static int own(const struct item *t) { return kinds[t->kind].name != NULL; }
+static int owns(void) { int n = 0; for (int i = 0; i < nitems; i++) n += own(&items[i]); return n; }
+
+static time_t at(const struct item *t) { return t->snoozed ? t->snoozed : t->due; }
+static int missed(const struct item *t, time_t now) { const struct kind *k = &kinds[t->kind]; return k->rings && k->words && !t->rings && now - at(t) > k->ring_s; }
+static int one_rings(void) { int n = 0; for (int i = 0; i < nitems; i++) n |= items[i].rings; return n; }
+/* T has its time and waits to be said.  What the user planned waits for an alarm that rings: nobody is told the weather before they are awake */
+static int to_say(const struct item *t, time_t now) { return at(t) <= now && (!kinds[t->kind].rings || missed(t, now)) && !(own(t) && one_rings()); }
+
+static int save(void)
+{
+    struct buf b = { 0 }; char p[300]; int rc = -1, n = 0;
+    puts_(&b, "[");
+    for (int i = 0; i < nitems; i++) {
+        struct item *t = &items[i];
+        if (!own(t)) continue;
+        putf(&b, "%s\n{\"number\":%d,\"reminder\":%d,\"days\":%d,\"minute\":%d,\"total\":%u,\"due\":%lld,\"snoozed\":%lld,\"text\":", n++ ? "," : "", t->number, t->kind, t->days, t->minute, t->total, (long long)t->due, (long long)t->snoozed);
+        put_json(&b, t->text); puts_(&b, "}");
+    }
+    puts_(&b, "]\n"); path(p, sizeof p);
+    if (!b.bad) rc = statefile_write(p, 0600, b.p, b.n);
+    if (rc) fprintf(stderr, "direct: timers not saved: %s\n", strerror(errno));
+    buf_free(&b);
+    return rc;
+}
+static void load(void)
+{
+    char p[300], *t = malloc(65536); FILE *f; struct json j = { 0 };
+    path(p, sizeof p);
+    if (t && (f = fopen(p, "r"))) {
+        size_t n = fread(t, 1, 65535, f); t[n] = 0; fclose(f);
+        if (!json_parse(&j, t, n)) JSON_EACH(&j, 0, k) {
+            struct item *i = &items[nitems];
+            if (owns() == ITEMS_MAX) break;
+            memset(i, 0, sizeof *i); i->number = (int)json_int(&j, json_get(&j, k, "number"), 0); int kind = (int)json_int(&j, json_get(&j, k, "reminder"), 0); i->kind = kind >= 0 && kind < (int)(sizeof kinds / sizeof *kinds) && kinds[kind].name ? (enum item_kind)kind : ITEM_REMINDER;
+            i->total = (unsigned)json_int(&j, json_get(&j, k, "total"), 0);
+            i->due = (time_t)json_int(&j, json_get(&j, k, "due"), 0); json_str(&j, json_get(&j, k, "text"), i->text, sizeof i->text);
+            if (i->number <= 0 || i->due <= 0) continue;
+            struct tm tm; local(i->due, &tm); i->snoozed = (time_t)json_int(&j, json_get(&j, k, "snoozed"), 0);
+            int old = (int)json_int(&j, json_get(&j, k, "repeat"), 0);      /* (until December 2026: 1 daily, 2 on weekdays, 3 weekly) */
+            i->days = (int)json_int(&j, json_get(&j, k, "days"), old == 1 ? EVERY_DAY : old == 2 ? WORK_DAYS : old == 3 ? 1 << tm.tm_wday : 0) & EVERY_DAY;
+            i->minute = (int)json_int(&j, json_get(&j, k, "minute"), tm.tm_hour * 60 + tm.tm_min);
+            if (i->number > last_number) last_number = i->number;
+            nitems++;
+        }
+        json_free(&j);
+    }
+    free(t);
+}
+static void item_id(const struct item *t, char out[24]) { snprintf(out, 24, "direct-%d", t->number); }
+static void show(const struct item *t)      /* on the screen and in "next timer" */
+{
+    char id[24]; time_t now = time(NULL); item_id(t, id);
+    if (t->kind) return;
+    pthread_mutex_lock(&core_lock); core_timer_running(id, t->text, t->total, t->due > now ? (unsigned)(t->due - now) : 0, 1); pthread_mutex_unlock(&core_lock);
+}
+static void drop(int i, int cancelled)
+{
+    char id[24]; item_id(&items[i], id);
+    if (cancelled && (!items[i].kind || items[i].rings)) { pthread_mutex_lock(&core_lock); core_timer_cancelled(id); pthread_mutex_unlock(&core_lock); }
+    memmove(items + i, items + i + 1, sizeof *items * (size_t)(--nitems - i));
+}
+/* T's time of day on the next of its days, summer time and all; -1: none */
+static time_t following(const struct item *t, time_t now)
+{
+    struct tm from; local(t->due, &from);
+    for (int d = 1; d < 40000; d++) {
+        struct tm tm = { .tm_year = from.tm_year, .tm_mon = from.tm_mon, .tm_mday = from.tm_mday + d, .tm_hour = t->minute / 60, .tm_min = t->minute % 60, .tm_isdst = -1 };
+        time_t due = mktime(&tm);
+        if (due > now && t->days >> (from.tm_wday + d) % 7 & 1) return due;
+    }
+    return (time_t)-1;
+}
+
+/* Item I had its time: it goes, or waits for the next */
+static void over(int i, time_t now)
+{
+    struct item *t = &items[i]; t->rings = 0; t->snoozed = 0;
+    if (t->days) t->due = following(t, now);
+    if (!t->days || t->due == (time_t)-1) drop(i, 0);
+}
+
+static void *watch(void *arg)
+{
+    (void)arg;
+    for (;;) {
+        time_t now = time(NULL); int changed = 0, waits = 0;
+        pthread_mutex_lock(&items_lock);
+        if (!loaded && time_known()) { load(); loaded = 1; for (int i = 0; i < nitems; i++) if (own(&items[i])) show(&items[i]); }
+        for (int i = 0; i < nitems; i++) {
+            struct item t = items[i]; char id[24];
+            if (at(&t) > now) continue;
+            item_id(&t, id);
+            if (t.rings) {                  /* until it is stopped, or has rung for its time */
+                pthread_mutex_lock(&core_lock); int on = core_rings(id); pthread_mutex_unlock(&core_lock);
+                if (!on) { over(i--, now); changed = 1; }
+                continue;
+            }
+            const struct kind *k = &kinds[t.kind]; int late = k->late_s && now - at(&t) > k->late_s;
+            if (!late && (!k->rings || missed(&t, now))) { waits |= to_say(&t, now); continue; }        /* (plans_said lets go of it) */
+            if (!late && k->rings == RINGS_ON) {
+                items[i].rings = 1;
+                pthread_mutex_lock(&core_lock); core_alarm_rings(id, t.text[0] ? t.text : "Alarm"); pthread_mutex_unlock(&core_lock);
+                continue;
+            }
+            over(i--, now); changed = 1;
+            pthread_mutex_lock(&core_lock);
+            if (late) core_timer_cancelled(id); else core_timer_finished(id, t.text, t.total);
+            pthread_mutex_unlock(&core_lock);
+            if (late) fprintf(stderr, "direct: a %s was due long ago: let go\n", k->name);
+        }
+        if (changed) save();
+        if (waits) said_due();
+        pthread_mutex_unlock(&items_lock);
+        usleep(200000);
+    }
+    return NULL;
+}
+void plans_start(void (*due)(void))
+{
+    pthread_t t; said_due = due;
+    if (pthread_create(&t, NULL, watch, NULL)) fprintf(stderr, "direct: no timers\n"); else pthread_detach(t);
+}
+
+void plans_say(enum item_kind kind, const char *text)
+{
+    int first = -1;
+    pthread_mutex_lock(&items_lock);
+    for (int i = nitems - 1; i >= 0; i--) if (!own(&items[i])) first = i;
+    if (nitems - owns() == ASIDE_MAX) drop(first, 0);
+    struct item *t = &items[nitems++];
+    *t = (struct item){ .number = --last_aside, .kind = kind }; snprintf(t->text, sizeof t->text, "%s", text);
+    pthread_mutex_unlock(&items_lock);
+}
+int plans_next(char *words, size_t cap, enum item_kind *kind)
+{
+    const struct item *t = NULL; time_t now = time(NULL); int n = 0;
+    pthread_mutex_lock(&items_lock);
+    for (int i = 0; i < nitems; i++) if (to_say(&items[i], now) && (!t || at(&items[i]) < at(t))) t = &items[i];
+    if (t) {
+        char then[40]; struct tm tm; local(at(t), &tm); strftime(then, sizeof then, "%A, %H:%M", &tm);
+        const char *what = kinds[t->kind].timed ? then : t->text;
+        n = t->number; *kind = t->kind; snprintf(words, cap, kinds[t->kind].words, what, what);
+    }
+    pthread_mutex_unlock(&items_lock);
+    return n;
+}
+void plans_said(int number, int aloud)
+{
+    pthread_mutex_lock(&items_lock);
+    for (int i = 0; i < nitems; i++) if (items[i].number == number) {
+        struct item t = items[i]; char id[24]; item_id(&t, id);
+        over(i, time(NULL)); if (own(&t)) save();
+        if (!aloud && t.kind != ITEM_NOTE) { pthread_mutex_lock(&core_lock); core_timer_finished(id, t.text, 0); pthread_mutex_unlock(&core_lock); }
+        break;
+    }
+    pthread_mutex_unlock(&items_lock);
+}
+
+static void no(struct buf *b, const char *why) { puts_(b, "{\"error\":"); put_json(b, why); puts_(b, "}"); }
+static void when(struct buf *b, time_t t) { struct tm tm; char s[60]; local(t, &tm); strftime(s, sizeof s, "%A %Y-%m-%d %H:%M", &tm); put_json(b, s); }
+static void again(struct buf *b, int set)   /* the days as set_reminder takes them, Monday first */
+{
+    int n = 0; puts_(b, "[");
+    for (int d = 1; d <= 7; d++) if (set >> d % 7 & 1) putf(b, "%s\"%s\"", n++ ? "," : "", days[d % 7]);
+    puts_(b, "]");
+}
+/* the days in the token R, none of it 0, nonsense -1; WDAY is that of the first time.  (A word: how an Echo of before December 2026 asks this one) */
+static int days_of(const struct json *j, int r, int wday)
+{
+    char s[16]; int set = 0;
+    if (json_type(j, r) != J_ARR) {
+        if (r < 0 || json_type(j, r) == J_NULL || json_streq(j, r, "no")) return 0;
+        return json_streq(j, r, "daily") ? EVERY_DAY : json_streq(j, r, "weekdays") ? WORK_DAYS : json_streq(j, r, "weekly") ? 1 << wday : -1;
+    }
+    JSON_EACH(j, r, k) {
+        int d = 0; json_str(j, k, s, sizeof s);
+        while (d < 7 && strncasecmp(s, days[d], 3)) d++;
+        if (d == 7) return -1;
+        set |= 1 << d;
+    }
+    return set;
+}
+
+/* T into the table: its number, or 0 and why in B */
+static int add(struct item *t, struct buf *b)
+{
+    int timers = 0, ok = 0;
+    pthread_mutex_lock(&items_lock);
+    for (int i = 0; i < nitems; i++) timers += !items[i].kind;
+    if (!loaded) no(b, "the speaker does not know the time yet; try again in a minute");
+    else if (owns() == ITEMS_MAX || (!t->kind && timers == TIMERS_MAX)) no(b, "too many already: cancel one first");
+    else {
+        if (!owns()) last_number = 0;       /* small numbers, as long as none is in use */
+        t->number = ++last_number; items[nitems++] = *t; ok = t->number;
+        if (save()) { nitems--; ok = 0; no(b, "it could not be saved"); }
+        else show(t);
+    }
+    pthread_mutex_unlock(&items_lock);
+    return ok;
+}
+
+void plans_timer(const struct json *j, int a, struct buf *b)
+{
+    struct item t = { 0 }; long long s = json_int(j, json_get(j, a, "seconds"), 0);
+    if (s < 1 || s > 86400) { no(b, "a timer is between 1 second and 24 hours; use a reminder for later"); return; }
+    t.total = (unsigned)s; t.due = time(NULL) + (time_t)s; text_of(j, json_get(j, a, "label"), t.text, 60);
+    if (add(&t, b)) { putf(b, "{\"started\":true,\"number\":%d,\"rings_at\":", t.number); when(b, t.due); puts_(b, "}"); }
+}
+void plans_set(const struct json *j, int a, enum item_kind kind, struct buf *b)     /* all that has a time of day */
+{
+    struct item t = { .kind = kind }; struct tm tm = { .tm_isdst = -1 }; char at[40]; int y, mo;
+    json_str(j, json_get(j, a, "at"), at, sizeof at); text_of(j, json_get(j, a, kind == ITEM_ALARM ? "label" : "text"), t.text, kind == ITEM_ALARM ? 60 : sizeof t.text);
+    if (kind != ITEM_ALARM && !t.text[strspn(t.text, " ")]) { no(b, "what should be said?"); return; }
+    if (sscanf(at, "%4d-%2d-%2d%*[T ]%2d:%2d", &y, &mo, &tm.tm_mday, &tm.tm_hour, &tm.tm_min) != 5 || mo < 1 || mo > 12 || tm.tm_mday < 1 || tm.tm_mday > 31 ||
+        tm.tm_hour < 0 || tm.tm_hour > 23 || tm.tm_min < 0 || tm.tm_min > 59 || y < 2020 || y > 2037) { no(b, "at must be YYYY-MM-DDTHH:MM"); return; }
+    tm.tm_year = y - 1900; tm.tm_mon = mo - 1; t.minute = tm.tm_hour * 60 + tm.tm_min; tzset(); t.due = mktime(&tm);
+    if (kind == ITEM_REMINDER && json_bool(j, json_get(j, a, "carry_out"), 0)) t.kind = ITEM_ROUTINE;
+    t.days = days_of(j, json_get(j, a, "repeat"), tm.tm_wday); time_t now = time(NULL);
+    if (t.days < 0) { no(b, "repeat is a list of days: mon, tue, wed, thu, fri, sat, sun"); return; }
+    if (t.due <= now && !t.days) { no(b, "that time is over already"); return; }
+    if (t.days && (t.due <= now || !(t.days >> tm.tm_wday & 1))) t.due = following(&t, now);
+    if (add(&t, b)) { putf(b, "{\"set\":true,\"number\":%d,\"repeat\":", t.number); again(b, t.days); puts_(b, ",\"at\":"); when(b, t.due); puts_(b, "}"); }
+}
+int plans_page(const char *args, char *err, size_t cap)
+{
+    struct json j = { 0 }, r = { 0 }; struct buf b = { 0 }; int rc = -1;
+    snprintf(err, cap, "bad request");
+    if (!json_parse(&j, args, strlen(args)) && json_type(&j, 0) == J_OBJ) {
+        plans_set(&j, 0, json_bool(&j, json_get(&j, 0, "alarm"), 0) ? ITEM_ALARM : ITEM_REMINDER, &b);
+        if (!b.bad && !json_parse(&r, b.p, b.n)) { int e = json_get(&r, 0, "error"); if (e < 0) { err[0] = 0; rc = 0; } else json_str(&r, e, err, cap); }
+    }
+    json_free(&j); json_free(&r); buf_free(&b);
+    return rc;
+}
+void plans_list(struct buf *b)
+{
+    time_t now = time(NULL); int n = 0;
+    pthread_mutex_lock(&items_lock);
+    puts_(b, "{\"timers_and_reminders\":[");
+    for (int i = 0; i < nitems; i++) if (own(&items[i])) {
+        struct item *t = &items[i]; long left = at(t) > now ? (long)(at(t) - now) : 0;
+        putf(b, "%s{\"number\":%d,\"kind\":\"%s\",\"text\":", n++ ? "," : "", t->number, kinds[t->kind].name); put_json(b, t->text);
+        puts_(b, ",\"at\":"); when(b, at(t));
+        if (t->rings) puts_(b, ",\"rings_now\":true"); else if (t->snoozed) puts_(b, ",\"snoozed\":true");
+        if (t->kind) { puts_(b, ",\"repeat\":"); again(b, t->days); puts_(b, "}"); }
+        else putf(b, ",\"left\":\"%ld h %ld min %ld s\"}", left / 3600, left % 3600 / 60, left % 60);
+    }
+    puts_(b, "]}");
+    pthread_mutex_unlock(&items_lock);
+}
+static int cancel(int n, const char *kind)      /* KIND: only of that one, NULL any */
+{
+    int gone = 0;
+    pthread_mutex_lock(&items_lock);
+    for (int i = 0; i < nitems; i++) if (own(&items[i]) && (!n || items[i].number == n) && (!kind || !strcmp(kind, kinds[items[i].kind].name))) { drop(i--, 1); gone++; }
+    if (gone) save();
+    pthread_mutex_unlock(&items_lock);
+    return gone;
+}
+int plans_cancel(int n) { return cancel(n, NULL); }
+int plans_ring(int minutes, time_t *again_at)
+{
+    int n = 0; time_t now = time(NULL);
+    pthread_mutex_lock(&items_lock);
+    for (int i = nitems - 1; i >= 0; i--) if (items[i].rings) {
+        char id[24]; item_id(&items[i], id); n++;
+        if (!minutes) { over(i, now); continue; }           /* (its ring ends below, with the others) */
+        items[i].rings = 0; items[i].snoozed = *again_at = now + minutes * 60;
+        pthread_mutex_lock(&core_lock); core_timer_cancelled(id); pthread_mutex_unlock(&core_lock);
+    }
+    if (n) save();
+    if (!minutes) { pthread_mutex_lock(&core_lock); n = core_timers_ringing(NULL, 0); core_alarm_stop("asked to"); pthread_mutex_unlock(&core_lock); }
+    pthread_mutex_unlock(&items_lock);
+    return n;
+}
+void plans_ringing(const struct json *j, int a, struct buf *b)
+{
+    int stop = json_streq(j, json_get(j, a, "do"), "stop"); long long m = stop ? 0 : json_int(j, json_get(j, a, "minutes"), PLANS_SNOOZE_MIN); time_t then = 0;
+    if ((!stop && !json_streq(j, json_get(j, a, "do"), "snooze")) || m < 0 || m > 120 || (!stop && !m)) { no(b, "do is stop or snooze, and minutes 1 to 120"); return; }
+    if (!plans_ring((int)m, &then)) no(b, stop ? "nothing rings now" : "no alarm rings now"); else if (stop) puts_(b, "{\"stopped\":true}"); else { puts_(b, "{\"rings_again_at\":"); when(b, then); puts_(b, "}"); }
+}
+void plans_items(struct buf *b)
+{
+    time_t now = time(NULL); int n = 0;
+    pthread_mutex_lock(&items_lock);
+    puts_(b, "[");
+    for (int i = 0; i < nitems; i++) if (own(&items[i])) {
+        struct item *t = &items[i];
+        putf(b, "%s{\"number\":%d,\"kind\":\"%s\",\"rings\":%s,\"snoozed\":%s,\"total_s\":%u,\"left_s\":%lld,\"repeat\":", n++ ? "," : "", t->number, kinds[t->kind].name,
+             t->rings ? "true" : "false", t->snoozed && !t->rings ? "true" : "false", t->total, at(t) > now ? (long long)(at(t) - now) : 0LL);
+        again(b, t->days); puts_(b, ",\"text\":");
+        put_json(b, t->text); puts_(b, "}");
+    }
+    puts_(b, "]");
+    pthread_mutex_unlock(&items_lock);
+}
+void plans_cancel_tool(const struct json *j, int a, struct buf *b)
+{
+    char kind[12]; json_str(j, json_get(j, a, "kind"), kind, sizeof kind);
+    int gone = cancel((int)json_int(j, json_get(j, a, "number"), -1), kind[0] && strcmp(kind, "all") ? kind : NULL);
+    if (gone) putf(b, "{\"cancelled\":%d}", gone); else no(b, "there is none of that kind with that number");
+}

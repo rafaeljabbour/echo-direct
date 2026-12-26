@@ -884,7 +884,7 @@ static void use_tools(struct ai_said *s, enum tool_user who, const char *place, 
 static void told_first(struct buf *b)
 {
     static __thread char sys[4096]; char place[100];
-    puts_(b, always); puts_(b, "\n\n"); puts_(b, conf_str(0, "prompt", prompt, sys, sizeof sys)); puts_(b, "\n\n"); notes_tell(b); lists_tell(b); tools_now(b);
+    puts_(b, always); puts_(b, "\n\n"); puts_(b, conf_str(0, "prompt", prompt, sys, sizeof sys)); puts_(b, "\n\n"); notes_tell(b); lists_tell(b); plans_now(b);
     if (conf_str(0, "place", "", place, sizeof place)[0]) { puts_(b, " The speaker is in "); puts_(b, place); puts_(b, "."); }
 }
 
@@ -1266,7 +1266,7 @@ static void answer(unsigned run, const int16_t *pcm, size_t n, int word, int kno
     free(a);
 }
 
-/* Reminders that came due and what else the Echo says by itself (direct_tools.c has them), once it is free */
+/* Reminders that came due and what else the Echo says by itself (direct_plans.c has them), once it is free */
 static int waits;                           /* core_lock: something may be there, looked for now or as soon as it is free */
 static void due(void) { pthread_mutex_lock(&core_lock); waits = 1; pthread_cond_signal(&wake_worker); pthread_mutex_unlock(&core_lock); }
 static int at_rest(void) { return !job && core_state() == IDLE && !live_on(); }        /* core_lock held */
@@ -1278,7 +1278,7 @@ static void live_over(const char *name, long seconds, const struct fault *f)
     if (said[0]) log_private("direct: live: %s said: %s", name, said);
     noted(t, name);
     snprintf(words, sizeof words, t == T_REACH ? "Sorry, the connection to %s broke off." : troubles[t].say, name);
-    tools_say(ITEM_NOTE, words);
+    plans_say(ITEM_NOTE, words);
 }
 /* A routine: its WORDS as a question to the AI they name, else the usual one.  1: done with, also when the AI failed */
 static int carry_out(unsigned run, const char *words)
@@ -1305,16 +1305,16 @@ static int carry_out(unsigned run, const char *words)
 }
 static void remind(void)
 {
-    char words[900]; enum item_kind kind; int n = tools_next(words, sizeof words, &kind);
+    char words[900]; enum item_kind kind; int n = plans_next(words, sizeof words, &kind);
     pthread_mutex_lock(&core_lock);
     unsigned run = gen; int go = n && at_rest();
     if (go) stop_run = 0;
     pthread_mutex_unlock(&core_lock);
     if (!go) return;
     int none = conf_load();
-    if (!none && kind == ITEM_ROUTINE) { if (carry_out(run, words)) tools_said(n, 1); return; }
+    if (!none && kind == ITEM_ROUTINE) { if (carry_out(run, words)) plans_said(n, 1); return; }
     int aloud = !none && speak(run, words, 0);
-    if (aloud || mine(run)) tools_said(n, aloud);       /* else a request came first: after it */
+    if (aloud || mine(run)) plans_said(n, aloud);       /* else a request came first: after it */
 }
 
 static void *worker(void *arg)
@@ -1891,7 +1891,7 @@ char *direct_status(void)
     puts_(&b, ",\"speech_services\":"); speech_services(&b);
     /* where the next request's speech goes, a service that is down now left out: as service_of() will choose */
     for (int i = 0; i < 2; i++) { int x; put_pair(&b, i ? "speaks" : "hears", any ? at_home(service_of(i, &x)) ? "home" : "cloud" : ""); }
-    puts_(&b, ",\"notes\":"); notes_put(&b); puts_(&b, notes_learning(-1) ? ",\"learns\":true,\"past\":" : ",\"learns\":false,\"past\":"); past_put(&b); puts_(&b, ",\"lists\":"); lists_put(&b); puts_(&b, ",\"calendars\":"); calendars_put(&b); peers_fresh(1); puts_(&b, ",\"echos\":["); peers_names(&b); puts_(&b, "],\"update\":"); put_update(&b); puts_(&b, ",\"usage\":"); usage_put(&b); puts_(&b, ",\"timers\":"); tools_items(&b); status_wake(&b);
+    puts_(&b, ",\"notes\":"); notes_put(&b); puts_(&b, notes_learning(-1) ? ",\"learns\":true,\"past\":" : ",\"learns\":false,\"past\":"); past_put(&b); puts_(&b, ",\"lists\":"); lists_put(&b); puts_(&b, ",\"calendars\":"); calendars_put(&b); peers_fresh(1); puts_(&b, ",\"echos\":["); peers_names(&b); puts_(&b, "],\"update\":"); put_update(&b); puts_(&b, ",\"usage\":"); usage_put(&b); puts_(&b, ",\"timers\":"); plans_items(&b); status_wake(&b);
     puts_(&b, ",\"routes\":[");
     if (any) JSON_EACH(&conf, json_get(&conf, 0, "routes"), r) {
         int k = 0;

@@ -44,11 +44,11 @@ static time_t mono(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t)
 /* ---------------------------------------------------------------- telling: aloud, and on the phone */
 
 struct alert { char text[200]; const char *priority; };
-/* its own thread: tools_say may wait for core_lock, which the detector holds as it tells, and the phone's server may be slow */
+/* its own thread: plans_say may wait for core_lock, which the detector holds as it tells, and the phone's server may be slow */
 static void *alert_thread(void *arg)
 {
     struct alert *a = arg; char why[160]; int rc = -1;
-    if (atomic_load(&running)) tools_say(ITEM_ALERT, a->text);
+    if (atomic_load(&running)) plans_say(ITEM_ALERT, a->text);
     for (int i = 0; phone_set() && rc && i < 3; i++) { if (i) sleep(i == 1 ? 5 : 30); rc = phone_send(&(struct phone_text){ .text = a->text, .priority = a->priority }, NULL, why, sizeof why); }
     free(a);
     return NULL;

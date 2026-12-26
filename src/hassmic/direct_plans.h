@@ -1,0 +1,27 @@
+/* What has a time in direct mode, and what the Echo says by itself: see direct_plans.c */
+#ifndef DIRECT_PLANS_H
+#define DIRECT_PLANS_H
+#include <time.h>
+#include "direct_buf.h"
+#include "json.h"
+void plans_start(void (*due)(void));        /* DUE: something waits to be said (plans_next); called again and again as long as it does */
+/* What the Echo says by itself once it is free: one queue, any thread, core_lock not held.  A reminder comes by its time, and is in
+ * state/ until it was said; so does a routine, which is not said but asked of the usual AI, whose answer is said; an alarm rings, and is said only when it was missed; an alert (said twice; rings when there is no voice) and a note are said first, and a restart forgets them */
+enum item_kind { ITEM_TIMER, ITEM_REMINDER, ITEM_ROUTINE, ITEM_ALARM, ITEM_ALERT, ITEM_NOTE };      /* (the first four as numbers in state/) */
+void plans_say(enum item_kind kind, const char *text);
+int  plans_next(char *words, size_t cap, enum item_kind *kind);     /* what is to be said (a routine: asked) now: its number, 0 nothing.  It stays until plans_said */
+void plans_said(int number, int aloud);             /* it was; not ALOUD: there is no voice, so it rings */
+/* The tools of the AIs: the arguments A of J, what came of it into B as JSON */
+void plans_timer(const struct json *j, int a, struct buf *b);
+void plans_set(const struct json *j, int a, enum item_kind kind, struct buf *b);     /* all that has a time of day */
+void plans_list(struct buf *b);
+void plans_ringing(const struct json *j, int a, struct buf *b);
+void plans_cancel_tool(const struct json *j, int a, struct buf *b);
+/* The settings page's (web.c /api/direct), no lock held.  In Home Assistant mode there are none */
+void plans_items(struct buf *b);                    /* all that has a time, as a JSON array */
+int  plans_page(const char *args, char *err, size_t cap);       /* the settings page sets one: ARGS as an AI gives them to set_reminder, or with "alarm": true to set_alarm.  -1: why not */
+int  plans_cancel(int number);                      /* 0: all of them.  How many went */
+#define PLANS_SNOOZE_MIN 9                          /* as clock radios have it since the 1950s */
+int  plans_ring(int minutes, time_t *then);         /* all that rings here stops; MINUTES: the alarms ring again so much later, THEN.  How many there were */
+void plans_now(struct buf *b);                      /* "It is Friday, 25 December 2026, 15:12 (EST)." */
+#endif

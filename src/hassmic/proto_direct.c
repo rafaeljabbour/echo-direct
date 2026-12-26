@@ -116,11 +116,55 @@ static const char *conf_str(int obj, const char *key, const char *def, char *out
 
 #define OPENAI "https://api.openai.com/v1"
 #define ANTHROPIC "https://api.anthropic.com/v1"
+#define HEAR_MODEL "gpt-4o-mini-transcribe" /* where the settings name none */
+#define SAY_MODEL "gpt-4o-mini-tts"
+#define SAY_VOICE "alloy"
 /* where OBJ's requests go, without the slash at its end */
 static const char *service_url(const struct json *j, int obj, char *out, size_t cap)
 {
     field(j, obj, "url", json_streq(j, json_get(j, obj, "api"), "anthropic") ? ANTHROPIC : OPENAI, out, cap);
     for (size_t l = strlen(out); l && out[l - 1] == '/'; ) out[--l] = 0;
+    return out;
+}
+
+/* All that the settings ask a service for: AS "ai", "live", "listen" or "speak", O the entry that says where and how.  Listening
+ * and speaking are always among them: without an entry (O -1) they go to OpenAI */
+#define ROUTES_MAX 12
+#define USES (2 * ROUTES_MAX + 4)
+struct use { const char *as; int o; };
+static int uses(const struct json *j, struct use *u)
+{
+    static const char *const part[] = { "listen", "speak" }; int n = 0;
+    JSON_EACH(j, json_get(j, 0, "routes"), r) if (n < 2 * ROUTES_MAX) {
+        u[n++] = (struct use){ "ai", r };
+        if (json_get(j, r, "live") >= 0) u[n++] = (struct use){ "live", r };
+    }
+    for (int i = 0; i < 2; i++) {
+        int o = json_get(j, 0, part[i]), second = json_get(j, o, "backup");
+        u[n++] = (struct use){ part[i], o };
+        if (second >= 0) u[n++] = (struct use){ part[i], second };
+    }
+    return n;
+}
+
+/* A key belongs to a service, which is its address: all that goes there uses it, and it goes nowhere else.  J has them in
+ * "keys"; until 2026-12-26 each entry had its own, and an entry that a save sends has one just typed: the first of them
+ * then.  1, or 0 and "" */
+static int take(const struct json *j, int obj, const char *key, int plain, char *out, size_t cap);
+static int key_at(const struct json *j, const char *url, char *out, size_t cap)
+{
+    char at[256]; struct use u[USES]; int n = uses(j, u);
+    JSON_EACH(j, json_get(j, 0, "keys"), k)
+        if (!strcmp(service_url(j, k, at, sizeof at), url) && !take(j, k, "key", 1, out, cap) && out[0]) return 1;
+    for (int i = 0; i < n; i++)
+        if (!strcmp(service_url(j, u[i].o, at, sizeof at), url) && !take(j, u[i].o, "key", 1, out, cap) && out[0]) return 1;
+    out[0] = 0;
+    return 0;
+}
+static const char *service_key(int o, char *out, size_t cap)
+{
+    char url[256];
+    key_at(&conf, service_url(&conf, o, url, sizeof url), out, cap);
     return out;
 }
 
@@ -341,8 +385,8 @@ static enum trouble transcribe(int o, const int16_t *pcm, size_t n, char *text, 
 {
     static const char edge[] = "hassmic7d1f0c52e9";
     char base[256], key[400], model[100], lang[16]; struct buf b = { 0 }, out = { 0 }; struct json j = { 0 };
-    service_url(&conf, o, base, sizeof base); conf_str(o, "key", "", key, sizeof key);
-    conf_str(o, "model", "gpt-4o-mini-transcribe", model, sizeof model); conf_str(o, "language", "", lang, sizeof lang);
+    service_url(&conf, o, base, sizeof base); service_key(o, key, sizeof key);
+    conf_str(o, "model", HEAR_MODEL, model, sizeof model); conf_str(o, "language", "", lang, sizeof lang);
     const char *const part[][2] = { { "model", model }, { "response_format", "json" }, { "language", lang } };
     for (size_t i = 0; i < 3; i++) if (part[i][1][0]) {
         puts_(&b, "--"); puts_(&b, edge); puts_(&b, "\r\nContent-Disposition: form-data; name=\""); puts_(&b, part[i][0]);
@@ -498,7 +542,7 @@ static char *think(int route, const char *q, int earlier, struct buf *did, enum 
     conf_str(route, "api", "openai", kind, sizeof kind);
     int claude = !strcmp(kind, "anthropic"), retry = 0;
     service_url(&conf, route, base, sizeof base);
-    conf_str(route, "key", "", key, sizeof key); conf_str(route, "model", "", model, sizeof model);
+    service_key(route, key, sizeof key); conf_str(route, "model", "", model, sizeof model);
     conf_str(route, "effort", claude ? "low" : "", effort, sizeof effort);     /* a spoken answer is waited for */
     conf_str(0, "place", "", place, sizeof place);
     told_first(&about);
@@ -580,8 +624,8 @@ static enum trouble voice_it(int o, const char *text, int (*data)(void *, const 
     size_t n = strlen(text);
     if (n > SAY_MAX) { n = SAY_MAX; while (n && ((unsigned char)text[n] & 0xc0) == 0x80) n--; }     /* a whole character */
     memcpy(cut, text, n); cut[n] = 0;
-    service_url(&conf, o, base, sizeof base); conf_str(o, "key", "", key, sizeof key);
-    conf_str(o, "model", "gpt-4o-mini-tts", model, sizeof model); conf_str(o, "voice", "alloy", voice, sizeof voice);
+    service_url(&conf, o, base, sizeof base); service_key(o, key, sizeof key);
+    conf_str(o, "model", SAY_MODEL, model, sizeof model); conf_str(o, "voice", SAY_VOICE, voice, sizeof voice);
     puts_(&b, "{\"model\":"); put_json(&b, model); puts_(&b, ",\"voice\":"); put_json(&b, voice);
     puts_(&b, ",\"response_format\":\"pcm\",\"input\":"); put_json(&b, cut); puts_(&b, "}");
     enum trouble t = ask("text to speech", base, "/audio/speech", key, 0, "Content-Type: application/json", &b, &out, data, arg);
@@ -698,7 +742,7 @@ static int live_with(int route, const char *first, const int16_t *pcm, size_t n,
     int l = json_get(&conf, route, "live"), rc, without = 0; char service[20], url[256], key[400], model[100], voice[64], name[80], place[100], which[120]; struct buf about = { 0 };
     told_first(&about); puts_(&about, more); if (!try_) put_turns(&about);
     size_t bare = about.n; unsigned v = mcp_version();
-    struct live_ask a = { .service = conf_str(l, "service", "", service, sizeof service), .url = service_url(&conf, route, url, sizeof url), .key = conf_str(route, "key", "", key, sizeof key),
+    struct live_ask a = { .service = conf_str(l, "service", "", service, sizeof service), .url = service_url(&conf, route, url, sizeof url), .key = service_key(route, key, sizeof key),
         .model = conf_str(l, "model", "", model, sizeof model), .voice = conf_str(l, "voice", "", voice, sizeof voice), .name = conf_str(route, "title", "that AI", name, sizeof name),
         .place = conf_str(0, "place", "", place, sizeof place), .first = first, .pcm = pcm, .n = n, .over = live_over, .kept = remember };
     snprintf(which, sizeof which, "%s/%s", service, model);
@@ -874,7 +918,6 @@ static atomic_int running;                  /* this start is in direct mode */
 int direct_running(void) { return atomic_load(&running); }
 
 static pthread_mutex_t save_lock = PTHREAD_MUTEX_INITIALIZER;
-#define ROUTES_MAX 12
 #define NAMES_MAX 8
 
 static void put_pair(struct buf *b, const char *key, const char *v) { puts_(b, ",\""); puts_(b, key); puts_(b, "\":"); put_json(b, v); }
@@ -910,27 +953,33 @@ static int entry(const char *what)
     return -1;
 }
 
-/* What all entries have, from J's OBJ into B: address, model, key.  A key is given, or stays ("keep": the saved entry
- * whose key this one has), and then only for the address it was given for: whoever is logged in here cannot have the
- * Echo send a key it holds somewhere else.  0, or -1 and why in ERR */
-static int put_service(struct buf *b, const struct json *j, int obj, const char *who, char *err, size_t cap)
+/* What all entries have, from J's OBJ into B: address and model.  Its KEY, if one was typed: into KEY, not into B.  0, or -1
+ * and why in ERR */
+#define KEY_MAX 400
+static int put_service(struct buf *b, const struct json *j, int obj, const char *who, char key[KEY_MAX], char *err, size_t cap)
 {
-    char url[256], key[400], model[100], keep_[20], now[256], was[256];
+    char url[256], model[100];
     if (take(j, obj, "url", 1, url, sizeof url) || (url[0] && strncmp(url, "http://", 7) && strncmp(url, "https://", 8)) || strpbrk(url, "@?#")) {
         snprintf(err, cap, "%s: the address must start with https:// or http://", who); return -1; }
     if (take(j, obj, "model", 1, model, sizeof model)) { snprintf(err, cap, "%s: that is not a model's name", who); return -1; }
-    if (take(j, obj, "key", 1, key, sizeof key)) { snprintf(err, cap, "%s: that is not a key", who); return -1; }
-    if (!key[0] && !take(j, obj, "keep", 1, keep_, sizeof keep_) && keep_[0]) {
-        int e = entry(keep_);
-        if (e >= 0) conf_str(e, "key", "", key, sizeof key);
-        if (key[0] && strcmp(service_url(j, obj, now, sizeof now), service_url(&conf, e, was, sizeof was))) {
-            crypto_wipe(key, sizeof key); snprintf(err, cap, "%s: a new address takes its key again", who); return -1; }
-    }
+    if (take(j, obj, "key", 1, key, KEY_MAX)) { snprintf(err, cap, "%s: that is not a key", who); return -1; }
     if (url[0]) put_pair(b, "url", url);
     if (model[0]) put_pair(b, "model", model);
-    if (key[0]) put_pair(b, "key", key);
-    crypto_wipe(key, sizeof key);
     return 0;
+}
+/* The keys of all that J uses: the one it brings, else the one the Echo has for that address.  Others are forgotten */
+static void put_keys(struct buf *b, const struct json *j)
+{
+    char url[256], had[256], key[KEY_MAX]; struct use u[USES]; int n = uses(j, u), k = 0;
+    puts_(b, ",\"keys\":[");
+    for (int i = 0, old; i < n; i++) {
+        service_url(j, u[i].o, url, sizeof url);
+        for (old = 0; old < i && strcmp(service_url(j, u[old].o, had, sizeof had), url); ) old++;
+        if (old < i || (!key_at(j, url, key, sizeof key) && !key_at(&conf, url, key, sizeof key))) continue;
+        puts_(b, k++ ? ",{\"url\":" : "{\"url\":"); put_json(b, url); put_pair(b, "key", key); puts_(b, "}");
+    }
+    puts_(b, "]");
+    crypto_wipe(key, sizeof key);
 }
 
 /* An AI's live conversations, for WHO: kept while they are switched off too.  *WAKES: AIs with a wake word of their own */
@@ -950,14 +999,14 @@ static int put_live(struct buf *b, const struct json *j, int l, const char *who,
 /* every route's names so far, to find one given twice */
 static int put_route(struct buf *b, const struct json *j, int r, char names[][64], int *nn, int *wakes, char *err, size_t cap)
 {
-    char title[80], api[16], effort[16]; int k = 0;
+    char title[80], api[16], effort[16], key[KEY_MAX]; int k = 0;
     if (take(j, r, "title", 0, title, sizeof title) || !title[0]) { snprintf(err, cap, "every AI needs a title of at most 79 letters"); return -1; }
     if (take(j, r, "api", 1, api, sizeof api) || (strcmp(api, "anthropic") && strcmp(api, "openai"))) { snprintf(err, cap, "%s: unknown kind of service", title); return -1; }
     if (take(j, r, "effort", 1, effort, sizeof effort)) { snprintf(err, cap, "%s: unknown effort", title); return -1; }
     if (json_get(j, r, "model") < 0 || !j->t[json_get(j, r, "model")].end || json_streq(j, json_get(j, r, "model"), "")) { snprintf(err, cap, "%s: which model?", title); return -1; }
     puts_(b, "{\"title\":"); put_json(b, title); put_pair(b, "api", api);
     if (effort[0]) put_pair(b, "effort", effort);
-    if (put_service(b, j, r, title, err, cap)) return -1;
+    if (put_service(b, j, r, title, key, err, cap)) return -1;
     if (json_type(j, json_get(j, r, "live")) == J_OBJ && put_live(b, j, json_get(j, r, "live"), title, api, wakes, err, cap)) return -1;
     puts_(b, ",\"names\":[");
     JSON_EACH(j, json_get(j, r, "names"), t) {
@@ -972,14 +1021,24 @@ static int put_route(struct buf *b, const struct json *j, int r, char names[][64
     return 0;
 }
 
-/* An outside service whose tools the AIs may use (direct_mcp.c); its token is a key like the others */
+/* An outside service whose tools the AIs may use (direct_mcp.c).  Its token is its own: given, or it stays ("keep": the saved
+ * connection that has it), and then only for the address it was given for: whoever is logged in here cannot have the Echo
+ * send a token it holds somewhere else */
 static int put_connection(struct buf *b, const struct json *j, int o, char *err, size_t cap)
 {
-    char title[64], url[256], tool[136]; int n = 0;
+    char title[64], url[256], tool[136], key[KEY_MAX], keep_[20], now[256], was[256]; int n = 0;
     if (take(j, o, "title", 0, title, sizeof title) || !title[0]) { snprintf(err, cap, "every connection needs a title of at most 63 letters"); return -1; }
     if (take(j, o, "url", 1, url, sizeof url) || !url[0]) { snprintf(err, cap, "%s: which address?", title); return -1; }
     puts_(b, "{\"title\":"); put_json(b, title); puts_(b, json_bool(j, json_get(j, o, "on"), 1) ? ",\"on\":true" : ",\"on\":false");
-    if (put_service(b, j, o, title, err, cap)) return -1;
+    if (put_service(b, j, o, title, key, err, cap)) return -1;
+    if (!key[0] && !take(j, o, "keep", 1, keep_, sizeof keep_) && !strncmp(keep_, "connection-", 11)) {
+        int e = entry(keep_);
+        if (e >= 0) conf_str(e, "key", "", key, sizeof key);
+        if (key[0] && strcmp(service_url(j, o, now, sizeof now), service_url(&conf, e, was, sizeof was))) {
+            crypto_wipe(key, sizeof key); snprintf(err, cap, "%s: a new address takes its token again", title); return -1; }
+    }
+    if (key[0]) put_pair(b, "key", key);
+    crypto_wipe(key, sizeof key);
     puts_(b, ",\"off\":[");
     JSON_EACH(j, json_get(j, o, "off"), t) {
         if (n == MCP_OFF_MAX) { snprintf(err, cap, "%s: at most %d tools can be switched off", title, MCP_OFF_MAX); return -1; }
@@ -1038,7 +1097,7 @@ static void wake_apply(void)
 
 int direct_save(const char *text, char *err, size_t cap)
 {
-    struct json j = { 0 }; struct buf b = { 0 }; char p[300], sys[4096], v[64]; int n = 0, nn = 0, wakes = 0, rc = -1; static char names[ROUTES_MAX * NAMES_MAX + 1][64];
+    struct json j = { 0 }; struct buf b = { 0 }; char p[300], sys[4096], v[64], key[KEY_MAX]; int n = 0, nn = 0, wakes = 0, rc = -1; static char names[ROUTES_MAX * NAMES_MAX + 1][64];
     err[0] = 0;
     if (json_parse(&j, text, strlen(text)) || json_type(&j, 0) != J_OBJ) { json_free(&j); snprintf(err, cap, "not understood"); return -1; }
     pthread_mutex_lock(&save_lock);
@@ -1060,12 +1119,12 @@ int direct_save(const char *text, char *err, size_t cap)
         if (take(&j, o, extra[i], 1, v, sizeof v)) { snprintf(err, cap, "%s: that is not a %s", who[i], extra[i]); goto out; }
         puts_(&b, ",\""); puts_(&b, part[i]); puts_(&b, "\":{\"api\":\"openai\"");
         if (v[0]) put_pair(&b, extra[i], v);
-        if (put_service(&b, &j, o, who[i], err, cap)) goto out;
+        if (put_service(&b, &j, o, who[i], key, err, cap)) goto out;
         if ((o = json_get(&j, o, "backup")) >= 0) {
             if (take(&j, o, extra[i], 1, v, sizeof v)) { snprintf(err, cap, "%s: that is not a %s", who[i], extra[i]); goto out; }
             puts_(&b, ",\"backup\":{\"api\":\"openai\"");
             if (v[0]) put_pair(&b, extra[i], v);
-            if (put_service(&b, &j, o, who[i], err, cap)) goto out;
+            if (put_service(&b, &j, o, who[i], key, err, cap)) goto out;
             puts_(&b, "}");
         }
         puts_(&b, "}");
@@ -1094,6 +1153,7 @@ int direct_save(const char *text, char *err, size_t cap)
         if (put_route(&b, &j, r, names, &nn, &wakes, err, cap)) goto out;
     }
     puts_(&b, "]");
+    put_keys(&b, &j);
     if (put_connections(&b, &j, err, cap)) goto out;
 write:
     puts_(&b, "}\n");
@@ -1104,7 +1164,7 @@ write:
     if (!conf_load()) { zone_tell(); if (direct_running()) { mcp_fresh(&conf); wake_apply(); } }
     rc = 0;
 out:
-    conf_free();
+    conf_free(); crypto_wipe(key, sizeof key);
     pthread_mutex_unlock(&save_lock);
     json_free(&j);
     if (b.p) crypto_wipe(b.p, b.n);
@@ -1226,8 +1286,8 @@ int direct_connect(int direct)
 
 static void status_service(struct buf *b, int o)
 {
-    static const char *const f[] = { "title", "api", "url", "model", "effort", "language", "voice" }; char v[256], url[256];
-    puts_(b, "{\"has_key\":"); puts_(b, conf_str(o, "key", "", v, sizeof v)[0] ? "true" : "false");
+    static const char *const f[] = { "title", "api", "url", "model", "effort", "language", "voice" }; char v[KEY_MAX], url[256];
+    puts_(b, "{\"has_key\":"); puts_(b, service_key(o, v, sizeof v)[0] ? "true" : "false");
     crypto_wipe(v, sizeof v);
     for (size_t i = 0; i < sizeof f / sizeof *f; i++) if (conf_str(o, f[i], "", v, sizeof v)[0]) put_pair(b, f[i], v);
     put_pair(b, "goes_to", service_url(&conf, o, url, sizeof url));
@@ -1251,6 +1311,7 @@ char *direct_status(void)
         if (k >= 0) { puts_(&b, ",\"backup\":"); status_service(&b, k); puts_(&b, at_home(k) ? ",\"home\":true}" : ",\"home\":false}"); }
         puts_(&b, "}");
     }
+    puts_(&b, ",\"usual\":{\"listen\":\"" HEAR_MODEL "\",\"speak\":\"" SAY_MODEL "\",\"voice\":\"" SAY_VOICE "\"}");
     /* where the next request's speech goes, a service that is down now left out: as service_of() will choose */
     for (int i = 0; i < 2; i++) { int x; put_pair(&b, i ? "speaks" : "hears", any ? at_home(service_of(i, &x)) ? "home" : "cloud" : ""); }
     puts_(&b, ",\"timers\":"); tools_items(&b); status_wake(&b);

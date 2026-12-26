@@ -324,8 +324,8 @@ def main():
         assert tried()["what"] == "none" and any(t["name"].endswith("__lamp") for t in sessions[-1].setup()[1]); refuse[0] = 401 if WHICH == "openai" else (1007, "API key not valid."); assert tried()["what"] == "key"; refuse[0] = None
         until(lambda: sessions[-1].over, "the test's connection closed"); assert KEY not in json.dumps(get()) and get()["routes"][1]["live"]["voice"] == "Kore"
         save = lambda c: post(lambda ctr: b"save " + b.seal2(ctr, json.dumps(c).encode()).hex().encode()); keep = json.loads(json.dumps(conf))
-        for i, r in enumerate(keep["routes"]): r["keep"] = str(i); del r["key"]
-        keep["listen"]["keep"] = "listen"; keep["speak"]["keep"] = "speak"; words = {w["name"]: w["id"] for w in get()["wake"]}; assert len(words) >= 3, words
+        for e in (*keep["routes"], keep["listen"], keep["speak"]): e.pop("key", None)
+        words = {w["name"]: w["id"] for w in get()["wake"]}; assert len(words) >= 3, words
         def refused(i, live, why): c = json.loads(json.dumps(keep)); c["routes"][i]["live"] = live; st, d = save(c); assert st == 400 and why in d["error"], d
         refused(0, {"on": True, "service": WHICH}, "cannot talk live"); refused(1, {"on": True, "service": "nobody"}, "cannot talk live"); refused(1, {"on": True, "service": WHICH, "voice": "a b"}, "not a live voice")
         # a connected service's tool that the provider refuses: without them, and remembered
@@ -336,7 +336,7 @@ def main():
         print("ok   'test live' offers what a conversation does; tools the provider refuses are left out, until they change")
         first = next(w["id"] for w in get()["wake"] if w["on"]); other = next(w["id"] for w in get()["wake"] if not w["on"])
         keep["routes"][1]["live"]["wake"] = other; st, d = save(keep); assert st == 200 and [w["id"] for w in d["wake"] if w["on"]] == [first] and [w["id"] for w in d["wake"] if w.get("live")] == [other], d
-        assert json.load(open(f("direct.json")))["routes"][1]["key"] == KEY and post(b"wake " + other.encode())[0] == 400
+        assert KEY in [k["key"] for k in json.load(open(f("direct.json")))["keys"]] and post(b"wake " + other.encode())[0] == 400
         print("ok   the page: tried without a word spoken, saved with its key kept, what makes no sense refused")
         # ------------------------------------------------------------ its own wake word, always live
         open(second, "w").close(); n, m = len(sessions), ended(); seen.clear(); word(); s = until(lambda: len(sessions) > n and sessions[-1], "a conversation by its wake word", 14)

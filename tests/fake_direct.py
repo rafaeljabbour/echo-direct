@@ -64,20 +64,24 @@ def page(proc, state, at):
     assert d["trouble"]["who"] == "Speaking" and d["trouble"]["what"] == "key", d["trouble"]
     print("ok   page: everything but the keys, and what went wrong last")
     before = saved()
-    conf = {"listen": {"url": at("stt"), "keep": "listen", "language": "en"}, "speak": {"url": at("tts"), "keep": "speak", "voice": "nova"},
-            "routes": [{"title": "Scout", "names": ["scout", "my \"pal\""], "api": "openai", "url": at("gemini"), "keep": "2", "model": "g"},
-                       {"title": "Haiku", "names": [], "api": "anthropic", "url": at("claude") + "/", "keep": "0", "model": "claude-haiku-5-5", "effort": "low"},
-                       {"title": "New", "names": ["new"], "api": "openai", "url": at("gemini"), "key": "K-new", "model": "n"}]}
+    keys = lambda: {k["url"]: k["key"] for k in saved()["keys"]}
+    conf = {"listen": {"url": at("stt"), "language": "en"}, "speak": {"url": at("tts"), "voice": "nova"},
+            "routes": [{"title": "Scout", "names": ["scout", "my \"pal\""], "api": "openai", "url": at("gemini"), "model": "g"},
+                       {"title": "Haiku", "names": [], "api": "anthropic", "url": at("claude") + "/", "model": "claude-haiku-5-5", "effort": "low"},
+                       {"title": "New", "names": ["new"], "api": "openai", "url": at("gemini"), "model": "n"}]}
     st, d = save(conf); s = saved()
-    assert st == 200 and [r.get("key") for r in s["routes"]] == ["K-gemini", "K-claude", "K-new"] and s["listen"]["key"] == "K-stt" and s["listen"]["language"] == "en", (st, d, s)
-    assert s["routes"][0]["names"] == ["scout", 'my "pal"'] and "keep" not in json.dumps(s) and os.stat(path).st_mode & 0o777 == 0o600 and d["trouble"] is None, s
-    print("ok   page: saved, the keys moved with their AIs, the file for hassmic alone")
-    conf["routes"][0]["keep"], conf["routes"][1]["keep"] = "0", "1"       # by their places now
+    had = {at("gemini"): "K-gemini", at("claude"): "K-claude", at("stt"): "K-stt", at("tts"): "K-tts"}
+    assert st == 200 and keys() == had and "K-" not in json.dumps({**s, "keys": 0}) and s["listen"]["language"] == "en" and all(r["has_key"] for r in d["routes"]), (st, d, s)
+    assert s["routes"][0]["names"] == ["scout", 'my "pal"'] and os.stat(path).st_mode & 0o777 == 0o600 and d["trouble"] is None, s
+    print("ok   page: an older file's keys, one in each entry, are the services' now; the file for hassmic alone")
+    new = json.loads(json.dumps(conf)); new["routes"][2]["key"] = "K-new"; st, d = save(new); assert st == 200 and keys() == {**had, at("gemini"): "K-new"}, (st, d)
+    new = json.loads(json.dumps(conf)); new["routes"][0]["url"] = new["routes"][2]["url"] = new["speak"]["url"] = "https://elsewhere.example/v1"; st, d = save(new)
+    assert st == 200 and keys() == {at("claude"): "K-claude", at("stt"): "K-stt"} and [r["has_key"] for r in d["routes"]] == [False, True, False] and not d["speak"]["has_key"], (st, d)
+    new = json.loads(json.dumps(conf)); new["routes"][0]["key"], new["speak"]["key"] = "K-gemini", "K-tts"; assert save(new)[0] == 200 and keys() == had and saved() == s
+    print("ok   page: a key typed once is for all that goes to its service, goes to no other address, and is forgotten with the last that used it")
     def refused(change, words):
         c = json.loads(json.dumps(conf)); change(c); st, d = save(c)
         assert st == 400 and words in d["error"] and saved() == s and "K-" not in json.dumps(d), (words, st, d)
-    refused(lambda c: c["routes"][0].update(url="https://elsewhere.example/v1"), "takes its key again")
-    refused(lambda c: c["speak"].update(url="https://elsewhere.example/v1"), "takes its key again")
     refused(lambda c: c["routes"][0].update(url="file:///etc/passwd"), "must start with")
     refused(lambda c: c["routes"][2].update(key="a\r\nX: y"), "not a key")
     refused(lambda c: c["routes"][2].update(key="k" * 500), "not a key")
@@ -88,7 +92,7 @@ def page(proc, state, at):
     refused(lambda c: c.update(routes=[dict(c["routes"][2], names=[])] * 13), "at most 12")
     st, d = post(b"save zz"); assert st == 400 and saved() == s
     st, d = post(b"save " + json.dumps(conf).encode().hex().encode()); assert st == 400 and saved() == s, "unsealed: taken"
-    print("ok   page: a key goes to no new address; bad addresses, keys, names and unsealed settings refused, the old ones kept")
+    print("ok   page: bad addresses, keys, names and unsealed settings refused, the old ones kept")
     def tried(what):
         seen.clear(); st, d = post(f"test {what}".encode()); assert st == 200, d
         until(lambda: not get()["test"]["busy"], f"the test of {what}"); return get()["test"]
@@ -105,17 +109,19 @@ def page(proc, state, at):
     until(lambda: not get()["test"]["busy"], "the test once the clock is set"); assert get()["test"]["what"] == "none"
     print("ok   page: a test waits for the clock, which certificates need")
     word = lambda f: open(os.path.join(state, f)).read()
-    more = json.loads(json.dumps(conf)); more["listen"] = {"url": "http://192.168.1.9:8790/v1", "model": "parakeet", "backup": {**conf["listen"], "keep": "listen"}}
+    more = json.loads(json.dumps(conf)); more["listen"] = {"url": "http://192.168.1.9:8790/v1", "model": "parakeet", "backup": conf["listen"]}
     more.update(zone="Europe/Berlin", place="Köln, Germany", ring={"home": "#00ff40", "cloud": "#0050ff"})
-    st, d = save(more); two = saved(); assert st == 200 and two["listen"]["backup"]["key"] == "K-stt" and "key" not in two["listen"] and two["zone"] == "Europe/Berlin" and word("timezone") == "Europe/Berlin\n", (st, d)
+    st, d = save(more); two = saved(); assert st == 200 and keys()[at("stt")] == "K-stt" and len(keys()) == 4 and two["zone"] == "Europe/Berlin" and word("timezone") == "Europe/Berlin\n", (st, d)
     assert d["listen"]["home"] and d["place"] == "Köln, Germany" and d["ring"]["cloud"] == "#0050ff" and d["listen"]["backup"]["has_key"] and not d["wish"] and "K-stt" not in json.dumps(d), d
-    more["listen"]["backup"]["keep"] = "listen-backup"; assert save(more)[0] == 200 and saved()["listen"]["backup"]["key"] == "K-stt"
     for bad in ({"zone": "UTC:/etc/x"}, {"ring": {"home": "green"}}, {"place": "x" * 200}): assert save({**more, **bad})[0] == 400, bad
     assert post(b"speech home")[1]["wish"] == "home" and post(b"speech saved")[1]["wish"] == "" and post(b"speech mars")[0] == 400
-    more["listen"] = {**conf["listen"], "keep": "listen-backup"}; assert save(more)[0] == 200 and saved()["listen"]["key"] == "K-stt"
+    more["listen"] = conf["listen"]; assert save(more)[0] == 200 and keys() == had
     print("ok   page: a second speech service with the first one's key, the ring's colours, the town and the zone")
     st, _ = post(b"connect ha"); assert st == 200 and word("connect") == "home-assistant\n" and word("restart") == "connection\n"
     st, _ = post(b"connect direct"); assert st == 200 and word("connect") == "direct\n"
+    one = {"title": "ChatGPT", "names": [], "api": "openai", "model": "m", "key": "K-one"}; st, d = save({"routes": [one]})
+    assert st == 200 and d["listen"]["has_key"] and d["speak"]["has_key"] and keys() == {"https://api.openai.com/v1": "K-one"} and "K-" not in json.dumps(d), d
+    print("ok   page: one OpenAI key, typed once, is for listening and speaking too")
     assert save({"routes": []})[0] == 200
     st, d = post(b"connect direct"); assert st == 400 and "add an AI" in d["error"], d
     with open(path, "w") as f: json.dump(before, f)

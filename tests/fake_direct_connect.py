@@ -155,12 +155,12 @@ def main():
             new["keep"], old["keep"] = "connection-0", "connection-1"
             def refused(change, words):
                 c = json.loads(json.dumps([new, old])); change(c); st, d = save({"connections": c}); assert st == 400 and words in d["error"] and saved() == s and "T-" not in json.dumps(d), (words, st, d)
-            refused(lambda c: c[0].update(url="https://elsewhere.example/mcp"), "takes its key again"); refused(lambda c: c[0].update(keep="connection-1"), "takes its key again"); refused(lambda c: c[0].update(url="ftp://x/"), "must start with")
+            refused(lambda c: c[0].update(url="https://elsewhere.example/mcp"), "takes its token again"); refused(lambda c: c[0].update(keep="connection-1"), "takes its token again"); refused(lambda c: c[0].update(url="ftp://x/"), "must start with")
             refused(lambda c: c[0].update(url=""), "which address"); refused(lambda c: c[0].update(title=""), "needs a title"); refused(lambda c: c[1].update(key="a\nb"), "not a key"); refused(lambda c: c.extend([c[0]] * 3), "at most 4")
             refused(lambda c: c[0].update(off=["x"] * 65), "at most 64"); refused(lambda c: c[0].update(off=[5]), "not a tool")
             st, d = save({"connections": [old, new]}); assert st == 200 and [c["key"] for c in saved()["connections"]] == ["T-old-secret", "T-new-secret"]
             old["keep"], new["keep"] = "connection-0", "connection-1"; assert save({"connections": [new, old]})[0] == 200; new["keep"], old["keep"] = "connection-0", "connection-1"
-            rest = {**conf, "routes": [{**r, "keep": str(i)} for i, r in enumerate(conf["routes"])]}; assert save(rest)[0] == 200 and saved()["connections"] == s["connections"]
+            rest = conf; assert save(rest)[0] == 200 and saved()["connections"] == s["connections"]
             print("ok   page: the token sealed, written for hassmic alone, never shown, never sent to a new address; the other settings and these leave each other alone")
 
             state_of["junk"] = BAD + [LIGHT]

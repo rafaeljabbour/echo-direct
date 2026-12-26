@@ -68,6 +68,22 @@ function homeWhen(t, repeat) {
   const date = day(t) === day(Date.now()) ? 'Today' : day(t) === day(Date.now() + 86400000) ? 'Tomorrow' : d.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' });
   return { no: `${date} at ${clock}`, daily: `Every day at ${clock}, next ${date.toLowerCase()}`, weekdays: `Monday to Friday at ${clock}`, weekly: `Every ${d.toLocaleDateString([], { weekday: 'long' })} at ${clock}` }[repeat] || `${date} at ${clock}`;
 }
+// A reminder or a routine, as one would say it: what, whether the AI has to do something for it, when and how often
+function homePlan() {
+  const soon = new Date(Math.ceil(Date.now() / 3600000) * 3600000 + 3600000), two = (n) => String(n).padStart(2, '0');
+  const local = `${soon.getFullYear()}-${two(soon.getMonth() + 1)}-${two(soon.getDate())}T${two(soon.getHours())}:00`;
+  const pick = (id, all) => h('select', { id }, all.map(([v, t]) => h('option', { value: v }, t)));
+  const doing = pick('plan-do', [['1', 'The AI does it'], ['', 'The Echo reads it out']]), what = h('textarea', { id: 'plan-text', rows: 2, maxlength: '300' });
+  const at = h('input', { id: 'plan-at', type: 'datetime-local', value: local }), repeat = pick('plan-repeat', [['no', 'Once'], ['daily', 'Every day'], ['weekdays', 'Monday to Friday'], ['weekly', 'Every week']]);
+  const f = dirForm('Plan something', async () => {
+    if (!what.value.trim()) return dirBad(what, 'Say what should happen');
+    if (!at.value) return dirBad(at, 'Say when');
+    await dirPost(`plan ${JSON.stringify({ text: what.value.replace(/\s+/g, ' ').trim(), at: at.value.slice(0, 16), repeat: repeat.value, carry_out: !!doing.value })}`);
+    toast('Planned'); return null;
+  });
+  doing.onchange = () => { what.placeholder = doing.value ? 'Tell me the weather and play CBC Radio One' : 'Take the bins out'; }; doing.onchange();
+  f.show(dirField('plan-text', 'What should happen?', what), dirField('plan-do', 'How', doing), dirField('plan-at', 'When', at), dirField('plan-repeat', 'How often', repeat)); what.focus();
+}
 function homeTimers() {
   const gone = async (n, what) => { try { await dirPost(`cancel ${n}`); toast(`${what} cancelled`); } catch (e) { toast(errText(e)); dirRefresh(); } };
   const list = [...dir.timers].sort((a, b) => a.left_s - b.left_s), signs = { timer: 'timer', reminder: 'bell', routine: 'refresh' };
@@ -77,7 +93,7 @@ function homeTimers() {
       h('div', { class: 'row-val' }, timer ? h('span', { class: 'home-left', 'data-end': String(end) }, homeLeft((end - Date.now()) / 1000)) : null, h('span', { class: 'row-val-sub' }, timer ? `rings at ${new Date(end).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : homeWhen(end, t.repeat)))),
       h('div', { class: 'ctl' }, h('button', { class: 'small', 'data-k': `cancel ${t.number}`, 'aria-label': `Cancel the ${t.kind} ${t.text}`, onclick: () => gone(t.number, big(t.kind)) }, 'Cancel')));
   }), list.length ? null : h('div', { class: 'row info' }, h('p', { class: 'help' }, `None are running. Say “${homeWake()}, set a timer for ten minutes” “remind me at eight tomorrow to take the bins out” or “every weekday at seven, tell me the weather and play the news”.`)),
-  list.length > 1 ? h('div', { class: 'card-foot' }, h('button', { class: 'small', 'data-k': 'cancel 0', onclick: async () => { if (await ask({ title: 'Cancel all of them?', ok: 'Cancel them all', danger: true, body: [`All ${list.length} of them are gone then, those that repeat too.`] })) gone(0, 'All'); } }, 'Cancel all…')) : null);
+  h('div', { class: 'card-foot' }, h('button', { class: 'small', 'data-k': 'plan', onclick: homePlan }, 'Plan something…'), list.length > 1 ? h('button', { class: 'small', 'data-k': 'cancel 0', onclick: async () => { if (await ask({ title: 'Cancel all of them?', ok: 'Cancel them all', danger: true, body: [`All ${list.length} of them are gone then, those that repeat too.`] })) gone(0, 'All'); } }, 'Cancel all…') : null));
 }
 
 function homeTry() {

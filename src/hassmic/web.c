@@ -2288,7 +2288,8 @@ static void mass_api(int fd, struct req *r)
  *                                      "rev" as GET gave it; 409: something else was saved since
  *                    "test <what>"     listen, speak, an AI's number, live-<its number> or connection-<number>, in the background: GET has the outcome
  *                    "speech home" | "speech cloud" | "speech saved"   which speech service comes first
- *                    "cancel <number>"   a timer or reminder ("timers" of GET); 0: all
+ *                    "plan {...}"      a reminder or routine, as the AIs set one: "text", "at", "repeat", "carry_out" (direct_tools.c)
+ *                    "cancel <number>"   a timer, reminder or routine ("timers" of GET); 0: all
  *                    "disconnect"      the phones connected by Bluetooth let go (a2dp_leave)
  *                    "wake <id>"       the wake word ("wake" of GET)
  *                    "pairing"         this Echo's Sendspin pairing token, for Music Assistant, sealed for this browser alone
@@ -2312,6 +2313,8 @@ static void direct_api(int fd, struct req *r)
         if (rc) snprintf(err, sizeof err, "%s", rc == -2 ? "add an AI first" : "the Echo could not be asked to start again");
     } else if (post && sscanf(r->body, "speech %19s", what) == 1) {
         if (direct_speech(what)) snprintf(err, sizeof err, "bad request");
+    } else if (post && !strncmp(r->body, "plan ", 5)) {
+        tools_plan(r->body + 5, err, sizeof err);
     } else if (post && !strncmp(r->body, "cancel ", 7) && isdigit((unsigned char)r->body[7]) && strspn(r->body + 7, "0123456789") == strlen(r->body + 7) && strlen(r->body + 7) < 10) {
         if (!tools_cancel(atoi(r->body + 7))) snprintf(err, sizeof err, "it is over already");
     } else if (post && !strcmp(r->body, "disconnect")) {

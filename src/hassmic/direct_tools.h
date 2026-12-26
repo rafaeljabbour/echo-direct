@@ -27,6 +27,7 @@ void tools_run(const char *name, const struct json *j, int args, const char *pla
 void tools_did(struct buf *did, const char *name, const struct json *j, int args, const char *told);
 /* The settings page's (web.c /api/direct), no lock held.  In Home Assistant mode there are none */
 void tools_items(struct buf *b);                    /* the timers and reminders as a JSON array */
+int  tools_plan(const char *args, char *err, size_t cap);       /* the settings page sets one: ARGS as an AI gives them to set_reminder.  -1: why not */
 int  tools_cancel(int number);                      /* 0: all of them.  How many went */
 void tools_now(struct buf *b);                      /* "It is Friday, 25 December 2026, 15:12 (EST)." */
 #endif

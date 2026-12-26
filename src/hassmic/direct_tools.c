@@ -373,7 +373,7 @@ static void set_reminder(const struct json *j, int a, struct buf *b)
 {
     struct item t = { .kind = ITEM_REMINDER }; struct tm tm = { .tm_isdst = -1 }; char at[40]; int y, mo;
     json_str(j, json_get(j, a, "at"), at, sizeof at); text_of(j, json_get(j, a, "text"), t.text, sizeof t.text);
-    if (!t.text[0]) { no(b, "what should be said?"); return; }
+    if (!t.text[strspn(t.text, " ")]) { no(b, "what should be said?"); return; }
     if (sscanf(at, "%4d-%2d-%2d%*[T ]%2d:%2d", &y, &mo, &tm.tm_mday, &tm.tm_hour, &tm.tm_min) != 5 || mo < 1 || mo > 12 || tm.tm_mday < 1 || tm.tm_mday > 31 ||
         tm.tm_hour < 0 || tm.tm_hour > 23 || tm.tm_min < 0 || tm.tm_min > 59 || y < 2020 || y > 2037) { no(b, "at must be YYYY-MM-DDTHH:MM"); return; }
     tm.tm_year = y - 1900; tm.tm_mon = mo - 1; tzset(); t.due = mktime(&tm);
@@ -387,6 +387,17 @@ static void set_reminder(const struct json *j, int a, struct buf *b)
         if (first.tm_wday == 0 || first.tm_wday == 6) t.due = following(t.due, WEEKDAYS, time(NULL));
     }
     if (add(&t, b)) { putf(b, "{\"set\":true,\"number\":%d,\"repeat\":\"%s\",\"at\":", t.number, again[t.repeat]); when(b, t.due); puts_(b, "}"); }
+}
+int tools_plan(const char *args, char *err, size_t cap)
+{
+    struct json j = { 0 }, r = { 0 }; struct buf b = { 0 }; int rc = -1;
+    snprintf(err, cap, "bad request");
+    if (!json_parse(&j, args, strlen(args)) && json_type(&j, 0) == J_OBJ) {
+        set_reminder(&j, 0, &b);
+        if (!b.bad && !json_parse(&r, b.p, b.n)) { int e = json_get(&r, 0, "error"); if (e < 0) { err[0] = 0; rc = 0; } else json_str(&r, e, err, cap); }
+    }
+    json_free(&j); json_free(&r); buf_free(&b);
+    return rc;
 }
 static void list_timers(struct buf *b)
 {

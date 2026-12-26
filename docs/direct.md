@@ -74,7 +74,7 @@ The AI chooses these by itself; just ask. They run on the Echo ([`direct_tools.c
 Timers and reminders survive a restart. One that came due while the Echo was off is said late, up to twelve hours, and so is one
 that came due during a question or a conversation: it is kept until it was said.
 
-**A routine** is a request kept for later. When its time comes, the AI is asked it as if you had just said it, with all its tools and
+**A routine** is a request kept for later. Say it, or press **Plan something…** on the Overview. When its time comes, the AI is asked it as if you had just said it, with all its tools and
 connected services, and its answer is spoken. It costs what a question costs. Your usual AI does it, or the one the request begins
 with ("Gemini, tell me the news"). A routine that could not run within 15 minutes, because the Echo was off or in use, is left out until its next time.
 If the AI cannot be reached, the Echo says so, and what it was about.

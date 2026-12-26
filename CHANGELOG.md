@@ -6,7 +6,7 @@ What changed for people using the Echo, newest first. Details and measurements a
 
 - **"Every weekday at seven, tell me the weather and play the news."** The Echo keeps such a request and has the AI do it when its time
   comes, with everything the AI can do: the weather, the radio, your lights, a web search. Once, daily, on weekdays or weekly. The
-  Overview lists them beside timers and reminders, each with a Cancel button.
+  Overview lists them beside timers and reminders, and **Plan something…** there makes one without speaking.
 
 ## 2026-12-26 — Your own words for the AIs
 

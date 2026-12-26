@@ -36,7 +36,7 @@ rules. `DEVICE` picks one (default `donut`). The adb scripts check it against th
 | `src/include/` | C headers for the reversed `libmixerAPI.so` and `libpryon.so` |
 | `wakealign/` | the wake word aligners (`src/hassmic/wakealign.c`), cut out of the Montreal Forced Aligner's models: CC BY 4.0, credited in its README |
 | `geo/` | the countries' borders (`src/hassmic/geo.c`: Home Assistant's home location to a country, for the time zone's name), from Natural Earth (public domain): `tools/geo/build.py` |
-| `src/third_party/` | monocypher 4.0.2, `dr_flac.h`, `minimp3.h`, libfreeaptx 0.2.2, RNNoise 0.1.1, mbedTLS 3.6.8 (`mbedtls/`: the parts `hassmic_config.h` builds, put there by `tools/mbedtls-vendor.sh` from the release's tarball, unchanged; a static library per target), Nayuki's QR Code generator 1.8.0 (`qrcodegen/`, the C version's two files unchanged: the screen UI's party code) (own licences, see README) |
+| `src/third_party/` | monocypher 4.0.2, `dr_flac.h`, `minimp3.h`, libfreeaptx 0.2.2, RNNoise 0.1.1, mbedTLS 3.6.8 (`mbedtls/`: the parts `hassmic_config.h` builds, put there by `tools/mbedtls-vendor.sh` from the release's tarball, unchanged; a static library per target), Nayuki's QR Code generator 1.8.0 (`qrcodegen/`, the C version's two files unchanged: the screen UI's party code), `cacert.pem` (Mozilla's root certificates, see [below](#root-certificates)) (own licences, see README) |
  `scripts/` | PC side: `setup.sh` (guided install), `artifacts.sh` (Amazon artifacts for an installed Echo: more wake words, the whisper detection model, the newest sound detection model; the old way through the Alexa app, a fallback to the settings page's "Download from Amazon"), `deploy.sh`, `probe.sh`, `capture-test.sh`, `mic-compare.sh` (micRaw against micAsr on a running Echo), `wifi-join.sh`, `install-system.sh`, `ota-push.sh`, `bundle.sh` (packs and signs an update; also CI's), `otatool.py` (bundles on the PC: keys, signing, checking, pushing; the Echo's own is `src/tools/otatool.c`), `mkbootroot.py` (a root `boot.img` from the model's stock one: checkers'), `adb-wifi.sh` (adb over Wi-Fi with the update key), `kiosk-install.sh` (Kiosk Satellite on an installed Show); `lib/device.sh` picks the model, `lib/build.sh` builds the Echo's binaries or takes the commit's release build, `lib/setup.sh` has the guided setup's helpers, `lib/twrp.sh` the Echo Shows' wipe in TWRP (setup's and `install-boot.sh --uninstall`'s), `lib/artifacts.sh` the logic of `artifacts.sh`, `lib/kiosk.sh` and `lib/apkcert.py` fetch and check Kiosk Satellite |)
 | `scripts/device/`, `scripts/system/` | run on the Echo, reading the model's `device.conf` next to them; boot integration (`boot.sh`, `main.sh`) |
 | `tools/` | `mkstubs.sh` (stand-ins for the stock libraries, for building without the firmware), `geo/` (`build.py`: Natural Earth's borders -> `geo/borders.bin`; `geo.py` its format and lookup in Python), `wakealign/` (the wake word aligners from the Montreal Forced Aligner's models: `build.sh` -> `wakealign/<word>-<locale>.wa` and a `<model>.was` per acoustic model, needs MFA's env), `speechcorpus/` (a speech corpus of designed voices: "Speech corpus" below), OTA payload dumper, Thumb disassembly helpers, `qrun.sh` (device binaries under qemu-arm; a `toolchain/qemu-arm` serves too), `dexasm.py` (a Dalvik assembler, writer, reader and type check, and a check against the firmware's own framework, for our hand-made dex files: no javac or d8 here), `mkwifictl.py` (assembles `scripts/device/wifictl.dex`, checkers' way into WifiService), `mkringbar.py` (`scripts/device/ringbar.dex`, checkers' light band on the screen), `davs-fetch.py` |
@@ -477,10 +477,24 @@ tools/esphome-version.py --to TAG   # name TAG after reading its diff (our API v
 tools/esphome-version.py --looked   # stay: quiet until a release after the newest now
 ```
 
-`.github/workflows/esphome-version.yml` runs it on the 4th of each month and keeps one issue labelled `tracking` ("ESPHome
+`.github/workflows/versions.yml` runs it on the 4th of each month and keeps one issue labelled `tracking` ("ESPHome
 protocol: a newer release to look at") with its words while it exits 3; it commits nothing. A new API version is code
 first (what each step changes for what hassmic offers), then `ESPHOME_API_MINOR`, then `--to`. `make unit-esphome_version`
 holds the walk to a stand-in GitHub.
+
+### Root certificates
+
+hassmic checks `https://` servers against Mozilla's list of roots, which is built in: `src/third_party/cacert.pem`, as
+[curl publishes it](https://curl.se/docs/caextract.html), unchanged. The Echos' own lists are as old as their Android.
+
+```sh
+tools/cacert.py                    # what Mozilla added and dropped since (exit 3: something)
+tools/cacert.py --write            # take today's list; the diff names every root
+make unit-roots                    # our services' certificates against it, today and in 2028
+```
+
+`.github/workflows/versions.yml` asks every month too and keeps one issue labelled `tracking` ("Root certificates: a newer
+list to take") while the lists differ. The build takes nothing from the network.
 
 ## Debugging on the device
 

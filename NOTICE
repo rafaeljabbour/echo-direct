@@ -48,7 +48,11 @@ Links, statically, besides this project's own code:
   (src/third_party/minimp3.h): CC0-1.0. Neither asks for a notice.
 
 And as data: the borders of the countries (geo/borders.bin), made from
-Natural Earth's (public domain) by tools/geo/build.py.
+Natural Earth's (public domain) by tools/geo/build.py; and Mozilla's list of
+root certificates (src/third_party/cacert.pem), as curl extracts it from
+Mozilla's certdata.txt: Mozilla Public License 2.0
+(https://mozilla.org/MPL/2.0/). That file, unchanged, is its source: it is in
+the repository named above, at the release's tag.
 
 otatool
 -------

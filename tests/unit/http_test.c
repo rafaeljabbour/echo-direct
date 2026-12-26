@@ -30,6 +30,14 @@ int __wrap_getaddrinfo(const char *host, const char *port, const struct addrinfo
     int number = hints && hints->ai_flags & AI_NUMERICHOST;
     return __real_getaddrinfo(host && !number && (!strcasecmp(host, "example.com") || !strcasecmp(host, "nas.lan")) ? "127.0.0.1" : host, port, hints, out);
 }
+/* PEER: where every connection leads, as far as tls.c can see */
+int __real_getpeername(int fd, struct sockaddr *a, socklen_t *l);
+int __wrap_getpeername(int fd, struct sockaddr *a, socklen_t *l)
+{
+    const char *e = getenv("PEER"); int rc = __real_getpeername(fd, a, l);
+    if (e && !rc && a->sa_family == AF_INET) inet_pton(AF_INET, e, &((struct sockaddr_in *)a)->sin_addr);
+    return rc;
+}
 static void known(void)
 {
     struct trust t;

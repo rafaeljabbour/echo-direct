@@ -618,7 +618,8 @@ the same as the chosen one but for the version, else the suggested one is taken:
 **Which certificate counts** is decided in one place for every connection, [`tls.c`](../src/hassmic/tls.c), before anything is sent. What somebody trusted is in `state/trusted-certs`
 ([`trust.c`](../src/hassmic/trust.c)): host, port and the SHA-256 of the whole certificate, not of its key. That is the fingerprint browsers and `openssl` show, so it can be
 compared; the price is another click after a renewal, even with the same key. The page can trust only the certificate that was refused there last, by its fingerprint. A trusted one
-takes the place of the usual check for that server, names and dates included. A public name that somebody makes lead to a device at home gets no offer, because the name has to be one of the home as well.
+takes the place of the usual check for that server, names and dates included. For all others the authorities on Mozilla's list count, which is
+[built in](../DEVELOPMENT.md#root-certificates) and as new as the release. A public name that somebody makes lead to a device at home gets no offer, because the name has to be one of the home as well.
 The usual updates and plugins come from GitHub, a public service, so nothing here applies to them. An update or plugin server of your own at home can be trusted like any other; the signature is checked all the same.
 With **Check HTTPS certificates** off, media and Music Assistant take any certificate, also in place of a trusted one.
 

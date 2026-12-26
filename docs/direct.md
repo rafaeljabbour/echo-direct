@@ -376,20 +376,78 @@ servers.
 
 - **What it can have done:** say something (`say`), timers, alarms, reminders and routines, the radio and what else plays, the volume, the weather, announcements at your
   other Echos, and what the senses notice. With **Do not disturb** on, nothing is said, and the program is told so.
+- **From an automation** it needs one request, and no program at all: [below](#from-an-automation).
 - **What it cannot:** hear the room. Drop In is not on offer, nor are your phone and the tools of the services under **Connections**. But a routine asks one of your
   AIs, which has those.
 - **The token is the key to all of it.** It is shown once, and the Echo keeps only a hash of it. **New token…** ends the old one. It goes over your network
   unencrypted, like everything at an `http://` address, so do not open the port to the internet. Web pages in a browser are refused.
 
+### From an automation
+
+Home Assistant, Node-RED or a script has the Echo speak with one request. The Echo stays in direct mode, and needs no connection to Home Assistant for it.
+
+1. On the Echo: **AI** > **Other programs** > **Switch on…**, and copy the token (it starts with `echo_`). It works for any number of programs. **New token…** makes
+   another if you have lost it, and the old one ends.
+2. In Home Assistant's `secrets.yaml`, with your token:
+
+   ```yaml
+   echo_token: "Bearer echo_0123456789abcdef0123456789abcdef"
+   ```
+3. In `configuration.yaml`, with your Echo's address. Then restart Home Assistant once.
+
+   ```yaml
+   rest_command:
+     echo_say:
+       url: "http://192.168.1.50:28931/mcp"
+       method: post
+       headers:
+         Authorization: !secret echo_token
+       content_type: "application/json"
+       payload: >-
+         {"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+          "params": {"name": "say", "arguments": {"message": {{ message | to_json }}}}}
+   ```
+4. Use it in an automation, with your own trigger. The message may be a template, and has at most 300 letters:
+
+   ```yaml
+   automation:
+     - alias: "The washing machine is done"
+       triggers:
+         - trigger: state
+           entity_id: binary_sensor.washing_machine
+           from: "on"
+           to: "off"
+       actions:
+         - action: rest_command.echo_say
+           data:
+             message: "The washing machine is done."
+   ```
+
+The Echo answers as soon as it has the message, and says it when it is free. Give it a fixed address in your router. A wrong token is a warning in Home Assistant's log
+(status code 401). **Do not disturb** is none, as the request itself went well: if you need to know, add `response_variable: echo` to the action, and
+`echo.content.result.isError` is true.
+
+**With curl:**
+
+```sh
+curl http://192.168.1.50:28931/mcp -H "Authorization: Bearer echo_0123456789abcdef0123456789abcdef" -d '{"id": 1, "method": "tools/call", "params": {"name": "say", "arguments": {"message": "Dinner is ready."}}}'
+```
+
+**With Node-RED:** an *http request* node with POST, the same address, bearer authentication with the token, and the object after `-d` as `msg.payload`.
+
+In place of `say` go the other tools, such as `set_timer` with `{"seconds": 600, "label": "pasta"}`. The method `tools/list` lists them with what they take.
+
+### For those who write programs
+
 The Echo speaks MCP over Streamable HTTP without sessions, in the versions 2026-07-28, 2025-11-25, 2025-06-18 and 2025-03-26
-([`direct_serve.c`](../src/hassmic/direct_serve.c)).
+([`direct_serve.c`](../src/hassmic/direct_serve.c)). A program of the versions with a greeting may leave it out. Every request needs an `id`.
 
 ## What direct mode does not do
 
 The AIs answer in your language, but the Echo's own sentences (what is wrong, a reminder's first words) and "talk to ..." are
 English only so far.
 
-These need Home Assistant for now: announcements from an automation, playing from an address, and the Bluetooth proxy. The AIs look things up
+These need the connection to Home Assistant for now: playing from an address, and the Bluetooth proxy. An automation can [speak through the Echo](#from-an-automation) without it. The AIs look things up
 online only once you added [web search](#connections).
 
 ## When something fails

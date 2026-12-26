@@ -1,12 +1,28 @@
 #!/usr/bin/env python3
 """The Echo as an MCP server in direct mode (src/hassmic/direct_serve.c), on build/hassmic-host: who is let in, both kinds of client, and
-what a program can have done and what not."""
-import http.client, json, os, sys, time
+what a program can have done and what not.  The examples in docs/direct.md are sent as they stand there."""
+import asyncio, http.client, json, os, re, shlex, subprocess, sys, time
+import aiohttp, jinja2, yaml
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from fake_direct_faults import Echo, text
 
 NEW, OLD, META = "2026-07-28", "2025-11-25", "io.modelcontextprotocol/"
 PORT = 26590
+DOC = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "docs", "direct.md"), encoding="utf-8").read().split("### From an automation")[1].split("### ")[0]
+
+
+def home_assistant(token, data):
+    """The rest_command and the token of docs/direct.md, sent as Home Assistant does (2026.12, components/rest_command/services.py): the payload's
+    template with DATA, as bytes, over aiohttp with its own User-Agent.  The status and what response_variable would have"""
+    secrets, conf, automation = (re.sub(r"(?m)^   ", "", x) for x in re.findall(r"```yaml\n(.*?)```", DOC, re.S)); held = yaml.safe_load(secrets)["echo_token"]
+    class Loader(yaml.SafeLoader): pass
+    Loader.add_constructor("!secret", lambda l, n: re.sub("echo_[0-9a-f]+", token, held) if n.value == "echo_token" else 1 / 0)
+    [(name, c)] = yaml.load(conf, Loader)["rest_command"].items(); [action] = yaml.safe_load(automation)["automation"][0]["actions"]; assert action["action"] == f"rest_command.{name}" and set(action["data"]) == {"message"}
+    env = jinja2.Environment(); env.filters["to_json"] = lambda v: json.dumps(v, ensure_ascii=False); payload = bytes(env.from_string(c["payload"]).render(**(data or action["data"])), "utf-8")
+    async def send():
+        async with aiohttp.ClientSession(headers={"User-Agent": f"HomeAssistant/2026.12.3 aiohttp/{aiohttp.__version__} Python/3.14"}) as s:
+            async with getattr(s, c["method"])(re.sub("//[^/]+", f"//127.0.0.1:{PORT + 1}", c["url"]), data=payload, headers={**c["headers"], "Content-Type": c["content_type"]}, timeout=aiohttp.ClientTimeout(10)) as r: return r.status, await r.json()
+    return asyncio.run(send())
 
 
 def main():
@@ -55,6 +71,14 @@ def main():
         assert call("say", message="")[0] and call("say", message="x" * 301)[0] and call("say")[0]
         no, r = call("set_timer", seconds=600, label="build"); assert not no and [t["text"] for t in echo.page()["timers"]] == ["build"], r; assert "build" in json.dumps(call("list_timers")[1])
         yield "it says something, sets a timer, and tells of a mistake as one"
+        echo.idle(); echo.seen.clear(); st, a = home_assistant(token, None); assert st == 200 and not a["result"]["isError"], a; echo.until(lambda: echo.said() == ["The washing machine is done."], "it said aloud")
+        words = 'It\'s 21 °C, "nice"\\ and\nsunny.'; st, a = home_assistant(token, {"message": words}); assert st == 200 and not a["result"]["isError"], a; echo.until(lambda: len(echo.said()) == 2, "it said aloud"); assert '21 °C, "nice"\\ and' in echo.said()[1], echo.said()
+        assert home_assistant("echo_0", None)[0] == 401
+        yield "an automation of Home Assistant, by the documented rest_command alone: it speaks, whatever is in the message, and a wrong token is an error"
+        [line] = re.findall(r"```sh\n(curl .*)\n```", DOC); echo.idle(); echo.seen.clear()
+        r = subprocess.run([*shlex.split(re.sub("echo_[0-9a-f]+", token, re.sub("//[^/]+", f"//127.0.0.1:{PORT + 1}", line))), "-sS"], capture_output=True, text=True); assert r.stdout and not json.loads(r.stdout)["result"]["isError"], r
+        echo.until(lambda: echo.said() == ["Dinner is ready."], "it said aloud"); st, a, _ = old("tools/call", {"name": "say", "arguments": {"message": "Lost."}}, id=None, version=None); assert st == 400 and "id" in a["error"]["message"], (st, a)
+        yield "curl, as documented; and a request without an id is told so, not taken for done"
         for name in ("drop_in", "end_conversation", "announce", "Door__unlock", "nothing"): st, a, _ = old("tools/call", {"name": name, "arguments": {}}); assert a["error"]["code"] == -32602, (name, a)
         assert "say" not in [t["name"] for t in echo.ask("Hello?")[0][0]["tools"]]
         yield "no Drop In, no tools of connected services; and the AIs are not offered what is for programs only"

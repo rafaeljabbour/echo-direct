@@ -199,15 +199,16 @@ function connCalendarForm() {
 
 directCard({
   id: 'serve', title: 'Other programs', order: 45, open: false, of: () => dir.serves,
-  summary: () => (!dir ? '' : dir.serves ? 'May use this Echo' : 'Claude Code and others can use this Echo: off'),
+  summary: () => (!dir ? '' : dir.serves ? 'May use this Echo' : 'Home Assistant, Claude Code and others can use this Echo: off'),
   render: (el) => {
     const on = !!(dir && dir.serves);
     el.append(h('div', { class: 'row info' },
       h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, 'Let other programs use this Echo'), h('div', { class: 'row-val' }, on ? 'On, for whoever has the token' : 'Off', on ? h('span', { class: 'row-val-sub' }, serveAt()) : null),
-        h('p', { class: 'help' }, 'Claude Code, or any program that can use an MCP server, can then have the Echo say something (“tell me when the build is done”), set a timer, play the radio or read its senses. It never gets the microphones.')),
+        h('p', { class: 'help' }, 'An automation of Home Assistant, Claude Code or any other program can then have the Echo say something (“the washing machine is done”), set a timer, play the radio or read its senses. It never gets the microphones. ', serveHow())),
       h('div', { class: 'ctl btns' }, on ? [dirBtn('serve new', 'New token…', () => serveOn(true)), dirBtn('serve off', 'Switch off', serveOff)] : dirBtn('serve on', 'Switch on…', () => serveOn(false)))));
   },
 });
+const serveHow = () => h('a', { href: 'https://github.com/rafaeljabbour/echo-direct/blob/main/docs/direct.md#from-an-automation', target: '_blank', rel: 'noopener' }, 'How to do it from Home Assistant, Node-RED or a script');
 const serveAt = () => `http://${(state.wifi && state.wifi.ip) || location.hostname}:${location.port || 80}/mcp`;
 async function serveOn(again) {
   const yes = await ask(again ? { title: 'Make a new token?', ok: 'New token', body: ['Programs that have the old one cannot use the Echo any more until you give them the new one.'] }
@@ -217,7 +218,7 @@ async function serveOn(again) {
   try { token = await dirSecret('serve on', 'token'); } catch (e) { toast(errText(e)); return; }
   dirRefresh();
   dirCopy('Connect a program', [['For Claude Code, in a terminal', `claude mcp add --transport http echo ${serveAt()} --header "Authorization: Bearer ${token}"`], ['Address, for other programs', serveAt()], ['Token (as “Bearer” authorization)', token]],
-    'Copy what you need now: the token is not shown again.');
+    'Copy what you need now: the token is not shown again.', serveHow());
 }
 async function serveOff() {
   try { await dirPost('serve off'); toast('Other programs cannot use the Echo any more'); } catch (e) { toast(errText(e)); }

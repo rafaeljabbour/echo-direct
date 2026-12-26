@@ -58,6 +58,20 @@ def long(port):
     finally: echo.proc.kill()
 
 
+def interrupted(port):
+    """The wake word during a long answer.  The log is as it comes, without tests/run.py's HASSMIC_LOG_TOPICS"""
+    os.environ.pop("HASSMIC_LOG_TOPICS", None); echo = Echo(port, lambda service, j: text("Quokka."))
+    def voice(h): sound = array.array("h", (int(6000 * math.sin(i * 0.1)) for i in range(24000 * 12))).tobytes(); h.send_response(200); h.send_header("Content-Length", str(len(sound))); h.end_headers(); h.wfile.write(sound)
+    try:
+        echo.voice = voice; echo.ask("Zanzibar."); time.sleep(1); began = now(); echo.voice = None; echo.ask("Marzipan."); took = now() - began
+        assert took < 6 and question(echo.asked()[0]) == "Marzipan.", took
+        yield "its name while it speaks: it listens at once, and answers that"
+        found = [w for w in ("zanzibar", "marzipan", "quokka") if w in echo.log().lower()]; assert not found and "direct: " in echo.log(), found
+        yield "what was said and answered is not in the log"
+    except BaseException: print(echo.log()[-3000:]); raise
+    finally: echo.proc.kill()
+
+
 def endless(port):
     """A TV after a false wake that never pauses"""
     echo = Echo(port, lambda service, j: text("Fine.")); held = lambda: int(re.search(r"VmRSS:\s+(\d+)", open(f"/proc/{echo.proc.pid}/status").read())[1])
@@ -118,4 +132,4 @@ def softly(port):
     finally: echo.proc.kill()
 
 
-if __name__ == "__main__": play([pauses, softly, long, endless, slow, lines], 26740)
+if __name__ == "__main__": play([pauses, softly, long, interrupted, endless, slow, lines], 26740)

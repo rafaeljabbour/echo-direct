@@ -4,6 +4,8 @@ What changed for people using the Echo, newest first. Details and measurements a
 
 ## 2026-12-26 — Steadier, and open to automations
 
+- **An automation of Home Assistant can speak through the Echo** in direct mode, with one `rest_command` to copy: [how](docs/direct.md#from-an-automation).
+  Node-RED and scripts can too. A request without an `id` is now answered with what is missing; before, it was taken and nothing happened.
 - **A request may last a minute.** Before, it was cut after 15 seconds and answered while you still spoke. It ends when you pause, as always.
 - **A router that ignores ping no longer makes an Echo leave the Wi-Fi**, up to once an hour, in direct mode or while Home Assistant is off. It concerned the
   Echo Dots, the Echo 2 and the Echo 4.

@@ -58,7 +58,7 @@ live.c           the conversation: threads, sound in and out, talking over, tool
       | struct live_service
 live_gemini.c    one provider's messages       live_openai.c    another's
       |
-ws.c, tls.c      the connection        call.c    the microphone and the speaker        direct_tools.c, direct_mcp.c    the tools
+direct_wire.c    the connection (ws.c, tls.c) and its faults, shared with the voice for single answers        call.c    the microphone and the speaker        direct_tools.c, direct_mcp.c    the tools
 ```
 
 **The sound path is a call's.** call.c already has what a conversation needs: the microphone with the Echo's own sound

@@ -28,7 +28,10 @@ Gemini you also need a speech service: OpenAI, or [your own computer](helper.md)
   of a request ("Alexa, smart ...", "Alexa, ask smart ..."). A name may be several words, and an AI may have several.
 - **Service**: OpenAI, Claude, Gemini, or any server with an OpenAI-style API (Ollama, LM Studio, vLLM and others). A new AI
   gets the service's usual model, a title and a name; **Model and more** changes them.
-- **Listening** and **Speaking**: OpenAI, or a server with the same audio API.
+- **Listening** and **Speaking**: OpenAI, or a server with OpenAI's older audio API (`/audio/transcriptions`, `/audio/speech`), as
+  [your own computer](helper.md) has it. Speaking at OpenAI costs about 3 cents for each minute of speech (measured on 2026-12-26).
+- **A model or a voice that is retired silences nobody.** Where the service does not have what is set, the Echo takes one it has and
+  goes on. The page says so, and also when a model has its last day coming up. There is nothing to do.
 - **A key belongs to a service**, not to one AI: typed once, it is used for everything that goes to the same address. A new one
   replaces it for all of them. For a second account at the same service, tick **This key is only for this AI** under the key.
 - **Backup speech services** (folded): a second service for listening or speaking stands in by itself when the first one fails, for example OpenAI for
@@ -236,7 +239,7 @@ The Echo says why, and the AI page keeps the last reason with the service's own 
 | "... doesn't accept its key" | the key is wrong or was deleted |
 | "... has no credit left, or has reached its spending limit" | top up, or raise the limit, at the service |
 | "... is getting too many requests" | wait a minute |
-| "... doesn't know the model" | the model's name is misspelled or retired |
+| "... doesn't know the model" | the AI's model is misspelled or retired (for listening and speaking the Echo takes another by itself) |
 | "... is having trouble right now" | the service itself is down |
 | "... took too long to answer" | see below |
 | "I don't know what time it is yet" | the Echo started a moment ago; if it stays so, it cannot reach a time server (NTP) |
@@ -254,6 +257,8 @@ If the speaking service fails there is no voice to say it: the ring shows an err
 
 - Audio goes to the `listen` service, only after the wake word or the button, and only when a voice was heard (a TV's
   counts). If that service fails it goes to the second one, where you set one up.
+- About once a day, and after a change, the listening and the speaking service are asked for their list of models. Nothing but the key
+  is sent for that. At OpenAI the connection for the voice is opened while the AI still thinks; no words go over it before there is an answer.
 - The words go to the AI that was named, with the time and your town. A question about the weather sends the town asked
   for to Open-Meteo. The last six questions and answers of five minutes go along, whichever AI
   answered them, also those of a live conversation, and what its tools told it for them (of each, the first 1000 bytes), also where
@@ -284,7 +289,17 @@ The page writes `/data/local/hassmic/state/direct.json`, read again for every re
 which goes over `PROTO` in [`hassmic.conf`](wiki/Advanced.md#hassmicconf). Keys are in it by address (`keys`), one that is
 only one entry's with a label both have (`own`), and a connection's token with the connection. `rev` changes with every save. In files from before 2026-12-26 each entry had its own key: they are read as they are, and written the
 new way with the next save. `state/direct-tried` has how each service did last, found by a hash of what it was asked with, so
-the result of another key, model or address does not count.
+the result of another key, model or address does not count. Beside it is the model and voice a speech service took in the place of the ones that are set.
+
+**How a text becomes sound** is one file for each kind of interface, `speech_<way>.c`, behind three functions (`struct speech_way`,
+[`speech.h`](../src/hassmic/speech.h)): get ready, say this, give up. There are two: `speech_http.c` for `/audio/speech`, and
+`speech_realtime.c` for OpenAI, which ends `/audio/speech` on January 6, 2027. Which service has which is one table in
+[`speech.c`](../src/hassmic/speech.c). A third is one file and one line there.
+
+**No name of a model or a voice for listening and speaking is in the code.** The suggested ones are in
+[`catalog.json`](../catalog.json), built into the program; any other works by its name alone. Each service's own list
+(`/v1/models`, with OpenAI's `shutdown_date`) is read in the background, never while somebody waits. A model past its last day, or one the
+service refuses, gives way to the one on the list whose name is most like the suggested one.
 
 **Online updates** (from Home Assistant) work in Home Assistant mode only, and bring this project's releases. An Echo set up
 before 2026-12-26 still asks the original project: update it once [from the PC](../README.md#updating) first.
@@ -292,6 +307,6 @@ before 2026-12-26 still asks the original project: update it once [from the PC](
 ## Tests
 
 `tests/fake_direct.py` runs it on a PC against stand-ins of the services, the settings page included;
-`tests/fake_direct_faults.py` what happens when something goes wrong in the middle of a question; `tests/fake_direct_radio.py` the radio; `tests/fake_direct_senses.py` the senses, the alarms and the phone alert; `tests/fake_direct_connect.py` the connections;
+`tests/fake_direct_faults.py` what happens when something goes wrong in the middle of a question; `tests/fake_direct_speak.py` speaking and listening at OpenAI, retired models and voices; `tests/fake_direct_radio.py` the radio; `tests/fake_direct_senses.py` the senses, the alarms and the phone alert; `tests/fake_direct_connect.py` the connections;
 `tests/fake_direct_page.py` what the Overview shows and does; `tests/fake_direct_live.py` live conversations, against a stand-in of each
 provider.

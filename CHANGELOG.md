@@ -2,6 +2,19 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-26 — The voice goes on after January 6
+
+- **Update before January 6, 2027 if your Echo speaks with OpenAI.** On that day OpenAI switches off the service it has spoken with until
+  now, and an Echo without this update falls silent. With it, the Echo speaks over OpenAI's newer one. Your key and settings stay, and
+  there is nothing to set. It costs about 3 cents for each minute of speech (measured on 2026-12-26).
+- **The voice does not wait for it.** The connection is made while the AI still thinks, and the first words are played while the rest is on
+  its way.
+- **A model or a voice that is retired no longer makes the Echo deaf or mute.** It asks the service what it has, takes the
+  nearest one and goes on. The AI page says so, and says beforehand when a model has its last day coming up.
+- Listening at OpenAI uses its newer model, unless you had chosen one.
+- **Listening** and **Speaking** on the AI page ask for less: the key, and the voice or the language. Your own server's address and
+  the model are under **Another service or model**. A server of your own is asked as before.
+
 ## 2026-12-26 — When something goes wrong in the middle
 
 - **What was done is not done twice.** "Set an egg timer" set it, then the AI had a hiccup, or you pressed the button: asked again, it set a

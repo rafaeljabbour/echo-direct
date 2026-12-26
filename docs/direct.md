@@ -109,6 +109,15 @@ say. Say nothing, and it ends quietly after six seconds. After five such questio
 talking. If you do not want this, add "Never end with a question" to the **Instructions** on the AI page. With several Echos, only the one that asked listens;
 each of them still hears its wake word meanwhile.
 
+### In your language
+
+The AIs answer in the language you ask in. What the Echo says by itself (that a timer is done, a reminder's first words, why there is no answer) follows the **Language** under **Listening**
+on the AI page: two letters, such as `es` or `ar`. Without one it goes by **Language you speak** on the **Wake word** page, and on **Automatic** by your time zone.
+
+Your usual AI translates these sentences once, about 45 of them, in the background while nobody talks. The Echo keeps them, so they are there without the internet too. Below **Speaking** the
+page says which language it is, that they are being translated, or that it did not work: then they are in English, and the Echo tries again by itself. They cost three or four short questions, once;
+after an update only for what is new. In English they cost nothing. To have them made again, delete `state/direct-own.json` and restart the Echo.
+
 ### Lists
 
 They are on the Overview, with a tick box for each thing; open the page on your phone in the shop. A list is there as long as something is on it, so there is none to set up. There is room for
@@ -469,8 +478,8 @@ The Echo speaks MCP over Streamable HTTP without sessions, in the versions 2026-
 
 ## What direct mode does not do
 
-The AIs answer in your language, but the Echo's own sentences (what is wrong, a reminder's first words) and "talk to ..." are
-English only so far.
+The AIs answer in your language, and what the Echo says by itself [is in it too](#in-your-language), but "talk to ..." is understood
+in English only so far, and so is this settings page.
 
 These need the connection to Home Assistant for now: playing from an address, and the Bluetooth proxy. An automation can [speak through the Echo](#from-an-automation) without it. The AIs look things up
 online only once you added [web search](#connections).
@@ -566,6 +575,7 @@ If the speaking service fails there is no voice to say it: the ring shows an err
   something last moved, are kept in memory only, and go to the AI when somebody asks about the room.
 - When you ask about your calendar, the Echo fetches it from the service that keeps it, and the AI you asked gets the events of the days in question: name, place and time, not the
   notes or the guests.
+- In another language than English the Echo's own sentences go to your usual AI once, to be translated: always the same ones, with nothing of yours in them.
 - With other Echos paired, the names they gave themselves (model and the end of the hardware address) go to the AI with
   each question, for Drop In. A Drop In itself goes straight from Echo to Echo, encrypted.
 - In a [live conversation](#live-conversations) all the sound of the room goes to that AI's provider until it ends, with the time, your
@@ -617,6 +627,11 @@ While the AI still writes, only whole sentences are said that nothing to come ca
 second. It has 200 while the AI may still use a tool: what it says before that ("Let me look") is a sentence or two and not the answer. The log says how much was
 left ("the next piece of it comes with ... ms still to play"; 0 is a gap). How far the speaker came is known by the sound; within a piece the words are taken to be evenly spread.
 
+**What the Echo says by itself** is in one list, [`direct_own_words.h`](../src/hassmic/direct_own_words.h), and nowhere else. A sentence is whole, with places such as `{timer}` in it, because other
+languages order their words otherwise. No translation is shipped: [`direct_own.c`](../src/hassmic/direct_own.c) hands the AI the list in parts, each with what is translated already, so that all
+have the same tone. What comes back is not trusted: a sentence with a place lost or made up, a `%`, bytes that are no UTF-8 or far too many of them stays in English, alone. A translation is kept
+with the English it was made from, so a changed sentence is translated anew. To add one, add a line to the list; a new kind of place is explained to the AI in `own_task()`.
+
 **No name of a model or a voice is in the code** (`make unit-catalog` looks). The suggested ones are in
 [`catalog.json`](../catalog.json); any other works by its name alone. To suggest a new model, change that file: Echos in direct mode
 read it from the default branch within a day (a fork's Echos from the fork, as its updates). `HASSMIC_CATALOG` is another address for tests.
@@ -647,6 +662,7 @@ before 2026-12-26 still asks the original project: update it once [from the PC](
 
 `tests/fake_direct.py` runs it on a PC against stand-ins of the services, the settings page included;
 `tests/fake_direct_ai.py` the ways to ask an AI;
+`tests/fake_direct_own.py` what the Echo says by itself in another language: its translation, a bad one, and none;
 `tests/fake_direct_alarm.py` alarms and timers, and what says its name before it rings;
 `tests/fake_direct_faults.py` what happens when something goes wrong in the middle of a question, and servers with a certificate of their own;
 `tests/fake_direct_lossy.py` a network that loses what is sent;

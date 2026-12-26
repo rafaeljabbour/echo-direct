@@ -207,6 +207,22 @@ jobs:
             toolchain/src/gp712/*.gz
             toolchain/src/gp712/*.a
           key: otbr-${{ steps.thread.outputs.key }}
+      # What is built of them alone, four of the Echo 4's five minutes: the same bytes each time (reproducible), so kept
+      # by everything that goes into them
+      - name: Thread programs cache
+        if: steps.thread.outputs.on && !env.ACT
+        id: threadbin
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6
+        with:
+          path: |
+            build/${{ matrix.device }}/otbr-agent
+            build/${{ matrix.device }}/otbr-agent-csl
+            build/${{ matrix.device }}/ot-ctl
+            build/${{ matrix.device }}/gprcp
+          key: threadbin-${{ matrix.device }}-${{ hashFiles('scripts/otbr-build.sh', 'scripts/gprcp-build.sh', 'src/gprcp/**', 'Makefile', '.github/workflows/build.yml', format('devices/{0}/device.mk', matrix.device)) }}
+      - name: Thread programs as built now          # newer than the checkout's sources, for make
+        if: steps.threadbin.outputs.cache-hit == 'true'
+        run: cd build/${{ matrix.device }} && touch otbr-agent otbr-agent-csl ot-ctl gprcp
 
       - name: Build
         run: |

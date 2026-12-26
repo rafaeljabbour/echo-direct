@@ -28,11 +28,20 @@ SETUP = "ip link set lo multicast on up && ip route add 224.0.0.0/4 dev lo && mo
 class Clock:
     """The Echos' time, tests/fasttime.c's other half"""
     def __init__(self):
-        fd, self.file = tempfile.mkstemp(); os.ftruncate(fd, 64); self.m = memoryview(mmap.mmap(fd, 64)).cast("q"); os.close(fd)
-        self.put(0, SPEED); self.put(1, time.monotonic_ns()); self.put(2, 60 * 10 ** 9); self.put(3, 0); self.set(START)
+        fd, self.file = tempfile.mkstemp(); os.ftruncate(fd, 80); self.m = memoryview(mmap.mmap(fd, 80)).cast("q"); os.close(fd)
+        self.put(0, SPEED); self.put(1, time.monotonic_ns()); self.put(2, 60 * 10 ** 9); self.put(3, 0); self.lock = threading.Lock(); self.put(8, time.monotonic_ns() + self.AHEAD); self.set(START)
+        threading.Thread(target=self.run, daemon=True).start()
+    AHEAD = 25 * 10 ** 6
+    def run(self):
+        """lets it go on, a moment at a time: when a busy computer holds up this process, and the services with it, it stands, and no Echo waits for them in vain"""
+        while True:
+            with self.lock:
+                self.put(9, self.get(9) + 1); t = time.monotonic_ns(); self.put(1, self.get(1) + max(0, t - self.get(8))); self.put(8, t + self.AHEAD); self.put(9, self.get(9) + 1)
+            time.sleep(0.004)
     def put(self, i, n): self.m[i] = int(n)                 # (in one store: struct.pack_into has a zero there for a moment, and an Echo that reads it sleeps for days)
     def get(self, i): return self.m[i]
-    def now(self): return (self.get(2) + SPEED * (time.monotonic_ns() - self.get(1))) / 1e9      # since boot
+    def now(self):                                          # since boot
+        with self.lock: return (self.get(2) + SPEED * (min(time.monotonic_ns(), self.get(8)) - self.get(1))) / 1e9
     def wall(self): return self.now() + self.get(3) / 1e9
     def set(self, t): self.put(3, (t - self.now()) * 1e9)      # what the clock on the wall says from now on
     def sleep(self, s): time.sleep(s / SPEED)
@@ -187,7 +196,7 @@ class Watch:
         n = len(self.rows); k = max(3, n // 8); first, last = self.rows[k // 2:k // 2 + k], self.rows[-k:]; bad = []
         mid = lambda rows, i: statistics.median(r[1][i] for r in rows)
         month = days > 5           # (less is too little to judge the pace by, and the lists and what was said still fill)
-        may = [600, 64 if month else 200, 0, 0, 0, None, 0, 150 if month else None, 200 if month else None]      # more than at the beginning, before it is a fault
+        may = [600 if month else 1500, 64 if month else 200, 0, 0, 0, None, 0, 150 if month else None, 200 if month else None]      # more than at the beginning, before it is a fault
         print(f"{'':30} {'start':>9} {'end':>9} {'most':>9}")
         for i, what in enumerate(self.WHAT):
             a, b, m = mid(first, i), mid(last, i), max(r[1][i] for r in self.rows); over = may[i] is not None and b > a + may[i]

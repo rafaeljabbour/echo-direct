@@ -1,6 +1,6 @@
 # Every night, what takes too long for each push or fails there by the clock alone (DEVELOPMENT.md "Checkers"): direct mode's
 # tests with GCC's race checker in hassmic, which makes it several times slower, and an hour of rubbish by libFuzzer, whose
-# inputs build.yml's fuzzing goes on from.  Actions are pinned by their commit, as in build.yml.
+# inputs build.yml's fuzzing goes on from; and three months of direct mode ("A month in minutes" there).  Actions are pinned by their commit, as in build.yml.
 name: nightly
 
 on:
@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [races, rubbish]
+        what: [races, rubbish, month]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
         with:
@@ -42,6 +42,15 @@ jobs:
       - name: Races
         if: matrix.what == 'races'
         run: make -j"$(nproc)" test-tsan SAN_JOBS=2
+      # three months at a time, other days each night
+      - name: Month
+        if: matrix.what == 'month'
+        run: |
+          make -j"$(nproc)" build/hassmic-host build/fasttime.so
+          mkdir -p build/test-logs
+          for k in 1 2 3; do MONTH_SEED=$((GITHUB_RUN_NUMBER * 3 + k)) make -s test-month > build/test-logs/month-$k.log 2>&1 & pids="$pids $!"; done
+          bad=0; for p in $pids; do wait "$p" || bad=1; done
+          tail -n 40 build/test-logs/month-*.log; exit $bad
       # a cache is never written twice: each run saves its own, and takes the newest
       - name: Inputs found so far
         if: matrix.what == 'rubbish'

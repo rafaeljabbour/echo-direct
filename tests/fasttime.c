@@ -24,9 +24,10 @@
 
 #define S 1000000000LL
 #define SLICE (20 * 1000000LL)              /* the longest real wait at a time: the clock may be put forward meanwhile */
-/* ns.  Since boot: skipped + speed * (the computer's CLOCK_MONOTONIC - began); the time of day: that + wall */
-struct shared { _Atomic int64_t speed, began, skipped, wall, heap[4]; };
-static struct shared none = { .speed = 1 }, *at = &none; static int slot;
+/* ns.  Since boot: skipped + speed * (the computer's CLOCK_MONOTONIC, but no more than `until`, - began); the time of day: that + wall.
+ * The test puts `until` on all the time: while a busy computer holds the test and its services up, the clock stands.  turn: odd while it does */
+struct shared { _Atomic int64_t speed, began, skipped, wall, heap[4], until, turn; };
+static struct shared none = { .speed = 1, .until = INT64_MAX }, *at = &none; static int slot;
 
 __attribute__((constructor)) static void start(void)
 {
@@ -39,7 +40,12 @@ __attribute__((constructor)) static void start(void)
     close(fd);
 }
 static int64_t real(void) { struct timespec t; syscall(SYS_clock_gettime, CLOCK_MONOTONIC, &t); return t.tv_sec * S + t.tv_nsec; }
-static int64_t now(int wall) { return at->skipped + at->speed * (real() - at->began) + (wall ? at->wall : 0); }
+static int64_t now(int wall)
+{
+    int64_t turn, ran;
+    do { while ((turn = at->turn) & 1) sched_yield(); int64_t r = real(), until = at->until; ran = (r < until ? r : until) - at->began; } while (at->turn != turn);
+    return at->skipped + at->speed * ran + (wall ? at->wall : 0);
+}
 static int is_wall(clockid_t c) { return c == CLOCK_REALTIME || c == CLOCK_REALTIME_COARSE; }
 static struct timespec spec(int64_t ns) { return (struct timespec){ ns / S, ns % S }; }
 /* what is left until END, as real time and no more than a slice; 0: it is over */

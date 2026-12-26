@@ -385,7 +385,7 @@ timers, reminders, radio, live conversations, services that fail, a Wi-Fi that c
 flash. `tests/fasttime.c`, loaded into the PC build, makes its clock run 40 times as fast and lets the test put it forward,
 so nothing in hassmic is made for this. All along it watches memory, open files, threads, the state folder and the time to an
 answer, and it fails when something grows. `tests/run.py month` is a day of it, with every push; `make test-month` the whole month, about 15
-minutes. `MONTH_SEED` mixes the days differently.
+minutes (`nightly.yml` lives three). `MONTH_SEED` mixes the days differently.
 
 **No firmware in CI.** `make STUBS=1` links against stand-ins for the stock libraries, built from
 `devices/<codename>/stubs/*.syms`: the functions our binaries take from each library, plus the symbols of the

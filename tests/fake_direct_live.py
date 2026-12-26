@@ -302,20 +302,23 @@ def main():
         print("ok   a wrong key is said aloud and on the page; Claude says it cannot; without 'talk to' it is asked in turns")
         # ------------------------------------------------------------ what is remembered
         s = talk(); about = s.setup()[0]; assert "what's new?" in about and "In turns." in about and "Claude here." in about, about
-        def says(q, hz, secs, a, late=False):
+        def says(q, hz, secs, a, late=False, tool=None):
             """a turn, the words of the question before or (OpenAI does) after the answer's"""
             if WHICH == "openai": room(True); until(lambda: s.talking, "the question"); room(False); until(lambda: not s.talking, "its end")
             if not late: s.heard(q)
+            if tool: n = len(s.told()); s.tool((tool, {})); until(lambda: len(s.told()) > n, "the tool's answer")
             s.voice(hz, secs, a)
             if late: s.heard(q)
-        says("Who wrote Dune?", 440, 1, "Frank Herbert \u00e9crit \"Dune\"."); before = tones(440); time.sleep(1.5); says("And who made the film?", 470, 1, "Denis Villeneuve did.", WHICH == "openai"); time.sleep(1.5)
+        says("Who wrote Dune?", 440, 1, "Frank Herbert \u00e9crit \"Dune\".", tool="list_timers"); before = tones(440); time.sleep(1.5); says("And who made the film?", 470, 1, "Denis Villeneuve did.", WHICH == "openai"); time.sleep(1.5)
         says("Tell me a long story.", 530, 20, "Once upon a time " + "there was a word " * 40 + "THE END"); t = tones(530); until(lambda: tones(530) > t + 2, "the story"); m = ended(); proc.send_signal(signal.SIGUSR2); over(s, "the button", m)
         ask("Buddy, and then?"); until(lambda: spoken(), "in turns"); talk_ = json.loads(next(x for p, x in seen if p.endswith("completions")))["messages"]; assert talk_[-1]["content"] == "and then?", talk_
+        used = [i for i, x in enumerate(talk_) if x.get("tool_calls")]; assert [(talk_[i - 1]["content"], talk_[i]["tool_calls"][0]["function"]["name"], talk_[i + 1]["role"]) for i in used] == [("Who wrote Dune?", "list_timers", "tool")], talk_
+        del talk_[used[0]:used[0] + 2]
         i = next(i for i, x in enumerate(talk_) if x["content"] == "Who wrote Dune?"); assert [x["content"] for x in talk_[i + 1:i + 4]] == ["Frank Herbert \u00e9crit \"Dune\".", "And who made the film?", "Denis Villeneuve did."], talk_
         q, a = talk_[i + 4:i + 6]; assert q["content"] == "Tell me a long story." and a["role"] == "assistant" and a["content"].startswith("Once upon a time") and len(a["content"]) < 250, a
         assert [x["role"] for x in talk_[1:]] == ["user", "assistant"] * (len(talk_) // 2 - 1) + ["user"] and len(talk_) <= 14, talk_
         s = talk(); about = s.setup()[0]; assert "Who wrote Dune?" in about and "and then?" in about; m = ended(); proc.send_signal(signal.SIGUSR2); over(s, "the button", m)
-        print("ok   it knows what was said in turns before, and the questions in turns know what was said live, as far as it was heard")
+        print("ok   it knows what was said in turns before, and the questions in turns know what was said live, as far as it was heard, and what was done for it")
         # ------------------------------------------------------------ the page
         def tried(): assert post(b"test live-1")[0] == 200; until(lambda: not get()["test"]["busy"], "the test"); return get()["test"]
         assert tried()["what"] == "none" and any(t["name"].endswith("__lamp") for t in sessions[-1].setup()[1]); refuse[0] = 401 if WHICH == "openai" else (1007, "API key not valid."); assert tried()["what"] == "key"; refuse[0] = None

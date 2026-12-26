@@ -380,20 +380,20 @@ static enum trouble hear(const int16_t *pcm, size_t n, char *text, size_t cap, i
 
 /* What was said in the last minutes, in turns or live.  Kept in memory only.  turn_lock: a leaf */
 static pthread_mutex_t turn_lock = PTHREAD_MUTEX_INITIALIZER;
-static struct { char *q, *a; } turn[TURNS]; static int turns; static time_t turn_at;
+static struct { char *q, *did, *a; } turn[TURNS]; static int turns; static time_t turn_at;     /* did: the inside of an array, as tools_did writes it */
 static void forget(int n)                   /* the N oldest; turn_lock held */
 {
-    for (int i = 0; i < n; i++) { free(turn[i].q); free(turn[i].a); }
+    for (int i = 0; i < n; i++) { free(turn[i].q); free(turn[i].did); free(turn[i].a); }
     memmove(turn, turn + n, (size_t)(turns - n) * sizeof *turn); turns -= n;
 }
 static void expire(void) { if (turns && mono() - turn_at > FORGET_S) forget(turns); }      /* turn_lock held */
-static void remember(const char *q, const char *a)
+static void remember(const char *q, const char *did, const char *a)
 {
     pthread_mutex_lock(&turn_lock);
     expire();
     if (turns == TURNS) forget(1);
-    turn[turns].q = strdup(q); turn[turns].a = strdup(a);
-    if (turn[turns].q && turn[turns].a) { turns++; turn_at = mono(); } else { free(turn[turns].q); free(turn[turns].a); }
+    char *kq = strdup(q), *kdid = strdup(did ? did : ""), *ka = strdup(a);
+    if (kq && kdid && ka) { turn[turns].q = kq; turn[turns].did = kdid; turn[turns++].a = ka; turn_at = mono(); } else { free(kq); free(kdid); free(ka); }
     pthread_mutex_unlock(&turn_lock);
 }
 
@@ -416,8 +416,46 @@ static void raw(struct buf *b, const struct json *j, int t)
     int str = json_type(j, t) == J_STR;
     put(b, j->s + j->t[t].start - str, (size_t)(j->t[t].end - j->t[t].start) + 2 * (size_t)str);
 }
-/* The tools the AI asked for in J (ITS message), run, and all of it added to the conversation TALK: how many */
-static int use_tools(int claude, const struct json *j, int its, const char *place, struct buf *talk)
+/* A tool's answer up to its text, which is to follow with "}" */
+static void put_result(struct buf *b, int claude, int first, const char *id)
+{
+    if (claude) { puts_(b, first ? "" : ","); puts_(b, "{\"type\":\"tool_result\",\"tool_use_id\":"); }
+    else puts_(b, ",{\"role\":\"tool\",\"tool_call_id\":");
+    put_json(b, id); puts_(b, ",\"content\":");
+}
+/* What was done for turn I, added to TALK as this API writes it, whichever AI did it */
+static void put_done(struct buf *talk, int claude, int i)
+{
+    struct buf all = { 0 }; struct json j = { 0 }; char id[16]; int n = 0;      /* (ids are ours, of the nine letters and digits that the strictest service takes) */
+    puts_(&all, "["); puts_(&all, turn[i].did); puts_(&all, "]");
+    if (!all.bad && !json_parse(&j, all.p, all.n) && json_len(&j, 0)) {
+        puts_(talk, claude ? ",{\"role\":\"assistant\",\"content\":[" : ",{\"role\":\"assistant\",\"content\":null,\"tool_calls\":[");
+        JSON_EACH(&j, 0, k) {
+            snprintf(id, sizeof id, "past%d%04d", i, n);
+            puts_(talk, n++ ? ",{\"id\":" : "{\"id\":"); put_json(talk, id);
+            puts_(talk, claude ? ",\"type\":\"tool_use\",\"name\":" : ",\"type\":\"function\",\"function\":{\"name\":"); raw(talk, &j, json_get(&j, k, "name"));
+            if (claude) { puts_(talk, ",\"input\":"); raw(talk, &j, json_get(&j, k, "args")); puts_(talk, "}"); }
+            else { struct buf args = { 0 }; raw(&args, &j, json_get(&j, k, "args")); puts_(talk, ",\"arguments\":"); put_json(talk, args.p ? args.p : "{}"); puts_(talk, "}}"); talk->bad |= args.bad; buf_free(&args); }
+        }
+        puts_(talk, claude ? "]},{\"role\":\"user\",\"content\":[" : "]}"); n = 0;
+        JSON_EACH(&j, 0, k) { snprintf(id, sizeof id, "past%d%04d", i, n); put_result(talk, claude, !n++, id); raw(talk, &j, json_get(&j, k, "told")); puts_(talk, "}"); }
+        if (claude) puts_(talk, "]}");
+    }
+    json_free(&j); buf_free(&all);
+}
+/* TALK from its start: with EARLIER the last turns, what was done for them only where the model takes TOOLS; then Q */
+static void begin_talk(struct buf *talk, int claude, int earlier, int tools, const char *q)
+{
+    talk->n = 0;
+    if (earlier) {
+        pthread_mutex_lock(&turn_lock); expire();
+        for (int i = 0; i < turns; i++) { message(talk, "user", turn[i].q, !i); if (tools) put_done(talk, claude, i); message(talk, "assistant", turn[i].a, 0); }
+        pthread_mutex_unlock(&turn_lock);
+    }
+    message(talk, "user", q, !talk->n);
+}
+/* The tools the AI asked for in J (ITS message), run, and all of it added to the conversation TALK and to DID: how many */
+static int use_tools(int claude, const struct json *j, int its, const char *place, struct buf *talk, struct buf *did)
 {
     int n = 0; char name[64], id[200];
     puts_(talk, ",{\"role\":\"assistant\",\"content\":"); raw(talk, j, json_get(j, its, "content"));
@@ -428,18 +466,16 @@ static int use_tools(int claude, const struct json *j, int its, const char *plac
         if (claude && !json_streq(j, json_get(j, k, "type"), "tool_use")) continue;
         json_str(j, json_get(j, f, "name"), name, sizeof name); json_str(j, json_get(j, k, "id"), id, sizeof id);
         if (stop_run) puts_(&told, "{\"error\":\"the user interrupted\"}");
-        else if (claude) tools_run(name, j, json_get(j, f, "input"), place, stopper, &told);
+        else if (claude) { tools_run(name, j, json_get(j, f, "input"), place, stopper, &told); tools_did(did, name, j, json_get(j, f, "input"), told.p); }
         else {                              /* its arguments are JSON in a string */
             int a = json_get(j, f, "arguments"); struct json args = { 0 }; size_t cap = a < 0 ? 3 : (size_t)(j->t[a].end - j->t[a].start) + 3; char *t = malloc(cap);
             if (t && (!json_str(j, a, t, cap) || !t[0])) strcpy(t, "{}");
             if (!t || json_parse(&args, t, strlen(t)) || json_type(&args, 0) != J_OBJ) puts_(&told, "{\"error\":\"the arguments were not valid JSON\"}");
-            else tools_run(name, &args, 0, place, stopper, &told);
+            else { tools_run(name, &args, 0, place, stopper, &told); tools_did(did, name, &args, 0, told.p); }
             json_free(&args); free(t);
         }
-        if (claude) { puts_(talk, n ? "," : ""); puts_(talk, "{\"type\":\"tool_result\",\"tool_use_id\":"); }
-        else puts_(talk, ",{\"role\":\"tool\",\"tool_call_id\":");
-        put_json(talk, id); puts_(talk, ",\"content\":"); put_json(talk, told.p ? told.p : "{}"); puts_(talk, "}");
-        talk->bad |= told.bad; buf_free(&told); n++;
+        put_result(talk, claude, !n++, id); put_json(talk, told.p ? told.p : "{}"); puts_(talk, "}");
+        talk->bad |= told.bad; buf_free(&told);
     }
     if (claude) puts_(talk, "]}");
     return n;
@@ -453,8 +489,8 @@ static void told_first(struct buf *b)
     if (conf_str(0, "place", "", place, sizeof place)[0]) { puts_(b, " The speaker is in "); puts_(b, place); puts_(b, "."); }
 }
 
-/* ROUTE's answer to Q, the last turns sent along with EARLIER, and with its tools: to be freed, or NULL and *WHY */
-static char *think(int route, const char *q, int earlier, enum trouble *why)
+/* ROUTE's answer to Q, the last turns sent along with EARLIER, and with its tools: to be freed, or NULL and *WHY.  DID: what it did for it */
+static char *think(int route, const char *q, int earlier, struct buf *did, enum trouble *why)
 {
     static char no_effort[100], no_tools[100];      /* a model that said so (the worker's: only it has EARLIER) */
     static char no_hands[100]; static unsigned no_hands_v;      /* one that refused the connected services' tools, as they were then */
@@ -469,12 +505,7 @@ static char *think(int route, const char *q, int earlier, enum trouble *why)
     size_t bare = about.n; int hands = 0, without = 0;      /* the connected services' tools (direct_mcp.c) */
     if (earlier && strcmp(no_tools, model)) { mcp_about(&about, stopper); hands = strcmp(no_hands, model) || no_hands_v != mcp_version(); }
     if (!hands && about.p) about.p[about.n = bare] = 0;
-    if (earlier) {
-        pthread_mutex_lock(&turn_lock); expire();
-        for (int i = 0; i < turns; i++) { message(&talk, "user", turn[i].q, !i); message(&talk, "assistant", turn[i].a, 0); }
-        pthread_mutex_unlock(&turn_lock);
-    }
-    message(&talk, "user", q, !talk.n);
+    begin_talk(&talk, claude, earlier, strcmp(no_tools, model), q);
     *why = T_ODD;
     for (int round = 0; round < ROUNDS && !say.n; round++) {
         struct buf b = { 0 }, out = { 0 }; struct json j = { 0 }; int used = 0, tools = earlier && strcmp(no_tools, model), lent = 0;
@@ -494,7 +525,7 @@ static char *think(int route, const char *q, int earlier, enum trouble *why)
         if (*why == T_REFUSED && tools && !claude && retry < 2) {
             /* OpenAI's newer models take tools here only without reasoning; some local models take none at all */
             char *no = strstr(said, "reasoning_effort") && strcmp(no_effort, model) ? no_effort : strcasestr(said, "tool") ? no_tools : NULL;
-            if (no) { snprintf(no, sizeof no_tools, "%s", model); retry++; round--; buf_free(&b); buf_free(&out); continue; }
+            if (no) { snprintf(no, sizeof no_tools, "%s", model); if (no == no_tools) begin_talk(&talk, claude, earlier, 0, q); retry++; round--; buf_free(&b); buf_free(&out); continue; }
         }
         if (!*why) {
             *why = T_ODD;
@@ -502,7 +533,7 @@ static char *think(int route, const char *q, int earlier, enum trouble *why)
             if (out.p && json_parse(&j, out.p, out.n)) json_free(&j), memset(&j, 0, sizeof j);
             int its = claude ? 0 : json_get(&j, json_first(&j, json_get(&j, 0, "choices")), "message");
             char *t = malloc(out.n + 1);    /* (unescaped it is never longer) */
-            if (j.t && (claude ? json_streq(&j, json_get(&j, 0, "stop_reason"), "tool_use") : json_len(&j, json_get(&j, its, "tool_calls")) > 0)) used = use_tools(claude, &j, its, place, &talk);
+            if (j.t && (claude ? json_streq(&j, json_get(&j, 0, "stop_reason"), "tool_use") : json_len(&j, json_get(&j, its, "tool_calls")) > 0)) used = use_tools(claude, &j, its, place, &talk, did);
             else if (t && j.t && claude) {
                 if (json_streq(&j, json_get(&j, 0, "stop_reason"), "refusal")) puts_(&say, "Sorry, I can't help with that one.");
                 else JSON_EACH(&j, json_get(&j, 0, "content"), k)
@@ -768,10 +799,11 @@ static void answer(unsigned run, const int16_t *pcm, size_t n, int word)
     if (route < 0) { fprintf(stderr, "direct: no routes in direct.json\n"); failed(run); return; }
     conf_str(route, "title", "that AI", name, sizeof name);
     LOGT(LOG_REQUESTS, "direct: asking %s\n", name);
-    char *a = think(route, q, 1, &t);
-    if (!mine(run)) { free(a); return; }
+    struct buf did = { 0 }; char *a = think(route, q, 1, &did, &t);
+    if (!mine(run)) { free(a); buf_free(&did); return; }
     noted(t, name);
-    if (a) remember(q, a);
+    if (a) remember(q, did.bad ? NULL : did.p, a);
+    buf_free(&did);
     snprintf(sorry, sizeof sorry, troubles[t].say, name);
     if (!reply(run, a ? a : sorry)) failed(run);
     free(a);
@@ -1112,9 +1144,9 @@ static void *try_thread(void *arg)
         int bad = live_with(e, NULL, NULL, 0, 1, &f);
         t = bad ? live_trouble(&f) : T_NONE;
     } else {
-        char *s = think(e, "Say hello in one short sentence.", 0, &t);
+        struct buf did = { 0 }; char *s = think(e, "Say hello in one short sentence.", 0, &did, &t);
         if (s) snprintf(text, sizeof text, "%s", s);
-        free(s);
+        free(s); buf_free(&did);
     }
     clock_gettime(CLOCK_MONOTONIC, &b);
     pthread_mutex_lock(&note_lock);

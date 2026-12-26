@@ -15,6 +15,9 @@ void tools_list(struct buf *b, enum tool_style s);  /* all of them, commas betwe
 /* runs NAME with the arguments ARGS (token of an object in J, -1 none): what the AI is told of it.  PLACE: where the
  * Echo is, "" unknown.  STOP: ends a request to the internet */
 void tools_run(const char *name, const struct json *j, int args, const char *place, const volatile int *stop, struct buf *out);
+/* Adds what was asked of NAME and what it TOLD, its beginning if it is long, to what the AI did for an answer: items of a
+ * JSON array, {name, args, told}, commas between.  An AI that sees its earlier answers without them takes them for guesses */
+void tools_did(struct buf *did, const char *name, const struct json *j, int args, const char *told);
 /* The settings page's (web.c /api/direct), no lock held.  In Home Assistant mode there are none */
 void tools_items(struct buf *b);                    /* the timers and reminders as a JSON array */
 int  tools_cancel(int number);                      /* 0: all of them.  How many went */

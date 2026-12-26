@@ -39,9 +39,9 @@ static const struct live_service *const services[] = { &live_gemini, &live_opena
 #define JOBS 16                             /* tools waiting to run; what is asked for beyond them is refused */
 
 enum { OFF, SETUP, TALK };
-struct job { char id[100], name[80]; char *args; int last, gone; };     /* args NULL: refused */
+struct job { char id[100], name[80]; char *args; int last, gone; unsigned turn; };      /* args NULL: refused; the turn it is for */
 struct block { struct block *next; int16_t pcm[PLAY_BLOCK]; };
-struct turn { char item[100], q[1000], a[3000]; };      /* item: which utterance of the user's, "" the service has no names for them */
+struct turn { char item[100], q[1000], a[3000]; struct buf did; };      /* item: which utterance of the user's, "" the service has no names for them; did: tools_did */
 
 static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t moved, mic_more, job_more;    /* anything the owner or a waiting live_talk looks at; the sender's; the tools' */
@@ -49,7 +49,7 @@ static pthread_once_t once = PTHREAD_ONCE_INIT;
 static struct {
     int phase, id, ready, failed; volatile int stop; const char *why; struct live_fault fault;
     const struct live_service *sv; struct ws ws; int wired;     /* the connection stands: it may be hung up */
-    char name[80], place[100]; void (*over)(const char *, const struct live_fault *); void (*kept)(const char *, const char *);
+    char name[80], place[100]; void (*over)(const char *, const struct live_fault *); void (*kept)(const char *, const char *, const char *);
     int16_t *mic; size_t mic_at, mic_n; unsigned lost;
     struct block *play, *play_end; size_t play_at, play_to, play_n;     /* the next sample in the first block, the room in the last, how many there are */
     int play_full; long long play_got;                  /* PLAY_MAX was reached: nothing more until all is played or cut; when the last of it came */
@@ -237,7 +237,7 @@ static struct turn *turn_no(unsigned n) { return n && n <= s.turns && s.turns - 
 static struct turn *turn_new(const char *item)
 {
     struct turn *t = &s.turn[++s.turns % LIVE_TURNS];
-    memset(t, 0, sizeof *t); snprintf(t->item, sizeof t->item, "%s", item);
+    buf_free(&t->did); memset(t, 0, sizeof *t); snprintf(t->item, sizeof t->item, "%s", item);
     return t;
 }
 static struct turn *turn_of(const char *item)               /* an utterance of the user's: its turn, or a new one */
@@ -352,7 +352,7 @@ void live_tool(const char *id, const char *name, const char *args)
     pthread_mutex_lock(&mu);
     struct job *more = s.stop ? NULL : realloc(s.job, (size_t)(s.jobs + 1) * sizeof *more);
     if (more) {
-        struct job *j = &more[s.jobs]; s.job = more; memset(j, 0, sizeof *j);
+        struct job *j = &more[s.jobs]; s.job = more; memset(j, 0, sizeof *j); j->turn = s.turns;
         snprintf(j->id, sizeof j->id, "%s", id); snprintf(j->name, sizeof j->name, "%s", name);
         if (s.jobs++ < JOBS) j->args = strdup(args[0] ? args : "{}");
     }
@@ -458,7 +458,12 @@ static void run_tool(const struct job *j, struct buf *out)
     struct json a = { 0 };
     if (!j->args) puts_(out, "{\"error\":\"too many tools at once: this one was not run\"}");
     else if (json_parse(&a, j->args, strlen(j->args)) || json_type(&a, 0) != J_OBJ) puts_(out, "{\"error\":\"the arguments were not valid JSON\"}");
-    else tools_run(j->name, &a, 0, s.place, &s.job_stop, out);
+    else {
+        tools_run(j->name, &a, 0, s.place, &s.job_stop, out);
+        pthread_mutex_lock(&mu);
+        struct turn *t = turn_no(j->turn); if (t && !s.stop) tools_did(&t->did, j->name, &a, 0, out->p);
+        pthread_mutex_unlock(&mu);
+    }
     if (out->bad || !out->n) { buf_free(out); puts_(out, "{\"error\":\"no memory\"}"); }
     json_free(&a);
 }
@@ -547,6 +552,7 @@ static void reset(void)                     /* mu held: no conversation */
 {
     for (int i = 0; i < s.jobs; i++) free(s.job[i].args);
     free(s.job); free(s.mic); play_clear();
+    for (int i = 0; i < LIVE_TURNS; i++) buf_free(&s.turn[i].did);
     int id = s.id; memset(&s, 0, sizeof s); s.id = id;
     pthread_cond_broadcast(&moved);
 }
@@ -556,7 +562,7 @@ static void keep(void)
     struct call_stats st; call_stats(&st);
     pthread_mutex_lock(&mu); said_cut(unheard(&st)); said_all(); pthread_mutex_unlock(&mu);
     for (unsigned n = s.turns < LIVE_TURNS ? 1 : s.turns - LIVE_TURNS + 1; s.kept && n <= s.turns; n++)     /* (s.stop: nobody writes there now) */
-        if (turn_no(n)->q[0] && turn_no(n)->a[0]) s.kept(turn_no(n)->q, turn_no(n)->a);
+        if (turn_no(n)->q[0] && turn_no(n)->a[0]) s.kept(turn_no(n)->q, turn_no(n)->did.bad ? NULL : turn_no(n)->did.p, turn_no(n)->a);
 }
 static void *owner(void *arg)
 {

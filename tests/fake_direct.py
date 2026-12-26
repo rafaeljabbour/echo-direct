@@ -31,6 +31,7 @@ class Cloud(BaseHTTPRequestHandler):
         elif path == "audio/speech": out = SPEECH * (40 if long_speech[0] else 1)
         if script.get(service): out = json.dumps(script[service].pop(0)).encode()
         if service == "gemini" and "gemini-tools" in fail and json.loads(body).get("reasoning_effort") != "none": code, out = 400, json.dumps({"error": {"message": fail["gemini-tools"]}}).encode()
+        if service == "gemini" and "gemini-none" in fail and "tools" in json.loads(body): code, out = 400, json.dumps({"error": {"message": fail["gemini-none"]}}).encode()
         if service in fail: code, out = fail[service][0], json.dumps(fail[service][1]).encode()
         try:
             self.send_response(code); self.send_header("Content-Length", str(len(out))); self.end_headers()
@@ -140,6 +141,13 @@ def tools(request, proc, log, state, conf, at):
     sent = json.loads([s for s in seen if s[0] == "claude"][0][3]); assert time.strftime("%A, %d %B %Y") in sent["system"] and "Springfield" in sent["system"], sent["system"]
     until(lambda: "alarm: tea rings" in text(), "the timer's ring", 15); proc.send_signal(signal.SIGUSR2); until(lambda: "alarm: off" in text(), "the button ends it")
     print("ok   tools: the time is known, a timer set by Claude rings, the button stops it")
+    def recalled(words, kind):                              # what a later question is sent of the timer: from its question to its answer
+        m = request(words, kind)[1]["messages"]; i = next(i for i, x in enumerate(m) if x["content"] == "Set a tea timer."); return m[i + 1:next(k for k in range(i + 1, len(m)) if m[k]["role"] == "assistant" and type(m[k]["content"]) is str) + 1]
+    use, got, answer = recalled("What did I set?", "claude"); [u], [r] = use["content"], got["content"]
+    assert (u["type"], u["name"], u["input"]) == ("tool_use", "set_timer", {"seconds": 6, "label": "tea"}) and r["type"] == "tool_result" and r["tool_use_id"] == u["id"] and json.loads(r["content"]) == a and answer["content"].startswith("It is"), (use, got, answer)
+    use, got, answer = recalled("Scout, what did I set?", "gemini"); [c] = use["tool_calls"]
+    assert c["function"]["name"] == "set_timer" and json.loads(c["function"]["arguments"]) == {"seconds": 6, "label": "tea"} and got["role"] == "tool" and got["tool_call_id"] == c["id"] and json.loads(got["content"]) == a, (use, got)
+    print("ok   tools: what was done for an answer is remembered with it, for an AI of the other kind too")
     when = time.strftime("%Y-%m-%dT%H:%M", time.localtime(time.time() + 86400))
     sat = time.time() + 86400 * ((5 - time.localtime().tm_wday) % 7 or 7); day = lambda t: time.strftime("%Y-%m-%d", time.localtime(t))
     a = told("gemini", "Scout, every weekday.", "set_reminder", {"text": "vitamins", "at": day(sat) + "T12:00", "repeat": "weekdays"}); assert day(sat + 2 * 86400) + " 12:00" in a["at"], a
@@ -155,6 +163,9 @@ def tools(request, proc, log, state, conf, at):
     fail["gemini-tools"] = "Function tools conflict with 'reasoning_effort'"; request("Scout, hello.", "gemini", 2); fail.pop("gemini-tools")
     last = json.loads([s for s in seen if s[0] == "gemini"][-1][3]); assert last["reasoning_effort"] == "none" and last["tools"], last
     print("ok   tools: a model that takes them only without reasoning")
+    fail["gemini-none"] = "this model does not support tools"; request("Scout, hello again.", "gemini", 2); fail.pop("gemini-none")
+    last = json.loads([s for s in seen if s[0] == "gemini"][-1][3]); assert "tools" not in last and not any("tool_calls" in m or m["role"] == "tool" for m in last["messages"]) and len(last["messages"]) > 4, last
+    print("ok   tools: a model that takes none gets the questions and answers alone")
     c = json.loads(json.dumps(conf)); c["listen"] = {"url": "http://127.0.0.1:9", "backup": conf["listen"]}; c["speak"] = {"url": "http://127.0.0.1:9", "backup": conf["speak"]}
     with open(os.path.join(state, "direct.json"), "w") as g: json.dump(c, g)
     clean(); assert text().count("the other service instead") == 1; clean(); assert text().count("the other service instead") == 1, "a service that is down is asked first again"

@@ -15,10 +15,10 @@ enum item_kind { ITEM_TIMER, ITEM_REMINDER, ITEM_ROUTINE, ITEM_ALERT, ITEM_NOTE 
 void tools_say(enum item_kind kind, const char *text);
 int  tools_next(char *words, size_t cap, enum item_kind *kind);     /* what is to be said (a routine: asked) now: its number, 0 nothing.  It stays until tools_said */
 void tools_said(int number, int aloud);             /* it was; not ALOUD: there is no voice, so it rings */
-/* How an API wants a tool written: OpenAI's chat/completions, Claude's messages, OpenAI's Realtime, Gemini Live's functionDeclarations */
-enum tool_style { TOOLS_CHAT, TOOLS_CLAUDE, TOOLS_REALTIME, TOOLS_GEMINI };
+/* How an API wants a tool written: chat/completions, Claude's messages, OpenAI's Responses and Realtime, Gemini Live's functionDeclarations */
+enum tool_style { TOOLS_CHAT, TOOLS_CLAUDE, TOOLS_OPENAI, TOOLS_GEMINI };
 void tool_put(struct buf *b, enum tool_style s, const char *name, const char *about, const char *params);     /* ABOUT: a JSON string, PARAMS: JSON Schema */
-void tools_list(struct buf *b, enum tool_style s);  /* all of them, commas between: the inside of an array */
+void tools_list(struct buf *b, enum tool_style s, int live);     /* all of them, commas between: the inside of an array.  LIVE: for a live conversation */
 /* runs NAME with the arguments ARGS (token of an object in J, -1 none): what the AI is told of it.  PLACE: where the
  * Echo is, "" unknown.  L: the question's limit */
 void tools_run(const char *name, const struct json *j, int args, const char *place, const struct limit *l, struct buf *out);

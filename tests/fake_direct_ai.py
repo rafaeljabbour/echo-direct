@@ -80,6 +80,7 @@ def scenes(way):
             assert talks[0] == [("user", "Two timers, please.")] and [t[:3] for t in mine if t[0] == "used"] == [("used", "call_1", "set_timer"), ("used", "call_2", "set_timer")], talks
             assert ("thought", THOUGHT) in mine and "error" not in told["call_1"] and "error" in told["call_2"], mine
             assert "voice assistant" in way.about(asked[0]) and way.tools(asked[0])["set_timer"]["required"] == ["seconds"] and not way.last(asked[1]), asked[0]
+            assert "end_conversation" not in way.tools(asked[0]), "a live conversation's tool, and there is none"       # (whoever got it was not offered Drop In)
             yield "two tools at once: each is told its own result, and its thoughts come back to it"
             talks, _, _ = e.ask("And now?"); t = talks[0]; assert [x[0] for x in t] == ["user", "used", "used", "told", "told", "assistant", "user"], t
             assert t[1][3] == {"seconds": 600, "label": "egg"} and t[1][1] == t[3][1] != t[2][1] and t[5] == ("assistant", "Only the egg."), t

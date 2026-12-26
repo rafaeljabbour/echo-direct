@@ -74,6 +74,7 @@ The AI chooses these by itself; just ask. They run on the Echo ([`direct_tools.c
 | The web, once you added [web search](#connections) | "Who won the match last night?" |
 | Bluetooth: pairing and disconnecting | "Let my phone connect", "Disconnect my phone" |
 | The Echo's senses (below) | "Is it dark in here?", "Did anything move?", "What did you hear?" |
+| Announcements, once [paired](#several-echos) | "Announce that dinner is ready", "Tell the kitchen I'm on my way" |
 | Movement, told once | "Tell me when something moves" |
 | Where speech goes | "Use home speech" |
 
@@ -137,9 +138,15 @@ with any that is already paired, one at a time. The others come along by themsel
 Tried on an Echo 2 and an Echo Show 8 (1st gen): pairing, the nearer one answering, and a Drop In between them. Three and four
 Echos only as programs on a PC. During a Drop In between two Echos in one room you hear yourself twice, as with two phones: it is meant for two rooms.
 
-**Drop In:** "Alexa, drop in on the other Echo", or the button on the **Echos** page. The AI knows the other Echos by the
-name each gave itself (`echo-dot-3-5695c4`), not by their rooms: with more than two Echos it may ask which one, and the page is the
-surer way. The AIs have this tool only while another paired Echo is there, and not in a live conversation. An Echo in a live
+**Give each Echo its room.** Press **Add a note** under its name on its own settings page and write "Kitchen". The other Echos know it a minute later,
+and you can say "drop in on the kitchen". Without a note, or when two have the same, an Echo goes by the name it gave itself (`echo-dot-3-5695c4`).
+
+**Announcements:** "Alexa, tell everyone that dinner is ready", or "tell the kids to come down". The others say it once, in their own
+voice: "From Living room: Kids, come down." If one was not reached, or has **Do not disturb** on, the AI tells you. One that answers through Home Assistant
+does not take them. The message goes straight from Echo to Echo, sealed with a key that only paired Echos have. The other Echo's speaking service gets it to say it.
+([`direct_peers.c`](../src/hassmic/direct_peers.c))
+
+**Drop In:** "Alexa, drop in on the kitchen", or the button on the **Echos** page. The AIs have this tool only while another paired Echo is there, and not in a live conversation. An Echo in a live
 conversation refuses a Drop In as busy.
 
 **A live conversation keeps the next wake word** that both Echos hear, even if the other one heard it better: the

@@ -28,6 +28,7 @@
 #include "direct_catalog.h"
 #include "direct_mcp.h"
 #include "direct_models.h"
+#include "direct_peers.h"
 #include "direct_radio.h"
 #include "direct_sense.h"
 #include "direct_tools.h"
@@ -794,7 +795,7 @@ static enum trouble think_as(int route, const struct names *names, void *arg)
     for (int round = 0, more = 1; more && round <= ROUNDS; round++) {
         struct buf b = { 0 }, out = { 0 }, tools = { 0 }; struct json j = { 0 }; struct ai_said s = { 0 }; int lent = 0;
         const char *e = no & NO_EFFORT ? way->least : effort;
-        if (!(no & NO_TOOLS)) { tools_list(&tools, way->tools); if (!(no & NO_HANDS)) lent = mcp_list(&tools, way->tools); }
+        if (!(no & NO_TOOLS)) { tools_list(&tools, way->tools, 0); if (!(no & NO_HANDS)) lent = mcp_list(&tools, way->tools); }
         way->body(&b, &(struct ai_ask){ .model = model, .effort = e, .about = about.p ? about.p : "", .talk = &talk, .tools = &tools, .last = round == ROUNDS });      /* (the last time it says what came of it) */
         b.bad |= talk.bad | about.bad | tools.bad; more = 0;
         why = ask(model, base, way->path, way->auth, key, way->headers, &b, &out);
@@ -1076,12 +1077,12 @@ static void answer(unsigned run, const int16_t *pcm, size_t n, int word, int fol
     if (conf_load()) { failed(run); return; }
     if (word) JSON_EACH(&conf, json_get(&conf, 0, "routes"), r)
         if (conf_str(live_of(r), "wake", "", name, sizeof name)[0]) {
-            mcp_fresh(&conf);
+            mcp_fresh(&conf); peers_fresh();
             if (!live_stopped(run, pcm, n)) go_live(run, r, NULL, pcm, n);
             return;
         }
     colour(run, at_home(service_of(HEAR, &then)));
-    mcp_fresh(&conf); models_look(0);       /* while the words are being found out */
+    mcp_fresh(&conf); models_look(0); peers_fresh();       /* while the words are being found out */
     if ((t = hear(pcm, n, text, sizeof text, &used))) {
         noted(t, "Listening");
         if (t == T_CUT || !mine(run)) return;
@@ -1151,7 +1152,7 @@ static int carry_out(unsigned run, const char *words)
     int route = route_of(words, json_first(&conf, json_get(&conf, 0, "routes")), &q);
     if (route < 0) return 1;
     question_end = limit_now() + patience(QUESTION_S);
-    mcp_fresh(&conf); models_look(0); conf_str(route, "title", "that AI", name, sizeof name);
+    mcp_fresh(&conf); models_look(0); peers_fresh(); conf_str(route, "title", "that AI", name, sizeof name);
     LOGT(LOG_REQUESTS, "direct: a routine, asking %s\n", name);
     snprintf(whole, sizeof whole, "(The user planned this earlier, and now is its time. Do it now and say what there is to say. Nobody can answer, so ask nothing.) %s", q);
     speaker = route; early_open();
@@ -1767,7 +1768,7 @@ void direct_start(void)
     mic = malloc(REQUEST_S * RATE * 2);
     if (!mic || !copy || pthread_create(&t, NULL, worker, copy)) { fprintf(stderr, "direct: not available\n"); return; }
     pthread_detach(t);
-    if (!conf_load()) { zone_tell(); mcp_fresh(&conf); models_look(0); wake_apply(); }        /* (said at once what is wrong with it) */
+    if (!conf_load()) { zone_tell(); mcp_fresh(&conf); models_look(0); peers_fresh(); wake_apply(); }        /* (said at once what is wrong with it) */
     conf_free();
     tools_start(&(struct tool_hooks){ due, speech_choice });
     sense_start();

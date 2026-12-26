@@ -624,7 +624,7 @@ static int reach(const struct live_ask *a, struct fault *f)
     if (wire_dial(&s.ws, &(struct dial){ .base = a->url, .auth = s.sv->auth, .key = a->key, .model = a->model, .address = s.sv->address, .stop = &s.stop }, f)) return -1;
     pthread_mutex_lock(&mu); s.wired = 1; int stop = s.stop; pthread_mutex_unlock(&mu);
     ws_timeout(&s.ws, SETUP_S);
-    tools_list(&tools, s.sv->tools);
+    tools_list(&tools, s.sv->tools, 1);
     int lent = a->lent && mcp_list(&tools, s.sv->tools) > 0;
     if (!stop && !tools.bad) s.sv->hello(a, tools.p);
     buf_free(&tools);

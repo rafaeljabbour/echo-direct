@@ -40,7 +40,8 @@ your own server (Ollama, LM Studio). No Alexa, no hub, and no PC once it is inst
 | "set a timer for ten minutes", "remind me every weekday at eight to take out the bins" | on the Echo itself |
 | "play some jazz radio" | internet radio, no account |
 | "turn off the kitchen lights", "open Netflix on the TV" | through Home Assistant or another MCP server, if you connect one |
-| "drop in on the other Echo" | you talk to whoever is there |
+| "drop in on the kitchen" | you talk to whoever is there |
+| "tell everyone that dinner is ready" | your other Echos say it aloud |
 | "is it dark in here?", "tell me if something moves" | the Echo's own sensors |
 
 > [!IMPORTANT]
@@ -131,11 +132,10 @@ rest: [the original's help](docs/echo-dot-assist.md#when-something-is-wrong).
 - [x] Home Assistant and other MCP servers as tools: lights, TV, plugs
 - [x] A second speech service that stands in when the first is down, and [speech at home](docs/helper.md)
 - [x] Live conversations with Gemini and ChatGPT
-- [x] Several Echos: the closest one answers, and Drop In
+- [x] Several Echos: the closest one answers, Drop In by room, and announcements
 - [x] Looking things up on the web, through a search service you add with one press
 - [ ] The brain behind clear contracts, so that a new AI or tool is one file ([the design](docs/architecture.md#the-design))
-- [ ] Drop In by room ("drop in on the kitchen") when there are several Echos to choose from
-- [ ] Announcements on every Echo, and touch buttons on the Show's screen
+- [ ] Touch buttons on the Show's screen
 - [x] A voice for each AI
 - [ ] Routines started by a phrase ("good morning")
 - [ ] Sign-in for services such as Google Calendar

@@ -1,17 +1,35 @@
 #!/usr/bin/env python3
 """Several Echos in direct mode, without Home Assistant (build/hassmic-host, the cloud of fake_direct_live.py): each with a
 network of its own, both answer; paired with the volume buttons (SIGWINCH), only the one that heard better does and the
-other ducks.  Drop In from the settings page and by the AI's tool; a "stop" at one ends the ring at the other; an Echo in a
+other ducks.  They know each other's rooms, and one has another say something (direct_peers.c).  Drop In from the settings page and by the AI's tool; a "stop" at one ends the ring at the other; an Echo in a
 live conversation refuses a Drop In, leaves the wake words it did not hear to the other, and keeps those both heard.  Then a
 third and a fourth, each from an older network than the others': nobody is left behind, one that was off neither.
 Everything between them goes over loopback (HASSMIC_ARB_ADDR)."""
-import base64, json, os, signal, subprocess, sys, tempfile, time
+import base64, http.server, json, os, signal, subprocess, sys, tempfile, threading, time, urllib.error, urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.argv = sys.argv[:1]                                     # fake_direct_live.py's provider: gemini
 from fake_direct_live import ROOT, said, script, seen, serve, sessions, tone, until
 from webclient import Browser, wait_port
 
 ARB, last = 28998, [0]                                       # last: when the last wake word was
+PORTS = {f"echo-{x}": 26242 + 10 * i for i, x in enumerate("abcd")}; between = []       # between: what the Echos asked b, each through here
+
+
+class Between(http.server.BaseHTTPRequestHandler):
+    """stands before Echo B's page port and notes what the others send it"""
+    def log_message(self, *a): pass
+    def do_POST(self):
+        body = self.rfile.read(int(self.headers["Content-Length"]))
+        try: st, out = post(PORTS["echo-b"], body)
+        except OSError: self.close_connection = True; return                    # it is off
+        between.append((body, st, out))
+        self.send_response(st); self.send_header("Content-Length", str(len(out))); self.end_headers(); self.wfile.write(out)
+
+
+def post(port, body):
+    try:
+        with urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{port}/api/direct-peer", body), timeout=5) as x: return x.status, x.read()
+    except urllib.error.HTTPError as e: return e.code, e.read()
 
 
 class Echo:
@@ -29,7 +47,7 @@ class Echo:
                                "live": {"on": True, "service": "gemini"}}]}, open(f("direct.json"), "w"))
         self.env = dict(os.environ, HASSMIC_STATE=self.dir, HASSMIC_MODELS=f("models"), HASSMIC_PLAY=f("play.raw"), HASSMIC_VOIP=f("voip.raw"), HASSMIC_CAP=self.cap,
                         HASSMIC_CLOCK_FROM=f("clock-from"), HASSMIC_MDNS_FILE=f("none"), HASSMIC_ARB_ADDR="127.255.255.255", HASSMIC_ARB_SCALE="0.1", HASSMIC_ARB_RIVALS="0",
-                        HASSMIC_TEST_SCORE=str(score), HASSMIC_DROPIN_TIMES="3000 4000")
+                        HASSMIC_TEST_SCORE=str(score), HASSMIC_DROPIN_TIMES="3000 4000", HASSMIC_PEER_PORTS=" ".join(f"{n}={26249 if n == 'echo-b' else p}" for n, p in PORTS.items()))
         if net: open(f("arbitration"), "w").write(f"join 1\nctr 0\nnet {net:016x} {base64.b64encode(os.urandom(32)).decode()}\n")
         self.room(False)
 
@@ -74,6 +92,7 @@ def main():
         n = {e: e.rounds() for e in echos}; seen.clear(); said[0] = words
         for e in echos: e.wake()
         return n
+    threading.Thread(target=http.server.ThreadingHTTPServer(("127.0.0.1", 26249), Between).serve_forever, daemon=True).start()
     try:
         # ------------------------------------------------------------ each with a network of its own, then in sight of each other
         a.start(ARB); b.start(ARB + 1)
@@ -88,19 +107,35 @@ def main():
         # ------------------------------------------------------------ paired as the page says: first the one that is to change its network
         first, then = (a, b) if a.net()["others"][0]["state"] == "older" else (b, a); keep = then.net()["network"]
         pair(first, then); together(a, b); assert a.net()["network"] == keep, a.net()
+        assert a.page.call("POST", "/api/note", b"Living room")[0] == b.page.call("POST", "/api/note", "K\u00fcche".encode())[0] == 200
         n = ask("What now?", *both); until(lambda: b.asked("messages") and a.rounds() > n[a], "the better one answers"); quiet(*both)
         assert not a.asked() and f"duck: {b.node} answers" in a.text(), a.text()[-900:]
         print("ok   paired with the volume buttons: only the one that heard better answers, the other ducks")
+        # ------------------------------------------------------------ rooms, and something said there
+        tool = lambda e, name: next((t for t in json.loads(e.asked("messages")[0])["tools"] if t["name"] == name), None); names = lambda t: t["input_schema"]["properties"]["echo"]["enum"]
+        told = lambda e: json.loads(json.loads(e.asked("messages")[1])["messages"][-1]["content"][0]["content"])
+        def announce(e, to, words="Kids, dinner is ready."):
+            script.append({"content": [{"type": "tool_use", "id": "t1", "name": "announce", "input": {"echo": to, "message": words}}], "stop_reason": "tool_use"})
+            ask("Tell the kids that dinner is ready.", e); until(lambda: len(e.asked("messages")) > 1, "what became of it", 15); quiet(*both); return told(e)
+        ask("What now?", a); until(lambda: a.asked("messages"), "a question"); quiet(*both); announce(a, "all")
+        assert names(tool(a, "announce")) == ["all", "K\u00fcche"] and names(tool(a, "drop_in")) == ["K\u00fcche"] and told(a) == {"said_at": ["K\u00fcche"], "not_said_at": []}, (tool(a, "announce"), told(a))
+        spoken = lambda e: [json.loads(x)["input"] for x in e.asked("speech")]; until(lambda: "From Living room: Kids, dinner is ready." in spoken(b), "the announcement"); assert not any("dinner" in x for x in spoken(a)), spoken(a)
+        print("ok   an announcement is heard in the other room, and both rooms have their names")
+        said_ = [x for x in between if x[1] == 200]; assert said_ and not any(w in x[0] + x[2] for x in between for w in (b"dinner", b"room", "K\u00fcche".encode().hex().encode())), "readable on the way"
+        n = len(spoken(b)); last_ = said_[-1][0]; assert post(b.web, last_)[0] == 403 and post(a.web, last_)[0] == 403 and post(b.web, last_[:-1] + (b"0" if last_[-1:] != b"0" else b"1"))[0] == 403 and post(b.web, b"")[0] == 403 and post(b.web, b"zz" * 60)[0] == 403
+        time.sleep(1); assert len(spoken(b)) == n; print("ok   it is sealed on the way, and a recording of it does nothing")
+        d_ = announce(a, "Bathroom"); assert d_["said_at"] == [] and "no such Echo" in d_["error"], d_
+        b.stop(); d_ = announce(a, "K\u00fcche"); assert d_["said_at"] == [] and d_["not_said_at"][0]["echo"] == "K\u00fcche" and d_["not_said_at"][0]["why"], d_
+        b.start(ARB); together(a, b); print("ok   one that is not there, or off: the AI is told")
         # ------------------------------------------------------------ Drop In
         def connected(): return a.dropin()["state"] == b.dropin()["state"] == "connected"
         def over(): return a.dropin()["state"] == b.dropin()["state"] == "idle"
         assert a.page.call("POST", "/api/dropin", b.node.encode())[0] == 200; until(connected, "the Drop In"); a.page.call("POST", "/api/dropin", b"end"); until(over, "its end")
-        script.append({"content": [{"type": "tool_use", "id": "t1", "name": "drop_in", "input": {"echo": b.node}}], "stop_reason": "tool_use"})
+        script.append({"content": [{"type": "tool_use", "id": "t1", "name": "drop_in", "input": {"echo": "k\u00fcche"}}], "stop_reason": "tool_use"})
         ask("Drop in on the kitchen.", a); until(connected, "the Drop In the AI starts")
-        tool = next(t for t in json.loads(a.asked("messages")[0])["tools"] if t["name"] == "drop_in")
-        assert tool["input_schema"]["properties"]["echo"]["enum"] == [b.node] and "127.0.0" not in json.dumps(tool), tool
+        assert names(tool(a, "drop_in")) == ["K\u00fcche"] and "127.0.0" not in json.dumps(tool(a, "drop_in")), tool(a, "drop_in")
         b.proc.send_signal(signal.SIGUSR2); until(over, "ended by the other one's button"); quiet(*both)
-        print("ok   Drop In: from the page, and asked of the AI, which is told the other Echo's name and not its address")
+        print("ok   Drop In: from the page, and asked of the AI by the room, which is told no address")
         # ------------------------------------------------------------ a ring at one, "stop" at the other
         script.append({"content": [{"type": "tool_use", "id": "t1", "name": "set_timer", "input": {"seconds": 2}}], "stop_reason": "tool_use"})
         ask("Set a timer.", a); until(lambda: f"ringstop: {a.node} rings" in b.text(), "the ring, known to the other", 15); a.room(False)
@@ -123,7 +158,7 @@ def main():
         until(lambda: any(x["node"] == d.node for x in c.net()["others"]), "the fourth in sight"); pair(c, d); together(*all_)
         n = ask("What now?", *all_); until(lambda: c.asked("messages") and all(e.rounds() > n[e] for e in all_), "the best one answers"); quiet(*all_)
         assert not any(e.asked() for e in (a, b, d)), [e.name for e in all_ if e.asked()]
-        tool = next(t for t in json.loads(c.asked("messages")[0])["tools"] if t["name"] == "drop_in"); assert sorted(tool["input_schema"]["properties"]["echo"]["enum"]) == [a.node, b.node, d.node], tool
+        assert len(names(tool(c, "drop_in"))) == 3 and d.node in names(tool(c, "drop_in")), tool(c, "drop_in")
         assert a.page.call("POST", "/api/dropin", d.node.encode())[0] == 200; until(lambda: a.dropin()["state"] == d.dropin()["state"] == "connected", "a Drop In between two of four")
         assert b.dropin()["state"] == c.dropin()["state"] == "idle"; a.page.call("POST", "/api/dropin", b"end"); until(lambda: a.dropin()["state"] == d.dropin()["state"] == "idle", "its end")
         print("ok   a fourth from one older still: all come along at once; one of four answers, and any two can talk")

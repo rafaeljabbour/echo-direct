@@ -1,0 +1,14 @@
+/* What the Echos of one network ask each other in direct mode: see direct_peers.c */
+#ifndef DIRECT_PEERS_H
+#define DIRECT_PEERS_H
+#include "direct_buf.h"
+#include "direct_limit.h"
+
+void peers_fresh(void);                     /* the other Echos' rooms, read again in the background when they are old */
+int  peers_names(struct buf *b);            /* the others there are now, as JSON strings with commas between: how many */
+void peers_node(const char *name, char node[64]);       /* the Echo that peers_names calls NAME; another name stays */
+/* TEXT said aloud at the Echo NAME, NULL: at all others.  What the AI is told of it, as JSON.  L: the question's limit */
+#define PEERS_TEXT 300                      /* bytes */
+void peers_say(const char *name, const char *text, const struct limit *l, struct buf *b);
+int  peers_answer(const char *body, struct buf *out);   /* another Echo's request (web.c /api/direct-peer): 0, or -1: not from our network, or an old one */
+#endif

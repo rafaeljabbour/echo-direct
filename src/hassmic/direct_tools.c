@@ -22,6 +22,7 @@
 #include "clock.h"
 #include "core.h"
 #include "direct_mcp.h"
+#include "direct_peers.h"
 #include "direct_radio.h"
 #include "direct_sense.h"
 #include "direct_tools.h"
@@ -138,41 +139,46 @@ void tool_put(struct buf *b, enum tool_style s, const char *name, const char *ab
     static const struct { const char *open, *params, *close; } as[] = {
         [TOOLS_CHAT] = { "{\"type\":\"function\",\"function\":{\"name\":", ",\"parameters\":", "}}" },
         [TOOLS_CLAUDE] = { "{\"name\":", ",\"input_schema\":", "}" },
-        [TOOLS_REALTIME] = { "{\"type\":\"function\",\"name\":", ",\"parameters\":", "}" },
+        [TOOLS_OPENAI] = { "{\"type\":\"function\",\"name\":", ",\"parameters\":", "}" },
         /* (its "parameters" takes less than JSON Schema has.  BLOCKING: it waits for the answer before it speaks of it) */
         [TOOLS_GEMINI] = { "{\"behavior\":\"BLOCKING\",\"name\":", ",\"parametersJsonSchema\":", "}" } };
     puts_(b, as[s].open); put_json(b, name); puts_(b, ",\"description\":"); puts_(b, about);
     puts_(b, as[s].params); puts_(b, params); puts_(b, as[s].close);
 }
-/* The tool "drop_in" names the Echos there are now.  Not for a live conversation: that is a call itself (call.h) */
+/* Two tools name the other Echos there are now.  No Drop In from a live conversation: that is a call itself (call.h) */
 #define DROP_IN "drop_in"
-static void drop_in_put(struct buf *b, enum tool_style s)
+#define ANNOUNCE "announce"
+static void echos_put(struct buf *b, enum tool_style s, int live)
 {
-    char m[2048], node[64]; struct json j = { 0 }; struct buf p = { 0 }; int n = 0;
-    if (s == TOOLS_REALTIME || s == TOOLS_GEMINI || !dropin_running() || !dropin_enable(-1)) return;
-    arb_members_json(m, sizeof m);
-    puts_(&p, "{\"type\":\"object\",\"properties\":{\"echo\":{\"type\":\"string\",\"enum\":[");
-    if (!json_parse(&j, m, strlen(m))) JSON_EACH(&j, 0, k) if (json_str(&j, json_get(&j, k, "node"), node, sizeof node)) { if (n++) puts_(&p, ","); put_json(&p, node); }
-    puts_(&p, "]}},\"required\":[\"echo\"]}");
-    b->bad |= p.bad;
-    if (n && !p.bad) {
+    struct buf p = { 0 }, a = { 0 }, names = { 0 }; int n = peers_names(&names);
+    puts_(&p, "{\"type\":\"object\",\"properties\":{\"echo\":{\"type\":\"string\",\"enum\":["); puts_(&a, "{\"type\":\"object\",\"properties\":{\"message\":{\"type\":\"string\"},\"echo\":{\"type\":\"string\",\"enum\":[\"all\"");
+    if (n) { put(&p, names.p, names.n); puts_(&a, ","); put(&a, names.p, names.n); }
+    puts_(&p, "]}},\"required\":[\"echo\"]}"); puts_(&a, "]}},\"required\":[\"message\",\"echo\"]}");
+    b->bad |= names.bad || p.bad || a.bad;
+    if (n && !b->bad) {
+        puts_(b, ",");
+        tool_put(b, s, ANNOUNCE, "\"Says a message aloud, once, at the other Echos in the home (all) or at one of them, not at this one. Only when the user wants something announced or told to somebody at home. "
+                 "Write the message as those who hear it should be told, in the user's language: for 'tell the kids that dinner is ready' it is 'Kids, dinner is ready.' "
+                 "They cannot answer through this. Where it was not said, tell the user so and why.\"", a.p);
+    }
+    if (n && !b->bad && !live && dropin_running() && dropin_enable(-1)) {
         puts_(b, ",");
         tool_put(b, s, DROP_IN, "\"Drop In: lets the user talk through this speaker to somebody at another Echo in the home. Only when the user asks for it. "
                  "With one Echo to choose from, take it whatever room the user names; with more, ask which one unless its name says it. "
                  "The result connected: both rooms hear each other already, so say one word or two. ringing: somebody there has to answer first. Anything else is why there is no call.\"", p.p);
     }
-    json_free(&j); buf_free(&p);
+    buf_free(&names); buf_free(&p); buf_free(&a);
 }
-void tools_list(struct buf *b, enum tool_style s)
+void tools_list(struct buf *b, enum tool_style s, int live)
 {
     for (size_t i = 0; i < sizeof tools / sizeof *tools; i++) {
         struct buf about = { 0 };
-        if (!strcmp(tools[i].name, END_LIVE) && s != TOOLS_REALTIME && s != TOOLS_GEMINI) continue;
+        if (!strcmp(tools[i].name, END_LIVE) && !live) continue;
         put_json(&about, tools[i].about); b->bad |= about.bad;
         if (i) puts_(b, ",");
         tool_put(b, s, tools[i].name, about.p ? about.p : "\"\"", tools[i].params); buf_free(&about);
     }
-    drop_in_put(b, s);
+    echos_put(b, s, live);
 }
 
 /* ---------------------------------------------------------------- the time */
@@ -523,10 +529,16 @@ static void bluetooth_disconnect(struct buf *b)
 static void drop_in(const struct json *j, int a, const struct limit *l, struct buf *b)
 {
     char to[64], why[120]; int r;
-    json_str(j, json_get(j, a, "echo"), to, sizeof to);
+    json_str(j, json_get(j, a, "echo"), why, sizeof why); peers_node(why, to);
     if (dropin_call(to, why, sizeof why)) { no(b, why); return; }
     while ((r = dropin_last(NULL)) < 0 && !limit_stopped(l)) usleep(50000);        /* (dropin.c gives up after 4 s without a word from there) */
     if (r < 0) no(b, "the user interrupted"); else putf(b, "{\"result\":\"%s\"}", dropin_results[r]);
+}
+static void announce(const struct json *j, int a, const struct limit *l, struct buf *b)
+{
+    char to[96], text[PEERS_TEXT + 8];
+    json_str(j, json_get(j, a, "echo"), to, sizeof to); text_of(j, json_get(j, a, "message"), text, sizeof text);
+    if (!*text || strlen(text) > PEERS_TEXT) no(b, *text ? "too long: at most 300 letters" : "no message"); else peers_say(!to[0] || !strcmp(to, "all") ? NULL : to, text, l, b);
 }
 static void speech_service(const struct json *j, int a, struct buf *b)
 {
@@ -553,6 +565,7 @@ void tools_run(const char *name, const struct json *j, int a, const char *place,
     else if (!strcmp(name, "notify_on_motion")) sense_notify(j, a, b);
     else if (!strcmp(name, "speech_service")) speech_service(j, a, b);
     else if (!strcmp(name, DROP_IN)) drop_in(j, a, l, b);
+    else if (!strcmp(name, ANNOUNCE)) announce(j, a, l, b);
     else if (!strcmp(name, END_LIVE)) live_goodbye(b);
     else if (!mcp_run(name, j, a, l, b)) no(b, "there is no such tool");
 }

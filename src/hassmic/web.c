@@ -54,6 +54,7 @@
 #include "web.h"
 #include "core.h"
 #include "direct.h"
+#include "direct_peers.h"
 #include "direct_radio.h"
 #include "direct_sense.h"
 #include "direct_tools.h"
@@ -1374,6 +1375,8 @@ void web_note_load(void)
     pthread_mutex_lock(&note_lk); note_clean(note, t, strlen(t)); pthread_mutex_unlock(&note_lk);
 }
 
+void web_note(char *out, size_t cap) { pthread_mutex_lock(&note_lk); snprintf(out, cap, "%s", note); pthread_mutex_unlock(&note_lk); }
+
 void web_bluetooth_name(char *out, size_t cap)
 {
     if (settings_bluetooth_note_name()) {
@@ -2346,6 +2349,15 @@ static void models_api(int fd, struct req *r)
     if (!signed_ok(r, 0)) { respond_json(fd, 401, "{\"error\":\"not logged in\"}"); return; }
     char *s = direct_models();
     respond_sjson(fd, r, s ? 200 : 503, s ? s : "{\"error\":\"no memory\"}"); free(s);
+}
+
+/* /api/direct-peer   POST   another Echo of our network asks something, sealed (direct_peers.c), and so is the answer */
+static void peer_api(int fd, struct req *r)
+{
+    struct buf b = { 0 };
+    if (strcmp(r->method, "POST") || peers_answer(r->body, &b)) respond_json(fd, 403, "{\"error\":\"not for this Echo\"}");
+    else respond(fd, 200, "text/plain", NULL, b.p, b.n);
+    buf_free(&b);
 }
 
 /* /api/direct-radio   GET   what plays, the favourites, the last search (direct_radio.c)
@@ -4326,6 +4338,7 @@ static void handle(int fd)
     else if (!strcmp(r.path, "/api/sense")) sense_api(fd, &r);
     else if (!strcmp(r.path, "/api/direct-models")) models_api(fd, &r);
     else if (!strcmp(r.path, "/api/direct-radio")) station_api(fd, &r);
+    else if (!strcmp(r.path, "/api/direct-peer")) peer_api(fd, &r);
     else if (!strncmp(r.path, "/api/timer-sound", 16)) timer_sound_api(fd, &r);
     else if (!strncmp(r.path, "/api/sound/", 11)) sound_api(fd, &r);
     else if (!strncmp(r.path, "/api/sound-pack", 15)) sound_pack_api(fd, &r);

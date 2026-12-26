@@ -47,4 +47,4 @@ static void told(struct buf *talk, const struct ai_use *u, int n)
 }
 
 const struct ai_way ai_responses = { .path = "/responses", .auth = OPENAI_AUTH, .headers = (const char *const[]){ "Content-Type: application/json", 0 },
-    .effort = "low", .least = "", .tools = TOOLS_REALTIME, .body = body, .read = read_, .used = used, .told = told };
+    .effort = "low", .least = "", .tools = TOOLS_OPENAI, .body = body, .read = read_, .used = used, .told = told };

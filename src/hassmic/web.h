@@ -6,6 +6,7 @@
 #include <stddef.h>
 
 void web_note_load(void);                       /* at startup, before Bluetooth can advertise */
+void web_note(char *out, size_t cap);            /* the Echo's note, "" for none */
 void web_bluetooth_name(char *out, size_t cap); /* note if opted in and nonempty, otherwise the fixed name */
 
 struct web_hooks {

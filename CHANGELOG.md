@@ -2,6 +2,13 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-26 — Announcements, and Echos by their rooms
+
+- **"Tell everyone that dinner is ready."** Your other paired Echos say it aloud. One room works as well: "tell the kitchen I'm on my way".
+  If an Echo is off or has **Do not disturb** on, the AI tells you.
+- **"Drop in on the kitchen."** Write the room into each Echo's note on its settings page (**Add a note**), and the AIs know the Echos by it.
+- **Fixed: ChatGPT could not start a Drop In.** Since the last version it said that it cannot do that.
+
 ## 2026-12-26 — A voice for each AI
 
 - **Hear who answers.** Each AI can have a voice of its own: **Change** at the AI, then **Model and more** > **Voice**. Without one it

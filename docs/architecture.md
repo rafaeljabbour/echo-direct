@@ -124,7 +124,7 @@ through it, as only text passes. **Not planned until somebody wants it;** the co
 |---|---|---|
 | Only the closest Echo answers | body, switched on for direct mode | `arb.c`, in direct mode too; there Echos are paired with their buttons |
 | Drop In | the same; starting one by voice is a tool of the brain | `dropin.c`, and `drop_in` in `direct_tools.c` |
-| Announcements | brain, over the Echos' network | the network's signed messages, 160 bytes each; each Echo would speak the words itself |
+| Echos that ask each other something: rooms and announcements today, timers of other rooms next | brain | `direct_peers.c`: a sealed request from Echo to Echo, its key and the address from `arb.c`. Not the network's broadcast messages: those are short, and nobody knows whether they arrived |
 | Words on the Show's screen | brain, through the door | `screen_words()`, called by direct mode too; not for live conversations |
 | Touch buttons for lights and scenes | drawing in the body, contents from the brain | touch works; no screen of this kind yet |
 | Music on several Echos | nothing to build | Music Assistant groups |
@@ -156,6 +156,6 @@ A second download becomes useful on the day the brain runs without `hassmic`, fo
 1. Release what is agreed: live conversations, the setup fix, echo-dot-assist's fixes and the test fixes.
 2. The contracts, in steps that each change nothing for the user: the folder and `brain_host.h`, then `ai_service.h`, then
    `brain_tool.h`, each with its check in CI. A beta on both Echos, then a release.
-3. Several Echos: closest one answers, Drop In, announcements. The Show: words on the screen.
+3. Several Echos: closest one answers, Drop In, announcements (done). The Show: words on the screen (done).
 4. Routines (done for times), and a voice for each AI (done).
 5. Sign-in for connections, the Echo's own MCP server, touch buttons.

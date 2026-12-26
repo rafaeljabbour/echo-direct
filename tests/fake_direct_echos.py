@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Several Echos in direct mode, without Home Assistant (build/hassmic-host, the cloud of fake_direct_live.py): each with a
 network of its own, both answer; paired with the volume buttons (SIGWINCH), only the one that heard better does and the
-other ducks.  They know each other's rooms, and one has another say something (direct_peers.c).  Drop In from the settings page and by the AI's tool; a "stop" at one ends the ring at the other; an Echo in a
+other ducks.  They know each other's rooms, and one has another say something, keep a timer or change its volume (direct_peers.c).  Drop In from the settings page and by the AI's tool; a "stop" at one ends the ring at the other; an Echo in a
 live conversation refuses a Drop In, leaves the wake words it did not hear to the other, and keeps those both heard.  Then a
 third and a fourth, each from an older network than the others': nobody is left behind, one that was off neither.
 Everything between them goes over loopback (HASSMIC_ARB_ADDR)."""
@@ -118,8 +118,9 @@ def main():
         # ------------------------------------------------------------ rooms, and something said there
         tool = lambda e, name: next((t for t in json.loads(e.asked("messages")[0])["tools"] if t["name"] == name), None); names = lambda t: t["input_schema"]["properties"]["echo"]["enum"]
         told = lambda e: json.loads(json.loads(e.asked("messages")[1])["messages"][-1]["content"][0]["content"])
-        def announce(e, to, words="Kids, dinner is ready."):
-            script.append({"content": [{"type": "tool_use", "id": "t1", "name": "announce", "input": {"echo": to, "message": words}}], "stop_reason": "tool_use"})
+        def announce(e, to, words="Kids, dinner is ready."): return use(e, "announce", echo=to, message=words)
+        def use(e, name, **args):
+            script.append({"content": [{"type": "tool_use", "id": "t1", "name": name, "input": args}], "stop_reason": "tool_use"})
             ask("Tell the kids that dinner is ready.", e); until(lambda: len(e.asked("messages")) > 1, "what became of it", 15); quiet(*both); return told(e)
         ask("What now?", a); until(lambda: a.asked("messages"), "a question"); quiet(*both); announce(a, "all")
         assert names(tool(a, "announce")) == ["all", "K\u00fcche"] and names(tool(a, "drop_in")) == ["K\u00fcche"] and told(a) == {"said_at": ["K\u00fcche"], "not_said_at": []}, (tool(a, "announce"), told(a))
@@ -128,6 +129,17 @@ def main():
         said_ = [x for x in between if x[1] == 200]; assert said_ and not any(w in x[0] + x[2] for x in between for w in (b"dinner", b"room", "K\u00fcche".encode().hex().encode())), "readable on the way"
         n = len(spoken(b)); last_ = said_[-1][0]; assert post(b.web, last_)[0] == 403 and post(a.web, last_)[0] == 403 and post(b.web, last_[:-1] + (b"0" if last_[-1:] != b"0" else b"1"))[0] == 403 and post(b.web, b"")[0] == 403 and post(b.web, b"zz" * 60)[0] == 403
         time.sleep(1); assert len(spoken(b)) == n; print("ok   it is sealed on the way, and a recording of it does nothing")
+        # ------------------------------------------------------------ a tool used there
+        timers = lambda e: [(x["kind"], x["text"]) for x in json.loads(e.page.call("GET", "/api/direct")[2])["timers"]]
+        d_ = use(a, "set_timer", echo="K\u00fcche", seconds=600, label="pasta"); assert "error" not in d_ and timers(b) == [("timer", "pasta")] and not timers(a), (d_, timers(a), timers(b))
+        assert names(tool(a, "set_timer")) == names(tool(a, "radio")) == names(tool(a, "list_timers")) == ["K\u00fcche"] and tool(a, "set_timer")["input_schema"]["required"] == ["seconds"] and "echo" not in tool(a, "get_weather")["input_schema"]["properties"], tool(a, "set_timer")
+        d_ = use(a, "list_timers", echo="K\u00fcche"); assert [x["text"] for x in d_["timers_and_reminders"]] == ["pasta"], d_
+        d_ = use(a, "list_timers"); assert not d_["timers_and_reminders"], d_
+        d_ = use(a, "set_volume", echo="K\u00fcche", percent=33); assert d_ == {"volume": 33}, d_; d_ = use(a, "set_volume", change=0); assert d_["volume"] != 33, d_
+        d_ = use(a, "set_volume", echo="K\u00fcche"); assert "needed" in d_["error"], d_
+        d_ = use(a, "cancel_timer", echo="K\u00fcche", number=0); assert "error" not in d_ and not timers(b), d_
+        d_ = use(a, "set_timer", echo="Attic", seconds=60); assert "not there" in d_["error"] and not timers(a), d_
+        print("ok   timers, the volume and the rest at the other Echo, by its room; what is wrong comes back in words")
         # ------------------------------------------------------------ the AI page's settings, taken over there
         kept = lambda e: json.load(open(os.path.join(e.dir, "direct.json"))); page = lambda e, body=None: json.loads(e.page.call("POST" if body else "GET", "/api/direct", *([body] if body else []))[2])
         mine, theirs = kept(a), kept(b); assert page(a)["echos"] == ["K\u00fcche"] and page(b)["echos"] == ["Living room"], page(a)["echos"]

@@ -138,7 +138,7 @@ rest: [the original's help](docs/echo-dot-assist.md#when-something-is-wrong).
 - [x] Home Assistant and other MCP servers as tools: lights, TV, plugs
 - [x] A second speech service that stands in when the first is down, and [speech at home](docs/helper.md)
 - [x] Live conversations with Gemini and ChatGPT
-- [x] Several Echos: the closest one answers, Drop In by room, and announcements
+- [x] Several Echos: the closest one answers, Drop In by room, announcements, and timers, volume and radio in another room
 - [x] Looking things up on the web, through a search service you add with one press
 - [ ] The brain behind clear contracts, so that a new AI or tool is one file ([the design](docs/architecture.md#the-design))
 - [ ] Touch buttons on the Show's screen

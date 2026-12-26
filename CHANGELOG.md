@@ -2,6 +2,11 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-26 — The other rooms
+
+- **"Set a pasta timer in the kitchen", "turn the bedroom down", "play jazz in the kitchen".** Timers, reminders, the volume, the radio and what an Echo notices now
+  work from one paired Echo to another. Write each one's room in its note first.
+
 ## 2026-12-26 — Update without a PC
 
 - **The settings page now installs new versions.** Set **System** > **Online updates** to **Release**, and the Overview says when one is ready.

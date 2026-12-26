@@ -161,6 +161,10 @@ voice: "From Living room: Kids, come down." If one was not reached, or has **Do 
 does not take them. The message goes straight from Echo to Echo, sealed with a key that only paired Echos have. The other Echo's speaking service gets it to say it.
 ([`direct_peers.c`](../src/hassmic/direct_peers.c))
 
+**In another room:** "Alexa, set a pasta timer for nine minutes in the kitchen", "how long is left in the kitchen?", "turn the bedroom down", "play jazz in the kitchen".
+Timers, reminders, routines, the volume, the radio, pause and play, Bluetooth pairing and the senses work at any paired Echo that has its room as a note. The AI hears back what
+the other Echo did, or why not.
+
 **Drop In:** "Alexa, drop in on the kitchen", or the button on the **Echos** page. The AIs have this tool only while another paired Echo is there, and not in a live conversation. An Echo in a live
 conversation refuses a Drop In as busy.
 

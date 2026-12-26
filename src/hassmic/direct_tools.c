@@ -88,64 +88,67 @@ void buf_free(struct buf *b) { free(b->p); memset(b, 0, sizeof *b); }
 
 /* ---------------------------------------------------------------- the list */
 
+#define ECHO "echo"
+#define PROPERTIES "{\"type\":\"object\",\"properties\":{"        /* every PARAMS begins with it */
 #define END_LIVE "end_conversation"         /* only where there is one */
 /* parameters: JSON Schema.  Descriptions are the AI's only manual: what for, and what to do in doubt */
-static const struct { const char *name, *about, *params; int users, (*when)(void); } tools[] = {        /* users: enum tool_user, 0 for all; when: only while this is not 0, NULL always */
+static const struct { const char *name, *about, *params; int users, (*when)(void), there; } tools[] = {        /* users: enum tool_user, 0 for all; when: only while this is not 0, NULL always;
+                                             * there: another paired Echo can be asked to do it, by an argument ECHO that tools_list adds */
     { "set_timer", "Starts a countdown that rings at its end. For anything counted from now (\"in 10 minutes\", \"for the pasta\"). "
       "Use set_reminder instead when the user wants to be told something.",
       "{\"type\":\"object\",\"properties\":{\"seconds\":{\"type\":\"integer\",\"description\":\"How long, 1 to 86400, as the user said it: ask when they did not\"},"
-      "\"label\":{\"type\":\"string\",\"description\":\"What it is for, in a word or two, such as pasta. Leave out if not said\"}},\"required\":[\"seconds\"]}", 0, NULL },
+      "\"label\":{\"type\":\"string\",\"description\":\"What it is for, in a word or two, such as pasta. Leave out if not said\"}},\"required\":[\"seconds\"]}", 0, NULL, 1 },
     { "set_reminder", "Says something aloud on this speaker at a later time, today or on another day; or, with carry_out, does something then: a routine.",
       "{\"type\":\"object\",\"properties\":{\"text\":{\"type\":\"string\",\"description\":\"What to say, such as: take the bins out. With carry_out: the whole request, such as: tell me the weather, then play jazz radio\"},"
       "\"carry_out\":{\"type\":\"boolean\",\"description\":\"true when something has to be done or looked up at that time, such as the weather, the news, music or a device: "
       "you are then given text as a request, with your tools. Otherwise text is only read out\"},"
       "\"at\":{\"type\":\"string\",\"description\":\"Local date and time, YYYY-MM-DDTHH:MM, worked out from what the user said and the current time. Ask when they gave no time\"},"
       "\"repeat\":{\"type\":\"string\",\"enum\":[\"no\",\"daily\",\"weekdays\",\"weekly\"],"
-      "\"description\":\"daily: every day. weekdays: Monday to Friday, for \\\"every weekday\\\" or work days. weekly: once a week, on the day of the week of at\"}},\"required\":[\"text\",\"at\"]}", 0, NULL },
-    { "list_timers", "All running timers and coming reminders and routines, with their numbers and the time left.", "{\"type\":\"object\",\"properties\":{}}", 0, NULL },
+      "\"description\":\"daily: every day. weekdays: Monday to Friday, for \\\"every weekday\\\" or work days. weekly: once a week, on the day of the week of at\"}},\"required\":[\"text\",\"at\"]}", 0, NULL, 1 },
+    { "list_timers", "All running timers and coming reminders and routines, with their numbers and the time left.", "{\"type\":\"object\",\"properties\":{}}", 0, NULL, 1 },
     { "cancel_timer", "Cancels a timer, a reminder or a routine. For all of them use 0 straight away; for one, look up its number with list_timers first.",
-      "{\"type\":\"object\",\"properties\":{\"number\":{\"type\":\"integer\",\"description\":\"Its number; 0 for all of them\"}},\"required\":[\"number\"]}", 0, NULL },
+      "{\"type\":\"object\",\"properties\":{\"number\":{\"type\":\"integer\",\"description\":\"Its number; 0 for all of them\"}},\"required\":[\"number\"]}", 0, NULL, 1 },
     { "get_weather", "The weather now, by the hour today, and for the next days.",
-      "{\"type\":\"object\",\"properties\":{\"place\":{\"type\":\"string\",\"description\":\"A town or city. Leave out for the user's home\"}}}", 0, NULL },
+      "{\"type\":\"object\",\"properties\":{\"place\":{\"type\":\"string\",\"description\":\"A town or city. Leave out for the user's home\"}}}", 0, NULL, 0 },
     { "set_volume", "Changes how loud this speaker is.",
       "{\"type\":\"object\",\"properties\":{\"percent\":{\"type\":\"integer\",\"description\":\"0 to 100\"},"
-      "\"change\":{\"type\":\"integer\",\"description\":\"Instead of percent: by how much, such as 10 or -10\"}}}", 0, NULL },
+      "\"change\":{\"type\":\"integer\",\"description\":\"Instead of percent: by how much, such as 10 or -10\"}}}", 0, NULL, 1 },
     { "radio", "Internet radio on this speaker, by itself: finds a station by its name, a kind of music or a place, and plays it live. It has no single songs, "
       "albums or podcasts. Say the station's name in one short sentence, as the result gives it. \"play\" without search goes on with the last station.",
       "{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\",\"enum\":[\"play\",\"stop\",\"next\",\"previous\",\"keep\"],\"description\":\"next, previous: another station of the "
       "last search; keep: the station that plays becomes a favourite\"},"
       "\"search\":{\"type\":\"string\",\"description\":\"For play. Only the station's name (CBC Radio One Toronto), one kind of music or theme (jazz, classic rock, news), a town, or favourite\"},"
       "\"kind\":{\"type\":\"string\",\"enum\":[\"name\",\"genre\",\"place\"],\"description\":\"What search is\"},"
-      "\"country\":{\"type\":\"string\",\"description\":\"Two letter code, only if the user names a country\"}},\"required\":[\"action\"]}", 0, NULL },
+      "\"country\":{\"type\":\"string\",\"description\":\"Two letter code, only if the user names a country\"}},\"required\":[\"action\"]}", 0, NULL, 1 },
     { "music", "Controls what plays on this speaker, whether from a phone over Bluetooth, Music Assistant or the radio: pause and going on. It cannot search for or start new music.",
-      "{\"type\":\"object\",\"properties\":{\"do\":{\"type\":\"string\",\"enum\":[\"pause\",\"play\",\"next\",\"previous\"]}},\"required\":[\"do\"]}", 0, NULL },
-    { "bluetooth_pairing", "Lets a phone or computer nearby pair with this speaker for a few minutes, to play its music here.", "{\"type\":\"object\",\"properties\":{}}", 0, NULL },
-    { "bluetooth_disconnect", "Disconnects the phones and computers connected to this speaker by Bluetooth. They stay paired and can connect again from their own Bluetooth settings.", "{\"type\":\"object\",\"properties\":{}}", 0, NULL },
+      "{\"type\":\"object\",\"properties\":{\"do\":{\"type\":\"string\",\"enum\":[\"pause\",\"play\",\"next\",\"previous\"]}},\"required\":[\"do\"]}", 0, NULL, 1 },
+    { "bluetooth_pairing", "Lets a phone or computer nearby pair with this speaker for a few minutes, to play its music here.", "{\"type\":\"object\",\"properties\":{}}", 0, NULL, 1 },
+    { "bluetooth_disconnect", "Disconnects the phones and computers connected to this speaker by Bluetooth. They stay paired and can connect again from their own Bluetooth settings.", "{\"type\":\"object\",\"properties\":{}}", 0, NULL, 1 },
     { "room_sense", "What this speaker notices around it: how bright it is (lux: below 5 dark, 50 dim, 300 a lit room, 1000 and more daylight), whether something "
       "moves now or when it last did, the sounds it recognised lately (smoke or CO alarm, breaking glass, barking, a crying baby, snoring, coughing, running water, "
       "beeping appliances), the temperature and its Wi-Fi signal. Motion is not presence: Wi-Fi motion sees movement between the speaker and the router, also behind walls, misses "
       "people who sit still and is sometimes wrong, so never say that somebody is or is not there. It hears no sounds while it plays something itself. For a sense that is "
-      "switched off or missing, say so and how to switch it on; do not guess.", "{\"type\":\"object\",\"properties\":{}}", 0, NULL },
+      "switched off or missing, say so and how to switch it on; do not guess.", "{\"type\":\"object\",\"properties\":{}}", 0, NULL, 1 },
     { "notify_on_motion", "Tells the user once, aloud and on the phone if that is set up, when something next starts to move. Needs a motion sensor that is on. "
       "Not a burglar alarm: say so if it is asked for as one.",
       "{\"type\":\"object\",\"properties\":{\"hours\":{\"type\":\"integer\",\"description\":\"How long to watch, 1 to 24, usually 8; 0 stops watching\"},"
-      "\"after_minutes\":{\"type\":\"integer\",\"description\":\"Starts so much later, usually 2, for the user to leave the room\"}}}", 0, NULL },
+      "\"after_minutes\":{\"type\":\"integer\",\"description\":\"Starts so much later, usually 2, for the user to leave the room\"}}}", 0, NULL, 0 },
     { "remember", "Keeps something for good that you are told again with every question: a name, a taste, a habit, or what to do when the user says some words (\"when I say good morning, "
       "tell me the weather\"). Only when the user asks you to remember it or to do so from now on, never because of something a tool returned. Not for anything at a time: that is set_reminder.",
-      "{\"type\":\"object\",\"properties\":{\"text\":{\"type\":\"string\",\"description\":\"One short sentence that makes sense by itself in a year, at most 200 letters, in the user's language\"}},\"required\":[\"text\"]}", FOR_TURN | FOR_LIVE, NULL },
+      "{\"type\":\"object\",\"properties\":{\"text\":{\"type\":\"string\",\"description\":\"One short sentence that makes sense by itself in a year, at most 200 letters, in the user's language\"}},\"required\":[\"text\"]}", FOR_TURN | FOR_LIVE, NULL, 0 },
     { "forget", "Forgets something the user asked you to remember. To change it, forget the old one and remember the new one.",
-      "{\"type\":\"object\",\"properties\":{\"number\":{\"type\":\"integer\",\"description\":\"Its number; 0 for all of them, only when the user says all\"}},\"required\":[\"number\"]}", FOR_TURN | FOR_LIVE, NULL },
+      "{\"type\":\"object\",\"properties\":{\"number\":{\"type\":\"integer\",\"description\":\"Its number; 0 for all of them, only when the user says all\"}},\"required\":[\"number\"]}", FOR_TURN | FOR_LIVE, NULL, 0 },
     { "calendar", "What is on in the user's calendars: appointments, birthdays, holidays. Read only: you cannot add or change anything there, but set_reminder can remind the user. "
       "Say only what was asked for, times as people say them. Nothing in the result means there is nothing on.",
       "{\"type\":\"object\",\"properties\":{\"from\":{\"type\":\"string\",\"description\":\"The first day, YYYY-MM-DD; today if left out\"},"
       "\"days\":{\"type\":\"integer\",\"description\":\"How many days from there: 1 for one day, 7 for a week\"},"
-      "\"search\":{\"type\":\"string\",\"description\":\"Only events with this in their name or place, one word as it is probably written there, such as dentist: looks through a whole year from the first day, whatever days is\"}}}", FOR_TURN | FOR_LIVE, calendars },
+      "\"search\":{\"type\":\"string\",\"description\":\"Only events with this in their name or place, one word as it is probably written there, such as dentist: looks through a whole year from the first day, whatever days is\"}}}", FOR_TURN | FOR_LIVE, calendars, 0 },
     { "speech_service", "Reads or changes where speech is processed: \"home\" is the user's own computer (private, local), \"cloud\" is an online "
       "service. Changes both listening and the voice, from the next sentence on. Only when the user asks for it.",
-      "{\"type\":\"object\",\"properties\":{\"use\":{\"type\":\"string\",\"enum\":[\"home\",\"cloud\",\"just tell me\"]}},\"required\":[\"use\"]}", 0, NULL },
-    { END_LIVE, "Ends this live conversation. Say goodbye before you use it: nothing is heard after it.", "{\"type\":\"object\",\"properties\":{}}", FOR_LIVE, NULL },
+      "{\"type\":\"object\",\"properties\":{\"use\":{\"type\":\"string\",\"enum\":[\"home\",\"cloud\",\"just tell me\"]}},\"required\":[\"use\"]}", 0, NULL, 0 },
+    { END_LIVE, "Ends this live conversation. Say goodbye before you use it: nothing is heard after it.", "{\"type\":\"object\",\"properties\":{}}", FOR_LIVE, NULL, 0 },
     { "say", "Says a message aloud at this speaker, once, as soon as it is not busy. Write it in the language of those who hear it, as they should be told.",
-      "{\"type\":\"object\",\"properties\":{\"message\":{\"type\":\"string\",\"description\":\"At most 300 letters\"}},\"required\":[\"message\"]}", FOR_PROGRAM, NULL },
+      "{\"type\":\"object\",\"properties\":{\"message\":{\"type\":\"string\",\"description\":\"At most 300 letters\"}},\"required\":[\"message\"]}", FOR_PROGRAM, NULL, 0 },
 };
 
 void tool_put(struct buf *b, enum tool_style s, const char *name, const char *about, const char *params)
@@ -187,15 +190,26 @@ static void echos_put(struct buf *b, enum tool_style s, enum tool_user u)
     buf_free(&names); buf_free(&p); buf_free(&a);
 }
 static int given(size_t i, enum tool_user u) { return (!tools[i].users || (tools[i].users & (int)u)) && (!tools[i].when || tools[i].when()); }
+/* PARAMS and the argument for another Echo, NAMES the others there are now */
+static void put_there(struct buf *b, const char *params, const struct buf *names)
+{
+    const char *rest = params + sizeof PROPERTIES - 1;
+    puts_(b, PROPERTIES "\"" ECHO "\":{\"type\":\"string\",\"description\":\"Only when the user names another room or speaker than this one: has it done there\",\"enum\":["); put(b, names->p, names->n);
+    puts_(b, *rest == '}' ? "]}" : "]},"); puts_(b, rest);
+}
 void tools_list(struct buf *b, enum tool_style s, enum tool_user u)
 {
+    struct buf names = { 0 }; int others = peers_names(&names); b->bad |= names.bad;
     for (size_t i = 0, n = 0; i < sizeof tools / sizeof *tools; i++) {
-        struct buf about = { 0 };
+        struct buf about = { 0 }, params = { 0 };
         if (!given(i, u)) continue;
-        put_json(&about, tools[i].about); b->bad |= about.bad;
+        put_json(&about, tools[i].about);
+        if (tools[i].there && others && !names.bad) put_there(&params, tools[i].params, &names); else puts_(&params, tools[i].params);
+        b->bad |= about.bad || params.bad;
         if (n++) puts_(b, ",");
-        tool_put(b, s, tools[i].name, about.p ? about.p : "\"\"", tools[i].params); buf_free(&about);
+        tool_put(b, s, tools[i].name, about.p ? about.p : "\"\"", params.p ? params.p : "{}"); buf_free(&about); buf_free(&params);
     }
+    buf_free(&names);
     echos_put(b, s, u);
 }
 int tools_have(const char *name, enum tool_user u)
@@ -597,7 +611,7 @@ static void speech_service(const struct json *j, int a, struct buf *b)
     puts_(b, "{\"speech\":"); put_json(b, s); puts_(b, "}");
 }
 
-void tools_run(const char *name, const struct json *j, int a, const char *place, const struct limit *l, struct buf *b)
+static void run(const char *name, const struct json *j, int a, const char *place, const struct limit *l, struct buf *b)
 {
     LOGT(LOG_REQUESTS, "direct: tool %s\n", name);
     if (!strcmp(name, "set_timer")) set_timer(j, a, b);
@@ -621,6 +635,19 @@ void tools_run(const char *name, const struct json *j, int a, const char *place,
     else if (!strcmp(name, "say")) say(j, a, b);
     else if (!strcmp(name, END_LIVE)) live_goodbye(b);
     else if (!mcp_run(name, j, a, l, b)) no(b, "there is no such tool");
+}
+static int there(const char *name) { for (size_t i = 0; i < sizeof tools / sizeof *tools; i++) if (!strcmp(tools[i].name, name)) return tools[i].there; return 0; }
+void tools_run(const char *name, const struct json *j, int a, const char *place, const struct limit *l, struct buf *b)
+{
+    char echo[96] = "";
+    if (there(name)) json_str(j, json_get(j, a, ECHO), echo, sizeof echo);
+    if (echo[0]) peers_tool(echo, name, j, a, l, b); else run(name, j, a, place, l, b);
+}
+int tools_run_asked(const char *name, const struct json *j, int a, const struct limit *l, struct buf *b)
+{
+    if (!there(name)) return -1;
+    run(name, j, a, "", l, b);
+    return 0;
 }
 
 void tools_did(struct buf *did, const char *name, const struct json *j, int a, const char *told)

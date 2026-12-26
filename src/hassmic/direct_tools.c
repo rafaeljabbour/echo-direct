@@ -128,8 +128,8 @@ static const struct { const char *name, *about, *params; } tools[] = {
       "Not a burglar alarm: say so if it is asked for as one.",
       "{\"type\":\"object\",\"properties\":{\"hours\":{\"type\":\"integer\",\"description\":\"How long to watch, 1 to 24, usually 8; 0 stops watching\"},"
       "\"after_minutes\":{\"type\":\"integer\",\"description\":\"Starts so much later, usually 2, for the user to leave the room\"}}}" },
-    { "speech_service", "Reads or changes where speech is processed: \"home\" is the user's own computer (private, local), \"cloud\" is the online "
-      "service (OpenAI). Changes both listening and the voice, from the next sentence on. Only when the user asks for it.",
+    { "speech_service", "Reads or changes where speech is processed: \"home\" is the user's own computer (private, local), \"cloud\" is an online "
+      "service. Changes both listening and the voice, from the next sentence on. Only when the user asks for it.",
       "{\"type\":\"object\",\"properties\":{\"use\":{\"type\":\"string\",\"enum\":[\"home\",\"cloud\",\"just tell me\"]}},\"required\":[\"use\"]}" },
     { END_LIVE, "Ends this live conversation. Say goodbye before you use it: nothing is heard after it.", "{\"type\":\"object\",\"properties\":{}}" },
 };

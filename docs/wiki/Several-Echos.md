@@ -143,6 +143,9 @@ vouches for each Echo before another hands it the key:
   3. A tap sounds. Then the Bluetooth "connected" sound means it worked; the "disconnected" sound means it did not
      work within 2 minutes.
 
+With more Echos, pair each new one with any that is already in: when two groups meet, all their Echos end up in one network. One
+that was switched off meanwhile follows within a minute of coming back.
+
 This works the same on an Echo Show: there both volume buttons held 2 seconds pair it (pressed together briefly
 they are the Show's action button). An Echo Input has no volume buttons and joins only through Home Assistant.
 

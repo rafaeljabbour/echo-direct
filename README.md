@@ -133,6 +133,7 @@ rest: [the original's help](docs/echo-dot-assist.md#when-something-is-wrong).
 - [x] Several Echos: the closest one answers, and Drop In
 - [ ] The brain behind clear contracts, so that a new AI or tool is one file ([the design](docs/architecture.md#the-design))
 - [ ] Looking things up on the web
+- [ ] Drop In by room ("drop in on the kitchen") when there are several Echos to choose from
 - [ ] Announcements on every Echo, and touch buttons on the Show's screen
 - [ ] Routines ("good morning"), and a voice for each AI
 - [ ] Sign-in for services such as Google Calendar

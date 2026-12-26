@@ -181,7 +181,8 @@ voice assistant's sound (up to a little over 4 kHz), and it carries across a roo
 **Echo.** The Echo's call mode cancels the other side's voice from what its microphones hear, but some is left, which
 would come back to the other Echo. So an Echo sends its room only while someone there talks, and while the other side
 talks it is turned down by 25 dB. Two people talking at once works only if the one here is clearly louder than the
-echo of the other. As on a speakerphone: take turns.
+echo of the other. As on a speakerphone: take turns. With both Echos in one room you hear your own voice come back from the
+other one, and nothing here can take that out: it reaches the other Echo's microphones through the air.
 
 **The connection.** The sound goes straight between the two Echos, encrypted (UDP port 28932, Opus). Each call gets a
 key of its own.

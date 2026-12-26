@@ -92,8 +92,8 @@ turn their music down meanwhile, and you can talk from one to another. The setti
 **Pairing, once.** The **Echos** page finds the other Echos on the same network by itself and says which one comes first.
 Hold Volume up and Volume down together for 2 seconds on that Echo, then within two minutes on the other. The Bluetooth
 "connected" sound means it worked. On an Echo Show keep both buttons held: a short press is its action button. An Echo
-Input has no volume buttons, so it can be paired only through Home Assistant. With three or more, pair one at a time; if one
-that was paired shows as not paired after that, pair it once more.
+Input has no volume buttons, so it can be paired only through Home Assistant. With three or more, pair each new one
+with any that is already paired, one at a time. The others come along by themselves, one that is switched off when it is back.
 
 > [!IMPORTANT]
 > Pair on a network you trust, such as your own Wi-Fi at home. In those two minutes, somebody already on it could join the Echos' network
@@ -101,7 +101,8 @@ that was paired shows as not paired after that, pair it once more.
 > Echos as paired, and none you do not know. To have every Drop In wait for a press: **Drop In answers** > **After the action button**.
 > [More](SECURITY.md#arbitration-between-echos).
 
-Tried on an Echo 2 and an Echo Show 8 (1st gen): pairing, the nearer one answering, and a Drop In between them.
+Tried on an Echo 2 and an Echo Show 8 (1st gen): pairing, the nearer one answering, and a Drop In between them. Three and four
+Echos only as programs on a PC. During a Drop In between two Echos in one room you hear yourself twice, as with two phones: it is meant for two rooms.
 
 **Drop In:** "Alexa, drop in on the other Echo", or the button on the **Echos** page. The AI knows the other Echos by the
 name each gave itself (`echo-dot-3-5695c4`), not by their rooms: with more than two Echos it may ask which one, and the page is the

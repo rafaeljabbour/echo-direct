@@ -1008,6 +1008,10 @@ link, or from the button pairing.
 The key travels encrypted to the receiving Echo, so it is not readable in Home Assistant's states, traces or logbook.
 Rounds are authenticated with the key and cannot be replayed. Keys: `state/arb_key`, `state/arbitration`.
 
+An Echo that moves to another Echo's network takes the one it was in along: it sends the new key, encrypted with one made
+from the old, to whoever holds the old. So a key once given stays good for every network its Echos move to, until a factory
+reset of them.
+
 Every member is trusted with all of it: a member's identity on the channel is its own word, signed only with the shared
 key. An Echo (or anything else) that has the network's key can claim wake words under any member's name, keep others
 from answering, ring Drop In, duck the music, and, with one message under a member's identity and a counter ahead of

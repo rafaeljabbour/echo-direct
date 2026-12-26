@@ -17,6 +17,10 @@ In direct mode, with the Echos paired once by their volume buttons:
 - Tried on an Echo 2 and an Echo Show 8 (1st gen), one metre apart: pairing took 9 seconds, the nearer one answered, and
   a Drop In of 14 seconds lost no sound ([several Echos](docs/direct.md#several-echos)).
 
+- **Any number of them, up to 17.** Pair each new Echo with any that is paired already, and the rest come along, also one that was off
+  meanwhile. Before, a third Echo whose own network was older took one of two paired ones and left the other behind; the same could
+  happen in Home Assistant mode with the volume buttons. Three and four Echos were tried as programs on a PC.
+
 ## 2026-12-26 — An AI no longer takes a right answer back
 
 Asked for the light in the room twice, and then for something else, the AI could say that its last answer had been wrong.

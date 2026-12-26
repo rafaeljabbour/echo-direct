@@ -2,11 +2,12 @@
 """The ways to ask an AI (src/hassmic/ai_*.c), on build/hassmic-host against a stand-in of each: Claude's Messages, OpenAI's Responses, and
 Chat Completions, which the others have.  What the Echo does is the same in all of them, so the scenes are too.  Each has an Echo of its own,
 and they run at the same time: `fake_direct_ai.py [scene ...]`."""
-import json, os, sys
+import json, os, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from fake_direct_faults import Echo, play
 
 THOUGHT = "gAAAA-its-thought"                               # what a model wants to see again, unread, with the tools it used
+
 
 
 class Messages:
@@ -86,6 +87,13 @@ def scenes(way):
             talks, said, asked = e.ask("On and on.", *[way.use(("call_1", "set_volume", {"change": 1}))] * 6, way.say("Enough."))
             assert said == "Enough." and [way.last(r) for r in asked] == [False] * 6 + [True] and way.tools(asked[6]), (said, len(asked))
             yield "tools without end: the seventh time it has to answer"
+            e.stop(); e.write("direct-timers.json", json.dumps([{"number": i + 1, "reminder": 1, "repeat": 0, "total": 0, "due": int(time.time()) + 9000 + i, "text": f"caf\u00e9 {i} " + "x" * 90} for i in range(40)])); e.start()
+            told = lambda t: next(x[2] for x in t if x[0] == "told")
+            talks, _, _ = e.ask("What is coming?", way.use(("call_1", "list_timers", {})), way.say("A lot.")); all_ = told(talks[1]); assert len(all_["timers_and_reminders"]) == 40, all_
+            asked = [e.ask(f"Question {i}?", way.use(("call_1", "list_timers", {})), way.say("Yes."))[0][0] for i in range(6)]; whole = [[x[2] for x in t if x[0] == "told"] for t in asked]
+            assert all(x == all_ for t in whole for x in t), "what a tool told was cut"
+            size = len(json.dumps(all_)); assert [len(t) for t in whole] == [min(i + 1, 32000 // size, 6) for i in range(6)] and [x[0] for x in asked[5]] == ["user", "used", "told", "assistant"] * len(whole[5]) + ["user"], ([len(t) for t in whole], size)
+            yield "what an answer was made from is kept whole, and when it gets too much the oldest is forgotten"
         finally: e.stop()
     def words(port):
         e = One(port, way)

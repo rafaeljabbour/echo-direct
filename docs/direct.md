@@ -261,7 +261,7 @@ If the speaking service fails there is no voice to say it: the ring shows an err
   is sent for that. At OpenAI the connection for the voice is opened while the AI still thinks; no words go over it before there is an answer.
 - The words go to the AI that was named, with the time and your town. A question about the weather sends the town asked
   for to Open-Meteo. The last six questions and answers of five minutes go along, whichever AI
-  answered them, also those of a live conversation, and what its tools told it for them (of each, the first 1000 bytes), also where
+  answered them, also those of a live conversation, and what its tools told it for them (about 30 kB of it at most, then the oldest are forgotten), also where
   no answer came of it. They are
   kept in memory only.
 - Sound detection runs on the Echo: its audio is not kept or sent anywhere. Which sounds it heard and when, and when

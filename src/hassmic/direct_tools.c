@@ -543,10 +543,7 @@ void tools_run(const char *name, const struct json *j, int a, const char *place,
 
 void tools_did(struct buf *did, const char *name, const struct json *j, int a, const char *told)
 {
-    char part[1000]; size_t n = strlen(told = told ? told : "");
-    if (n >= sizeof part) { n = sizeof part - 1; while (n && ((unsigned char)told[n] & 0xc0) == 0x80) n--; }
-    memcpy(part, told, n); part[n] = 0;
     puts_(did, did->n ? ",{\"name\":" : "{\"name\":"); put_json(did, name); puts_(did, ",\"args\":");
     if (json_type(j, a) == J_OBJ) put(did, j->s + j->t[a].start, (size_t)(j->t[a].end - j->t[a].start)); else puts_(did, "{}");
-    puts_(did, ",\"told\":"); put_json(did, part); puts_(did, "}");
+    puts_(did, ",\"told\":"); put_json(did, told ? told : ""); puts_(did, "}");
 }

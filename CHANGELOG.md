@@ -25,6 +25,8 @@ What changed for people using the Echo, newest first. Details and measurements a
 
 ## 2026-12-26 — When something goes wrong in the middle
 
+- **An AI stands by what it found.** Asked "who reported that?" after the news, Claude took back facts that were in the article: the Echo kept
+  only the beginning of what a search told, so Claude believed it had made up the rest. It now keeps all of it for five minutes.
 - **What was done is not done twice.** "Set an egg timer" set it, then the AI had a hiccup, or you pressed the button: asked again, it set a
   second one, because it knew nothing of the first. The Echo now remembers what was done even when no answer came of it, in live
   conversations too, and says "I started on that, but couldn't finish."

@@ -52,6 +52,7 @@
 #define SAY_MAX 3000                        /* bytes of an answer that are spoken */
 #define TURNS 6                             /* earlier questions and answers sent along */
 #define FORGET_S 300
+#define DID_MAX 32000                       /* bytes of what the tools told, sent along.  Whole or not at all: an AI that finds only the beginning takes its own words for made up */
 #define QUESTION_S 180                      /* the longest a question takes, from the end of its words to its answer's: a slow computer at home may need minutes */
 #define CLOUD_S 30                          /* the longest a cloud service has for one request, or a service that another one stands in for */
 #define SPEECH_S 64                         /* the longest a voice at home stays silent (http.h's longest LOW_S) */
@@ -678,6 +679,7 @@ static void remember(const char *q, const char *did, const char *a)
     if (turns == TURNS) forget(1);
     char *kq = strdup(q), *kdid = strdup(did ? did : ""), *ka = strdup(a);
     if (kq && kdid && ka) { turn[turns].q = kq; turn[turns].did = kdid; turn[turns++].a = ka; turn_at = mono(); } else { free(kq); free(kdid); free(ka); }
+    for (size_t n = 0, i = (size_t)turns; i-- > 0; ) if ((n += strlen(turn[i].did)) > DID_MAX) { forget(i + 1 < (size_t)turns ? (int)i + 1 : (int)i); break; }
     pthread_mutex_unlock(&turn_lock);
 }
 

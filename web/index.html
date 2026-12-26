@@ -976,7 +976,8 @@ dialog.modal.mass .dir-tick input[type=checkbox] { width: 16px; flex: none; }
 /* Overview in direct mode (direct_home.js) */
 .home { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 14px; align-items: start; }
 @media (min-width: 1100px) { .home { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); } }
-.home-head { display: flex; gap: 14px; align-items: center; padding: 18px; min-height: 86px; }
+.home-head { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; padding: 18px; min-height: 86px; }
+.home-head > .grow { flex: 1 1 190px; min-width: 0; }
 .home-head h3 { margin: 0; font-size: 19px; font-weight: 680; letter-spacing: -.01em; }
 .home-head p { margin: 2px 0 0; }
 .home-ic { width: 44px; height: 44px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--surface-2); color: var(--muted); }

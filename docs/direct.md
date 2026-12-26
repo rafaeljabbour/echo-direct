@@ -67,7 +67,8 @@ The AI chooses these by itself; just ask. They run on the Echo ([`direct_tools.c
 | Movement, told once | "Tell me when something moves" |
 | Where speech goes | "Use home speech" |
 
-Timers and reminders survive a restart. One that came due while the Echo was off is said late, up to twelve hours.
+Timers and reminders survive a restart. One that came due while the Echo was off is said late, up to twelve hours, and so is one
+that came due during a question or a conversation: it is kept until it was said.
 
 **When the answer is a question** ("Which city?"), the Echo listens again, without the wake word, and the AI that asked hears what you
 say. Say nothing, and it ends quietly after six seconds. After five such questions in a row it waits for its wake word, so that a TV cannot keep it

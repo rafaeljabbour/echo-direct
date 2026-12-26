@@ -188,12 +188,15 @@ void tools_now(struct buf *b)
 enum { NOT_AGAIN, DAILY, WEEKDAYS, WEEKLY };
 static const char *const again[] = { "no", "daily", "weekdays", "weekly" };
 #define ITEMS_MAX 40
+#define ASIDE_MAX 8                         /* alerts and notes that wait; one more and the oldest goes */
 #define TIMERS_MAX 8                        /* main.c shows and rings that many */
 #define LATE_S (12 * 3600)                  /* due while the Echo was off: said late, but not days late */
-struct item { int number, reminder, repeat; unsigned total; time_t due; char text[200]; };
-static struct item items[ITEMS_MAX]; static int nitems, last_number, loaded;     /* items_lock; core_lock may be taken under it, never the other way */
+struct item { int number; enum item_kind kind; int repeat; unsigned total; time_t due; char text[200]; };       /* alerts and notes have numbers below 0, and are due at 0 */
+static struct item items[ITEMS_MAX + ASIDE_MAX]; static int nitems, last_number, last_aside, loaded;     /* items_lock; core_lock may be taken under it, never the other way */
 static pthread_mutex_t items_lock = PTHREAD_MUTEX_INITIALIZER;
 static struct tool_hooks hook;
+static int own(const struct item *t) { return t->kind <= ITEM_REMINDER; }      /* the user's: saved, listed, can be cancelled */
+static int owns(void) { int n = 0; for (int i = 0; i < nitems; i++) n += own(&items[i]); return n; }
 
 static void path(char *out, size_t cap)
 {
@@ -202,11 +205,12 @@ static void path(char *out, size_t cap)
 }
 static int save(void)
 {
-    struct buf b = { 0 }; char p[300]; int rc = -1;
+    struct buf b = { 0 }; char p[300]; int rc = -1, n = 0;
     puts_(&b, "[");
     for (int i = 0; i < nitems; i++) {
         struct item *t = &items[i];
-        putf(&b, "%s\n{\"number\":%d,\"reminder\":%d,\"repeat\":%d,\"total\":%u,\"due\":%lld,\"text\":", i ? "," : "", t->number, t->reminder, t->repeat, t->total, (long long)t->due);
+        if (!own(t)) continue;
+        putf(&b, "%s\n{\"number\":%d,\"reminder\":%d,\"repeat\":%d,\"total\":%u,\"due\":%lld,\"text\":", n++ ? "," : "", t->number, t->kind, t->repeat, t->total, (long long)t->due);
         put_json(&b, t->text); puts_(&b, "}");
     }
     puts_(&b, "]\n"); path(p, sizeof p);
@@ -223,8 +227,8 @@ static void load(void)
         size_t n = fread(t, 1, 65535, f); t[n] = 0; fclose(f);
         if (!json_parse(&j, t, n)) JSON_EACH(&j, 0, k) {
             struct item *i = &items[nitems];
-            if (nitems == ITEMS_MAX) break;
-            i->number = (int)json_int(&j, json_get(&j, k, "number"), 0); i->reminder = !!json_int(&j, json_get(&j, k, "reminder"), 0);
+            if (owns() == ITEMS_MAX) break;
+            i->number = (int)json_int(&j, json_get(&j, k, "number"), 0); i->kind = json_int(&j, json_get(&j, k, "reminder"), 0) ? ITEM_REMINDER : ITEM_TIMER;
             i->repeat = (int)json_int(&j, json_get(&j, k, "repeat"), 0) & 3; i->total = (unsigned)json_int(&j, json_get(&j, k, "total"), 0);
             i->due = (time_t)json_int(&j, json_get(&j, k, "due"), 0); json_str(&j, json_get(&j, k, "text"), i->text, sizeof i->text);
             if (i->number <= 0 || i->due <= 0) continue;
@@ -239,13 +243,13 @@ static void item_id(const struct item *t, char out[24]) { snprintf(out, 24, "dir
 static void show(const struct item *t)      /* on the screen and in "next timer" */
 {
     char id[24]; time_t now = time(NULL); item_id(t, id);
-    if (t->reminder) return;
+    if (t->kind) return;
     pthread_mutex_lock(&core_lock); core_timer_running(id, t->text, t->total, t->due > now ? (unsigned)(t->due - now) : 0, 1); pthread_mutex_unlock(&core_lock);
 }
 static void drop(int i, int cancelled)
 {
     char id[24]; item_id(&items[i], id);
-    if (cancelled && !items[i].reminder) { pthread_mutex_lock(&core_lock); core_timer_cancelled(id); pthread_mutex_unlock(&core_lock); }
+    if (cancelled && !items[i].kind) { pthread_mutex_lock(&core_lock); core_timer_cancelled(id); pthread_mutex_unlock(&core_lock); }
     memmove(items + i, items + i + 1, sizeof *items * (size_t)(--nitems - i));
 }
 /* the same time of day on the next day that REPEAT means, summer time and all */
@@ -258,29 +262,33 @@ static time_t following(time_t due, int repeat, time_t now)
     return due;
 }
 
+/* Item I had its time: it goes, or waits for the next */
+static void over(int i, time_t now)
+{
+    if (items[i].repeat) items[i].due = following(items[i].due, items[i].repeat, now);
+    if (!items[i].repeat || items[i].due == (time_t)-1) drop(i, 0);
+}
+
 static void *watch(void *arg)
 {
     (void)arg;
-    while (!clock_synced()) usleep(500000);
-    pthread_mutex_lock(&items_lock);
-    load(); loaded = 1;
-    for (int i = 0; i < nitems; i++) show(&items[i]);
-    pthread_mutex_unlock(&items_lock);
     for (;;) {
-        time_t now = time(NULL); int changed = 0;
+        time_t now = time(NULL); int changed = 0, waits = 0;
         pthread_mutex_lock(&items_lock);
+        if (!loaded && clock_synced()) { load(); loaded = 1; for (int i = 0; i < nitems; i++) if (own(&items[i])) show(&items[i]); }
         for (int i = 0; i < nitems; i++) {
             struct item t = items[i]; char id[24];
             if (t.due > now) continue;
-            item_id(&t, id);
-            if (t.reminder && t.repeat) items[i].due = following(t.due, t.repeat, now);
-            if (!t.reminder || !t.repeat || items[i].due == (time_t)-1) { drop(i, 0); i--; }
-            changed = 1;
-            if (now - t.due > LATE_S) { pthread_mutex_lock(&core_lock); core_timer_cancelled(id); pthread_mutex_unlock(&core_lock); fprintf(stderr, "direct: a timer was due long ago: let go\n"); continue; }
-            if (t.reminder) hook.say(id, t.text);
-            else { pthread_mutex_lock(&core_lock); core_timer_finished(id, t.text, t.total); pthread_mutex_unlock(&core_lock); }
+            int late = own(&t) && now - t.due > LATE_S;
+            if (t.kind && !late) { waits = 1; continue; }       /* (tools_said lets go of it) */
+            item_id(&t, id); over(i--, now); changed = 1;
+            pthread_mutex_lock(&core_lock);
+            if (late) core_timer_cancelled(id); else core_timer_finished(id, t.text, t.total);
+            pthread_mutex_unlock(&core_lock);
+            if (late) fprintf(stderr, "direct: a timer was due long ago: let go\n");
         }
         if (changed) save();
+        if (waits) hook.due();
         pthread_mutex_unlock(&items_lock);
         usleep(200000);
     }
@@ -290,6 +298,38 @@ void tools_start(const struct tool_hooks *h)
 {
     pthread_t t; hook = *h;
     if (pthread_create(&t, NULL, watch, NULL)) fprintf(stderr, "direct: no timers\n"); else pthread_detach(t);
+}
+
+void tools_say(enum item_kind kind, const char *text)
+{
+    int first = -1;
+    pthread_mutex_lock(&items_lock);
+    for (int i = nitems - 1; i >= 0; i--) if (!own(&items[i])) first = i;
+    if (nitems - owns() == ASIDE_MAX) drop(first, 0);
+    struct item *t = &items[nitems++];
+    *t = (struct item){ .number = --last_aside, .kind = kind }; snprintf(t->text, sizeof t->text, "%s", text);
+    pthread_mutex_unlock(&items_lock);
+}
+int tools_next(char *words, size_t cap)
+{
+    static const char *const as[] = { [ITEM_REMINDER] = "Here's your reminder: %s. Again: %s.", [ITEM_ALERT] = "%s Again: %s", [ITEM_NOTE] = "%s" };
+    const struct item *t = NULL; time_t now = time(NULL); int n = 0;
+    pthread_mutex_lock(&items_lock);
+    for (int i = 0; i < nitems; i++) if (items[i].kind && items[i].due <= now && (!t || items[i].due < t->due)) t = &items[i];
+    if (t) { n = t->number; snprintf(words, cap, as[t->kind], t->text, t->text); }
+    pthread_mutex_unlock(&items_lock);
+    return n;
+}
+void tools_said(int number, int aloud)
+{
+    pthread_mutex_lock(&items_lock);
+    for (int i = 0; i < nitems; i++) if (items[i].number == number) {
+        struct item t = items[i]; char id[24]; item_id(&t, id);
+        over(i, time(NULL)); if (own(&t)) save();
+        if (!aloud && t.kind != ITEM_NOTE) { pthread_mutex_lock(&core_lock); core_timer_finished(id, t.text, 0); pthread_mutex_unlock(&core_lock); }
+        break;
+    }
+    pthread_mutex_unlock(&items_lock);
 }
 
 static void no(struct buf *b, const char *why) { puts_(b, "{\"error\":"); put_json(b, why); puts_(b, "}"); }
@@ -305,11 +345,11 @@ static int add(struct item *t, struct buf *b)
 {
     int timers = 0, ok = 0;
     pthread_mutex_lock(&items_lock);
-    for (int i = 0; i < nitems; i++) timers += !items[i].reminder;
+    for (int i = 0; i < nitems; i++) timers += !items[i].kind;
     if (!loaded) no(b, "the speaker does not know the time yet; try again in a minute");
-    else if (nitems == ITEMS_MAX || (!t->reminder && timers == TIMERS_MAX)) no(b, "too many already: cancel one first");
+    else if (owns() == ITEMS_MAX || (!t->kind && timers == TIMERS_MAX)) no(b, "too many already: cancel one first");
     else {
-        if (!nitems) last_number = 0;       /* small numbers, as long as none is in use */
+        if (!owns()) last_number = 0;       /* small numbers, as long as none is in use */
         t->number = ++last_number; items[nitems++] = *t; ok = t->number;
         if (save()) { nitems--; ok = 0; no(b, "it could not be saved"); }
         else show(t);
@@ -327,7 +367,7 @@ static void set_timer(const struct json *j, int a, struct buf *b)
 }
 static void set_reminder(const struct json *j, int a, struct buf *b)
 {
-    struct item t = { .reminder = 1 }; struct tm tm = { .tm_isdst = -1 }; char at[40]; int y, mo;
+    struct item t = { .kind = ITEM_REMINDER }; struct tm tm = { .tm_isdst = -1 }; char at[40]; int y, mo;
     json_str(j, json_get(j, a, "at"), at, sizeof at); text_of(j, json_get(j, a, "text"), t.text, sizeof t.text);
     if (!t.text[0]) { no(b, "what should be said?"); return; }
     if (sscanf(at, "%4d-%2d-%2d%*[T ]%2d:%2d", &y, &mo, &tm.tm_mday, &tm.tm_hour, &tm.tm_min) != 5 || mo < 1 || mo > 12 || tm.tm_mday < 1 || tm.tm_mday > 31 ||
@@ -345,14 +385,14 @@ static void set_reminder(const struct json *j, int a, struct buf *b)
 }
 static void list_timers(struct buf *b)
 {
-    time_t now = time(NULL);
+    time_t now = time(NULL); int n = 0;
     pthread_mutex_lock(&items_lock);
     puts_(b, "{\"timers_and_reminders\":[");
-    for (int i = 0; i < nitems; i++) {
+    for (int i = 0; i < nitems; i++) if (own(&items[i])) {
         struct item *t = &items[i]; long left = t->due > now ? (long)(t->due - now) : 0;
-        putf(b, "%s{\"number\":%d,\"kind\":\"%s\",\"text\":", i ? "," : "", t->number, t->reminder ? "reminder" : "timer"); put_json(b, t->text);
+        putf(b, "%s{\"number\":%d,\"kind\":\"%s\",\"text\":", n++ ? "," : "", t->number, t->kind ? "reminder" : "timer"); put_json(b, t->text);
         puts_(b, ",\"at\":"); when(b, t->due);
-        if (t->reminder) putf(b, ",\"repeat\":\"%s\"}", again[t->repeat]);
+        if (t->kind) putf(b, ",\"repeat\":\"%s\"}", again[t->repeat]);
         else putf(b, ",\"left\":\"%ld h %ld min %ld s\"}", left / 3600, left % 3600 / 60, left % 60);
     }
     puts_(b, "]}");
@@ -362,19 +402,19 @@ int tools_cancel(int n)
 {
     int gone = 0;
     pthread_mutex_lock(&items_lock);
-    for (int i = 0; i < nitems; i++) if (!n || items[i].number == n) { drop(i--, 1); gone++; }
+    for (int i = 0; i < nitems; i++) if (own(&items[i]) && (!n || items[i].number == n)) { drop(i--, 1); gone++; }
     if (gone) save();
     pthread_mutex_unlock(&items_lock);
     return gone;
 }
 void tools_items(struct buf *b)
 {
-    time_t now = time(NULL);
+    time_t now = time(NULL); int n = 0;
     pthread_mutex_lock(&items_lock);
     puts_(b, "[");
-    for (int i = 0; i < nitems; i++) {
+    for (int i = 0; i < nitems; i++) if (own(&items[i])) {
         struct item *t = &items[i];
-        putf(b, "%s{\"number\":%d,\"kind\":\"%s\",\"repeat\":\"%s\",\"total_s\":%u,\"left_s\":%lld,\"text\":", i ? "," : "", t->number, t->reminder ? "reminder" : "timer", again[t->repeat], t->total,
+        putf(b, "%s{\"number\":%d,\"kind\":\"%s\",\"repeat\":\"%s\",\"total_s\":%u,\"left_s\":%lld,\"text\":", n++ ? "," : "", t->number, t->kind ? "reminder" : "timer", again[t->repeat], t->total,
              t->due > now ? (long long)(t->due - now) : 0LL);
         put_json(b, t->text); puts_(b, "}");
     }

@@ -335,7 +335,7 @@ def main():
                                                                                   {"number": 4, "reminder": 0, "repeat": 0, "total": 60, "due": int(time.time()) - 90000, "text": "old"}], f)
         proc = run(); until(lambda: "audio/speech" in paths(), "the reminder", 14)
         assert json.loads(seen[-1][3])["input"].startswith("Here's your reminder: take the \"bins\" out.") and not any(s[0] in ("stt", "claude") for s in seen), seen
-        left = json.load(open(os.path.join(state, "direct-timers.json"))); assert [x["number"] for x in left] == [3] and 0 < left[0]["due"] - time.time() < 90000, left
+        saved = lambda: json.load(open(os.path.join(state, "direct-timers.json"))); until(lambda: saved()[0]["due"] > time.time(), "its next day"); left = saved(); assert [x["number"] for x in left] == [3] and 0 < left[0]["due"] - time.time() < 90000, left
         print("ok   a reminder due while the Echo was off: spoken, and set for the next day; a timer of yesterday let go")
         text = open(log).read()
         assert not any(k in text for k in ("K-stt", "K-tts", "K-claude", "K-gemini", "K-new")), "a key in the log"

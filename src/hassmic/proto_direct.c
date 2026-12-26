@@ -1031,17 +1031,10 @@ static void answer(unsigned run, const int16_t *pcm, size_t n, int word, int fol
     free(a);
 }
 
-/* Reminders that came due (direct_tools.c), spoken once the Echo is free.  core_lock */
-static struct { char id[24], text[200]; } due[4]; static int ndue;
-static void say_later(const char *id, const char *text)
-{
-    pthread_mutex_lock(&core_lock);
-    if (ndue == 4) memmove(due, due + 1, sizeof *due * (size_t)--ndue);
-    snprintf(due[ndue].id, sizeof due[ndue].id, "%s", id); snprintf(due[ndue].text, sizeof due[ndue].text, "%s", text); ndue++;
-    pthread_cond_signal(&wake_worker);
-    pthread_mutex_unlock(&core_lock);
-}
-#define LIVE_OVER "live"                    /* the id of what is said once and is no reminder: a conversation broke off */
+/* Reminders that came due and what else the Echo says by itself (direct_tools.c has them), once it is free */
+static int waits;                           /* core_lock: something may be there, looked for now or as soon as it is free */
+static void due(void) { pthread_mutex_lock(&core_lock); waits = 1; pthread_cond_signal(&wake_worker); pthread_mutex_unlock(&core_lock); }
+static int at_rest(void) { return !job && core_state() == IDLE && !live_on(); }        /* core_lock held */
 static void live_over(const char *name, const struct live_fault *f)
 {
     char words[200]; enum trouble t = f ? live_trouble(f) : T_NONE;
@@ -1049,24 +1042,18 @@ static void live_over(const char *name, const struct live_fault *f)
     if (said[0]) log_private("direct: live: %s said: %s", name, said);
     noted(t, name);
     snprintf(words, sizeof words, t == T_REACH ? "Sorry, the connection to %s broke off." : troubles[t].say, name);
-    say_later(LIVE_OVER, words);
+    tools_say(ITEM_NOTE, words);
 }
 static void remind(void)
 {
-    char id[24], text[200], words[480]; unsigned run;
+    char words[480]; int n = tools_next(words, sizeof words);
     pthread_mutex_lock(&core_lock);
-    snprintf(id, sizeof id, "%s", due[0].id); snprintf(text, sizeof text, "%s", due[0].text);
-    memmove(due, due + 1, sizeof *due * (size_t)--ndue);
-    run = gen; stop_run = 0;
+    unsigned run = gen; int go = n && at_rest();
+    if (go) stop_run = 0;
     pthread_mutex_unlock(&core_lock);
-    int once = !strcmp(id, LIVE_OVER);
-    if (once) snprintf(words, sizeof words, "%s", text);
-    else snprintf(words, sizeof words, strncmp(id, SENSE_ALERT, sizeof SENSE_ALERT - 1) ? "Here's your reminder: %s. Again: %s." : "%s Again: %s", text, text);
-    if ((!conf_load() && speak(run, words, 0)) || once) return;
-    pthread_mutex_lock(&core_lock);         /* no voice for it: it rings, with its words on the page and the screen */
-    if (run == gen) core_timer_finished(id, text, 0);
-    else if (ndue < 4) { snprintf(due[ndue].id, sizeof due[ndue].id, "%s", id); snprintf(due[ndue].text, sizeof due[ndue].text, "%s", text); ndue++; }     /* a request came first: after it */
-    pthread_mutex_unlock(&core_lock);
+    if (!go) return;
+    int aloud = !conf_load() && speak(run, words, 0);
+    if (aloud || mine(run)) tools_said(n, aloud);       /* else a request came first: after it */
 }
 
 static void *worker(void *arg)
@@ -1074,11 +1061,11 @@ static void *worker(void *arg)
     int16_t *pcm = arg;
     for (;;) {
         pthread_mutex_lock(&core_lock);
-        while (!job && !(ndue && core_state() == IDLE && !live_on())) {
+        while (!job && !(waits && at_rest())) {
             struct timespec t; clock_gettime(CLOCK_REALTIME, &t); t.tv_sec++;
-            if (ndue) pthread_cond_timedwait(&wake_worker, &core_lock, &t); else pthread_cond_wait(&wake_worker, &core_lock);
+            if (waits) pthread_cond_timedwait(&wake_worker, &core_lock, &t); else pthread_cond_wait(&wake_worker, &core_lock);
         }
-        if (!job) { pthread_mutex_unlock(&core_lock); remind(); continue; }
+        if (!job) { waits = 0; pthread_mutex_unlock(&core_lock); remind(); continue; }
         int what = job, word = by_word, follow = follows; unsigned run = gen; size_t n = mic_n;
         job = JOB_NONE; stop_run = 0;
         memcpy(pcm, mic, n * 2);            /* the next request may begin meanwhile */
@@ -1610,8 +1597,8 @@ void direct_start(void)
     pthread_detach(t);
     if (!conf_load()) { zone_tell(); mcp_fresh(&conf); wake_apply(); }        /* (said at once what is wrong with it) */
     conf_free();
-    tools_start(&(struct tool_hooks){ say_later, speech_choice });
-    sense_start(say_later);
+    tools_start(&(struct tool_hooks){ due, speech_choice });
+    sense_start();
     radio_begin();
     pthread_mutex_lock(&core_lock);
     sntp_enabled(1);                        /* no Home Assistant gives the time, and certificates need it */

@@ -245,7 +245,29 @@ def clock(port):
     finally: echo.proc.kill()
 
 
-SCENES = [done, unsure, slow, slowly, refused, asks, clock]
+def reminders(port):
+    """A due reminder is kept until it was said"""
+    gate = threading.Event(); echo = Echo(port, lambda service, j: gate.wait(20) and text("Fine."))
+    due = lambda n, ago, name, **kw: {"number": n, "reminder": 1, "repeat": 0, "total": 0, "due": int(time.time()) - ago, "text": name, **kw}
+    told = lambda: [w[len("Here's your reminder: "):].split(".")[0] for w in echo.said() if w.startswith("Here's")]
+    left = lambda: [t["text"] for t in echo.read("direct-timers.json")]
+    try:
+        names = [f"thing {i}" for i in range(7)]
+        echo.stop(); echo.write("direct-timers.json", json.dumps([due(9, -3, "every day", repeat=1), *(due(i + 1, -2, n) for i, n in enumerate(names))])); echo.start()
+        echo.begin("Hello?"); time.sleep(3.5); assert not told() and len(left()) == 8, (told(), left())
+        yield "due while a question is answered: they wait, and are still saved"
+        echo.stop(signal.SIGKILL); gate.set(); echo.start(); echo.until(lambda: len(told()) == 8, "all reminders", 20); echo.until(lambda: left() == ["every day"] and echo.read("direct-timers.json")[0]["due"] > time.time() + 80000, "the file, the daily one set for tomorrow")
+        assert told() == names + ["every day"], told()
+        time.sleep(1); assert len(told()) == 8
+        yield "the power is cut meanwhile: all eight are said after it, each once, and the daily one waits for tomorrow"
+        echo.stop(); echo.conf["speak"]["url"] = "http://127.0.0.1:9"; echo.configure(); echo.write("direct-timers.json", json.dumps([due(1, 1, "the oven")])); echo.start()
+        echo.until(lambda: left() == [], "the ring"); assert "oven rings" in echo.log()
+        yield "no voice: it rings instead"
+    except BaseException: print(echo.log()[-3000:]); raise
+    finally: gate.set(); echo.proc.kill()
+
+
+SCENES = [done, unsure, slow, slowly, refused, asks, clock, reminders]
 if len(sys.argv) == 3 and sys.argv[1] == "-1":
     i = [s.__name__ for s in SCENES].index(sys.argv[2])
     for line in SCENES[i](26300 + 2 * i): print("ok  ", line, flush=True)

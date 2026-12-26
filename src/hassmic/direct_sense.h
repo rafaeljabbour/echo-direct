@@ -5,11 +5,9 @@
 #include "direct_buf.h"
 #include "json.h"
 
-/* direct mode starts: the sensors whose setting is on run from here (Home Assistant mode: proto_esphome.c serve).  SAY
- * speaks a text once the Echo is free (proto_direct.c say_later: it takes core_lock) */
-void sense_start(void (*say)(const char *id, const char *text));
+/* direct mode starts: the sensors whose setting is on run from here (Home Assistant mode: proto_esphome.c serve) */
+void sense_start(void);
 void sense_heard(const char *event);                /* struct proto's sound: core_lock held, the detector's thread */
-#define SENSE_ALERT "alert-"                        /* how the id of what it has said begins: no reminder */
 
 /* The AIs' tools (direct_tools.c); no lock held */
 void sense_room(struct buf *b);

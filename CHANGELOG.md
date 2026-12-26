@@ -19,6 +19,8 @@ What changed for people using the Echo, newest first. Details and measurements a
   asked. Now the Echo listens after a question, for the AI that asked. Silence ends it.
 - **Right after a start** the Echo may not know the time yet, and then no certificate is valid to it. It said "I can't reach Claude", as if the
   service or the network were down. Now it says what is missing: the time, which it gets by itself within a minute.
+- **No reminder is lost while the Echo is busy.** Those that came due during a question or a live conversation had room for four, and were
+  gone when the power was. Now each is kept until it was said, however many there are.
 
 ## 2026-12-26 — One key, one form, and it says whether it works
 

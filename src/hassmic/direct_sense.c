@@ -20,6 +20,7 @@
 #include "core.h"
 #include "direct.h"
 #include "direct_sense.h"
+#include "direct_tools.h"
 #include "http.h"
 #include "logread.h"
 #include "sound.h"
@@ -34,7 +35,6 @@
 #define HEARD_MAX 8
 
 static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
-static void (*say)(const char *id, const char *text);
 static atomic_int running;
 
 enum { BY_WIFI, BY_ULTRASOUND, WAYS };
@@ -83,22 +83,22 @@ static void pushed(int rc, const char *why)
 
 /* ---------------------------------------------------------------- telling: aloud, and on the phone */
 
-struct alert { char id[24], text[200]; const char *priority; };
-/* its own thread: SAY takes core_lock, which the detector holds as it tells, and the phone's server may be slow */
+struct alert { char text[200]; const char *priority; };
+/* its own thread: tools_say may wait for core_lock, which the detector holds as it tells, and the phone's server may be slow */
 static void *alert_thread(void *arg)
 {
     struct alert *a = arg; char why[160] = "", url[PHONE_MAX + 2]; int rc = -1;
-    if (say) say(a->id, a->text);
+    if (atomic_load(&running)) tools_say(ITEM_ALERT, a->text);
     int phone = phone_url(url); memset(url, 0, sizeof url);
     for (int i = 0; phone && rc && i < 3; i++) { if (i) sleep(i == 1 ? 5 : 30); rc = push(a->text, a->priority, why, sizeof why); }
     if (phone) pushed(rc, why);
     free(a);
     return NULL;
 }
-static void tell(const char *id, const char *text, const char *priority)
+static void tell(const char *text, const char *priority)
 {
     struct alert *a = calloc(1, sizeof *a); pthread_t t;
-    if (a) { snprintf(a->id, sizeof a->id, SENSE_ALERT "%s", id); snprintf(a->text, sizeof a->text, "%s", text); a->priority = priority; }
+    if (a) { snprintf(a->text, sizeof a->text, "%s", text); a->priority = priority; }
     if (!a || pthread_create(&t, NULL, alert_thread, a)) { free(a); fprintf(stderr, "direct: an alert could not be told\n"); return; }
     pthread_detach(t);
 }
@@ -106,9 +106,9 @@ static void tell(const char *id, const char *text, const char *priority)
 /* ---------------------------------------------------------------- sounds */
 
 /* the two that are told unasked.  "may have": the detector is mistaken now and then, and nothing checks it here */
-static const struct { const char *event, *id, *text, *priority; } alarms[] = {
-    { "smoke_or_co_alarm", "smoke", "I may have heard a smoke or carbon monoxide alarm. Please check.", "urgent" },
-    { "glass_break", "glass", "I may have heard glass breaking. Please check.", "high" },
+static const struct { const char *event, *text, *priority; } alarms[] = {
+    { "smoke_or_co_alarm", "I may have heard a smoke or carbon monoxide alarm. Please check.", "urgent" },
+    { "glass_break", "I may have heard glass breaking. Please check.", "high" },
 };
 #define ALARMS (sizeof alarms / sizeof *alarms)
 static time_t quiet_until[ALARMS];          /* mu */
@@ -125,7 +125,7 @@ void sense_heard(const char *event)
     for (size_t k = 0; k < ALARMS; k++) if (!strcmp(alarms[k].event, event) && now >= quiet_until[k]) { quiet_until[k] = now + AGAIN_S; due = (int)k; }
     pthread_mutex_unlock(&mu);
     LOGT(LOG_REQUESTS, "direct: heard: %s\n", event);
-    if (due >= 0) tell(alarms[due].id, alarms[due].text, alarms[due].priority);
+    if (due >= 0) tell(alarms[due].text, alarms[due].priority);
 }
 
 /* ---------------------------------------------------------------- motion */
@@ -148,14 +148,14 @@ static void motion_changed(int w)           /* that sensor's thread, no locks he
     if (m == 1 && moved[w].was != 1 && now >= notify.from && now < notify.until) { asked = 1; notify.until = 0; }
     moved[w].was = m;
     pthread_mutex_unlock(&mu);
-    if (asked) tell("motion", "You asked me to tell you when something moves: I just noticed movement.", "default");
+    if (asked) tell("You asked me to tell you when something moves: I just noticed movement.", "default");
 }
 static void wifi_moved(void) { motion_changed(BY_WIFI); }
 static void ultrasound_moved(void) { motion_changed(BY_ULTRASOUND); }
 
-void sense_start(void (*how)(const char *id, const char *text))
+void sense_start(void)
 {
-    say = how; atomic_store(&running, 1);
+    atomic_store(&running, 1);
     /* each has its thread from here on and does nothing while its setting is off */
     wifimotion_start(wifi_moved); ultrasound_start(ultrasound_moved); ambtemp_start(NULL);
 }

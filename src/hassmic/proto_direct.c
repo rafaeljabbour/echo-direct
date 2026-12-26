@@ -243,10 +243,11 @@ static int keep(void *arg, const void *d, size_t n)
 }
 
 /* Why a service gave no answer, for the one who asked: said aloud, and shown on the settings page */
-enum trouble { T_NONE, T_CUT, T_REACH, T_KEY, T_CREDIT, T_BUSY, T_MODEL, T_DOWN, T_SLOW, T_REFUSED, T_ODD, T_HERE, T_KINDS };
+enum trouble { T_NONE, T_CUT, T_REACH, T_CLOCK, T_KEY, T_CREDIT, T_BUSY, T_MODEL, T_DOWN, T_SLOW, T_REFUSED, T_ODD, T_HERE, T_KINDS };
 static const struct { const char *id, *say; } troubles[T_KINDS] = {
     [T_NONE] = { "none", "" }, [T_CUT] = { "cut", "" },
     [T_REACH] = { "unreachable", "Sorry, I can't reach %s right now." },
+    [T_CLOCK] = { "clock", "I don't know what time it is yet, and without it I can't connect safely. Please try again in a minute." },
     [T_KEY] = { "key", "%s doesn't accept its key. Please check it on my settings page." },
     [T_CREDIT] = { "credit", "%s has no credit left, or has reached its spending limit. Please check its billing page." },
     [T_BUSY] = { "busy", "%s is getting too many requests. Please try again in a minute." },
@@ -282,6 +283,9 @@ static void noted(enum trouble what, const char *who)
     note.what = what; note.at = mono(); snprintf(note.who, sizeof note.who, "%s", who); snprintf(note.said, sizeof note.said, "%s", said);
     pthread_mutex_unlock(&note_lock);
 }
+
+/* ERR, http.c's or ws.c's, ended a request without an answer.  No certificate is valid by a clock that nobody has set */
+static enum trouble unanswered(const char *err) { return http_cert_refused(err) && !clock_synced() ? T_CLOCK : http_too_slow(err) ? T_SLOW : T_REACH; }
 
 /* STATUS and the body of an error.  The services put different things under one status: OpenAI's 429 is too many
  * requests or no credit (insufficient_quota), Anthropic says 400 for no credit and for a spending limit, Gemini 400 for
@@ -514,7 +518,7 @@ static enum trouble ask(const char *what, const char *base, const char *path, co
     int rc = http_run(&r, err, sizeof err);
     if (rc == HTTP_OK && r.status >= 200 && r.status < 300) return T_NONE;
     if (rc == HTTP_CANCELLED || rc == HTTP_ENDED) return T_CUT;
-    if (rc) { fprintf(stderr, "direct: %s: %s\n", what, err); snprintf(said, sizeof said, "%s", err); return http_too_slow(err) ? T_SLOW : T_REACH; }
+    if (rc) { fprintf(stderr, "direct: %s: %s\n", what, err); snprintf(said, sizeof said, "%s", err); return unanswered(err); }
     if (out->p) mask_key(out->p, out->n, key);
     enum trouble t = trouble_of(r.status, out);
     fprintf(stderr, "direct: %s: HTTP %d (%s)\n", what, r.status, troubles[t].id);
@@ -874,7 +878,7 @@ static enum trouble live_trouble(const struct live_fault *f)
     if (f->said[0] == '{' || f->said[0] == '[') return trouble_of(f->status, &(struct buf){ .p = (char *)f->said, .n = strlen(f->said) });      /* the body of a refusal */
     snprintf(said, sizeof said, "%.239s", f->said);
     if (f->status == 400 && strcasestr(said, "is not found")) return T_MODEL;       /* (Gemini closes with 1008 and "models/x is not found for API version ...") */
-    return f->status ? trouble_from(f->status, f->code) : T_REACH;
+    return f->status ? trouble_from(f->status, f->code) : unanswered(said);
 }
 static void live_over(const char *name, const struct live_fault *f);
 

@@ -2,7 +2,7 @@
 """Direct mode when something goes wrong in the middle of a question, on build/hassmic-host against stand-ins of the services:
 what was done for it stays known, and nobody claims to know what they cannot.  Each scene has an Echo of its own, and they run at the same time:
 `fake_direct_faults.py [scene ...]`."""
-import array, json, math, os, signal, subprocess, sys, tempfile, threading, time
+import array, json, math, os, signal, ssl, subprocess, sys, tempfile, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from webclient import Browser, wait_port
@@ -229,7 +229,23 @@ def asks(port):
     finally: echo.proc.kill()
 
 
-SCENES = [done, unsure, slow, slowly, refused, asks]
+def clock(port):
+    """No certificate is valid by a clock that nobody has set: that is what it says then, not that a service is down"""
+    echo = Echo(port, lambda service, j: text("Fine."))
+    try:
+        pem = echo.f("own.pem"); subprocess.run(["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes", "-days", "2", "-subj", "/CN=localhost", "-keyout", pem + ".key", "-out", pem], check=True, capture_output=True)
+        tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); tls.load_cert_chain(pem, pem + ".key")
+        safe = ThreadingHTTPServer(("127.0.0.1", 0), BaseHTTPRequestHandler); safe.socket = tls.wrap_socket(safe.socket, server_side=True); threading.Thread(target=safe.serve_forever, daemon=True).start()
+        echo.conf["routes"][0]["url"] = f"https://127.0.0.1:{safe.server_port}/v1"; echo.configure()
+        _, words = echo.ask("Hello?"); assert "can't reach Haiku" in words, words
+        echo.write("clock-from", ""); echo.stop(); echo.start(); echo.browser = None
+        _, words = echo.ask("Hello?"); assert words.startswith("I don't know what time it is yet") and echo.page()["trouble"]["what"] == "clock", words
+        yield "a certificate refused before the clock is set: it says so; after it is set, the service cannot be reached"
+    except BaseException: print(echo.log()[-3000:]); raise
+    finally: echo.proc.kill()
+
+
+SCENES = [done, unsure, slow, slowly, refused, asks, clock]
 if len(sys.argv) == 3 and sys.argv[1] == "-1":
     i = [s.__name__ for s in SCENES].index(sys.argv[2])
     for line in SCENES[i](26300 + 2 * i): print("ok  ", line, flush=True)

@@ -238,6 +238,7 @@ The Echo says why, and the AI page keeps the last reason with the service's own 
 | "... doesn't know the model" | the model's name is misspelled or retired |
 | "... is having trouble right now" | the service itself is down |
 | "... took too long to answer" | see below |
+| "I don't know what time it is yet" | the Echo started a moment ago; if it stays so, it cannot reach a time server (NTP) |
 
 **How long it may take.** A question has three minutes from its last word to its answer, tools included, because a computer at home may be
 slow. A cloud service has 30 seconds of that for each request, and so has a service at home that has a second one to stand in for it. The

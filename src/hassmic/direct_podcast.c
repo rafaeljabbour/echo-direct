@@ -21,6 +21,7 @@
 #include <strings.h>
 #include <time.h>
 #include "a2dp_codec.h"
+#include "clock.h"
 #include "direct_match.h"
 #include "direct_podcast.h"
 #include "http.h"
@@ -352,7 +353,7 @@ static void told(struct buf *b, int exact, const struct limit *l)
     puts_(b, "{\"podcast\":"); put_json(b, t.by); puts_(b, ",\"episode\":"); put_json(b, t.name);
     pthread_mutex_lock(&P.lock); char by[120]; snprintf(by, sizeof by, "%s", P.now.by); pthread_mutex_unlock(&P.lock);
     puts_(b, ",\"by\":"); put_json(b, by);
-    if (t.date) { time_t d = (time_t)t.date; struct tm tm; localtime_r(&d, &tm); strftime(s, sizeof s, ",\"date\":\"%A %Y-%m-%d %H:%M\"", &tm); puts_(b, s); }
+    if (t.date) { struct tm tm; local_time((time_t)t.date, &tm); strftime(s, sizeof s, ",\"date\":\"%A %Y-%m-%d %H:%M\"", &tm); puts_(b, s); }
     if (t.at.ms >= 1000) { puts_(b, ",\"goes_on_at\":"); clock_of(b, t.at.ms / 1000); }
     if (t.secs) { puts_(b, ",\"length\":"); clock_of(b, t.secs); }
     if (!exact) puts_(b, ",\"note\":\"no podcast is called exactly that: if this is another one, search again with who makes it\"");

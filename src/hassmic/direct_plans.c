@@ -21,7 +21,6 @@
 
 /* ---------------------------------------------------------------- the time */
 
-static void local(time_t t, struct tm *tm) { tzset(); localtime_r(&t, tm); }       /* (the zone may have come since) */
 static void path(char *out, size_t cap)     /* of the list below */
 {
     const char *d = getenv("HASSMIC_STATE");
@@ -36,7 +35,7 @@ void plans_now(struct buf *b)
 {
     time_t t = time(NULL); struct tm tm; char s[100];
     if (!time_known()) { puts_(b, "The speaker does not know the current time yet."); return; }
-    local(t, &tm); strftime(s, sizeof s, "It is %A, %d %B %Y, %H:%M (%Z).", &tm); puts_(b, s);
+    local_time(t, &tm); strftime(s, sizeof s, "It is %A, %d %B %Y, %H:%M (%Z).", &tm); puts_(b, s);
 }
 
 /* ---------------------------------------------------------------- timers and reminders */
@@ -104,7 +103,7 @@ static void load(void)
             i->total = (unsigned)json_int(&j, json_get(&j, k, "total"), 0);
             i->due = (time_t)json_int(&j, json_get(&j, k, "due"), 0); json_str(&j, json_get(&j, k, "text"), i->text, sizeof i->text);
             if (i->number <= 0 || i->due <= 0) continue;
-            struct tm tm; local(i->due, &tm); i->snoozed = (time_t)json_int(&j, json_get(&j, k, "snoozed"), 0); i->began = (time_t)json_int(&j, json_get(&j, k, "began"), 0);
+            struct tm tm; local_time(i->due, &tm); i->snoozed = (time_t)json_int(&j, json_get(&j, k, "snoozed"), 0); i->began = (time_t)json_int(&j, json_get(&j, k, "began"), 0);
             int old = (int)json_int(&j, json_get(&j, k, "repeat"), 0);      /* (until December 2026: 1 daily, 2 on weekdays, 3 weekly) */
             i->days = (int)json_int(&j, json_get(&j, k, "days"), old == 1 ? EVERY_DAY : old == 2 ? WORK_DAYS : old == 3 ? 1 << tm.tm_wday : 0) & EVERY_DAY;
             i->minute = (int)json_int(&j, json_get(&j, k, "minute"), tm.tm_hour * 60 + tm.tm_min);
@@ -131,7 +130,7 @@ static void drop(int i, int cancelled)
 /* T's time of day on the next of its days, summer time and all; -1: none */
 static time_t following(const struct item *t, time_t now)
 {
-    struct tm from; local(t->due, &from);
+    struct tm from; local_time(t->due, &from);
     for (int d = 1; d < 40000; d++) {
         struct tm tm = { .tm_year = from.tm_year, .tm_mon = from.tm_mon, .tm_mday = from.tm_mday + d, .tm_hour = t->minute / 60, .tm_min = t->minute % 60, .tm_isdst = -1 };
         time_t due = mktime(&tm);
@@ -207,7 +206,7 @@ int plans_next(char *words, size_t cap, enum item_kind *kind)
     pthread_mutex_lock(&items_lock);
     for (int i = 0; i < nitems; i++) if (to_say(&items[i], now) && (!t || at(&items[i]) < at(t))) t = &items[i];
     if (t) {
-        char then[40]; struct tm tm; local(at(t), &tm); strftime(then, sizeof then, "%A, %H:%M", &tm);
+        char then[40]; struct tm tm; local_time(at(t), &tm); strftime(then, sizeof then, "%A, %H:%M", &tm);
         const char *what = kinds[t->kind].timed ? then : t->text;
         n = t->number; *kind = t->kind; snprintf(words, cap, kinds[t->kind].words, what, what);
     }
@@ -227,7 +226,7 @@ void plans_said(int number, int aloud)
 }
 
 static void no(struct buf *b, const char *why) { puts_(b, "{\"error\":"); put_json(b, why); puts_(b, "}"); }
-static void when(struct buf *b, time_t t) { struct tm tm; char s[60]; local(t, &tm); strftime(s, sizeof s, "%A %Y-%m-%d %H:%M", &tm); put_json(b, s); }
+static void when(struct buf *b, time_t t) { struct tm tm; char s[60]; local_time(t, &tm); strftime(s, sizeof s, "%A %Y-%m-%d %H:%M", &tm); put_json(b, s); }
 static void again(struct buf *b, int set)   /* the days as set_reminder takes them, Monday first */
 {
     int n = 0; puts_(b, "[");
@@ -315,7 +314,7 @@ static int given(const struct json *j, int a, const char *name)
 static const char *time_of(const struct json *j, int a, struct item *t)
 {
     struct tm tm; char at[40]; int y, mo, r = given(j, a, "repeat"); time_t now = time(NULL);
-    local(t->due, &tm);
+    local_time(t->due, &tm);
     if (!t->due || given(j, a, "at") >= 0) {
         json_str(j, json_get(j, a, "at"), at, sizeof at); memset(&tm, 0, sizeof tm); tm.tm_isdst = -1;
         if (sscanf(at, "%4d-%2d-%2d%*[T ]%2d:%2d", &y, &mo, &tm.tm_mday, &tm.tm_hour, &tm.tm_min) != 5 || mo < 1 || mo > 12 || tm.tm_mday < 1 || tm.tm_mday > 31 ||

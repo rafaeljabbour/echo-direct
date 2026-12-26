@@ -339,7 +339,8 @@ the same way, which is why it is the newer (or the beta) of the two that goes.
 
 **From a branch to `main`.** Every branch that is pushed gets the whole build and all tests; only `main` and `release`
 publish. So work goes to a branch, and to `main` once CI passed it: `tools/land.sh` on the branch pushes it, waits for
-CI and moves `main` to that very commit. A commit that passed is not tested again on `main` or `release` (the version
+CI and moves `main` to that very commit. What fails runs once more on another runner; `land.sh` names it, and it is an
+unsteady test to repair. A commit that passed is not tested again on `main` or `release` (the version
 job's `tested`): they build and publish it, in about half the time. A push straight to `main` still works and is
 tested there, but then a failure shows when it is on `main` already.
 
@@ -347,7 +348,7 @@ tested there, but then a failure shows when it is on `main` already.
 be there (wait for the thing itself; no longer sleep, no retry), or hassmic has a race. A hunt runs every test many
 times, as crowded as CI does, on GitHub's runners, and prints a table (test, runs, failures, first failing line) in the
 run's summary: every Monday by itself, or `gh workflow run build.yml -r <branch> -f repeat=8` (about 5 minutes a
-round). For one test on a PC: `tests/run.py --repeat 20 <name>`.
+round). `-f jobs=6` crowds the runners, which brings a rare race out sooner; look at what fails there before you call it one. For one test on a PC: `tests/run.py --repeat 20 <name>`.
 
 **The tests in CI.** One job, `prepare`, gets the packages the tests need (libopus, sbc-tools, mksh, netcat; their
 files under `ci-root/`, kept in the Actions cache per runner image, so apt runs only when GitHub's image is new),

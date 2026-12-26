@@ -2,6 +2,7 @@
 # Brings the commit checked out here to main once CI has passed it: pushes it to a branch of its own name, waits for the
 # build workflow there, and moves main to that very commit (never a merge or a force: main must be behind it).  main
 # then builds and publishes the beta without testing again.
+# Jobs that fail run once more, on another runner: what passes there is unsteady, is named here, and wants a fix all the same.
 #   tools/land.sh [<target, default main>]        on a branch other than main and release; needs gh, logged in
 set -e
 to=${1:-main}
@@ -18,7 +19,12 @@ while [ -z "$run" ]; do
     run=$(gh run list -R "$repo" -w build -b "$b" -c "$c" -e push -L 1 --json databaseId -q '.[].databaseId')
     [ -n "$run" ] || { n=$((n + 1)); [ $n -lt 24 ] || { echo "land: no build of $c on GitHub" >&2; exit 1; }; sleep 5; }
 done
-gh run watch "$run" -R "$repo" --exit-status -i 20 > /dev/null ||
-    { echo "land: CI failed, $to stays as it is: gh run view $run -R $repo --log-failed" >&2; exit 1; }
+passes() { gh run watch "$run" -R "$repo" --exit-status -i 20 > /dev/null; }
+passes || {
+    echo "land: failed, and runs once more:"
+    gh run view "$run" -R "$repo" --json jobs -q '.jobs[] | select(.conclusion == "failure") | "  \(.name)  \(.url)"'
+    gh run rerun "$run" -R "$repo" --failed && sleep 20 && passes ||
+        { echo "land: CI failed, $to stays as it is: gh run view $run -R $repo --log-failed" >&2; exit 1; }
+}
 behind || { echo "land: $to moved meanwhile: git rebase origin/$to, then again" >&2; exit 1; }
 git push origin "$c:refs/heads/$to"

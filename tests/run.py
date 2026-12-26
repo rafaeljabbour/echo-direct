@@ -12,6 +12,7 @@ whose text files go into build/test-logs/<name>.files when it fails.  Logs in bu
 each took in build/test-logs/times.json (to keep DURATIONS true).
 Ubuntu 24.04 lets only programs with an AppArmor profile make user namespaces: sysctl
 kernel.apparmor_restrict_unprivileged_userns=0 (CI does).
+The time zone is UTC, as on CI's runners: a test that means another one says so.
 
 --shard K/N runs the K-th of N shards: the tests packed by DURATIONS (each alone on this PC, 2026-12-08) onto -j
 lanes, longest first, so every shard ends at about the same time.  CI runs eight shards, two at a time each, with
@@ -281,7 +282,7 @@ def run(name, argv, timeout, logdir, tag=""):
         f.write("$ " + shlex.join(argv) + "\n"); f.flush()
         try:
             rc = subprocess.run(netns(argv, peer=name in PEER_TESTS, name=name), cwd=ROOT, stdout=f, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
-                                timeout=timeout, env=dict(os.environ, TMPDIR=tmp, HASSMIC_LOG_TOPICS="all")).returncode
+                                timeout=timeout, env=dict(os.environ, TMPDIR=tmp, TZ="UTC", HASSMIC_LOG_TOPICS="all")).returncode
         except subprocess.TimeoutExpired:
             rc = "timeout"
             f.write(f"\n*** killed after {timeout} s\n")

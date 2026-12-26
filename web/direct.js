@@ -5,16 +5,17 @@
 // to a service (its address), or to one entry alone ("own": its label), and is sent only when it was typed.  The Echo tests what
 // a save changed, and says of each service how it did last ("tried"), in a test or in a question.
 
-let dir = null, dirLists = {}, dirAt = 0, dirSig = '', dirBox = null, dirCardBox = null, dirMoreBox = null, dirFolds = [], dirPoll = null;
+let dir = null, dirLists = {}, dirAt = 0, dirSig = '', dirBox = null, dirGroups = null, dirFolds = [], dirPoll = null;
 
 // A card of another file on the AI page.  web/direct_*.js registers it, once, at its top level:
 //
 //   directCard({
 //     id: 'sense',                 its own word, a-z and -: the card's element is #dir-card-sense
 //     title: 'Senses',             the heading, always shown
-//     order: 30,                   smaller comes first (sense 30, connect 40, radio 50)
+//     group: 'does',               the part of the page it stands in (DIR_GROUPS); the last when that is not said
+//     order: 30,                   smaller comes first in it (connect 10, radio 20, phone 30, sense 40)
 //     open: false,                 unfolded at first; what the reader folded is kept while the page is open
-//     summary: () => 'Off',        one line beside the heading while folded: text or a node, no request to the Echo in it.
+//     summary: () => 'Off',        a few words beside the heading while folded: text or a node, no request to the Echo in it.
 //                                  Not read yet: '' (nothing shown)
 //     of: () => dir.x,             what of `dir` it shows, if it does: drawn anew when that is another
 //     render: (el) => { ... },     fills EL, an empty element, with rows (below)
@@ -58,7 +59,7 @@ function directReady(fn) { dirReadyFns.push(fn); if (dir && curPage === 'ai') fn
 function dirFold(id, title, open, summary, fill) {
   if (!dirOpen.has(id)) dirOpen.set(id, !!open);
   const body = h('div', { class: 'dir-fold-body' }), line = h('span', { class: 'dir-fold-sum' });
-  const el = h('details', { class: 'card dir-fold', id: `dir-card-${id}` }, h('summary', { id: `dir-fold-${id}` }, h('span', { class: 'dir-fold-t' }, title), line), body);
+  const el = h('details', { class: 'dir-fold', id: `dir-card-${id}` }, h('summary', { id: `dir-fold-${id}` }, h('span', { class: 'dir-fold-t' }, title), line), body);
   let filled = false;
   const draw = () => {
     try { line.replaceChildren(...[summary()].filter((x) => x != null && x !== false)); } catch (e) { console.error(e); line.textContent = ''; }
@@ -78,7 +79,7 @@ function dirFold(id, title, open, summary, fill) {
 function dirCardPaint(card) {
   if (card.el) keepFocus(card.el, () => card.el.redraw());
 }
-// (dirCardBox, apart from what dirPaint draws anew)
+// (dirPaint puts them where they belong)
 const dirCardEls = () => dirCards.map((c) => c.el || (c.el = dirFold(c.id, c.title, c.open, () => c.summary ? c.summary() : '', (el) => c.render(el))));
 
 // What there is to know of each service, but the names of its models and voices, which the Echo has (dirThinks, dirLive): title and
@@ -98,7 +99,7 @@ const DIR_TROUBLE = {
   unreachable: ['Not reached', 'could not be reached', 'It may be switched off, or the Echo is offline.'], key: ['Key refused', 'did not accept its key', 'Put in a new key with Change.'],
   credit: ['No credit', 'has no credit left, or reached its spending limit', 'Top up or raise the limit at the service.'], busy: ['Too busy', 'got too many requests', 'Wait a minute and try again.'],
   model: ['Unknown model', 'does not know the model', 'Check the model\'s name with Change.'], down: ['Out of order', 'has trouble of its own', 'There is nothing to repair here: try again later.'],
-  refused: ['Refused', 'did not take the request', ''], clock: ['No time yet', 'could not be checked: the Echo does not know the time yet', 'It asks the internet for it. Try again in a minute.'], slow: ['Too slow', 'took too long to answer', 'Try again. A computer at home may need a smaller model.'], odd: ['Odd answer', 'gave an answer the Echo did not understand', 'Is it the right address and model?'], cut: ['Interrupted', 'was interrupted', ''], occupied: ['Not now', 'was not possible just then', ''],
+  refused: ['Refused', 'did not take the request', ''], address: ['Wrong address', 'is not at this address', ''], clock: ['No time yet', 'could not be checked: the Echo does not know the time yet', 'It asks the internet for it. Try again in a minute.'], slow: ['Too slow', 'took too long to answer', 'Try again. A computer at home may need a smaller model.'], odd: ['Odd answer', 'gave an answer the Echo did not understand', 'Is it the right address and model?'], cut: ['Interrupted', 'was interrupted', ''], occupied: ['Not now', 'was not possible just then', ''],
 };
 const dirDid = (what) => DIR_TROUBLE[what] || [what, 'failed', ''];
 
@@ -113,6 +114,7 @@ const dirNamed = Object.keys(DIR_SERVICE).filter((id) => DIR_SERVICE[id].url !==
 const dirServiceOf = (e) => dirNamed.find((id) => DIR_SERVICE[id].api === (e.api || 'openai') && dirGoesTo(DIR_SERVICE[id]) === dirGoesTo(e)) || 'other';
 // Those that hear and speak too, as the Echo has them (src/hassmic/speech.c): one key is enough there
 const dirSpeaks = (id) => dir.speech_services.some((s) => s.goes_to === dirGoesTo(DIR_SERVICE[id]));
+const dirAnd = (list) => list.join(', ').replace(/, (?=[^,]*$)/, ' and ');
 const dirOr = (ids) => ids.map(dirCalled).join(' or ');
 const dirOneKey = () => `One ${dirOr(dirNamed.filter(dirSpeaks))} key does all three: it hears you, thinks and speaks. With ${dirOr(dirNamed.filter((id) => !dirSpeaks(id)))} you also need a speech service.`;
 
@@ -169,7 +171,7 @@ window.addEventListener('hashchange', () => setTimeout(() => { if (dirShown()) d
 async function dirTry(...what) { try { for (const w of what) await dirPost(`test ${w}`); } catch (e) { toast(errText(e)); } }
 // How it did last: T is an entry's "tried"
 function dirBadge(t) {
-  const [cls, text] = !t ? ['', 'Not tried yet'] : t.what === 'trying' ? ['', 'Trying…'] : t.what === 'none' ? ['ok', t.ms ? `Works · ${(t.ms / 1000).toFixed(1)} s` : 'Works'] : ['bad', dirDid(t.what)[0]];
+  const [cls, text] = !t ? ['', 'Not tried yet'] : t.what === 'trying' ? ['', 'Trying…'] : t.what === 'none' ? ['ok', t.ms >= 50 ? `Works · ${(t.ms / 1000).toFixed(1)} s` : 'Works'] : ['bad', dirDid(t.what)[0]];
   return h('span', { class: `badge ${cls}`, role: 'status' }, t && t.what === 'trying' ? h('span', { class: 'spin' }) : null, text);
 }
 const dirDay = (d) => { const day = new Date(`${d}T12:00`); return day.toLocaleDateString('en-US', { month: 'long', day: 'numeric', ...(day.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) }); };
@@ -244,7 +246,7 @@ function dirForm(title, save, now = () => null, remove = null) {
   m.onclose = () => { const b = from && [...document.querySelectorAll('[data-k]')].find((x) => x.dataset.k === from && !x.closest('.hidden')); if (b) b.focus({ preventScroll: true }); };
   m.body.append(form);
   m.foot.append(...[msg, remove ? h('button', { class: 'danger dir-remove', onclick: async () => { m.dlg.close(); await remove.do(); } }, remove.label) : null, h('button', { onclick: () => m.dlg.close() }, 'Cancel'), go].filter(Boolean));
-  return { m, show: (...fields) => { form.append(...fields.filter(Boolean)); m.show(); was = typed(); } };
+  return { m, show: (...fields) => { form.append(...fields.flat().filter(Boolean)); m.show(); was = typed(); } };
 }
 // What the Echo answers to BODY under NAME, sealed for this browser: opened under the counter of this request and the answer's nonce
 async function dirSecret(body, name) {
@@ -363,7 +365,7 @@ function dirAiForm(i) {
   const modelHelp = h('p', { class: 'help' }), model = dirPick('dir-model', 'Model', 'model', modelHelp); model.set(r.now ? r.now.model : r.model);
   const url = dirInput('dir-url', r.url, { placeholder: 'http://192.168.1.20:11434/v1' });
   const key = dirInput('dir-key', '', { type: 'password' }), keyHelp = h('p', { class: 'help' }), own = dirOwn(r, fresh, key, () => entryOf(), 'AI');
-  const effort = h('select', { id: 'dir-effort' }, [['', 'Usual'], ['low', 'Low (fastest)'], ['medium', 'Medium'], ['high', 'High (slowest)']].map(([v, t]) => h('option', { value: v }, t)));
+  const first = h('input', { type: 'checkbox', id: 'dir-first' }), effort = h('select', { id: 'dir-effort' }, [['', 'Usual'], ['low', 'Low (fastest)'], ['medium', 'Medium'], ['high', 'High (slowest)']].map(([v, t]) => h('option', { value: v }, t)));
   effort.value = r.effort || '';
   const urlField = dirField('dir-url', 'Address', url, 'Where its OpenAI-style API is, as Ollama, LM Studio, vLLM and many services have one: usually ending in /v1. Plain http:// only for a server in your own network.');
   const entryOf = () => {
@@ -400,7 +402,7 @@ function dirAiForm(i) {
     if (!model.value()) more.open = true;
   };
   url.oninput = () => paint(false);
-  const namesField = dirField('dir-names', 'Names', names, 'What you say after the wake word to ask this one, such as "smart" or "my computer". Several with commas between them; none for the AI that answers when no name is said.');
+  const namesField = dirField('dir-names', 'Names', names, 'What you say after the wake word to ask this one, such as "smart" or "my computer". Several with commas between them.');
   const more = h('details', { class: 'more dir-form-more', open: !fresh }, h('summary', {}, alone ? 'Model, names and more' : 'Model and more'),
     model.el, voices.map((f) => f.el),
     dirField('dir-title', 'Title', title, 'What the Echo calls it when it says that it cannot reach it.'), alone ? namesField : null,
@@ -413,7 +415,8 @@ function dirAiForm(i) {
     if (!e.model) return dirBad(model.at(), 'Which model?');
     if (!e.title) return dirBad(title, 'Give it a title.');
     const c = dirConfig(at), n = fresh ? -1 : dirWhere(at, r);
-    if (n < 0) c.routes.push(e); else c.routes[n] = e;
+    if (n >= 0) c.routes.splice(n, 1);
+    c.routes.splice(first.checked ? 0 : n < 0 ? c.routes.length : n, 0, e);
     // its key hears and speaks too, where nothing else does yet
     if (service.value !== 'other' && dirSpeaks(service.value) && !e.own) for (const w of ['listen', 'speak']) if (e.url && !dirReady(at[w])) c[w] = { ...c[w], url: e.url };
     await dirSave(c, `${e.title} saved`);
@@ -421,7 +424,7 @@ function dirAiForm(i) {
   }, (at) => { const x = !fresh && at.routes[dirWhere(at, r)]; return fresh ? null : x && dirEntry(x); }, fresh ? null : { label: 'Remove…', do: async () => { if (await ask({ title: `Remove ${r.title}?`, ok: 'Remove', danger: true, body: ['Its settings go from the Echo, and its key too unless something else here uses it.'] })) dirChange((c) => c.routes.splice(i, 1), `${r.title} removed`, began); } });
   paint(fresh);
   f.show(dirField('dir-service', 'Service', service, fresh && !(dirReady(dir.listen) && dirReady(dir.speak)) ? dirOneKey() : null), urlField,
-    h('div', { class: 'field' }, h('label', { for: 'dir-key' }, 'Key'), key, keyHelp), own.box, alone ? null : namesField, more);
+    h('div', { class: 'field' }, h('label', { for: 'dir-key' }, 'Key'), key, keyHelp), own.box, alone ? null : [namesField, h('div', { class: 'field' }, h('label', { for: 'dir-first', class: 'dir-tick' }, first, ' Answers when you say no name'))], more);
   (fresh || dirFailed(r.tried) ? key : service).focus();
   dirRead(f.m.dlg, () => paint(false));
 }
@@ -486,14 +489,14 @@ function dirLiveSays(r) {
   return [r.live.always ? 'every question starts a conversation' : `“${homeWake()}, talk to ${r.names[0] || r.title}”`, w ? `or just “${w.name}”` : null].filter(Boolean).join(', ');
 }
 function dirAiRow(r, i) {
-  const at = dir, says = r.names.length ? r.names.map((n) => `“${n}”`).join(' or ') : null, own = dirServiceOf(r) === 'other', voice = (r.voices || {})[dir.speak.goes_to];
+  const live = r.live && r.live.on, says = r.names.length ? r.names.map((n) => `“${n}”`).join(' or ') : null, own = dirServiceOf(r) === 'other', voice = (r.voices || {})[dir.speak.goes_to];
   return h('div', { class: 'row info' },
-    h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, h('span', {}, r.title), i === 0 ? h('span', { class: 'badge acc' }, 'Default') : null, dirBadge(r.tried)),
+    h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, h('span', {}, r.title), dirBadge(r.tried)),
       h('p', { class: 'help dir-says' }, i === 0 ? `Answers when you say no name${says ? `, or ${says}` : ''}` : says ? `Answers when you say ${says} first` : 'Has no name yet, so nothing reaches it: give it one with Change'),
       h('div', { class: 'row-val' }, h('span', { class: 'row-val-sub' }, `${r.now.model} · ${own ? r.goes_to : DIR_SERVICE[dirServiceOf(r)].name}${r.own ? ' · its own key' : ''}${voice ? ` · voice ${voice}` : ''}`)), voice && voice === dir.voice_gone ? h('p', { class: 'help' }, `The speaking service does not have the voice “${voice}”, so ${r.title} speaks with the usual one. Pick another with Change.`) : null, dirInstead(r), dirWhy(r.tried),
-      r.live && r.live.on ? h('div', { class: 'row-val' }, h('span', { class: 'badge' }, 'Live'), dirBadge(r.live_tried), h('span', { class: 'row-val-sub' }, dirLiveSays(r))) : null, r.live && r.live.on ? [dirInstead(r.live, r.live_now), dirWhy(r.live_tried)] : null),
-    h('div', { class: 'ctl btns' }, i ? dirBtn(`first ${i}`, 'Make default', () => dirChange((c) => c.routes.unshift(...c.routes.splice(i, 1)), `${r.title} answers when no name is said`, at)) : null,
-      dirBtn(`test ${i}`, 'Test', () => dirTry(String(i)), { 'aria-label': `Test ${r.title}` }), r.live && r.live.on ? dirBtn(`test live-${i}`, 'Test live', () => dirTry(`live-${i}`), { 'aria-label': `Test a live conversation with ${r.title}` }) : null, dirBtn(`change ${i}`, 'Change…', () => dirAiForm(i), { 'aria-label': `Change ${r.title}` })));
+      live ? h('div', { class: 'row-val' }, h('span', { class: 'badge' }, 'Live'), dirBadge(r.live_tried), h('span', { class: 'row-val-sub' }, dirLiveSays(r))) : null, live ? [dirInstead(r.live, r.live_now), dirWhy(r.live_tried)] : null),
+    h('div', { class: 'ctl btns' }, dirBtn(`test ${i}`, 'Test', () => dirTry(String(i), ...(live ? [`live-${i}`] : [])), { 'aria-label': `Test ${r.title}` }),
+      dirBtn(`change ${i}`, 'Change…', () => dirAiForm(i), { 'aria-label': `Change ${r.title}` })));
 }
 const dirPlaceOf = (s) => `${s.home ? 'At home' : 'In the cloud'} · ${dirServiceOf(s) === 'other' ? s.goes_to : dirCalled(dirServiceOf(s))}`;
 function dirSpeechRow(what, second) {
@@ -542,7 +545,7 @@ async function dirPromptForm() {
 
 // All of this page to the other Echos of the network, in place of what they have; the Echo sends it itself (direct_peers.c)
 async function dirCopyAll() {
-  if (!await ask({ title: `Copy to ${dir.echos.join(', ').replace(/, (?=[^,]*$)/, ' and ')}?`, ok: 'Copy', body: ['What is on this page here replaces what is there: the AIs with their keys, listening and speaking, the connections, the town, the instructions and your phone. The calendars and what the AIs remember are added to theirs.', 'It goes straight from Echo to Echo, sealed.'] })) return;
+  if (!await ask({ title: `Copy to ${dirAnd(dir.echos)}?`, ok: 'Copy', body: ['What is on this page here replaces what is there: the AIs with their keys, listening and speaking, the connections, the town, the instructions and your phone. The calendars and what the AIs remember are added to theirs.', 'It goes straight from Echo to Echo, sealed.'] })) return;
   try {
     const { copied_to: yes, not_copied_to: no } = await (await echo.call('POST', '/api/direct', 'copy')).json();
     toast([yes.length && `Copied to ${yes.join(', ')}`, ...no.map((x) => `${x.echo}: ${x.why}`)].filter(Boolean).join('. ') || 'There is no other Echo now');
@@ -557,7 +560,7 @@ function dirMemory(what, label, on, about, ...more) {
     if (what === 'past' && !s.checked && dir.past.count && !await ask({ title: 'Switch it off?', ok: 'Switch off', danger: true, body: ['The past conversations on this Echo are deleted.'] })) { s.checked = true; return; }
     try { await dirPost(`${what} ${s.checked ? 'on' : 'off'}`); } catch (e) { toast(errText(e)); dirRefresh(); }
   };
-  return h('div', { class: 'row info' }, h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, label), h('p', { class: 'help' }, about)), h('div', { class: 'ctl btns' }, ...more, h('label', { class: 'switch' }, s, h('span'))));
+  return h('div', { class: 'row info beside' }, h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, label), h('p', { class: 'help' }, about), ...more), h('div', { class: 'ctl' }, h('label', { class: 'switch' }, s, h('span'))));
 }
 async function dirPastForget() {
   if (!await ask({ title: 'Forget all past conversations?', ok: 'Forget', danger: true, body: [`They are deleted from this Echo${dir.echos.length ? '; your other Echos keep theirs' : ''}. What the AIs were asked to remember stays.`] })) return;
@@ -575,28 +578,39 @@ function dirNoteForm() {
 
 const dirMode = () => {
   const ready = dir.routes.length && dirReady(dir.listen) && dirReady(dir.speak);
-  return h('div', { class: 'row info' },
-    h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, dir.direct ? 'Directly, with the AIs above' : 'Through Home Assistant'),
+  return h('div', { class: 'row info', id: 'dir-card-switch' },
+    h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, dir.direct ? 'Switch to Home Assistant' : 'Through Home Assistant'),
       h('p', { class: 'help' }, dir.direct ? 'Home Assistant is free software for smart homes that runs on a computer of yours. With it, the Echo becomes its voice, and the AIs here are not used.' : ready ? 'The AIs below are ready, but not used until you switch.' : 'To answer without Home Assistant: add an AI below, then switch.')),
     h('div', { class: 'ctl btns' }, dirBtn('mode', dir.direct ? 'Use Home Assistant…' : 'Answer directly…', () => dirSwitch(!dir.direct), { class: !dir.direct && ready ? 'primary' : '', disabled: !dir.direct && !ready })));
 };
-// What is seldom touched, folded, each with how it stands
+const dirPlaceRow = () => h('div', { class: 'row info beside' }, h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, 'Your place'), h('div', { class: 'row-val' }, dir.place || 'No town yet'),
+  h('p', { class: 'help' }, `For the weather and the time. ${dir.zone ? `Time zone: ${dir.zone.replace(/_/g, ' ')}` : 'The time zone comes from this browser with the next change here'}`)),
+h('div', { class: 'ctl btns' }, dirBtn('place', dir.place ? 'Change…' : 'Set…', dirPlaceForm, { 'aria-label': dir.place ? 'Change the town' : 'Set the town' })));
+const dirPromptRow = () => h('div', { class: 'row info beside', id: 'dir-card-prompt' }, h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, 'Instructions'), h('p', { class: 'help dir-prompt' }, dir.prompt || 'Who they are and how long they answer: the usual ones')),
+  h('div', { class: 'ctl btns' }, dirBtn('prompt', 'Change…', dirPromptForm, { 'aria-label': 'Change the instructions' })));
+const dirCopyRow = () => h('div', { class: 'row info beside', id: 'dir-card-copy' }, h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, 'Your other Echos'), h('p', { class: 'help' }, `Copy all of this page to ${dirAnd(dir.echos)}, with the keys.`)),
+  h('div', { class: 'ctl btns' }, dirBtn('copy', 'Copy…', dirCopyAll, { disabled: !dir.routes.length })));
+
+// The parts of the page after "Who answers": the rows that are always there, then what is folded, by its group
+const DIR_GROUPS = [
+  { id: 'speech', title: 'Hearing and speaking', rows: () => [dirSpeechRow('listen'), dirSpeechRow('speak'), dirWishRow()] },
+  { id: 'knows', title: 'What the AIs know', rows: () => [dirPlaceRow(), dirPromptRow()] },
+  { id: 'does', title: 'What the Echo can do', rows: () => [] },
+  { id: 'beyond', title: 'Other Echos and programs', rows: () => [dir.echos.length ? dirCopyRow() : null, serveRow(), dir.direct ? dirMode() : null] },
+];
+const dirGroupOf = (id) => dirGroups.find((g) => g.id === id) || dirGroups[dirGroups.length - 1];
+// What is long or seldom touched, folded, each with how it stands: [its group, the fold]
 const dirMore = () => [
-  dirFold('backup', 'Backup speech services', false, () => { const b = ['listen', 'speak'].filter((w) => dir[w].backup); return b.length === 2 ? 'For listening and speaking' : b.length ? `Only for ${b[0]}ing` : 'None'; },
-    (el) => el.append(dirSpeechRow('listen', true), dirSpeechRow('speak', true))),
-  dirFold('ring', 'Ring colours', false, () => (dir.ring ? h('span', {}, h('i', { class: 'dir-dot', style: `background:${dir.ring.home || 'none'}` }), 'Home ', h('i', { class: 'dir-dot', style: `background:${dir.ring.cloud || 'none'}` }), 'Cloud') : 'The usual ring'), (el) => el.append(dirRingRow())),
-  dirFold('prompt', 'Instructions for the AIs', false, () => (dir.prompt ? 'Your own' : 'The usual ones'), (el) => el.append(h('div', { class: 'row info' }, h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, 'How the AIs talk'), h('p', { class: 'help' }, dir.prompt || dir.usual_prompt)),
-    h('div', { class: 'ctl btns' }, dirBtn('prompt', 'Change…', dirPromptForm))))),
-  dirFold('notes', 'What the AIs remember', false, () => (dir.notes.length ? `${dir.notes.length} ${dir.notes.length === 1 ? 'thing' : 'things'}` : 'Nothing yet'), (el) => el.append(
-    ...dir.notes.map((x) => h('div', { class: 'row info' }, h('div', { class: 'row-t' }, h('div', { class: 'row-val' }, x.text), x.noticed ? h('p', { class: 'help' }, 'Noticed in a conversation') : null), h('div', { class: 'ctl btns' }, dirBtn(`forget ${x.number}`, 'Forget', () => dirForget(x), { 'aria-label': `Forget: ${x.text}` })))),
+  ['speech', dirFold('backup', 'Backup speech services', false, () => { const b = ['listen', 'speak'].filter((w) => dir[w].backup); return b.length === 2 ? 'For both' : b.length ? `Only for ${b[0]}ing` : 'None'; },
+    (el) => el.append(dirSpeechRow('listen', true), dirSpeechRow('speak', true)))],
+  ['speech', dirFold('ring', 'Ring colours', false, () => (dir.ring ? h('span', {}, h('i', { class: 'dir-dot', style: `background:${dir.ring.home || 'none'}` }), 'Home ', h('i', { class: 'dir-dot', style: `background:${dir.ring.cloud || 'none'}` }), 'Cloud') : 'The usual ring'), (el) => el.append(dirRingRow()))],
+  ['knows', dirFold('notes', 'What the AIs remember', false, () => (dir.notes.length ? `${dir.notes.length} ${dir.notes.length === 1 ? 'thing' : 'things'}` : 'Nothing yet'), (el) => el.append(
+    ...dir.notes.map((x) => h('div', { class: 'row info beside' }, h('div', { class: 'row-t' }, h('div', { class: 'row-val' }, x.text), x.noticed ? h('p', { class: 'help' }, 'Noticed in a conversation') : null), h('div', { class: 'ctl btns' }, dirBtn(`forget ${x.number}`, 'Forget', () => dirForget(x), { 'aria-label': `Forget: ${x.text}` })))),
     h('div', { class: 'row info' }, h('div', { class: 'row-t' }, h('p', { class: 'help' }, `Say it: “${homeWake()}, remember that my sister is called Anna” or “when I say good morning, tell me the weather and play the news”. All AIs know it and are told it with every question${dir.echos.length ? ', on all your paired Echos' : ''}. Reminders and routines have a time: they are on the Overview.`)), h('div', { class: 'ctl btns' }, dirBtn('note', 'Add…', dirNoteForm))),
     dirMemory('learn', 'Notice things by itself', dir.learns, 'After a conversation, the AI you spoke with keeps lasting facts that you mentioned, such as names and tastes, and corrects what has changed. It is told to leave out health, money and passwords. It cannot tell a guest from you.'),
     dirMemory('past', 'Past conversations', dir.past.on, `Kept for 30 days on this Echo only${dir.past.count ? `, ${dir.past.count} ${dir.past.count === 1 ? 'question' : 'questions'} now` : ''}. An AI looks something up${dir.echos.length ? ', on your other Echos too,' : ''} when you come back to it: “what was that restaurant you told me about yesterday?”`,
-      dir.past.count ? dirBtn('past-forget', 'Forget all…', dirPastForget) : null))),
-  dir.echos.length ? dirFold('copy', 'Your other Echos', false, () => dir.echos.join(', '), (el) => el.append(h('div', { class: 'row info' }, h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, 'Same on all of them'), h('p', { class: 'help' }, 'Set up the AIs once, here, and copy them over with their keys. Changes made later are copied the same way.')),
-    h('div', { class: 'ctl btns' }, dirBtn('copy', 'Copy…', dirCopyAll, { disabled: !dir.routes.length }))))) : null,
-  dir.direct ? dirFold('switch', 'Switch to Home Assistant', false, () => 'Not used now', (el) => el.append(dirMode())) : null,
-].filter(Boolean);
+      dir.past.count ? dirBtn('past-forget', 'Forget all…', dirPastForget, { class: 'link' }) : null)))],
+];
 
 function dirPaint() {
   directHomePaint(); directWakePaint();                    // direct_home.js
@@ -610,24 +624,21 @@ function dirPaint() {
       dir.direct ? null : titled('How the Echo answers', dirMode()),
       titled('Who answers', dir.routes.length ? dir.routes.map(dirAiRow) : h('div', { class: 'row info' }, h('p', { class: 'help' }, `No AI yet. ${dirOneKey()}`)),
         h('div', { class: 'card-foot' }, dirBtn('add', 'Add an AI…', () => dirAiForm(), { class: dir.routes.length ? '' : 'primary' }))),
-      titled('Hearing and speaking', ...[dirSpeechRow('listen'), dirSpeechRow('speak'), dirWishRow()].filter(Boolean)),
-      titled('Your place', h('div', { class: 'row info' }, h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, dir.place || 'No town yet'),
-        h('p', { class: 'help' }, `For the weather and the time. ${dir.zone ? `Time zone: ${dir.zone.replace(/_/g, ' ')}` : 'The time zone comes from this browser with the next change here'}`)),
-        h('div', { class: 'ctl btns' }, dirBtn('place', dir.place ? 'Change…' : 'Set…', dirPlaceForm)))),
     ].filter(Boolean)));
-    const kind = `${!!dir.direct} ${!!dir.echos.length}`;
-    if (dirMoreBox.dataset.kind !== kind) { dirMoreBox.dataset.kind = kind; dirFolds = dirMore(); dirMoreBox.replaceChildren(...dirFolds); }
-    else for (const f of dirFolds) keepFocus(f, () => f.redraw());
+    for (const g of dirGroups) keepFocus(g.box, () => g.box.replaceChildren(...g.rows().filter(Boolean)));
+    for (const [, f] of dirFolds) keepFocus(f, () => f.redraw());
   }
-  dirCardEls().forEach((e, i) => { if (dirCardBox.children[i] !== e) dirCardBox.insertBefore(e, dirCardBox.children[i] || null); });
+  dirGroups[0].el.parentNode.classList.remove('hidden');
+  if (!dirFolds.length) for (const [group, f] of dirFolds = dirMore()) dirGroupOf(group).el.append(f);
+  dirCardEls().forEach((e, i) => { if (!e.parentNode) dirGroupOf(dirCards[i].group).el.append(e); });
   for (const c of dirCards) if (c.of) { const now = JSON.stringify(c.of()); if (now !== c.drawn) { c.drawn = now; c.redraw(); } }
 }
 
 function buildDirect(el) {
-  dirBox = h('div', {}, h('p', { class: 'help' }, 'Reading…'));
-  dirCardBox = h('div', {}); dirMoreBox = h('div', {}); dirSig = '';
+  dirBox = h('div', {}, titled('Who answers', h('div', { class: 'row info' }, h('p', { class: 'help', role: 'status' }, 'Reading…')))); dirFolds = []; dirSig = '';
+  dirGroups = DIR_GROUPS.map((g) => { const box = h('div', { class: 'dir-rows' }); return { ...g, box, el: h('div', { class: 'card' }, h('div', { class: 'sub-head' }, g.title), box) }; });
   for (const c of dirCards) c.el = null;                   // logged in anew: nothing drawn before
-  el.append(h('div', { id: 'direct' }, dirBox, dirCardBox, dirMoreBox));
+  el.append(h('div', { id: 'direct' }, dirBox, h('div', { class: 'dir-groups hidden' }, dirGroups.map((g) => g.el))));
   if (dir) dirPaint();
   dirRefresh();
   setTimeout(() => { if (curPage === 'ai') for (const f of dirReadyFns) f(); }, 0);

@@ -2,6 +2,14 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-26 — A calmer page
+
+- **The AI page is in five parts**: who answers, hearing and speaking, what the AIs know, what the Echo can do, other Echos and programs. What was one long row of
+  folded cards now stands where it belongs, and what was a single button behind a fold is there at once.
+- **Fewer buttons.** Each AI has **Test**, which tries live conversations too, and **Change…**. Which AI answers when you say no name is a tick under **Change…**, and
+  your phone is removed there too.
+- On a phone a switch stands beside its words.
+
 ## 2026-12-26 — Echo Dot 3: no more restart after a day and a half
 
 - **An Echo Dot 3 no longer runs out of memory after about 35 hours.** Amazon's app starter kept trying to start a

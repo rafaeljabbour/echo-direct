@@ -29,7 +29,7 @@ says **Ready**. OpenAI and Claude bill for what you use, apart from a ChatGPT or
 **Without paying:** Google has a free tier for Gemini. It ends at a number of requests a day (for listening 300, on 2026-12-26), and Google
 may use what is sent there [to improve its products](https://ai.google.dev/gemini-api/docs/pricing). With billing switched on at Google it does not.
 
-- **Who answers**: the one marked Default answers when no name is said. The others answer to their **names**, said at the start
+- **Who answers**: the first one answers when no name is said; to choose another, tick **Answers when you say no name** under its **Change**. The others answer to their **names**, said at the start
   of a request ("Alexa, smart ...", "Alexa, ask smart ..."). A name may be several words, and an AI may have several.
 - **Service**: OpenAI, Claude, Gemini, or any server with an OpenAI-style API (Ollama, LM Studio, vLLM and others). A new AI
   gets the service's usual model, a title and a name; **Model and more** changes them.
@@ -50,16 +50,16 @@ may use what is sent there [to improve its products](https://ai.google.dev/gemin
   when [your own computer](helper.md) is off. Without one, nothing goes anywhere else. "Alexa, use home speech" and
   "Alexa, use cloud speech" change which comes first, and **Ring colours** show which one is used.
 - **Your place**: the town, for the weather, and the time zone of the browser that saved last.
-- **Instructions for the AIs** (folded): how they talk, in your own words. The Echo itself adds the time, the place and what they can do.
+- **Instructions**: how they talk, in your own words. The Echo itself adds the time, the place and what they can do.
 - **Changed on another page meanwhile**: two open pages cannot undo each other. The one that is out of date is refused, and
   **Load the current settings** brings the current ones while what you typed stays.
 - **How each one did last** is beside its name: "Works", "Key refused", "Not tried yet" and so on, from your questions and from
   tests. After a change of its key, model or address, saving tests that service once with one tiny request; saving anything
-  else tests nothing. **Test** does it again.
-- **Switch to Home Assistant** (folded) changes the mode. The Echo's software starts again for it.
+  else tests nothing. **Test** does it again, live conversations included.
+- **Switch to Home Assistant**, at the end of the page, changes the mode. The Echo's software starts again for it.
 
 The **Overview** shows whether the Echo is ready ("Ready" only when the AI, listening and speaking each worked the last time), who answers to which name, whether your speech is handled at home or in
-the cloud now, the last trouble, and the alarms, timers, reminders and routines that are set, each with a Cancel button. **This month** counts the questions each AI answered
+the cloud now, what went wrong last time, and the alarms, timers, reminders and routines that are set, each with a Cancel button. **This month** counts the questions each AI answered
 and the minutes you talked live with it; what that costs is on your account at the service. The wake word is picked
 on the **Wake word** page. Settings that do nothing without Home Assistant are not shown in direct mode; the foot of
 **Features** lists them.
@@ -183,7 +183,7 @@ kept is deleted. With an AI at home, none of it leaves your home.
 ## Live conversations
 
 With Gemini or OpenAI you can also just talk: back and forth, without the wake word, and you may interrupt. On the AI
-page, **Change** at that AI and switch on **Talk live**. It uses the same key as the AI. **Test live** tries it.
+page, **Change** at that AI and switch on **Talk live**. It uses the same key as the AI, and **Test** tries both.
 
 | Say "Alexa, ..." | |
 |---|---|

@@ -93,7 +93,7 @@ What its models and voices are called is in `catalog.json`, under the same `id`.
 **Tools are the ones direct mode has.** direct_tools.c and direct_mcp.c each keep one list; a style says how a list is
 written (OpenAI's chat, Claude's, OpenAI Realtime's, Gemini's). `end_conversation` is on it for conversations only. A
 provider may refuse a connected service's tool, and then the whole conversation: it is connected once more without
-those, and they stay out until they change. **Test live** offers the same tools, so it finds the same trouble.
+those, and they stay out until they change. **Test** offers the same tools, so it finds the same trouble.
 
 **One memory.** Direct mode keeps the last six questions and answers for five minutes. A conversation is told them in its
 instructions, which every provider takes alike. When it ends, its own last six turns are added, from the

@@ -74,6 +74,11 @@ async function main() {
   assert.doesNotMatch(aiRow({}), /does not have|ends the model/);
   assert.match(aiRow({ model: 'old', now: { model: 'new' } }), /new · OpenAI.*does not have the model “old”. The Echo uses “new” instead/);
   assert.match(aiRow({ live: { on: true, service: 'openai', model: 'talks-0', voice: 'gone' }, live_now: { model: 'talks-1', voice: '' }, live_tried: works }), /Live.*the model “talks-0” or the voice “gone”. The Echo uses “talks-1” and the usual voice instead/);
+  // two buttons an AI, and Test tries what is live as well
+  const buttons = (r) => { ctx.d = all(ai(works, r), part(works), part(works)); const found = []; const walk = (x) => { if (x && x.tag === 'button') found.push(x); ((x && x.kids) || []).forEach(walk); }; walk(run('dir = d; dirAiRow(dir.routes[0], 0)')); return found; };
+  const two = buttons({ live: { on: true, service: 'openai' }, live_now: {}, live_tried: works }); assert.deepEqual(two.map((x) => x.text), ['Test', 'Change…']);
+  answer = ctx.d; calls.length = 0; await two[0].attrs.onclick(); assert.deepEqual(calls.map((c) => c[2]), ['test 0', 'test live-0']);
+  calls.length = 0; await buttons({})[0].attrs.onclick(); assert.deepEqual(calls.map((c) => c[2]), ['test 0']); answer = null;
   // an AI with a voice of its own says so, and what comes of it when the service does not have it; a save keeps it
   assert.match(aiRow({ voices: { [OPENAI]: 'two' } }), /OpenAI.* · voice two/); assert.doesNotMatch(aiRow({ voices: { [HOME]: 'two' } }), /voice two/);
   assert.deepEqual(JSON.parse(run('JSON.stringify(dirConfig(dir))')).routes[0].voices, { [HOME]: 'two' });

@@ -123,9 +123,9 @@ function directPairing(out) {
 // At the foot of Features: what Home Assistant would add, by name; nothing to switch, as nothing would come of it
 function directNeedsCard() {
   const list = state.settings.filter((s) => directHides(s.name) && !DIRECT_ALWAYS.includes(s.name) && !(HELP[s.name] || {}).parent && (s.feature || SUB[s.name]) && !/_language$/.test(s.name));
-  return list.length ? dirFold('needs-ha', 'Needs Home Assistant', false, () => `${plural(list.length, 'more feature')}`, (el) => el.append(
+  return list.length ? h('div', { class: 'card' }, dirFold('needs-ha', 'Needs Home Assistant', false, () => `${plural(list.length, 'more feature')}`, (el) => el.append(
     h('div', { class: 'row info' }, h('p', { class: 'help' }, 'Home Assistant is free software for smart homes that runs on a computer of yours. These do something only when the Echo answers through it, so they are not on the pages here. How to switch is on the ',
       h('a', { href: '#/ai/dir-card-switch' }, 'AI page'), '.')),
-    ...list.map((s) => h('div', { class: 'row info' }, h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, h('span', {}, label(s))), h('p', { class: 'help' }, SUB[s.name]))))))
+    ...list.map((s) => h('div', { class: 'row info' }, h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, h('span', {}, label(s))), h('p', { class: 'help' }, SUB[s.name])))))))
     : null;
 }

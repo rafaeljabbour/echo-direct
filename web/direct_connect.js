@@ -18,12 +18,12 @@ const connCount = (n) => `${n} tool${n === 1 ? '' : 's'}`;
 const connConfig = (d = dir) => connAll(d).map((c, i) => ({ title: c.title, url: c.url, on: c.on, off: [...c.off], keep: `connection-${i}` }));
 
 const connCard = directCard({
-  id: 'connect', title: 'Connections', order: 40, open: false, of: () => [dir.direct, dir.connections, dir.calendars],
+  id: 'connect', title: 'Connections', group: 'does', order: 10, open: false, of: () => [dir.direct, dir.connections, dir.calendars],
   summary: () => {
     if (!dir) return '';
     const on = connAll().filter((c) => c.on), bad = on.filter((c) => c.reads && !c.up);
     bad.push(...dir.calendars.filter((c) => c.said)); on.push(...dir.calendars);
-    return bad.length ? `${bad.map((c) => c.title).join(', ')}: no answer` : on.length ? on.map((c) => c.title).join(', ') : 'None: lights, music, web search and calendars can be connected';
+    return bad.length ? `${bad.map((c) => c.title).join(', ')}: no answer` : on.length ? on.map((c) => c.title).join(', ') : 'Lights, web search, calendars';
   },
   render: (el) => {
     if (!dir) { el.append(h('div', { class: 'row info' }, h('p', { class: 'help' }, 'Reading…'))); return; }
@@ -42,20 +42,20 @@ const connCard = directCard({
 
 function connRow(c, i) {
   const at = dir, given = c.tools.filter((t) => t.given).length, open = connShown.has(c.url);
-  const is = c.busy ? 'Asking…' : !c.on ? 'Off' : c.up ? `Connected, ${connCount(given)} in use` : c.reads ? 'Not connected' : 'Not asked yet';
+  const how = c.busy ? { what: 'trying' } : c.reads && { what: c.up ? 'none' : c.what, ms: c.ms };
+  const tools = c.tools.length ? h('button', { class: 'link', id: `conn-tools-${i}`, 'data-k': `conn tools ${i}`, 'aria-expanded': String(open), 'aria-label': `The tools of ${c.title}`, onclick: () => { if (open) connShown.delete(c.url); else connShown.add(c.url); connCard.redraw(); } }, open ? 'Hide the tools' : c.on ? `${connCount(given)} in use` : connCount(c.tools.length)) : null;
   const on = h('input', { type: 'checkbox', id: `conn-on-${i}`, role: 'switch', 'aria-label': `Use ${c.title}` });
   on.checked = c.on; on.onchange = () => connChange((l) => { l[i].on = on.checked; }, `${c.title} ${on.checked ? 'on' : 'off'}`, at);
   return [h('div', { class: 'row info' },
-    h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, c.title), h('div', { class: 'row-val' }, is, h('span', { class: 'row-val-sub' }, c.url)), connResult(c)),
-    h('div', { class: 'ctl btns' }, h('button', { id: `conn-test-${i}`, disabled: c.busy ? '' : null, onclick: () => connTest(i) }, 'Test'),
-      c.tools.length ? h('button', { id: `conn-tools-${i}`, 'aria-expanded': String(open), onclick: () => { if (open) connShown.delete(c.url); else connShown.add(c.url); connCard.redraw(); } }, open ? 'Hide tools' : 'Tools') : null,
-      h('button', { id: `conn-change-${i}`, onclick: () => (connIsHa(c.url) ? connHaForm : connForm)(i) }, 'Change…'), h('label', { class: 'switch' }, on, h('span'))))]
+    h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, h('span', {}, c.title), c.on ? dirBadge(how) : h('span', { class: 'badge' }, 'Off')), h('div', { class: 'row-val' }, h('span', { class: 'row-val-sub' }, c.url), tools), connResult(c)),
+    h('div', { class: 'ctl btns' }, h('button', { id: `conn-test-${i}`, 'data-k': `conn test ${i}`, disabled: c.busy ? '' : null, 'aria-label': `Test ${c.title}`, onclick: () => connTest(i) }, 'Test'),
+      h('button', { id: `conn-change-${i}`, 'data-k': `conn change ${i}`, 'aria-label': `Change ${c.title}`, onclick: () => (connIsHa(c.url) ? connHaForm : connForm)(i) }, 'Change…'), h('label', { class: 'switch' }, on, h('span'))))]
     .concat(open ? connTools(c, i) : []);
 }
 // What came of the last look at it: the reason in words, and what to do
 function connResult(c) {
   if (c.busy || !c.reads) return null;
-  if (c.up) return h('p', { class: 'help dir-test ok', role: 'status' }, h('b', {}, `Works (${(c.ms / 1000).toFixed(1)} s)`), `: ${connCount(c.tools.length)} found`, c.left_out ? `, ${c.left_out} left out because no AI would take ${c.left_out === 1 ? 'it' : 'them'}` : '');
+  if (c.up) return c.left_out ? h('p', { class: 'help' }, `${connCount(c.left_out)} left out because no AI would take ${c.left_out === 1 ? 'it' : 'them'}`) : null;
   const ha = connIsHa(c.url), todo = !ha ? '' : c.what === 'address' ? 'In Home Assistant, open Settings, System, AI and press Enable at Model Context Protocol.'
     : c.what === 'key' ? 'Make a new token in Home Assistant and put it in with Change.' : c.what === 'unreachable' ? 'Is Home Assistant on, and is this its address?' : '';
   return h('p', { class: 'help dir-test bad', role: 'status' }, h('b', {}, CONN_TROUBLE[c.what] || c.what), c.said ? `: ${c.said}` : '', todo ? h('span', {}, h('br', {}), todo) : null);
@@ -93,7 +93,6 @@ async function connTest(i) {
     try { dirTake(await echo.call('GET', '/api/direct')); } catch (e) { /* the next look */ }
     const c = connAll().find((x) => x.url === url);
     if (c && c.busy) { connBusy = setTimeout(look, 500); return; }
-    if (c && c.up) connShown.add(url);
     connCard.redraw();
   };
   connBusy = setTimeout(look, 300);
@@ -169,7 +168,7 @@ function connForm(i) {
 // ---------------------------------------------------------------- calendars (direct_calendar.c): read by the Echo itself, from their secret address
 
 function connCalendar(c) {
-  return h('div', { class: 'row info' },
+  return h('div', { class: 'row info beside' },
     h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, c.title), h('div', { class: 'row-val' }, 'Calendar, read only', h('span', { class: 'row-val-sub' }, c.host)),
       c.said ? h('p', { class: 'help dir-test bad', role: 'status' }, h('b', {}, 'Not read the last time'), `: ${c.said}`) : null),
     h('div', { class: 'ctl btns' }, dirBtn(`calendar ${c.title}`, 'Remove…', async () => {
@@ -197,17 +196,10 @@ function connCalendarForm() {
 
 // ---------------------------------------------------------------- the other way round: programs that use the Echo (direct_serve.c)
 
-directCard({
-  id: 'serve', title: 'Other programs', order: 45, open: false, of: () => dir.serves,
-  summary: () => (!dir ? '' : dir.serves ? 'May use this Echo' : 'Home Assistant, Claude Code and others can use this Echo: off'),
-  render: (el) => {
-    const on = !!(dir && dir.serves);
-    el.append(h('div', { class: 'row info' },
-      h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, 'Let other programs use this Echo'), h('div', { class: 'row-val' }, on ? 'On, for whoever has the token' : 'Off', on ? h('span', { class: 'row-val-sub' }, serveAt()) : null),
-        h('p', { class: 'help' }, 'An automation of Home Assistant, Claude Code or any other program can then have the Echo say something (“the washing machine is done”), set a timer, play the radio or read its senses. It never gets the microphones. ', serveHow())),
-      h('div', { class: 'ctl btns' }, on ? [dirBtn('serve new', 'New token…', () => serveOn(true)), dirBtn('serve off', 'Switch off', serveOff)] : dirBtn('serve on', 'Switch on…', () => serveOn(false)))));
-  },
-});
+const serveRow = () => h('div', { class: 'row info', id: 'dir-card-serve' },
+  h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, 'Other programs'), dir.serves ? h('div', { class: 'row-val' }, 'On, for whoever has the token', h('span', { class: 'row-val-sub' }, serveAt())) : null,
+    h('p', { class: 'help' }, 'Let an automation have the Echo say “the washing machine is done”, set a timer or play the radio. It never gets the microphones. ', serveHow())),
+  h('div', { class: 'ctl btns' }, dir.serves ? [dirBtn('serve new', 'New token…', () => serveOn(true)), dirBtn('serve off', 'Switch off', serveOff)] : dirBtn('serve on', 'Switch on…', () => serveOn(false))));
 const serveHow = () => h('a', { href: 'https://github.com/rafaeljabbour/echo-direct/blob/main/docs/direct.md#from-an-automation', target: '_blank', rel: 'noopener' }, 'How to do it from Home Assistant, Node-RED or a script');
 const serveAt = () => `http://${(state.wifi && state.wifi.ip) || location.hostname}:${location.port || 80}/mcp`;
 async function serveOn(again) {

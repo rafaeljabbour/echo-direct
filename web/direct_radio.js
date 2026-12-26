@@ -12,7 +12,7 @@ const dirRadioLand = (cc) => { try { return cc ? new Intl.DisplayNames(['en'], {
 const dirRadioBox = h('input', { type: 'search', id: 'radio-words', placeholder: 'CBC Radio One, jazz, Toronto…', maxlength: 70, autocomplete: 'off', enterkeyhint: 'search' });
 
 const dirRadioCard = directCard({
-  id: 'radio', title: 'Radio & podcasts', order: 50, open: false,
+  id: 'radio', title: 'Radio & podcasts', group: 'does', order: 20, open: false,
   summary: () => {
     if (!dirRadioNow) return '';
     const n = dirRadioNow.favourites.length, pod = dirRadioNow.podcast;

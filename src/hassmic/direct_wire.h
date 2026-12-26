@@ -21,6 +21,7 @@ struct post {
     int (*data)(void *arg, const void *d, size_t n); void *arg;
 };
 int  wire_post(const struct post *p, const struct buf *body, struct buf *out, struct fault *f);
+int  wire_there(const char *url, const volatile int *stop);     /* 1: something answers at that address, whatever it says */
 
 /* A WebSocket to the service at the http or https address BASE.  ADDRESS writes the path, from BASE's own and MODEL.  0, or -1 and F */
 struct dial { const char *base, *auth, *key, *model; void (*address)(struct buf *path, const char *base, const char *model); const volatile int *stop; };

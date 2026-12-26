@@ -65,7 +65,7 @@
 #define SPEECH_S 64                         /* the longest a voice at home stays silent (http.h's longest LOW_S) */
 #define ASKS 5                              /* questions of the AI that open the microphone in a row, without a wake word between: a TV answers them all */
 #define ROUNDS 6                            /* times an AI may use its tools for one question */
-#define DOWN_S 60                           /* a speech service that failed is not asked first again for so long */
+#define DOWN_S 60                           /* so often a speech service that failed is looked for again (look_again) */
 
 /* ---------------------------------------------------------------- the run (core_lock held) */
 
@@ -436,7 +436,7 @@ static void spare_it(struct use u, int no)  /* U answered without NO */
 
 /* Listening and speaking each have a service and may have a second one ("backup"), which stands in when the first
  * fails.  Which comes first is as saved, or the one at home or in the cloud when somebody asked for that (state/speech) */
-static struct { char base[256]; time_t until; } down[4]; static int down_at;        /* note_lock */
+static struct { char base[256]; time_t until; } down[4]; static int down_at;        /* note_lock.  The speech services that failed: UNTIL then nobody looks for it, 0 it is back */
 
 /* a server in this home: a private address (net.h), or a name only the home network knows */
 int direct_home_url(const char *u)
@@ -460,7 +460,7 @@ static int is_down(int o)
 {
     char u[256]; int is = 0; service_url(&conf, o, u, sizeof u);
     pthread_mutex_lock(&note_lock);
-    for (int i = 0; i < 4; i++) is |= down[i].until > mono() && !strcmp(down[i].base, u);
+    for (int i = 0; i < 4; i++) is |= down[i].until && !strcmp(down[i].base, u);
     pthread_mutex_unlock(&note_lock);
     return is;
 }
@@ -471,8 +471,26 @@ static void went(int part, int o, enum trouble t)      /* how O's service did */
     pthread_mutex_lock(&note_lock);
     while (i < 4 && strcmp(down[i].base, u)) i++;
     if (i == 4 && !well) { i = down_at++ % 4; snprintf(down[i].base, sizeof down[i].base, "%s", u); }
-    if (i < 4) down[i].until = well ? 0 : mono() + DOWN_S;
+    if (i < 4) down[i].until = well ? 0 : mono() + patience(DOWN_S) / 1000;
     pthread_mutex_unlock(&note_lock);
+}
+/* Is the one that failed back?  Looked for while nothing is asked: a question would wait two seconds for it each time, all the while a computer at
+ * home is off.  One without a second is asked by the questions themselves.  The worker's; a wake word ends it */
+static int any_down(time_t by) { int is = 0; pthread_mutex_lock(&note_lock); for (int i = 0; i < 4; i++) is |= down[i].until && down[i].until <= by; pthread_mutex_unlock(&note_lock); return is; }
+static void look_again(void)
+{
+    char base[4][256], u[256]; int n = 0;
+    pthread_mutex_lock(&note_lock);
+    for (int i = 0; i < 4; i++) if (down[i].until && down[i].until <= mono()) { strcpy(base[n++], down[i].base); down[i].until = mono() + patience(DOWN_S) / 1000; }
+    pthread_mutex_unlock(&note_lock);
+    int none = conf_load();
+    for (int k = 0; k < n; k++) {
+        int waited = 0;
+        for (int i = 0; !none && i < 2; i++) { int a = json_get(&conf, 0, parts[i]), b = json_get(&conf, a, "backup"); if (b >= 0) waited |= !strcmp(service_url(&conf, a, u, sizeof u), base[k]) || !strcmp(service_url(&conf, b, u, sizeof u), base[k]); }
+        if (waited && !wire_there(base[k], stopper)) continue;
+        if (waited) fprintf(stderr, "direct: a speech service that failed can be reached again\n");
+        pthread_mutex_lock(&note_lock); for (int i = 0; i < 4; i++) if (!strcmp(down[i].base, base[k])) down[i].until = 0; pthread_mutex_unlock(&note_lock);
+    }
 }
 /* PART's services in the order to try them: the first's token, the other's in *THEN (-1 none) */
 static int service_of(int part, int *then)
@@ -1220,12 +1238,13 @@ static void *worker(void *arg)
     int16_t *pcm = arg;
     for (;;) {
         pthread_mutex_lock(&core_lock);
-        int done = 0;                       /* with a conversation */
-        while (!job && !(waits && at_rest()) && !(done = at_rest() && over())) {
-            struct timespec t; clock_gettime(CLOCK_REALTIME, &t); t.tv_sec += waits || to_learn ? 1 : 60;
+        int done = 0, back = 0;             /* with a conversation; time to look whether a service is */
+        while (!job && !(waits && at_rest()) && !(at_rest() && ((done = over()) || (back = any_down(mono()))))) {
+            struct timespec t; clock_gettime(CLOCK_REALTIME, &t); t.tv_sec += waits || to_learn || any_down(mono() + DOWN_S) ? 1 : 60;
             pthread_cond_timedwait(&wake_worker, &core_lock, &t);
         }
         if (!job && done) { stop_run = 0; pthread_mutex_unlock(&core_lock); learn(); continue; }
+        if (!job && back) { stop_run = 0; pthread_mutex_unlock(&core_lock); look_again(); continue; }
         if (!job) { waits = 0; pthread_mutex_unlock(&core_lock); remind(); speaker = 0; continue; }
         int what = job, word = by_word, follow = follows; unsigned run = gen; size_t n = mic_n;
         job = JOB_NONE; stop_run = 0;

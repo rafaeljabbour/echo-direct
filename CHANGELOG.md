@@ -8,6 +8,11 @@ What changed for people using the Echo, newest first. Details and measurements a
 - **"What was that restaurant you told me about yesterday?"** Conversations are kept on the Echo for 30 days, for the AI to look up.
 - Both are on. **AI** > **What the AIs remember** shows what was noticed, and has a switch for each.
 
+## 2026-12-26 — The computer at home may sleep
+
+- **Is the speech server at home off, only the first question waits for it.** The backup answers from then on, and the Echo sees by itself when the one at home is back.
+  Before, every other question took two seconds longer.
+
 ## 2026-12-26 — The other rooms
 
 - **"Set a pasta timer in the kitchen", "turn the bedroom down", "play jazz in the kitchen".** Timers, reminders, the volume, the radio and what an Echo notices now

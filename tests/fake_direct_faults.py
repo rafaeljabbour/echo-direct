@@ -303,6 +303,28 @@ def routines(port):
     finally: echo.proc.kill()
 
 
+def back(port):
+    """The computer at home that listens is switched off, and later on again (a minute is 2 s here)"""
+    echo = Echo(port, lambda service, j: text("Fine."), HASSMIC_DIRECT_PATIENCE="4"); home = port + 60; heard = []; server = None
+    class Home(BaseHTTPRequestHandler):
+        def log_message(self, *a): pass
+        def reply(self, status, j): out = json.dumps(j).encode(); self.send_response(status); self.send_header("Content-Length", str(len(out))); self.end_headers(); self.wfile.write(out)
+        def do_GET(self): self.reply(404, {"error": "no such page"})
+        def do_POST(self): self.rfile.read(int(self.headers["Content-Length"])); heard.append(self.path); echo.seen.append(("heard", "home", None, now())); self.reply(200, {"text": "Heard at home."})
+    instead = lambda: echo.log().count("listening: the other service instead")
+    try:
+        echo.conf["listen"] = {"url": f"http://127.0.0.1:{home}/v1", "key": "", "model": "m", "backup": {"url": echo.at("stt"), "key": "K"}}; echo.configure(); echo.again()
+        echo.ask("Hello?"); assert instead() == 1, instead()
+        for _ in range(2): time.sleep(2.5); echo.ask("And now?")
+        assert instead() == 1 and echo.page()["listen"]["home"] is True, "a question waited for it again"
+        yield "it is off: the first question finds out, the next ones do not wait for it"
+        server = ThreadingHTTPServer(("127.0.0.1", home), Home); threading.Thread(target=server.serve_forever, daemon=True).start()
+        echo.until(lambda: "can be reached again" in echo.log(), "the Echo to see it"); assert not heard; echo.ask("Hello?"); assert len(heard) == 1 and instead() == 1, heard
+        yield "it is on again: seen without a question, and the next one goes there"
+    except BaseException: print(echo.log()[-3000:]); raise
+    finally: echo.proc.kill(); server and server.shutdown()
+
+
 def play(scenes, first_port):
     """SCENES of the test that was started, each in a process of its own, all at the same time; or the one its command line names"""
     if len(sys.argv) == 3 and sys.argv[1] == "-1":
@@ -316,4 +338,4 @@ def play(scenes, first_port):
     print("PASS")
 
 
-if __name__ == "__main__": play([done, unsure, slow, slowly, refused, asks, clock, reminders, routines], 26300)
+if __name__ == "__main__": play([done, unsure, slow, slowly, refused, asks, clock, reminders, routines, back], 26300)

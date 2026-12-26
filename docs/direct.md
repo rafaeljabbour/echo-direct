@@ -92,6 +92,10 @@ The AI chooses these by itself; just ask. They run on the Echo ([`direct_tools.c
 | Movement, told once | "Tell me when something moves" |
 | Where speech goes | "Use home speech" |
 
+**A timer with a name says it** when its time is up: "Your pasta timer is done", then it rings. Two at once say both names, then ring together. An alarm with a name says that too ("Your alarm: work"),
+no louder than the Echo is turned to. The ring never waits: without the internet or a voice it rings on time without the name. During a question or a conversation the name comes once the Echo is free, if it still
+rings. "Stop" and the button end both. A timer without a name just rings, and a Show has the name on its screen as well.
+
 Timers, alarms and reminders survive a restart. A reminder that came due while the Echo was off is said late, up to twelve hours, and so is one
 that came due during a question or a conversation: it is kept until it was said.
 
@@ -150,7 +154,7 @@ first and at full volume after half a minute.
   By voice this needs the AI, and if that fails the alarm rings on.
 - **Turned down for the night?** It rings at volume 60 at least, and louder if the Echo is louder. Afterwards the volume is what it was.
   To choose another volume for alarms and timers: **Sound** > **Separate volumes**.
-- **It needs no internet, no AI and no speech service**, and rings in Do not disturb, over music and in a live conversation. During a question it waits for
+- **It needs no internet, no AI and no speech service** (only its name is not said then), and rings in Do not disturb, over music and in a live conversation. During a question it waits for
   the end of the answer. A routine or a reminder for the same time waits until you ended the ring: "wake me at seven" and "every day at seven, tell me the weather" go well together.
 - **After a restart** it rings on for the rest of its hour, or begins as soon as the Echo is back. One that did not ring yet and is more than ten minutes late does not ring any more: the Echo says that it was missed.
 
@@ -473,12 +477,18 @@ online only once you added [web search](#connections).
 
 ## Long answers
 
-A story or a recipe is said to its end. The wake word, the button or "stop" ends it at once, and the AI is then told only as much of its answer as
+A story or a recipe is said to its end, and the Echo begins while the AI is still writing it. The wake word, the button or "stop" ends it at once, and the AI is then told only as much of its answer as
 you heard, to a few words. So "go on" can continue there. After about ten minutes the Echo stops at the end of a sentence and says that there is more:
 speech is billed by the minute, and perhaps nobody is in the room any more. A question at the end is followed by listening, as after a short answer.
 
 What is written for the eye is not read aloud: asterisks, headings, bullets, code marks and emoji. Of a link you hear its words, of a bare address the
 name of the site. An Echo Show shows the answer as it was written.
+
+If the connection breaks while the Echo speaks, it says the whole sentences it has and then that the connection broke off. Nothing is asked a second time;
+"go on" can continue there. When an AI has said more than a few sentences and only then uses a tool, you hear both: what it said, and then what came of it.
+
+**With your own server** the Echo waits for the first whole answer after a start, to see that the model does not write its thoughts into it. From then
+on it speaks while the server writes. **Test** on the AI page counts as that first answer. A model that does write its thoughts there is always waited for.
 
 ## A server of your own needs room
 
@@ -516,7 +526,7 @@ The Echo says why, and the AI page keeps the last reason with the service's own 
 | "I don't know what time it is yet" | the Echo started a moment ago; if it stays so, it cannot reach a time server (NTP) |
 
 **How long it may take.** A question has three minutes from its last word to its answer, tools included, because a computer at home may be
-slow. A cloud service has 30 seconds of that for each request, and so has a service at home that has a second one to stand in for it. The
+slow. A cloud service has 30 seconds of that until its first word, and then as long as it goes on writing. The same goes for a service at home that has a second one to stand in for it. The
 voice may last as long as it goes on speaking. The button or the wake word ends the wait at any time.
 
 **Now and then one question takes much longer?** The log then has a line with `direct: slow:` that says which step it was, how long it took and otherwise takes, whether the
@@ -569,6 +579,7 @@ If the speaking service fails there is no voice to say it: the ring shows an err
   stays on the Echo (`state/direct-podcasts.json`), but the AI is told the title when you ask for one.
 - What a connected service's tools return, such as the names and states of your devices, goes to the AI that was asked, and
   so do the names and descriptions of its tools with every question. What the AI asks a tool for goes to that service.
+- The name of a timer or an alarm goes to the speaking service 20 seconds before it rings, as one short sentence. The sound of it stays in memory and is gone afterwards.
 - An alarm's words go to the speaking service, to be said aloud, and to your phone where one is set up. Texts to the phone pass through the ntfy server you chose, which can read them and
   keeps them for a while (ntfy.sh: twelve hours). Whoever knows the address can read them too, so it is handled like a key.
 - Each key goes only to its own service, and is never logged: where a service quotes it in an answer, it is struck out first. The settings page seals it on the way to the Echo and
@@ -588,7 +599,9 @@ the result of another key, model or address does not count. Beside it is the mod
 
 **How an AI is asked** is one file for each kind of interface as well, `ai_<way>.c` ([`ai.h`](../src/hassmic/ai.h)): Claude's Messages, OpenAI's
 Responses, and Chat Completions for Gemini, your own server and everybody else. A way writes the request and reads the answer; the tools, the
-memory and what is done after a refusal are the same for all. Which service has which is said once, in [`ai.c`](../src/hassmic/ai.c).
+memory and what is done after a refusal are the same for all. A way also reads its service's stream (`part()`): it puts the events together to the same answer that
+would have come at once, so there is one place that decides what an answer means. [`ai_along.c`](../src/hassmic/ai_along.c) does the asking on a thread of its own, so reading goes on
+while the voice speaks. A server that answers at once although a stream was asked for is read as always; one that refuses a stream is asked again without. Which service has which is said once, in [`ai.c`](../src/hassmic/ai.c).
 
 **How a text becomes sound** is one file for each kind of interface, `speech_<way>.c`, behind three functions (`struct speech_way`,
 [`speech.h`](../src/hassmic/speech.h)): get ready, say this, give up. There are three: `speech_http.c` for `/audio/speech`,
@@ -596,10 +609,12 @@ memory and what is done after a refusal are the same for all. Which service has 
 (`speech_hear`) in the same files. Which service has which is one table in [`speech.c`](../src/hassmic/speech.c). Another is one file and one line
 there, and the settings page offers it once it is named in `DIR_SERVICE` ([`direct.js`](../web/direct.js)).
 
-**How an answer is said** (`speak()` in [`proto_direct.c`](../src/hassmic/proto_direct.c)): what a model thought is taken out where the answer is read
+**How an answer is said** (`struct telling` in [`proto_direct.c`](../src/hassmic/proto_direct.c)): what a model thought is taken out where the answer is read
 (`ai_chat.c`, for servers that leave it in the text), so nothing after that sees it. [`direct_spoken.c`](../src/hassmic/direct_spoken.c) turns the written text into spoken text just before the voice, for
 every service alike, and cuts it into pieces that end with a sentence. How much a service says at once is its own limit, in the table of `speech.c`; one that takes less says so and gets less.
-The next piece is asked for once the one before is there and at most 30 seconds are left to play, so those bridge the wait and little is paid for that nobody hears. The log says how much was
+The next piece is asked for once the one before is there and at most 30 seconds are left to play, so those bridge the wait and little is paid for that nobody hears.
+While the AI still writes, only whole sentences are said that nothing to come can change (`spoken_so_far()`). The first piece has 60 bytes at least, so that it bridges the wait for the
+second. It has 200 while the AI may still use a tool: what it says before that ("Let me look") is a sentence or two and not the answer. The log says how much was
 left ("the next piece of it comes with ... ms still to play"; 0 is a gap). How far the speaker came is known by the sound; within a piece the words are taken to be evenly spread.
 
 **No name of a model or a voice is in the code** (`make unit-catalog` looks). The suggested ones are in
@@ -632,10 +647,12 @@ before 2026-12-26 still asks the original project: update it once [from the PC](
 
 `tests/fake_direct.py` runs it on a PC against stand-ins of the services, the settings page included;
 `tests/fake_direct_ai.py` the ways to ask an AI;
+`tests/fake_direct_alarm.py` alarms and timers, and what says its name before it rings;
 `tests/fake_direct_faults.py` what happens when something goes wrong in the middle of a question, and servers with a certificate of their own;
 `tests/fake_direct_lossy.py` a network that loses what is sent;
 `tests/fake_direct_models.py` the services' lists and the suggested names;
 `tests/fake_direct_speak.py` speaking and listening at OpenAI and Gemini, retired models and voices;
+`tests/fake_direct_along.py` answers that are said while they are written, and how soon the Echo begins (`pace`);
 `tests/fake_direct_long.py` long answers, the silence between their pieces, and what counts as said;
 `tests/fake_direct_radio.py` the radio and podcasts;
 `tests/fake_direct_senses.py` the senses, the alarms and what they tell;

@@ -28,6 +28,28 @@ static void cuts(const char *s, size_t most, const char *want)
     if (strcmp(b.p, want)) { printf("BAD  pieces of %zu\n  is   %s\n  want %s\n", most, b.p, want); bad = 1; }
     buf_free(&b); free(exact);
 }
+/* Of WRITTEN, this is sure while more of it may come */
+static void sure(const char *written, const char *want)
+{
+    struct buf b = { 0 }; char *exact = strdup(written); size_t n = spoken_so_far(&b, exact);
+    if (n != strlen(want) || memcmp(b.p ? b.p : "", want, n)) { printf("BAD  so far %s\n  is   %.*s\n  want %s\n", written, (int)n, b.p ? b.p : "", want); bad = 1; }
+    buf_free(&b); free(exact);
+}
+/* However S grows, what was sure stays.  How much of it was in the end */
+static size_t grows(const char *s)
+{
+    struct buf all = { 0 }, b = { 0 }; size_t most = 0; spoken(&all, s);
+    for (size_t n = 1; n <= strlen(s); n++) {
+        if (((unsigned char)s[n] & 0xc0) == 0x80) continue;
+        char *part = strndup(s, n); size_t k = spoken_so_far(&b, part);
+        if (k < most && b.n >= most) k = most;      /* (a mark that opens may hide what was sure before) */
+        if (k == all.n + 1 && b.p[all.n] == '.') k--;        /* (a stop before a last line that came to nothing) */
+        if (k > all.n || (k && memcmp(all.p, b.p, k))) { printf("BAD  sure of [%.*s] after [%s], but [%s] is [%s]\n", (int)k, b.p, part, s, all.p ? all.p : ""); bad = 1; free(part); break; }
+        most = k; free(part);
+    }
+    buf_free(&all); buf_free(&b);
+    return most;
+}
 static int utf8(const char *s, size_t n)
 {
     for (size_t i = 0; i < n; ) {
@@ -74,6 +96,18 @@ int main(void)
         while ((n = spoken_piece(p, most))) { if (n > most || !utf8(p, n)) { printf("BAD  text %zu, pieces of %zu\n", i, most); bad = 1; } p += n; }
         if (*p) { printf("BAD  something is left\n"); bad = 1; }
         n = spoken_words(all[i], most); if (n > strlen(all[i]) || !utf8(all[i], n)) { printf("BAD  words of %zu at %zu\n", i, most); bad = 1; }
+    }
+    /* a text that is still being written */
+    sure("Once upon a time there was a fox. He", "Once upon a time there was a fox."); sure("There was a fox. ", ""); sure("There was a fox", ""); sure("Ask Dr. Smith or go on 3. Then", ""); sure("He is \"here!\" And", "He is \"here!\"");
+    sure("It is **very good. Really", ""); sure("It is **very good. Really** nice. So", "It is very good. Really nice."); sure("See [the shop. It", ""); sure("Take 2 * 3 there. Then", ""); sure("Take 2 * 3 there.\nThen", "Take 2 * 3 there.");
+    sure("# Pancakes\n\nYou", "Pancakes."); sure("One line. Two lines\n| Day. Night | High", "One line."); sure("- some milk\n- some eggs", "some milk."); sure("\u4f60\u597d\u3002\u4e16", "\u4f60\u597d\u3002"); sure("\u4f60\u597d\u3002", "");
+    static const char *const grown[] = { "# Milk\n\nYou need it. Buy **2** liters today! \U0001f600 See [the shop. Now](https://x.org/a). Then *go. Home* again.\n\n- one thing\n- two things\n\nShall I go on?",
+        "| Day | High |\n|---|:--:|\n| Mon. Tue | 3.5 |\nThat is all. Really.\n```sh\nmake. all\n```\nDone there. ~~Not. This~~ But that.", "\u4f60\u597d\u3002\u201c\u4e16\u754c\uff01\u201d\u5f88\uff0c\u5927\u3002\u518d\u89c1" };
+    for (size_t i = 0; i < 3; i++) if (grows(grown[i]) < strlen(grown[i]) / 3) { printf("BAD  too little of text %zu was sure\n", i); bad = 1; }
+    static const char *const bits[] = { "*", "**", "_", "`", "```", "[", "](x.org)", "~~", "\n", "\n\n", " ", " ", "- ", "1. ", "# ", "|", "|-|\n", "> ", "---", "\\", "!", ". ", ". ", "? ", "Word", "word", "long words", "Dr", "3.5", "https://x.org/a", "<", ">", "\"", ")", "\U0001f600", "\u3002", "\u4f60" }; unsigned dice = 7;
+    for (int i = 0; i < 3000 && !bad; i++) {
+        char t[200] = ""; for (int k = 0; k < 14; k++) strcat(t, bits[(dice = dice * 1103515245 + 12345) / 65536 % (sizeof bits / sizeof *bits)]);
+        grows(t);
     }
     /* rubbish, every end of it: nothing is read past it, and it comes to an end */
     static const char some[] = "*_`~[]()<>#|-\\ \nab1.:/!\xe2\x9d\xa4\xef\xb8\x8f\xf0\x9f\x98\x80http://w"; unsigned seed = 1;

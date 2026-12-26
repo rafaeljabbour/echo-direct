@@ -2,6 +2,18 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-26 — No more waiting for a long answer
+
+- **A story starts after two seconds instead of twenty.** The Echo speaks as soon as the AI has written the first sentences, while it goes on writing. Until now
+  it waited for the last word. Against a stand-in of an AI that writes 60 tokens a second, a story of 1000 words began after 1.8 s instead of 22 s. A short answer
+  comes as fast as before. A server of your own that cannot do this still works; its answer is waited for.
+
+## 2026-12-26 — "Your pasta timer is done"
+
+- **A timer with a name says it, then rings.** With several timers you now hear which one it is. An alarm with a name does the same. One without a name rings as before.
+- The ring never waits for the voice: without the internet it rings on time, only without the name. "Stop" and the button end both.
+- It costs one short sentence of your speaking service, and nothing for a timer that you cancel.
+
 ## 2026-12-26 — Secure connections that do not grow old
 
 - **The Echo brings its own, current list of the authorities that vouch for `https://` servers.** Until now it used the one its Android came with, which nobody updates. That list

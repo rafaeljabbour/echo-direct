@@ -553,6 +553,7 @@ void mcp_status(const struct json *conf, struct buf *b)
 
 /* ---------------------------------------------------------------- a question */
 
+void mcp_turn(void) { pthread_mutex_lock(&lock); turn_end = now_ms() + TURN_S * 1000; pthread_mutex_unlock(&lock); }
 void mcp_about(struct buf *b, const volatile int *stop)
 {
     long long until = now_ms() + FIRST_MS; int wait;
@@ -578,15 +579,14 @@ void mcp_about(struct buf *b, const volatile int *stop)
     pthread_mutex_unlock(&lock);
 }
 
-int mcp_list(struct buf *b, int anthropic)
+int mcp_list(struct buf *b, enum tool_style s)
 {
     int n = 0;
     pthread_mutex_lock(&lock);
     for (int i = 0; i < nconns; i++) for (int k = 0; conns[i].up && k < conns[i].n; k++) {
         struct tool *t = &conns[i].tool[k];
         if (!t->given) continue;
-        puts_(b, anthropic ? ",{\"name\":" : ",{\"type\":\"function\",\"function\":{\"name\":"); put_json(b, t->ai); puts_(b, ",\"description\":"); puts_(b, t->about);
-        puts_(b, anthropic ? ",\"input_schema\":" : ",\"parameters\":"); puts_(b, t->schema); puts_(b, anthropic ? "}" : "}}"); n++;
+        puts_(b, ","); tool_put(b, s, t->ai, t->about, t->schema); n++;
     }
     pthread_mutex_unlock(&lock);
     return n;

@@ -2,6 +2,7 @@
 #ifndef DIRECT_MCP_H
 #define DIRECT_MCP_H
 #include "direct_buf.h"
+#include "direct_tools.h"
 #include "json.h"
 
 #define MCP_CONNS 4                 /* connections in state/direct.json */
@@ -16,7 +17,8 @@ void mcp_status(const struct json *conf, struct buf *b);        /* the connectio
 /* One question of the worker's: what its AI is told of the services, "" without any (waits a moment for a list that is on its
  * way for the first time, never for a service that failed) */
 void mcp_about(struct buf *b, const volatile int *stop);
-int  mcp_list(struct buf *b, int anthropic);        /* their tools, each with a comma before it: how many */
+int  mcp_list(struct buf *b, enum tool_style s);    /* their tools, each with a comma before it: how many */
+void mcp_turn(void);                                /* the time that one question's tools may take begins anew (mcp_about does this too) */
 /* runs NAME as tools_run does: 1, or 0: it is no tool of theirs */
 int  mcp_run(const char *name, const struct json *j, int args, const volatile int *stop, struct buf *out);
 unsigned mcp_version(void);                         /* another number after any change to what mcp_list gives */

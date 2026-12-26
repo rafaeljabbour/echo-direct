@@ -8,7 +8,10 @@
  * voice, NULL reads the state into OUT; 0, or -1: no such service is set up */
 struct tool_hooks { void (*say)(const char *id, const char *text); int (*speech)(const char *where, char *out, size_t cap); };
 void tools_start(const struct tool_hooks *h);
-void tools_list(struct buf *b, int anthropic);      /* the list a request names them with, as its kind of API wants it; left open, for more */
+/* How an API wants a tool written: OpenAI's chat/completions, Claude's messages, OpenAI's Realtime, Gemini Live's functionDeclarations */
+enum tool_style { TOOLS_CHAT, TOOLS_CLAUDE, TOOLS_REALTIME, TOOLS_GEMINI };
+void tool_put(struct buf *b, enum tool_style s, const char *name, const char *about, const char *params);     /* ABOUT: a JSON string, PARAMS: JSON Schema */
+void tools_list(struct buf *b, enum tool_style s);  /* all of them, commas between: the inside of an array */
 /* runs NAME with the arguments ARGS (token of an object in J, -1 none): what the AI is told of it.  PLACE: where the
  * Echo is, "" unknown.  STOP: ends a request to the internet */
 void tools_run(const char *name, const struct json *j, int args, const char *place, const volatile int *stop, struct buf *out);

@@ -454,7 +454,7 @@ static char *think(int route, const char *q, int earlier, enum trouble *why)
         puts_(&b, "{\"model\":"); put_json(&b, model);
         if (claude) { puts_(&b, ",\"max_tokens\":4096,\"output_config\":{\"effort\":"); put_json(&b, e); puts_(&b, "},\"system\":"); put_json(&b, about.p ? about.p : ""); }   /* (thinking counts too) */
         else if (e[0]) { puts_(&b, ",\"reasoning_effort\":"); put_json(&b, e); }
-        if (tools) { tools_list(&b, claude); if (hands) lent = mcp_list(&b, claude); puts_(&b, "]"); }
+        if (tools) { enum tool_style s = claude ? TOOLS_CLAUDE : TOOLS_CHAT; puts_(&b, ",\"tools\":["); tools_list(&b, s); if (hands) lent = mcp_list(&b, s); puts_(&b, "]"); }
         puts_(&b, ",\"messages\":[");
         if (!claude) { message(&b, "system", about.p ? about.p : "", 1); puts_(&b, ","); }
         put(&b, talk.p ? talk.p : "", talk.n); puts_(&b, "]}"); b.bad |= talk.bad | about.bad;

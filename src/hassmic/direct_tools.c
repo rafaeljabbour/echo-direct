@@ -100,13 +100,24 @@ static const struct { const char *name, *about, *params; } tools[] = {
       "{\"type\":\"object\",\"properties\":{\"use\":{\"type\":\"string\",\"enum\":[\"home\",\"cloud\",\"just tell me\"]}},\"required\":[\"use\"]}" },
 };
 
-void tools_list(struct buf *b, int anthropic)
+void tool_put(struct buf *b, enum tool_style s, const char *name, const char *about, const char *params)
 {
-    puts_(b, ",\"tools\":[");
+    static const struct { const char *open, *params, *close; } as[] = {
+        [TOOLS_CHAT] = { "{\"type\":\"function\",\"function\":{\"name\":", ",\"parameters\":", "}}" },
+        [TOOLS_CLAUDE] = { "{\"name\":", ",\"input_schema\":", "}" },
+        [TOOLS_REALTIME] = { "{\"type\":\"function\",\"name\":", ",\"parameters\":", "}" },
+        /* (its "parameters" takes less than JSON Schema has.  BLOCKING: it waits for the answer before it speaks of it) */
+        [TOOLS_GEMINI] = { "{\"behavior\":\"BLOCKING\",\"name\":", ",\"parametersJsonSchema\":", "}" } };
+    puts_(b, as[s].open); put_json(b, name); puts_(b, ",\"description\":"); puts_(b, about);
+    puts_(b, as[s].params); puts_(b, params); puts_(b, as[s].close);
+}
+void tools_list(struct buf *b, enum tool_style s)
+{
     for (size_t i = 0; i < sizeof tools / sizeof *tools; i++) {
-        puts_(b, i ? "," : ""); puts_(b, anthropic ? "{\"name\":" : "{\"type\":\"function\",\"function\":{\"name\":"); put_json(b, tools[i].name);
-        puts_(b, ",\"description\":"); put_json(b, tools[i].about);
-        puts_(b, anthropic ? ",\"input_schema\":" : ",\"parameters\":"); puts_(b, tools[i].params); puts_(b, anthropic ? "}" : "}}");
+        struct buf about = { 0 };
+        put_json(&about, tools[i].about); b->bad |= about.bad;
+        if (i) puts_(b, ",");
+        tool_put(b, s, tools[i].name, about.p ? about.p : "\"\"", tools[i].params); buf_free(&about);
     }
 }
 

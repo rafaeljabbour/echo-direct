@@ -315,10 +315,10 @@ need_tools() {
     *) info "install them with your package manager, then try again"; return 1;;
     esac
     pk=$(for t in "${miss[@]}"; do _pkg "$t" $mgr; done | tr ' ' '\n' | sort -u | tr '\n' ' ')
+    [ -z "$DRY" ] || { info "would install: ${pk% }"; return 0; }
     ask "Install ${pk% } with $mgr?" || return 1
     need_sudo "to install packages" || return 1
     task "Installing ${pk% }" sudo $cmd $pk || return 1
-    [ -n "$DRY" ] && return 0
     for t in "${miss[@]}"; do _have "$t" || { fail "still missing: $t"; return 1; }; done
 }
 
@@ -390,6 +390,7 @@ _pickup() {
     done
     return 1
 }
+_files() { [ "$1" = 1 ] && printf '%s file' "$2" || printf '%s %s files' "$3" "$1"; }      # N, "this" for one, "these" for more
 need_files() {
     local dest=() sum=() src=() miss=() left lines=() i t0=$SECONDS
     while [ $# -ge 3 ]; do dest+=("$1"); sum+=("$2"); src+=("$3"); shift 3; done
@@ -405,9 +406,9 @@ need_files() {
     [ ${#miss[@]} = 0 ] && return 0
     # "Waiting for 3 download(s)" with a clock read as the script downloading: people waited an hour (forum, 2026-10-15)
     for i in "${miss[@]}"; do lines+=("$B${dest[i]##*/}$N" "  $DIM${src[i]}$N"); done
-    tell "Download these ${#miss[@]} file(s) yourself, in your browser" \
-        "This script does NOT download them (the sites need a click or a login). Save each into $B$HOME/Downloads$N" \
-        "(or this folder); it goes on by itself as soon as they are there." "" "${lines[@]}"
+    tell "Download $(_files ${#miss[@]} this these) yourself, in your browser" \
+        "This script does NOT do it (the sites need a click or a login). Save to $B$HOME/Downloads$N (or this" \
+        "folder); it goes on by itself as soon as everything is there." "" "${lines[@]}"
     [ -n "$DRY" ] && return 0
     while [ ${#miss[@]} -gt 0 ]; do
         left=()
@@ -416,7 +417,7 @@ need_files() {
         done
         miss=("${left[@]}")
         [ ${#miss[@]} = 0 ] && break
-        for i in {1..20}; do _tick "Waiting for you to save ${#miss[@]} file(s) into ~/Downloads" $t0; sleep 0.1; done
+        for i in {1..20}; do _tick "Waiting for you to save $(_files ${#miss[@]} one the) into ~/Downloads" $t0; sleep 0.1; done
     done
     _clr
 }
@@ -953,6 +954,7 @@ firmware_accept() {
     export HASSMIC_FIRMWARE_OK=1
 }
 
+GUIDE=https://github.com/rafaeljabbour/echo-direct/blob/main/docs/start.md
 # answer_ask, answer_set: how the installed Echo answers, kept in $OUT/setup.answer for a run that goes on later.  Direct
 # mode is hassmic's own file state/connect, as the settings page's "Answer directly" writes it (direct_connect in
 # src/hassmic/proto_direct.c); without a word there the Echo waits for Home Assistant.
@@ -978,7 +980,7 @@ answer_set() {
 # it: run.sh does not read hassmic.conf, so a trial announced itself under the default name, and Home Assistant kept that
 # device next to the installed one.
 install_satellite() {
-    local name ip tok
+    local name node ip tok
     if [ -z "$PRESET" ]; then
         prompt PRESET "Settings to start with: a file exported on another Echo's settings page (Enter for none)" ""
         PRESET=${PRESET/#\~/$HOME}
@@ -1017,11 +1019,12 @@ install_satellite() {
     fi
     fixed_set || warn "the fixed address was not set; set it on the settings page (System, Network address)"
     [ -n "$DRY" ] && return 0
-    name=$(ashell "grep -o 'name: .* (node' /data/local/hassmic/boot.log" | tail -1 | sed 's/^name: //; s/ (node$//')
+    name=$(ashell "grep -o 'name: .* (node [a-z0-9-]*' /data/local/hassmic/boot.log" | tail -1 | sed 's/^name: //')
+    node=${name##* (node } name=${name% (node *}
     ip=$(ashell ifconfig $WLAN | sed -n 's/.*inet addr:\([0-9.]*\).*/\1/p')     # toybox ifconfig; no ip on the Echo
     # hassmic logs its Sendspin pairing token at every start
     tok=$(ashell "grep -o 'SP:0[A-Z0-9]*' /data/local/hassmic/boot.log" | tail -1)
-    printf 'SAT_NAME=%q\nSAT_IP=%q\nSAT_TOKEN=%q\n' "$name" "$ip" "$tok" > $OUT/setup.env
+    printf 'SAT_NAME=%q\nSAT_NODE=%q\nSAT_IP=%q\nSAT_TOKEN=%q\n' "$name" "$node" "$ip" "$tok" > $OUT/setup.env
 }
 
 # install_screen_apps: screen models only, after install_satellite.  Kiosk Satellite is the user's to want (scripts/lib/kiosk.sh
@@ -1043,17 +1046,30 @@ install_screen_apps() {
     task "Installing Simple Keyboard" keyboard_get || warn "the keyboard was not installed; install any keyboard app by hand"
 }
 
-# done_screen [line]...: the end: what to do next (the AI page, or Home Assistant), then the model's own notes
+# done_screen [line]...: the end: what to do next (the AI page, or Home Assistant), then the model's own notes.  $ANSWER: as
+# answered in this run, a dry run too, which writes nothing; a later run finds it in setup.answer
 done_screen() {
-    local SAT_NAME="$MODEL_NAME" SAT_IP= SAT_TOKEN= SAT_KIOSK=
-    [ -f $OUT/setup.env ] && . $OUT/setup.env
+    local SAT_NAME="$MODEL_NAME" SAT_NODE= SAT_IP= SAT_TOKEN= SAT_KIOSK= press="press the action button on the Echo"
+    [ -f $OUT/setup.env ] && [ -z "$DRY" ] && . $OUT/setup.env
+    [ -n "$SCREEN_BAND" ] && press="press both volume keys on the Echo together, briefly"      # the Shows have no action button
     printf '  %s%s"%s" is running%s%s\n' "$GRN$B" "✓ " "$SAT_NAME" "${SAT_IP:+ at $SAT_IP}" "$N"
-    [ "$(cat $OUT/setup.answer 2>/dev/null)" = direct ] && tell "Now give it an AI" \
-        "1. Open http://${SAT_IP:-<its IP>}:28931/ and press the action button on the Echo to log in" \
-        "2. On the AI page add an AI with its key, and press Test" \
-        "3. Say \"Alexa\", and ask it something" \
-        "${DIM}No key yet? The page links to where each service makes one. They bill for what you use: set a limit there.$N"
-    [ "$(cat $OUT/setup.answer 2>/dev/null)" = direct ] || tell "Add it in Home Assistant" \
+    if [ "${ANSWER:-$(cat $OUT/setup.answer 2>/dev/null)}" = direct ]; then
+        tell "Now give it an AI" \
+            "1. Open ${B}http://${SAT_IP:-<its IP>}:28931/$N on a phone or PC. To log in, $press" \
+            "2. Press \"Set up…\" and paste a key. The page links to where each service makes one, and says what it costs" \
+            "3. At \"Ready\", say \"Alexa\", and ask it something" \
+            ${SAT_NODE:+"${DIM}Your router may give the Echo another address one day. http://$SAT_NODE.local:28931/ stays the same.$N"}
+        [ -n "$SAT_KIOSK" ] && tell "Kiosk Satellite" "Do its setup from this PC: http://${SAT_IP:-<its IP>}:2324"
+        tell "The next Echo" \
+            "scripts/setup.sh${DEVICE:+ $DEVICE} --restart" \
+            "${DIM}Its AIs come from this one: pair the two on the Echos page, then AI > Your other Echos > Copy…$N"
+        printf '\n'
+        warn "Back up secrets/update.key: it signs your updates."
+        info "All the rest (first questions, updates, a new router, going back): $GUIDE"
+        printf '\n'
+        return 0
+    fi
+    tell "Add it in Home Assistant" \
         "Settings → Devices & services → discovered ESPHome \"$SAT_NAME\" → Add, and give it its name there" \
         "${DIM}(not listed? Add ESPHome by hand: ${SAT_IP:-its IP}, port 26053, no encryption key)$N" \
         "${DIM}Home Assistant 2026.8 or later then gives the Echo its encryption key by itself; an older one cannot,$N" \
@@ -1062,7 +1078,7 @@ done_screen() {
         "\"Allow the device to perform Home Assistant actions\": the words of Bluetooth connection announcements" \
         "and the fallback of the Echos' wake word arbitration need it."
     tell "Its settings page" \
-        "http://${SAT_IP:-<its IP>}:28931/ (log in with a press of the action button)" \
+        "http://${SAT_IP:-<its IP>}:28931/ (to log in, $press)" \
         "${DIM}Features, settings Home Assistant does not show, the other Echos.$N"
     [ -n "$SAT_TOKEN" ] && tell "Music Assistant (optional)" \
         "It finds the Echo by itself; to play on it, pair it with this token:" \

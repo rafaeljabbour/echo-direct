@@ -2,10 +2,7 @@
 # device.conf loaded and the helpers of scripts/lib/setup.sh).  The same steps, written out: README.md next to this file.
 # Each step_<id> returns non-zero when it did not finish; the runner then offers retry, skip or quit.  A step checks
 # first whether its result is there already, so a rerun (or work done by hand) passes through quietly.
-# Nothing here was run on the device yet (2026-09-28): the unlock follows R0rt1z2's XDA thread (read 2026-09-28: pads,
-# fastboot entry, the slot switch and boot-root as here), whose instructions are
-# authoritative where this script simplifies.
-UNTESTED=1                                  # scripts/setup.sh lists the model as untested
+# Run on a real Echo 2 on 2026-09-28 (README.md); the unlock has been by hand since, as R0rt1z2's XDA thread says.
 
 XDA=https://xdaforums.com/t/unlock-root-twrp-unbrick-amazon-echo-2nd-gen-2017-radar.4801290/
 FTVDB=https://ftvdb.com/echo/firmware/com.amazon.radar.android.os/17af64ecc5b8f0303daf4e2a37c75b1a-12718777476-fire-os-6-5-7-2-ns6572-6436-2026-03-21/

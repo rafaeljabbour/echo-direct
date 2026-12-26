@@ -19,9 +19,18 @@ CMDLINE="/data/local/hassmic/hassmic -P direct -S"; ! satellite_answers_over dir
 adb() { echo "$*" >> $Q/calls; }
 printf 'SAT_NAME=Kitchen\nSAT_IP=192.168.1.9\n' > $Q/setup.env; done_screen > $Q/end
 grep -q "give it an AI" $Q/end && grep -q "http://192.168.1.9:28931/" $Q/end && ! grep -q "Add it in Home Assistant" $Q/end; ok_ $? "the last screen: the AI page, nothing of Home Assistant"
+grep -q "press the action button" $Q/end && ! grep -q "Music Assistant" $Q/end; ok_ $? "short: nothing of music or adb, the button to log in"
+SCREEN_BAND=1; done_screen | grep -q "press both volume keys"; ok_ $? "an Echo Show, which has no action button: its two volume keys"; SCREEN_BAND=
+echo 'SAT_NODE=echo-2-5695c4' >> $Q/setup.env; done_screen | grep -q "http://echo-2-5695c4.local:28931/"; ok_ $? "the address that stays"
 rm $Q/setup.answer; answer_ask > /dev/null; done_screen > $Q/end
 [ "$ANSWER" = home-assistant ] && grep -q "Add it in Home Assistant" $Q/end && ! grep -q "give it an AI" $Q/end; ok_ $? "Home Assistant: its last screen"
 rm $Q/setup.answer; done_screen | grep -q "Add it in Home Assistant"; ok_ $? "an Echo set up before the question: as it was"
+
+# --- a dry run: ends as the real one, says what it would install, and a single file is one
+( ANSWER= DRY=1; answer_ask; done_screen > $Q/end; grep -q "Now give it an AI" $Q/end && ! grep -q "Home Assistant" $Q/end && [ ! -e $Q/setup.answer ] ); ok_ $? "dry run: the last screen speaks of the AI, nothing is written"
+_have() { return 1; }; out=$(DRY=1 need_tools adb); [[ $out == *"would install: "* && $out != *\?* ]]; ok_ $? "dry run: which tools it would install, no question"
+out=$(DRY=1 HOME=$Q need_files $Q/x.bin 00 "from A"); [[ $out == *"Download this file yourself"* ]]; ok_ $? "one file"
+out=$(DRY=1 HOME=$Q need_files $Q/x.bin 00 "from A" $Q/y.bin 00 "from B"); [[ $out == *"Download these 2 files yourself"* ]]; ok_ $? "two files"
 
 # --- install.sh: the newest release, not a newer beta
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t GIT_CONFIG_GLOBAL=/dev/null
@@ -30,7 +39,10 @@ mkdir -p $Q/src/scripts && cd $Q/src && git init -q -b main . && git config uplo
 commit() { printf 'echo "setup %s: $*"\n' "$1" > scripts/setup.sh; git add -A; git commit -qm "$1"; git tag "$1"; }
 commit v2026.01.01.000000; commit v2026.02.01.000000; commit v2026.03.01.000000-beta
 get() { ECHO_DIRECT_REPO=file://$Q/src ECHO_DIRECT_DIR=$1 bash $ROOT/install.sh "${@:2}" 2>&1; }
+stat() { echo ${FSTYPE:-ext2/ext3}; }; export -f stat
 get $Q/a radar --dry-run | grep -q "setup v2026.02.01.000000: radar --dry-run"; ok_ $? "the newest release, its setup with the words given"
+[[ $(get $Q/ram0) != *"in this PC's memory"* ]]; ok_ $? "a folder on a disk: no warning"
+[[ $(FSTYPE=overlayfs setsid -w bash -c "$(declare -f get); Q=$Q ROOT=$ROOT; get $Q/ram") == *"in this PC's memory"*ECHO_DIRECT_DIR=*"setup v2026.02.01"* ]]; ok_ $? "a live session's folder: says that a restart deletes it, and goes on"
 commit v2026.04.01.000000; get $Q/a | grep -q "setup v2026.04.01.000000"; ok_ $? "run again: the newer release"
 echo mine >> $Q/a/scripts/setup.sh; get $Q/a | grep -q "changes of yours" && grep -q mine $Q/a/scripts/setup.sh; ok_ $? "changed files: left alone"
 mkdir $Q/b; echo x > $Q/b/f; get $Q/b | grep -q "not Echo Direct" && [ "$(ls $Q/b)" = f ]; ok_ $? "a folder with something else: left alone"

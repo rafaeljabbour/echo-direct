@@ -205,7 +205,7 @@ fi
 if [ ! -s $STATE ] && [ -z "$DRY" ]; then
     header 1 $n "${STEP_LIST[@]}"
     say "Turns this $MODEL_NAME into a voice assistant of your own: with the AI you choose, or with Home Assistant."
-    say "About an hour; it stops whenever you have to do something."
+    say "It stops whenever you have to do something. The unlock takes longest; the rest is about an hour (an estimate)."
     printf '\n'
     warn "${B}This unlocks and wipes the Echo and can brick it.$N"
     warn "Nothing here was reviewed by anyone but its author."

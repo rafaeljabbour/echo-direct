@@ -12,11 +12,12 @@ main() {
     die() { printf '\n  %s\n\n' "$*" >&2; exit 1; }
     case $(uname -s) in
     Linux|MINGW*|MSYS*) ;;
-    *) die "This needs a Linux PC (a live USB stick is enough): the Echo's unlock talks to it over USB.";;
+    *) die "This needs a Linux PC (a live USB stick is enough): the Echo's unlock talks to it over USB. An Echo that is unlocked already can be set up from Windows too, in Git Bash.";;
     esac
     [ "$(id -u)" != 0 ] || die "Run it as yourself, without sudo: it asks when it needs more."
     for c in git curl; do command -v $c > /dev/null || missing="$missing $c"; done
     [ -z "$missing" ] || die "Install these first:$missing   (Ubuntu, Debian: sudo apt install$missing)"
+    quiet() { "$@" 2> >(cat >&2); }         # git counts aloud on a terminal, also with -q, for what a partial clone fetches later
     case $dir in *[[:space:]]*) die "The build cannot handle a space in the folder's path ($dir). Choose another: ECHO_DIRECT_DIR=/some/folder";; esac
 
     # the newest release; before there is one, the newest beta
@@ -30,11 +31,19 @@ main() {
         [ -z "$(git -C "$dir" status --porcelain --untracked-files=no)" ] || die "$dir has changes of yours: update it by hand, then run $dir/scripts/setup.sh"
         echo "  Echo Direct ${tag#v}, into $dir"
         git -C "$dir" fetch -q --tags origin
-        git -C "$dir" -c advice.detachedHead=false checkout -q "$tag"
+        quiet git -C "$dir" -c advice.detachedHead=false checkout -q "$tag"
     else
         [ ! -e "$dir" ] || [ -z "$(ls -A "$dir")" ] || die "$dir is there already and is not Echo Direct. Choose another folder: ECHO_DIRECT_DIR=/some/folder"
-        echo "  Echo Direct ${tag#v}, into $dir"
-        git -c advice.detachedHead=false clone -q --filter=blob:none --branch "$tag" "$repo" "$dir"
+        # a live session's own folders are in memory (tmpfs, or an overlay over it): the progress and the update key with them
+        case $(stat -f -c %T "${dir%/*}" 2> /dev/null) in
+        tmpfs|ramfs|overlayfs)
+            printf '\n  %s\n' "! $dir seems to be in this PC's memory, as on a live USB stick: a restart of the PC" \
+                "  deletes it, with the key your Echo takes updates with. Better on a second drive, formatted as ext4:" \
+                "  press Ctrl-C, put ECHO_DIRECT_DIR=/media/<the drive>/echo-direct before \"bash\", and start again."
+            if { : < /dev/tty; } 2> /dev/null; then printf '\n  Enter: go on anyway '; read -r _ < /dev/tty; fi;;
+        esac
+        echo "  Echo Direct ${tag#v}, into $dir: downloading, about 16 MB"
+        quiet git -c advice.detachedHead=false clone -q --filter=blob:none --branch "$tag" "$repo" "$dir"
     fi
     cd "$dir"
     if [ "$1" = update ]; then

@@ -2,6 +2,10 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-26 — An easier first day
+
+- The setup warns before it installs into a live USB stick's memory, and its last screen speaks of the AI in a dry run too.
+
 ## 2026-12-26 — Shopping and other lists
 
 - **"Put milk and eggs on the shopping list." "What's on it?" "Take the milk off."** Shopping, to-do, packing: a list is there as soon as you name it.

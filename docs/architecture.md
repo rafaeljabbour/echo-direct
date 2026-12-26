@@ -122,10 +122,10 @@ through it, as only text passes. **Not planned until somebody wants it;** the co
 
 | Feature | Place | What exists |
 |---|---|---|
-| Only the closest Echo answers | body, switched on for direct mode | complete in `arb.c`; it does not start in direct mode, because the start asks for a Home Assistant link. Echos can also be paired with their buttons |
-| Drop In | the same | complete in `dropin.c`, needs the above |
+| Only the closest Echo answers | body, switched on for direct mode | `arb.c`, in direct mode too; there Echos are paired with their buttons |
+| Drop In | the same; starting one by voice is a tool of the brain | `dropin.c`, and `drop_in` in `direct_tools.c` |
 | Announcements | brain, over the Echos' network | the network's signed messages, 160 bytes each; each Echo would speak the words itself |
-| Words on the Show's screen | brain, through the door | `screen_words()`; direct mode does not call it |
+| Words on the Show's screen | brain, through the door | `screen_words()`, called by direct mode too; not for live conversations |
 | Touch buttons for lights and scenes | drawing in the body, contents from the brain | touch works; no screen of this kind yet |
 | Music on several Echos | nothing to build | Music Assistant groups |
 | A voice for each AI | brain | one voice for all today; a route gets an optional `voice` |

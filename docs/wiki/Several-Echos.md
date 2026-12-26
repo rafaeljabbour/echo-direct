@@ -2,12 +2,13 @@
 
 When several Echos hear the wake word, they compare over your network how clearly each heard it, and only the best
 one answers. The others stay quiet. The Echos decide among themselves, without a cloud; Home Assistant only vouches
-for each Echo once, when it joins ([The shared key](#the-shared-key)). Normally there is nothing to set up.
+for each Echo once, when it joins ([The shared key](#the-shared-key)). Normally there is nothing to set up. In
+[direct mode](../direct.md#several-echos), without Home Assistant, you pair them once with their volume buttons.
 
 > [!TIP]
 > **The short version.** Put all your Echos on one network segment (the same subnet, no VLAN between them), keep
-> them on the ESPHome connection, and leave the settings at their defaults. If two Echos answer, or the wrong one
-> does, see [When something goes wrong](#when-something-goes-wrong).
+> them on the ESPHome connection or in direct mode (there: pair them), and leave the settings at their defaults.
+> If two Echos answer, or the wrong one does, see [When something goes wrong](#when-something-goes-wrong).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../img/arbitration-dark.svg">
@@ -34,17 +35,17 @@ out from the room's noise. The Echo with the best claim answers.
   make it hear you less clearly than it should, so it takes that share back out of its claim. It learns by itself
   how quiet its room is without music; there is nothing to set. Standing next to it, it answers; far from it, the
   Echo near you still does.
-- **The Echo you are talking to keeps the next wake word.** An Echo in a conversation, or one that is ringing, takes
-  the next wake word even if another Echo heard it better.
+- **The Echo you are talking to keeps the next wake word.** An Echo in a conversation (a live one too), or one that is
+  ringing, takes the next wake word even if another Echo heard it better.
 - **Only Echos listening for the same word compete.** One on "Echo" and one on "Alexa" each answer their own.
 - **With only one Echo there is no delay.**
 - **By default the wake sound and the listening ring wait for the decision**, so only the Echo that answers lights
   up and plays the tone.
-- **Nothing you say is lost while they decide.** The Echo that answers sends Home Assistant everything from the end
+- **Nothing you say is lost while they decide.** The Echo that answers sends on everything from the end
   of the wake word on, so you can speak straight on.
 - **Other satellites** (ESP32 boards, the Voice Preview Edition) are not part of it. Home Assistant lets the first
   to report answer, and an Echo that comes second just goes quiet instead of flashing an error.
-- **ESPHome only, and only with a wake word the Echo hears itself.** Over Wyoming, or with Home Assistant's own wake
+- **ESPHome or direct mode, and only with a wake word the Echo hears itself.** Over Wyoming, or with Home Assistant's own wake
   word engine, Echos do not compare (Home Assistant then lets the first one answer).
 
 ## The settings
@@ -132,17 +133,18 @@ vouches for each Echo before another hands it the key:
 - This needs the Tags integration, which is part of Home Assistant's default configuration. Names, rooms and renames
   do not matter.
 
-**Without the Tags integration**, use one of these:
+**Without the Tags integration**, use one of these; in direct mode, the buttons:
 
 - Tick **Allow the device to perform Home Assistant actions** in each Echo's ESPHome options in Home Assistant.
 - **Pair with the buttons:**
   1. Hold Volume up and Volume down together for 2 seconds on the new Echo.
-  2. Do the same on an Echo that is already in the network.
+  2. Within 2 minutes, do the same on an Echo that is already in the network. (An Echo that was alone for a while has
+     a network of its own: in direct mode the **Echos** page says which of the two comes first.)
   3. A tap sounds. Then the Bluetooth "connected" sound means it worked; the "disconnected" sound means it did not
      work within 2 minutes.
 
 This works the same on an Echo Show: there both volume buttons held 2 seconds pair it (pressed together briefly
-they are the Show's action button).
+they are the Show's action button). An Echo Input has no volume buttons and joins only through Home Assistant.
 
 ## Together with Kiosk Satellite tablets
 
@@ -220,8 +222,8 @@ If it happens often, send the `arbitration:` lines of both Echos' logs from arou
 - **The shared key.** Home Assistant vouches for each Echo before another hands it the key, through a tag each Echo
   reports (**Settings › Tags** in Home Assistant lists one "Tag hassmic_…" per Echo). That needs the Tags
   integration, part of Home Assistant's default configuration. Without it, tick **Allow the device to perform Home
-  Assistant actions**, or pair with the buttons: [The shared key](#the-shared-key).
-- **ESPHome only.** Over Wyoming, or with Home Assistant's own wake word engine, Echos do not compare.
+  Assistant actions**, or pair with the buttons: [The shared key](#the-shared-key). In direct mode the buttons are the only way.
+- **ESPHome or direct mode only.** Over Wyoming, or with Home Assistant's own wake word engine, Echos do not compare.
 
 ### A Kiosk Satellite tablet and an Echo both answer
 

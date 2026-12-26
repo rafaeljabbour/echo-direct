@@ -6,7 +6,7 @@ sound goes straight from one Echo to the other, encrypted: no cloud, and not thr
 > [!TIP]
 > **The short version.** Import the [Drop In blueprint](../../blueprints/automation/drop_in.yaml) into Home Assistant
 > and make an automation from it. Then say "Alexa, drop in kitchen" to call the Echo in the kitchen. End the call with
-> the action button or "Alexa, hang up", on either Echo.
+> the action button or "Alexa, hang up", on either Echo. In direct mode there is nothing to import: ask for it.
 
 - [What you need](#what-you-need)
 - [Calling](#calling)
@@ -32,6 +32,11 @@ encrypted connection, the settings page only from a browser you approved. Detail
 There are three ways to start a call.
 
 ### By voice
+
+**In [direct mode](../direct.md#several-echos)** just ask: "Alexa, drop in on the other Echo". The AI starts the call. It
+knows the Echos by the names they gave themselves, not by room.
+
+**With Home Assistant:**
 
 1. Import the blueprint [`blueprints/automation/drop_in.yaml`](../../blueprints/automation/drop_in.yaml) into Home
    Assistant (2024.10 or later): Settings › Automations & scenes › Blueprints › Import blueprint, and paste the
@@ -104,7 +109,7 @@ On the **Echos** page, every other Echo's card has a **Drop In** button.
 
 The ring shows Alexa's call animations while a call rings and runs.
 
-**A call is refused** while the called Echo has do not disturb on, its microphones off, or another call running. The
+**A call is refused** while the called Echo has do not disturb on, its microphones off, or another call or a live conversation running. The
 caller's log and Home Assistant say why.
 
 ## During a call
@@ -243,7 +248,7 @@ newer versions give the reason at once.
 
 ### A call is refused
 
-The other Echo has do not disturb on, its microphones off or Drop In off, or is already in a call. The caller's log
+The other Echo has do not disturb on, its microphones off or Drop In off, or is already in a call or a live conversation. The caller's log
 and the "Drop In result" event say which.
 
 ### "Not in this Echo's network"

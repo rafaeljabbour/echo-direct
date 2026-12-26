@@ -61,6 +61,7 @@ The AI chooses these by itself; just ask. They run on the Echo ([`direct_tools.c
 | Volume | "A bit louder" |
 | Internet radio (below) | "Play some jazz radio", "Play CBC Radio One", "Next station", "Stop the radio" |
 | Music that already plays, from a phone or Music Assistant | "Skip this one" |
+| The web, once you added [web search](#connections) | "Who won the match last night?" |
 | Bluetooth: pairing and disconnecting | "Let my phone connect", "Disconnect my phone" |
 | The Echo's senses (below) | "Is it dark in here?", "Did anything move?", "What did you hear?" |
 | Movement, told once | "Tell me when something moves" |
@@ -191,6 +192,13 @@ to four.
 The Echo uses the address `/api/mcp/assist`, which is device control and nothing else. The other one, `/api/mcp`, lets an
 administrator's token change Home Assistant itself.
 
+**Web search:** press **Add web search…**, and the AIs can look things up and read a page: "Alexa, who won the match last night?"
+The search words, and the addresses of pages it reads, go to [Exa](https://exa.ai), a search company in the United States. Its
+[privacy policy](https://exa.ai/privacy-policy) says it uses them to improve its products, also to train its models.
+It needs no key: Exa offers search and reading [without one](https://exa.ai/docs/get-started/exa-mcp) for trying them out, with a limit
+it does not put a number on, and can end that. If it says you ask too often, make a key of your own at Exa (in December 2026 a free
+account had $10 of use a month) and put it in with **Change** as the token.
+
 - **Test** reads the list of tools again. Each has a switch: one that is off is not told to the AIs, and cannot be used.
 - Every question carries the list, so fewer tools make quicker and cheaper answers. At most 40 tools or 24 kB of them are
   told, in the order of the page. Home Assistant's own timers and clock are off at first, as the Echo has both.
@@ -210,8 +218,8 @@ trust, and switch off the tools you would not want used by mistake.
 The AIs answer in your language, but the Echo's own sentences (what is wrong, a reminder's first words) and "talk to ..." are
 English only so far.
 
-These need Home Assistant for now: announcements, playing from an address, and the Bluetooth proxy. The AIs cannot look
-things up online.
+These need Home Assistant for now: announcements, playing from an address, and the Bluetooth proxy. The AIs look things up
+online only once you added [web search](#connections).
 
 ## When something fails
 

@@ -131,8 +131,8 @@ rest: [the original's help](docs/echo-dot-assist.md#when-something-is-wrong).
 - [x] A second speech service that stands in when the first is down, and [speech at home](docs/helper.md)
 - [x] Live conversations with Gemini and ChatGPT
 - [x] Several Echos: the closest one answers, and Drop In
+- [x] Looking things up on the web, through a search service you add with one press
 - [ ] The brain behind clear contracts, so that a new AI or tool is one file ([the design](docs/architecture.md#the-design))
-- [ ] Looking things up on the web
 - [ ] Drop In by room ("drop in on the kitchen") when there are several Echos to choose from
 - [ ] Announcements on every Echo, and touch buttons on the Show's screen
 - [ ] Routines ("good morning"), and a voice for each AI

@@ -12,6 +12,8 @@ const connSame = (a, b) => a.replace(/\/+$/, '') === b.replace(/\/+$/, '');
 const connIsHa = (url) => /\/api\/mcp(\/|$)/.test(url);
 // What the Echo does itself: Home Assistant's own way of it only confuses an AI.  Off at first, its switches are there
 const CONN_HA_OFF = ['intent__HassCancelAllTimers', 'HassCancelAllTimers', 'llm__GetDateTime', 'GetDateTime'];
+// Web search: Exa's MCP server, whose search and reading need no key, up to a limit of theirs (https://exa.ai/docs/get-started/exa-mcp)
+const CONN_SEARCH = 'https://mcp.exa.ai/mcp';
 const connCount = (n) => `${n} tool${n === 1 ? '' : 's'}`;
 const connConfig = (d = dir) => connAll(d).map((c, i) => ({ title: c.title, url: c.url, on: c.on, off: [...c.off], keep: `connection-${i}` }));
 
@@ -20,7 +22,7 @@ const connCard = directCard({
   summary: () => {
     if (!dir) return '';
     const on = connAll().filter((c) => c.on), bad = on.filter((c) => c.reads && !c.up);
-    return bad.length ? `${bad.map((c) => c.title).join(', ')}: no answer` : on.length ? on.map((c) => c.title).join(', ') : 'None: lights, TV and music can be connected';
+    return bad.length ? `${bad.map((c) => c.title).join(', ')}: no answer` : on.length ? on.map((c) => c.title).join(', ') : 'None: lights, music and web search can be connected';
   },
   render: (el) => {
     if (!dir) { el.append(h('div', { class: 'row info' }, h('p', { class: 'help' }, 'Reading…'))); return; }
@@ -30,6 +32,7 @@ const connCard = directCard({
         'What such a service answers goes to the AI you asked, like your question does.', dir.direct ? '' : ' Used when the Echo answers directly.')),
       ...all.flatMap(connRow),
       all.length < 4 ? h('div', { class: 'card-foot' }, ha ? null : h('button', { class: all.length ? '' : 'primary', onclick: () => connHaForm() }, 'Connect Home Assistant…'),
+        all.some((c) => connSame(c.url, CONN_SEARCH)) ? null : h('button', { onclick: connSearch }, 'Add web search…'),
         h('button', { onclick: () => connForm() }, 'Add another service…')) : null,
     ].filter(Boolean));
   },
@@ -117,6 +120,14 @@ function connDialog(title, i, key, entry, done) {
   } });
 }
 const connKeyInput = (old) => dirInput('conn-key', '', { type: 'password', placeholder: old && old.has_key ? 'Leave empty to keep the one the Echo has' : '' });
+
+async function connSearch() {
+  const at = dir;
+  if (!await ask({ title: 'Let the AIs search the web?', ok: 'Add web search', body: ['When an AI looks something up, its search words go to Exa, a search company in the United States, which may keep them and use them to improve its service.',
+    'It costs nothing and needs no key, but Exa limits how often. If that is not enough, put in a key of your own as its token, with Change.'] })) return;
+  await connChange((l) => l.push({ title: 'Web search', url: CONN_SEARCH, on: true, off: [] }), 'Web search added', at);
+  const i = connAll().findIndex((c) => connSame(c.url, CONN_SEARCH)); if (i >= 0) connTest(i);
+}
 
 // Home Assistant, from the address a browser opens it with: device control alone (its other address can change Home Assistant itself)
 function connHaUrl(text) {

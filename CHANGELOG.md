@@ -10,6 +10,8 @@ What changed for people using the Echo, newest first. Details and measurements a
   service still works: tick **This key is only for this AI**. Your keys stay, also two different ones for one service.
 - **Two open settings pages no longer undo each other.** Before, a change on the phone could take back an AI just added on the PC, or
   give two AIs each other's keys. Now the older page is refused, says so, and loads the current settings with what you typed still there.
+- **Web search:** **Add web search…** on the **Connections** card lets the AIs look things up. Off until you add it: the search words
+  go to Exa, a search company. No key needed.
 - A key that a service quotes in its error is struck out, on the page and in the log.
 - **"Ready" means it worked.** Beside each AI, listening and speaking is how it did last: "Works", "Key refused", "Not tried yet".
   Saving a new key, model or address tests it once, with one tiny request. After this update everything says "Not tried yet"

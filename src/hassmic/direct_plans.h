@@ -13,7 +13,8 @@ int  plans_next(char *words, size_t cap, enum item_kind *kind);     /* what is t
 void plans_said(int number, int aloud);             /* it was; not ALOUD: there is no voice, so it rings */
 /* The tools of the AIs: the arguments A of J, what came of it into B as JSON */
 void plans_timer(const struct json *j, int a, struct buf *b);
-void plans_set(const struct json *j, int a, enum item_kind kind, struct buf *b);     /* all that has a time of day */
+void plans_reminder(const struct json *j, int a, struct buf *b);     /* or a routine */
+void plans_alarm(const struct json *j, int a, struct buf *b);
 void plans_change(const struct json *j, int a, struct buf *b);       /* one that is there: its time, days or words */
 void plans_list(struct buf *b);
 void plans_ringing(const struct json *j, int a, struct buf *b);

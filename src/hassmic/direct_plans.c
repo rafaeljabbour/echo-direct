@@ -328,7 +328,7 @@ static const char *time_of(const struct json *j, int a, struct item *t)
     if (t->days && (t->due <= now || !(t->days >> tm.tm_wday & 1))) t->due = following(t, now);
     return NULL;
 }
-void plans_set(const struct json *j, int a, enum item_kind kind, struct buf *b)     /* all that has a time of day */
+static void set(const struct json *j, int a, enum item_kind kind, struct buf *b)     /* all that has a time of day */
 {
     struct item t = { .kind = kind }; const char *why;
     text_of(j, json_get(j, a, kind == ITEM_ALARM ? "label" : "text"), t.text, kind == ITEM_ALARM ? 60 : sizeof t.text);
@@ -337,6 +337,8 @@ void plans_set(const struct json *j, int a, enum item_kind kind, struct buf *b) 
     if ((why = time_of(j, a, &t))) { no(b, why); return; }
     if (add(&t, b)) { putf(b, "{\"set\":true,\"number\":%d,\"repeat\":", t.number); again(b, t.days); puts_(b, ",\"at\":"); when(b, t.due); others(&t, b); }
 }
+void plans_reminder(const struct json *j, int a, struct buf *b) { set(j, a, ITEM_REMINDER, b); }
+void plans_alarm(const struct json *j, int a, struct buf *b) { set(j, a, ITEM_ALARM, b); }
 void plans_list(struct buf *b)
 {
     pthread_mutex_lock(&items_lock); puts_(b, "{\"timers_and_reminders\":"); list_put(b, NULL, 0); puts_(b, "}"); pthread_mutex_unlock(&items_lock);
@@ -385,7 +387,7 @@ int plans_page(const char *args, char *err, size_t cap)
     snprintf(err, cap, "bad request");
     if (!json_parse(&j, args, strlen(args)) && json_type(&j, 0) == J_OBJ) {
         if (json_get(&j, 0, "number") >= 0) plans_change(&j, 0, &b);
-        else plans_set(&j, 0, json_bool(&j, json_get(&j, 0, "alarm"), 0) ? ITEM_ALARM : ITEM_REMINDER, &b);
+        else set(&j, 0, json_bool(&j, json_get(&j, 0, "alarm"), 0) ? ITEM_ALARM : ITEM_REMINDER, &b);
         if (!b.bad && !json_parse(&r, b.p, b.n)) { int e = json_get(&r, 0, "error"); if (e < 0) { err[0] = 0; rc = 0; } else json_str(&r, e, err, cap); }
     }
     json_free(&j); json_free(&r); buf_free(&b);

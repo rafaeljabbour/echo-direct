@@ -10,6 +10,7 @@
 #include "musiclight.h"
 #include "ring.h"
 #include "board.h"
+#include <fcntl.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -68,6 +69,15 @@ static int shows(const char *led)
 }
 /* until COND holds of the frame, T: a busy computer only makes it later (5 s: then the check after it fails) */
 #define WAIT(cond) for (int i_ = 0; i_ < 500; i_++) { get(t, sizeof t); if (cond) break; msleep(10); }
+/* ringlive.c's frame lands with a rename: with LAND set, ledcontroller's dark one lands right after it, before ours is read back */
+static volatile int land;
+static const char *dark;
+int rename(const char *from, const char *to)
+{
+    int rc = renameat(AT_FDCWD, from, AT_FDCWD, to);
+    if (land && !strcmp(to, frame)) { land = 0; put(frame, dark); }
+    return rc;
+}
 static const char *dark = "000000000000000000000000000000000000000000000000000000000000000000000000\n";
 
 /* led_mute_ring_config.json's shape: black's pwm as donut's at the measured levels, white's lower */
@@ -374,6 +384,9 @@ int main(void)
 
     /* ledcontroller writes over ours without hassmic knowing: put back within a check */
     put(frame, dark); check(shows("0000FD\n"), "written over: put back");
+    level = 50; shows("0000B1\n"); land = 1; level = 100;
+    WAIT(!land); check(!land && shows("0000FD\n"), "written over before it was read back: put back too");
+    msleep(1000); w0 = ringlive_writes(); msleep(1000); check(ringlive_writes() == w0, "  and then left alone: not one more write");
     w0 = ringlive_writes();
     for (int k = 0; k < 12; k++) { put(frame, dark); msleep(60); }      /* something animates: no fight for ever */
     msleep(300); int w1 = ringlive_writes();

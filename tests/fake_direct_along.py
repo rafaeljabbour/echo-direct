@@ -6,7 +6,7 @@ import json, os, select, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from fake_direct_ai import THOUGHT, Chat, Messages, One, Responses
 from fake_direct_faults import now, play
-from fake_direct_long import Speaker, give
+from fake_direct_long import give, silences
 from fake_direct_speak import played, tone
 from webclient import SLOW
 
@@ -86,9 +86,9 @@ def scenes(way):
     def says(port):
         e = Along(port, way)
         try:
-            text = story(60); e.idle(); speaker = Speaker(e); e.voice = lambda h: (time.sleep(0.5), give(h, tone(len(e.said()[-1]) / 60)))           # (four times as fast as one speaks)
+            text = story(60); e.idle(); e.voice = lambda h: (time.sleep(0.5), give(h, tone(len(e.said()[-1]) / 60)))           # (four times as fast as one speaks)
             pen = Pen(way, way.say(text)); n = e.ends(); e.begin("Tell me a story.", pen); e.until(e.said, "the first piece"); at = now(); assert not pen.done, "it waited for the whole answer"
-            e.quiet(n, 90); pieces = e.said(); worst = max([s for _, s in speaker.silences()], default=0)
+            e.quiet(n, 90); pieces = e.said(); worst = max([s for _, s in silences(e)], default=0)
             assert " ".join(pieces) == text and all(p[-1] == "." for p in pieces) and pen.done > at + 3 and len(e.asked()) == 1 and e.asked()[0]["stream"] is True, (pieces, len(e.asked()))
             yield f"said while it is written, every word once: the first of {len(pieces)} pieces {(at - pen.began) * 1000:.0f} ms after the AI began, the last word came {pen.done - at:.1f} s later"
             assert worst < 0.1 * SLOW, worst

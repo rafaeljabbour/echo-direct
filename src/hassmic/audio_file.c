@@ -82,6 +82,13 @@ int cap_read(const void **data)
 
 void cap_close(void) { if (cap) fclose(cap); cap = NULL; }
 
+static long long raw_us(void) { struct timespec ts; clock_gettime(CLOCK_MONOTONIC_RAW, &ts); return (long long)ts.tv_sec * 1000000 + ts.tv_nsec / 1000; }
+
+/* An output that sleeps for as long as each block plays: nothing waits in it, as it does in an Echo's, so whenever this
+ * computer wakes it late the file grows late.  The silence that is hassmic's doing is said here instead: from when one
+ * block was over, as we woke for it, to when hassmic had the next (tests/fake_direct_long.py) */
+static long long play_over;                 /* 0: nothing played yet, or that sound came to its end */
+
 int play_open(unsigned rate, unsigned channels)
 {
     const char *p = getenv("HASSMIC_PLAY");
@@ -99,14 +106,17 @@ void audio_tts_gain(float g)
 
 int play_write(const void *data, size_t len)
 {
+    long long dry = play_over ? raw_us() - play_over : 0;
+    if (dry > 20000) LOGT(LOG_REQUESTS, "audio: nothing to play for %lld ms, at byte %ld\n", dry / 1000, ftell(play));
     if (tts_gain < 0.9995f)
         for (size_t i = 0; i + 1 < len; i += 2) { short v; memcpy(&v, (const char *)data + i, 2); v = (short)lrintf(v * tts_gain); fwrite(&v, 2, 1, play); }
     else fwrite(data, 1, len, play);
     usleep((useconds_t)(len * 1e6 / (2.0 * play_ch * play_rate)));
+    play_over = raw_us();
     return 0;
 }
 
-void play_close(enum play_end how) { (void)how; if (play) fclose(play); play = NULL; }
+void play_close(enum play_end how) { if (how != PLAY_NEXT) play_over = 0; if (play) fclose(play); play = NULL; }
 
 void play_earcon(const short *pcm, size_t samples, unsigned rate)
 {
@@ -133,7 +143,6 @@ void play_earcon_while(const short *pcm, size_t samples, unsigned rate, int (*go
  * starts and stay hidden: AudioTrack's buffer behind audio_android.c's slots (the Show 5's: ~137 ms). */
 struct stream { FILE *f; unsigned bps; long long t0, written; double speed; long long burst_us; float g; };   /* g: the gain now (gliding) */
 static struct stream music, bt, voip, plug, radio;
-static long long raw_us(void) { struct timespec ts; clock_gettime(CLOCK_MONOTONIC_RAW, &ts); return (long long)ts.tv_sec * 1000000 + ts.tv_nsec / 1000; }
 
 static int s_open(struct stream *s, const char *env, const char *def, unsigned rate, unsigned channels)
 {

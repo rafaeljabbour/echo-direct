@@ -2,7 +2,7 @@
 """A long answer in direct mode is said to its end (proto_direct.c speak, direct_spoken.c), on build/hassmic-host against stand-ins of the three kinds
 of speech services: in pieces that end with a sentence, without a silence between them, cut at once by the button, and only what was heard counts as said.
 Each scene has an Echo of its own, and they run at the same time: `fake_direct_long.py [scene ...]`."""
-import asyncio, json, os, sys, threading, time
+import asyncio, json, os, re, sys, threading, time, wave
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from fake_direct_faults import Echo, now, play, text
 from fake_direct_speak import Gemini, OpenAI, how, played, scene, tone
@@ -11,40 +11,29 @@ LATE = 0.6                                                  # until a service se
 story = lambda n, end="": " ".join(f"Sentence {i} is about a fox who asks for 3.5 berries." for i in range(n)) + end
 
 
-class Speaker:
-    """How the speaker of ECHO goes on while this runs: silences() between its first sound and its last one, in seconds; wav(): what one hears"""
-    def __init__(self, echo): self.name, self.at, self.on = echo.f("play.raw"), [], True; open(self.name, "wb").close(); self.thread = threading.Thread(target=self.follow, daemon=True); self.thread.start()
-    def follow(self):
-        size = 0
-        while self.on:
-            n = os.path.getsize(self.name)
-            if n != size: self.at.append((now(), n)); size = n
-            time.sleep(0.005)
-    def silences(self):
-        self.on = False; self.thread.join(); end, was, out = 0, 0, []
-        for t, n in self.at:
-            if end and t > end: out.append((was, t - end))
-            end = max(end, t) + (n - was) / 48000; was = n
-        return out
-    def wav(self, name):
-        import wave
-        pcm, was = open(self.name, "rb").read(), 0
-        with wave.open(name, "wb") as w:
-            w.setnchannels(1); w.setsampwidth(2); w.setframerate(24000)
-            for at, gap in self.silences(): w.writeframes(pcm[was:at] + bytes(int(gap * 24000) * 2)); was = at
-            w.writeframes(pcm[was:])
+def silences(echo):
+    """Where ECHO had nothing to play in the middle of its last answer: (byte of play.raw, seconds).  By its own word (audio_file.c play_write):
+    how the file grows also shows when this computer woke it late, which an Echo's speaker, with sound waiting in it, does not"""
+    return [(int(at), int(ms) / 1000) for ms, at in re.findall(r"audio: nothing to play for (\d+) ms, at byte (\d+)", echo.log().rsplit("-> speaking", 1)[-1])]
+def wav(echo, name):
+    """What one hears of it"""
+    pcm, was = open(echo.f("play.raw"), "rb").read(), 0
+    with wave.open(name, "wb") as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(24000)
+        for at, gap in silences(echo): w.writeframes(pcm[was:at] + bytes(int(gap * 24000) * 2)); was = at
+        w.writeframes(pcm[was:])
 
 
 def whole(port, echo, most, slowly):
     """What each kind of service has to do with a long text: ECHO's says at most MOST bytes at once, and SLOWLY() makes it say the next pieces late"""
     answer = [""]; echo.brain = lambda service, j: text(answer[0]); idle = lambda: echo.log().count("-> idle"); echo.idle()
-    slowly(); answer[0] = story(2 * most // 50 + 5, " Shall I go on?"); speaker = Speaker(echo); n = idle(); echo.ask("Tell me a story.")
+    slowly(); answer[0] = story(2 * most // 50 + 5, " Shall I go on?"); open(echo.f("play.raw"), "wb").close(); n = idle(); echo.ask("Tell me a story.")
     echo.until(lambda: len(echo.said()) > 2, "three pieces", 20); pieces = echo.said()
     assert " ".join(pieces) == answer[0] and all(len(p) <= most and p[-1] in ".?" for p in pieces) and len(pieces) == 3, [(len(p), p[-30:]) for p in pieces]
     yield "a long answer: every word of it, in pieces that end with a sentence"
-    echo.room(True); echo.until(lambda: sum(s[0] == "heard" for s in echo.seen) == 2, "the answer to its question", 20); echo.room(False); silences = speaker.silences()
-    if os.environ.get("WAV"): speaker.wav(f"{os.environ['WAV']}-{sys.argv[2]}.wav")
-    worst = max([s for _, s in silences], default=0); assert worst < 0.1, silences
+    echo.room(True); echo.until(lambda: sum(s[0] == "heard" for s in echo.seen) == 2, "the answer to its question", 20); echo.room(False); holes = silences(echo)
+    if os.environ.get("WAV"): wav(echo, f"{os.environ['WAV']}-{sys.argv[2]}.wav")
+    worst = max([s for _, s in holes], default=0); assert worst < 0.1, holes
     yield f"no silence between them (the longest {worst * 1000:.0f} ms, each piece came {LATE * 1000:.0f} ms late), and the question at the end opens the microphone"
     echo.until(lambda: len(echo.asked()) == 2, "the next question"); assert echo.asked()[1]["messages"][1]["content"] == answer[0], echo.asked()[1]["messages"]
     yield "all of it was heard, and counts as said"

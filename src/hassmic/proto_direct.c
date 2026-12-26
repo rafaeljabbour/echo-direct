@@ -28,6 +28,7 @@
 #include "direct_tools.h"
 #include "http.h"
 #include "json.h"
+#include "live.h"
 #include "logread.h"
 #include "sendspin.h"
 #include "sntp.h"
@@ -54,18 +55,25 @@ static unsigned gen;
 static volatile int stop_run;               /* the worker's request under way ends within 250 ms (http.h) */
 static int16_t *mic; static size_t mic_n;   /* the request so far, REQUEST_S at most */
 static int mic_open;
+static char live_word[64];                  /* the wake word that leads straight into a live conversation, "" none (wake_apply) */
+static int by_word;                         /* it began this run */
 
-static void drop(void) { gen++; job = JOB_NONE; mic_open = 0; stop_run = 1; }
+static void drop(void) { gen++; job = JOB_NONE; mic_open = 0; stop_run = 1; live_cancel(); }
 static void submit(int what) { mic_open = 0; job = what; pthread_cond_signal(&wake_worker); }
 
-static void start(void) { drop(); mic_n = 0; mic_open = 1; }
+static void start(void)
+{
+    drop(); live_stop("a new request");
+    mic_n = 0; mic_open = 1; by_word = live_word[0] && !strcmp(core_wake_id(), live_word);
+}
 static void audio(const void *pcm, size_t len)
 {
     size_t n = len / 2, room = (size_t)REQUEST_S * RATE - mic_n;
     if (!mic_open || !mic) return;
     if (n > room) n = room;
     memcpy(mic + mic_n, pcm, n * 2); mic_n += n;
-    if (mic_n >= (size_t)SILENCE_S * RATE && core_talker_heard() < HEARD_MIN) submit(JOB_SILENCE);
+    if (by_word && mic_n >= RATE * 3 / 2 && core_talker_heard() < 5) { mic_n = 0; submit(JOB_ANSWER); }     /* that word alone: a conversation, and nothing said yet */
+    else if (mic_n >= (size_t)SILENCE_S * RATE && core_talker_heard() < HEARD_MIN) submit(JOB_SILENCE);
     else if (mic_n >= (size_t)REQUEST_S * RATE) submit(JOB_ANSWER);
 }
 static void end(void) { if (mic_open) submit(JOB_ANSWER); }
@@ -191,6 +199,15 @@ static void noted(enum trouble what, const char *who)
 /* STATUS and the body of an error.  The services put different things under one status: OpenAI's 429 is too many
  * requests or no credit (insufficient_quota), Anthropic says 400 for no credit and for a spending limit, Gemini 400 for
  * a wrong key and 429 for a used up quota */
+static enum trouble trouble_from(int status, const char *code)
+{
+    if (status == 402 || !strcmp(code, "insufficient_quota") || !strcmp(code, "billing_hard_limit_reached") || strcasestr(said, "credit balance") ||
+        strcasestr(said, "usage limits") || strcasestr(said, "exceeded your current quota") || (status == 429 && strcasestr(said, "billing"))) return T_CREDIT;
+    if (status == 401 || status == 403 || strcasestr(said, "api key not valid") || strcasestr(said, "invalid api key")) return T_KEY;
+    if (status == 429) return T_BUSY;
+    if (status == 404 || !strcmp(code, "model_not_found")) return T_MODEL;
+    return status >= 500 ? T_DOWN : T_REFUSED;
+}
 static enum trouble trouble_of(int status, const struct buf *b)
 {
     struct json j = { 0 }; char code[64] = ""; said[0] = 0;
@@ -200,12 +217,7 @@ static enum trouble trouble_of(int status, const struct buf *b)
         else { field(&j, e, "message", "", said, sizeof said); field(&j, e, "code", "", code, sizeof code); }
     }
     json_free(&j);
-    if (status == 402 || !strcmp(code, "insufficient_quota") || !strcmp(code, "billing_hard_limit_reached") || strcasestr(said, "credit balance") ||
-        strcasestr(said, "usage limits") || (status == 429 && strcasestr(said, "billing"))) return T_CREDIT;
-    if (status == 401 || status == 403 || strcasestr(said, "api key not valid") || strcasestr(said, "invalid api key")) return T_KEY;
-    if (status == 429) return T_BUSY;
-    if (status == 404 || !strcmp(code, "model_not_found")) return T_MODEL;
-    return status >= 500 ? T_DOWN : T_REFUSED;
+    return trouble_from(status, code);
 }
 
 /* ---------------------------------------------------------------- which speech service */
@@ -426,22 +438,29 @@ static int use_tools(int claude, const struct json *j, int its, const char *plac
     return n;
 }
 
+/* What every AI is told before a question: how to answer, the time, the place */
+static void told_first(struct buf *b)
+{
+    static __thread char sys[4096]; char place[100];
+    puts_(b, conf_str(0, "prompt", prompt, sys, sizeof sys)); puts_(b, "\n\n"); tools_now(b);
+    if (conf_str(0, "place", "", place, sizeof place)[0]) { puts_(b, " The speaker is in "); puts_(b, place); puts_(b, "."); }
+}
+
 /* ROUTE's answer to Q, the last turns sent along with EARLIER, and with its tools: to be freed, or NULL and *WHY */
 static char *think(int route, const char *q, int earlier, enum trouble *why)
 {
     static char no_effort[100], no_tools[100];      /* a model that said so (the worker's: only it has EARLIER) */
     static char no_hands[100]; static unsigned no_hands_v;      /* one that refused the connected services' tools, as they were then */
-    char kind[24], base[256], key[400], model[100], effort[16], place[100]; static __thread char sys[4096]; struct buf talk = { 0 }, about = { 0 }, say = { 0 };
+    char kind[24], base[256], key[400], model[100], effort[16], place[100]; struct buf talk = { 0 }, about = { 0 }, say = { 0 };
     conf_str(route, "api", "openai", kind, sizeof kind);
     int claude = !strcmp(kind, "anthropic"), retry = 0;
     service_url(&conf, route, base, sizeof base);
     conf_str(route, "key", "", key, sizeof key); conf_str(route, "model", "", model, sizeof model);
     conf_str(route, "effort", claude ? "low" : "", effort, sizeof effort);     /* a spoken answer is waited for */
-    conf_str(0, "prompt", prompt, sys, sizeof sys); conf_str(0, "place", "", place, sizeof place);
+    conf_str(0, "place", "", place, sizeof place);
     if (earlier && turns && mono() - turn_at > FORGET_S) forget(turns);
     int past = earlier ? turns : 0;
-    puts_(&about, sys); puts_(&about, "\n\n"); tools_now(&about);
-    if (place[0]) { puts_(&about, " The speaker is in "); puts_(&about, place); puts_(&about, "."); }
+    told_first(&about);
     size_t bare = about.n; int hands = 0, without = 0;      /* the connected services' tools (direct_mcp.c) */
     if (earlier && strcmp(no_tools, model)) { mcp_about(&about, stopper); hands = strcmp(no_hands, model) || no_hands_v != mcp_version(); }
     if (!hands && about.p) about.p[about.n = bare] = 0;
@@ -547,15 +566,113 @@ static int speak(unsigned run, const char *text)
     return s.began;
 }
 
+/* ---------------------------------------------------------------- a live conversation (live.c, docs/live.md) */
+
+/* ROUTE's "live" settings while that is switched on, else -1 */
+static int live_of(int route)
+{
+    int l = json_get(&conf, route, "live");
+    return json_bool(&conf, json_get(&conf, l, "on"), 0) ? l : -1;
+}
+static int live_flag(int route, const char *key) { return json_bool(&conf, json_get(&conf, live_of(route), key), 0); }
+
+/* A word of the list NAMES (commas between) that T begins with: what follows it, else NULL */
+static const char *after_any(const char *t, const char *names)
+{
+    char one[64];
+    while (names && *names) {
+        size_t n = strcspn(names, ","); const char *a;
+        snprintf(one, sizeof one, "%.*s", (int)n, names);
+        if ((a = after(t, one))) return a;
+        names += n + (names[n] == ',');
+    }
+    return NULL;
+}
+/* The AI that TEXT wants to talk with ("talk to Gemini about ...", "let's talk"), by its names, its title or what its
+ * service is called: its route, or -1.  *REST: what is said after it */
+static int partner_of(const char *text, const char **rest)
+{
+    static const char lead[] = "alexa,hey,please,can i,could i,i want to,i'd like to,let me,let's,let\u2019s,lets";
+    static const char with[] = "talk to,talk with,speak to,speak with,chat to,chat with,have a conversation with,start a conversation with,start a live conversation with";
+    static const char any[] = "let's talk,let\u2019s talk,lets talk,let's chat,let\u2019s chat,talk live,start a conversation,start a live conversation,have a conversation";
+    const char *t = text, *a; int routes = json_get(&conf, 0, "routes"); char name[80], service[20];
+    if ((a = after_any(t, "alexa,hey")) && *a) t = a;
+    if ((a = after_any(t, any)) && (!*a || after_any(a, "about,live,now,please"))) {
+        *rest = a;
+        JSON_EACH(&conf, routes, r) if (live_of(r) >= 0) return r;
+        return -1;
+    }
+    for (int i = 0; i < 2; i++) if ((a = after_any(t, lead)) && *a) t = a;
+    if (!(t = after_any(t, with)) || !*t) return -1;
+    JSON_EACH(&conf, routes, r) {
+        JSON_EACH(&conf, json_get(&conf, r, "names"), k) if (json_str(&conf, k, name, sizeof name) && (*rest = after(t, name))) return r;
+        if (json_str(&conf, json_get(&conf, r, "title"), name, sizeof name) && (*rest = after(t, name))) return r;
+    }
+    JSON_EACH(&conf, routes, r)
+        if (live_of(r) >= 0 && (*rest = after_any(t, live_named(conf_str(live_of(r), "service", "", service, sizeof service))))) return r;
+    return -1;
+}
+
+static enum trouble live_trouble(const struct live_fault *f)
+{
+    if (f->status == LIVE_CUT) return T_CUT;
+    if (f->said[0] == '{' || f->said[0] == '[') return trouble_of(f->status, &(struct buf){ .p = (char *)f->said, .n = strlen(f->said) });      /* the body of a refusal */
+    snprintf(said, sizeof said, "%.239s", f->said);
+    if (f->status == 400 && strcasestr(said, "is not found")) return T_MODEL;       /* (Gemini closes with 1008 and "models/x is not found for API version ...") */
+    return f->status ? trouble_from(f->status, f->code) : T_REACH;
+}
+static void live_over(const char *name, const struct live_fault *f);
+
+/* Connects to ROUTE's live service (TRY_: only that); FIRST or PCM is what the user said to begin with */
+static int live_with(int route, const char *first, const int16_t *pcm, size_t n, int try_, struct live_fault *f)
+{
+    static const char more[] = " This is a live conversation: the user hears you while you speak and may interrupt you at any time. Take short turns, as people do when they talk. "
+        "When the user says goodbye or wants to stop, say goodbye in a few words and use end_conversation. Use it as well after you started music or the radio, which cannot be heard "
+        "during a conversation. What is clearly not said to you needs no answer.";
+    int l = json_get(&conf, route, "live"), rc; char service[20], url[256], key[400], model[100], voice[64], name[80], place[100]; struct buf about = { 0 };
+    told_first(&about); puts_(&about, more); if (!try_) mcp_about(&about, stopper);
+    struct live_ask a = { .service = conf_str(l, "service", "", service, sizeof service), .url = service_url(&conf, route, url, sizeof url), .key = conf_str(route, "key", "", key, sizeof key),
+        .model = conf_str(l, "model", "", model, sizeof model), .voice = conf_str(l, "voice", "", voice, sizeof voice), .name = conf_str(route, "title", "that AI", name, sizeof name),
+        .place = conf_str(0, "place", "", place, sizeof place), .about = about.p ? about.p : "", .first = first, .lent = !try_, .pcm = pcm, .n = n, .over = live_over };
+    rc = try_ ? live_try(&a, f) : live_talk(&a, stopper, f);
+    memset(key, 0, sizeof key); buf_free(&about);
+    return rc;
+}
+
 /* ---------------------------------------------------------------- the worker */
 
 static int mine(unsigned run) { pthread_mutex_lock(&core_lock); int r = run == gen; pthread_mutex_unlock(&core_lock); return r; }
 static void failed(unsigned run) { pthread_mutex_lock(&core_lock); if (run == gen) core_error(); pthread_mutex_unlock(&core_lock); }
 
-static void answer(unsigned run, const int16_t *pcm, size_t n)
+/* The run goes over into a conversation with ROUTE, or ends with the reason why not */
+static void go_live(unsigned run, int route, const char *first, const int16_t *pcm, size_t n)
+{
+    char name[80], sorry[240]; struct live_fault f;
+    conf_str(route, "title", "that AI", name, sizeof name);
+    colour(run, at_home(route));
+    if (!live_with(route, first, pcm, n, 0, &f)) {
+        noted(T_NONE, name);
+        pthread_mutex_lock(&core_lock); if (run == gen) core_pipeline_finish(); pthread_mutex_unlock(&core_lock);
+        return;
+    }
+    enum trouble t = live_trouble(&f);
+    if (t == T_CUT || !mine(run)) return;
+    if (f.status == LIVE_BUSY) snprintf(sorry, sizeof sorry, "Sorry, that's not possible while I'm in a call.");
+    else {
+        fprintf(stderr, "direct: live: no conversation (%s)\n", troubles[t].id);
+        if (said[0]) log_private("direct: live: %s said: %s", name, said);
+        noted(t, name); snprintf(sorry, sizeof sorry, troubles[t].say, name);
+    }
+    if (!speak(run, sorry)) failed(run);
+}
+
+/* WORD: the live wake word began it, and what was said goes to its AI as it is */
+static void answer(unsigned run, const int16_t *pcm, size_t n, int word)
 {
     char text[2048], name[80], sorry[240]; const char *q; enum trouble t; int used, then;
     if (conf_load()) { failed(run); return; }
+    if (word) JSON_EACH(&conf, json_get(&conf, 0, "routes"), r)
+        if (conf_str(live_of(r), "wake", "", name, sizeof name)[0]) { go_live(run, r, NULL, pcm, n); return; }
     colour(run, at_home(service_of(HEAR, &then)));
     mcp_fresh(&conf);                       /* while the words are being found out */
     if ((t = hear(pcm, n, text, sizeof text, &used))) {
@@ -572,11 +689,20 @@ static void answer(unsigned run, const int16_t *pcm, size_t n)
     else if (go && core_transcript(text)) go = 0;           /* "stop": done, and the run is over */
     pthread_mutex_unlock(&core_lock);
     if (!go) return;
-    int route = route_of(text, &q);
+    log_private("direct: heard: %s", text);
+    int route = partner_of(text, &q);
+    if (route >= 0 && live_of(route) >= 0) { mcp_fresh(&conf); go_live(run, route, *q ? text : NULL, NULL, 0); return; }
+    if (route >= 0 && !*q) {                /* nothing but its name, and it cannot */
+        snprintf(sorry, sizeof sorry, json_get(&conf, route, "live") >= 0 ? "Live conversations are switched off for %s. My settings page has the switch." : "%s can't hold a live conversation. Just ask it something.",
+                 conf_str(route, "title", "that AI", name, sizeof name));
+        if (!speak(run, sorry)) failed(run);
+        return;
+    }
+    if (route < 0) route = route_of(text, &q);
+    if (route >= 0 && live_flag(route, "always")) { go_live(run, route, q, NULL, 0); return; }
     if (route < 0) { fprintf(stderr, "direct: no routes in direct.json\n"); failed(run); return; }
     conf_str(route, "title", "that AI", name, sizeof name);
     LOGT(LOG_REQUESTS, "direct: asking %s\n", name);
-    log_private("direct: heard: %s", text);
     char *a = think(route, q, 1, &t);
     if (!mine(run)) { free(a); return; }
     noted(t, name);
@@ -596,6 +722,16 @@ static void say_later(const char *id, const char *text)
     pthread_cond_signal(&wake_worker);
     pthread_mutex_unlock(&core_lock);
 }
+#define LIVE_OVER "live"                    /* the id of what is said once and is no reminder: a conversation broke off */
+static void live_over(const char *name, const struct live_fault *f)
+{
+    char words[200]; enum trouble t = f ? live_trouble(f) : T_NONE;
+    if (t == T_NONE || t == T_CUT) return;
+    if (said[0]) log_private("direct: live: %s said: %s", name, said);
+    noted(t, name);
+    snprintf(words, sizeof words, t == T_REACH ? "Sorry, the connection to %s broke off." : troubles[t].say, name);
+    say_later(LIVE_OVER, words);
+}
 static void remind(void)
 {
     char id[24], text[200], words[480]; unsigned run;
@@ -604,8 +740,10 @@ static void remind(void)
     memmove(due, due + 1, sizeof *due * (size_t)--ndue);
     run = gen; stop_run = 0;
     pthread_mutex_unlock(&core_lock);
-    snprintf(words, sizeof words, strncmp(id, SENSE_ALERT, sizeof SENSE_ALERT - 1) ? "Here's your reminder: %s. Again: %s." : "%s Again: %s", text, text);
-    if (!conf_load() && speak(run, words)) return;
+    int once = !strcmp(id, LIVE_OVER);
+    if (once) snprintf(words, sizeof words, "%s", text);
+    else snprintf(words, sizeof words, strncmp(id, SENSE_ALERT, sizeof SENSE_ALERT - 1) ? "Here's your reminder: %s. Again: %s." : "%s Again: %s", text, text);
+    if ((!conf_load() && speak(run, words)) || once) return;
     pthread_mutex_lock(&core_lock);         /* no voice for it: it rings, with its words on the page and the screen */
     if (run == gen) core_timer_finished(id, text, 0);
     else if (ndue < 4) { snprintf(due[ndue].id, sizeof due[ndue].id, "%s", id); snprintf(due[ndue].text, sizeof due[ndue].text, "%s", text); ndue++; }     /* a request came first: after it */
@@ -617,18 +755,18 @@ static void *worker(void *arg)
     int16_t *pcm = arg;
     for (;;) {
         pthread_mutex_lock(&core_lock);
-        while (!job && !(ndue && core_state() == IDLE)) {
+        while (!job && !(ndue && core_state() == IDLE && !live_on())) {
             struct timespec t; clock_gettime(CLOCK_REALTIME, &t); t.tv_sec++;
             if (ndue) pthread_cond_timedwait(&wake_worker, &core_lock, &t); else pthread_cond_wait(&wake_worker, &core_lock);
         }
         if (!job) { pthread_mutex_unlock(&core_lock); remind(); continue; }
-        int what = job; unsigned run = gen; size_t n = mic_n;
+        int what = job, word = by_word; unsigned run = gen; size_t n = mic_n;
         job = JOB_NONE; stop_run = 0;
         memcpy(pcm, mic, n * 2);            /* the next request may begin meanwhile */
         if (what == JOB_SILENCE) core_no_speech();
         else { core_mic_off(); if (core_state() == LISTENING) core_set_state(THINKING); }
         pthread_mutex_unlock(&core_lock);
-        if (what == JOB_ANSWER) answer(run, pcm, n);
+        if (what == JOB_ANSWER) answer(run, pcm, n, word);
     }
     return NULL;
 }
@@ -660,14 +798,15 @@ static int take(const struct json *j, int obj, const char *key, int plain, char 
     return bad ? -1 : 0;
 }
 
-/* The entry of the saved settings that WHAT names ("listen", "speak", either with "-backup", a route's number, "connection-" and its
- * number), -1 none */
+/* The entry of the saved settings that WHAT names ("listen", "speak", either with "-backup", a route's number, that after
+ * "live-", "connection-" and its number), -1 none */
 static int entry(const char *what)
 {
     if (!strcmp(what, "listen") || !strcmp(what, "speak")) return json_get(&conf, 0, what);
     if (!strcmp(what, "listen-backup")) return json_get(&conf, json_get(&conf, 0, "listen"), "backup");
     if (!strcmp(what, "speak-backup")) return json_get(&conf, json_get(&conf, 0, "speak"), "backup");
     int link = !strncmp(what, "connection-", 11); if (link) what += 11;
+    if (!strncmp(what, "live-", 5)) what += 5;
     if (!isdigit((unsigned char)what[0])) return -1;
     int n = atoi(what), i = 0;
     JSON_EACH(&conf, json_get(&conf, 0, link ? "connections" : "routes"), r) if (i++ == n) return r;
@@ -697,8 +836,22 @@ static int put_service(struct buf *b, const struct json *j, int obj, const char 
     return 0;
 }
 
+/* An AI's live conversations, for WHO: kept while they are switched off too.  *WAKES: AIs with a wake word of their own */
+static int put_live(struct buf *b, const struct json *j, int l, const char *who, const char *api, int *wakes, char *err, size_t cap)
+{
+    static const char *const key[] = { "service", "model", "voice", "wake" }; char v[4][100]; int on = json_bool(j, json_get(j, l, "on"), 0);
+    for (int i = 0; i < 4; i++) if (take(j, l, key[i], 1, v[i], i == 1 ? 100 : 64)) { snprintf(err, cap, "%s: that is not a live %s", who, i == 3 ? "wake word" : key[i]); return -1; }
+    if (!strcmp(api, "anthropic") || !live_named(v[0])) { snprintf(err, cap, "%s cannot talk live", who); return -1; }
+    if (on && v[3][0] && ++*wakes > 1) { snprintf(err, cap, "only one AI can have a wake word of its own"); return -1; }
+    puts_(b, on ? ",\"live\":{\"on\":true" : ",\"live\":{\"on\":false");
+    puts_(b, json_bool(j, json_get(j, l, "always"), 0) ? ",\"always\":true" : ",\"always\":false");
+    for (int i = 0; i < 4; i++) if (v[i][0]) put_pair(b, key[i], v[i]);
+    puts_(b, "}");
+    return 0;
+}
+
 /* every route's names so far, to find one given twice */
-static int put_route(struct buf *b, const struct json *j, int r, char names[][64], int *nn, char *err, size_t cap)
+static int put_route(struct buf *b, const struct json *j, int r, char names[][64], int *nn, int *wakes, char *err, size_t cap)
 {
     char title[80], api[16], effort[16]; int k = 0;
     if (take(j, r, "title", 0, title, sizeof title) || !title[0]) { snprintf(err, cap, "every AI needs a title of at most 79 letters"); return -1; }
@@ -708,6 +861,7 @@ static int put_route(struct buf *b, const struct json *j, int r, char names[][64
     puts_(b, "{\"title\":"); put_json(b, title); put_pair(b, "api", api);
     if (effort[0]) put_pair(b, "effort", effort);
     if (put_service(b, j, r, title, err, cap)) return -1;
+    if (json_type(j, json_get(j, r, "live")) == J_OBJ && put_live(b, j, json_get(j, r, "live"), title, api, wakes, err, cap)) return -1;
     puts_(b, ",\"names\":[");
     JSON_EACH(j, json_get(j, r, "names"), t) {
         char *n = names[*nn];
@@ -763,9 +917,31 @@ static void zone_tell(void)
     if (!direct_running() || !conf_str(0, "zone", "", zone, sizeof zone)[0]) return;
     state_path(p, sizeof p, "timezone"); snprintf(line, sizeof line, "%s\n", zone); statefile_write(p, 0644, line, strlen(line));
 }
+/* The live wake word of the settings beside the main one.  What was beside it before (Home Assistant's second) goes only for this */
+static int word_at(const char *id)          /* core_lock held: its place in the list, -1 */
+{
+    const struct core_wake_word *w; int n = core_wake_words(&w);
+    for (int i = 0; id[0] && i < n; i++) if (!strcmp(w[i].id, id)) return i;
+    return -1;
+}
+static void wake_apply(void)
+{
+    char id[64] = ""; const struct core_wake_word *w; int act[CORE_WAKE_ACTIVE_MAX];
+    JSON_EACH(&conf, json_get(&conf, 0, "routes"), r) if (!id[0]) conf_str(live_of(r), "wake", "", id, sizeof id);
+    pthread_mutex_lock(&core_lock);
+    int k = word_at(id), had = live_word[0] != 0;
+    live_word[0] = 0;
+    if (core_wake_words(&w) && core_wake_active(act) > 0) {
+        if (k >= 0 && k != act[0] && core_wake_max() > 1) { core_wake_set((int[]){ act[0], k }, 2); snprintf(live_word, sizeof live_word, "%s", id); }
+        else if (had) core_wake_word(act[0]);
+    }
+    if (id[0] && !live_word[0]) fprintf(stderr, "direct: live: its wake word cannot be used beside the main one\n");
+    pthread_mutex_unlock(&core_lock);
+}
+
 int direct_save(const char *text, char *err, size_t cap)
 {
-    struct json j = { 0 }; struct buf b = { 0 }; char p[300], sys[4096], v[64]; int n = 0, nn = 0, rc = -1; static char names[ROUTES_MAX * NAMES_MAX + 1][64];
+    struct json j = { 0 }; struct buf b = { 0 }; char p[300], sys[4096], v[64]; int n = 0, nn = 0, wakes = 0, rc = -1; static char names[ROUTES_MAX * NAMES_MAX + 1][64];
     err[0] = 0;
     if (json_parse(&j, text, strlen(text)) || json_type(&j, 0) != J_OBJ) { json_free(&j); snprintf(err, cap, "not understood"); return -1; }
     pthread_mutex_lock(&save_lock);
@@ -818,7 +994,7 @@ int direct_save(const char *text, char *err, size_t cap)
     JSON_EACH(&j, json_get(&j, 0, "routes"), r) {
         if (n == ROUTES_MAX) { snprintf(err, cap, "at most %d AIs", ROUTES_MAX); goto out; }
         if (n++) puts_(&b, ",");
-        if (put_route(&b, &j, r, names, &nn, err, cap)) goto out;
+        if (put_route(&b, &j, r, names, &nn, &wakes, err, cap)) goto out;
     }
     puts_(&b, "]");
     if (put_connections(&b, &j, err, cap)) goto out;
@@ -828,7 +1004,7 @@ write:
     if (statefile_write(p, 0600, b.p, b.n)) { snprintf(err, cap, "could not be saved: %s", strerror(errno)); goto out; }
     fprintf(stderr, "direct: settings saved, %d AI%s\n", n, n == 1 ? "" : "s");
     pthread_mutex_lock(&note_lock); note.what = T_NONE; pthread_mutex_unlock(&note_lock);      /* it may be what was just put right */
-    if (!conf_load()) { zone_tell(); if (direct_running()) mcp_fresh(&conf); }
+    if (!conf_load()) { zone_tell(); if (direct_running()) { mcp_fresh(&conf); wake_apply(); } }
     rc = 0;
 out:
     conf_free();
@@ -865,6 +1041,10 @@ static void *try_thread(void *arg)
     } else if (!strncmp(what, "speak", 5)) {
         t = voice_it(e, "Hello.", count, &bytes);
         if (!t && bytes < TTS_RATE / 10) t = T_ODD;
+    } else if (!strncmp(what, "live-", 5)) {
+        struct live_fault f; int bad = live_with(e, NULL, NULL, 0, 1, &f);
+        t = !bad ? T_NONE : f.status == LIVE_BUSY ? T_BUSY : live_trouble(&f);
+        if (bad && f.status == LIVE_BUSY) snprintf(said, sizeof said, "%.239s", f.said);
     } else {
         char *s = think(e, "Say hello in one short sentence.", 0, &t);
         if (s) snprintf(text, sizeof text, "%s", s);
@@ -904,13 +1084,11 @@ int direct_speech(const char *where)
 /* The wake word: Home Assistant's select picks it in the other modes, here the page does */
 int direct_wake(const char *id)
 {
-    const struct core_wake_word *w; int i = 0, n;
     pthread_mutex_lock(&core_lock);
-    n = core_wake_words(&w);
-    while (i < n && strcmp(w[i].id, id)) i++;
-    if (i < n) core_wake_word(i);
+    int i = word_at(id), k = word_at(live_word), rc = i < 0 ? -1 : i == k ? -2 : 0;
+    if (!rc) { if (k >= 0) core_wake_set((int[]){ i, k }, 2); else core_wake_word(i); }
     pthread_mutex_unlock(&core_lock);
-    return i < n ? 0 : -1;
+    return rc;
 }
 static void status_wake(struct buf *b)
 {
@@ -920,7 +1098,8 @@ static void status_wake(struct buf *b)
     puts_(b, ",\"wake\":[");
     for (int i = 0; i < n; i++) {
         puts_(b, i ? ",{\"id\":" : "{\"id\":"); put_json(b, w[i].id); put_pair(b, "name", w[i].name);
-        puts_(b, (k > 0 && act[0] == i) || (k > 1 && act[1] == i) ? ",\"on\":true}" : ",\"on\":false}");
+        int live = live_word[0] && !strcmp(w[i].id, live_word);     /* (it is no word for a question) */
+        puts_(b, !live && ((k > 0 && act[0] == i) || (k > 1 && act[1] == i)) ? ",\"on\":true" : ",\"on\":false"); puts_(b, live ? ",\"live\":true}" : "}");
     }
     pthread_mutex_unlock(&core_lock);
     puts_(b, "]");
@@ -933,6 +1112,13 @@ int direct_connect(int direct)
         int ok = !conf_load() && json_first(&conf, json_get(&conf, 0, "routes")) >= 0;
         conf_free();
         if (!ok) return -2;
+    }
+    if (!direct) {                          /* Home Assistant has an assistant for each of two wake words: not for this one */
+        int act[CORE_WAKE_ACTIVE_MAX];
+        pthread_mutex_lock(&core_lock);
+        if (live_word[0] && core_wake_active(act) > 1) core_wake_word(act[0]);
+        live_word[0] = 0;
+        pthread_mutex_unlock(&core_lock);
     }
     state_path(p, sizeof p, "connect");
     if (statefile_write(p, 0666, v, strlen(v))) return -1;
@@ -974,7 +1160,8 @@ char *direct_status(void)
     if (any) JSON_EACH(&conf, json_get(&conf, 0, "routes"), r) {
         int k = 0;
         if (n++) puts_(&b, ",");
-        status_service(&b, r); puts_(&b, ",\"names\":[");
+        status_service(&b, r); if (json_get(&conf, r, "live") >= 0) { puts_(&b, ",\"live\":"); raw(&b, &conf, json_get(&conf, r, "live")); }
+        puts_(&b, ",\"names\":[");
         JSON_EACH(&conf, json_get(&conf, r, "names"), t) if (json_str(&conf, t, v, 64)) { if (k++) puts_(&b, ","); put_json(&b, v); }
         puts_(&b, "]}");
     }
@@ -1006,7 +1193,7 @@ void direct_start(void)
     mic = malloc(REQUEST_S * RATE * 2);
     if (!mic || !copy || pthread_create(&t, NULL, worker, copy)) { fprintf(stderr, "direct: not available\n"); return; }
     pthread_detach(t);
-    if (!conf_load()) { zone_tell(); mcp_fresh(&conf); }        /* (said at once what is wrong with it) */
+    if (!conf_load()) { zone_tell(); mcp_fresh(&conf); wake_apply(); }        /* (said at once what is wrong with it) */
     conf_free();
     tools_start(&(struct tool_hooks){ say_later, speech_choice });
     sense_start(say_later);

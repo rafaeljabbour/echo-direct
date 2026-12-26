@@ -2285,7 +2285,7 @@ static void mass_api(int fd, struct req *r)
 
 /* /api/direct  GET   direct mode's settings, never a key (only whether there is one), its last trouble and test
  *              POST  "save <hex>"      the settings as JSON, sealed (seal2: they hold keys) -> as GET
- *                    "test <what>"     listen, speak, an AI's number or connection-<number>, in the background: GET has the outcome
+ *                    "test <what>"     listen, speak, an AI's number, live-<its number> or connection-<number>, in the background: GET has the outcome
  *                    "speech home" | "speech cloud" | "speech saved"   which speech service comes first
  *                    "cancel <number>"   a timer or reminder ("timers" of GET); 0: all
  *                    "disconnect"      the phones connected by Bluetooth let go (a2dp_leave)
@@ -2327,7 +2327,8 @@ static void direct_api(int fd, struct req *r)
         fprintf(stderr, "web: the pairing token was shown on the settings page\n");
         respond_sjson(fd, r, 200, o); return;
     } else if (post && !strncmp(r->body, "wake ", 5)) {
-        if (direct_wake(r->body + 5)) snprintf(err, sizeof err, "this Echo has no such wake word");
+        int rc = direct_wake(r->body + 5);
+        if (rc) snprintf(err, sizeof err, rc == -2 ? "that word starts a live conversation: choose another one for that first" : "this Echo has no such wake word");
     } else if (post) snprintf(err, sizeof err, "bad request");
     if (err[0]) { jesc(ej, sizeof ej, err); snprintf(o, sizeof o, "{\"error\":\"%s\"}", ej); respond_sjson(fd, r, 400, o); return; }
     char *s = direct_status();

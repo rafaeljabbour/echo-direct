@@ -24,7 +24,7 @@ const ai = (tried, more) => ({ title: 'ChatGPT', api: 'openai', model: 'm', now:
 const SPEECH = [{ goes_to: OPENAI, listen: { model: 'hears-1' }, speak: { model: 'says-1', voice: 'one', voices: ['one', 'two'] } }, { goes_to: GEMINI, listen: { model: 'hears-2' }, speak: { model: 'says-2', voices: ['star'] } }, { goes_to: '', listen: { model: 'hears-0' }, speak: { model: 'says-0', voice: 'zero' } }];
 const THINK = [{ id: 'openai', goes_to: OPENAI, think: { model: 'thinks-1', models: ['thinks-1'] } }, { id: 'gemini', goes_to: GEMINI, think: { model: 'thinks-2' } }];
 const part = (tried, more) => ({ has_key: true, goes_to: OPENAI, tried, ...more });
-const all = (r, l, s, more) => ({ direct: true, routes: r ? [r] : [], listen: l, speak: s, trouble: null, speech_services: SPEECH, ai_services: THINK, live_services: [], echos: [], wake: [], zone: 'UTC', ...more });
+const all = (r, l, s, more) => ({ direct: true, routes: r ? [r] : [], listen: l, speak: s, trouble: null, speech_services: SPEECH, ai_services: THINK, live_services: [], echos: [], notes: [], wake: [], zone: 'UTC', ...more });
 
 async function main() {
   // Overview says "Ready" only when all three worked

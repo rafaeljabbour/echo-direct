@@ -22,6 +22,7 @@ your own server (Ollama, LM Studio). No Alexa, no hub, and no PC once it is inst
 - **Senses.** Ask whether it is dark or something moves. It can tell you, and your phone, that it may have heard a smoke
   alarm or breaking glass; it does not replace a real one.
 - **A real conversation.** It remembers the last few questions, and you can interrupt it.
+- **It remembers for good** what you ask it to: "when I say good morning, tell me the weather and play the news".
 - **Or a live one**, with Gemini or ChatGPT: "Alexa, talk to Gemini", then speak back and forth
   [without the wake word](docs/direct.md#live-conversations).
 - **Several Echos work together.** Only the one that heard you best answers, and you can
@@ -138,7 +139,7 @@ rest: [the original's help](docs/echo-dot-assist.md#when-something-is-wrong).
 - [ ] The brain behind clear contracts, so that a new AI or tool is one file ([the design](docs/architecture.md#the-design))
 - [ ] Touch buttons on the Show's screen
 - [x] A voice for each AI
-- [ ] Routines started by a phrase ("good morning")
+- [x] Routines started by a phrase ("good morning")
 - [ ] Sign-in for services such as Google Calendar
 - [ ] Updates from the settings page in direct mode
 

@@ -539,11 +539,21 @@ async function dirPromptForm() {
 
 // All of this page to the other Echos of the network, in place of what they have; the Echo sends it itself (direct_peers.c)
 async function dirCopyAll() {
-  if (!await ask({ title: `Copy to ${dir.echos.join(', ').replace(/, (?=[^,]*$)/, ' and ')}?`, ok: 'Copy', body: ['What is on this page here replaces what is there: the AIs with their keys, listening and speaking, the connections, the town and the instructions.', 'It goes straight from Echo to Echo, sealed.'] })) return;
+  if (!await ask({ title: `Copy to ${dir.echos.join(', ').replace(/, (?=[^,]*$)/, ' and ')}?`, ok: 'Copy', body: ['What is on this page here replaces what is there: the AIs with their keys, listening and speaking, the connections, the town and the instructions. What the AIs remember is added to theirs.', 'It goes straight from Echo to Echo, sealed.'] })) return;
   try {
     const { copied_to: yes, not_copied_to: no } = await (await echo.call('POST', '/api/direct', 'copy')).json();
     toast([yes.length && `Copied to ${yes.join(', ')}`, ...no.map((x) => `${x.echo}: ${x.why}`)].filter(Boolean).join('. ') || 'There is no other Echo now');
   } catch (e) { toast(errText(e)); }
+}
+
+async function dirForget(x) { try { await dirPost(`forget ${x.number}`); toast('Forgotten'); } catch (e) { toast(errText(e)); dirRefresh(); } }
+function dirNoteForm() {
+  const box = h('textarea', { id: 'dir-note', rows: 2, maxlength: '200', spellcheck: 'true' });
+  dirForm('Remember', async () => {
+    const v = box.value.replace(/\s+/g, ' ').trim(); if (!v) return dirBad(box, 'Say what');
+    await dirPost(`remember ${v}`); toast('Remembered'); return null;
+  }).show(dirField('dir-note', 'What should the AIs know?', box, 'A name, a taste, or what to do when you say something. It goes to every AI you ask, with each question.'));
+  box.focus();
 }
 
 const dirMode = () => {
@@ -560,6 +570,9 @@ const dirMore = () => [
   dirFold('ring', 'Ring colours', false, () => (dir.ring ? h('span', {}, h('i', { class: 'dir-dot', style: `background:${dir.ring.home || 'none'}` }), 'Home ', h('i', { class: 'dir-dot', style: `background:${dir.ring.cloud || 'none'}` }), 'Cloud') : 'The usual ring'), (el) => el.append(dirRingRow())),
   dirFold('prompt', 'Instructions for the AIs', false, () => (dir.prompt ? 'Your own' : 'The usual ones'), (el) => el.append(h('div', { class: 'row info' }, h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, 'How the AIs talk'), h('p', { class: 'help' }, dir.prompt || dir.usual_prompt)),
     h('div', { class: 'ctl btns' }, dirBtn('prompt', 'Change…', dirPromptForm))))),
+  dirFold('notes', 'What the AIs remember', false, () => (dir.notes.length ? `${dir.notes.length} ${dir.notes.length === 1 ? 'thing' : 'things'}` : 'Nothing yet'), (el) => el.append(
+    ...dir.notes.map((x) => h('div', { class: 'row info' }, h('div', { class: 'row-t' }, h('div', { class: 'row-val' }, x.text)), h('div', { class: 'ctl btns' }, dirBtn(`forget ${x.number}`, 'Forget', () => dirForget(x), { 'aria-label': `Forget: ${x.text}` })))),
+    h('div', { class: 'row info' }, h('div', { class: 'row-t' }, h('p', { class: 'help' }, `Say it: “${homeWake()}, remember that my sister is called Anna” or “when I say good morning, tell me the weather and play the news”. All AIs know it and are told it with every question.`)), h('div', { class: 'ctl btns' }, dirBtn('note', 'Add…', dirNoteForm))))),
   dir.echos.length ? dirFold('copy', 'Your other Echos', false, () => dir.echos.join(', '), (el) => el.append(h('div', { class: 'row info' }, h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, 'Same on all of them'), h('p', { class: 'help' }, 'Set up the AIs once, here, and copy them over with their keys. Changes made later are copied the same way.')),
     h('div', { class: 'ctl btns' }, dirBtn('copy', 'Copy…', dirCopyAll, { disabled: !dir.routes.length }))))) : null,
   dir.direct ? dirFold('switch', 'Switch to Home Assistant', false, () => 'Not used now', (el) => el.append(dirMode())) : null,

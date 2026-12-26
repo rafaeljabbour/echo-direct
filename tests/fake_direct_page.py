@@ -79,9 +79,13 @@ def main():
         for _ in range(100):
             if get()["routes"][0]["tried"]["what"] != "trying": break
             time.sleep(0.1)
+        st, a = post("remember  Mein Hund hei\u00dft \"Rex\".".encode()); assert st == 200 and a["notes"] == [{"number": 1, "text": 'Mein Hund hei\u00dft "Rex".'}], a
+        for bad in (b"remember ", b"remember " + b"x" * 201, b"forget 9", b"forget x"): st, a = post(bad); assert st == 400 and a["error"] and len(get()["notes"]) == 1, (bad, a)
+        assert [x["number"] for x in post(b"remember Tea, not coffee.")[1]["notes"]] == [1, 2] and [x["number"] for x in post(b"forget 1")[1]["notes"]] == [2] and os.stat(f("direct-notes")).st_mode & 0o777 == 0o600
         month = time.strftime("%Y-%m"); assert get()["usage"] == [], "last month's, or before"
         write("direct-usage", f"{month}\n9 95 Two words\n4 0 Haiku\nnonsense\n"); proc.terminate(); proc.wait(5); proc = run("direct"); b = Browser(WEB, b.sk); assert b.login() == "approved"
         assert get()["usage"] == [{"name": "Two words", "questions": 9, "live_s": 95}, {"name": "Haiku", "questions": 4, "live_s": 0}], get()["usage"]
+        assert get()["notes"] == [{"number": 2, "text": "Tea, not coffee."}] and post(b"forget 0")[1]["notes"] == []; print("ok   what the AIs remember: added and forgotten here, kept over a restart")
         print("ok   how much each AI was used this month: kept over a restart, an earlier month's gone")
         proc.terminate(); proc.wait(5); proc = run("esphome"); b = Browser(WEB, b.sk); assert b.login() == "approved", "the browser forgotten"
         assert json.loads(b.call("GET", "/api/direct")[2])["routes"][0]["tried"]["what"] == "unreachable", "how it did last, forgotten in a restart"

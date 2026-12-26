@@ -71,6 +71,7 @@ The AI chooses these by itself; just ask. They run on the Echo ([`direct_tools.c
 | Timers | "Set a pasta timer for nine minutes", "How long is left?" |
 | Reminders, once, daily, on weekdays or weekly | "Remind me at eight tomorrow to take the bins out" |
 | Routines: something the AI does by itself at a time | "Every weekday at seven, tell me the weather and play CBC Radio One" |
+| Remembering, for good | "Remember that my sister is called Anna", "When I say good morning, tell me the weather and play the news" |
 | Time and date | "What day is it?" |
 | Weather, from [Open-Meteo](https://open-meteo.com) | "Do I need an umbrella tonight?" |
 | Volume | "A bit louder" |
@@ -90,6 +91,10 @@ that came due during a question or a conversation: it is kept until it was said.
 connected services, and its answer is spoken. It costs what a question costs. Your usual AI does it, or the one the request begins
 with ("Gemini, tell me the news"). A routine that could not run within 15 minutes, because the Echo was off or in use, is left out until its next time.
 If the AI cannot be reached, the Echo says so, and what it was about.
+
+**What it remembers** is kept on this Echo, survives a restart, and goes along with every question to whichever AI you ask, so do not tell it what no service should know. There is
+room for 40 things of 200 letters. The AI page lists them under **What the AIs remember**, to add and to forget; or say "forget my sister's name". **Copy…** under **Your other Echos** adds them to
+what those remember. ([`direct_notes.c`](../src/hassmic/direct_notes.c))
 
 **When the answer is a question** ("Which city?"), the Echo listens again, without the wake word, and the AI that asked hears what you
 say. Say nothing, and it ends quietly after six seconds. After five such questions in a row it waits for its wake word, so that a TV cannot keep it
@@ -306,7 +311,7 @@ If the speaking service fails there is no voice to say it: the ring shows an err
 - About once a day the Echo reads the newest suggested names, one small file ([`catalog.json`](../catalog.json)), from this project's
   repository on GitHub. Nothing about you or the Echo is sent. GitHub sees your internet address, as with any page you open there.
 - At OpenAI the connection for the voice is opened while the AI still thinks; no words go over it before there is an answer.
-- The words go to the AI that was named, with the time and your town. A question about the weather sends the town asked
+- The words go to the AI that was named, with the time, your town and what you asked to be remembered. A question about the weather sends the town asked
   for to Open-Meteo. The last six questions and answers of five minutes go along, whichever AI
   answered them, also those of a live conversation, and what its tools told it for them (about 30 kB of it at most, then the oldest are forgotten), also where
   no answer came of it. They are

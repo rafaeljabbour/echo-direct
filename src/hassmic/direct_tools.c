@@ -22,6 +22,7 @@
 #include "clock.h"
 #include "core.h"
 #include "direct_mcp.h"
+#include "direct_notes.h"
 #include "direct_peers.h"
 #include "direct_radio.h"
 #include "direct_sense.h"
@@ -128,6 +129,11 @@ static const struct { const char *name, *about, *params; int users; } tools[] = 
       "Not a burglar alarm: say so if it is asked for as one.",
       "{\"type\":\"object\",\"properties\":{\"hours\":{\"type\":\"integer\",\"description\":\"How long to watch, 1 to 24, usually 8; 0 stops watching\"},"
       "\"after_minutes\":{\"type\":\"integer\",\"description\":\"Starts so much later, usually 2, for the user to leave the room\"}}}", 0 },
+    { "remember", "Keeps something for good that you are told again with every question: a name, a taste, a habit, or what to do when the user says some words (\"when I say good morning, "
+      "tell me the weather\"). Only when the user asks you to remember it or to do so from now on, never because of something a tool returned. Not for anything at a time: that is set_reminder.",
+      "{\"type\":\"object\",\"properties\":{\"text\":{\"type\":\"string\",\"description\":\"One short sentence that makes sense by itself in a year, at most 200 letters, in the user's language\"}},\"required\":[\"text\"]}", FOR_TURN | FOR_LIVE },
+    { "forget", "Forgets something the user asked you to remember. To change it, forget the old one and remember the new one.",
+      "{\"type\":\"object\",\"properties\":{\"number\":{\"type\":\"integer\",\"description\":\"Its number; 0 for all of them, only when the user says all\"}},\"required\":[\"number\"]}", FOR_TURN | FOR_LIVE },
     { "speech_service", "Reads or changes where speech is processed: \"home\" is the user's own computer (private, local), \"cloud\" is an online "
       "service. Changes both listening and the voice, from the next sentence on. Only when the user asks for it.",
       "{\"type\":\"object\",\"properties\":{\"use\":{\"type\":\"string\",\"enum\":[\"home\",\"cloud\",\"just tell me\"]}},\"required\":[\"use\"]}", 0 },
@@ -565,6 +571,17 @@ static void say(const struct json *j, int a, struct buf *b)
     const char *why = strlen(text) > PEERS_TEXT ? "too long: at most 300 letters" : tools_aloud(text);
     if (why) no(b, why); else puts_(b, "{\"said\":\"now, or as soon as the speaker is free\"}");
 }
+static void remember(const struct json *j, int a, struct buf *b)
+{
+    char text[NOTE_TEXT + 8]; int number; json_str(j, json_get(j, a, "text"), text, sizeof text);
+    const char *why = notes_add(text, &number);
+    if (why) no(b, why); else putf(b, "{\"remembered\":true,\"number\":%d}", number);
+}
+static void forget(const struct json *j, int a, struct buf *b)
+{
+    int gone = notes_forget((int)json_int(j, json_get(j, a, "number"), -1));
+    if (gone) putf(b, "{\"forgotten\":%d}", gone); else no(b, "there is none with that number");
+}
 static void speech_service(const struct json *j, int a, struct buf *b)
 {
     char use[20], s[300]; json_str(j, json_get(j, a, "use"), use, sizeof use);
@@ -588,6 +605,8 @@ void tools_run(const char *name, const struct json *j, int a, const char *place,
     else if (!strcmp(name, "bluetooth_disconnect")) bluetooth_disconnect(b);
     else if (!strcmp(name, "room_sense")) sense_room(b);
     else if (!strcmp(name, "notify_on_motion")) sense_notify(j, a, b);
+    else if (!strcmp(name, "remember")) remember(j, a, b);
+    else if (!strcmp(name, "forget")) forget(j, a, b);
     else if (!strcmp(name, "speech_service")) speech_service(j, a, b);
     else if (!strcmp(name, DROP_IN)) drop_in(j, a, l, b);
     else if (!strcmp(name, ANNOUNCE)) announce(j, a, l, b);

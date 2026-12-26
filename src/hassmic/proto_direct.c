@@ -32,6 +32,7 @@
 #include "direct_radio.h"
 #include "direct_serve.h"
 #include "direct_usage.h"
+#include "direct_notes.h"
 #include "direct_sense.h"
 #include "direct_tools.h"
 #include "direct_wire.h"
@@ -757,11 +758,11 @@ static void use_tools(struct ai_said *s, const char *place, struct buf *did)
     }
 }
 
-/* What every AI is told before a question: what always holds, how to talk, the time, the place */
+/* What every AI is told before a question: what always holds, how to talk, what it was asked to remember, the time, the place */
 static void told_first(struct buf *b)
 {
     static __thread char sys[4096]; char place[100];
-    puts_(b, always); puts_(b, "\n\n"); puts_(b, conf_str(0, "prompt", prompt, sys, sizeof sys)); puts_(b, "\n\n"); tools_now(b);
+    puts_(b, always); puts_(b, "\n\n"); puts_(b, conf_str(0, "prompt", prompt, sys, sizeof sys)); puts_(b, "\n\n"); notes_tell(b); tools_now(b);
     if (conf_str(0, "place", "", place, sizeof place)[0]) { puts_(b, " The speaker is in "); puts_(b, place); puts_(b, "."); }
 }
 
@@ -1723,7 +1724,7 @@ char *direct_status(void)
     puts_(&b, ",\"speech_services\":"); speech_services(&b);
     /* where the next request's speech goes, a service that is down now left out: as service_of() will choose */
     for (int i = 0; i < 2; i++) { int x; put_pair(&b, i ? "speaks" : "hears", any ? at_home(service_of(i, &x)) ? "home" : "cloud" : ""); }
-    peers_fresh(); puts_(&b, ",\"echos\":["); peers_names(&b); puts_(&b, "],\"usage\":"); usage_put(&b); puts_(&b, ",\"timers\":"); tools_items(&b); status_wake(&b);
+    puts_(&b, ",\"notes\":"); notes_put(&b); peers_fresh(); puts_(&b, ",\"echos\":["); peers_names(&b); puts_(&b, "],\"usage\":"); usage_put(&b); puts_(&b, ",\"timers\":"); tools_items(&b); status_wake(&b);
     puts_(&b, ",\"routes\":[");
     if (any) JSON_EACH(&conf, json_get(&conf, 0, "routes"), r) {
         int k = 0;

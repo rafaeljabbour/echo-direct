@@ -2,6 +2,12 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-26 — It remembers
+
+- **"Remember that my sister is called Anna."** Every AI knows it from then on, also after a restart. "Forget it" works too.
+- **"When I say good morning, tell me the weather and play the news."** Then just say good morning.
+- The AI page shows what is remembered, under **What the AIs remember**.
+
 ## 2026-12-26 — Set up one Echo, copy to the others
 
 - **AI** > **Your other Echos** > **Copy…** gives your paired Echos the same AIs, keys, connections and instructions. It goes sealed, straight from

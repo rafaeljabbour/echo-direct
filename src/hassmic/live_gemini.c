@@ -89,5 +89,5 @@ static void told(const struct live_told *t, int n)
     live_send(&b);
 }
 
-const struct live_service live_gemini = { .id = "gemini", .called = "gemini", .model = "gemini-live-1", .voice = "", .rate_in = 16000, .rate_out = 24000,
-    .auth = "x-goog-api-key: %s", .tools = TOOLS_GEMINI, .address = address, .hello = hello, .audio = audio, .text = text, .event = event, .told = told };
+const struct live_service live_gemini = { .id = "gemini", .called = "gemini", .model = "gemini-live-1", .voice = "", .voices = "Aoede,Charon,Fenrir,Kore,Leda,Orus,Puck,Zephyr", .models = "https://ai.google.dev/gemini-api/docs/models",
+    .rate_in = 16000, .rate_out = 24000, .auth = "x-goog-api-key: %s", .tools = TOOLS_GEMINI, .address = address, .hello = hello, .audio = audio, .text = text, .event = event, .told = told };

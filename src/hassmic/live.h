@@ -40,6 +40,7 @@ int  live_on(void);
 void live_goodbye(struct buf *out);     /* the tool end_conversation: what is being said is said to its end */
 
 const char *live_named(const char *service);    /* what people call SERVICE, a word or more with commas between; NULL: there is no such service */
+void live_services(struct buf *b);              /* for the settings page: [{id, model, models, voices}] */
 
 /* ---------------------------------------------------------------- a provider: live_<provider>.c */
 
@@ -48,6 +49,7 @@ struct live_told { const char *id, *name, *result; };           /* a tool's answ
 struct live_service {
     const char *id, *called;            /* in the settings; as people say it */
     const char *model, *voice;          /* the usual ones; voice "" leaves it to the service */
+    const char *voices, *models;        /* for the page: the voices there are, commas between them; where its models are listed */
     int rate_in, rate_out;              /* the microphone's and the voice's samples a second, 16 bit mono: divisors of 48000 */
     const char *auth;                   /* the header with the key, %s its place */
     enum tool_style tools;

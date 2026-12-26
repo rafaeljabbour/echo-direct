@@ -155,6 +155,15 @@ const char *live_named(const char *service)
     for (size_t i = 0; i < sizeof services / sizeof *services; i++) if (!strcmp(services[i]->id, service)) return services[i]->called;
     return NULL;
 }
+void live_services(struct buf *b)
+{
+    for (size_t i = 0; i < sizeof services / sizeof *services; i++) {
+        const struct live_service *v = services[i];
+        puts_(b, i ? ",{\"id\":" : "[{\"id\":"); put_json(b, v->id); puts_(b, ",\"model\":"); put_json(b, v->model); puts_(b, ",\"models\":"); put_json(b, v->models);
+        puts_(b, ",\"voices\":"); put_json(b, v->voices); puts_(b, "}");
+    }
+    puts_(b, "]");
+}
 
 /* ---------------------------------------------------------------- what the provider's file calls */
 

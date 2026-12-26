@@ -144,5 +144,5 @@ static void told(const struct live_told *t, int n)
     answer();
 }
 
-const struct live_service live_openai = { .id = "openai", .called = "openai,chat gpt,chatgpt,gpt", .model = "gpt-realtime-2.1", .voice = "marin", .rate_in = 24000, .rate_out = 24000,
-    .auth = "Authorization: Bearer %s", .tools = TOOLS_REALTIME, .address = address, .hello = hello, .audio = audio, .text = text, .event = event, .told = told };
+const struct live_service live_openai = { .id = "openai", .called = "openai,chat gpt,chatgpt,gpt", .model = "gpt-realtime-2.1", .voice = "marin", .voices = "alloy,ash,ballad,cedar,coral,echo,marin,sage,shimmer,verse", .models = "https://platform.openai.com/docs/models",
+    .rate_in = 24000, .rate_out = 24000, .auth = "Authorization: Bearer %s", .tools = TOOLS_REALTIME, .address = address, .hello = hello, .audio = audio, .text = text, .event = event, .told = told };

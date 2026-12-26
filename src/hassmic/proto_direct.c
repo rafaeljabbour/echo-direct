@@ -1201,7 +1201,8 @@ char *direct_status(void)
         JSON_EACH(&conf, json_get(&conf, r, "names"), t) if (json_str(&conf, t, v, 64)) { if (k++) puts_(&b, ","); put_json(&b, v); }
         puts_(&b, "]}");
     }
-    puts_(&b, "],\"connections\":"); mcp_status(&conf, &b);
+    puts_(&b, "],\"live_services\":"); live_services(&b);
+    puts_(&b, ",\"connections\":"); mcp_status(&conf, &b);
     puts_(&b, ",\"trouble\":");
     pthread_mutex_lock(&note_lock);
     if (note.what == T_NONE) puts_(&b, "null");

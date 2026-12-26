@@ -7,12 +7,12 @@ body:
       value: |
         One problem per report, please. Questions ("how do I…", "is it possible…") go to [Discussions › Q&A](https://github.com/rafaeljabbour/echo-direct/discussions/categories/q-a); trouble unlocking or installing has [a form of its own](https://github.com/rafaeljabbour/echo-direct/issues/new?template=install.yml). Please keep to the [code of conduct](https://github.com/rafaeljabbour/echo-direct/blob/main/CODE_OF_CONDUCT.md).
 
-        Look at [Troubleshooting](https://github.com/Gamer92000/echo-dot-assist/wiki/Troubleshooting) first. **A piece of the wake word in the transcript ("Ja", "xa"), or the first word of a command cut,** is a known limit: [The start of a request after the wake word](https://github.com/Gamer92000/echo-dot-assist/wiki/Wake-word-end) says why and what helps. A report of only that is closed with a link there; one with a new idea or the measurements that page asks for stays open.
+        The Echo answers from an AI? Look at [When something fails](https://github.com/rafaeljabbour/echo-direct/blob/main/docs/direct.md#when-something-fails) first. With Home Assistant: at [Troubleshooting](https://github.com/Gamer92000/echo-dot-assist/wiki/Troubleshooting). **A piece of the wake word in the transcript ("Ja", "xa"), or the first word of a command cut,** is a known limit: [The start of a request after the wake word](https://github.com/Gamer92000/echo-dot-assist/wiki/Wake-word-end) says why and what helps. A report of only that is closed with a link there; one with a new idea or the measurements that page asks for stays open.
   - type: input
     id: version
     attributes:
       label: hassmic version
-      description: On the Echo's settings page, the "Firmware" tile on the first page; or in Home Assistant, Settings › Devices & services › the Echo's device › "Firmware". The exact text, please, not "latest".
+      description: On the Echo's settings page, the "Software" tile on the first page ("Firmware" with Home Assistant); or in Home Assistant, Settings › Devices & services › the Echo's device › "Firmware". The exact text, please, not "latest".
       placeholder: 2026.11.25.231912
     validations:
       required: true
@@ -46,18 +46,19 @@ body:
   - type: dropdown
     id: protocol
     attributes:
-      label: Connected to Home Assistant by
+      label: How the Echo answers
       options:
-        - ESPHome (the default)
-        - Wyoming
-        - Not connected
+        - Directly, from an AI
+        - Through Home Assistant (ESPHome, the usual way)
+        - Through Home Assistant (Wyoming)
+        - Not at all yet
     validations:
       required: true
   - type: input
     id: ha
     attributes:
       label: Home Assistant version
-      description: Settings › About.
+      description: Settings › About. Leave it empty if the Echo answers directly.
       placeholder: 2026.11.3
   - type: dropdown
     id: area
@@ -66,6 +67,10 @@ body:
       description: What it is about, if you know. More than one is fine.
       multiple: true
       options:
+        - ai answers
+        - live conversation
+        - memory
+        - connections
         - voice
         - wake word
         - arbitration

@@ -1,0 +1,49 @@
+name: It runs on my Echo
+description: Echo Direct runs on your Echo, all of it or a part. This fills the list of models in the README.
+labels: [install]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you: so far we know of two models only. A few words are enough. Please keep to the [code of conduct](https://github.com/rafaeljabbour/echo-direct/blob/main/CODE_OF_CONDUCT.md).
+  - type: dropdown
+    id: model
+    attributes:
+      label: Model
+      options:
+        - Echo Dot 2 (biscuit)
+        - Echo 2 (radar)
+        - Echo Dot 3 (donut)
+        - Echo Input (cupcake)
+        - Echo Show 5 (checkers)
+        - Echo Show 8 (crown)
+        - Echo Show 5 2nd gen (cronos)
+        - Echo Show 8 2nd gen (athena)
+        - Echo 4 (laser)
+        - Echo Dot 5 (cannoli)
+        - Echo Dot 4 (brownie)
+    validations:
+      required: true
+  - type: input
+    id: number
+    attributes:
+      label: Model number
+      description: On the bottom of the Echo, beside "FCC ID" or "Model".
+      placeholder: RS03QR
+  - type: textarea
+    id: works
+    attributes:
+      label: What works, and what does not
+      placeholder: It hears "Alexa" and answers. The radio does not play.
+    validations:
+      required: true
+  - type: input
+    id: time
+    attributes:
+      label: How long it took
+      description: From the unlock to the first answer, about.
+  - type: textarea
+    id: stuck
+    attributes:
+      label: Where you got stuck
+      description: So that the next one does not.

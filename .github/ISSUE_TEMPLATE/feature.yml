@@ -45,6 +45,10 @@ body:
       label: Area
       multiple: true
       options:
+        - ai answers
+        - live conversation
+        - memory
+        - connections
         - voice
         - wake word
         - arbitration

@@ -40,6 +40,10 @@ MODELS = {                     # codename: name, as devices/<codename>/board.c d
     'athena': 'Echo Show 8 2nd gen', 'laser': 'Echo 4', 'cannoli': 'Echo Dot 5', 'brownie': 'Echo Dot 4',
 }
 AREAS = {
+    'ai answers': 'Direct mode: listening, thinking, speaking, models and voices',
+    'live conversation': 'Talking live with Gemini or ChatGPT',
+    'memory': 'What the AIs remember, past conversations',
+    'connections': 'MCP services, web search, calendars, other programs',
     'voice': 'The voice pipeline: requests, their end, replies, noise reduction',
     'wake word': "Amazon's engine, microWakeWord, the wake word's end",
     'arbitration': 'Several Echos hearing one wake word',
@@ -81,7 +85,8 @@ MARK = '<!-- triage:%s -->'
 # One required field of each form (.github/ISSUE_TEMPLATE/*.yml) by its label; make unit-triage holds them to the
 # forms.  A body with none of them answered came by the API or `gh issue create`, which no repository setting holds to
 # the forms (blank_issues_enabled: false only hides the blank issue in the web's chooser): closed, pointed at them.
-FORM_KEYS = ('What you expected', 'What you want to do', 'Where it stops', 'What you found or tried')
+FORM_KEYS = ('What you expected', 'What you want to do', 'Where it stops', 'What you found or tried',
+             'What works, and what does not')
 
 # ---- GitHub --------------------------------------------------------------------------------------------------------
 

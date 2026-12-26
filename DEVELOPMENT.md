@@ -514,9 +514,9 @@ expires within minutes. Found by preloading `src/tools/curlspy.c` into the stock
 
 ## Issues and pull requests
 
-Issues open through forms (`.github/ISSUE_TEMPLATE/`: bug, install or setup problem, an Echo not supported yet,
-feature request; questions go to Discussions, security problems to a private report). The bug form asks for the
-hassmic version, model, how many Echos, protocol and Home Assistant's version; the code of conduct is
+Issues open through forms (`.github/ISSUE_TEMPLATE/`: bug, install or setup problem, "it runs on my Echo", an Echo not
+supported yet, feature request; questions go to Discussions, security problems to a private report). The bug form asks for the
+hassmic version, model, how many Echos, how the Echo answers and Home Assistant's version; the code of conduct is
 [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md). Pull requests get `.github/pull_request_template.md`.
 
 Only the forms: an issue opened by the API or `gh issue create` skips them (`blank_issues_enabled: false` only hides

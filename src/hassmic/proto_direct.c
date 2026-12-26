@@ -1266,6 +1266,10 @@ void direct_start(void)
 /* Nobody connects to this mode: the port is there because main.c's loop listens on one */
 static void serve(int fd) { (void)fd; }
 
+/* The Echo network (arb.c) starts only for a protocol that has this.  Nobody here carries its key: Echos join by the
+ * pairing gesture */
+static int arb_send(const char *node, const char *network, const char *key) { (void)node; (void)network; (void)key; return -1; }
+
 static void print_mdns(void)                /* the settings page, for a browser that looks, and the player for Music Assistant */
 {
     char ss[512] = "";
@@ -1276,4 +1280,4 @@ static void print_mdns(void)                /* the settings page, for a browser 
 }
 
 const struct proto proto_direct = { .id = "direct", .port = 26055, .serve = serve, .start = start, .audio = audio, .stop = drop,
-                                    .cancel = drop, .end = end, .sound = sense_heard, .print_mdns = print_mdns };
+                                    .cancel = drop, .end = end, .sound = sense_heard, .arb_send = arb_send, .print_mdns = print_mdns };

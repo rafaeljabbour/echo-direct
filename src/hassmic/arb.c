@@ -1098,10 +1098,13 @@ static void *loop(void *arg)
                 static long long hinted;
                 if (members && now - started > 60000 && !ago(hinted, now, 600000)) {
                     hinted = now;
-                    for (int i = 0; i < NPEER; i++) if (cands[i].net && ago(cands[i].seen, now, PEER_TTL_MS))
-                        fprintf(stderr, "arbitration: %s has not handed us its network yet: Home Assistant %s, and %s may not perform "
+                    for (int i = 0; i < NPEER; i++) if (cands[i].net && ago(cands[i].seen, now, PEER_TTL_MS)) {
+                        if (!ha_since) fprintf(stderr, "arbitration: %s has a network and no Home Assistant here to vouch for us: hold Volume up and "
+                                               "Volume down for 2 s on this Echo, then on that one, to join it\n", cands[i].node);
+                        else fprintf(stderr, "arbitration: %s has not handed us its network yet: Home Assistant %s, and %s may not perform "
                                 "Home Assistant actions; hold Volume up and Volume down on both Echos to pair them\n", cands[i].node,
                                 cands[i].attested ? "confirmed its tag, maybe not ours" : "has not confirmed its tag (no tag integration?)", cands[i].node);
+                    }
                 }
             }
             for (int i = 0; i < NPEER; i++) if (ago(cands[i].seen, now, PEER_TTL_MS)) push(&cands[i], now);

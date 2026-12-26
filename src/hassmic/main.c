@@ -2897,7 +2897,7 @@ static void wake_heard(uint64_t begin, uint64_t end, int simulated)     /* captu
     if (!arb_running()) { afe_beam(simulated); trigger(0, end); return; }
     if (arb_due || score_due) return;               /* the same wake word once more while its round runs */
     pthread_mutex_lock(&core_lock);
-    int alarm = atomic_load(&alarm_on), can = alarm || (connected && satellite_running && !core_muted()), prio = alarm || state != IDLE ? 2 : 0;
+    int alarm = atomic_load(&alarm_on), can = alarm || (connected && satellite_running && !core_muted()), prio = alarm || state != IDLE || call_claimed() == CALL_TALK ? 2 : 0;
     if (can && error_shows() && settings_on("arbitration_ring") && arb_rounds()) {
         /* 500 ms for the front end, up to 1000 ms for claims, with time for the next capture block. */
         atomic_store(&wake_ring_until, mono_ms() + 2000);

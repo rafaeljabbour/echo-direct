@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Live conversations of direct mode (src/hassmic/live.c, live_gemini.c, live_openai.c; docs/live.md) on build/hassmic-host
 against a stand-in of one provider, written from its documentation: `fake_direct_live.py gemini` or `openai`.  A whole turn,
-talking over the AI, its tools, every way to start and to end, what is said when it fails, and that no key is logged."""
+talking over the AI, its tools and a connected service's, a ringing timer, what is remembered before and after, every way to start and
+to end, what is said when it fails, and that no key is logged."""
 import array, asyncio, base64, json, math, os, signal, subprocess, sys, tempfile, threading, time
 from aiohttp import WSMsgType, web
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -13,6 +14,12 @@ PORT, WEB = (26167, 26168) if WHICH == "gemini" else (26169, 26170)
 KEY = "K-live-secret"
 SPEECH = array.array("h", (int(6000 * math.sin(i * 0.1)) for i in range(12000))).tobytes()     # 0.5 s at 24 kHz
 said, seen, sessions, refuse = [""], [], [], [None]
+house = {"tools": ["wait", "lamp"], "calls": 0, "gone": 0}         # the connected service: the tool "wait" answers nobody; one named "bad" no provider takes
+
+
+def sound(hz, secs):
+    """an AI's voice at 24 kHz: whole HZ, so that a second of it can be repeated"""
+    return tone(hz, 1, 24000) * int(secs) + tone(hz, secs % 1, 24000)
 
 
 def tone(hz, secs, rate): return array.array("h", (int(8000 * math.sin(2 * math.pi * hz * i / rate)) for i in range(int(secs * rate)))).tobytes()
@@ -29,7 +36,7 @@ class Session:
     """One connection: what came, and what the provider does.  The test calls voice(), tool(), heard(), ... from its thread"""
     def __init__(self, ws, req):
         self.ws, self.headers, self.url, self.got, self.audio, self.loop = ws, dict(req.headers), str(req.rel_url), [], bytearray(), asyncio.get_running_loop()
-        self.talking = self.over = False; self.quiet = 0; self.code = None
+        self.talking = self.over = self.busy = False; self.user = ""; self.quiet = 0; self.code = None
 
     def send(self, **m):
         t = json.dumps(m); f = asyncio.run_coroutine_threadsafe(self.ws.send_bytes(t.encode()) if WHICH == "gemini" else self.ws.send_str(t), self.loop); f.result(5)
@@ -38,6 +45,10 @@ class Session:
     def drop(self): self.loop.call_soon_threadsafe(self.ws._req.transport.abort)
 
     async def run(self):
+        try: await self.hear()
+        finally: self.code = self.ws.close_code; self.over = True       # (cancelled when the Echo just hangs up)
+
+    async def hear(self):
         async for m in self.ws:
             if m.type not in (WSMsgType.TEXT, WSMsgType.BINARY): break
             j = json.loads(m.data); a = self.audio_of(j)
@@ -47,7 +58,6 @@ class Session:
             self.quiet = 0 if loud else self.quiet + len(s) / self.RATE
             if loud and not self.talking: self.talking = True; await self.start()
             elif self.talking and self.quiet > 0.5: self.talking = False; await self.stop()
-        self.code = self.ws.close_code; self.over = True
 
     async def raw(self, **m): t = json.dumps(m); await (self.ws.send_bytes(t.encode()) if WHICH == "gemini" else self.ws.send_str(t))
 
@@ -58,15 +68,17 @@ class Gemini(Session):
 
     def audio_of(self, j): a = j.get("realtimeInput", {}).get("audio"); assert not a or a["mimeType"] == "audio/pcm;rate=16000", a; return a and a["data"]
     async def on(self, j):
-        if "setup" in j: await self.raw(setupComplete={})
+        if "setup" not in j: return
+        if any("bad" in t["name"] for t in self.setup()[1]): await self.ws.close(code=1007, message=b"Request contains an invalid argument.")
+        else: await self.raw(setupComplete={})
     async def start(self): await self.raw(serverContent={"interrupted": True}); await self.raw(serverContent={"turnComplete": True})
     async def stop(self): pass
     def setup(self): s = self.got[0]["setup"]; return s["systemInstruction"]["parts"][0]["text"], s["tools"][0]["functionDeclarations"], s["model"], s["generationConfig"].get("speechConfig", {}).get("voiceConfig", {}).get("prebuiltVoiceConfig", {}).get("voiceName")
     def texts(self): return [j["realtimeInput"]["text"] for j in self.got if "text" in j.get("realtimeInput", {})]
-    def voice(self, hz, secs):
-        pcm = b"\0\0" + tone(hz, secs, 24000); self.send(serverContent={"modelTurn": {"parts": [{"inlineData": {"mimeType": "audio/pcm;rate=24000", "data": "AAA="}}]}})
-        for i in range(0, len(pcm), 48000): self.send(serverContent={"modelTurn": {"parts": [{"inlineData": {"mimeType": "audio/pcm;rate=24000", "data": base64.b64encode(pcm[i:i + 48000]).decode()}}]}, "outputTranscription": {"text": "la "}})
-        self.send(serverContent={"turnComplete": True})
+    def voice(self, hz, secs, words="la la la la"):
+        pcm = b"\0\0" + sound(hz, secs); self.send(serverContent={"modelTurn": {"parts": [{"inlineData": {"mimeType": "audio/pcm;rate=24000", "data": "AAA="}}]}})
+        for i in range(0, len(pcm), 48000): self.send(serverContent={"modelTurn": {"parts": [{"inlineData": {"mimeType": "audio/pcm;rate=24000", "data": base64.b64encode(pcm[i:i + 48000]).decode()}}]}, **({"outputTranscription": {"text": words[:9]}} if i == 0 else {})})
+        self.send(serverContent={"outputTranscription": {"text": words[9:]}, "turnComplete": True})
     def heard(self, words):
         for w in words.split(" "): self.send(serverContent={"inputTranscription": {"text": " " + w}})      # bit by bit
     def tool(self, *calls): self.send(toolCall={"functionCalls": [{"id": f"f{i}", "name": n, "args": a} for i, (n, a) in enumerate(calls)]})
@@ -76,26 +88,30 @@ class Gemini(Session):
 class OpenAI(Session):
     RATE, PATH = 24000, "/v1/realtime?model=gpt-realtime-2.1"
     HEADER = ("Authorization", f"Bearer {KEY}")
-    items = 0
+    items, auto = 0, False
 
     def audio_of(self, j): return j["audio"] if j["type"] == "input_audio_buffer.append" else None
     async def on(self, j):
         if j["type"] == "session.update":
             f = {"type": "audio/pcm", "rate": 24000}; s = j["session"]; assert s["type"] == "realtime" and s["audio"]["input"]["format"] == f == s["audio"]["output"]["format"], s
-            await self.raw(type="session.updated", session={})
-        if j["type"] == "response.create" and getattr(self, "busy", False): self.refused = True; await self.raw(type="error", error={"type": "invalid_request_error", "code": "conversation_already_has_active_response", "message": "wait"})
-    async def start(self): await self.raw(type="input_audio_buffer.speech_started", audio_start_ms=0, item_id="u")
-    async def stop(self): await self.raw(type="input_audio_buffer.speech_stopped", audio_end_ms=0, item_id="u")
+            if any("bad" in t["name"] for t in s["tools"]): await self.raw(type="error", error={"type": "invalid_request_error", "code": "invalid_function_parameters", "message": "Invalid schema for function"})
+            else: await self.raw(type="session.updated", session={})
+        if j["type"] == "response.create" and self.busy: await self.raw(type="error", error={"type": "invalid_request_error", "code": "conversation_already_has_active_response", "message": "wait", "event_id": j.get("event_id")})
+    async def start(self): OpenAI.items += 1; self.user = f"user_{OpenAI.items}"; await self.raw(type="input_audio_buffer.speech_started", audio_start_ms=0, item_id=self.user)
+    async def stop(self): await self.raw(type="input_audio_buffer.speech_stopped", audio_end_ms=0, item_id=self.user); await self.answers()
+    async def answers(self):                                # by itself, to what was said
+        if self.auto: self.busy = True; await self.raw(type="response.created", response={"id": "r"})
+    def asked(self): return sum(j["type"] == "response.create" for j in self.got)
     def setup(self): s = self.got[0]["session"]; return s["instructions"], s["tools"], "models/gemini-live-1", s["audio"]["output"]["voice"]
     def texts(self): return [c["text"] for j in self.got if j["type"] == "conversation.item.create" and j["item"]["type"] == "message" for c in j["item"]["content"]]
     def begin(self): self.busy = True; self.send(type="response.created", response={"id": "r"})
     def end(self, output=(), **more): self.busy = False; self.send(type="response.done", response={"id": "r", "status": "completed", "output": list(output), **more})
-    def voice(self, hz, secs, item=None, end=True):
-        OpenAI.items += 1; self.item = item or f"item_{OpenAI.items}"; pcm = tone(hz, secs, 24000); self.begin()
+    def voice(self, hz, secs, words="la la la la"):
+        OpenAI.items += 1; self.item = f"item_{OpenAI.items}"; pcm = sound(hz, secs); self.begin()
         for i in range(0, len(pcm), 48000): self.send(type="response.output_audio.delta", item_id=self.item, content_index=0, delta=base64.b64encode(pcm[i:i + 48000]).decode())
-        self.send(type="response.output_audio_transcript.done", item_id=self.item, transcript="la la")
-        if end: self.end()
-    def heard(self, words): self.send(type="conversation.item.input_audio_transcription.completed", item_id="u", transcript=words)
+        self.send(type="response.output_audio_transcript.done", item_id=self.item, transcript=words)
+        self.end()
+    def heard(self, words): self.send(type="conversation.item.input_audio_transcription.completed", item_id=self.user, transcript=words)
     def tool(self, *calls): self.begin(); self.end([{"type": "function_call", "call_id": f"f{i}", "name": n, "arguments": json.dumps(a)} for i, (n, a) in enumerate(calls)])
     def told(self): return [(j["item"]["call_id"], None, json.loads(j["item"]["output"])) for j in self.got if j["type"] == "conversation.item.create" and j["item"]["type"] == "function_call_output"]
 
@@ -106,14 +122,28 @@ Provider = Gemini if WHICH == "gemini" else OpenAI
 async def live(req):
     if refuse[0] == 401: return web.json_response({"error": {"message": "Incorrect API key provided.", "type": "invalid_request_error", "code": "invalid_api_key"}}, status=401)
     ws = web.WebSocketResponse(); await ws.prepare(req)
-    if refuse[0]: await ws.close(code=refuse[0][0], message=refuse[0][1].encode()); return ws
+    if type(refuse[0]) is tuple: await ws.close(code=refuse[0][0], message=refuse[0][1].encode()); return ws
     s = Provider(ws, req); sessions.append(s)
+    if refuse[0] == "early": await s.raw(type="error", error={"type": "invalid_request_error", "code": "invalid_api_key", "message": "Incorrect API key provided."}); await s.run(); return ws
     if WHICH == "openai": await s.raw(type="session.created", session={})
     if refuse[0] is False: s.on = lambda j: asyncio.sleep(0)       # never ready
     await s.run(); return ws
 
 
+async def home(req):
+    """the connected service: MCP as Home Assistant speaks it"""
+    m = await req.json(); ok = lambda r: web.json_response({"jsonrpc": "2.0", "id": m["id"], "result": r})
+    if "id" not in m: return web.Response(status=202)
+    if m["method"] == "initialize": return ok({"protocolVersion": "2025-06-18", "capabilities": {"tools": {}}, "serverInfo": {"name": "x", "version": "1"}})
+    if m["method"] == "tools/list": return ok({"tools": [{"name": n, "description": "Does it.", "inputSchema": {"type": "object", "properties": {}}} for n in house["tools"]]})
+    house["calls"] += 1
+    if m["params"]["name"] != "wait": return ok({"content": [{"type": "text", "text": "The lamp is on."}]})
+    try: await asyncio.sleep(60)
+    finally: house["gone"] += 1
+
+
 async def cloud(req):
+    if req.path == "/house": return await home(req)
     body = await req.read(); seen.append((req.path, body))
     if req.path.endswith("transcriptions"): return web.json_response({"text": said[0]})
     if req.path.endswith("messages"): return web.json_response({"content": [{"type": "text", "text": "Claude here."}], "stop_reason": "end_turn"})
@@ -125,7 +155,7 @@ def serve():
     ready, port = threading.Event(), []
     async def go():
         app = web.Application(client_max_size=1 << 24); app.router.add_get(Provider.PATH.partition("?")[0], live); app.router.add_post("/{all:.*}", cloud)
-        r = web.AppRunner(app); await r.setup(); s = web.TCPSite(r, "127.0.0.1", 0); await s.start(); port.append(s._server.sockets[0].getsockname()[1]); ready.set()
+        r = web.AppRunner(app, handler_cancellation=True); await r.setup(); s = web.TCPSite(r, "127.0.0.1", 0); await s.start(); port.append(s._server.sockets[0].getsockname()[1]); ready.set()
         await asyncio.Event().wait()
     threading.Thread(target=lambda: asyncio.run(go()), daemon=True).start(); ready.wait(10); return port[0]
 
@@ -148,7 +178,8 @@ def main():
     url = f"{at}/v1beta/openai" if WHICH == "gemini" else f"{at}/v1"
     conf = {"listen": {"url": f"{at}/stt", "key": "K-stt"}, "speak": {"url": f"{at}/tts", "key": "K-tts"}, "place": "Springfield",
             "routes": [{"title": "Claude", "names": ["claude"], "api": "anthropic", "url": f"{at}/claude", "key": "K-claude", "model": "c"},
-                       {"title": "The other one", "names": ["buddy"], "api": "openai", "url": url, "key": KEY, "model": "in-turns", "live": {"on": True, "service": WHICH, "voice": "Kore"}}]}
+                       {"title": "The other one", "names": ["buddy"], "api": "openai", "url": url, "key": KEY, "model": "in-turns", "live": {"on": True, "service": WHICH, "voice": "Kore"}}],
+            "connections": [{"title": "House", "url": f"{at}/house", "key": "K-house", "on": True}]}
     def write(change=lambda l: None): c = json.loads(json.dumps(conf)); change(c["routes"][1]["live"]); json.dump(c, open(f("direct.json"), "w"))
     write()
 
@@ -168,22 +199,23 @@ def main():
     def ask(words):
         seen.clear(); said[0] = words; once(); proc.send_signal(signal.SIGUSR1)
         until(lambda: "transcriptions" in paths(), f"the words of {words!r}", 12); room(False)
+    def word():                                             # its own wake word, and something said right behind it
+        room(True); time.sleep(0.6); proc.send_signal(signal.SIGUSR1); time.sleep(0.9); room(False)
     def talk(words="Talk to buddy."):
-        n = len(sessions); ask(words); s = until(lambda: len(sessions) > n and sessions[-1], f"a conversation after {words!r}")
-        until(lambda: len(s.audio) > 6400, "the microphone"); return s
+        n = len(sessions); ask(words); return until(lambda: len(sessions) > n and len(sessions[-1].audio) > 6400 and sessions[-1], f"a conversation after {words!r}, and the microphone")
     def over(s, why, n):
         until(lambda: s.over and ended() > n, f"the end ({why})"); assert why in text().rpartition("live: ended after")[2].partition("\n")[0], text()[-600:]
         assert s.code == 1000, s.code
-    def tones(hz, since=0):
+    def tones(hz):
         """seconds of the call's speaker that are a tone of HZ"""
-        d = open(voip, "rb").read()[since * 32000:]; return sum(level(d[i:i + 1280], hz, 16000) > 0.9 and max(array.array("h", d[i:i + 1280])) > 1000 for i in range(0, len(d) - 1280, 1280)) * 0.04
+        d = open(voip, "rb").read(); return sum(level(d[i:i + 1280], hz, 16000) > 0.9 and max(array.array("h", d[i:i + 1280])) > 1000 for i in range(0, len(d) - 1280, 1280)) * 0.04
 
     try:
         # ------------------------------------------------------------ a whole turn
         idle = threads(); s = talk(); about, tools, model, voice = s.setup()
         assert s.url == Provider.PATH and s.headers.get(Provider.HEADER[0]) == Provider.HEADER[1] and KEY not in s.url, (s.url, s.headers)
         assert "Springfield" in about and time.strftime("%Y") in about and "live conversation" in about and model == "models/gemini-live-1" and voice == "Kore", about
-        names = [t["name"] for t in tools]; assert "set_timer" in names and names[-1] == "end_conversation" and len(set(names)) == len(names), names
+        names = [t["name"] for t in tools]; assert "set_timer" in names and "end_conversation" in names and names[-1].endswith("__lamp") and len(set(names)) == len(names), names
         t = tools[0]; assert (t["parametersJsonSchema"] if WHICH == "gemini" else t["parameters"])["required"] == ["seconds"] and (WHICH == "gemini" or t["type"] == "function"), t
         assert not s.texts() and paths() == ["transcriptions"], (s.texts(), paths())
         print("ok   'talk to buddy': connected with the key in its header, the instructions and the tools; nothing else asked")
@@ -194,13 +226,16 @@ def main():
         until(lambda: "live: heard: " in text() and "How are you?" in text(), "the words in the log")
         print("ok   a turn: the room's sound arrives, the answer plays whole, at its pitch and length")
         # ------------------------------------------------------------ talked over
-        s.voice(700, 12); until(lambda: tones(700) > 1, "the long answer"); n = len(s.got); room(True); until(lambda: s.talking, "talking over it"); a = tones(700); room(False); time.sleep(0.7); b = tones(700)
-        assert b - a < 0.5, f"it went on for {b - a:.2f} s"
+        s.voice(700, 100); until(lambda: tones(700) > 1, "the long answer"); n = len(s.got); room(True); until(lambda: s.talking, "talking over it"); a = tones(700); room(False); time.sleep(0.7); b = tones(700)
+        assert b - a < 0.4, f"it went on for {b - a:.2f} s"; went = f"{(b - a) * 1000:.0f} ms"
         if WHICH == "openai":
             c = [j for j in s.got[n:] if j["type"] == "conversation.item.truncate"]; assert len(c) == 1 and c[0]["item_id"] == s.item and abs(c[0]["audio_end_ms"] / 1000 - b) < 0.4, (c, b)
             s.send(type="response.output_audio.delta", item_id=s.item, content_index=0, delta=base64.b64encode(tone(900, 1, 24000)).decode())       # a late piece of it
         until(lambda: not s.talking, "the silence"); s.voice(550, 1); until(lambda: tones(550) > 0.85, "the next answer"); time.sleep(0.3); assert tones(900) == 0 and tones(700) - b < 0.1, "what was cut came back"
-        print("ok   talked over: silent at once" + (", the service told how much was heard" if WHICH == "openai" else "") + "; the next answer plays")
+        print(f"ok   talked over with a minute and a half of it waiting: silent after {went}" + (", the service told how much was heard" if WHICH == "openai" else "") + "; the next answer plays")
+        s.voice(760, 320); until(lambda: "300 s of an answer wait already" in text(), "more than there is room for", 20); a = tones(760); n = len(s.got); room(True); until(lambda: s.talking, "talking over it"); time.sleep(0.3); b = tones(760); time.sleep(0.7); assert tones(760) - b < 0.1, (a, b, tones(760))
+        room(False); until(lambda: not s.talking, "the silence"); s.voice(590, 1); until(lambda: tones(590) > 0.85, "the next answer")
+        print("ok   more of an answer than there is room for: what the service says next is heard all the same")
         # ------------------------------------------------------------ tools
         s.tool(("set_timer", {"seconds": 300, "label": "tea"}), ("list_timers", {})); r = until(lambda: len(s.told()) == 2 and s.told(), "the tools' answers")
         assert r[0][0] == "f0" and r[0][2]["started"] and r[1][0] == "f1" and r[1][2]["timers_and_reminders"][0]["text"] == "tea", r
@@ -210,8 +245,24 @@ def main():
             s.send(type="error", error={"type": "invalid_request_error", "code": "odd", "message": "x"})
         else: assert [x[1] for x in r] == ["set_timer", "list_timers"], r
         s.tool(("nonsense", {})); until(lambda: any("no such tool" in str(x[2]) for x in s.told()), "a tool that is none")
+        n = len(s.told()); s.tool(*[("list_timers", {})] * 20); r = until(lambda: len(s.told()) >= n + 20 and s.told()[n:], "twenty tools' answers"); assert [("too many" in str(x[2])) for x in r] == [False] * 16 + [True] * 4, r
         s.voice(620, 1); until(lambda: tones(620) > 0.85, "still talking")
-        print("ok   tools: two at once, from the list direct mode has, answered together")
+        print("ok   tools: two at once, from the list direct mode has, answered together; of twenty the last four are refused")
+        if WHICH == "openai":
+            call = lambda **more: {"type": "function_call", "call_id": "x", "name": "end_conversation", "arguments": "", **more}; n = len(s.told())
+            s.begin(); s.end([call()], status="cancelled"); s.begin(); s.end([call(status="incomplete")], status="incomplete"); s.begin(); s.end([call(status="incomplete")])
+            time.sleep(1.5); assert not s.over and len(s.told()) == n; print("ok   a broken off answer's tools are not used")
+            room(True); until(lambda: s.talking, "the user speaks"); n, m = s.asked(), len(s.told()); s.tool(("list_timers", {})); until(lambda: len(s.told()) > m, "the tool's answer"); time.sleep(0.4); assert s.asked() == n, "it asks for an answer into the user's words"
+            room(False); until(lambda: s.asked() == n + 1, "asked to go on"); assert not s.talking
+            # the service's own answer to those words came first: that has the tool's answer, and there is no second one
+            room(True); until(lambda: s.talking, "the user speaks"); m = len(s.told()); s.tool(("list_timers", {})); until(lambda: len(s.told()) > m, "the tool's answer"); s.auto = True; room(False); until(lambda: s.asked() == n + 2, "asked to go on"); time.sleep(0.3); s.auto = False; s.end(); time.sleep(0.4); assert s.asked() == n + 2
+            s.tool(("list_timers", {})); until(lambda: s.asked() == n + 3, "asked as before")
+            print("ok   a tool is done while the user speaks: its answer is asked for when they are done, and once")
+        # ------------------------------------------------------------ a timer that rings
+        rings, off = lambda: text().count("alarm: ") - text().count("alarm: off"), lambda why: f"alarm: off ({why})" in text()
+        s.tool(("cancel_timer", {"which": "all"})); s.tool(("set_timer", {"seconds": 1})); until(lambda: rings() == 1, "the ring"); s.heard("Stop."); until(lambda: off("said stop"), "the ring's end"); time.sleep(0.5); assert not s.over
+        s.tool(("set_timer", {"seconds": 1})); until(lambda: rings() == 2 or text().count("ringing)") == 2, "the second ring"); proc.send_signal(signal.SIGUSR2); until(lambda: off("button"), "the ring's end"); time.sleep(0.5); assert not s.over
+        print("ok   a timer rings: 'stop' and the button end the ring, and the conversation goes on")
         # ------------------------------------------------------------ the ends
         n = ended(); s.heard("Stop the music please"); time.sleep(1); assert not s.over; time.sleep(2.2); s.heard("Stop."); over(s, "said stop", n); until(lambda: threads() <= idle, "its threads gone", 5)
         print("ok   'stop' ends it, 'stop the music' does not; its threads are gone")
@@ -224,7 +275,7 @@ def main():
         print("ok   the AI ends it, after its last words")
         if WHICH == "gemini":
             n = ended(); s = talk(); s.send(goAway={"timeLeft": "20s"}); s.voice(510, 2); time.sleep(1); assert not s.over; over(s, "the service", n); assert tones(510) > 1.8
-            s = talk(); s.tool(("get_weather", {"place": "x"})); s.send(toolCallCancellation={"ids": ["f0"]}); time.sleep(1); assert not s.told(); n = ended(); proc.send_signal(signal.SIGUSR2); over(s, "the button", n)
+            s = talk(); c = house["calls"]; s.tool((names[-1].replace("lamp", "wait"), {})); until(lambda: house["calls"] > c, "a tool that takes long"); s.send(toolCallCancellation={"ids": ["f0"]}); until(lambda: house["gone"], "it is given up"); time.sleep(0.3); assert not s.told(); n = ended(); proc.send_signal(signal.SIGUSR2); over(s, "the button", n)
             print("ok   goAway: the answer is finished first; a tool that was called off is not answered")
         n = ended(); s = talk(); s.close(); until(lambda: ended() > n, "the end"); time.sleep(1.2); assert not spoken(), spoken()
         n = ended(); s = talk(); s.drop(); until(lambda: spoken(), "the reason aloud"); assert "broke off" in spoken()[0] and len(spoken()) == 1, spoken()
@@ -236,32 +287,60 @@ def main():
         # ------------------------------------------------------------ no conversation at all
         time.sleep(1); n = len(sessions); refuse[0] = (1007, "API key not valid. Please pass a valid API key.") if WHICH == "gemini" else 401
         ask("Talk to buddy"); until(lambda: spoken(), "the reason aloud"); assert "doesn't accept its key" in spoken()[0] and "The other one" in spoken()[0], spoken(); refuse[0] = None
+        if WHICH == "openai":
+            for no in ("early", (3000, "invalid_request_error.invalid_api_key")):
+                refuse[0] = no; ask("Talk to buddy"); until(lambda: spoken(), "the reason aloud"); assert "doesn't accept its key" in spoken()[0], (no, spoken()); n = len(sessions)
+            refuse[0] = None
         b = Browser(WEB); assert b.login_with_button(proc), "no login"
         def post(body): st, _, out = b.call("POST", "/api/direct", body); return st, json.loads(out)
-        get = lambda: json.loads(b.call("GET", "/api/direct")[2]); d = get(); assert d["trouble"]["what"] == "key" and "API key" in d["trouble"]["said"], d["trouble"]
+        get = lambda: json.loads(b.call("GET", "/api/direct")[2]); d = get(); assert d["trouble"]["what"] == "key" and "api" in d["trouble"]["said"].lower(), d["trouble"]
         ask("Talk to Claude"); until(lambda: spoken(), "Claude's answer"); assert "can't hold a live conversation" in spoken()[0], spoken()
         ask("Talk to Claude about ants"); until(lambda: spoken(), "Claude's answer"); assert spoken() == ["Claude here."] and "messages" in paths()
         ask("Buddy, what's new?"); until(lambda: spoken(), "in turns"); assert spoken() == ["In turns."] and len(sessions) == n
         print("ok   a wrong key is said aloud and on the page; Claude says it cannot; without 'talk to' it is asked in turns")
+        # ------------------------------------------------------------ what is remembered
+        s = talk(); about = s.setup()[0]; assert "what's new?" in about and "In turns." in about and "Claude here." in about, about
+        def says(q, hz, secs, a, late=False):
+            """a turn, the words of the question before or (OpenAI does) after the answer's"""
+            if WHICH == "openai": room(True); until(lambda: s.talking, "the question"); room(False); until(lambda: not s.talking, "its end")
+            if not late: s.heard(q)
+            s.voice(hz, secs, a)
+            if late: s.heard(q)
+        says("Who wrote Dune?", 440, 1, "Frank Herbert \u00e9crit \"Dune\"."); before = tones(440); time.sleep(1.5); says("And who made the film?", 470, 1, "Denis Villeneuve did.", WHICH == "openai"); time.sleep(1.5)
+        says("Tell me a long story.", 530, 20, "Once upon a time " + "there was a word " * 40 + "THE END"); t = tones(530); until(lambda: tones(530) > t + 2, "the story"); m = ended(); proc.send_signal(signal.SIGUSR2); over(s, "the button", m)
+        ask("Buddy, and then?"); until(lambda: spoken(), "in turns"); talk_ = json.loads(next(x for p, x in seen if p.endswith("completions")))["messages"]; assert talk_[-1]["content"] == "and then?", talk_
+        i = next(i for i, x in enumerate(talk_) if x["content"] == "Who wrote Dune?"); assert [x["content"] for x in talk_[i + 1:i + 4]] == ["Frank Herbert \u00e9crit \"Dune\".", "And who made the film?", "Denis Villeneuve did."], talk_
+        q, a = talk_[i + 4:i + 6]; assert q["content"] == "Tell me a long story." and a["role"] == "assistant" and a["content"].startswith("Once upon a time") and len(a["content"]) < 250, a
+        assert [x["role"] for x in talk_[1:]] == ["user", "assistant"] * (len(talk_) // 2 - 1) + ["user"] and len(talk_) <= 14, talk_
+        s = talk(); about = s.setup()[0]; assert "Who wrote Dune?" in about and "and then?" in about; m = ended(); proc.send_signal(signal.SIGUSR2); over(s, "the button", m)
+        print("ok   it knows what was said in turns before, and the questions in turns know what was said live, as far as it was heard")
         # ------------------------------------------------------------ the page
         def tried(): assert post(b"test live-1")[0] == 200; until(lambda: not get()["test"]["busy"], "the test"); return get()["test"]
-        assert tried()["what"] == "none" and sessions[-1].got; refuse[0] = 401 if WHICH == "openai" else (1007, "API key not valid."); assert tried()["what"] == "key"; refuse[0] = None
+        assert tried()["what"] == "none" and any(t["name"].endswith("__lamp") for t in sessions[-1].setup()[1]); refuse[0] = 401 if WHICH == "openai" else (1007, "API key not valid."); assert tried()["what"] == "key"; refuse[0] = None
         until(lambda: sessions[-1].over, "the test's connection closed"); assert KEY not in json.dumps(get()) and get()["routes"][1]["live"]["voice"] == "Kore"
         save = lambda c: post(lambda ctr: b"save " + b.seal2(ctr, json.dumps(c).encode()).hex().encode()); keep = json.loads(json.dumps(conf))
         for i, r in enumerate(keep["routes"]): r["keep"] = str(i); del r["key"]
         keep["listen"]["keep"] = "listen"; keep["speak"]["keep"] = "speak"; words = {w["name"]: w["id"] for w in get()["wake"]}; assert len(words) >= 3, words
         def refused(i, live, why): c = json.loads(json.dumps(keep)); c["routes"][i]["live"] = live; st, d = save(c); assert st == 400 and why in d["error"], d
         refused(0, {"on": True, "service": WHICH}, "cannot talk live"); refused(1, {"on": True, "service": "nobody"}, "cannot talk live"); refused(1, {"on": True, "service": WHICH, "voice": "a b"}, "not a live voice")
+        # a connected service's tool that the provider refuses: without them, and remembered
+        house["tools"].append("bad"); assert post(b"test connection-0")[0] == 200; until(lambda: any(t["name"] == "bad" for c in get()["connections"] for t in c["tools"]), "the new tool")
+        n = len(sessions); s = talk(); has = lambda s: any("__" in t["name"] for t in s.setup()[1]); assert len(sessions) == n + 2 and has(sessions[-2]) and not has(s) and "House" in sessions[-2].setup()[0] and "House" not in s.setup()[0]; m = ended(); proc.send_signal(signal.SIGUSR2); over(s, "the button", m)
+        assert tried()["what"] == "none" and len(sessions) == n + 3 and not has(sessions[-1]); house["tools"].pop(); assert post(b"test connection-0")[0] == 200; until(lambda: not any(t["name"] == "bad" for c in get()["connections"] for t in c["tools"]), "it is gone")
+        n = len(sessions); assert tried()["what"] == "none" and len(sessions) == n + 1 and has(sessions[-1]); keep["connections"][0]["keep"] = "connection-0"; del keep["connections"][0]["key"]
+        print("ok   'test live' offers what a conversation does; tools the provider refuses are left out, until they change")
         first = next(w["id"] for w in get()["wake"] if w["on"]); other = next(w["id"] for w in get()["wake"] if not w["on"])
         keep["routes"][1]["live"]["wake"] = other; st, d = save(keep); assert st == 200 and [w["id"] for w in d["wake"] if w["on"]] == [first] and [w["id"] for w in d["wake"] if w.get("live")] == [other], d
         assert json.load(open(f("direct.json")))["routes"][1]["key"] == KEY and post(b"wake " + other.encode())[0] == 400
         print("ok   the page: tried without a word spoken, saved with its key kept, what makes no sense refused")
         # ------------------------------------------------------------ its own wake word, always live
-        open(second, "w").close(); n, m = len(sessions), ended(); seen.clear(); once(); proc.send_signal(signal.SIGUSR1); s = until(lambda: len(sessions) > n and sessions[-1], "a conversation by its wake word", 14); room(False)
+        open(second, "w").close(); n, m = len(sessions), ended(); seen.clear(); word(); s = until(lambda: len(sessions) > n and sessions[-1], "a conversation by its wake word", 14)
         until(lambda: len(s.audio) > s.RATE * 5, "the request's sound"); assert not paths() and max(array.array("h", bytes(s.audio))) > 1000, paths(); proc.send_signal(signal.SIGUSR2); over(s, "the button", m)
         n, m = len(sessions), ended(); t0 = time.time(); proc.send_signal(signal.SIGUSR1); s = until(lambda: len(sessions) > n and sessions[-1], "a conversation by its wake word alone"); assert time.time() - t0 < 4 and not paths()
-        until(lambda: len(s.audio) > 6400, "the microphone"); proc.send_signal(signal.SIGUSR2); over(s, "the button", m); os.unlink(second)
-        print("ok   its own wake word: the request goes there as it was said; the word alone begins one too")
+        until(lambda: len(s.audio) > 6400, "the microphone"); s.tool(("set_timer", {"seconds": 3})); until(lambda: s.told(), "a timer"); proc.send_signal(signal.SIGUSR2); over(s, "the button", m)
+        k = text().count("ringing)"); until(lambda: text().count("ringing)") > k, "the ring"); k = text().count("alarm: off (said stop)"); n = len(sessions); seen.clear(); said[0] = "Stop."; word(); until(lambda: text().count("alarm: off (said stop)") > k, "the ring's end", 12)
+        time.sleep(0.7); assert len(sessions) == n and paths() == ["transcriptions"], paths(); os.unlink(second)
+        print("ok   its own wake word: the request goes there as it was said; the word alone begins one too; with 'stop' it ends a ring, and begins none")
         write(lambda l: l.update(always=True)); m = ended(); s = talk("Buddy, tell me a joke."); assert s.texts() == ["tell me a joke."] and "speech" not in paths(), s.texts(); proc.send_signal(signal.SIGUSR2); over(s, "the button", m)
         write(lambda l: l.update(on=False)); ask("Talk to buddy"); until(lambda: spoken(), "why not"); assert "switched off" in spoken()[0], spoken(); write()
         print("ok   always live: the question is its first words; switched off: says so")
@@ -274,7 +353,7 @@ def main():
         print("ok   ends in silence, but not while the AI speaks; and after the longest time")
         refuse[0] = False; ask("Talk to buddy"); until(lambda: sessions and not sessions[-1].over and sessions[-1].got, "a service that is not ready"); time.sleep(0.3); proc.send_signal(signal.SIGUSR2); until(lambda: sessions[-1].over, "given up", 3); assert not spoken(); refuse[0] = None
         print("ok   the button gives up a connection that is not ready")
-        t = text(); assert not [k for k in (KEY, "K-stt", "K-tts", "K-claude") if k in t], "a key in the log"; assert "sanitizer" not in t.lower() and proc.poll() is None
+        t = text(); assert not [k for k in (KEY, "K-stt", "K-tts", "K-claude", "K-house") if k in t], "a key in the log"; assert "sanitizer" not in t.lower() and proc.poll() is None
         print("ok   no key in the log")
     except BaseException:
         print(text()[-3500:]); raise

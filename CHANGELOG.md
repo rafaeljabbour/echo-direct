@@ -2,6 +2,11 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-26 — Steadier, and open to automations
+
+- **A router that ignores ping no longer makes an Echo leave the Wi-Fi**, up to once an hour, in direct mode or while Home Assistant is off. It concerned the
+  Echo Dots, the Echo 2 and the Echo 4.
+
 ## 2026-12-26 — Podcasts and the news
 
 - **"Play the latest Daily", "play the podcast 99% Invisible".** The Echo finds the show and plays its newest episode itself: no account, no app, no computer.

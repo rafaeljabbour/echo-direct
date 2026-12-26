@@ -32,8 +32,7 @@ before this: pick **AI › Answer directly** on the settings page, or reboot the
 - The AI has the same tools as otherwise: timers, the weather, Home Assistant. It knows what you asked just before, and later
   questions know what was said.
 - While it runs, all the Echo hears goes to that provider. Claude has no such service and answers in turns as before.
-- Tried on a PC only, against stand-ins of both services, not yet on an Echo ([live conversations](docs/direct.md#live-conversations)).
-  Gemini's part builds on saferayar's work for echo-dot-assist.
+- Tried on an Echo 2 with both services ([live conversations](docs/direct.md#live-conversations)). Gemini's part builds on saferayar's work for echo-dot-assist.
 
 ## 2026-12-25 — Echo Direct: the first release
 

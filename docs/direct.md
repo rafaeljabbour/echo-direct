@@ -81,8 +81,8 @@ page, **Change** at that AI and switch on **Talk live**. It uses the AI's own ke
 **All that the Echo hears goes to that provider while a conversation runs**, not only what is meant for the AI, and it costs
 more than questions do. The ring is lit for as long as it lasts.
 
-This is new, and tried only on a PC against stand-ins of the two services: not yet on an Echo with real keys. The design,
-and what is still open: [live.md](live.md).
+This is new. It has been tried with both services on one Echo 2: talking back and forth, interrupting, switching a light,
+"stop", the end after silence, and asking about it afterwards. The design, and what is still open: [live.md](live.md).
 
 ## Several Echos
 

@@ -75,6 +75,9 @@ int main(void)
         if (*p) { printf("BAD  something is left\n"); bad = 1; }
         n = spoken_words(all[i], most); if (n > strlen(all[i]) || !utf8(all[i], n)) { printf("BAD  words of %zu at %zu\n", i, most); bad = 1; }
     }
+    /* broken text has pieces too: a service that takes less than all of it would be asked for all of it for ever */
+    char broken[200]; memset(broken, 0x8d, sizeof broken - 1); broken[sizeof broken - 1] = 0;
+    if (spoken_piece(broken, 50) != 50 || spoken_words(broken, 100) != 100) { printf("BAD  broken text\n"); bad = 1; }
     /* rubbish, every end of it: nothing is read past it, and it comes to an end */
     static const char some[] = "*_`~[]()<>#|-\\ \nab1.:/!\xe2\x9d\xa4\xef\xb8\x8f\xf0\x9f\x98\x80http://w"; unsigned seed = 1;
     for (int i = 0; i < 60000; i++) {

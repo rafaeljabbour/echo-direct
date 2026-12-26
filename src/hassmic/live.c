@@ -41,6 +41,7 @@ static const struct live_service *const services[] = { &live_gemini, &live_opena
 enum { OFF, SETUP, TALK };
 struct job { char id[100], name[80]; char *args; int last, gone; };     /* args NULL: refused */
 struct block { struct block *next; int16_t pcm[PLAY_BLOCK]; };
+struct turn { char item[100], q[1000], a[3000]; };      /* item: which utterance of the user's, "" the service has no names for them */
 
 static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t moved, mic_more, job_more;    /* anything the owner or a waiting live_talk looks at; the sender's; the tools' */
@@ -48,13 +49,15 @@ static pthread_once_t once = PTHREAD_ONCE_INIT;
 static struct {
     int phase, id, ready, failed; volatile int stop; const char *why; struct live_fault fault;
     const struct live_service *sv; struct ws ws; int wired;     /* the connection stands: it may be hung up */
-    char name[80], place[100]; void (*over)(const char *, const struct live_fault *);
+    char name[80], place[100]; void (*over)(const char *, const struct live_fault *); void (*kept)(const char *, const char *);
     int16_t *mic; size_t mic_at, mic_n; unsigned lost;
     struct block *play, *play_end; size_t play_at, play_to, play_n;     /* the next sample in the first block, the room in the last, how many there are */
     int play_full; long long play_got;                  /* PLAY_MAX was reached: nothing more until all is played or cut; when the last of it came */
     int gen, loud; uint32_t seq;                        /* call.c's media; the last frame given to it was no silence; how many were */
     char item[100]; long long item_in;                  /* the utterance that came last, its samples so far */
     long long began, active; int talker;                /* when somebody last said or did something; the user speaks now */
+    struct turn turn[LIVE_TURNS]; unsigned turns;       /* what was said, the last ones; how many there were (turn_no) */
+    char said[3000]; int voiced, cut; unsigned part_of; size_t said_at; long long part, part_in;     /* what the AI says: see live_said */
     char words[400]; long long words_at; int words_new, words_done;      /* what the user said; not looked at yet; the AI answers it already */
     int leaving, bye; long long leave_by;
     struct job *job; int jobs, given, busy; volatile int job_stop;     /* given: how many of them may run, whole batches */
@@ -227,7 +230,61 @@ static void play_take(int16_t *out, size_t n)               /* n: no more than t
     if (!s.play_n) s.play_full = 0;
 }
 
-void live_said(const char *words) { log_private("direct: live: said: %s", words); }
+/* What was said, in turns, for the questions after the conversation (mu held; nothing changes any more after a stop).
+ * The user's words and the AI's come as text of their own, before or after the sound they belong to: an answer goes to the
+ * turn that was the last one when its sound began */
+static struct turn *turn_no(unsigned n) { return n && n <= s.turns && s.turns - n < LIVE_TURNS ? &s.turn[n % LIVE_TURNS] : NULL; }
+static struct turn *turn_new(const char *item)
+{
+    struct turn *t = &s.turn[++s.turns % LIVE_TURNS];
+    memset(t, 0, sizeof *t); snprintf(t->item, sizeof t->item, "%s", item);
+    return t;
+}
+static struct turn *turn_of(const char *item)               /* an utterance of the user's: its turn, or a new one */
+{
+    for (unsigned n = s.turns; *item && turn_no(n); n--) if (!strcmp(turn_no(n)->item, item)) return turn_no(n);
+    struct turn *t = turn_no(s.turns);
+    return *item || !t || t->a[0] ? turn_new(item) : t;
+}
+static void add(char *text, size_t cap, const char *more, size_t n)      /* whole characters, as many as there is room for */
+{
+    size_t l = strlen(text);
+    if (!l) while (n && *more == ' ') { more++; n--; }
+    if (n > cap - 1 - l) { n = cap - 1 - l; while (n && ((unsigned char)more[n] & 0xc0) == 0x80) n--; }
+    memcpy(text + l, more, n); text[l + n] = 0;
+}
+static size_t share(const char *text, int percent)          /* so much of TEXT, in whole words */
+{
+    size_t n = strlen(text) * (size_t)percent / 100;
+    if (percent < 100) while (n && text[n] != ' ') n--;
+    return n;
+}
+static void said_all(void)                  /* s.said is what this piece of the AI's voice says; s.cut: only so much of it was heard */
+{
+    struct turn *t = turn_no(s.voiced ? s.part_of : s.turns);
+    if (s.said[0]) log_private("direct: live: said: %s", s.said);
+    if (t && s.said[0]) {
+        if (t->a[0]) add(t->a, sizeof t->a, " ", 1);
+        s.said_at = strlen(t->a);
+        add(t->a, sizeof t->a, s.said, s.cut ? share(s.said, s.cut - 1) : strlen(s.said));
+    }
+    s.said[0] = 0; s.voiced = s.cut = 0;
+}
+/* LEFT samples of it will not be heard.  Its text is there already, or still to come */
+static void said_cut(long long left)
+{
+    struct turn *t = turn_no(s.part_of); long long heard = s.part_in - left;
+    if (left <= 0 || !s.part) return;
+    int percent = heard > 0 ? (int)(heard * 100 / s.part) : 0;
+    if (s.voiced) s.cut = percent + 1;
+    else if (t && s.said_at <= strlen(t->a)) t->a[s.said_at + share(t->a + s.said_at, percent)] = 0;
+}
+void live_said(const char *words, int whole)
+{
+    pthread_mutex_lock(&mu);
+    if (!s.stop) { add(s.said, sizeof s.said, words, strlen(words)); if (whole) said_all(); }
+    pthread_mutex_unlock(&mu);
+}
 
 void live_voice(const char *b64, size_t n, const char *item)
 {
@@ -236,8 +293,11 @@ void live_voice(const char *b64, size_t n, const char *item)
     k = pcm ? rate_run(&play_rate, (const int16_t *)raw, k, pcm) : 0;
     pthread_mutex_lock(&mu);
     if (!s.stop) {
-        if (strcmp(s.item, item)) { snprintf(s.item, sizeof s.item, "%s", item); s.item_in = 0; }
-        s.item_in += (long long)play_put(pcm, k);
+        int other = strcmp(s.item, item);
+        if (other) { snprintf(s.item, sizeof s.item, "%s", item); s.item_in = 0; }
+        if (k && (other || !s.voiced)) { s.voiced = 1; s.cut = 0; s.part_of = s.turns; s.part = s.part_in = 0; }
+        size_t in = play_put(pcm, k);
+        s.item_in += (long long)in; s.part_in += (long long)in; s.part += (long long)k;
         s.words_done = 1; s.play_got = s.active = tls_now_ms();
         pthread_cond_broadcast(&moved);
     }
@@ -245,13 +305,19 @@ void live_voice(const char *b64, size_t n, const char *item)
     free(raw); free(pcm);
 }
 
+/* mu held, ST read before: samples that were given to the speaker or wait for it, and are not heard yet */
+static long long unheard(const struct call_stats *st)
+{
+    int32_t ahead = (int32_t)(s.seq - st->played);
+    return (long long)s.play_n + (ahead > 0 ? (long long)ahead * FRAME : 0);
+}
 int live_cut(char *item, size_t cap)
 {
     struct call_stats st; call_stats(&st);
     pthread_mutex_lock(&mu);
-    long long ahead = (int32_t)(s.seq - st.played) > 0 ? (long long)(s.seq - st.played) * FRAME : 0, left = (long long)s.play_n + ahead, heard;
+    long long left = unheard(&st), heard = s.item_in - left - 2 * FRAME;        /* (40 ms wait in the mixer) */
     if (item) snprintf(item, cap, "%s", s.item);
-    heard = s.item_in - left - 2 * FRAME;               /* (40 ms wait in the mixer) */
+    if (!s.stop) said_cut(left);
     play_clear(); s.active = tls_now_ms();
     pthread_cond_broadcast(&moved);
     pthread_mutex_unlock(&mu);
@@ -259,16 +325,25 @@ int live_cut(char *item, size_t cap)
     return left <= 0 ? -1 : heard > 0 ? (int)(heard * 1000 / RATE) : 0;
 }
 
-void live_talker(int on) { pthread_mutex_lock(&mu); s.talker = on; s.active = tls_now_ms(); pthread_mutex_unlock(&mu); }
+void live_talker(int on, const char *item)
+{
+    pthread_mutex_lock(&mu);
+    s.talker = on; s.active = tls_now_ms();
+    if (on && *item && !s.stop) turn_of(item);
+    pthread_mutex_unlock(&mu);
+}
 
-void live_heard(const char *words)
+void live_heard(const char *words, const char *item)
 {
     long long now = tls_now_ms();
     pthread_mutex_lock(&mu);
-    if (s.words_done || now - s.words_at > 3000) { s.words[0] = 0; s.words_done = 0; }
-    size_t l = strlen(s.words); snprintf(s.words + l, sizeof s.words - l, "%s", words);
-    s.words_at = s.active = now; s.words_new = 1;
-    pthread_cond_broadcast(&moved);
+    if (!s.stop) {
+        struct turn *t = turn_of(item); add(t->q, sizeof t->q, words, strlen(words));
+        if (s.words_done || now - s.words_at > 3000) { s.words[0] = 0; s.words_done = 0; }
+        size_t l = strlen(s.words); snprintf(s.words + l, sizeof s.words - l, "%s", words);
+        s.words_at = s.active = now; s.words_new = 1;
+        pthread_cond_broadcast(&moved);
+    }
     pthread_mutex_unlock(&mu);
 }
 
@@ -475,6 +550,14 @@ static void reset(void)                     /* mu held: no conversation */
     int id = s.id; memset(&s, 0, sizeof s); s.id = id;
     pthread_cond_broadcast(&moved);
 }
+/* What was said, to whoever keeps it, before anything that may take a moment: the next question may come at once */
+static void keep(void)
+{
+    struct call_stats st; call_stats(&st);
+    pthread_mutex_lock(&mu); said_cut(unheard(&st)); said_all(); pthread_mutex_unlock(&mu);
+    for (unsigned n = s.turns < LIVE_TURNS ? 1 : s.turns - LIVE_TURNS + 1; s.kept && n <= s.turns; n++)     /* (s.stop: nobody writes there now) */
+        if (turn_no(n)->q[0] && turn_no(n)->a[0]) s.kept(turn_no(n)->q, turn_no(n)->a);
+}
 static void *owner(void *arg)
 {
     pthread_t t[3]; void *(*const run[3])(void *) = { reader, sender, hands }; int n = 0; (void)arg;
@@ -489,6 +572,7 @@ static void *owner(void *arg)
         pthread_mutex_unlock(&mu);
         if (stop) break;
     }
+    keep();
     /* the room is closed and the Echo silent before anything that may take a moment */
     call_end(s.gen); core_call(CALL_TALK, CALL_IDLE, s.name, 1); call_release(CALL_TALK);
     fprintf(stderr, "direct: live: ended after %lld s: %s\n", (tls_now_ms() - s.began) / 1000, s.why);
@@ -520,7 +604,7 @@ static int take(const struct live_ask *a, struct live_fault *f)
     if (s.phase != OFF) rc = fault(f, LIVE_BUSY, "the last conversation is still ending");
     else if (!(s.mic = malloc(MIC_MAX * 2))) { reset(); rc = fault(f, 503, "no memory"); }
     else {
-        s.phase = SETUP; s.id++; s.sv = sv; s.over = a->over; s.ws.fd = -1;
+        s.phase = SETUP; s.id++; s.sv = sv; s.over = a->over; s.kept = a->kept; s.ws.fd = -1;
         snprintf(s.name, sizeof s.name, "%s", a->name); snprintf(s.place, sizeof s.place, "%s", a->place);
         rate_init(&mic_rate, RATE, sv->rate_in); rate_init(&play_rate, sv->rate_out, RATE);
     }
@@ -596,7 +680,10 @@ int live_talk(const struct live_ask *a, const volatile int *stop, struct live_fa
     if (take(a, f)) return -1;
     if (*stop) live_cancel();
     if (reach(a, f)) return give_back(f);
-    if (a->first) s.sv->text(a->first);
+    if (a->first) {
+        pthread_mutex_lock(&mu); struct turn *said = turn_new(""); add(said->q, sizeof said->q, a->first, strlen(a->first)); pthread_mutex_unlock(&mu);
+        s.sv->text(a->first);
+    }
     for (size_t i = 0; i < a->n && !s.stop; i += PIECE) send_pcm(a->pcm + i, a->n - i < PIECE ? a->n - i : PIECE);
     if (call_claim(CALL_TALK)) { fault(f, LIVE_BUSY, "I'm in a call"); return give_back(f); }
     pthread_mutex_lock(&mu);

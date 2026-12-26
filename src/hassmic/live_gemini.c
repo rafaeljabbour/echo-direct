@@ -10,9 +10,6 @@
 #include <string.h>
 #include "live.h"
 
-static char said[600];                      /* what it says in this turn, in pieces (event's thread alone) */
-static void said_all(void) { if (said[0]) live_said(said); said[0] = 0; }
-
 static void address(struct buf *path, const char *base, const char *model)
 {
     (void)base; (void)model;                /* (the AI's own path is that of the OpenAI-style API, on the same host) */
@@ -22,7 +19,6 @@ static void address(struct buf *path, const char *base, const char *model)
 static void hello(const char *model, const char *voice, const char *about, const char *tools)
 {
     struct buf b = { 0 }; char name[120];
-    said[0] = 0;
     snprintf(name, sizeof name, "%s%s", strncmp(model, "models/", 7) ? "models/" : "", model);
     puts_(&b, "{\"setup\":{\"model\":"); put_json(&b, name);
     puts_(&b, ",\"generationConfig\":{\"responseModalities\":[\"AUDIO\"]");
@@ -46,16 +42,18 @@ static void text(const char *words)
 
 static void content(const struct json *j, int c)
 {
-    char words[400];
-    if (json_bool(j, json_get(j, c, "interrupted"), 0)) { live_cut(NULL, 0); said_all(); }
-    if (json_str(j, json_get(j, json_get(j, c, "inputTranscription"), "text"), words, sizeof words)) live_heard(words);
+    char *words;
+    if (json_bool(j, json_get(j, c, "interrupted"), 0)) { live_cut(NULL, 0); live_said("", 1); }
+    if ((words = live_string(j, json_get(j, json_get(j, c, "inputTranscription"), "text")))) live_heard(words, "");
+    free(words);
     JSON_EACH(j, json_get(j, json_get(j, c, "modelTurn"), "parts"), p) {
         char *d = live_string(j, json_get(j, json_get(j, p, "inlineData"), "data"));
         if (d) live_voice(d, strlen(d), "");           /* (unescaped: it may write "=" as \u003d) */
         free(d);
     }
-    if (json_str(j, json_get(j, json_get(j, c, "outputTranscription"), "text"), words, sizeof words)) { size_t l = strlen(said); snprintf(said + l, sizeof said - l, "%s", words); }
-    if (json_bool(j, json_get(j, c, "turnComplete"), 0)) said_all();
+    if ((words = live_string(j, json_get(j, json_get(j, c, "outputTranscription"), "text")))) live_said(words, 0);
+    free(words);
+    if (json_bool(j, json_get(j, c, "turnComplete"), 0)) live_said("", 1);
 }
 
 static void event(const struct json *j)

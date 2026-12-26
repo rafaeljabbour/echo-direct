@@ -377,19 +377,23 @@ static enum trouble hear(const int16_t *pcm, size_t n, char *text, size_t cap, i
     return t;
 }
 
-/* What was said in the last minutes: the worker's.  Kept in memory only */
+/* What was said in the last minutes, in turns or live.  Kept in memory only.  turn_lock: a leaf */
+static pthread_mutex_t turn_lock = PTHREAD_MUTEX_INITIALIZER;
 static struct { char *q, *a; } turn[TURNS]; static int turns; static time_t turn_at;
-static void forget(int n)                   /* the N oldest */
+static void forget(int n)                   /* the N oldest; turn_lock held */
 {
     for (int i = 0; i < n; i++) { free(turn[i].q); free(turn[i].a); }
     memmove(turn, turn + n, (size_t)(turns - n) * sizeof *turn); turns -= n;
 }
+static void expire(void) { if (turns && mono() - turn_at > FORGET_S) forget(turns); }      /* turn_lock held */
 static void remember(const char *q, const char *a)
 {
+    pthread_mutex_lock(&turn_lock);
+    expire();
     if (turns == TURNS) forget(1);
     turn[turns].q = strdup(q); turn[turns].a = strdup(a);
-    if (!turn[turns].q || !turn[turns].a) { free(turn[turns].q); free(turn[turns].a); return; }
-    turns++; turn_at = mono();
+    if (turn[turns].q && turn[turns].a) { turns++; turn_at = mono(); } else { free(turn[turns].q); free(turn[turns].a); }
+    pthread_mutex_unlock(&turn_lock);
 }
 
 static const char prompt[] =
@@ -460,14 +464,16 @@ static char *think(int route, const char *q, int earlier, enum trouble *why)
     conf_str(route, "key", "", key, sizeof key); conf_str(route, "model", "", model, sizeof model);
     conf_str(route, "effort", claude ? "low" : "", effort, sizeof effort);     /* a spoken answer is waited for */
     conf_str(0, "place", "", place, sizeof place);
-    if (earlier && turns && mono() - turn_at > FORGET_S) forget(turns);
-    int past = earlier ? turns : 0;
     told_first(&about);
     size_t bare = about.n; int hands = 0, without = 0;      /* the connected services' tools (direct_mcp.c) */
     if (earlier && strcmp(no_tools, model)) { mcp_about(&about, stopper); hands = strcmp(no_hands, model) || no_hands_v != mcp_version(); }
     if (!hands && about.p) about.p[about.n = bare] = 0;
-    for (int i = 0; i < past; i++) { message(&talk, "user", turn[i].q, !i); message(&talk, "assistant", turn[i].a, 0); }
-    message(&talk, "user", q, !past);
+    if (earlier) {
+        pthread_mutex_lock(&turn_lock); expire();
+        for (int i = 0; i < turns; i++) { message(&talk, "user", turn[i].q, !i); message(&talk, "assistant", turn[i].a, 0); }
+        pthread_mutex_unlock(&turn_lock);
+    }
+    message(&talk, "user", q, !talk.n);
     *why = T_ODD;
     for (int round = 0; round < ROUNDS && !say.n; round++) {
         struct buf b = { 0 }, out = { 0 }; struct json j = { 0 }; int used = 0, tools = earlier && strcmp(no_tools, model), lent = 0;
@@ -626,6 +632,22 @@ static enum trouble live_trouble(const struct live_fault *f)
 }
 static void live_over(const char *name, const struct live_fault *f);
 
+/* The last turns for a conversation's instructions, which every service takes alike (how, or whether, it takes them as
+ * messages of their own differs, and changes) */
+static void put_turns(struct buf *b)
+{
+    pthread_mutex_lock(&turn_lock); expire();
+    if (turns) puts_(b, " The user and you spoke before, in the last minutes. What was said, the oldest first, for when the user comes back to it: [");
+    for (int i = 0; i < turns; i++) {
+        char part[1000]; size_t n = strlen(turn[i].a);          /* a long answer's beginning will do */
+        if (n >= sizeof part) { n = sizeof part - 1; while (n && ((unsigned char)turn[i].a[n] & 0xc0) == 0x80) n--; }
+        memcpy(part, turn[i].a, n); part[n] = 0;
+        puts_(b, i ? ",{\"user\":" : "{\"user\":"); put_json(b, turn[i].q); puts_(b, ",\"you\":"); put_json(b, part); puts_(b, "}");
+    }
+    if (turns) puts_(b, "]");
+    pthread_mutex_unlock(&turn_lock);
+}
+
 /* A live model that refused the connected services' tools, as they were then (note_lock): as think() does it */
 static char live_no_hands[120]; static unsigned live_no_hands_v;
 
@@ -636,11 +658,11 @@ static int live_with(int route, const char *first, const int16_t *pcm, size_t n,
         "When the user says goodbye or wants to stop, say goodbye in a few words and use end_conversation. Use it as well after you started music or the radio, which cannot be heard "
         "during a conversation. What is clearly not said to you needs no answer.";
     int l = json_get(&conf, route, "live"), rc, without = 0; char service[20], url[256], key[400], model[100], voice[64], name[80], place[100], which[120]; struct buf about = { 0 };
-    told_first(&about); puts_(&about, more);
+    told_first(&about); puts_(&about, more); if (!try_) put_turns(&about);
     size_t bare = about.n; unsigned v = mcp_version();
     struct live_ask a = { .service = conf_str(l, "service", "", service, sizeof service), .url = service_url(&conf, route, url, sizeof url), .key = conf_str(route, "key", "", key, sizeof key),
         .model = conf_str(l, "model", "", model, sizeof model), .voice = conf_str(l, "voice", "", voice, sizeof voice), .name = conf_str(route, "title", "that AI", name, sizeof name),
-        .place = conf_str(0, "place", "", place, sizeof place), .first = first, .pcm = pcm, .n = n, .over = live_over };
+        .place = conf_str(0, "place", "", place, sizeof place), .first = first, .pcm = pcm, .n = n, .over = live_over, .kept = remember };
     snprintf(which, sizeof which, "%s/%s", service, model);
     pthread_mutex_lock(&note_lock); a.lent = strcmp(live_no_hands, which) || live_no_hands_v != v; pthread_mutex_unlock(&note_lock);
     for (;;) {

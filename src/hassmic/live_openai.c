@@ -118,10 +118,10 @@ static void event(const struct json *j)
         free(s);
     }
     else if (!strcmp(type, "session.updated")) { ready = 1; live_ready(); }
-    else if (!strcmp(type, "input_audio_buffer.speech_started")) { talked_over(); speaks(1); live_talker(1); }
-    else if (!strcmp(type, "input_audio_buffer.speech_stopped")) { live_talker(0); speaks(0); }
-    else if (!strcmp(type, "conversation.item.input_audio_transcription.completed")) { if ((s = live_string(j, json_get(j, 0, "transcript"))) && *s) live_heard(s); free(s); }
-    else if (!strcmp(type, "response.output_audio_transcript.done")) { if ((s = live_string(j, json_get(j, 0, "transcript")))) live_said(s); free(s); }
+    else if (!strcmp(type, "input_audio_buffer.speech_started")) { talked_over(); speaks(1); live_talker(1, item); }
+    else if (!strcmp(type, "input_audio_buffer.speech_stopped")) { live_talker(0, item); speaks(0); }
+    else if (!strcmp(type, "conversation.item.input_audio_transcription.completed")) { if ((s = live_string(j, json_get(j, 0, "transcript"))) && *s) live_heard(s, item); free(s); }
+    else if (!strcmp(type, "response.output_audio_transcript.done")) { if ((s = live_string(j, json_get(j, 0, "transcript")))) live_said(s, 1); free(s); }
     else if (!strcmp(type, "response.created")) { pthread_mutex_lock(&lock); answering = 1; pthread_mutex_unlock(&lock); }
     else if (!strcmp(type, "response.done")) done(j, json_get(j, 0, "response"));
     else if (!strcmp(type, "error")) {

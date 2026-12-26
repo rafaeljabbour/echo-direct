@@ -17,15 +17,18 @@
  * connected services' tools had been offered to it */
 enum { LIVE_CUT = -1, LIVE_BUSY = -2 };
 struct live_fault { int status, lent; char code[64], said[4096]; };
+#define LIVE_TURNS 6                    /* of a conversation, the last ones, are kept to its end */
 
 /* url: where the AI's requests go, whose host alone gets the key.  model, voice: "" the usual one.  name: as said and
  * shown.  about: the instructions.  lent: with the connected services' tools (mcp_list).  first: what the user said to
  * begin with, NULL nothing; or pcm, N samples at 16 kHz of it.  over: the conversation ended, by a fault or (NULL)
- * otherwise; on a thread of live.c's without a lock.  All is copied */
+ * otherwise.  kept: a question and its answer (what was heard of it), for each of the last turns, as soon as it ends.
+ * Both on a thread of live.c's without a lock.  All is copied */
 struct live_ask {
     const char *service, *url, *key, *model, *voice, *name, *about, *place, *first;
     int lent; const int16_t *pcm; size_t n;
     void (*over)(const char *name, const struct live_fault *f);
+    void (*kept)(const char *q, const char *a);
 };
 /* Connects, and has the conversation run when it returns 0; -1 with the reason in F.  Any thread, no lock held.  *STOP
  * is looked at once; from then on live_cancel gives up */
@@ -67,9 +70,9 @@ int  live_send(struct buf *b);                          /* a message, freed here
 void live_ready(void);                                  /* hello was taken */
 void live_voice(const char *b64, size_t n, const char *item);   /* a piece of the AI's voice; ITEM: which utterance, "" the service has no names for them.  Never waits */
 int  live_cut(char *item, size_t cap);                  /* the user talks over it: silence now.  How many ms of ITEM were heard, -1: nothing was left to say */
-void live_talker(int on);                               /* the user speaks, or no longer */
-void live_heard(const char *words);                     /* what the user said, whole or bit by bit */
-void live_said(const char *words);                      /* what the AI said, for the log */
+void live_talker(int on, const char *item);             /* the user speaks, or no longer; ITEM: which utterance of theirs */
+void live_heard(const char *words, const char *item);   /* what the user said, whole or bit by bit */
+void live_said(const char *words, int whole);           /* what the AI says, bit by bit; WHOLE: that was all until its next sound.  After live_cut for what that cut */
 char *live_string(const struct json *j, int t);         /* a string of J of any length, to be freed; NULL: none */
 void live_tool(const char *id, const char *name, const char *args);     /* it wants a tool; ARGS: JSON, copied */
 void live_tools_go(void);                               /* these were all for now: run them, then told() */

@@ -290,7 +290,10 @@ void   core_alarm_stop_elsewhere(const char *why);
 int    core_transcript(const char *text);                   /* speech to text's result: 1 if it stopped a ring ("stop",
                                                                or anything with core_timer_stop_any), a Drop In or music
                                                                ("stop"); run cancelled: drop the rest of it */
-int    core_said_stop(const char *text);                    /* lock held: TEXT is a "stop" or "hang up" of core_transcript's and nothing else */
+int    core_transcript_stop(const char *text);              /* the same without the wake word alone being "nothing said" */
+int    core_may_stop(void);                                 /* lock held: there is something a "stop" would be for, or the last wake word or its "stop" cut it */
+int    core_talk_stop(const char *text);                    /* lock held: TEXT was said in a live conversation.  1: it is a "stop" or "hang up" and nothing
+                                                               else, and ends it.  A ringing timer comes first: then that stops, and 0 */
 int    core_timers_ringing(char *names, size_t cap);        /* count; names: "tea, 5 min", in the order they finished */
 int    core_timer_ring(int set);                            /* seconds a ring lasts, 0 until stopped; -1 reads */
 int    core_timer_stop_any(int set);                        /* 1: any recognised speech stops a ring; -1 reads */

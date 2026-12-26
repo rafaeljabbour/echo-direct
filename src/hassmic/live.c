@@ -406,7 +406,7 @@ static void watch(int plays)
     pthread_mutex_unlock(&mu);
     if (!words[0]) return;
     log_private("direct: live: heard: %s", words);
-    pthread_mutex_lock(&core_lock); int stop = core_said_stop(words); pthread_mutex_unlock(&core_lock);
+    pthread_mutex_lock(&core_lock); int stop = core_talk_stop(words); pthread_mutex_unlock(&core_lock);
     if (stop) live_stop("said stop");
 }
 

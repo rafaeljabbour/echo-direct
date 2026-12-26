@@ -1561,6 +1561,15 @@ int core_call_button(void)
     return 0;
 }
 
+/* Lock held.  A timer that rings during a live conversation is what a "stop" or the button is for, the conversation what
+ * the next one is for.  (A call is ended first: whoever is at its other end hears the ring, and not the one who stops it) */
+static int talk_ring_stop(const char *why)
+{
+    if (call_claimed() != CALL_TALK || !atomic_load(&alarm_on)) return 0;
+    core_alarm_stop(why);
+    return 1;
+}
+
 /* HOW: for the log ("the screen", "said answer") */
 static int call_answer(const char *how)
 {
@@ -2061,9 +2070,9 @@ static int stop_stale(const unsigned *gen)                                  /* l
 static void stop_word(const unsigned *gen)
 {
     int ended = 0, paused = 0, told = 0;
-    pthread_mutex_lock(&core_lock); int stale = stop_stale(gen); pthread_mutex_unlock(&core_lock);
+    pthread_mutex_lock(&core_lock); int stale = stop_stale(gen); if (!stale) ended = talk_ring_stop("stop"); pthread_mutex_unlock(&core_lock);
     if (stale) return;
-    if (core_call_hangup("stop")) ended = 1;                                 /* and the pipeline its wake word opened */
+    if (!ended && core_call_hangup("stop")) ended = 1;                                 /* and the pipeline its wake word opened */
     pthread_mutex_lock(&core_lock);
     if (stop_stale(gen)) { pthread_mutex_unlock(&core_lock); return; }
     stop_ms = mono_ms();
@@ -3456,10 +3465,16 @@ static int words_of(const char *text, char *w, size_t cap)
     return m && n == m && !strcmp(w, k);
 }
 
-int core_said_stop(const char *text)
+int core_talk_stop(const char *text)
 {
     char w[64]; words_of(text, w, sizeof w);
-    return said(w, stops, sizeof stops / sizeof *stops) || said(w, hangups, sizeof hangups / sizeof *hangups);
+    if (said(w, stops, sizeof stops / sizeof *stops)) return !talk_ring_stop("said stop");
+    return said(w, hangups, sizeof hangups / sizeof *hangups);
+}
+
+int core_may_stop(void)
+{
+    return atomic_load(&alarm_on) || atomic_load(&music_on) || (heard_ms && (wake_cut_ms >= heard_ms || music_stopped_ms >= heard_ms)) || ringstop_rings();
 }
 
 /* "<wake word>, stop" with an engine that has no "stop" keyword (microWakeWord, Home Assistant's): the transcript is the
@@ -3471,6 +3486,20 @@ int core_said_stop(const char *text)
  * recognised speech stops the ring, as EchoMuse does, whatever the language and however the ring garbled it; then a
  * question during a ring is not answered */
 int core_transcript(const char *text)
+{
+    char w[64];
+    /* The wake word sent too and nothing after it: without the word Home Assistant would have heard nothing and ended
+     * quietly (core_no_speech).  So here: not speech that stops a ring (timer_stop_any), nor a request for the agent */
+    if (words_of(text, w, sizeof w) && replay_whole) {
+        fprintf(stderr, "transcript: the wake word alone, as nothing said\n");
+        if (run_wake) wake_told_run("no_speech");
+        if (connected && proto->cancel) quiet_cancel(); else core_pipeline_finish();
+        return 1;
+    }
+    return core_transcript_stop(text);
+}
+
+int core_transcript_stop(const char *text)
 {
     /* a ringing call is answered on these (issue #240): as they are spelled, compared folded; none is a stop or a
      * hang-up, and each is a whole transcript, so "answer the question" is a request as before */
@@ -3484,18 +3513,11 @@ int core_transcript(const char *text)
                                            "rispondi", "rispondere", "accetta", "accetta la chiamata",
                                            "opnemen", "neem op", "aannemen", "neem aan", "beantwoorden",
                                            "răspunde", "răspunde la apel", "preia apelul", "acceptă apelul" };
-    char w[64]; int bare = words_of(text, w, sizeof w);
-    /* The wake word sent too and nothing after it: without the word Home Assistant would have heard nothing and ended
-     * quietly (core_no_speech).  So here: not speech that stops a ring (timer_stop_any), nor a request for the agent */
-    if (replay_whole && bare) {
-        fprintf(stderr, "transcript: the wake word alone, as nothing said\n");
-        if (run_wake) wake_told_run("no_speech");
-        if (connected && proto->cancel) quiet_cancel(); else core_pipeline_finish();
-        return 1;
-    }
+    char w[64]; words_of(text, w, sizeof w);
+    int hit = said(w, stops, sizeof stops / sizeof *stops);
     if (call_claimed()) {
-        if (core_said_stop(text)) {
-            core_call_hangup("said hang up");
+        if (hit || said(w, hangups, sizeof hangups / sizeof *hangups)) {
+            if (!hit || !talk_ring_stop("said stop")) core_call_hangup("said hang up");
             atomic_fetch_add(&stopchk_gen, 1);              /* the keyword's check, if one runs, has nothing left to do */
             req_ending(PLUGIN_REQEND_CANCELLED);
             if (connected && proto->cancel) { barge_in = 0; atomic_store(&streaming, 0); proto->cancel(); quiet_abort = 1; }
@@ -3527,7 +3549,6 @@ int core_transcript(const char *text)
             }
         }
     }
-    int hit = said(w, stops, sizeof stops / sizeof *stops);
     if (atomic_load(&alarm_on)) {
         if (!hit && !(timer_stop_any && w[0])) return 0;
         core_alarm_stop(hit ? "said stop" : "a request during the ring");
@@ -3937,6 +3958,8 @@ static void on_action(void)
     if (web_approve()) return;                          /* a login, adb or a plugin's install of the settings page waited for this press */
     if (improv_authorize()) return;                     /* a phone setting up the network did */
     button_event(BUTTON_ACTION, 0);
+    pthread_mutex_lock(&core_lock); int rang = talk_ring_stop("button"); pthread_mutex_unlock(&core_lock);
+    if (rang) return;
     if (core_call_button()) return;                     /* a call rang (answered) or ran (ended): Drop In's, a plugin's */
     pthread_mutex_lock(&core_lock);
     int busy = state == LISTENING || state == THINKING;

@@ -143,6 +143,16 @@ void ringstop_ringing(int r)
     pthread_mutex_unlock(&rs);
 }
 
+int ringstop_rings(void)
+{
+    long long now = mono_ms(); int n = 0;
+    if (!atomic_load(&started) || !ours()) return 0;
+    pthread_mutex_lock(&rs);
+    for (int i = 0; i < NRING; i++) n |= rg[i].until > now;
+    pthread_mutex_unlock(&rs);
+    return n;
+}
+
 int ringstop_forward(char *who, size_t cap)
 {
     long long now = mono_ms(); int n = 0;

@@ -667,13 +667,31 @@ static void go_live(unsigned run, int route, const char *first, const int16_t *p
     if (!speak(run, sorry)) failed(run);
 }
 
+/* What was said after the live wake word is a "stop" for a ring or the music, and that is done: 1.  Its words are only
+ * found out while there is something to stop: they take a moment, and the conversation does not need them */
+static int live_stopped(unsigned run, const int16_t *pcm, size_t n)
+{
+    char text[2048]; int used, done = 0;
+    pthread_mutex_lock(&core_lock); int may = run == gen && core_may_stop(); pthread_mutex_unlock(&core_lock);
+    if (!may || !n) return 0;
+    if (hear(pcm, n, text, sizeof text, &used)) return !mine(run);      /* (nobody knows: to the AI) */
+    pthread_mutex_lock(&core_lock);
+    if (run != gen) done = 1; else if (*skip(text)) done = core_transcript_stop(text);
+    pthread_mutex_unlock(&core_lock);
+    return done;
+}
+
 /* WORD: the live wake word began it, and what was said goes to its AI as it is */
 static void answer(unsigned run, const int16_t *pcm, size_t n, int word)
 {
     char text[2048], name[80], sorry[240]; const char *q; enum trouble t; int used, then;
     if (conf_load()) { failed(run); return; }
     if (word) JSON_EACH(&conf, json_get(&conf, 0, "routes"), r)
-        if (conf_str(live_of(r), "wake", "", name, sizeof name)[0]) { go_live(run, r, NULL, pcm, n); return; }
+        if (conf_str(live_of(r), "wake", "", name, sizeof name)[0]) {
+            mcp_fresh(&conf);
+            if (!live_stopped(run, pcm, n)) go_live(run, r, NULL, pcm, n);
+            return;
+        }
     colour(run, at_home(service_of(HEAR, &then)));
     mcp_fresh(&conf);                       /* while the words are being found out */
     if ((t = hear(pcm, n, text, sizeof text, &used))) {

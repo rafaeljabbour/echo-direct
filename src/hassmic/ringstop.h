@@ -10,6 +10,7 @@ void ringstop_ringing(int on);                  /* a timer rings here (main.c al
  * them (0: nobody rings, or nothing can be sent: no thread, Kiosk Satellite's mode, no members); who: the first one's
  * name, for the log.  core_lock held; takes arb's lock briefly, never waits on the network */
 int  ringstop_forward(char *who, size_t cap);
+int  ringstop_rings(void);                      /* one of them says it rings; core_lock held, as ringstop_forward */
 /* A member's message to every member (arb.c hooks->message, its thread, `all`, no lock held).  Takes arb's lock
  * (arb_mode) and ringstop's, never core_lock: a stop is carried out by ringstop's thread (core_alarm_stop_elsewhere) */
 void ringstop_message(const unsigned char from[8], const char *node, const unsigned char *p, size_t n);

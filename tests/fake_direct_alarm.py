@@ -191,7 +191,7 @@ def clocks(port):
         e.until(lambda: all(x["due"] > time.time() for x in e.left()), "the next days"); a, b = e.left()
         assert clock(a["due"]) == clock(start - 86400 + 60) and clock(b["due"]) == f"{gap // 60:02}:30", (zone, clock(a["due"]), clock(b["due"]))
         yield "the same time of day before and after the clocks change, also where the clocks skipped it once"
-        noon = lambda d: int(time.time()) + 86400 * d + 3600; wday = lambda t: (time.localtime(t).tm_wday + 1) % 7
+        noon = lambda d: int(time.time()) + 86400 * d + 3600; wday = lambda t: (time.localtime(t - 3600).tm_wday + 1) % 7         # (they were due an hour ago: another day just after midnight)
         e.stop(); e.write("direct-timers.json", json.dumps([{"number": n + 1, "reminder": 1, "repeat": n, "total": 0, "due": noon(1), "text": "x"} for n in range(4)])); e.start(); t = e.page()["timers"]
         assert [x["repeat"] for x in t] == [[], WEEK, WEEK[:5], [WEEK[time.localtime(noon(1)).tm_wday]]], t
         yield "a file of the version before is understood: once, daily, on weekdays, weekly"

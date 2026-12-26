@@ -196,6 +196,9 @@ trust, and switch off the tools you would not want used by mistake.
 
 ## What direct mode does not do
 
+The AIs answer in your language, but the Echo's own sentences (what is wrong, a reminder's first words) and "talk to ..." are
+English only so far.
+
 These need Home Assistant for now: announcements, playing from an address, and the Bluetooth proxy. The AIs cannot look
 things up online.
 

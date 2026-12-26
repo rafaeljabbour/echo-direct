@@ -115,6 +115,7 @@ void core_tint(int rgb);                         /* lock held: 0xRRGGBB the ring
 void core_link(int connected, int ready);       /* client connection / server wants pipelines.  (0,0) ends a running pipeline */
 void core_link_pause(void);                     /* the server asked to pause (Wyoming, HA's mute switch): core_link(1, 0), no error */
 void core_mic_off(void);                        /* server has heard enough */
+int  core_talker_quiet(void);                   /* the same: since the talker was last heard */
 int  core_talker_heard(void);                   /* lock held: 10 ms frames of the talker in this request so far (micend.h) */
 int  core_ha_linked(void);                     /* lock held: a client (Home Assistant) is connected */
 void core_settings_changed(void);

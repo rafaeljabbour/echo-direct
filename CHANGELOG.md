@@ -2,6 +2,12 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-26 — Answers come sooner
+
+- **Up to 0.4 seconds sooner, with every AI and every speech service.** The Echo has your words written down at the first short pause; when you say nothing more,
+  the AI gets them the moment you are done.
+- With **Requests** in the log switched on there is a line for each answer: how long the words, the AI and the voice took.
+
 ## 2026-12-26 — The memory, put right
 
 - **A question that begins with the button stays with that Echo.** It could be passed on to the AI of an Echo that had heard an earlier wake word.

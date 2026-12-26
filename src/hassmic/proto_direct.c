@@ -66,6 +66,9 @@
 #define SPEECH_S 64                         /* the longest a voice at home stays silent (http.h's longest LOW_S) */
 #define ASKS 5                              /* questions of the AI that open the microphone in a row, without a wake word between: a TV answers them all */
 #define ROUNDS 6                            /* times an AI may use its tools for one question */
+#define PAUSE 30                            /* 10 ms frames without the talker after which the words so far are found out: mostly it was the end already (early_words) */
+#define EARLY 3                             /* times in one request: somebody who thinks aloud pauses often */
+#define EARLY_MS 1500                       /* a computer at home that needs longer is left alone until the request is over: it may go on with words that nobody wants any more */
 #define THERE_MS 500                        /* a speech service that is there answers sooner (look_ahead) */
 #define FAILED_S 60                         /* one that was there and failed all the same comes second for so long */
 
@@ -76,6 +79,7 @@ static pthread_cond_t wake_worker = PTHREAD_COND_INITIALIZER;
 static int job;
 static int look;                            /* a request began: look_ahead */
 static unsigned gen;
+static int early_at, early_n, early_on;     /* the talker's frames at the pause whose words are wanted, 0 none; how many in this request; 1: the worker is at it */
 static volatile int stop_run;               /* the worker's request under way ends within 250 ms (http.h) */
 static int16_t *mic; static size_t mic_n;   /* the request so far, REQUEST_S at most */
 static int mic_open;
@@ -85,12 +89,20 @@ static int alone;                           /* it began with the button or the p
 static int follows;                         /* this run is the answer to a question of the AI's: how many in a row, 0 no */
 
 static void drop(void) { gen++; job = JOB_NONE; mic_open = 0; stop_run = 1; live_cancel(); }
-static void submit(int what) { mic_open = 0; job = what; stop_run = 1; pthread_cond_signal(&wake_worker); }      /* (all that runs now is look_ahead) */
+static int early_good(void) { return early_at && early_at == core_talker_heard(); }      /* nothing was said since */
+static long long ended;                     /* when the request did (limit_now) */
+static void submit(int what) { mic_open = 0; job = what; ended = limit_now(); stop_run = !(early_on && early_good()); pthread_cond_signal(&wake_worker); }     /* (all that runs now is look_ahead and early_words) */
+static void pausing(void)
+{
+    if (early_at && !early_good()) { early_at = 0; if (early_on) stop_run = 1; }
+    if (early_at || early_n >= EARLY || by_word || core_talker_heard() < HEARD_MIN || core_talker_quiet() < PAUSE) return;
+    early_at = core_talker_heard(); early_n++; pthread_cond_signal(&wake_worker);
+}
 
 static void start(void)
 {
     drop(); live_stop("a new request");
-    mic_n = 0; mic_open = 1; look = 1; pthread_cond_signal(&wake_worker);
+    mic_n = 0; mic_open = 1; look = 1; early_at = early_n = 0; pthread_cond_signal(&wake_worker);
     follows = core_run_source() == PLUGIN_REQ_FOLLOW_UP ? follows + 1 : 0;
     if (!follows) alone = core_run_source() != PLUGIN_REQ_WAKE_WORD;
     by_word = !follows && live_word[0] && !strcmp(core_wake_id(), live_word);
@@ -104,6 +116,7 @@ static void audio(const void *pcm, size_t len)
     if (by_word && mic_n >= RATE * 3 / 2 && core_talker_heard() < 5) { mic_n = 0; submit(JOB_ANSWER); }     /* that word alone: a conversation, and nothing said yet */
     else if (mic_n >= (size_t)SILENCE_S * RATE && core_talker_heard() < HEARD_MIN) submit(JOB_SILENCE);
     else if (mic_n >= (size_t)REQUEST_S * RATE) submit(JOB_ANSWER);
+    else pausing();
 }
 static void end(void) { if (mic_open) submit(JOB_ANSWER); }
 
@@ -711,12 +724,15 @@ static enum trouble transcribe_as(int o, const struct names *names, void *arg)
 }
 static enum trouble transcribe(int o, const int16_t *pcm, size_t n, char *text, size_t cap) { return with_names(HEAR, o, transcribe_as, &(struct heard){ pcm, n, text, cap }); }
 
+static long long home_ms;                   /* what the one at home needed last.  The worker's */
 /* The request's words from the first service that has them; *USED the one that did */
 static enum trouble hear(const int16_t *pcm, size_t n, char *text, size_t cap, int *used)
 {
     int then, o = service_of(HEAR, &then); enum trouble t;
+    long long began = limit_now();
     hurry = then >= 0; t = transcribe(o, pcm, n, text, cap); hurry = 0; *used = o;
     if (t == T_CUT) return t;
+    if (at_home(o)) home_ms = limit_now() - began;
     went(HEAR, o, t);
     if (t && then >= 0) {
         fprintf(stderr, "direct: listening: the other service instead\n");
@@ -726,6 +742,21 @@ static enum trouble hear(const int16_t *pcm, size_t n, char *text, size_t cap, i
     }
     return t;
 }
+
+/* The words so far, found out at a pause while the microphone is open.  When nothing more is said they are the request's, and
+ * nobody waited for them; else they are dropped.  The worker's */
+static struct { unsigned gen; int at, used; enum trouble t; char text[2048]; } draft;
+static int early_wanted(void) { return mic_open && early_good() && !(draft.gen == gen && draft.at == early_at); }      /* core_lock held */
+static void early_words(const int16_t *pcm, size_t n)
+{
+    int then; draft.t = T_CUT; question_end = 0;
+    if (conf_load() || (at_home(service_of(HEAR, &then)) && home_ms > EARLY_MS)) return;
+    mcp_fresh(&conf); models_look(0); peers_fresh(1);       /* (meanwhile) */
+    draft.t = hear(pcm, n, draft.text, sizeof draft.text, &draft.used);
+}
+
+/* How long the parts of an answer took, for the log.  The worker's; end 0: nobody waits */
+static struct { long long end, heard, thought; } pace;
 
 /* What was said in the last minutes, in turns or live.  Kept in memory only.  turn_lock: a leaf */
 static pthread_mutex_t turn_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -926,6 +957,9 @@ static int speech_data(void *arg, const void *d, size_t n)
         pthread_mutex_lock(&core_lock);
         if (s->gen == gen) { core_tts_begin(SPEECH_RATE, 1, 0); s->began = 1; }
         pthread_mutex_unlock(&core_lock);
+        if (pace.end) LOGT(LOG_REQUESTS, "direct: the first sound %lld ms after the request: its words %lld, the answer %lld, the voice %lld\n",
+                           limit_now() - pace.end, pace.heard - pace.end, pace.thought - pace.heard, limit_now() - pace.thought);
+        pace.end = 0;
         if (!s->began) return 1;
     }
     if (core_tts_flushing()) return 1;      /* the wake word or the button cut it */
@@ -1152,9 +1186,9 @@ static int live_stopped(unsigned run, const int16_t *pcm, size_t n)
     return done;
 }
 
-/* WORD: the live wake word began it, and what was said goes to its AI as it is.  FOLLOW: it answers the FOLLOWth question in a
+/* WORD: the live wake word began it, and what was said goes to its AI as it is.  KNOWN: `draft` has its words.  FOLLOW: it answers the FOLLOWth question in a
  * row of the AI that spoke last */
-static void answer(unsigned run, const int16_t *pcm, size_t n, int word, int follow)
+static void answer(unsigned run, const int16_t *pcm, size_t n, int word, int known, int follow)
 {
     static use_id asker; use_id id;
     char text[2048], name[80], sorry[320] = ""; const char *q; enum trouble t; int used, then;
@@ -1168,7 +1202,9 @@ static void answer(unsigned run, const int16_t *pcm, size_t n, int word, int fol
         }
     colour(run, at_home(service_of(HEAR, &then)));
     mcp_fresh(&conf); models_look(0); peers_fresh(1);       /* while the words are being found out */
-    if ((t = hear(pcm, n, text, sizeof text, &used))) {
+    if (known) { t = draft.t; used = draft.used; snprintf(text, sizeof text, "%s", draft.text); } else t = hear(pcm, n, text, sizeof text, &used);
+    pace.heard = pace.thought = limit_now();
+    if (t) {
         noted(t, "Listening");
         if (t == T_CUT || !mine(run)) return;
         snprintf(sorry, sizeof sorry, troubles[t].say, "the speech recognition");       /* (the voice may be another service) */
@@ -1202,7 +1238,7 @@ static void answer(unsigned run, const int16_t *pcm, size_t n, int word, int fol
     conf_str(route, "title", "that AI", name, sizeof name);
     LOGT(LOG_REQUESTS, "direct: asking %s\n", name);
     speaker = route; early_open(); talks_to(name);
-    struct buf did = { 0 }; char *a = think(route, q, 1, &did, &t);
+    struct buf did = { 0 }; char *a = think(route, q, 1, &did, &t); pace.thought = limit_now();
     if (a) usage_add(name, 1, 0);            /* also one that nobody waited for: it was asked */
     int on = mine(run);
     if (on) { noted(t, name); did_go((struct use){ "ai", route }, t, 0); }
@@ -1276,22 +1312,28 @@ static void *worker(void *arg)
         peers_fresh(0);
         pthread_mutex_lock(&core_lock);
         int done = 0;                       /* with a conversation */
-        while (!job && !look && !(waits && at_rest()) && !(at_rest() && (done = over()))) {
+        while (!job && !look && !early_wanted() && !(waits && at_rest()) && !(at_rest() && (done = over()))) {
             struct timespec t; clock_gettime(CLOCK_REALTIME, &t); t.tv_sec += waits || to_learn.n ? 1 : 10;
             if (pthread_cond_timedwait(&wake_worker, &core_lock, &t)) { pthread_mutex_unlock(&core_lock); peers_fresh(0); pthread_mutex_lock(&core_lock); }
         }
         int ahead = look; look = 0;
         if (!job && ahead) { stop_run = 0; pthread_mutex_unlock(&core_lock); look_ahead(); continue; }
+        if (!job && early_wanted()) {
+            size_t n = mic_n; draft.gen = gen; draft.at = early_at; early_on = 1; stop_run = 0; memcpy(pcm, mic, n * 2);
+            pthread_mutex_unlock(&core_lock); early_words(pcm, n);
+            pthread_mutex_lock(&core_lock); early_on = 0; pthread_mutex_unlock(&core_lock); continue;
+        }
         if (!job && done) { stop_run = 0; pthread_mutex_unlock(&core_lock); learn(); continue; }
         if (!job) { waits = 0; pthread_mutex_unlock(&core_lock); remind(); speaker = 0; continue; }
-        int what = job, word = by_word, follow = follows, quiet = alone; unsigned run = gen; size_t n = mic_n;
-        job = JOB_NONE; stop_run = 0;
+        int what = job, word = by_word, follow = follows, quiet = alone, known = draft.gen == gen && draft.at && draft.at == core_talker_heard() && draft.t != T_CUT; unsigned run = gen; size_t n = mic_n;
+        job = JOB_NONE; stop_run = 0; pace.end = ended;
         memcpy(pcm, mic, n * 2);            /* the next request may begin meanwhile */
         if (what == JOB_SILENCE) core_no_speech();
         else { core_mic_off(); if (core_state() == LISTENING) core_set_state(THINKING); }
         pthread_mutex_unlock(&core_lock);
         if (quiet) near.n = 0; else if (!follow) peers_heard(&near);
-        if (what == JOB_ANSWER) { answer(run, pcm, n, word, follow); early_drop(); speaker = 0; }
+        if (what == JOB_ANSWER) { answer(run, pcm, n, word, known, follow); early_drop(); speaker = 0; }
+        pace.end = 0;
     }
     return NULL;
 }

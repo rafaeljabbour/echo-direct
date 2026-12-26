@@ -342,6 +342,8 @@ If the speaking service fails there is no voice to say it: the ring shows an err
 
 - Audio goes to the `listen` service, only after the wake word or the button, and only when a voice was heard (a TV's
   counts). If that service fails it goes to the second one, where you set one up.
+- It goes at your first short pause (0.3 seconds), so that the words are there when you are done. When you go on, the Echo drops that and
+  sends the whole again, three times at most and then at the end: somebody who pauses often uses a little more of the service.
 - About once a day, and when a model is refused, each service that is set up is asked for its list of models. Nothing but the key
   is sent for that.
 - About once a day the Echo reads the newest suggested names, one small file ([`catalog.json`](../catalog.json)), from this project's

@@ -1801,6 +1801,7 @@ static void mic_stopped(void)
 void core_mic_off(void) { atomic_store(&whisper_eou, 1); atomic_store(&streaming, 0); mic_stopped(); }
 
 int core_talker_heard(void) { return mic_end.heard; }
+int core_talker_quiet(void) { return mic_end.quiet; }
 
 /* lock held, capture thread: the talker finished (micend.h).  As Home Assistant's own VAD end, from here */
 static void heard_end(void)

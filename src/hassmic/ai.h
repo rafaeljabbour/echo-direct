@@ -11,15 +11,16 @@
 /* A tool the AI uses.  args: a JSON object as text.  told: what came of it, NULL: not run yet */
 struct ai_use { char *id, *name, *args, *told; };
 /* What came of a request.  text: to be said, empty while it uses tools.  own: its turn as it wrote it, for the conversation.  refused: it
- * will not answer this one */
-struct ai_said { int refused, n; struct ai_use *use; struct buf text, own; };
+ * will not answer this one.  cut: it had to stop before its end, at a limit.  read: the tokens it says the request had, 0: it does not say */
+struct ai_said { int refused, cut, n; long long read; struct ai_use *use; struct buf text, own; };
 void ai_free(struct ai_said *s);
 /* one more use; 0, or -1: no memory */
 int  ai_add(struct ai_said *s, char *id, char *name, char *args, char *told);      /* takes the four, which are malloc's, also when it fails.  id and args may be missing (NULL), told: not run yet */
 
 /* effort: how long to think, "" the model's own choice.  about: the instructions.  talk: the conversation, items with commas between.
- * tools: the inside of an array in the way's style, empty: none.  last: it may use no more, and has to answer */
-struct ai_ask { const char *model, *effort, *about; const struct buf *talk, *tools; int last; };
+ * tools: the inside of an array in the way's style, empty: none.  last: it may use no more, and has to answer.
+ * most: the tokens it may write, 0: as usual */
+struct ai_ask { const char *model, *effort, *about; const struct buf *talk, *tools; int last, most; };
 
 struct ai_way {
     const char *path, *auth, *const *headers;

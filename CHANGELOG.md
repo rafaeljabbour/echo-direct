@@ -2,6 +2,14 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-26 — Room for a whole question
+
+- **Test tells when an AI on your own server has too little room.** Ollama and others often start a model with so little that the beginning of a question is lost,
+  and nobody says so: it "worked", and then knew no tools. The test now asks a whole question there and says **Too little room**, and [what to do](docs/direct.md#a-server-of-your-own-needs-room).
+  OpenAI, Claude and Gemini are tested with one tiny request, as before.
+- **An answer that the service cuts off ends with a whole sentence**, and the Echo says that there is more: ask it to go on. Before, it stopped in the middle of a word.
+- When an AI runs out of room before it has an answer, the Echo says that, not that it did not understand.
+
 ## 2026-12-26 — Echo Dot 3: no more restart after a day and a half
 
 - **An Echo Dot 3 no longer runs out of memory after about 35 hours.** Amazon's app starter kept trying to start a

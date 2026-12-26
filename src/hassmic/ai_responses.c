@@ -8,6 +8,7 @@ static void body(struct buf *b, const struct ai_ask *a)
     puts_(b, "{\"model\":"); put_json(b, a->model);
     puts_(b, ",\"store\":false");           /* (else it keeps every conversation for a month) */
     if (a->effort[0]) { puts_(b, ",\"reasoning\":{\"effort\":"); put_json(b, a->effort); puts_(b, "},\"include\":[\"reasoning.encrypted_content\"]"); }      /* its thoughts, to be given back */
+    if (a->most) putf(b, ",\"max_output_tokens\":%d", a->most);
     puts_(b, ",\"instructions\":"); put_json(b, a->about);
     if (a->tools->n) { puts_(b, ",\"tools\":["); put(b, a->tools->p, a->tools->n); puts_(b, a->last ? "],\"tool_choice\":\"none\"" : "]"); }
     puts_(b, ",\"input\":["); put(b, a->talk->p, a->talk->n); puts_(b, "]}");
@@ -24,6 +25,8 @@ static int words(const struct json *j, int all, int commentary, struct ai_said *
 static void read_(const struct json *j, struct ai_said *s)
 {
     int all = json_get(j, 0, "output");
+    s->cut = json_streq(j, json_get(j, json_get(j, 0, "incomplete_details"), "reason"), "max_output_tokens");
+    s->read = json_int(j, json_get(j, json_get(j, 0, "usage"), "input_tokens"), 0);
     JSON_EACH(j, all, k) {
         ai_comma(&s->own); wire_raw(&s->own, j, k);
         if (json_streq(j, json_get(j, k, "type"), "function_call")) ai_add(s, wire_string(j, json_get(j, k, "call_id")), wire_string(j, json_get(j, k, "name")), wire_string(j, json_get(j, k, "arguments")), NULL);

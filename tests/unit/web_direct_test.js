@@ -74,6 +74,8 @@ async function main() {
   assert.doesNotMatch(aiRow({}), /does not have|ends the model/);
   assert.match(aiRow({ model: 'old', now: { model: 'new' } }), /new · OpenAI.*does not have the model “old”. The Echo uses “new” instead/);
   assert.match(aiRow({ live: { on: true, service: 'openai', model: 'talks-0', voice: 'gone' }, live_now: { model: 'talks-1', voice: '' }, live_tried: works }), /Live.*the model “talks-0” or the voice “gone”. The Echo uses “talks-1” and the usual voice instead/);
+  // a server with too little room: what to do, with nothing quoted where it said nothing
+  ctx.d = all(ai({ what: 'room', ms: 900, said: '' }), part(works), part(works)); assert.match(run('dir = d; dirAiRow(dir.routes[0], 0).text'), /Too little room.*longer context/); assert.doesNotMatch(run('dirAiRow(dir.routes[0], 0).text'), /It said/);
   // an AI with a voice of its own says so, and what comes of it when the service does not have it; a save keeps it
   assert.match(aiRow({ voices: { [OPENAI]: 'two' } }), /OpenAI.* · voice two/); assert.doesNotMatch(aiRow({ voices: { [HOME]: 'two' } }), /voice two/);
   assert.deepEqual(JSON.parse(run('JSON.stringify(dirConfig(dir))')).routes[0].voices, { [HOME]: 'two' });

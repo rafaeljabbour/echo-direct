@@ -348,6 +348,7 @@ def main():
         assert KEY in [k["key"] for k in json.load(open(f("direct.json")))["keys"]] and post(b"wake " + other.encode())[0] == 400
         print("ok   the page: tried without a word spoken, saved with its key kept, what makes no sense refused")
         # ------------------------------------------------------------ its own wake word, always live
+        until(lambda: "trying" not in json.dumps(get()), "what that save tests")
         open(second, "w").close(); n, m = len(sessions), ended(); seen.clear(); word(); s = until(lambda: len(sessions) > n and sessions[-1], "a conversation by its wake word", 14)
         until(lambda: len(s.audio) > s.RATE * 5, "the request's sound"); assert not paths() and max(array.array("h", bytes(s.audio))) > 1000, paths(); proc.send_signal(signal.SIGUSR2); over(s, "the button", m)
         n, m = len(sessions), ended(); t0 = time.time(); proc.send_signal(signal.SIGUSR1); s = until(lambda: len(sessions) > n and sessions[-1], "a conversation by its wake word alone"); assert time.time() - t0 < 4 and not paths()

@@ -71,13 +71,15 @@ page, **Change** at that AI and switch on **Talk live**. It uses the AI's own ke
 - **A wake word of its own** leads straight into one, which is faster. It needs a second wake word on the Echo (**Wake
   word** page), and one AI can have it.
 - The AI has the same tools as otherwise: timers, the weather, your connections.
+- It knows what you asked in the last five minutes, and your next questions know what was said in the conversation.
 - **It ends** with "stop", the action button, a goodbye, 20 seconds of silence, or the wake word with a new question; after ten
-  minutes at the latest. It also ends when the AI starts the radio or music.
+  minutes at the latest. It also ends when the AI starts the radio or music. While a timer rings, "stop" or the button ends
+  the ring first.
 - The volume is that of calls, if you use separate volumes. Reminders wait until the conversation is over, timers ring.
 - Claude has no such service. Asked for a conversation, it says so.
 
 **All that the Echo hears goes to that provider while a conversation runs**, not only what is meant for the AI, and it costs
-more than questions do. The ring is lit for as long as it lasts. What was said is not remembered for later questions.
+more than questions do. The ring is lit for as long as it lasts.
 
 This is new, and tried only on a PC against stand-ins of the two services: not yet on an Echo with real keys. The design,
 and what is still open: [live.md](live.md).
@@ -189,11 +191,11 @@ If the speaking service fails there is no voice to say it: the ring shows an err
   counts). If that service fails it goes to the second one, where you set one up.
 - The words go to the AI that was named, with the time and your town. A question about the weather sends the town asked
   for to Open-Meteo. The last six questions and answers of five minutes go along, whichever AI
-  answered them. They are kept in memory only.
+  answered them, also those of a live conversation. They are kept in memory only.
 - Sound detection runs on the Echo: its audio is not kept or sent anywhere. Which sounds it heard and when, and when
   something last moved, are kept in memory only, and go to the AI when somebody asks about the room.
 - In a [live conversation](#live-conversations) all the sound of the room goes to that AI's provider until it ends, with the time, your
-  town and what the tools return.
+  town, the last questions and answers, and what the tools return.
 - A search for a station sends its words, and a two-letter country, to Radio Browser, and then which station was started: it
   counts listeners that way. The station sees your internet address while it plays, as any website does. Many stations
   send over plain `http://`, so your provider can see which one. Favourites stay on the Echo.

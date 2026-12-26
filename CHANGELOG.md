@@ -7,7 +7,8 @@ What changed for people using the Echo, newest first. Details and measurements a
 - **Talk instead of ask.** "Alexa, talk to Gemini": then speak back and forth without the wake word, and interrupt when you like.
   Switch on **Talk live** at an AI on the AI page. It can also be always on, or have a wake word of its own.
 - It ends with "stop", the action button, a goodbye or 20 seconds of silence, and after ten minutes at the latest.
-- The AI has the same tools as otherwise: timers, the weather, Home Assistant.
+- The AI has the same tools as otherwise: timers, the weather, Home Assistant. It knows what you asked just before, and later
+  questions know what was said.
 - While it runs, all the Echo hears goes to that provider. Claude has no such service and answers in turns as before.
 - Tried on a PC only, against stand-ins of both services, not yet on an Echo ([live conversations](docs/direct.md#live-conversations)).
   Gemini's part builds on saferayar's work for echo-dot-assist.

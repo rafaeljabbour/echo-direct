@@ -29,7 +29,8 @@ It starts in one of three ways, all set per AI on the AI page:
    switched on for the AI. "Alexa, let's talk" takes the first AI that can.
 2. **Always live**: every request that goes to this AI starts a conversation with that request as its first words.
 3. **A wake word of its own**: with a second wake word on the Echo ("Computer"), that word leads straight to this AI.
-   The request is not turned into words first: its sound goes to the AI as the start of the conversation.
+   The request is not turned into words first: its sound goes to the AI as the start of the conversation. The exception:
+   while a timer rings or music plays it is, so that "Computer, stop" stops that and opens no conversation.
 
 The first is the one to learn, and costs nothing until it is said. The third is the fastest. One Echo listens for two
 wake words at most, so only one AI can have its own.
@@ -43,6 +44,8 @@ It ends with
 - ten minutes, as a guard against a bill nobody notices;
 - a new request (the wake word), which is then answered as usual;
 - the provider closing the connection.
+
+A timer that rings meanwhile comes first: "stop" or the button ends the ring, and the next one the conversation.
 
 The Echo makes the sounds and shows the ring of a call, from the first moment the room is sent to the last.
 
@@ -70,23 +73,33 @@ they are never heard. In a conversation it has a cap (`TALK_CAP_DB`, `TALK_CAP_H
 measurements made for calls, and are the first thing to check on an Echo: too low a cap and the AI interrupts itself,
 too high and it cannot be interrupted. `HASSMIC_DROPIN_TRACE` writes down what the gate does.
 
-**A provider is one file.** It fills in this (live.h) and is named in live.c's list:
+**A provider is one file**, `live_<id>.c`, that fills in this (live.h). Beside it, only its name goes into live.h, into the list in
+live.c and into the Makefile. The settings page takes the services from the Echo; for one whose AI is new to it as well,
+`DIR_SERVICE` in web/direct.js needs an entry.
 
 | | |
 |---|---|
 | `id`, `called` | its name in the settings, and what people call it |
 | `model`, `voice` | what is used when the settings say nothing |
-| `rate` | what the microphone is sent as, in Hz |
+| `voices`, `models` | for the page: the voices to choose from, and where the models are listed |
+| `rate_in`, `rate_out` | what the microphone is sent as and the voice comes as, in Hz |
 | `address`, `auth` | the path on the host, and the header with the key |
 | `hello` | the first message: model, voice, instructions, tools |
 | `audio`, `text` | a piece of the microphone, or something typed for the user, as a message |
-| `event` | a message from the provider: calls live.c's `live_ready`, `live_voice`, `live_cut`, `live_heard`, `live_tool`, `live_leaving`, `live_failed` |
+| `event` | a message from the provider: calls live.c's `live_ready`, `live_voice`, `live_cut`, `live_heard`, `live_said`, `live_tool`, `live_leaving`, `live_failed` |
 | `told` | what the tools answered |
 
 It knows nothing of threads, sound devices or settings, and live.c nothing of any provider's messages.
 
 **Tools are the ones direct mode has.** direct_tools.c and direct_mcp.c each keep one list; a style says how a list is
-written (OpenAI's chat, Claude's, OpenAI Realtime's, Gemini's). `end_conversation` is on it for conversations only.
+written (OpenAI's chat, Claude's, OpenAI Realtime's, Gemini's). `end_conversation` is on it for conversations only. A
+provider may refuse a connected service's tool, and then the whole conversation: it is connected once more without
+those, and they stay out until they change. **Test live** offers the same tools, so it finds the same trouble.
+
+**One memory.** Direct mode keeps the last six questions and answers for five minutes. A conversation is told them in its
+instructions, which every provider takes alike. When it ends, its own last six turns are added, from the
+providers' transcripts: a question without an answer is left out, and of an answer that was talked over only about as
+much as was heard is kept (the text is cut where the sound was, by proportion).
 
 ## The flow
 
@@ -96,15 +109,18 @@ written (OpenAI's chat, Claude's, OpenAI Realtime's, Gemini's). `end_conversatio
 2. The call is claimed, its sound starts, and the run of the request ends. The worker is free again.
 3. Microphone: call.c gives 20 ms at a time, already 16 kHz. They wait in a ring of two seconds (the oldest go when the
    network is slower than that) and leave as messages of 40 ms, at the provider's rate.
-4. Answer: 24 kHz sound comes faster than it plays. It is brought to 16 kHz, waits in a ring of 60 seconds, and goes to
-   call.c about 100 ms ahead of the speaker. When the ring is full, the connection is not read until there is room.
-5. Talked over: the provider hears it first and says so. The ring is emptied, and the Echo is silent about 150 ms later.
+4. Answer: 24 kHz sound comes faster than it plays. It is brought to 16 kHz, waits in a queue that grows in pieces of two
+   seconds, and goes to call.c about 100 ms ahead of the speaker. The connection is always read on, because "you are talked
+   over" comes behind the sound. An answer of which five minutes wait already loses the rest.
+5. Talked over: the provider hears it first and says so. The queue is emptied, and the Echo is silent about 150 ms after
+   that message, however much was waiting: the 100 ms given to call.c and 40 ms in the mixer. How long the provider
+   takes to notice comes on top.
    OpenAI is told how much was really heard, so that the AI does not think it said more; Gemini keeps count itself.
-6. Tools run one after another on a thread of their own, so sound and interruptions go on meanwhile.
+6. Tools run one after another on a thread of their own, so sound and interruptions go on meanwhile. Sixteen may wait, more
+   are answered with an error. What an OpenAI answer that was broken off asked for is not done, and the answer after a tool
+   is not asked for while the user speaks.
 7. The end: sound off, the call given back, the connection closed, the threads joined, everything freed. A conversation
    cut off by a fault is followed by a sentence that says so.
-
-The conversation is not kept for later questions, and earlier questions are not given to it.
 
 ## Threads and locks
 
@@ -114,13 +130,14 @@ and the owner, which feeds the speaker, watches the clock and cleans up. Between
 One lock (`mu` in live.c) guards the conversation. Order: `core_lock`, or call.c's `tx_mu`, then `mu`; nothing is taken
 under `mu`, and nobody calls the core or call.c, or sends or reads, while holding it. So `live_stop()` may be called
 with any lock held: it leaves a mark and shuts the socket down, and the owner does the rest. A provider's own state (is an
-answer under way?) has a small lock in its file, a leaf as well.
+answer under way?) has a small lock in its file, a leaf as well. The marks `stop` and `job_stop` are also read without the
+lock, as `volatile int`, which is what http.h and ws.h take everywhere: making all of those atomic is a change of its own.
 
 ## Limits
 
 | | |
 |---|---|
-| Memory during a conversation | about 2.1 MB: 1.9 MB for a minute of answer, 64 KB of microphone, the messages |
+| Memory during a conversation | 32 KB for each second of answer that waits, 9.6 MB at most (five minutes); 64 KB of microphone; the messages |
 | Network | about 45 KB/s up (Gemini) or 65 KB/s (OpenAI), as long as it runs: base64 of plain samples |
 | Gemini | a session with sound lasts 15 minutes, a connection about an hour; it warns with `goAway` |
 | OpenAI | a session lasts 60 minutes |

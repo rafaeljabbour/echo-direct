@@ -302,8 +302,8 @@ def main():
         def post(body): st, _, out = b.call("POST", "/api/direct", body); return st, json.loads(out)
         get = lambda: json.loads(b.call("GET", "/api/direct")[2]); d = get(); assert d["trouble"]["what"] == "key" and "api" in d["trouble"]["said"].lower(), d["trouble"]
         ask("Talk to Claude"); until(lambda: spoken(), "Claude's answer"); assert "can't hold a live conversation" in spoken()[0], spoken()
-        ask("Talk to Claude about ants"); until(lambda: spoken(), "Claude's answer"); assert spoken() == ["Claude here."] and "messages" in paths(); time.sleep(0.8)      # (heard to its end: what was not does not count as said)
-        ask("Buddy, what's new?"); until(lambda: spoken(), "in turns"); assert spoken() == ["In turns."] and len(sessions) == n; time.sleep(0.8)
+        ask("Talk to Claude about ants"); until(lambda: spoken(), "Claude's answer"); assert spoken() == ["Claude here."] and "messages" in paths(); time.sleep(0.8 * SLOW)      # (heard to its end: what was not does not count as said)
+        ask("Buddy, what's new?"); until(lambda: spoken(), "in turns"); assert spoken() == ["In turns."] and len(sessions) == n; time.sleep(0.8 * SLOW)
         print("ok   a wrong key is said aloud and on the page; Claude says it cannot; without 'talk to' it is asked in turns")
         # ------------------------------------------------------------ what is remembered
         s = talk(); about = s.setup()[0]; assert "what's new?" in about and "In turns." in about and "Claude here." in about, about
@@ -321,7 +321,7 @@ def main():
         del talk_[used[-1]:used[-1] + 2]
         i = next(i for i, x in enumerate(talk_) if x["content"] == "Who wrote Dune?"); assert [x["content"] for x in talk_[i + 1:i + 4]] == ["Frank Herbert \u00e9crit \"Dune\".", "And who made the film?", "Denis Villeneuve did."], talk_
         q, a = talk_[i + 4:i + 6]; assert q["content"] == "Tell me a long story." and a["role"] == "assistant" and a["content"].startswith("Once upon a time") and len(a["content"]) < 250, a
-        said_ = [x["role"] for x in talk_[1:] if x["content"] and x["role"] != "tool"]; assert said_ == ["user", "assistant"] * (len(said_) // 2) + ["user"], talk_
+        said_ = [x["role"] for x in talk_[1:] if x["content"] and x["role"] != "tool"]; assert said_ == ["user", "assistant"] * (len(said_) // 2) + ["user"], talk_; time.sleep(0.8 * SLOW)
         s = talk(); about = s.setup()[0]; assert "Who wrote Dune?" in about and "and then?" in about; m = ended(); proc.send_signal(signal.SIGUSR2); over(s, "the button", m)
         print("ok   it knows what was said in turns before, and the questions in turns know what was said live, as far as it was heard, and what was done for it")
         s = talk()

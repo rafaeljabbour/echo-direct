@@ -64,7 +64,8 @@ def page(proc, state, at):
         """...and the tests of what it changed done"""
         out = post(lambda c: b"save " + b.seal2(c, json.dumps({"rev": get()["rev"], **conf}).encode()).hex().encode())
         until(lambda: "trying" not in how(get()).values(), "the tests after a save", 30); return out
-    raw = b.call("GET", "/api/direct")[2].decode(); d = json.loads(raw)
+    raw = b.call("GET", "/api/direct")[2].decode(); d = json.loads(raw); used = {x["name"]: x["questions"] for x in d["usage"]}
+    assert used and set(used) <= {r["title"] for r in d["routes"]} and d["routes"][3]["title"] not in used and not any(x["live_s"] for x in d["usage"]), d["usage"]     # (the last never answered)
     assert "K-" not in raw and d["direct"] is True and [r["has_key"] for r in d["routes"]] == [True, True, True, False] and d["listen"]["has_key"], raw
     assert d["trouble"]["who"] == "Speaking" and d["trouble"]["what"] == "key", d["trouble"]
     assert how(d) == {"0": "none", "1": "none", "2": "key", "3": "unreachable", "listen": "none", "speak": "key"}, how(d)       # as the questions before this went

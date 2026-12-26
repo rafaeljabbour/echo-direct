@@ -129,10 +129,12 @@ function directHome(el) {
 function directHomePaint() {
   if (!homeBox || !state || !state.direct) return;
   const tile = (ic, name, value, sub, href) => h(href ? 'a' : 'div', { class: 'tile', href: href || null, 'data-k': name }, h('span', { class: 'tile-l' }, h('span', { class: 'tile-ic' }, icon(ic)), name), h('span', { class: 'tile-v' }, value), sub ? h('span', { class: 'tile-s' }, sub) : null);
-  const w = state.wifi, d = state.diag;
+  const w = state.wifi, d = state.diag, used = (dir && dir.usage) || [], sum = (k) => used.reduce((a, x) => a + x[k], 0), n = (v, what) => `${v.toLocaleString()} ${what}${v === 1 ? '' : 's'}`;
+  const asked = sum('questions'), talked = Math.round(sum('live_s') / 60);
   keepFocus(homeBox.tiles, () => homeBox.tiles.replaceChildren(...[
     tile('wifi', 'Wi-Fi', w && w.ssid ? w.ssid : 'Not known yet', (w && w.ip) || location.hostname, '#/system/wifi'),
     tile('sliders', 'Software', state.device.version, 'hassmic, direct mode', '#/system'),
+    used.length ? tile('talk', 'This month', [asked || !talked ? n(asked, 'question') : null, talked ? `${n(talked, 'minute')} live` : null].filter(Boolean).join(', '), used.length > 1 ? used.map((x) => `${x.name} ${[x.questions || null, x.live_s >= 30 ? `${Math.round(x.live_s / 60)} min` : null].filter(Boolean).join(' + ')}`).join(' · ') : used[0].name, '#/ai') : null,
     d.soc_temp !== null ? tile('thermo', 'Chip temperature', `${Math.round(d.soc_temp)} °C`, d.cpu !== null ? `Busy: ${d.cpu} %` : null) : d.cpu !== null ? tile('wave', 'Processor', `${d.cpu} %`, 'how busy it is') : null].filter(Boolean)));
   ovEchos.classList.toggle('hidden', !others.size);
   if (others.size) keepFocus(ovEchos, drawOvEchos);

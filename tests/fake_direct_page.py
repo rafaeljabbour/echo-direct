@@ -25,6 +25,7 @@ def main():
                                      "routes": [{"title": "Haiku", "names": [], "api": "anthropic", "url": CLOUD, "key": "K-claude", "model": "m"}]}))
     item = lambda n, text, due, **kw: {"number": n, "reminder": 0, "repeat": 0, "total": 0, "due": now + due, "text": text, **kw}
     write("direct-timers.json", json.dumps([item(1, "pasta", 500, total=540), item(2, 'the "bins" <b>\nout', 50000, reminder=1, repeat=1), item(3, "", 900, total=900), item(4, "call", 7000, reminder=1)]))
+    write("direct-usage", "2020-01\n9 0 Haiku\n")
     try:
         proc = run("direct"); b = Browser(WEB); kept = lambda: [x["number"] for x in json.loads(word("direct-timers.json"))]
         for body in (b"cancel 1", b"cancel 0", b"wake alexa", b"pairing"): assert req(WEB, "POST", "/api/direct", body)[0] == 401
@@ -78,6 +79,10 @@ def main():
         for _ in range(100):
             if get()["routes"][0]["tried"]["what"] != "trying": break
             time.sleep(0.1)
+        month = time.strftime("%Y-%m"); assert get()["usage"] == [], "last month's, or before"
+        write("direct-usage", f"{month}\n9 95 Two words\n4 0 Haiku\nnonsense\n"); proc.terminate(); proc.wait(5); proc = run("direct"); b = Browser(WEB, b.sk); assert b.login() == "approved"
+        assert get()["usage"] == [{"name": "Two words", "questions": 9, "live_s": 95}, {"name": "Haiku", "questions": 4, "live_s": 0}], get()["usage"]
+        print("ok   how much each AI was used this month: kept over a restart, an earlier month's gone")
         proc.terminate(); proc.wait(5); proc = run("esphome"); b = Browser(WEB, b.sk); assert b.login() == "approved", "the browser forgotten"
         assert json.loads(b.call("GET", "/api/direct")[2])["routes"][0]["tried"]["what"] == "unreachable", "how it did last, forgotten in a restart"
         s = b.state(); d = json.loads(b.call("GET", "/api/direct")[2]); assert s["direct"] is False and d["direct"] is False, (s["direct"], d["direct"])

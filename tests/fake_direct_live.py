@@ -376,6 +376,8 @@ def main():
         print("ok   ends in silence, but not while the AI speaks; and after the longest time")
         refuse[0] = False; ask("Talk to buddy"); until(lambda: sessions and not sessions[-1].over and sessions[-1].got, "a service that is not ready"); time.sleep(0.3); proc.send_signal(signal.SIGUSR2); until(lambda: sessions[-1].over, "given up", 3); assert not spoken(); refuse[0] = None
         print("ok   the button gives up a connection that is not ready")
+        used = {x["name"]: x for x in get()["usage"]}; assert used["The other one"]["live_s"] > 10 and used["Claude"]["live_s"] == 0, used
+        print("ok   the time talked is counted for its AI")
         t = text(); assert not [k for k in (KEY, "K-stt", "K-tts", "K-claude", "K-house") if k in t], "a key in the log"; assert "sanitizer" not in t.lower() and proc.poll() is None
         print("ok   no key in the log")
     except BaseException:

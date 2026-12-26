@@ -57,7 +57,8 @@ may use what is sent there [to improve its products](https://ai.google.dev/gemin
 - **Switch to Home Assistant** (folded) changes the mode. The Echo's software starts again for it.
 
 The **Overview** shows whether the Echo is ready ("Ready" only when the AI, listening and speaking each worked the last time), who answers to which name, whether your speech is handled at home or in
-the cloud now, the last trouble, and the timers, reminders and routines that are set, each with a Cancel button. The wake word is picked
+the cloud now, the last trouble, and the timers, reminders and routines that are set, each with a Cancel button. **This month** counts the questions each AI answered
+and the minutes you talked live with it; what that costs is on your account at the service. The wake word is picked
 on the **Wake word** page. Settings that do nothing without Home Assistant are not shown in direct mode; the foot of
 **Features** lists them.
 
@@ -332,6 +333,7 @@ which goes over `PROTO` in [`hassmic.conf`](wiki/Advanced.md#hassmicconf). Keys 
 only one entry's with a label both have (`own`), and a connection's token with the connection. `rev` changes with every save. In files from before 2026-12-26 each entry had its own key: they are read as they are, and written the
 new way with the next save. `state/direct-tried` has how each service did last, found by a hash of what it was asked with, so
 the result of another key, model or address does not count. Beside it is the model and voice the service took in the place of the ones that are set.
+`state/direct-usage` has this month's questions and seconds of live talk for each AI, counts only, and begins anew with the next month.
 
 **How an AI is asked** is one file for each kind of interface as well, `ai_<way>.c` ([`ai.h`](../src/hassmic/ai.h)): Claude's Messages, OpenAI's
 Responses, and Chat Completions for Gemini, your own server and everybody else. A way writes the request and reads the answer; the tools, the

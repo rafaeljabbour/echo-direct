@@ -2,6 +2,11 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-26 — How much you use it
+
+- **The Overview counts this month:** the questions each AI answered and the minutes you talked live with it. The Echo counts by itself and
+  tells nobody.
+
 ## 2026-12-26 — Claude Code can use the Echo
 
 - **"Tell me when the build is done", and the Echo says it.** Claude Code, and any other program that can use an MCP server, can have the Echo

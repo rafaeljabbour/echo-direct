@@ -50,7 +50,7 @@ static pthread_once_t once = PTHREAD_ONCE_INIT;
 static struct {
     int phase, id, ready, failed; volatile int stop; const char *why; struct fault fault;
     const struct live_service *sv; struct ws ws; int wired;     /* the connection stands: it may be hung up */
-    char name[80], place[100], key[400]; void (*over)(const char *, const struct fault *); void (*kept)(const char *, const char *, const char *);
+    char name[80], place[100], key[400]; void (*over)(const char *, long, const struct fault *); void (*kept)(const char *, const char *, const char *);
     int16_t *mic; size_t mic_at, mic_n; unsigned lost;
     struct block *play, *play_end; size_t play_at, play_to, play_n;     /* the next sample in the first block, the room in the last, how many there are */
     int play_full; long long play_got;                  /* PLAY_MAX was reached: nothing more until all is played or cut; when the last of it came */
@@ -581,16 +581,17 @@ static void *owner(void *arg)
     keep();
     /* the room is closed and the Echo silent before anything that may take a moment */
     call_end(s.gen); core_call(CALL_TALK, CALL_IDLE, s.name, 1); call_release(CALL_TALK);
-    fprintf(stderr, "direct: live: ended after %lld s: %s\n", (tls_now_ms() - s.began) / 1000, s.why);
+    long lasted = (long)((tls_now_ms() - s.began) / 1000);
+    fprintf(stderr, "direct: live: ended after %ld s: %s\n", lasted, s.why);
     if (s.lost) fprintf(stderr, "direct: live: the network was too slow, %u ms of the microphone not sent\n", s.lost * 20);
     ws_send(&s.ws, WS_CLOSE, "\x03\xe8", 2); ws_hang_up(&s.ws);
     while (n) pthread_join(t[--n], NULL);
     ws_close(&s.ws);
-    void (*over)(const char *, const struct fault *) = s.over; struct fault f = s.fault; int failed = s.failed; char name[sizeof s.name];
+    void (*over)(const char *, long, const struct fault *) = s.over; struct fault f = s.fault; int failed = s.failed; char name[sizeof s.name];
     mask_key(f.said, strlen(f.said), s.key);
     snprintf(name, sizeof name, "%s", s.name);
     pthread_mutex_lock(&mu); reset(); pthread_mutex_unlock(&mu);
-    if (over) over(name, failed ? &f : NULL);
+    if (over) over(name, lasted, failed ? &f : NULL);
     return NULL;
 }
 

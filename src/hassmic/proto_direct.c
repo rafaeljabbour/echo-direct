@@ -31,6 +31,7 @@
 #include "direct_peers.h"
 #include "direct_radio.h"
 #include "direct_serve.h"
+#include "direct_usage.h"
 #include "direct_sense.h"
 #include "direct_tools.h"
 #include "direct_wire.h"
@@ -963,7 +964,7 @@ static int partner_of(const char *text, const char **rest)
     return -1;
 }
 
-static void live_over(const char *name, const struct fault *f);
+static void live_over(const char *name, long seconds, const struct fault *f);
 
 /* The last turns for a conversation's instructions, which every service takes alike (how, or whether, it takes them as
  * messages of their own differs, and changes) */
@@ -1104,6 +1105,7 @@ static void answer(unsigned run, const int16_t *pcm, size_t n, int word, int fol
     LOGT(LOG_REQUESTS, "direct: asking %s\n", name);
     speaker = route; early_open();
     struct buf did = { 0 }; char *a = think(route, q, 1, &did, &t);
+    if (a) usage_add(name, 1, 0);            /* also one that nobody waited for: it was asked */
     int on = mine(run);
     if (on) { noted(t, name); did_go((struct use){ "ai", route }, t, 0); }
     if (on && !a) {
@@ -1122,9 +1124,10 @@ static void answer(unsigned run, const int16_t *pcm, size_t n, int word, int fol
 static int waits;                           /* core_lock: something may be there, looked for now or as soon as it is free */
 static void due(void) { pthread_mutex_lock(&core_lock); waits = 1; pthread_cond_signal(&wake_worker); pthread_mutex_unlock(&core_lock); }
 static int at_rest(void) { return !job && core_state() == IDLE && !live_on(); }        /* core_lock held */
-static void live_over(const char *name, const struct fault *f)
+static void live_over(const char *name, long seconds, const struct fault *f)
 {
     char words[200]; enum trouble t = f ? fault_trouble(f) : T_NONE;
+    usage_add(name, 0, seconds);
     if (t == T_NONE || t == T_CUT) return;
     if (said[0]) log_private("direct: live: %s said: %s", name, said);
     noted(t, name);
@@ -1143,6 +1146,7 @@ static int carry_out(unsigned run, const char *words)
     snprintf(whole, sizeof whole, "(The user planned this earlier, and now is its time. Do it now and say what there is to say. Nobody can answer, so ask nothing.) %s", q);
     speaker = route; early_open();
     char *a = think(route, whole, 1, &did, &t);
+    if (a) usage_add(name, 1, 0);
     int on = mine(run), over = on || did.n;
     if (on) {
         noted(t, name); did_go((struct use){ "ai", route }, t, 0);
@@ -1707,7 +1711,7 @@ char *direct_status(void)
     puts_(&b, ",\"speech_services\":"); speech_services(&b);
     /* where the next request's speech goes, a service that is down now left out: as service_of() will choose */
     for (int i = 0; i < 2; i++) { int x; put_pair(&b, i ? "speaks" : "hears", any ? at_home(service_of(i, &x)) ? "home" : "cloud" : ""); }
-    puts_(&b, ",\"timers\":"); tools_items(&b); status_wake(&b);
+    puts_(&b, ",\"usage\":"); usage_put(&b); puts_(&b, ",\"timers\":"); tools_items(&b); status_wake(&b);
     puts_(&b, ",\"routes\":[");
     if (any) JSON_EACH(&conf, json_get(&conf, 0, "routes"), r) {
         int k = 0;

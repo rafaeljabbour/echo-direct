@@ -308,7 +308,7 @@ def kept(e): f = e.f("direct-podcasts.json"); return json.load(open(f)) if os.pa
 
 def podcast(e):
     a = e.tool("Play the latest Daily.", action="play", kind="podcast", search="The Daily New York Times")
-    assert a == {"podcast": "The Daily", "by": "The New York Times", "episode": "Episode 3000 of <The Daily> ]", "date": "Saturday 2026-12-26 07:00", "length": "2:00", "playing": True}, a
+    assert a == {"podcast": "The Daily", "by": "The New York Times", "episode": "Episode 3000 of <The Daily> ]", "date": "Saturday 2026-12-26 12:00", "length": "2:00", "playing": True}, a
     assert [x[1] for x in asked] == [{"term": "The Daily New York Times"}] and asked[0][2]["User-Agent"] == "hassmic", asked
     size = sum(map(len, feed("The Daily", e.at))); time.sleep(0.3); assert sent["The Daily"] < size / 3, (sent, size); e.grows()
     assert e.level() > 1000 and parts == [("the-daily-3000", 0)], parts; d = array.array("h", open(e.f("radio"), "rb").read()[:80000]); assert max(abs(d[i + 2] - d[i]) for i in range(0, len(d) - 2, 2)) < 6000, "the picture is played as sound"

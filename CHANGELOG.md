@@ -2,6 +2,12 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-26 — No more waiting for a long answer
+
+- **A story starts after two seconds instead of twenty.** The Echo speaks as soon as the AI has written the first sentences, while it goes on writing. Until now
+  it waited for the last word. Against a stand-in of an AI that writes 60 tokens a second, a story of 1000 words began after 1.8 s instead of 22 s. A short answer
+  comes as fast as before. A server of your own that cannot do this still works; its answer is waited for.
+
 ## 2026-12-26 — A calmer page
 
 - **The AI page is in five parts**: who answers, hearing and speaking, what the AIs know, what the Echo can do, other Echos and programs. What was one long row of

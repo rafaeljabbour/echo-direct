@@ -103,8 +103,17 @@ def lists(port):
         assert "one of" in post(echo, "list {}")[1]["error"] and post(echo, "list nonsense")[0] == 400; post(echo, 'list {"do":"add","list":"shopping","items":["Eggs"]}'); assert page()["shopping"] == ["2 liters of milk", "salt: fine", "Eggs"], page()
         echo.again(); assert page() == {"shopping": ["2 liters of milk", "salt: fine", "Eggs"], "to  do": ["call Anna"]}, page(); assert stat.S_IMODE(os.stat(echo.f("direct-lists")).st_mode) == 0o600
         yield "the page does the same; kept over a restart, and what makes no sense is refused in words"
+        listed = lambda name: next(x for x in echo.page()["lists"] if x["list"] == name); on = lambda what, **args: post(echo, "list " + json.dumps({"do": what, **args}))
+        on("add", list="shop", items=["Milk", "Milk chocolate", "Eggs"]); milk, choc, eggs = listed("shop")["marks"]
+        assert on("remove", marks=[milk])[0] == 200; st, a = on("remove", marks=[milk]); assert st == 400 and "off the list" in a["error"] and listed("shop")["items"] == ["Milk chocolate", "Eggs"], (st, a, listed("shop"))
+        assert on("remove", marks=[eggs, choc])[0] == 200 and "shop" not in page()
+        yield "ticked off twice, as by two phones: only that one goes, not another with the same word"
+        long_ = ["\u00fc" * 98, "z" * 260]; a = do(do="add", list="shopping", items=[*long_, "Jam"]); assert a["added"] == ["Jam"] and a["no_room_for"][0] == long_[0] and a["no_room_for"][1].startswith("zzz"), a
+        st, a = on("add", list="shopping", items=[*long_, "Tea"]); assert st == 400 and "\u00fc\u00fc\u2026" in a["error"] and "zzz\u2026" in a["error"] and "Tea" not in a["error"] and page()["shopping"][3:] == ["Jam", "Tea"], (st, a)
+        assert on("remove", marks=listed("shopping")["marks"][3:])[0] == 200
+        yield "what is too long is named, to the AI and on the page"
         a = do(do="clear", list="shopping"); assert len(a["removed"]) == 3 and a["now_on_it"] == [] and list(page()) == ["to  do"] and "milk" not in open(echo.f("direct-lists")).read(), a
-        a = do(do="add", list="big", items=[f"Thing {i}" for i in range(210)]); assert len(a["added"]) == 199 and len(a["no_room_for"]) == 11, a
+        a = do(do="add", list="big", items=[f"Thing {i}" for i in range(210)]); assert len(a["added"]) == 199 and len(a["no_room_for"]) == 11, a; st, a = on("add", list="big", items=["Insulin", "A", "B", "C", "D"]); assert st == 400 and "Insulin" in a["error"] and "and 2 more" in a["error"] and "200 things" in a["error"], (st, a)
         yield "cleared, its words are gone from the Echo; two hundred things at most"
     except BaseException: print(echo.log()[-3000:]); raise
     finally: echo.proc.kill()

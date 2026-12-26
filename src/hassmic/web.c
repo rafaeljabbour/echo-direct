@@ -2355,9 +2355,7 @@ static void direct_api(int fd, struct req *r)
         int number; const char *why = notes_add(r->body + 9, &number);
         if (why) snprintf(err, sizeof err, "%s", why);
     } else if (post && !strncmp(r->body, "list ", 5)) {
-        struct json j = { 0 }; struct buf b = { 0 }; char no[200] = "bad request";       /* as the AIs do it */
-        if (!json_parse(&j, r->body + 5, strlen(r->body + 5)) && json_type(&j, 0) == J_OBJ) { lists_tool(&j, 0, &b); json_free(&j); if (!b.bad && b.p && !json_parse(&j, b.p, b.n)) json_str(&j, json_get(&j, 0, "error"), no, sizeof no); }
-        snprintf(err, sizeof err, "%s", no); json_free(&j); buf_free(&b);
+        lists_page(r->body + 5, err, sizeof err);
     } else if (post && sscanf(r->body, "forget %9[0-9]", what) == 1) {
         if (!atoi(what)) direct_unlearn();
         if (!notes_forget(atoi(what))) snprintf(err, sizeof err, "it is forgotten already");

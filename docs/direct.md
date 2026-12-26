@@ -47,7 +47,7 @@ Gemini you also need a speech service: OpenAI, or [your own computer](helper.md)
 - **Switch to Home Assistant** (folded) changes the mode. The Echo's software starts again for it.
 
 The **Overview** shows whether the Echo is ready ("Ready" only when the AI, listening and speaking each worked the last time), who answers to which name, whether your speech is handled at home or in
-the cloud now, the last trouble, and the timers and reminders that run, each with a Cancel button. The wake word is picked
+the cloud now, the last trouble, and the timers, reminders and routines that are set, each with a Cancel button. The wake word is picked
 on the **Wake word** page. Settings that do nothing without Home Assistant are not shown in direct mode; the foot of
 **Features** lists them.
 
@@ -59,6 +59,7 @@ The AI chooses these by itself; just ask. They run on the Echo ([`direct_tools.c
 |---|---|
 | Timers | "Set a pasta timer for nine minutes", "How long is left?" |
 | Reminders, once, daily, on weekdays or weekly | "Remind me at eight tomorrow to take the bins out" |
+| Routines: something the AI does by itself at a time | "Every weekday at seven, tell me the weather and play CBC Radio One" |
 | Time and date | "What day is it?" |
 | Weather, from [Open-Meteo](https://open-meteo.com) | "Do I need an umbrella tonight?" |
 | Volume | "A bit louder" |
@@ -72,6 +73,11 @@ The AI chooses these by itself; just ask. They run on the Echo ([`direct_tools.c
 
 Timers and reminders survive a restart. One that came due while the Echo was off is said late, up to twelve hours, and so is one
 that came due during a question or a conversation: it is kept until it was said.
+
+**A routine** is a request kept for later. When its time comes, the AI is asked it as if you had just said it, with all its tools and
+connected services, and its answer is spoken. It costs what a question costs. Your usual AI does it, or the one the request begins
+with ("Gemini, tell me the news"). A routine that could not run within 15 minutes, because the Echo was off or in use, is left out until its next time.
+If the AI cannot be reached, the Echo says so, and what it was about.
 
 **When the answer is a question** ("Which city?"), the Echo listens again, without the wake word, and the AI that asked hears what you
 say. Say nothing, and it ends quietly after six seconds. After five such questions in a row it waits for its wake word, so that a TV cannot keep it

@@ -2,6 +2,12 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-26 — Routines
+
+- **"Every weekday at seven, tell me the weather and play the news."** The Echo keeps such a request and has the AI do it when its time
+  comes, with everything the AI can do: the weather, the radio, your lights, a web search. Once, daily, on weekdays or weekly. The
+  Overview lists them beside timers and reminders, each with a Cancel button.
+
 ## 2026-12-26 — Your own words for the AIs
 
 - **Give the AIs a character without breaking them.** **Instructions for the AIs** is now only how they talk: who they are, how long they

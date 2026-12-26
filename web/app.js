@@ -1624,7 +1624,7 @@ $('identify').onclick = () => identify(echo, echo.hello.name);
 // Anything on the pages that is no setting: [what it is called, page, id to go to, other words for it, (where it is)]
 const FINDABLE = [
   ['AIs, names, models and keys', 'ai', '', 'claude anthropic openai chatgpt gemini google ollama local direct mode prompt instructions voice speech api key'],
-  ['Timers and reminders', 'overview', 'home-timers', 'alarm cancel running left', () => state.direct],
+  ['Timers, reminders and routines', 'overview', 'home-timers', 'alarm cancel running left', () => state.direct],
   ['Backup speech services', 'ai', 'dir-card-backup', 'second listening speaking cloud home fails', () => state.direct],
   ['Ring colours for home and cloud', 'ai', 'dir-card-ring', 'light speech colour color', () => state.direct],
   ['Instructions for the AIs', 'ai', 'dir-card-prompt', 'prompt system personality', () => state.direct],

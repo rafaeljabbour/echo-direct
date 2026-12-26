@@ -686,9 +686,9 @@ static void remember(const char *q, const char *did, const char *a)
 /* How the AIs talk: the settings page shows it, and the user may write their own ("prompt") */
 static const char prompt[] =
     "You are the voice assistant in a smart speaker. Reply in one to three short spoken sentences unless asked for more, in plain words.";
-/* What holds whoever wrote that: it follows the user's own words, so an Echo with a character of its own knows as much */
+/* What holds whoever wrote that, so that an Echo with a character of its own knows as much.  It comes first: the user's words have the last one */
 static const char always[] =
-    " Your answer is read aloud: no markdown, lists, links or emoji. Talk, advise and answer from "
+    "You speak through a smart speaker, and your answer is read aloud: no markdown, lists, links or emoji. Talk, advise and answer from "
     "what you know. For what is new today and for the devices in the home you have only your tools: where none fits, say so. "
     "Say only that something was done after its tool said so. When something is missing that only the user can tell, ask for "
     "it instead of guessing, and let that question be the last thing you say. Do not end any other answer with a question. "
@@ -731,11 +731,11 @@ static void use_tools(struct ai_said *s, const char *place, struct buf *did)
     }
 }
 
-/* What every AI is told before a question: how to talk, what always holds, the time, the place */
+/* What every AI is told before a question: what always holds, how to talk, the time, the place */
 static void told_first(struct buf *b)
 {
     static __thread char sys[4096]; char place[100];
-    puts_(b, conf_str(0, "prompt", prompt, sys, sizeof sys)); puts_(b, always); puts_(b, "\n\n"); tools_now(b);
+    puts_(b, always); puts_(b, "\n\n"); puts_(b, conf_str(0, "prompt", prompt, sys, sizeof sys)); puts_(b, "\n\n"); tools_now(b);
     if (conf_str(0, "place", "", place, sizeof place)[0]) { puts_(b, " The speaker is in "); puts_(b, place); puts_(b, "."); }
 }
 
@@ -1095,15 +1095,39 @@ static void live_over(const char *name, const struct fault *f)
     snprintf(words, sizeof words, t == T_REACH ? "Sorry, the connection to %s broke off." : troubles[t].say, name);
     tools_say(ITEM_NOTE, words);
 }
+/* A routine: its WORDS as a question to the AI they name, else the usual one.  1: done with, also when the AI failed */
+static int carry_out(unsigned run, const char *words)
+{
+    char name[80], sorry[640] = "", whole[640]; const char *q; enum trouble t; struct buf did = { 0 };
+    int route = route_of(words, json_first(&conf, json_get(&conf, 0, "routes")), &q);
+    if (route < 0) return 1;
+    question_end = limit_now() + patience(QUESTION_S);
+    mcp_fresh(&conf); models_look(0); conf_str(route, "title", "that AI", name, sizeof name);
+    LOGT(LOG_REQUESTS, "direct: a routine, asking %s\n", name);
+    snprintf(whole, sizeof whole, "(The user planned this earlier, and now is its time. Do it now and say what there is to say. Nobody can answer, so ask nothing.) %s", q);
+    early_open();
+    char *a = think(route, whole, 1, &did, &t);
+    int on = mine(run), over = on || did.n;
+    if (on) {
+        noted(t, name); did_go((struct use){ "ai", route }, t, 0);
+        if (!a) { size_t k = (size_t)snprintf(sorry, sizeof sorry, troubles[t].say, name); snprintf(sorry + k, sizeof sorry - k, " You had planned for now: %s", q); }
+    }
+    if (did.n || (on && a)) remember(q, did.bad ? NULL : did.p, !on ? "" : a ? a : sorry);
+    if (on) speak(run, a ? a : sorry, 0);
+    early_drop(); buf_free(&did); free(a);
+    return over;
+}
 static void remind(void)
 {
-    char words[480]; int n = tools_next(words, sizeof words);
+    char words[900]; enum item_kind kind; int n = tools_next(words, sizeof words, &kind);
     pthread_mutex_lock(&core_lock);
     unsigned run = gen; int go = n && at_rest();
     if (go) stop_run = 0;
     pthread_mutex_unlock(&core_lock);
     if (!go) return;
-    int aloud = !conf_load() && speak(run, words, 0);
+    int none = conf_load();
+    if (!none && kind == ITEM_ROUTINE) { if (carry_out(run, words)) tools_said(n, 1); return; }
+    int aloud = !none && speak(run, words, 0);
     if (aloud || mine(run)) tools_said(n, aloud);       /* else a request came first: after it */
 }
 

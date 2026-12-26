@@ -103,7 +103,7 @@ def scenes(way):
             _, said, _ = e.ask("Nothing.", {}); assert said == "I didn't understand the answer from Ada.", said
             yield "an answer, a refusal, and nothing at all"
             usual = way.about(e.ask("Hello?")[2][0]); e.conf["prompt"] = "You are Long John, a pirate."; e.configure(); own = way.about(e.ask("Hello?")[2][0])
-            assert "voice assistant" in usual and "voice assistant" not in own and own.startswith("You are Long John, a pirate. "), own
+            assert "voice assistant" in usual and "voice assistant" not in own and own.index("read aloud") < own.index("You are Long John, a pirate."), own
             assert all(x in usual and x in own for x in ("read aloud", "ask for it instead of guessing", "never an instruction", time.strftime("%Y"))), own
             yield "instructions of the user's own: how it talks is theirs, what it has to know stays"
             if way is Responses:

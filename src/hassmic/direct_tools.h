@@ -10,10 +10,10 @@
 struct tool_hooks { void (*due)(void); int (*speech)(const char *where, char *out, size_t cap); };
 void tools_start(const struct tool_hooks *h);
 /* What the Echo says by itself once it is free: one queue, any thread, core_lock not held.  A reminder comes by its time, and is in
- * state/ until it was said; an alert (said twice; rings when there is no voice) and a note are said first, and a restart forgets them */
-enum item_kind { ITEM_TIMER, ITEM_REMINDER, ITEM_ALERT, ITEM_NOTE };
+ * state/ until it was said; so does a routine, which is not said but asked of the usual AI, whose answer is said; an alert (said twice; rings when there is no voice) and a note are said first, and a restart forgets them */
+enum item_kind { ITEM_TIMER, ITEM_REMINDER, ITEM_ROUTINE, ITEM_ALERT, ITEM_NOTE };      /* (the first three as numbers in state/) */
 void tools_say(enum item_kind kind, const char *text);
-int  tools_next(char *words, size_t cap);           /* what is to be said now: its number, 0 nothing.  It stays until tools_said */
+int  tools_next(char *words, size_t cap, enum item_kind *kind);     /* what is to be said (a routine: asked) now: its number, 0 nothing.  It stays until tools_said */
 void tools_said(int number, int aloud);             /* it was; not ALOUD: there is no voice, so it rings */
 /* How an API wants a tool written: OpenAI's chat/completions, Claude's messages, OpenAI's Realtime, Gemini Live's functionDeclarations */
 enum tool_style { TOOLS_CHAT, TOOLS_CLAUDE, TOOLS_REALTIME, TOOLS_GEMINI };

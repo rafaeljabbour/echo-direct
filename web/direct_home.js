@@ -1,5 +1,5 @@
-// Overview in direct mode: ready or not and why, who answers to which name, where speech is worked out, timers and
-// reminders, the last trouble, and what to try.  What it shows is GET /api/direct (direct.js dirRefresh) and the page's
+// Overview in direct mode: ready or not and why, who answers to which name, where speech is worked out, timers,
+// reminders and routines, the last trouble, and what to try.  What it shows is GET /api/direct (direct.js dirRefresh) and the page's
 // state; the countdowns run here between two answers.  And the wake word's card on the Wake word page: picking the word is
 // Home Assistant's select in the other modes.
 
@@ -70,19 +70,19 @@ function homeWhen(t, repeat) {
 }
 function homeTimers() {
   const gone = async (n, what) => { try { await dirPost(`cancel ${n}`); toast(`${what} cancelled`); } catch (e) { toast(errText(e)); dirRefresh(); } };
-  const list = [...dir.timers].sort((a, b) => a.left_s - b.left_s);
-  return titled('Timers and reminders', ...list.map((t) => {
+  const list = [...dir.timers].sort((a, b) => a.left_s - b.left_s), signs = { timer: 'timer', reminder: 'bell', routine: 'refresh' };
+  return titled('Timers, reminders and routines', ...list.map((t) => {
     const end = dirAt + t.left_s * 1000, timer = t.kind === 'timer', name = t.text || 'Timer';
-    return h('div', { class: 'row info home-timer' }, h('span', { class: 'home-kind' }, icon(timer ? 'timer' : 'bell')), h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, timer && t.text ? `${big(t.text)} timer` : big(name)),
+    return h('div', { class: 'row info home-timer' }, h('span', { class: 'home-kind' }, icon(signs[t.kind])), h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, timer && t.text ? `${big(t.text)} timer` : big(name)),
       h('div', { class: 'row-val' }, timer ? h('span', { class: 'home-left', 'data-end': String(end) }, homeLeft((end - Date.now()) / 1000)) : null, h('span', { class: 'row-val-sub' }, timer ? `rings at ${new Date(end).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : homeWhen(end, t.repeat)))),
-      h('div', { class: 'ctl' }, h('button', { class: 'small', 'data-k': `cancel ${t.number}`, 'aria-label': `Cancel ${timer ? 'the timer' : 'the reminder'} ${t.text}`, onclick: () => gone(t.number, timer ? 'Timer' : 'Reminder') }, 'Cancel')));
-  }), list.length ? null : h('div', { class: 'row info' }, h('p', { class: 'help' }, `None are running. Say “${homeWake()}, set a timer for ten minutes” or “remind me at eight tomorrow to take the bins out”.`)),
-  list.length > 1 ? h('div', { class: 'card-foot' }, h('button', { class: 'small', 'data-k': 'cancel 0', onclick: async () => { if (await ask({ title: 'Cancel all of them?', ok: 'Cancel them all', danger: true, body: [`${plural(list.length, 'timer or reminder', 'timers and reminders')} will not come.`] })) gone(0, 'All'); } }, 'Cancel all…')) : null);
+      h('div', { class: 'ctl' }, h('button', { class: 'small', 'data-k': `cancel ${t.number}`, 'aria-label': `Cancel the ${t.kind} ${t.text}`, onclick: () => gone(t.number, big(t.kind)) }, 'Cancel')));
+  }), list.length ? null : h('div', { class: 'row info' }, h('p', { class: 'help' }, `None are running. Say “${homeWake()}, set a timer for ten minutes” “remind me at eight tomorrow to take the bins out” or “every weekday at seven, tell me the weather and play the news”.`)),
+  list.length > 1 ? h('div', { class: 'card-foot' }, h('button', { class: 'small', 'data-k': 'cancel 0', onclick: async () => { if (await ask({ title: 'Cancel all of them?', ok: 'Cancel them all', danger: true, body: [`All ${list.length} of them are gone then, those that repeat too.`] })) gone(0, 'All'); } }, 'Cancel all…')) : null);
 }
 
 function homeTry() {
   const w = homeWake(), talks = dir.routes.find((r) => r.live && r.live.on), named = dir.routes.slice(1).find((r) => r.names.length), bright = dir.routes[0];
-  const list = [['what is the time in Tokyo?', 'any question'], ['set a pasta timer for nine minutes', 'then: “how long is left?”'], ['remind me every weekday at seven to take my vitamins', 'spoken aloud'],
+  const list = [['what is the time in Tokyo?', 'any question'], ['set a pasta timer for nine minutes', 'then: “how long is left?”'], ['remind me every weekday at seven to take my vitamins', 'spoken aloud'], ['every morning at seven, tell me the weather and play the news', 'a routine: the AI does it by itself'],
     [dir.place ? 'do I need an umbrella tonight?' : 'what is the weather in Paris?', dir.place ? `for ${dir.place.split(',')[0]}` : 'or add your town on the AI page'], ['a bit louder', 'or “volume thirty”'],
     talks ? [`talk to ${talks.names[0] || talks.title}`, 'a conversation; “stop” ends it'] : null,
     named && bright ? [`${named.names[0]}, why is the sky blue?`, `${named.title} answers this one`] : null, ['stop', 'ends a ringing timer, an answer or music']].filter(Boolean);
@@ -92,7 +92,7 @@ function homeTry() {
 function directHome(el) {
   ovTiles = null; homeSig = '';
   const top = h('div', { class: 'card home-now' }, h('div', { class: 'home-head' }, h('span', { class: 'home-ic' }), h('div', { class: 'grow' }, h('h3', {}, 'Looking…'), h('p', {}, 'Asking the Echo how it is.'))));
-  homeBox = { now: h('div', {}, top), timers: h('div', { id: 'home-timers' }, titled('Timers and reminders', h('div', { class: 'row info' }, h('p', { class: 'help' }, 'Reading…')))), say: h('div', {}), tiles: h('div', { class: 'tiles' }) };
+  homeBox = { now: h('div', {}, top), timers: h('div', { id: 'home-timers' }, titled('Timers, reminders and routines', h('div', { class: 'row info' }, h('p', { class: 'help' }, 'Reading…')))), say: h('div', {}), tiles: h('div', { class: 'tiles' }) };
   ovEchos = h('div', { class: 'card hidden' });
   // two columns of their own, not flow(): a card that grows by a line must not send the others across
   el.append(h('div', { class: 'home' }, h('div', {}, homeBox.now, homeBox.timers), h('div', {}, titled('Quick controls',

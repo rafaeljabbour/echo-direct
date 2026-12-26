@@ -267,6 +267,35 @@ def reminders(port):
     finally: gate.set(); echo.proc.kill()
 
 
+def routines(port):
+    """A routine: a request that the AI is asked when its time comes"""
+    script = []; echo = Echo(port, lambda service, j: script.pop(0)() if script else text("Sunny."))
+    plan = lambda ago, words, n=1, repeat=1: {"number": n, "reminder": 2, "repeat": repeat, "total": 0, "due": int(time.time()) - ago, "text": words}
+    left = lambda: {t["text"]: t["due"] - time.time() for t in echo.read("direct-timers.json")}
+    def again(*plans): echo.stop(); echo.seen.clear(); echo.write("direct-timers.json", json.dumps(plans)); echo.start()
+    last = lambda j: j["messages"][0]["content"]
+    try:
+        at = time.strftime("%Y-%m-%dT%H:%M", time.localtime(time.time() + 7200)); script[:] = [lambda: use("set_reminder", text="Tell me the weather.", at=at, repeat="daily", carry_out=True)]
+        echo.ask("Every day at this time, tell me the weather."); t = echo.page()["timers"]; assert [(x["kind"], x["repeat"], x["text"]) for x in t] == [("routine", "daily", "Tell me the weather.")], t
+        yield "one is set by voice, and is on the page"
+        script[:] = [lambda: use("set_volume", percent=30)]; again(plan(2, "Tell me the weather."), plan(3600, "Good morning.", 2))
+        echo.until(echo.said, "its answer"); a = echo.asked(); assert echo.said() == ["Sunny."] and len(a) == 2 and last(a[0]).endswith(" Tell me the weather.") and "get_weather" in [t["name"] for t in a[0]["tools"]] and used(a[1], "set_volume") == 1 and not any(s[0] == "heard" for s in echo.seen), echo.seen
+        time.sleep(1.5); assert len(echo.said()) == 1 and all(80000 < s < 90000 for s in left().values()) and len(left()) == 2, left()
+        yield "its time comes: the AI does it, once, and its answer is said; one that is an hour late waits for tomorrow"
+        asked, _ = echo.ask("And tomorrow?"); m = asked[0]["messages"]; assert m[0]["content"] == "Tell me the weather." and m[-2]["content"] == "Sunny.", m
+        yield "the next question knows of it"
+        script[:] = [lambda: BUSY]; again(plan(2, "Tell me the weather.", repeat=0)); echo.until(echo.said, "why not")
+        a = echo.said()[0]; assert a.startswith("Haiku is having trouble") and a.endswith(" You had planned for now: Tell me the weather."), a; echo.until(lambda: not left(), "that it is over")
+        yield "the AI fails: said once, with what it was about"
+        gate = threading.Event(); script[:] = [lambda: gate.wait(10) and text("Too late."), lambda: text("Four."), lambda: text("Now it is sunny.")]
+        again(plan(2, "Tell me the weather.", repeat=0)); echo.until(echo.asked, "the routine"); echo.words = "Two and two?"; echo.room(True); echo.proc.send_signal(signal.SIGUSR1); time.sleep(0.5); gate.set()
+        echo.until(lambda: any(s[0] == "heard" for s in echo.seen), "the question"); echo.room(False)
+        echo.until(lambda: len(echo.said()) == 2, "both answers"); assert echo.said() == ["Four.", "Now it is sunny."], echo.said()
+        yield "somebody asks something meanwhile: that first, then the routine"
+    except BaseException: print(echo.log()[-3000:]); raise
+    finally: echo.proc.kill()
+
+
 def play(scenes, first_port):
     """SCENES of the test that was started, each in a process of its own, all at the same time; or the one its command line names"""
     if len(sys.argv) == 3 and sys.argv[1] == "-1":
@@ -280,4 +309,4 @@ def play(scenes, first_port):
     print("PASS")
 
 
-if __name__ == "__main__": play([done, unsure, slow, slowly, refused, asks, clock, reminders], 26300)
+if __name__ == "__main__": play([done, unsure, slow, slowly, refused, asks, clock, reminders, routines], 26300)

@@ -4,7 +4,8 @@
  *
  * Timers and reminders are kept here and in state/direct-timers.json, by the wall clock, so that a restart or a power cut
  * loses none.  A timer rings as Home Assistant's do (core_timer_running, core_timer_finished): the ring's animation,
- * "stop", the button and the screen are main.c's.  A reminder is spoken. */
+ * "stop", the button and the screen are main.c's.  A reminder is spoken, a routine is a question
+ * kept for later: the AI is asked it when its time comes. */
 #include <ctype.h>
 #include <errno.h>
 #include <pthread.h>
@@ -91,14 +92,16 @@ static const struct { const char *name, *about, *params; } tools[] = {
       "Use set_reminder instead when the user wants to be told something.",
       "{\"type\":\"object\",\"properties\":{\"seconds\":{\"type\":\"integer\",\"description\":\"How long, 1 to 86400, as the user said it: ask when they did not\"},"
       "\"label\":{\"type\":\"string\",\"description\":\"What it is for, in a word or two, such as pasta. Leave out if not said\"}},\"required\":[\"seconds\"]}" },
-    { "set_reminder", "Says something aloud on this speaker at a later time, today or on another day.",
-      "{\"type\":\"object\",\"properties\":{\"text\":{\"type\":\"string\",\"description\":\"What to say, such as: take the bins out\"},"
+    { "set_reminder", "Says something aloud on this speaker at a later time, today or on another day; or, with carry_out, does something then: a routine.",
+      "{\"type\":\"object\",\"properties\":{\"text\":{\"type\":\"string\",\"description\":\"What to say, such as: take the bins out. With carry_out: the whole request, such as: tell me the weather, then play jazz radio\"},"
+      "\"carry_out\":{\"type\":\"boolean\",\"description\":\"true when something has to be done or looked up at that time, such as the weather, the news, music or a device: "
+      "you are then given text as a request, with your tools. Otherwise text is only read out\"},"
       "\"at\":{\"type\":\"string\",\"description\":\"Local date and time, YYYY-MM-DDTHH:MM, worked out from what the user said and the current time. Ask when they gave no time\"},"
       "\"repeat\":{\"type\":\"string\",\"enum\":[\"no\",\"daily\",\"weekdays\",\"weekly\"],"
       "\"description\":\"daily: every day. weekdays: Monday to Friday, for \\\"every weekday\\\" or work days. weekly: once a week, on the day of the week of at\"}},\"required\":[\"text\",\"at\"]}" },
-    { "list_timers", "All running timers and coming reminders, with their numbers and the time left.", "{\"type\":\"object\",\"properties\":{}}" },
-    { "cancel_timer", "Cancels a timer or a reminder. For all of them use 0 straight away; for one, look up its number with list_timers first.",
-      "{\"type\":\"object\",\"properties\":{\"number\":{\"type\":\"integer\",\"description\":\"Its number; 0 for all timers and reminders\"}},\"required\":[\"number\"]}" },
+    { "list_timers", "All running timers and coming reminders and routines, with their numbers and the time left.", "{\"type\":\"object\",\"properties\":{}}" },
+    { "cancel_timer", "Cancels a timer, a reminder or a routine. For all of them use 0 straight away; for one, look up its number with list_timers first.",
+      "{\"type\":\"object\",\"properties\":{\"number\":{\"type\":\"integer\",\"description\":\"Its number; 0 for all of them\"}},\"required\":[\"number\"]}" },
     { "get_weather", "The weather now, by the hour today, and for the next days.",
       "{\"type\":\"object\",\"properties\":{\"place\":{\"type\":\"string\",\"description\":\"A town or city. Leave out for the user's home\"}}}" },
     { "set_volume", "Changes how loud this speaker is.",
@@ -186,16 +189,17 @@ void tools_now(struct buf *b)
 /* ---------------------------------------------------------------- timers and reminders */
 
 enum { NOT_AGAIN, DAILY, WEEKDAYS, WEEKLY };
-static const char *const again[] = { "no", "daily", "weekdays", "weekly" };
+static const char *const kinds[] = { "timer", "reminder", "routine" }, *const again[] = { "no", "daily", "weekdays", "weekly" };
 #define ITEMS_MAX 40
 #define ASIDE_MAX 8                         /* alerts and notes that wait; one more and the oldest goes */
 #define TIMERS_MAX 8                        /* main.c shows and rings that many */
 #define LATE_S (12 * 3600)                  /* due while the Echo was off: said late, but not days late */
-struct item { int number; enum item_kind kind; int repeat; unsigned total; time_t due; char text[200]; };       /* alerts and notes have numbers below 0, and are due at 0 */
+#define STALE_S (15 * 60)                   /* a routine: what belongs to the morning is not done at noon */
+struct item { int number; enum item_kind kind; int repeat; unsigned total; time_t due; char text[400]; };       /* alerts and notes have numbers below 0, and are due at 0 */
 static struct item items[ITEMS_MAX + ASIDE_MAX]; static int nitems, last_number, last_aside, loaded;     /* items_lock; core_lock may be taken under it, never the other way */
 static pthread_mutex_t items_lock = PTHREAD_MUTEX_INITIALIZER;
 static struct tool_hooks hook;
-static int own(const struct item *t) { return t->kind <= ITEM_REMINDER; }      /* the user's: saved, listed, can be cancelled */
+static int own(const struct item *t) { return t->kind <= ITEM_ROUTINE; }      /* the user's: saved, listed, can be cancelled */
 static int owns(void) { int n = 0; for (int i = 0; i < nitems; i++) n += own(&items[i]); return n; }
 
 static void path(char *out, size_t cap)
@@ -228,7 +232,7 @@ static void load(void)
         if (!json_parse(&j, t, n)) JSON_EACH(&j, 0, k) {
             struct item *i = &items[nitems];
             if (owns() == ITEMS_MAX) break;
-            i->number = (int)json_int(&j, json_get(&j, k, "number"), 0); i->kind = json_int(&j, json_get(&j, k, "reminder"), 0) ? ITEM_REMINDER : ITEM_TIMER;
+            i->number = (int)json_int(&j, json_get(&j, k, "number"), 0); int kind = (int)json_int(&j, json_get(&j, k, "reminder"), 0); i->kind = kind == ITEM_ROUTINE ? ITEM_ROUTINE : kind ? ITEM_REMINDER : ITEM_TIMER;
             i->repeat = (int)json_int(&j, json_get(&j, k, "repeat"), 0) & 3; i->total = (unsigned)json_int(&j, json_get(&j, k, "total"), 0);
             i->due = (time_t)json_int(&j, json_get(&j, k, "due"), 0); json_str(&j, json_get(&j, k, "text"), i->text, sizeof i->text);
             if (i->number <= 0 || i->due <= 0) continue;
@@ -279,13 +283,13 @@ static void *watch(void *arg)
         for (int i = 0; i < nitems; i++) {
             struct item t = items[i]; char id[24];
             if (t.due > now) continue;
-            int late = own(&t) && now - t.due > LATE_S;
+            int late = own(&t) && now - t.due > (t.kind == ITEM_ROUTINE ? STALE_S : LATE_S);
             if (t.kind && !late) { waits = 1; continue; }       /* (tools_said lets go of it) */
             item_id(&t, id); over(i--, now); changed = 1;
             pthread_mutex_lock(&core_lock);
             if (late) core_timer_cancelled(id); else core_timer_finished(id, t.text, t.total);
             pthread_mutex_unlock(&core_lock);
-            if (late) fprintf(stderr, "direct: a timer was due long ago: let go\n");
+            if (late) fprintf(stderr, "direct: a %s was due long ago: let go\n", kinds[t.kind]);
         }
         if (changed) save();
         if (waits) hook.due();
@@ -310,13 +314,13 @@ void tools_say(enum item_kind kind, const char *text)
     *t = (struct item){ .number = --last_aside, .kind = kind }; snprintf(t->text, sizeof t->text, "%s", text);
     pthread_mutex_unlock(&items_lock);
 }
-int tools_next(char *words, size_t cap)
+int tools_next(char *words, size_t cap, enum item_kind *kind)
 {
-    static const char *const as[] = { [ITEM_REMINDER] = "Here's your reminder: %s. Again: %s.", [ITEM_ALERT] = "%s Again: %s", [ITEM_NOTE] = "%s" };
+    static const char *const as[] = { [ITEM_REMINDER] = "Here's your reminder: %s. Again: %s.", [ITEM_ROUTINE] = "%s", [ITEM_ALERT] = "%s Again: %s", [ITEM_NOTE] = "%s" };
     const struct item *t = NULL; time_t now = time(NULL); int n = 0;
     pthread_mutex_lock(&items_lock);
     for (int i = 0; i < nitems; i++) if (items[i].kind && items[i].due <= now && (!t || items[i].due < t->due)) t = &items[i];
-    if (t) { n = t->number; snprintf(words, cap, as[t->kind], t->text, t->text); }
+    if (t) { n = t->number; *kind = t->kind; snprintf(words, cap, as[t->kind], t->text, t->text); }
     pthread_mutex_unlock(&items_lock);
     return n;
 }
@@ -373,6 +377,7 @@ static void set_reminder(const struct json *j, int a, struct buf *b)
     if (sscanf(at, "%4d-%2d-%2d%*[T ]%2d:%2d", &y, &mo, &tm.tm_mday, &tm.tm_hour, &tm.tm_min) != 5 || mo < 1 || mo > 12 || tm.tm_mday < 1 || tm.tm_mday > 31 ||
         tm.tm_hour < 0 || tm.tm_hour > 23 || tm.tm_min < 0 || tm.tm_min > 59 || y < 2020 || y > 2037) { no(b, "at must be YYYY-MM-DDTHH:MM"); return; }
     tm.tm_year = y - 1900; tm.tm_mon = mo - 1; tzset(); t.due = mktime(&tm);
+    if (json_bool(j, json_get(j, a, "carry_out"), 0)) t.kind = ITEM_ROUTINE;
     for (int i = 0; i < 4; i++) if (json_streq(j, json_get(j, a, "repeat"), again[i])) t.repeat = i;
     if (t.due <= time(NULL)) {
         if (!t.repeat) { no(b, "that time is over already"); return; }
@@ -390,7 +395,7 @@ static void list_timers(struct buf *b)
     puts_(b, "{\"timers_and_reminders\":[");
     for (int i = 0; i < nitems; i++) if (own(&items[i])) {
         struct item *t = &items[i]; long left = t->due > now ? (long)(t->due - now) : 0;
-        putf(b, "%s{\"number\":%d,\"kind\":\"%s\",\"text\":", n++ ? "," : "", t->number, t->kind ? "reminder" : "timer"); put_json(b, t->text);
+        putf(b, "%s{\"number\":%d,\"kind\":\"%s\",\"text\":", n++ ? "," : "", t->number, kinds[t->kind]); put_json(b, t->text);
         puts_(b, ",\"at\":"); when(b, t->due);
         if (t->kind) putf(b, ",\"repeat\":\"%s\"}", again[t->repeat]);
         else putf(b, ",\"left\":\"%ld h %ld min %ld s\"}", left / 3600, left % 3600 / 60, left % 60);
@@ -414,7 +419,7 @@ void tools_items(struct buf *b)
     puts_(b, "[");
     for (int i = 0; i < nitems; i++) if (own(&items[i])) {
         struct item *t = &items[i];
-        putf(b, "%s{\"number\":%d,\"kind\":\"%s\",\"repeat\":\"%s\",\"total_s\":%u,\"left_s\":%lld,\"text\":", n++ ? "," : "", t->number, t->kind ? "reminder" : "timer", again[t->repeat], t->total,
+        putf(b, "%s{\"number\":%d,\"kind\":\"%s\",\"repeat\":\"%s\",\"total_s\":%u,\"left_s\":%lld,\"text\":", n++ ? "," : "", t->number, kinds[t->kind], again[t->repeat], t->total,
              t->due > now ? (long long)(t->due - now) : 0LL);
         put_json(b, t->text); puts_(b, "}");
     }

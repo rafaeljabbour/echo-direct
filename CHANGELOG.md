@@ -2,6 +2,12 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-26 — A voice for each AI
+
+- **Hear who answers.** Each AI can have a voice of its own: **Change** at the AI, then **Model and more** > **Voice**. Without one it
+  speaks with the voice set under **Speaking**, as before. If the service drops that voice, the AI speaks with the usual one, and the AI
+  page says so.
+
 ## 2026-12-26 — Pick a model instead of typing its name
 
 - **Models and voices are picked from a list.** The AI page asks OpenAI, Claude, Gemini or your own server what they have. Suggested ones come

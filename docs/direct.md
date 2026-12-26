@@ -33,6 +33,8 @@ Gemini you also need a speech service: OpenAI, or [your own computer](helper.md)
 - **Models and voices are picked from a list**: first the suggested ones, then the other models the service itself says it has, the newest first and
   with the day it ends, where the service tells. **Another model** finds the rest, or takes any name you type. Until a key is saved, only the
   suggested ones are there.
+- **A voice for each AI**: under **Change** > **Model and more** > **Voice**, so that you hear who answers. Without one an AI speaks with the voice of
+  **Speaking**. A backup service has voices of its own, so there is a second field for it. **Live voice** is the one for live conversations.
 - **A model or a voice that is retired silences nobody.** Where the service does not have what is set, the Echo takes one it has and
   goes on. For an AI that is a newer one of the same kind (another Opus for an Opus), else the suggested one. At a server that is not OpenAI,
   Claude or Gemini nothing is suggested: without another of the same kind the Echo says that the model is missing. The page says so, and also when a model has its last day coming up. There is nothing to do.

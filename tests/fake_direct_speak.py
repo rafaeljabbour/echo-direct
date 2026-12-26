@@ -206,4 +206,25 @@ def names(port):
     finally: echo.proc.kill()
 
 
-if __name__ == "__main__": play([says, cut, broken, names], 26340)
+def voices(port):
+    """Each AI may have a voice of its own, at each service that speaks"""
+    s, echo = scene(port); s.voices |= {"zoe", "max"}; A, B = echo.conf["routes"][:1], {"title": "Second", "names": ["second"], "api": "anthropic", "url": echo.conf["routes"][0]["url"], "model": "m2"}
+    at = lambda: [x.got[0]["session"]["audio"]["output"].get("voice") for x in s.sessions[n:]]; echo.conf["routes"].append(B); A[0]["voices"] = {s.url: "zoe"}; echo.conf["speak"]["voice"] = "max"; echo.configure()
+    def ask(words): nonlocal n; n = len(s.sessions); echo.ask(words); echo.until(lambda: len(s.sessions) > n and s.sessions[-1].texts, "the answer"); return at()
+    n = 0
+    try:
+        assert ask("Hello?") == ["zoe"] and ask("Second, hello?") == ["max"] and ask("Hello?") == ["zoe"]
+        yield "one AI with its own voice, the other with the usual one, over the connection that was made early"
+        d = echo.page(); assert d["routes"][0]["voices"] == {s.url: "zoe"} and "voices" not in d["routes"][1] and d["speak"]["now"]["voice"] == "max" and d["speak"]["tried"]["what"] == "none" and not d["voice_gone"], d
+        yield "the page has it, and what it says of Speaking stays as it is"
+        s.voices.discard("zoe"); assert ask("Hello?")[-1] == "max" and ask("Hello?") == ["max"]; d = echo.page(); assert d["voice_gone"] == "zoe" and d["speak"]["now"]["voice"] == "max" and d["speak"]["tried"]["what"] == "none", d
+        yield "a voice the service does not have any more: the usual one, found out once, and the page knows"
+        B["voices"] = {s.url: "max", echo.at("tts"): "second-9"}; echo.conf["listen"] = {"url": echo.at("stt"), "key": "K"}; echo.conf["speak"] = {"backup": {"url": echo.at("tts"), "key": "K-tts", "voice": "usual-9"}}; echo.configure(); s.off(); echo.again()
+        said = lambda words: (echo.ask(words), [i[2]["voice"] for i in echo.seen if i[0] == "said" and i[1] == "tts"])[1]
+        assert said("Second, hello?") == ["second-9"] and said("Hello?") == ["usual-9"], echo.seen
+        yield "the second service has its own names for voices, and its own choice"
+    except BaseException: print(echo.log()[-3000:]); raise
+    finally: echo.proc.kill()
+
+
+if __name__ == "__main__": play([says, cut, broken, names, voices], 26340)

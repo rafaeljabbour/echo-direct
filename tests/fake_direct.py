@@ -85,6 +85,9 @@ def page(proc, state, at):
     assert st == 200 and keys() == {at("claude"): "K-claude", at("stt"): "K-stt"} and [r["has_key"] for r in d["routes"]] == [False, True, False] and not d["speak"]["has_key"], (st, d)
     new = json.loads(json.dumps(conf)); new["routes"][0]["key"], new["speak"]["key"] = "K-gemini", "K-tts"; assert save(new)[0] == 200 and keys() == had and same(saved()) == same(s); s = saved()
     print("ok   page: a key typed once is for all that goes to its service, goes to no other address, and is forgotten with the last that used it")
+    new["routes"][0]["voices"], new["routes"][1]["voices"] = {at("tts"): "echo"}, {}; st, d = save(new); assert st == 200 and d["routes"][0]["voices"] == saved()["routes"][0]["voices"] == {at("tts"): "echo"} and "voices" not in saved()["routes"][1], d
+    assert save(conf)[0] == 200; s = saved(); assert "voices" not in json.dumps(s)
+    print("ok   page: a voice for one AI alone")
     def refused(change, words):
         c = json.loads(json.dumps(conf)); change(c); st, d = save(c)
         assert st == 400 and words in d["error"] and saved() == s and "K-" not in json.dumps(d), (words, st, d)
@@ -93,6 +96,7 @@ def page(proc, state, at):
     refused(lambda c: c["routes"][2].update(key="k" * 500), "not a key")
     refused(lambda c: c["routes"][2].update(names=["Scout!"]), "two AIs have the name")
     refused(lambda c: c["routes"][2].update(names=["..."]), "a name must be")
+    refused(lambda c: c["routes"][2].update(voices={at("tts"): "two words"}), "not a voice"); refused(lambda c: c["routes"][2].update(voices={at("tts") + str(i): "v" for i in range(5)}), "not a voice")
     refused(lambda c: c["routes"][2].update(model=""), "which model")
     refused(lambda c: c["routes"][2].update(title=""), "needs a title")
     refused(lambda c: c.update(routes=[dict(c["routes"][2], names=[])] * 13), "at most 12")

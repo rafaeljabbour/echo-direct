@@ -114,7 +114,7 @@ const dirSuggests = (what, e) => (dir.speech_services.find((s) => s.goes_to === 
 // An entry as a save sends it: how it did last and what the Echo found out itself are not in it
 function dirEntry(e) {
   const o = {}; for (const f of ['title', 'api', 'url', 'model', 'effort', 'language', 'voice', 'own']) if (e[f]) o[f] = e[f];
-  if (e.names) o.names = [...e.names]; if (e.live) o.live = { ...e.live }; if (e.backup) o.backup = dirEntry(e.backup);
+  if (e.names) o.names = [...e.names]; if (e.live) o.live = { ...e.live }; if (e.voices) o.voices = { ...e.voices }; if (e.backup) o.backup = dirEntry(e.backup);
   return o;
 }
 // Where the AI R is in D, which may be newer than R: as it was, or changed but with its title.  -1: it is gone
@@ -301,7 +301,7 @@ function dirLiveFields(was, now, service, called) {
     return [i, h('div', { class: 'field' }, h('label', { for: id, class: 'dir-tick' }, i, ' ', text), h('p', { class: 'help' }, help))]; };
   const says = h('b', {}), to = h('span', {}), [on, onField] = tick('dir-live', l.on, 'Talk live', 'While a live conversation is open, the room’s sound streams to ', to, '.');
   const [always, alwaysField] = tick('dir-live-always', l.always, 'Always', 'Every question to this AI starts a conversation. Otherwise only when you ask for one.');
-  const voice = dirPick('dir-live-voice', 'Voice', 'voice'), model = dirPick('dir-live-model', 'Live model', 'model', h('p', { class: 'help' }, 'Only a model made for live conversations works.'));
+  const voice = dirPick('dir-live-voice', 'Live voice', 'voice'), model = dirPick('dir-live-model', 'Live model', 'model', h('p', { class: 'help' }, 'Only a model made for live conversations works.'));
   if (was) for (const [k, f] of [['voice', voice], ['model', model]]) f.set(dirChosen(l, now, (dirLive(l.service) || { live: {} }).live, k));
   const words = (dir.wake || []).filter((w) => !w.on || w.live), taken = dir.routes.find((r) => r.live && r.live !== was && r.live.on && r.live.wake);
   const wake = h('select', { id: 'dir-live-wake', disabled: !!taken }, h('option', { value: '' }, 'None'), words.map((w) => h('option', { value: w.id }, w.name)));
@@ -345,9 +345,14 @@ function dirAiForm(i) {
     const u = s.url === null ? url.value.trim() : s.url;
     if (u) e.url = u;
     if (effort.value) e.effort = effort.value;
-    const l = live.value(); if (l) e.live = l;
+    const l = live.value(), own = Object.fromEntries(speaks.map((s, n) => [s.goes_to, voices[n].value()]).filter(([, v]) => v));
+    if (l) e.live = l; if (Object.keys(own).length) e.voices = own;
     return e;
   };
+  const speaks = [dir.speak, dir.speak.backup].filter((s) => s && dirReady(s)), voices = speaks.map((s, n) => {
+    const f = dirPick(`dir-voice-${n}`, n ? 'Voice, when the backup service speaks' : 'Voice', 'voice', n ? null : h('p', { class: 'help' }, 'What this AI sounds like. The usual one is set under Speaking.'));
+    f.set((r.voices || {})[s.goes_to] || ''); f.fill({ usual: s.now.voice, ...dirVoices(dirSuggests('speak', s).voices || []) }); return f;
+  });
   const live = dirLiveFields(r.live, r.live_now, () => service.value, () => dirNames(names.value)[0] || title.value.trim() || DIR_SERVICE[service.value].name.split(' ')[0]);
   names.oninput = title.oninput = () => live.paint();
   // What the service before suggested makes way for this one's; what somebody typed stays
@@ -371,7 +376,7 @@ function dirAiForm(i) {
   url.oninput = () => paint(false);
   const namesField = dirField('dir-names', 'Names', names, 'What you say after the wake word to ask this one, such as "smart" or "my computer". Several with commas between them; none for the AI that answers when no name is said.');
   const more = h('details', { class: 'more dir-form-more', open: !fresh }, h('summary', {}, alone ? 'Model, names and more' : 'Model and more'),
-    model.el,
+    model.el, voices.map((f) => f.el),
     dirField('dir-title', 'Title', title, 'What the Echo calls it when it says that it cannot reach it.'), alone ? namesField : null,
     dirField('dir-effort', 'Thinking', effort, 'How long it thinks before it answers. Usual: low for Claude and ChatGPT, the model\'s own for the others. A model without this is asked without it.'), live.box);
   const f = dirForm(fresh ? 'Add an AI' : `Change ${r.title}`, async (at) => {
@@ -450,11 +455,11 @@ function dirLiveSays(r) {
   return [r.live.always ? 'every question starts a conversation' : `“${homeWake()}, talk to ${r.names[0] || r.title}”`, w ? `or just “${w.name}”` : null].filter(Boolean).join(', ');
 }
 function dirAiRow(r, i) {
-  const at = dir, says = r.names.length ? r.names.map((n) => `“${n}”`).join(' or ') : null, own = dirServiceOf(r) === 'other';
+  const at = dir, says = r.names.length ? r.names.map((n) => `“${n}”`).join(' or ') : null, own = dirServiceOf(r) === 'other', voice = (r.voices || {})[dir.speak.goes_to];
   return h('div', { class: 'row info' },
     h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, h('span', {}, r.title), i === 0 ? h('span', { class: 'badge acc' }, 'Default') : null, dirBadge(r.tried)),
       h('p', { class: 'help dir-says' }, i === 0 ? `Answers when you say no name${says ? `, or ${says}` : ''}` : says ? `Answers when you say ${says} first` : 'Has no name yet, so nothing reaches it: give it one with Change'),
-      h('div', { class: 'row-val' }, h('span', { class: 'row-val-sub' }, `${r.now.model} · ${own ? r.goes_to : DIR_SERVICE[dirServiceOf(r)].name}${r.own ? ' · its own key' : ''}`)), dirInstead(r), dirWhy(r.tried),
+      h('div', { class: 'row-val' }, h('span', { class: 'row-val-sub' }, `${r.now.model} · ${own ? r.goes_to : DIR_SERVICE[dirServiceOf(r)].name}${r.own ? ' · its own key' : ''}${voice ? ` · voice ${voice}` : ''}`)), voice && voice === dir.voice_gone ? h('p', { class: 'help' }, `The speaking service does not have the voice “${voice}”, so ${r.title} speaks with the usual one. Pick another with Change.`) : null, dirInstead(r), dirWhy(r.tried),
       r.live && r.live.on ? h('div', { class: 'row-val' }, h('span', { class: 'badge' }, 'Live'), dirBadge(r.live_tried), h('span', { class: 'row-val-sub' }, dirLiveSays(r))) : null, r.live && r.live.on ? [dirInstead(r.live, r.live_now), dirWhy(r.live_tried)] : null),
     h('div', { class: 'ctl btns' }, i ? dirBtn(`first ${i}`, 'Make default', () => dirChange((c) => c.routes.unshift(...c.routes.splice(i, 1)), `${r.title} answers when no name is said`, at)) : null,
       dirBtn(`test ${i}`, 'Test', () => dirTry(String(i)), { 'aria-label': `Test ${r.title}` }), r.live && r.live.on ? dirBtn(`test live-${i}`, 'Test live', () => dirTry(`live-${i}`), { 'aria-label': `Test a live conversation with ${r.title}` }) : null, dirBtn(`change ${i}`, 'Change…', () => dirAiForm(i), { 'aria-label': `Change ${r.title}` })));

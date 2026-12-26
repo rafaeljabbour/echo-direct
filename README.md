@@ -136,7 +136,8 @@ rest: [the original's help](docs/echo-dot-assist.md#when-something-is-wrong).
 - [ ] The brain behind clear contracts, so that a new AI or tool is one file ([the design](docs/architecture.md#the-design))
 - [ ] Drop In by room ("drop in on the kitchen") when there are several Echos to choose from
 - [ ] Announcements on every Echo, and touch buttons on the Show's screen
-- [ ] A voice for each AI, and routines started by a phrase ("good morning")
+- [x] A voice for each AI
+- [ ] Routines started by a phrase ("good morning")
 - [ ] Sign-in for services such as Google Calendar
 - [ ] Updates from the settings page in direct mode
 

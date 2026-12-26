@@ -579,6 +579,19 @@ static struct names names_now(int part, int o)
     lasting(base, likeness(part, o).model, part, n.model);
     return n;
 }
+/* Into VOICE, the one that the AI that answers now has of its own at O's service ("voices" in its route: address, voice).  0, and
+ * VOICE stays: it has none, or the service refused it, and then it speaks with the usual one until the next save */
+static __thread int speaker;                /* that AI's route; 0: the Echo speaks for itself */
+static char voice_gone[64];                 /* note_lock */
+static int own_voice(int o, char voice[64])
+{
+    char at[256], own[64]; int gone;
+    if (!conf_str(json_get(&conf, speaker, "voices"), service_url(&conf, o, at, sizeof at), "", own, sizeof own)[0]) return 0;
+    pthread_mutex_lock(&note_lock); gone = !strcmp(own, voice_gone); pthread_mutex_unlock(&note_lock);
+    if (!gone) memcpy(voice, own, sizeof own);
+    return !gone;
+}
+static void voice_went(const char *voice) { pthread_mutex_lock(&note_lock); snprintf(voice_gone, sizeof voice_gone, "%s", voice); pthread_mutex_unlock(&note_lock); }
 static void names_forget(int part, int o)   /* a test asks for what is set, whatever was refused before */
 {
     use_id id; id_of((struct use){ parts[part], o }, id);
@@ -591,10 +604,10 @@ static void names_forget(int part, int o)   /* a test asks for what is set, what
 static enum trouble with_names(int part, int o, enum trouble (*one)(int o, const struct names *n, void *arg), void *arg)
 {
     static const char *const what[] = { "speech to text", "text to speech", "thinking", "live" };
-    const struct names set = names_set(part, o), usual = suggested(part, o), like = likeness(part, o); struct names n = names_now(part, o);
-    char seen[MODELS_TRIED][100], base[256], key[KEY_MAX], why[sizeof said]; int models = 1;
+    const struct names set = names_set(part, o), usual = suggested(part, o), like = likeness(part, o); struct names n = names_now(part, o), own = n;
+    char seen[MODELS_TRIED][100], base[256], key[KEY_MAX], why[sizeof said]; int models = 1, owns = part == SAY && own_voice(o, own.voice);
     memcpy(seen[0], n.model, sizeof seen[0]);
-    enum trouble t = one(o, &n, arg), first = t; snprintf(why, sizeof why, "%s", said);
+    enum trouble t = one(o, owns ? &own : &n, arg), first = t; snprintf(why, sizeof why, "%s", said);
     if (t == T_MODEL) { models_want(service_url(&conf, o, base, sizeof base), ai_of(o)->list, service_key(o, key, sizeof key), 1); crypto_wipe(key, sizeof key); }     /* (for the next time) */
     for (;;) {
         if (t == T_MODEL && models < MODELS_TRIED) {
@@ -605,10 +618,13 @@ static enum trouble with_names(int part, int o, enum trouble (*one)(int o, const
             }
             if (!found) break;
             models++; memcpy(n.model, next, sizeof n.model);
-        } else if (t == T_REFUSED && n.voice[0] && (strcasestr(said, "voice") || strstr(said, n.voice))) snprintf(n.voice, sizeof n.voice, "%s", strcmp(n.voice, usual.voice) ? usual.voice : "");
+            memcpy(own.model, next, sizeof own.model);
+        } else if (t == T_REFUSED && owns && (strcasestr(said, "voice") || strstr(said, own.voice))) { voice_went(own.voice); owns = 0; }
+        else if (t == T_REFUSED && !owns && n.voice[0] && (strcasestr(said, "voice") || strstr(said, n.voice))) snprintf(n.voice, sizeof n.voice, "%s", strcmp(n.voice, usual.voice) ? usual.voice : "");
         else break;
-        fprintf(stderr, "direct: %s: once more with the model %s%s%s\n", what[part], n.model, n.voice[0] ? " and the voice " : "", n.voice);
-        t = one(o, &n, arg);
+        const struct names *now = owns ? &own : &n;
+        fprintf(stderr, "direct: %s: once more with the model %s%s%s\n", what[part], now->model, now->voice[0] ? " and the voice " : "", now->voice);
+        t = one(o, now, arg);
     }
     if (!t) {
         memset(&took, 0, sizeof took);
@@ -849,6 +865,7 @@ static void early_open(void)
 {
     int then, o = service_of(SAY, &then); const struct speech_way *way = speech_of(o)->way; struct speaking s; struct names n = names_now(SAY, o);
     if (!way->open) return;
+    own_voice(o, n.voice);
     speaking_of(o, &n, &s); early.o = o; early.line = way->open(&s.a);
     crypto_wipe(s.key, sizeof s.key);
 }
@@ -1098,7 +1115,7 @@ static void answer(unsigned run, const int16_t *pcm, size_t n, int word, int fol
     if (route < 0) { fprintf(stderr, "direct: no routes in direct.json\n"); failed(run); return; }
     conf_str(route, "title", "that AI", name, sizeof name);
     LOGT(LOG_REQUESTS, "direct: asking %s\n", name);
-    early_open();
+    speaker = route; early_open();
     struct buf did = { 0 }; char *a = think(route, q, 1, &did, &t);
     int on = mine(run);
     if (on) { noted(t, name); did_go((struct use){ "ai", route }, t, 0); }
@@ -1137,7 +1154,7 @@ static int carry_out(unsigned run, const char *words)
     mcp_fresh(&conf); models_look(0); conf_str(route, "title", "that AI", name, sizeof name);
     LOGT(LOG_REQUESTS, "direct: a routine, asking %s\n", name);
     snprintf(whole, sizeof whole, "(The user planned this earlier, and now is its time. Do it now and say what there is to say. Nobody can answer, so ask nothing.) %s", q);
-    early_open();
+    speaker = route; early_open();
     char *a = think(route, whole, 1, &did, &t);
     int on = mine(run), over = on || did.n;
     if (on) {
@@ -1172,14 +1189,14 @@ static void *worker(void *arg)
             struct timespec t; clock_gettime(CLOCK_REALTIME, &t); t.tv_sec++;
             if (waits) pthread_cond_timedwait(&wake_worker, &core_lock, &t); else pthread_cond_wait(&wake_worker, &core_lock);
         }
-        if (!job) { waits = 0; pthread_mutex_unlock(&core_lock); remind(); continue; }
+        if (!job) { waits = 0; pthread_mutex_unlock(&core_lock); remind(); speaker = 0; continue; }
         int what = job, word = by_word, follow = follows; unsigned run = gen; size_t n = mic_n;
         job = JOB_NONE; stop_run = 0;
         memcpy(pcm, mic, n * 2);            /* the next request may begin meanwhile */
         if (what == JOB_SILENCE) core_no_speech();
         else { core_mic_off(); if (core_state() == LISTENING) core_set_state(THINKING); }
         pthread_mutex_unlock(&core_lock);
-        if (what == JOB_ANSWER) { answer(run, pcm, n, word, follow); early_drop(); }
+        if (what == JOB_ANSWER) { answer(run, pcm, n, word, follow); early_drop(); speaker = 0; }
     }
     return NULL;
 }
@@ -1191,6 +1208,7 @@ int direct_running(void) { return atomic_load(&running); }
 
 static pthread_mutex_t save_lock = PTHREAD_MUTEX_INITIALIZER;
 #define NAMES_MAX 8
+#define VOICES_MAX 4                        /* an AI's own ones: speaking has two services */
 
 static void put_pair(struct buf *b, const char *key, const char *v) { puts_(b, ",\""); puts_(b, key); puts_(b, "\":"); put_json(b, v); }
 
@@ -1286,6 +1304,20 @@ static int put_live(struct buf *b, const struct json *j, int l, const char *who,
     return 0;
 }
 
+/* An AI's own voices, for WHO: { address of a service that speaks: voice } */
+static int put_voices(struct buf *b, const struct json *j, int o, const char *who, char *err, size_t cap)
+{
+    char at[256], voice[64]; int n = 0;
+    if (json_type(j, o) != J_OBJ) return 0;
+    for (int k = json_first(j, o); k >= 0; k = json_next(j, o, json_next(j, o, k))) {
+        if (n == VOICES_MAX || j->t[k].end - j->t[k].start >= (int)sizeof at || !json_str(j, k, at, sizeof at) || strncmp(at, "http", 4) || take(j, o, at, 1, voice, sizeof voice)) { snprintf(err, cap, "%s: that is not a voice", who); return -1; }
+        if (!voice[0]) continue;
+        puts_(b, n++ ? "," : ",\"voices\":{"); put_json(b, at); puts_(b, ":"); put_json(b, voice);
+    }
+    if (n) puts_(b, "}");
+    return 0;
+}
+
 /* every route's names so far, to find one given twice */
 static int put_route(struct buf *b, const struct json *j, int r, struct buf *own, char names[][64], int *nn, int *wakes, char *err, size_t cap)
 {
@@ -1298,6 +1330,7 @@ static int put_route(struct buf *b, const struct json *j, int r, struct buf *own
     if (effort[0]) put_pair(b, "effort", effort);
     if (put_service(b, j, r, title, own, err, cap)) return -1;
     if (json_type(j, json_get(j, r, "live")) == J_OBJ && put_live(b, j, json_get(j, r, "live"), title, api, wakes, err, cap)) return -1;
+    if (put_voices(b, j, json_get(j, r, "voices"), title, err, cap)) return -1;
     puts_(b, ",\"names\":[");
     JSON_EACH(j, json_get(j, r, "names"), t) {
         char *n = names[*nn];
@@ -1458,7 +1491,7 @@ write:
     if (b.bad) { snprintf(err, cap, "out of memory"); goto out; }
     if (statefile_write(p, 0600, b.p, b.n)) { snprintf(err, cap, "could not be saved: %s", strerror(errno)); goto out; }
     fprintf(stderr, "direct: settings saved, %d AI%s\n", n, n == 1 ? "" : "s");
-    pthread_mutex_lock(&note_lock); note.what = T_NONE; pthread_mutex_unlock(&note_lock);      /* it may be what was just put right */
+    pthread_mutex_lock(&note_lock); note.what = T_NONE; voice_gone[0] = 0; pthread_mutex_unlock(&note_lock);      /* it may be what was just put right */
     if (!conf_load()) { try_changed(old, nold); zone_tell(); if (direct_running()) { mcp_fresh(&conf); models_look(1); wake_apply(); } }
     rc = 0;
 out:
@@ -1687,6 +1720,7 @@ char *direct_status(void)
         if (n++) puts_(&b, ",");
         status_service(&b, (struct use){ "ai", r });
         if (json_get(&conf, r, "live") >= 0) { puts_(&b, ",\"live\":"); wire_raw(&b, &conf, json_get(&conf, r, "live")); status_now(&b, "live_now", (struct use){ "live", r }); status_tried(&b, "live_tried", (struct use){ "live", r }); }
+        if (json_get(&conf, r, "voices") >= 0) { puts_(&b, ",\"voices\":"); wire_raw(&b, &conf, json_get(&conf, r, "voices")); }
         puts_(&b, ",\"names\":[");
         JSON_EACH(&conf, json_get(&conf, r, "names"), t) if (json_str(&conf, t, v, 64)) { if (k++) puts_(&b, ","); put_json(&b, v); }
         puts_(&b, "]}");
@@ -1700,6 +1734,7 @@ char *direct_status(void)
         snprintf(v, sizeof v, "{\"ago_s\":%ld", (long)(mono() - note.at)); puts_(&b, v);
         put_pair(&b, "what", troubles[note.what].id); put_pair(&b, "who", note.who); put_pair(&b, "said", note.said); puts_(&b, "}");
     }
+    put_pair(&b, "voice_gone", voice_gone);
     pthread_mutex_unlock(&note_lock);
     puts_(&b, "}");
     conf_free();

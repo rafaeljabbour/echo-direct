@@ -65,6 +65,10 @@ async function main() {
   assert.doesNotMatch(aiRow({}), /does not have|ends the model/);
   assert.match(aiRow({ model: 'old', now: { model: 'new' } }), /new · OpenAI.*does not have the model “old”. The Echo uses “new” instead/);
   assert.match(aiRow({ live: { on: true, service: 'openai', model: 'talks-0', voice: 'gone' }, live_now: { model: 'talks-1', voice: '' }, live_tried: works }), /Live.*the model “talks-0” or the voice “gone”. The Echo uses “talks-1” and the usual voice instead/);
+  // an AI with a voice of its own says so, and what comes of it when the service does not have it; a save keeps it
+  assert.match(aiRow({ voices: { [OPENAI]: 'two' } }), /OpenAI.* · voice two/); assert.doesNotMatch(aiRow({ voices: { [HOME]: 'two' } }), /voice two/);
+  assert.deepEqual(JSON.parse(run('JSON.stringify(dirConfig(dir))')).routes[0].voices, { [HOME]: 'two' });
+  ctx.d = all(ai(works, { voices: { [OPENAI]: 'two' } }), part(works), part(works), { voice_gone: 'two' }); assert.match(run('dir = d; dirAiRow(dir.routes[0], 0).text'), /does not have the voice “two”, so ChatGPT speaks with the usual one/);
   assert.equal(run("dirSuggests('speak', {}).model"), 'says-1'); assert.equal(run("dirSuggests('speak', { url: 'http://192.168.1.20:8790/v1' }).model"), 'says-0');
 
   // a new AI gets what the Echo suggests for its service, wherever that has it from

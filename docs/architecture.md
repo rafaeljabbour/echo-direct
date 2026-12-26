@@ -128,7 +128,6 @@ through it, as only text passes. **Not planned until somebody wants it;** the co
 | Words on the Show's screen | brain, through the door | `screen_words()`, called by direct mode too; not for live conversations |
 | Touch buttons for lights and scenes | drawing in the body, contents from the brain | touch works; no screen of this kind yet |
 | Music on several Echos | nothing to build | Music Assistant groups |
-| A voice for each AI | brain | one voice for all today; a route gets an optional `voice` |
 | Routines | brain | at a time, once or again and again: `direct_tools.c`; not yet by a phrase or by what the Echo senses |
 | Google Calendar, Gmail: connections that need a sign-in | brain | fixed tokens only |
 | The Echo's own MCP server | brain | nothing |
@@ -158,5 +157,5 @@ A second download becomes useful on the day the brain runs without `hassmic`, fo
 2. The contracts, in steps that each change nothing for the user: the folder and `brain_host.h`, then `ai_service.h`, then
    `brain_tool.h`, each with its check in CI. A beta on both Echos, then a release.
 3. Several Echos: closest one answers, Drop In, announcements. The Show: words on the screen.
-4. Routines (done for times), and a voice for each AI.
+4. Routines (done for times), and a voice for each AI (done).
 5. Sign-in for connections, the Echo's own MCP server, touch buttons.

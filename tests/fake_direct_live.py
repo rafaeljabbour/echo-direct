@@ -320,7 +320,7 @@ def main():
         s = talk(); about = s.setup()[0]; assert "Who wrote Dune?" in about and "and then?" in about; m = ended(); proc.send_signal(signal.SIGUSR2); over(s, "the button", m)
         print("ok   it knows what was said in turns before, and the questions in turns know what was said live, as far as it was heard, and what was done for it")
         # ------------------------------------------------------------ the page
-        def tried(): assert post(b"test live-1")[0] == 200; until(lambda: not get()["test"]["busy"], "the test"); return get()["test"]
+        def tried(): assert post(b"test live-1")[0] == 200; until(lambda: get()["routes"][1]["live_tried"]["what"] != "trying", "the test"); return get()["routes"][1]["live_tried"]
         assert tried()["what"] == "none" and any(t["name"].endswith("__lamp") for t in sessions[-1].setup()[1]); refuse[0] = 401 if WHICH == "openai" else (1007, "API key not valid."); assert tried()["what"] == "key"; refuse[0] = None
         until(lambda: sessions[-1].over, "the test's connection closed"); assert KEY not in json.dumps(get()) and get()["routes"][1]["live"]["voice"] == "Kore"
         save = lambda c: post(lambda ctr: b"save " + b.seal2(ctr, json.dumps(c).encode()).hex().encode()); keep = json.loads(json.dumps(conf))
@@ -335,7 +335,7 @@ def main():
         n = len(sessions); assert tried()["what"] == "none" and len(sessions) == n + 1 and has(sessions[-1]); keep["connections"][0]["keep"] = "connection-0"; del keep["connections"][0]["key"]
         print("ok   'test live' offers what a conversation does; tools the provider refuses are left out, until they change")
         first = next(w["id"] for w in get()["wake"] if w["on"]); other = next(w["id"] for w in get()["wake"] if not w["on"])
-        keep["routes"][1]["live"]["wake"] = other; st, d = save(keep); assert st == 200 and [w["id"] for w in d["wake"] if w["on"]] == [first] and [w["id"] for w in d["wake"] if w.get("live")] == [other], d
+        keep["routes"][1]["live"]["wake"] = other; n = len(sessions); st, d = save(keep); assert len(sessions) == n and st == 200 and [w["id"] for w in d["wake"] if w["on"]] == [first] and [w["id"] for w in d["wake"] if w.get("live")] == [other], d
         assert KEY in [k["key"] for k in json.load(open(f("direct.json")))["keys"]] and post(b"wake " + other.encode())[0] == 400
         print("ok   the page: tried without a word spoken, saved with its key kept, what makes no sense refused")
         # ------------------------------------------------------------ its own wake word, always live

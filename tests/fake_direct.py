@@ -57,12 +57,18 @@ def page(proc, state, at):
     assert b.login_with_button(proc), "no login"
     def post(body):
         st, _, out = b.call("POST", "/api/direct", body); return st, json.loads(out)
-    save = lambda conf: post(lambda c: b"save " + b.seal2(c, json.dumps(conf).encode()).hex().encode())
     get = lambda: json.loads(b.call("GET", "/api/direct")[2])
+    uses = lambda d: {**{str(i): r for i, r in enumerate(d["routes"])}, **{w + e: x for w in ("listen", "speak") for e, x in (("", d[w]), ("-backup", d[w].get("backup"))) if x}}
+    how = lambda d: {k: x["tried"] and x["tried"]["what"] for k, x in uses(d).items()}
+    def save(conf):
+        """...and the tests of what it changed done"""
+        out = post(lambda c: b"save " + b.seal2(c, json.dumps(conf).encode()).hex().encode())
+        until(lambda: "trying" not in how(get()).values(), "the tests after a save", 30); return out
     raw = b.call("GET", "/api/direct")[2].decode(); d = json.loads(raw)
     assert "K-" not in raw and d["direct"] is True and [r["has_key"] for r in d["routes"]] == [True, True, True, False] and d["listen"]["has_key"], raw
     assert d["trouble"]["who"] == "Speaking" and d["trouble"]["what"] == "key", d["trouble"]
-    print("ok   page: everything but the keys, and what went wrong last")
+    assert how(d) == {"0": "none", "1": "none", "2": "key", "3": "unreachable", "listen": "none", "speak": "key"}, how(d)       # as the questions before this went
+    print("ok   page: everything but the keys, what went wrong last, and how each service did last, from the questions")
     before = saved()
     keys = lambda: {k["url"]: k["key"] for k in saved()["keys"]}
     conf = {"listen": {"url": at("stt"), "language": "en"}, "speak": {"url": at("tts"), "voice": "nova"},
@@ -95,18 +101,30 @@ def page(proc, state, at):
     print("ok   page: bad addresses, keys, names and unsealed settings refused, the old ones kept")
     def tried(what):
         seen.clear(); st, d = post(f"test {what}".encode()); assert st == 200, d
-        until(lambda: not get()["test"]["busy"], f"the test of {what}"); return get()["test"]
-    t = tried("0"); assert t["what"] == "none" and t["text"] == "Gemini here." and t["on"] == "0" and seen[0][2]["Authorization"] == "Bearer K-gemini", t
+        until(lambda: how(get())[what] != "trying", f"the test of {what}"); return uses(get())[what]["tried"]
+    t = tried("0"); assert t["what"] == "none" and t["ms"] >= 0 and len(seen) == 1 and seen[0][2]["Authorization"] == "Bearer K-gemini", t
     assert len(json.loads(seen[0][3])["messages"]) == 2, "a test sent the conversation along"
     assert tried("listen")["what"] == "none" and tried("speak")["what"] == "none"
     fail["claude"] = (401, {"error": {"message": "invalid x-api-key"}}); t = tried("1"); fail.clear()
-    assert t["what"] == "key" and t["text"] == "invalid x-api-key", t
-    assert tried("9")["what"] == "odd"
+    assert t["what"] == "key" and t["said"] == "invalid x-api-key", t
+    assert post(b"test 9")[0] == 400
     print("ok   page: a test of each, and what is wrong with it")
+    # what a save changed is tried once, and nothing else; without a change, and where it is known to work, nothing at all
+    def spent(conf): seen.clear(); st, d = save(conf); assert st == 200, d; return sorted((s[0], s[1].split("/")[-1]) for s in seen), get()
+    assert spent(conf)[0] == [] == spent({**conf, "place": "Bonn"})[0]
+    c = json.loads(json.dumps(conf)); c["routes"][1]["title"] = "Other"; asked, d = spent(c); assert asked == [] and how(d)["1"] == "key", (asked, how(d))
+    c["routes"][1]["model"] = "claude-next"; asked, d = spent(c); assert asked == [("claude", "messages")] and how(d)["1"] == "none", (asked, how(d))
+    c["routes"][0]["key"] = "K-gemini-2"; fail["gemini"] = (400, {"error": {"message": "API key not valid."}}); asked, d = spent(c); fail.clear()
+    assert asked == [("gemini", "completions")] * 2 and how(d) == {"0": "key", "1": "none", "2": "key", "listen": "none", "speak": "none"} and "K-" not in json.dumps(d), (asked, how(d))
+    c["speak"]["url"] = "http://127.0.0.1:9/v1"; asked, d = spent(c); assert asked == [] and how(d)["speak"] == "unreachable"
+    c["routes"][1].update(url="https://127.0.0.1:9/v1", key=""); c["listen"] = {}; asked, d = spent(c); assert asked == [] and how(d)["listen"] is None and not d["listen"]["has_key"], (asked, how(d))      # nothing to try it with
+    print("ok   page: a save tries what it changed, once: a new key for all that uses it, a title or the town for nothing")
+    text = open(os.path.join(state, "direct-tried")).read(); assert "K-" not in text and os.stat(os.path.join(state, "direct-tried")).st_mode & 0o777 == 0o600 and len(text.split()) % 2 == 0, text
+    keyed = json.loads(json.dumps(conf)); keyed["routes"][0]["key"], keyed["routes"][1]["key"], keyed["speak"]["key"], keyed["listen"]["key"] = "K-gemini", "K-claude", "K-tts", "K-stt"; assert save(keyed)[0] == 200 and keys() == had
     clock = os.path.join(state, "clock-from")
-    open(clock, "w").close(); seen.clear(); st, _ = post(b"test 0"); time.sleep(1); assert st == 200 and get()["test"]["busy"] and not seen, "asked before the clock was set"
+    open(clock, "w").close(); seen.clear(); st, _ = post(b"test 0"); time.sleep(1); assert st == 200 and how(get())["0"] == "trying" and not seen, "asked before the clock was set"
     with open(clock, "w") as f: f.write("ha")
-    until(lambda: not get()["test"]["busy"], "the test once the clock is set"); assert get()["test"]["what"] == "none"
+    until(lambda: how(get())["0"] != "trying", "the test once the clock is set"); assert how(get())["0"] == "none"
     print("ok   page: a test waits for the clock, which certificates need")
     word = lambda f: open(os.path.join(state, f)).read()
     more = json.loads(json.dumps(conf)); more["listen"] = {"url": "http://192.168.1.9:8790/v1", "model": "parakeet", "backup": conf["listen"]}

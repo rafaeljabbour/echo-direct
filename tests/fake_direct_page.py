@@ -67,7 +67,13 @@ def main():
             st, h, body = req(WEB, "GET", "/" + js); assert st == 200 and len(body) > 200, (js, st)
             assert re.search(rf'src="/?{re.escape(js)}', html), f"{js}: not in index.html"
         print("ok   the page knows the mode by one flag, and every script of it is served")
+        assert get()["routes"][0]["tried"] is None, "nobody asked it yet"; here = json.loads(word("direct.json")); here["routes"][0]["url"] = HOME
+        write("direct.json", json.dumps(here)); assert post(b"test 0")[0] == 200
+        for _ in range(100):
+            if get()["routes"][0]["tried"]["what"] != "trying": break
+            time.sleep(0.1)
         proc.terminate(); proc.wait(5); proc = run("esphome"); b = Browser(WEB, b.sk); assert b.login() == "approved", "the browser forgotten"
+        assert json.loads(b.call("GET", "/api/direct")[2])["routes"][0]["tried"]["what"] == "unreachable", "how it did last, forgotten in a restart"
         s = b.state(); d = json.loads(b.call("GET", "/api/direct")[2]); assert s["direct"] is False and d["direct"] is False, (s["direct"], d["direct"])
         assert post(b"pairing")[0] == 404, "the token in Home Assistant mode"
         print("ok   Home Assistant mode: the flag is off, and the token is Home Assistant's to hand over")

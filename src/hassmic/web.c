@@ -2283,8 +2283,8 @@ static void mass_api(int fd, struct req *r)
     respond_s(fd, r, rc ? 500 : 200, "application/json", NULL, o, n);
 }
 
-/* /api/direct  GET   direct mode's settings, never a key (only whether there is one), its last trouble and test
- *              POST  "save <hex>"      the settings as JSON, sealed (seal2: they hold keys) -> as GET
+/* /api/direct  GET   direct mode's settings, never a key (only whether there is one), its last trouble, how each service did last
+ *              POST  "save <hex>"      the settings as JSON, sealed (seal2: they hold keys) -> as GET; what it changed is tested
  *                    "test <what>"     listen, speak, an AI's number, live-<its number> or connection-<number>, in the background: GET has the outcome
  *                    "speech home" | "speech cloud" | "speech saved"   which speech service comes first
  *                    "cancel <number>"   a timer or reminder ("timers" of GET); 0: all
@@ -2305,7 +2305,7 @@ static void direct_api(int fd, struct req *r)
         else direct_save(t, err, sizeof err);
         crypto_wipe(t, cap); free(t);
     } else if (post && sscanf(r->body, "test %19s", what) == 1) {
-        if (direct_try(what)) snprintf(err, sizeof err, "another test is still running");
+        if (direct_try(what)) snprintf(err, sizeof err, "there is nothing like that to test, or it is being tested");
     } else if (post && (!strcmp(r->body, "connect direct") || !strcmp(r->body, "connect ha"))) {
         int rc = direct_connect(r->body[8] == 'd');
         if (rc) snprintf(err, sizeof err, "%s", rc == -2 ? "add an AI first" : "the Echo could not be asked to start again");

@@ -130,6 +130,7 @@ static const char *service_url(const struct json *j, int obj, char *out, size_t 
 /* All that the settings ask a service for: AS "ai", "live", "listen" or "speak", O the entry that says where and how.  Listening
  * and speaking are always among them: without an entry (O -1) they go to OpenAI */
 #define ROUTES_MAX 12
+#define KEY_MAX 400
 #define USES (2 * ROUTES_MAX + 4)
 struct use { const char *as; int o; };
 static int uses(const struct json *j, struct use *u)
@@ -267,6 +268,74 @@ static enum trouble trouble_of(int status, const struct buf *b)
     return trouble_from(status, code);
 }
 
+/* ---------------------------------------------------------------- how each service did last */
+
+/* In a question or in a test: what the settings page says of it.  A result is found by all that the request depended on (ID),
+ * so after a change of the key, the model or the address there is none.  Known after a restart too, but for the service's
+ * own words: state/direct-tried has a line for each, "<id> <trouble>" */
+typedef uint8_t use_id[16];
+static struct { use_id id; enum trouble what; long ms; char said[240]; } tried[USES]; static int ntried;     /* the oldest first; tried_lock, a leaf */
+static use_id wanted[USES]; static int nwanted, trying;         /* tests to do, the first one under way; the thread that does them is there */
+static pthread_mutex_t tried_lock = PTHREAD_MUTEX_INITIALIZER;
+
+static void id_of(struct use u, use_id id)
+{
+    static const char *const f[] = { "service", "voice", "api", "effort", "language" }; struct buf b = { 0 }; char v[KEY_MAX];
+    int from = strcmp(u.as, "live") ? u.o : json_get(&conf, u.o, "live");
+    puts_(&b, u.as);
+    put_json(&b, conf_str(from, "model", !strcmp(u.as, "listen") ? HEAR_MODEL : !strcmp(u.as, "speak") ? SAY_MODEL : "", v, sizeof v));
+    put_json(&b, service_url(&conf, u.o, v, sizeof v)); put_json(&b, service_key(u.o, v, sizeof v));
+    for (size_t i = 0; i < sizeof f / sizeof *f; i++) put_json(&b, conf_str(from, f[i], "", v, sizeof v));
+    crypto_blake2b(id, sizeof(use_id), (const uint8_t *)b.p, b.p ? b.n : 0);
+    crypto_wipe(v, sizeof v); if (b.p) crypto_wipe(b.p, b.n);
+    buf_free(&b);
+}
+static int id_in(use_id *list, int n, const use_id id) { for (int i = 0; i < n; i++) if (!memcmp(list[i], id, sizeof(use_id))) return i; return -1; }
+
+static int tried_at(const use_id id)        /* its place in TRIED, -1; tried_lock held */
+{
+    static int loaded; char p[300], hex[33], what[16]; FILE *f;
+    if (!loaded) {
+        loaded = 1; state_path(p, sizeof p, "direct-tried");
+        if ((f = fopen(p, "r"))) {
+            while (ntried < USES && fscanf(f, "%32s %15s", hex, what) == 2) {
+                int t = 0, ok = strlen(hex) == 32; unsigned v;
+                for (int i = 0; ok && i < 16; i++) if ((ok = sscanf(hex + 2 * i, "%2x", &v) == 1)) tried[ntried].id[i] = (uint8_t)v;
+                while (t < T_KINDS && strcmp(troubles[t].id, what)) t++;
+                if (ok && t < T_KINDS) tried[ntried++].what = (enum trouble)t;
+            }
+            fclose(f);
+        }
+    }
+    for (int i = 0; i < ntried; i++) if (!memcmp(tried[i].id, id, sizeof(use_id))) return i;
+    return -1;
+}
+/* U's request ended with T, after MS (0: a question, whose time says little).  `said` has the service's words */
+static void did_go(struct use u, enum trouble t, long ms)
+{
+    use_id id; char p[300], hex[33];
+    if (t == T_CUT || t == T_HERE) return;
+    id_of(u, id);
+    pthread_mutex_lock(&tried_lock);
+    int i = tried_at(id), new = i < 0 || tried[i].what != t;
+    if (i < 0) {
+        if (ntried == USES) memmove(tried, tried + 1, sizeof *tried * (size_t)--ntried);
+        i = ntried++; memcpy(tried[i].id, id, sizeof id);
+    }
+    tried[i].what = t; tried[i].ms = ms; snprintf(tried[i].said, sizeof tried[i].said, "%s", t ? said : "");
+    if (new) {                              /* (not after every question: it is flash) */
+        struct buf b = { 0 };
+        for (i = 0; i < ntried; i++) {
+            for (int k = 0; k < 16; k++) snprintf(hex + 2 * k, 3, "%02x", tried[i].id[k]);
+            puts_(&b, hex); puts_(&b, " "); puts_(&b, troubles[tried[i].what].id); puts_(&b, "\n");
+        }
+        state_path(p, sizeof p, "direct-tried");
+        if (!b.bad) statefile_write(p, 0600, b.p, b.n);
+        buf_free(&b);
+    }
+    pthread_mutex_unlock(&tried_lock);
+}
+
 /* ---------------------------------------------------------------- which speech service */
 
 /* Listening and speaking each have a service and may have a second one ("backup"), which stands in when the first
@@ -298,9 +367,10 @@ static int is_down(int o)
     pthread_mutex_unlock(&note_lock);
     return is;
 }
-static void went(int o, int well)           /* O's service answered, or did not */
+static void went(int part, int o, enum trouble t)      /* how O's service did */
 {
-    char u[256]; int i = 0; service_url(&conf, o, u, sizeof u);
+    char u[256]; int i = 0, well = !t; service_url(&conf, o, u, sizeof u);
+    did_go((struct use){ parts[part], o }, t, 0);
     pthread_mutex_lock(&note_lock);
     while (i < 4 && strcmp(down[i].base, u)) i++;
     if (i == 4 && !well) { i = down_at++ % 4; snprintf(down[i].base, sizeof down[i].base, "%s", u); }
@@ -412,11 +482,11 @@ static enum trouble hear(const int16_t *pcm, size_t n, char *text, size_t cap, i
     int then, o = service_of(HEAR, &then); enum trouble t;
     hurry = then >= 0; t = transcribe(o, pcm, n, text, cap); hurry = 0; *used = o;
     if (t == T_CUT) return t;
-    went(o, !t);
+    went(HEAR, o, t);
     if (t && then >= 0) {
         fprintf(stderr, "direct: listening: the other service instead\n");
         enum trouble u = transcribe(then, pcm, n, text, cap); *used = then;
-        if (u != T_CUT) went(then, !u);
+        if (u != T_CUT) went(HEAR, then, u);
         if (!u || u == T_CUT) return u;
     }
     return t;
@@ -639,11 +709,11 @@ static int speak(unsigned run, const char *text)
     struct speech s = { .gen = run }; int then, o = service_of(SAY, &then); enum trouble t;
     if (!at_home(o)) colour(run, 0);
     hurry = then >= 0; t = voice_it(o, text, speech_data, &s); hurry = 0;
-    if (t != T_CUT) went(o, !t);
+    if (t != T_CUT) went(SAY, o, t);
     if (t && t != T_CUT && !s.began && then >= 0) {
         fprintf(stderr, "direct: speaking: the other service instead\n");
         colour(run, at_home(then));
-        if ((t = voice_it(then, text, speech_data, &s)) != T_CUT) went(then, !t);
+        if ((t = voice_it(then, text, speech_data, &s)) != T_CUT) went(SAY, then, t);
     }
     if (t) noted(t, "Speaking");
     if (s.began) core_tts_end();            /* also for one cut short: main.c waits for it before the next run */
@@ -772,7 +842,7 @@ static void go_live(unsigned run, int route, const char *first, const int16_t *p
     conf_str(route, "title", "that AI", name, sizeof name);
     colour(run, at_home(route));
     if (!live_with(route, first, pcm, n, 0, &f)) {
-        noted(T_NONE, name);
+        noted(T_NONE, name); did_go((struct use){ "live", route }, T_NONE, 0);
         pthread_mutex_lock(&core_lock); if (run == gen) core_pipeline_finish(); pthread_mutex_unlock(&core_lock);
         return;
     }
@@ -782,7 +852,8 @@ static void go_live(unsigned run, int route, const char *first, const int16_t *p
     else {
         fprintf(stderr, "direct: live: no conversation (%s)\n", troubles[t].id);
         if (said[0]) log_private("direct: live: %s said: %s", name, said);
-        noted(t, name); snprintf(sorry, sizeof sorry, troubles[t].say, name);
+        noted(t, name); did_go((struct use){ "live", route }, t, 0);
+        snprintf(sorry, sizeof sorry, troubles[t].say, name);
     }
     if (!reply(run, sorry)) failed(run);
 }
@@ -845,7 +916,7 @@ static void answer(unsigned run, const int16_t *pcm, size_t n, int word)
     LOGT(LOG_REQUESTS, "direct: asking %s\n", name);
     struct buf did = { 0 }; char *a = think(route, q, 1, &did, &t);
     if (!mine(run)) { free(a); buf_free(&did); return; }
-    noted(t, name);
+    noted(t, name); did_go((struct use){ "ai", route }, t, 0);
     if (a) remember(q, did.bad ? NULL : did.p, a);
     buf_free(&did);
     snprintf(sorry, sizeof sorry, troubles[t].say, name);
@@ -955,7 +1026,6 @@ static int entry(const char *what)
 
 /* What all entries have, from J's OBJ into B: address and model.  Its KEY, if one was typed: into KEY, not into B.  0, or -1
  * and why in ERR */
-#define KEY_MAX 400
 static int put_service(struct buf *b, const struct json *j, int obj, const char *who, char key[KEY_MAX], char *err, size_t cap)
 {
     char url[256], model[100];
@@ -1095,14 +1165,17 @@ static void wake_apply(void)
     pthread_mutex_unlock(&core_lock);
 }
 
+static void try_changed(use_id *old, int nold);
 int direct_save(const char *text, char *err, size_t cap)
 {
-    struct json j = { 0 }; struct buf b = { 0 }; char p[300], sys[4096], v[64], key[KEY_MAX]; int n = 0, nn = 0, wakes = 0, rc = -1; static char names[ROUTES_MAX * NAMES_MAX + 1][64];
+    struct json j = { 0 }; struct buf b = { 0 }; struct use u[USES]; use_id old[USES]; int nold; char p[300], sys[4096], v[64], key[KEY_MAX]; int n = 0, nn = 0, wakes = 0, rc = -1; static char names[ROUTES_MAX * NAMES_MAX + 1][64];
     err[0] = 0;
     if (json_parse(&j, text, strlen(text)) || json_type(&j, 0) != J_OBJ) { json_free(&j); snprintf(err, cap, "not understood"); return -1; }
     pthread_mutex_lock(&save_lock);
     state_path(p, sizeof p, "direct.json");
     if (!access(p, F_OK)) conf_load();      /* the keys that stay */
+    nold = uses(&conf, u);
+    for (int i = 0; i < nold; i++) id_of(u[i], old[i]);
     static const char *const part[] = { "listen", "speak" }, *const who[] = { "Listening", "Speaking" }, *const extra[] = { "language", "voice" };
     puts_(&b, "{\"version\":1");
     if (json_get(&j, 0, "connections") >= 0 && json_get(&j, 0, "routes") < 0) {        /* these alone: all else stays as it is saved */
@@ -1161,7 +1234,7 @@ write:
     if (statefile_write(p, 0600, b.p, b.n)) { snprintf(err, cap, "could not be saved: %s", strerror(errno)); goto out; }
     fprintf(stderr, "direct: settings saved, %d AI%s\n", n, n == 1 ? "" : "s");
     pthread_mutex_lock(&note_lock); note.what = T_NONE; pthread_mutex_unlock(&note_lock);      /* it may be what was just put right */
-    if (!conf_load()) { zone_tell(); if (direct_running()) { mcp_fresh(&conf); wake_apply(); } }
+    if (!conf_load()) { try_changed(old, nold); zone_tell(); if (direct_running()) { mcp_fresh(&conf); wake_apply(); } }
     rc = 0;
 out:
     conf_free(); crypto_wipe(key, sizeof key);
@@ -1172,8 +1245,7 @@ out:
     return rc;
 }
 
-/* A try of one entry, asked for on the page: without the speaker, the microphones or the memory of a conversation */
-static struct { int busy, seq; char what[20]; enum trouble t; char text[300]; long ms; } try_;     /* note_lock */
+/* Tests, asked for on the page or after a save: without the speaker, the microphones or the memory of a conversation */
 
 static int count(void *arg, const void *d, size_t n) { (void)d; *(size_t *)arg += n; return 0; }
 /* Before the first switch to this mode nobody may have set the clock, and then no certificate is valid yet */
@@ -1183,51 +1255,91 @@ static void clock_wait(void)
     sntp_enabled(1);
     for (int i = 0; i < 150 && !clock_synced(); i++) usleep(100000);
 }
-static void *try_thread(void *arg)
+static enum trouble try_one(struct use u)
 {
-    char what[20], text[300] = ""; enum trouble t = T_ODD; struct timespec a, b; static const int never = 0; int e; size_t bytes = 0;
-    snprintf(what, sizeof what, "%s", (char *)arg); free(arg);
-    stopper = &never; said[0] = 0;
-    clock_wait();
-    clock_gettime(CLOCK_MONOTONIC, &a);
-    if (conf_load() || (e = entry(what)) < 0) snprintf(said, sizeof said, "save it first");
-    else if (!strncmp(what, "listen", 6)) {
-        int16_t *pcm = calloc(RATE, sizeof *pcm);       /* a second of silence: whether it answers, not what it hears */
-        if (pcm) t = transcribe(e, pcm, RATE, text, sizeof text);
-        free(pcm); text[0] = 0;
-    } else if (!strncmp(what, "speak", 5)) {
-        t = voice_it(e, "Hello.", count, &bytes);
+    enum trouble t = T_ODD; size_t bytes = 0;
+    if (!strcmp(u.as, "listen")) {
+        char text[300]; int16_t *pcm = calloc(RATE, sizeof *pcm);       /* a second of silence: whether it answers, not what it hears */
+        if (pcm) t = transcribe(u.o, pcm, RATE, text, sizeof text);
+        free(pcm);
+    } else if (!strcmp(u.as, "speak")) {
+        t = voice_it(u.o, "Hello.", count, &bytes);
         if (!t && bytes < TTS_RATE / 10) t = T_ODD;
-    } else if (!strncmp(what, "live-", 5)) {
+    } else if (!strcmp(u.as, "live")) {
         struct live_fault f;
         if (direct_running()) mcp_fresh(&conf);         /* with all that a conversation is given */
-        int bad = live_with(e, NULL, NULL, 0, 1, &f);
-        t = bad ? live_trouble(&f) : T_NONE;
+        t = live_with(u.o, NULL, NULL, 0, 1, &f) ? live_trouble(&f) : T_NONE;
     } else {
-        struct buf did = { 0 }; char *s = think(e, "Say hello in one short sentence.", 0, &did, &t);
-        if (s) snprintf(text, sizeof text, "%s", s);
-        free(s); buf_free(&did);
+        struct buf did = { 0 };
+        free(think(u.o, "Say hello in one short sentence.", 0, &did, &t)); buf_free(&did);
     }
-    clock_gettime(CLOCK_MONOTONIC, &b);
-    pthread_mutex_lock(&note_lock);
-    try_.busy = 0; try_.t = t; snprintf(try_.text, sizeof try_.text, "%s", t ? said : text);
-    try_.ms = (long)((b.tv_sec - a.tv_sec) * 1000 + (b.tv_nsec - a.tv_nsec) / 1000000);
-    pthread_mutex_unlock(&note_lock);
+    return t;
+}
+/* the first of WANTED, by the settings as they are now: it may be in them no longer */
+static void try_next(void)
+{
+    struct timespec a, b; struct use u[USES]; use_id want, id; char who[80]; int n = conf_load() ? 0 : uses(&conf, u), i = 0;
+    pthread_mutex_lock(&tried_lock); memcpy(want, wanted[0], sizeof want); pthread_mutex_unlock(&tried_lock);
+    while (i < n && (id_of(u[i], id), memcmp(id, want, sizeof id))) i++;
+    if (i < n) {
+        said[0] = 0;
+        clock_gettime(CLOCK_MONOTONIC, &a); enum trouble t = try_one(u[i]); clock_gettime(CLOCK_MONOTONIC, &b);
+        did_go(u[i], t, (long)((b.tv_sec - a.tv_sec) * 1000 + (b.tv_nsec - a.tv_nsec) / 1000000));
+        if (!t) {                           /* the last trouble was its own: over */
+            if (!strcmp(u[i].as, "listen") || !strcmp(u[i].as, "speak")) snprintf(who, sizeof who, "%s", u[i].as[0] == 'l' ? "Listening" : "Speaking");
+            else conf_str(u[i].o, "title", "that AI", who, sizeof who);
+            pthread_mutex_lock(&note_lock); if (!strcmp(note.who, who)) note.what = T_NONE; pthread_mutex_unlock(&note_lock);
+        }
+    }
     conf_free();
+}
+static void *try_thread(void *arg)
+{
+    static const int never = 0; (void)arg;
+    stopper = &never;
+    clock_wait();
+    pthread_mutex_lock(&tried_lock);
+    while (nwanted) {
+        pthread_mutex_unlock(&tried_lock);
+        try_next();
+        pthread_mutex_lock(&tried_lock);
+        memmove(wanted, wanted + 1, sizeof *wanted * (size_t)--nwanted);
+    }
+    trying = 0;
+    pthread_mutex_unlock(&tried_lock);
     return NULL;
+}
+static int want(const use_id id)
+{
+    pthread_t t; int rc = 0;
+    pthread_mutex_lock(&tried_lock);
+    if (id_in(wanted, nwanted, id) < 0) {
+        if (nwanted == USES) rc = -1; else memcpy(wanted[nwanted++], id, sizeof(use_id));
+        if (!trying) { if (pthread_create(&t, NULL, try_thread, NULL)) { nwanted = 0; rc = -1; } else { pthread_detach(t); trying = 1; } }
+    }
+    pthread_mutex_unlock(&tried_lock);
+    return rc;
+}
+/* After a save: what it changed is tried once, where there is a key or an address to try and no word yet that it works.  OLD:
+ * what the settings had before */
+static void try_changed(use_id *old, int nold)
+{
+    struct use u[USES]; int n = uses(&conf, u); char v[KEY_MAX]; use_id id;
+    for (int i = 0; i < n; i++) {
+        id_of(u[i], id);
+        if (id_in(old, nold, id) >= 0 || (!conf_str(u[i].o, "url", "", v, sizeof v)[0] && !service_key(u[i].o, v, sizeof v)[0]) || (!strcmp(u[i].as, "live") && live_of(u[i].o) < 0)) continue;
+        pthread_mutex_lock(&tried_lock); int k = tried_at(id), works = k >= 0 && !tried[k].what; pthread_mutex_unlock(&tried_lock);
+        if (!works) want(id);
+    }
+    crypto_wipe(v, sizeof v);
 }
 int direct_try(const char *what)
 {
-    pthread_t t; char *w; int rc = -1;
-    if (!strncmp(what, "connection-", 11)) { rc = !conf_load() ? mcp_try(&conf, atoi(what + 11)) : -1; conf_free(); return rc; }
-    w = strdup(what);
-    pthread_mutex_lock(&note_lock);
-    if (w && !try_.busy && !pthread_create(&t, NULL, try_thread, w)) {
-        pthread_detach(t); w = NULL; rc = 0;
-        try_.busy = 1; try_.seq++; snprintf(try_.what, sizeof try_.what, "%s", what);
-    }
-    pthread_mutex_unlock(&note_lock);
-    free(w);
+    use_id id; int rc = conf_load(), link = !strncmp(what, "connection-", 11), e = rc || link ? -1 : entry(what);
+    if (link) rc = rc ? -1 : mcp_try(&conf, atoi(what + 11));
+    else if (e < 0) rc = -1;
+    else { id_of((struct use){ !strncmp(what, "live-", 5) ? "live" : !strncmp(what, "listen", 6) ? "listen" : !strncmp(what, "speak", 5) ? "speak" : "ai", e }, id); rc = want(id); }
+    conf_free();
     return rc;
 }
 
@@ -1284,13 +1396,27 @@ int direct_connect(int direct)
     return statefile_write(p, 0666, "connection\n", 11) ? -1 : 0;
 }
 
-static void status_service(struct buf *b, int o)
+/* "tried": how U did last, null while nobody knows */
+static void status_tried(struct buf *b, const char *key, struct use u)
 {
+    use_id id; char v[60]; id_of(u, id);
+    puts_(b, ",\""); puts_(b, key); puts_(b, "\":");
+    pthread_mutex_lock(&tried_lock);
+    int i = tried_at(id);
+    if (id_in(wanted, nwanted, id) >= 0) puts_(b, "{\"what\":\"trying\"}");
+    else if (i < 0) puts_(b, "null");
+    else { snprintf(v, sizeof v, "{\"ms\":%ld", tried[i].ms); puts_(b, v); put_pair(b, "what", troubles[tried[i].what].id); put_pair(b, "said", tried[i].said); puts_(b, "}"); }
+    pthread_mutex_unlock(&tried_lock);
+}
+static void status_service(struct buf *b, struct use u)
+{
+    int o = u.o;
     static const char *const f[] = { "title", "api", "url", "model", "effort", "language", "voice" }; char v[KEY_MAX], url[256];
     puts_(b, "{\"has_key\":"); puts_(b, service_key(o, v, sizeof v)[0] ? "true" : "false");
     crypto_wipe(v, sizeof v);
     for (size_t i = 0; i < sizeof f / sizeof *f; i++) if (conf_str(o, f[i], "", v, sizeof v)[0]) put_pair(b, f[i], v);
     put_pair(b, "goes_to", service_url(&conf, o, url, sizeof url));
+    status_tried(b, "tried", u);
 }
 char *direct_status(void)
 {
@@ -1307,8 +1433,8 @@ char *direct_status(void)
     put_pair(&b, "wish", speech_wish() == 1 ? "home" : speech_wish() == 0 ? "cloud" : "");
     for (int i = 0; i < 2; i++) {
         int o = any ? json_get(&conf, 0, parts[i]) : -1, k = any ? json_get(&conf, o, "backup") : -1;
-        puts_(&b, i ? ",\"speak\":" : ",\"listen\":"); status_service(&b, o); puts_(&b, at_home(o) ? ",\"home\":true" : ",\"home\":false");
-        if (k >= 0) { puts_(&b, ",\"backup\":"); status_service(&b, k); puts_(&b, at_home(k) ? ",\"home\":true}" : ",\"home\":false}"); }
+        puts_(&b, i ? ",\"speak\":" : ",\"listen\":"); status_service(&b, (struct use){ parts[i], o }); puts_(&b, at_home(o) ? ",\"home\":true" : ",\"home\":false");
+        if (k >= 0) { puts_(&b, ",\"backup\":"); status_service(&b, (struct use){ parts[i], k }); puts_(&b, at_home(k) ? ",\"home\":true}" : ",\"home\":false}"); }
         puts_(&b, "}");
     }
     puts_(&b, ",\"usual\":{\"listen\":\"" HEAR_MODEL "\",\"speak\":\"" SAY_MODEL "\",\"voice\":\"" SAY_VOICE "\"}");
@@ -1319,7 +1445,8 @@ char *direct_status(void)
     if (any) JSON_EACH(&conf, json_get(&conf, 0, "routes"), r) {
         int k = 0;
         if (n++) puts_(&b, ",");
-        status_service(&b, r); if (json_get(&conf, r, "live") >= 0) { puts_(&b, ",\"live\":"); raw(&b, &conf, json_get(&conf, r, "live")); }
+        status_service(&b, (struct use){ "ai", r });
+        if (json_get(&conf, r, "live") >= 0) { puts_(&b, ",\"live\":"); raw(&b, &conf, json_get(&conf, r, "live")); status_tried(&b, "live_tried", (struct use){ "live", r }); }
         puts_(&b, ",\"names\":[");
         JSON_EACH(&conf, json_get(&conf, r, "names"), t) if (json_str(&conf, t, v, 64)) { if (k++) puts_(&b, ","); put_json(&b, v); }
         puts_(&b, "]}");
@@ -1332,12 +1459,6 @@ char *direct_status(void)
     else {
         snprintf(v, sizeof v, "{\"ago_s\":%ld", (long)(mono() - note.at)); puts_(&b, v);
         put_pair(&b, "what", troubles[note.what].id); put_pair(&b, "who", note.who); put_pair(&b, "said", note.said); puts_(&b, "}");
-    }
-    puts_(&b, ",\"test\":");
-    if (!try_.seq) puts_(&b, "null");
-    else {
-        snprintf(v, sizeof v, "{\"seq\":%d,\"busy\":%s,\"ms\":%ld", try_.seq, try_.busy ? "true" : "false", try_.ms); puts_(&b, v);
-        put_pair(&b, "on", try_.what); put_pair(&b, "what", troubles[try_.t].id); put_pair(&b, "text", try_.text); puts_(&b, "}");
     }
     pthread_mutex_unlock(&note_lock);
     puts_(&b, "}");

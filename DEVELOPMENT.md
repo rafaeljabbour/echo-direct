@@ -348,7 +348,8 @@ tested there, but then a failure shows when it is on `main` already.
 be there (wait for the thing itself; no longer sleep, no retry), or hassmic has a race. A hunt runs every test many
 times, as crowded as CI does, on GitHub's runners, and prints a table (test, runs, failures, first failing line) in the
 run's summary: every Monday by itself, or `gh workflow run build.yml -r <branch> -f repeat=8` (about 10 minutes a
-round). `-f jobs=6` crowds the runners, which brings a rare race out sooner; look at what fails there before you call it one. For one test on a PC: `tests/run.py --repeat 20 <name>`.
+round). `-f jobs=6` crowds the runners, which brings a rare race out sooner; look at what fails there before you call it one.
+`-f tests="direct direct-long"` hunts only those. For one test on a PC: `tests/run.py --repeat 20 <name>`.
 
 **The tests in CI.** One job, `prepare`, gets the packages the tests need (libopus, sbc-tools, mksh, netcat; their
 files under `ci-root/`, kept in the Actions cache per runner image, so apt runs only when GitHub's image is new),

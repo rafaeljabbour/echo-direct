@@ -34,6 +34,10 @@ on:
         description: Tests at once on a runner (2 as CI; 6 crowds them, which brings races out sooner)
         type: number
         default: 2
+      tests:
+        description: Only these, by their names in tests/run.py (none, all of them and make unit)
+        type: string
+        default: ''
   schedule:
     - cron: '17 2 * * 1'                # the weekly hunt (REPEAT)
 
@@ -49,6 +53,7 @@ env:
   NDK_SHA256: ad7ce5467e18d40050dc51b8e7affc3e635c85bd8c59be62de32352328ed467e
   REPEAT: ${{ inputs.repeat || (github.event_name == 'schedule' && 10) || 0 }}      # not 0: a hunt (tests/run.py --repeat)
   JOBS: ${{ inputs.jobs || 2 }}
+  TESTS: ${{ inputs.tests }}
 
 jobs:
   version:
@@ -389,9 +394,10 @@ jobs:
       # a hunt takes an hour or so of these, and the account has 20 jobs at once: main's own build must not wait for it
       max-parallel: ${{ (inputs.repeat || github.event_name == 'schedule') && 4 || 8 }}
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        # a hunt of only some tests: three, or none of them has enough to be crowded
+        shard: ${{ fromJSON(inputs.tests && '[1, 2, 3]' || '[1, 2, 3, 4, 5, 6, 7, 8]') }}
     env:
-      SHARDS: 8
+      SHARDS: ${{ inputs.tests && 3 || 8 }}
     steps:
       # The whole history, as prepare has it: the build id is git describe's, whose abbreviation git sizes by the
       # objects it has (8 digits here, 7 in a clone of one commit), and tests compare make version with what
@@ -427,7 +433,7 @@ jobs:
       - name: User namespaces
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
       - name: Tests
-        run: .venv/bin/python tests/run.py -j $JOBS --strict --repeat $REPEAT --skip unit --shard ${{ matrix.shard }}/$SHARDS
+        run: .venv/bin/python tests/run.py -j $JOBS --strict --repeat $REPEAT --skip unit --shard ${{ matrix.shard }}/$SHARDS $TESTS
       - name: Test logs
         if: failure() || env.REPEAT != '0'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7
@@ -439,6 +445,7 @@ jobs:
   # is compiling
   unit:
     needs: prepare
+    if: ${{ !inputs.tests }}
     runs-on: ubuntu-latest
     timeout-minutes: ${{ (inputs.repeat || github.event_name == 'schedule') && 180 || 15 }}
     strategy:

@@ -2,6 +2,11 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-26 — Set up one Echo, copy to the others
+
+- **AI** > **Your other Echos** > **Copy…** gives your paired Echos the same AIs, keys, connections and instructions. It goes sealed, straight from
+  Echo to Echo.
+
 ## 2026-12-26 — How much you use it
 
 - **The Overview counts this month:** the questions each AI answered and the minutes you talked live with it. The Echo counts by itself and

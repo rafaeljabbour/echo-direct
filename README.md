@@ -25,7 +25,7 @@ your own server (Ollama, LM Studio). No Alexa, no hub, and no PC once it is inst
 - **Or a live one**, with Gemini or ChatGPT: "Alexa, talk to Gemini", then speak back and forth
   [without the wake word](docs/direct.md#live-conversations).
 - **Several Echos work together.** Only the one that heard you best answers, and you can
-  [talk from one to another](docs/direct.md#several-echos).
+  [talk from one to another](docs/direct.md#several-echos). Set up one and copy its AIs to the rest.
 - **Says what is wrong**, aloud: no credit left, a key that is not accepted, a service that is down.
 - **Or all Home Assistant.** One button makes it a Home Assistant voice satellite instead.
 

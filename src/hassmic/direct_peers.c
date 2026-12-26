@@ -1,4 +1,5 @@
-/* What the Echos of one network ask each other in direct mode: which room one is in, and to say something aloud.
+/* What the Echos of one network ask each other in direct mode: which room one is in, to say something aloud, and to take over the
+ * AIs and all else on the AI page.
  *
  * An Echo asks another straight at its settings page's port, POST /api/direct-peer, so it knows whether it was heard; its address
  * comes from the signed beacons (arb.c).  Request and answer are JSON, sealed with a key that only the Echos of the network can
@@ -6,7 +7,8 @@
  * for and when it was made, and one that has something done is taken once: a recording of it is worth nothing to anybody.
  *
  *   {"to": node, "at": unix time, "do": "room"}               -> {"room": the note on its settings page, "" for none}
- *   {... "do": "say", "from": room or "", "text": ...}        -> {"said": true} or {"no": why not} */
+ *   {... "do": "say", "from": room or "", "text": ...}        -> {"said": true} or {"no": why not}
+ *   {... "do": "take", "settings": direct.json, keys and all}  -> {"taken": true} or {"no": why not} */
 #include "direct_peers.h"
 #include <arpa/inet.h>
 #include <pthread.h>
@@ -67,8 +69,9 @@ static char *ask(const char *node, const struct buf *ask, const struct limit *l,
     if (t && (p = strstr(t, node)) && p[strlen(node)] == '=') port = atoi(p + strlen(node) + 1);
     inet_ntop(AF_INET, &(struct in_addr){ ip }, where, sizeof where); snprintf(at, sizeof at, "http://%s:%d", where, port);
     puts_(&q, "{\"to\":"); put_json(&q, node); putf(&q, ",\"at\":%lld,", (long long)time(NULL)); put(&q, ask->p, ask->n); puts_(&q, "}"); q.bad |= ask->bad;
-    seal(&body, key, NULL, &q, nonce);
-    if (!wire_post(&(struct post){ .base = at, .path = "/api/direct-peer", .auth = "", .key = "", .headers = (const char *const[]){ "Content-Type: text/plain", NULL }, .connect_s = 2,
+    seal(&body, key, NULL, &q, nonce); if (q.p) crypto_wipe(q.p, q.n);
+    if (body.n > WEB_BODY_MAX) *why = "it is too much to send";
+    else if (!wire_post(&(struct post){ .base = at, .path = "/api/direct-peer", .auth = "", .key = "", .headers = (const char *const[]){ "Content-Type: text/plain", NULL }, .connect_s = 2,
                                    .total_s = limit_s(limit_end(l, 4000)), .stop = l ? l->stop : NULL }, &body, &out, &f)) {
         *why = "it gave no answer that makes sense";
         if (out.p && !out.bad && (text = opened(out.p, key, nonce, back)) && json_parse(j, text, strlen(text))) { free(text); text = NULL; }
@@ -140,31 +143,30 @@ void peers_node(const char *name, char node[64])
     for (int i = 0; i < n; i++) if (!strcasecmp(p[i].room, name)) { memcpy(node, p[i].node, 64); return; }
 }
 
-/* ---------------------------------------------------------------- something said there */
+/* ---------------------------------------------------------------- something done there */
 
-struct saying { struct peer to; const struct buf *q; const struct limit *l; pthread_t t; int on; char no[120]; };      /* no: "" it is said there */
-static void *say_there(void *arg)
+struct telling { struct peer to; const struct buf *q; const struct limit *l; pthread_t t; int on; char no[200]; };     /* no: "" it is done */
+static void *tell_one(void *arg)
 {
-    struct saying *s = arg; const char *why; struct json j = { 0 }; char *text = ask(s->to.node, s->q, s->l, &j, &why);
+    struct telling *s = arg; const char *why; struct json j = { 0 }; char *text = ask(s->to.node, s->q, s->l, &j, &why);
     if (!text) snprintf(s->no, sizeof s->no, "%s", why);
-    else if (!json_bool(&j, json_get(&j, 0, "said"), 0) && !json_str(&j, json_get(&j, 0, "no"), s->no, sizeof s->no)) snprintf(s->no, sizeof s->no, "it did not say why");
+    else json_str(&j, json_get(&j, 0, "no"), s->no, sizeof s->no);
     json_free(&j); free(text);
     return NULL;
 }
-void peers_say(const char *name, const char *text, const struct limit *l, struct buf *b)
+/* The Echo NAME, NULL: all others at the same time, asked for Q.  Into B, as JSON: where that is DONE and where not */
+static void tell(const char *name, const struct buf *q, const struct limit *l, const char *done, struct buf *b)
 {
-    struct saying s[PEERS]; struct peer p[PEERS]; char node[64] = "", room[96]; struct buf q = { 0 }; int n = named(p), k = 0;
+    struct telling s[PEERS]; struct peer p[PEERS]; char node[64] = ""; int n = named(p), k = 0;
     if (name) peers_node(name, node);
-    web_note(room, sizeof room);
-    puts_(&q, "\"do\":\"say\",\"from\":"); put_json(&q, room); puts_(&q, ",\"text\":"); put_json(&q, text);
-    for (int i = 0; i < n; i++) if (!name || !strcmp(p[i].node, node)) {        /* all at the same time: it is one announcement */
-        s[k] = (struct saying){ .to = p[i], .q = &q, .l = l }; s[k].on = !pthread_create(&s[k].t, NULL, say_there, &s[k]);
-        if (!s[k].on) say_there(&s[k]);
+    for (int i = 0; i < n; i++) if (!name || !strcmp(p[i].node, node)) {
+        s[k] = (struct telling){ .to = p[i], .q = q, .l = l }; s[k].on = !pthread_create(&s[k].t, NULL, tell_one, &s[k]);
+        if (!s[k].on) tell_one(&s[k]);
         k++;
     }
     for (int i = 0; i < k; i++) if (s[i].on) pthread_join(s[i].t, NULL);
     for (int no = 0; no < 2; no++) {
-        int c = 0; puts_(b, no ? ",\"not_said_at\":[" : "{\"said_at\":[");
+        int c = 0; putf(b, no ? ",\"not_%s\":[" : "{\"%s\":[", done);
         for (int i = 0; i < k; i++) if (!s[i].no[0] == !no) {
             if (c++) puts_(b, ",");
             if (no) puts_(b, "{\"echo\":");
@@ -174,7 +176,20 @@ void peers_say(const char *name, const char *text, const struct limit *l, struct
         puts_(b, "]");
     }
     if (!k) puts_(b, ",\"error\":\"there is no such Echo now\"");
-    puts_(b, "}"); buf_free(&q);
+    puts_(b, "}");
+}
+void peers_say(const char *name, const char *text, const struct limit *l, struct buf *b)
+{
+    char room[96]; struct buf q = { 0 }; web_note(room, sizeof room);
+    puts_(&q, "\"do\":\"say\",\"from\":"); put_json(&q, room); puts_(&q, ",\"text\":"); put_json(&q, text);
+    tell(name, &q, l, "said_at", b); buf_free(&q);
+}
+void peers_give(const char *settings, struct buf *b)
+{
+    struct buf q = { 0 }; puts_(&q, "\"do\":\"take\",\"settings\":"); puts_(&q, settings);
+    tell(NULL, &q, NULL, "copied_to", b);
+    if (q.p) crypto_wipe(q.p, q.n);
+    buf_free(&q);
 }
 
 /* ---------------------------------------------------------------- being asked */
@@ -198,9 +213,18 @@ static const char *say_here(const struct json *j)      /* NULL, or why not */
     snprintf(all, sizeof all, "%s%s: %s", from[0] ? "From " : "Announcement", from, text);
     return tools_aloud(all);
 }
+static int take_here(const struct json *j, char *no, size_t cap)
+{
+    struct buf s = { 0 }; int k = json_get(j, 0, "settings"), rc;
+    if (k >= 0) wire_raw(&s, j, k);
+    rc = direct_take(s.p && !s.bad ? s.p : "", no, cap);
+    if (s.p) crypto_wipe(s.p, s.n);
+    buf_free(&s);
+    return rc;
+}
 int peers_answer(const char *body, struct buf *out)
 {
-    uint8_t key[32], nonce[NONCE], mine[NONCE]; struct json j = { 0 }; struct buf a = { 0 }; char what[16], to[64], room[96]; int rc = -1;
+    uint8_t key[32], nonce[NONCE], mine[NONCE]; struct json j = { 0 }; struct buf a = { 0 }; char what[16], to[64], room[96], why[200]; const char *no = NULL; int rc = -1;
     if (arb_derive(LABEL, key)) return -1;
     char *text = opened(body, key, NULL, nonce);
     if (!text || json_parse(&j, text, strlen(text))) goto out;
@@ -208,12 +232,15 @@ int peers_answer(const char *body, struct buf *out)
     json_str(&j, json_get(&j, 0, "to"), to, sizeof to); json_str(&j, json_get(&j, 0, "do"), what, sizeof what);
     if (strcmp(to, core_node_name()) || off > SKEW_S || off < -SKEW_S) goto out;
     if (!strcmp(what, "room")) { web_note(room, sizeof room); puts_(&a, "{\"room\":"); put_json(&a, room); puts_(&a, "}"); }
-    else if (strcmp(what, "say")) puts_(&a, "{\"no\":\"its software is older and cannot do this yet\"}");
     else if (!first_time(nonce)) goto out;
-    else { const char *no = say_here(&j); if (no) { puts_(&a, "{\"no\":"); put_json(&a, no); puts_(&a, "}"); } else puts_(&a, "{\"said\":true}"); }
+    else if (!strcmp(what, "say")) { if (!(no = say_here(&j))) puts_(&a, "{\"said\":true}"); }
+    else if (!strcmp(what, "take")) { if (take_here(&j, why, sizeof why)) no = why; else puts_(&a, "{\"taken\":true}"); }
+    else no = "its software is older and cannot do this yet";
+    if (no) { puts_(&a, "{\"no\":"); put_json(&a, no); puts_(&a, "}"); }
     seal(out, key, nonce, &a, mine);
     rc = out->bad ? -1 : 0;
 out:
+    if (text) crypto_wipe(text, strlen(text));
     crypto_wipe(key, sizeof key); json_free(&j); free(text); buf_free(&a);
     return rc;
 }

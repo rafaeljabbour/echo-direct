@@ -124,7 +124,6 @@ extern const int web_nassets;
 
 #define MAX_CONN    8
 #define MAX_CLIENTS 32               /* a browser has a key per Echo page it opened, and each Echo may know all of them */
-#define MAX_BODY    16384
 /* HASSMIC_LOGIN_MS=<wait>[:<quiet>] for the tests (one number: the quiet time half of it) */
 static int LOGIN_MS = 60000;        /* a wait for the button lasts this long: a person reads the page, walks to the Echo, presses */
 static int QUIET_MS = 30000;        /* after any wait: no login of another browser that is not approved is armed for this long (login section) */
@@ -1299,8 +1298,8 @@ static int read_request(int fd, struct req *r)
      * everything else is a few lines */
     long max = !strncmp(r->path, "/api/artifact/chunk/", 20) || !strncmp(r->path, "/api/plugins/", 13) ? ART_CHUNK_MAX : !strncmp(r->path, "/api/mww/add/", 13) ? MWW_MODEL_MAX + 16384
              : !strncmp(r->path, "/api/ring/design/", 17) || !strcmp(r->path, "/api/ring/live") ? RD_TEXT_MAX
-             : !strcmp(r->path, "/api/timer-sound") || !strncmp(r->path, "/api/sound/", 11) || !strncmp(r->path, "/api/sound-pack/", 16) ? SOUND_CUSTOM_MAX : MAX_BODY;
-    if (cl < 0 || (cl > MAX_BODY && (cl > max || !approved_key(r->pub)))) return -2;
+             : !strcmp(r->path, "/api/timer-sound") || !strncmp(r->path, "/api/sound/", 11) || !strncmp(r->path, "/api/sound-pack/", 16) ? SOUND_CUSTOM_MAX : WEB_BODY_MAX;
+    if (cl < 0 || (cl > WEB_BODY_MAX && (cl > max || !approved_key(r->pub)))) return -2;
     if (!(r->body = malloc((size_t)cl + 1))) return -1;
     size_t have = n - hl < (size_t)cl ? n - hl : (size_t)cl;
     memcpy(r->body, hdr + hl, have);
@@ -2307,6 +2306,7 @@ static void respond_secret(int fd, struct req *r, const char *name, char *secret
  *                    "plan {...}"      a reminder or routine, as the AIs set one: "text", "at", "repeat", "carry_out" (direct_tools.c)
  *                    "cancel <number>"   a timer, reminder or routine ("timers" of GET); 0: all
  *                    "disconnect"      the phones connected by Bluetooth let go (a2dp_leave)
+ *                    "copy"            all that "save" sets goes to the other Echos of the network, sealed -> peers_give()
  *                    "wake <id>"       the wake word ("wake" of GET)
  *                    "pairing"         this Echo's Sendspin pairing token, for Music Assistant, sealed for this browser alone
  *                                      (seal2 "hassmic seal back 3") -> {"pairing": {"nonce", "sealed"}}; direct mode only: with
@@ -2334,6 +2334,9 @@ static void direct_api(int fd, struct req *r)
         tools_plan(r->body + 5, err, sizeof err);
     } else if (post && !strncmp(r->body, "cancel ", 7) && isdigit((unsigned char)r->body[7]) && strspn(r->body + 7, "0123456789") == strlen(r->body + 7) && strlen(r->body + 7) < 10) {
         if (!tools_cancel(atoi(r->body + 7))) snprintf(err, sizeof err, "it is over already");
+    } else if (post && !strcmp(r->body, "copy")) {
+        char *s = direct_give();
+        respond_sjson(fd, r, s ? 200 : 503, s ? s : "{\"error\":\"no memory\"}"); free(s); return;
     } else if (post && !strcmp(r->body, "disconnect")) {
         if (a2dp_leave() < 0) snprintf(err, sizeof err, "Bluetooth audio is not available");
     } else if (post && !strcmp(r->body, "pairing")) {

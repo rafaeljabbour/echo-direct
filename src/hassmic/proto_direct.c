@@ -185,12 +185,12 @@ static int key_at(const struct json *j, const char *url, char *out, size_t cap) 
     out[0] = 0;
     return 0;
 }
-static int own_key(const char *label, const char *url, char *out, size_t cap)          /* a saved one.  As key_at */
+static int own_key(const struct json *j, const char *label, const char *url, char *out, size_t cap)        /* one that J has.  As key_at */
 {
-    struct use u[USES]; int n = uses(&conf, u), i = atoi(label);
-    JSON_EACH(&conf, json_get(&conf, 0, "keys"), k) if (json_streq(&conf, json_get(&conf, k, "own"), label)) return key_for(&conf, k, url, out, cap);
+    struct use u[USES]; int n = uses(j, u), i = atoi(label);
+    JSON_EACH(j, json_get(j, 0, "keys"), k) if (json_streq(j, json_get(j, k, "own"), label)) return key_for(j, k, url, out, cap);
     out[0] = 0;
-    return json_get(&conf, 0, "keys") < 0 && i >= 0 && i < n && key_for(&conf, u[i].o, url, out, cap);
+    return json_get(j, 0, "keys") < 0 && i >= 0 && i < n && key_for(j, u[i].o, url, out, cap);
 }
 static const char *own_label(int o, char *out, size_t cap)     /* of O's own key, "" where it uses the service's */
 {
@@ -204,7 +204,7 @@ static const char *own_label(int o, char *out, size_t cap)     /* of O's own key
 static const char *service_key(int o, char *out, size_t cap)
 {
     char url[256], own[20]; service_url(&conf, o, url, sizeof url);
-    if (own_label(o, own, sizeof own)[0]) own_key(own, url, out, cap); else key_at(&conf, url, out, cap);
+    if (own_label(o, own, sizeof own)[0]) own_key(&conf, own, url, out, cap); else key_at(&conf, url, out, cap);
     return out;
 }
 
@@ -1256,7 +1256,7 @@ static int put_service(struct buf *b, const struct json *j, int obj, const char 
     if (model[0]) put_pair(b, "model", model);
     if (!own || mine < 0) return 0;
     service_url(j, obj, url, sizeof url); typed = key[0] != 0;
-    if (typed ? fresh_id(label) : take(j, obj, "own", 1, label, sizeof label) || !own_key(label, url, key, sizeof key)) {
+    if (typed ? fresh_id(label) : take(j, obj, "own", 1, label, sizeof label) || (!own_key(j, label, url, key, sizeof key) && !own_key(&conf, label, url, key, sizeof key))) {
         snprintf(err, cap, "%s: its own key has to be typed again", who); return -1; }
     put_pair(b, "own", label);
     puts_(own, ",{\"url\":"); put_json(own, url); put_pair(own, "own", label); put_pair(own, "key", key); puts_(own, "}");
@@ -1411,7 +1411,7 @@ static void wake_apply(void)
 }
 
 static void try_changed(use_id *old, int nold);
-int direct_save(const char *text, char *err, size_t cap)
+static int save(const char *text, int theirs, char *err, size_t cap)       /* THEIRS: another Echo's, not begun from what is saved here */
 {
     struct json j = { 0 }; struct buf b = { 0 }, own = { 0 }; struct use u[USES]; use_id old[USES]; int nold; char p[300], sys[4096], v[64], rev[20], had[20]; int n = 0, nn = 0, wakes = 0, rc = -1; static char names[ROUTES_MAX * NAMES_MAX + 1][64];
     err[0] = 0;
@@ -1420,7 +1420,7 @@ int direct_save(const char *text, char *err, size_t cap)
     state_path(p, sizeof p, "direct.json");
     if (access(p, F_OK) || conf_load()) conf_free();       /* (it has the keys that stay) */
     /* A save says all of it, so it must have begun with what is saved now: else it would undo what another page changed */
-    if (strcmp(conf_str(0, "rev", "", had, sizeof had), field(&j, 0, "rev", "", rev, sizeof rev))) {
+    if (!theirs && strcmp(conf_str(0, "rev", "", had, sizeof had), field(&j, 0, "rev", "", rev, sizeof rev))) {
         snprintf(err, cap, "these settings were changed on another page meanwhile, so nothing was saved"); rc = -2; goto out; }
     if (fresh_id(rev)) { snprintf(err, cap, "could not be saved: no random numbers"); goto out; }
     nold = uses(&conf, u);
@@ -1493,6 +1493,18 @@ out:
     if (own.p) crypto_wipe(own.p, own.n);
     buf_free(&b); buf_free(&own);
     return rc;
+}
+
+int direct_save(const char *text, char *err, size_t cap) { return save(text, 0, err, cap); }
+int direct_take(const char *text, char *err, size_t cap) { return save(text, 1, err, cap); }
+char *direct_give(void)
+{
+    struct buf b = { 0 };
+    peers_fresh();
+    if (conf_load()) puts_(&b, "{\"copied_to\":[],\"not_copied_to\":[]}"); else peers_give(conf_text, &b);
+    conf_free();
+    if (b.bad) { buf_free(&b); return NULL; }
+    return b.p;
 }
 
 /* Tests, asked for on the page or after a save: without the speaker, the microphones or the memory of a conversation */
@@ -1711,7 +1723,7 @@ char *direct_status(void)
     puts_(&b, ",\"speech_services\":"); speech_services(&b);
     /* where the next request's speech goes, a service that is down now left out: as service_of() will choose */
     for (int i = 0; i < 2; i++) { int x; put_pair(&b, i ? "speaks" : "hears", any ? at_home(service_of(i, &x)) ? "home" : "cloud" : ""); }
-    puts_(&b, ",\"usage\":"); usage_put(&b); puts_(&b, ",\"timers\":"); tools_items(&b); status_wake(&b);
+    peers_fresh(); puts_(&b, ",\"echos\":["); peers_names(&b); puts_(&b, "],\"usage\":"); usage_put(&b); puts_(&b, ",\"timers\":"); tools_items(&b); status_wake(&b);
     puts_(&b, ",\"routes\":[");
     if (any) JSON_EACH(&conf, json_get(&conf, 0, "routes"), r) {
         int k = 0;

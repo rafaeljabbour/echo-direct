@@ -136,7 +136,7 @@ with any that is already paired, one at a time. The others come along by themsel
 
 > [!IMPORTANT]
 > Pair on a network you trust, such as your own Wi-Fi at home. In those two minutes, somebody already on it could join the Echos' network
-> too, and whoever is in it can start a Drop In, which connects at once. Afterwards the **Echos** page should show your
+> too, and whoever is in it can start a Drop In, which connects at once, and replace what is on the AI page. Afterwards the **Echos** page should show your
 > Echos as paired, and none you do not know. To have every Drop In wait for a press: **Drop In answers** > **After the action button**.
 > [More](SECURITY.md#arbitration-between-echos).
 
@@ -145,6 +145,10 @@ Echos only as programs on a PC. During a Drop In between two Echos in one room y
 
 **Give each Echo its room.** Press **Add a note** under its name on its own settings page and write "Kitchen". The other Echos know it a minute later,
 and you can say "drop in on the kitchen". Without a note, or when two have the same, an Echo goes by the name it gave itself (`echo-dot-3-5695c4`).
+
+**Set up one, copy to the others.** On the AI page, **Your other Echos** > **Copy…** gives them all that is on that page in place of what they have: the AIs with their
+keys, listening and speaking, connections, town and instructions. It goes straight from Echo to Echo, sealed as announcements are, and only when
+you press the button: no Echo can ask another for its keys. Senses, radio stations, the volume and all other settings stay as they are; **Compare & copy** is for those.
 
 **Announcements:** "Alexa, tell everyone that dinner is ready", or "tell the kids to come down". The others say it once, in their own
 voice: "From Living room: Kids, come down." If one was not reached, or has **Do not disturb** on, the AI tells you. One that answers through Home Assistant

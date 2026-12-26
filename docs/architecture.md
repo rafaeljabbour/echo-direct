@@ -125,7 +125,7 @@ through it, as only text passes. **Not planned until somebody wants it;** the co
 |---|---|---|
 | Only the closest Echo answers | body, switched on for direct mode | `arb.c`, in direct mode too; there Echos are paired with their buttons |
 | Drop In | the same; starting one by voice is a tool of the brain | `dropin.c`, and `drop_in` in `direct_tools.c` |
-| Echos that ask each other something: rooms and announcements today, timers of other rooms next | brain | `direct_peers.c`: a sealed request from Echo to Echo, its key and the address from `arb.c`. Not the network's broadcast messages: those are short, and nobody knows whether they arrived |
+| Echos that ask each other something: rooms, announcements and the AI page's settings today, timers of other rooms next | brain | `direct_peers.c`: a sealed request from Echo to Echo, its key and the address from `arb.c`. Not the network's broadcast messages: those are short, and nobody knows whether they arrived |
 | Words on the Show's screen | brain, through the door | `screen_words()`, called by direct mode too; not for live conversations |
 | Touch buttons for lights and scenes | drawing in the body, contents from the brain | touch works; no screen of this kind yet |
 | Music on several Echos | nothing to build | Music Assistant groups |

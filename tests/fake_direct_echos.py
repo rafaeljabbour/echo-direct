@@ -124,6 +124,19 @@ def main():
         said_ = [x for x in between if x[1] == 200]; assert said_ and not any(w in x[0] + x[2] for x in between for w in (b"dinner", b"room", "K\u00fcche".encode().hex().encode())), "readable on the way"
         n = len(spoken(b)); last_ = said_[-1][0]; assert post(b.web, last_)[0] == 403 and post(a.web, last_)[0] == 403 and post(b.web, last_[:-1] + (b"0" if last_[-1:] != b"0" else b"1"))[0] == 403 and post(b.web, b"")[0] == 403 and post(b.web, b"zz" * 60)[0] == 403
         time.sleep(1); assert len(spoken(b)) == n; print("ok   it is sealed on the way, and a recording of it does nothing")
+        # ------------------------------------------------------------ the AI page's settings, taken over there
+        kept = lambda e: json.load(open(os.path.join(e.dir, "direct.json"))); page = lambda e, body=None: json.loads(e.page.call("POST" if body else "GET", "/api/direct", *([body] if body else []))[2])
+        mine, theirs = kept(a), kept(b); assert page(a)["echos"] == ["K\u00fcche"] and page(b)["echos"] == ["Living room"], page(a)["echos"]
+        own = {"title": "Second account", "names": ["two"], "api": "openai", "url": mine["routes"][1]["url"], "model": "g", "own": "abcd"}
+        mine["routes"].append(own); mine["keys"] = [{"url": own["url"], "key": "K-all"}, {"url": own["url"], "own": "abcd", "key": "K-own"}]; mine["connections"] = [{"title": "House", "url": f"{at}/house", "key": "K-house", "on": False, "off": ["x"]}]; mine["prompt"] = "Be kind."
+        json.dump(mine, open(os.path.join(a.dir, "direct.json"), "w")); n = len(between); assert page(a, b"copy") == {"copied_to": ["K\u00fcche"], "not_copied_to": []}
+        got = kept(b); assert [r["title"] for r in got["routes"]] == [r["title"] for r in mine["routes"]] and got["connections"] == [{**mine["connections"][0]}] and got["prompt"] == "Be kind.", got
+        r = next(x for x in got["routes"] if x["title"] == "Second account"); keys = {(k["url"], k.get("own")): k["key"] for k in got["keys"]}; assert keys[own["url"], None] == "K-all" and keys[own["url"], r["own"]] == "K-own" and got["rev"] != mine.get("rev"), got
+        sent = [x for x in between[n:] if len(x[0]) > 1500]; assert sent and not any(w in x[0] + x[2] for x in sent for w in (b"K-own", b"K-own".hex().encode()))
+        json.dump(theirs, open(os.path.join(b.dir, "direct.json"), "w")); assert post(b.web, sent[-1][0])[0] == 403 and kept(b) == theirs
+        json.dump({"listen": {}, "routes": [{"title": ""}]}, open(os.path.join(a.dir, "direct.json"), "w")); d_ = page(a, b"copy"); assert d_["copied_to"] == [] and "title" in d_["not_copied_to"][0]["why"] and kept(b) == theirs, d_
+        mine = {k: v for k, v in mine.items() if k != "rev"}; mine["routes"].pop(); mine["keys"] = mine["connections"] = []; mine.pop("prompt"); json.dump(mine, open(os.path.join(a.dir, "direct.json"), "w"))
+        print("ok   the AIs, keys and connections are copied to the other Echo, sealed; a recording of it and nonsense change nothing there")
         d_ = announce(a, "Bathroom"); assert d_["said_at"] == [] and "no such Echo" in d_["error"], d_
         b.stop(); d_ = announce(a, "K\u00fcche"); assert d_["said_at"] == [] and d_["not_said_at"][0]["echo"] == "K\u00fcche" and d_["not_said_at"][0]["why"], d_
         b.start(ARB); together(a, b); print("ok   one that is not there, or off: the AI is told")

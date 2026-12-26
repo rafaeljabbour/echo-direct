@@ -10,5 +10,6 @@ void peers_node(const char *name, char node[64]);       /* the Echo that peers_n
 /* TEXT said aloud at the Echo NAME, NULL: at all others.  What the AI is told of it, as JSON.  L: the question's limit */
 #define PEERS_TEXT 300                      /* bytes */
 void peers_say(const char *name, const char *text, const struct limit *l, struct buf *b);
+void peers_give(const char *settings, struct buf *b);  /* direct.json for all others, sealed; {"copied_to": [names], "not_copied_to": [{"echo", "why"}]} */
 int  peers_answer(const char *body, struct buf *out);   /* another Echo's request (web.c /api/direct-peer): 0, or -1: not from our network, or an old one */
 #endif

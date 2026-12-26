@@ -2,6 +2,14 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-26 — Echo Dot 3: no more restart after a day and a half
+
+- **An Echo Dot 3 no longer runs out of memory after about 35 hours.** Amazon's app starter kept trying to start a
+  metrics app that cannot reach the cloud and lost a little memory each time, about 30 MB an hour, until the Dot restarted
+  by itself. It is stopped now, as on the newer models. Found and measured by the owner of six Dot 3s (#454).
+
+## 2026-12-25 — Settings page: small grey text is easier to read
+
 ## 2026-12-26 — Stories to the end
 
 - **"Tell me a story."** A long answer is said to its end. Until now it stopped in the middle of a sentence after about three minutes, much sooner in Hindi, and

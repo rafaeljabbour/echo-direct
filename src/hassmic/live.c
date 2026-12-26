@@ -177,6 +177,14 @@ void live_failed(int status, const char *code, const char *said)
     }
     pthread_mutex_unlock(&mu);
 }
+char *live_string(const struct json *j, int t)
+{
+    if (json_type(j, t) != J_STR) return NULL;
+    size_t cap = (size_t)(j->t[t].end - j->t[t].start) + 1; char *d = malloc(cap);
+    if (d) json_str(j, t, d, cap);
+    return d;
+}
+
 /* The sound that waits for the speaker, all with mu held.  The reader never waits for room in it: what else the service
  * says ("the user talks over you") comes behind the sound */
 static void play_clear(void)

@@ -67,6 +67,7 @@ int  live_cut(char *item, size_t cap);                  /* the user talks over i
 void live_talker(int on);                               /* the user speaks, or no longer */
 void live_heard(const char *words);                     /* what the user said, whole or bit by bit */
 void live_said(const char *words);                      /* what the AI said, for the log */
+char *live_string(const struct json *j, int t);         /* a string of J of any length, to be freed; NULL: none */
 void live_tool(const char *id, const char *name, const char *args);     /* it wants a tool; ARGS: JSON, copied */
 void live_tools_go(void);                               /* these were all for now: run them, then told() */
 void live_untool(const char *id);                       /* it no longer wants the answer of that one */

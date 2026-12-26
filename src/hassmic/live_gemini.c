@@ -44,23 +44,14 @@ static void text(const char *words)
     live_send(&b);
 }
 
-/* a string of J, unescaped (it may write "=" as \u003d), to be freed; NULL: none */
-static char *string(const struct json *j, int t)
-{
-    if (json_type(j, t) != J_STR) return NULL;
-    size_t cap = (size_t)(j->t[t].end - j->t[t].start) + 1; char *s = malloc(cap);
-    if (s) json_str(j, t, s, cap);
-    return s;
-}
-
 static void content(const struct json *j, int c)
 {
     char words[400];
     if (json_bool(j, json_get(j, c, "interrupted"), 0)) { live_cut(NULL, 0); said_all(); }
     if (json_str(j, json_get(j, json_get(j, c, "inputTranscription"), "text"), words, sizeof words)) live_heard(words);
     JSON_EACH(j, json_get(j, json_get(j, c, "modelTurn"), "parts"), p) {
-        char *d = string(j, json_get(j, json_get(j, p, "inlineData"), "data"));
-        if (d) live_voice(d, strlen(d), "");
+        char *d = live_string(j, json_get(j, json_get(j, p, "inlineData"), "data"));
+        if (d) live_voice(d, strlen(d), "");           /* (unescaped: it may write "=" as \u003d) */
         free(d);
     }
     if (json_str(j, json_get(j, json_get(j, c, "outputTranscription"), "text"), words, sizeof words)) { size_t l = strlen(said); snprintf(said + l, sizeof said - l, "%s", words); }

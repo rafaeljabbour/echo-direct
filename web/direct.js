@@ -433,7 +433,7 @@ function dirPlaceForm() {
   box.focus();
 }
 async function dirPromptForm() {
-  const box = h('textarea', { id: 'dir-prompt', rows: 9, maxlength: '3000', spellcheck: 'true' });
+  const box = h('textarea', { id: 'dir-prompt', rows: 5, maxlength: '3000', spellcheck: 'true' });
   box.value = dir.prompt || dir.usual_prompt;
   const f = dirForm('Instructions', async (at) => {
     const c = dirConfig(at), v = box.value.replace(/\s+/g, ' ').trim();
@@ -441,7 +441,7 @@ async function dirPromptForm() {
     await dirSave(c, 'Instructions saved');
     return null;
   }, (at) => at.prompt || at.usual_prompt);
-  f.show(dirField('dir-prompt', 'What every AI is told before your question', box, 'How to answer, your name, where you live. Empty: the usual ones.'));
+  f.show(dirField('dir-prompt', 'How the AIs talk', box, 'Who they are, how long they answer, your name. The Echo itself tells them the time, the place and what they can do. Empty: the usual ones.'));
 }
 
 const dirMode = () => {
@@ -456,7 +456,7 @@ const dirMore = () => [
   dirFold('backup', 'Backup speech services', false, () => { const b = ['listen', 'speak'].filter((w) => dir[w].backup); return b.length === 2 ? 'For listening and speaking' : b.length ? `Only for ${b[0]}ing` : 'None'; },
     (el) => el.append(dirSpeechRow('listen', true), dirSpeechRow('speak', true))),
   dirFold('ring', 'Ring colours', false, () => (dir.ring ? h('span', {}, h('i', { class: 'dir-dot', style: `background:${dir.ring.home || 'none'}` }), 'Home ', h('i', { class: 'dir-dot', style: `background:${dir.ring.cloud || 'none'}` }), 'Cloud') : 'The usual ring'), (el) => el.append(dirRingRow())),
-  dirFold('prompt', 'Instructions for the AIs', false, () => (dir.prompt ? 'Your own' : 'The usual ones'), (el) => el.append(h('div', { class: 'row info' }, h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, 'What every AI is told before your question'), h('p', { class: 'help' }, dir.prompt || dir.usual_prompt)),
+  dirFold('prompt', 'Instructions for the AIs', false, () => (dir.prompt ? 'Your own' : 'The usual ones'), (el) => el.append(h('div', { class: 'row info' }, h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, 'How the AIs talk'), h('p', { class: 'help' }, dir.prompt || dir.usual_prompt)),
     h('div', { class: 'ctl btns' }, dirBtn('prompt', 'Change…', dirPromptForm))))),
   dir.direct ? dirFold('switch', 'Switch to Home Assistant', false, () => 'Not used now', (el) => el.append(dirMode())) : null,
 ].filter(Boolean);

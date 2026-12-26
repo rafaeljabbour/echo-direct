@@ -38,7 +38,7 @@ Gemini you also need a speech service: OpenAI, or [your own computer](helper.md)
   when [your own computer](helper.md) is off. Without one, nothing goes anywhere else. "Alexa, use home speech" and
   "Alexa, use cloud speech" change which comes first, and **Ring colours** show which one is used.
 - **Your place**: the town, for the weather, and the time zone of the browser that saved last.
-- **Instructions for the AIs** (folded): what every AI is told before your question.
+- **Instructions for the AIs** (folded): how they talk, in your own words. The Echo itself adds the time, the place and what they can do.
 - **Changed on another page meanwhile**: two open pages cannot undo each other. The one that is out of date is refused, and
   **Load the current settings** brings the current ones while what you typed stays.
 - **How each one did last** is beside its name: "Works", "Key refused", "Not tried yet" and so on, from your questions and from

@@ -2,6 +2,12 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-26 — Your own words for the AIs
+
+- **Give the AIs a character without breaking them.** **Instructions for the AIs** is now only how they talk: who they are, how long they
+  answer, your name. That an answer is read aloud, when to ask back and what the tools are for used to be part of the same text, and
+  went missing with instructions of your own. The Echo now always adds it.
+
 ## 2026-12-26 — The voice goes on after January 6
 
 - **Update before January 6, 2027 if your Echo speaks with OpenAI.** On that day OpenAI switches off the service it has spoken with until

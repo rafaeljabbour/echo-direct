@@ -89,11 +89,11 @@ void buf_free(struct buf *b) { free(b->p); memset(b, 0, sizeof *b); }
 static const struct { const char *name, *about, *params; } tools[] = {
     { "set_timer", "Starts a countdown that rings at its end. For anything counted from now (\"in 10 minutes\", \"for the pasta\"). "
       "Use set_reminder instead when the user wants to be told something.",
-      "{\"type\":\"object\",\"properties\":{\"seconds\":{\"type\":\"integer\",\"description\":\"How long, 1 to 86400\"},"
+      "{\"type\":\"object\",\"properties\":{\"seconds\":{\"type\":\"integer\",\"description\":\"How long, 1 to 86400, as the user said it: ask when they did not\"},"
       "\"label\":{\"type\":\"string\",\"description\":\"What it is for, in a word or two, such as pasta. Leave out if not said\"}},\"required\":[\"seconds\"]}" },
     { "set_reminder", "Says something aloud on this speaker at a later time, today or on another day.",
       "{\"type\":\"object\",\"properties\":{\"text\":{\"type\":\"string\",\"description\":\"What to say, such as: take the bins out\"},"
-      "\"at\":{\"type\":\"string\",\"description\":\"Local date and time, YYYY-MM-DDTHH:MM. Work it out from the current time\"},"
+      "\"at\":{\"type\":\"string\",\"description\":\"Local date and time, YYYY-MM-DDTHH:MM, worked out from what the user said and the current time. Ask when they gave no time\"},"
       "\"repeat\":{\"type\":\"string\",\"enum\":[\"no\",\"daily\",\"weekdays\",\"weekly\"],"
       "\"description\":\"daily: every day. weekdays: Monday to Friday, for \\\"every weekday\\\" or work days. weekly: once a week, on the day of the week of at\"}},\"required\":[\"text\",\"at\"]}" },
     { "list_timers", "All running timers and coming reminders, with their numbers and the time left.", "{\"type\":\"object\",\"properties\":{}}" },
@@ -448,7 +448,7 @@ static void get_weather(const struct json *a, int args, const char *home, const 
     char place[120], name[120], country[80], *comma; struct buf u = { 0 }, o = { 0 }; struct json j = { 0 };
     text_of(a, json_get(a, args, "place"), place, sizeof place);
     if (!place[0]) snprintf(place, sizeof place, "%s", home);
-    if (!place[0]) { no(b, "the speaker does not know where it is: ask the user for the town, and say that it can be saved on the AI page"); return; }
+    if (!place[0]) { no(b, "the speaker does not know where it is: say that its town can be saved on the AI page, then ask which town is meant"); return; }
     if ((comma = strchr(place, ','))) *comma = 0;       /* "Toronto, Canada": the search knows the town alone */
     puts_(&u, "https://geocoding-api.open-meteo.com/v1/search?count=5&name="); url_word(&u, place);
     if (fetch(u.p, l, &o, &j)) { no(b, "the weather service cannot be reached"); goto out; }

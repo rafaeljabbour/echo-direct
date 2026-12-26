@@ -17,6 +17,9 @@ What changed for people using the Echo, newest first. Details and measurements a
   the Echo restarted, even after you changed its settings. Now it is asked with them again after ten minutes, or after a change.
 - **When the AI asks you something, just answer.** "Which city?" needed the wake word again, and then went to your usual AI, whoever had
   asked. Now the Echo listens after a question, for the AI that asked. Silence ends it.
+- **The AIs ask instead of guessing.** "Remind me to call my mother" got a reminder one minute later from ChatGPT, and "What is the weather
+  like?" without a town got a question that was not the last sentence, so nobody listened. The instructions and the tools now say to ask, last;
+  of 45 such requests to the real services, 41 were asked back and heard.
 - **Right after a start** the Echo may not know the time yet, and then no certificate is valid to it. It said "I can't reach Claude", as if the
   service or the network were down. Now it says what is missing: the time, which it gets by itself within a minute.
 - **No reminder is lost while the Echo is busy.** Those that came due during a question or a live conversation had room for four, and were

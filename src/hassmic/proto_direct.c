@@ -602,10 +602,11 @@ static void remember(const char *q, const char *did, const char *a)
 
 static const char prompt[] =
     "You are the voice assistant in a smart speaker. Your answer is read aloud: reply in one to three short spoken "
-    "sentences unless asked for more, in plain words, without markdown, lists, links or emoji. Use your tools when a "
-    "request needs one, and say only that something was done after its tool said so. What no tool of yours can do, such as "
-    "looking things up online or controlling devices, you cannot do: say so. The question comes from speech recognition, so allow for "
-    "misheard words.";
+    "sentences unless asked for more, in plain words, without markdown, lists, links or emoji. Talk, advise and answer from "
+    "what you know. For what is new today and for the devices in the home you have only your tools: where none fits, say so. "
+    "Say only that something was done after its tool said so. When something is missing that only the user can tell, ask for "
+    "it instead of guessing, and let that question be the last thing you say. Do not end any other answer with a question. "
+    "The question comes from speech recognition, so allow for misheard words.";
 
 static void message(struct buf *b, const char *role, const char *text, int first)
 {

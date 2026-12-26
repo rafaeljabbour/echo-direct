@@ -151,7 +151,7 @@ def unsure(port):
     finally: echo.proc.kill()
 
 
-CLOUD = "0x7f.1"                                            # this computer, by a name that is not a home address
+CLOUD = "0.0.0.0"                                           # reaches this computer, and is no home address
 def slow(port):
     """A service that hangs is given up in time, and why is said.  (A tenth of the usual patience: 3 s for a cloud service, 18 for a question)"""
     never = threading.Event(); hang = lambda *a: never.wait(20) and None

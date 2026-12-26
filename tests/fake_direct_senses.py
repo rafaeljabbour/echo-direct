@@ -92,6 +92,9 @@ def main():
         assert post(b"test")[0] == 400
         for bad in ("ftp://x/topic", "https://ntfy.sh", "https://ntfy.sh/", "https://a:b@ntfy.sh/topic", "https://ntfy.sh/a b", "https:///topic", "https://ntfy.sh/" + "t" * 500): assert save(bad)[0] == 400, bad
         assert post(b"save " + json.dumps({"phone": at("topic-x")}).encode().hex().encode())[0] == 400 and not os.path.exists(f("direct-phone")), "unsealed: taken"
+        for host, home in (("[2606:4700::1]", 0), ("[::ffff:8.8.8.8]", 0), ("8.8.8.8", 0), ("134744072", 0), ("172.32.0.1", 0), ("ntfy.sh", 0),
+                           ("[fd00::1]", 1), ("[fe80::1]", 1), ("[::1]", 1), ("[::ffff:10.0.0.1]", 1), ("10.0.0.1", 1), ("nas", 1), ("nas.local:80", 1)):
+            st, d = save(f"http://{host}/topic"); assert st == (200 if home else 400), (host, d)      # without encryption: only in the home network
         secret = "topic-7h1s-1s-s3cr3t"; st, d = save(at(secret))
         assert st == 200 and d["phone"]["set"] and d["phone"]["goes_to"] == at("")[:-1] and "s3cr3t" not in json.dumps(d) and os.stat(f("direct-phone")).st_mode & 0o777 == 0o600, d
         seen.clear(); assert post(b"test")[0] == 200; until(lambda: not get()["phone"]["last"]["busy"], "the test"); assert get()["phone"]["last"]["ok"] and b"A test" in phoned()[0][2]

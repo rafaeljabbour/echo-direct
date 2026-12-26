@@ -8,6 +8,7 @@
  * counts runs: a worker whose run was given up meanwhile finds another number and drops what it has. */
 #include <errno.h>
 #include <ctype.h>
+#include <netdb.h>
 #include <pthread.h>
 #include <stdarg.h>
 #include <stdatomic.h>
@@ -16,6 +17,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include <sys/socket.h>
 #include <time.h>
 #include <unistd.h>
 #include "clock.h"
@@ -30,6 +32,7 @@
 #include "json.h"
 #include "live.h"
 #include "logread.h"
+#include "net.h"
 #include "plugin.h"
 #include "screen.h"
 #include "sendspin.h"
@@ -413,13 +416,16 @@ enum { HEAR, SAY };
 static const char *const parts[] = { "listen", "speak" };
 static struct { char base[256]; time_t until; } down[4]; static int down_at;        /* note_lock */
 
-/* a server in this home: a private address, or a name only the home network knows */
+/* a server in this home: a private address (net.h), or a name only the home network knows */
 int direct_home_url(const char *u)
 {
-    unsigned a, b; const char *h = strstr(u, "://"); if (!h) return 0;
-    h += 3; size_t l = strcspn(h, ":/");
-    if (sscanf(h, "%u.%u.%*u.%*u", &a, &b) == 2 && strspn(h, "0123456789.") == l) return a == 10 || a == 127 || (a == 192 && b == 168) || (a == 172 && b >= 16 && b < 32);
-    return !memchr(h, '.', l) || (l > 6 && !strncmp(h + l - 6, ".local", 6));
+    const struct addrinfo number = { .ai_flags = AI_NUMERICHOST, .ai_socktype = SOCK_STREAM }; struct addrinfo *a; char host[256];
+    const char *h = strstr(u, "://"); if (!h) return 0;
+    h += 3; int v6 = *h == '['; h += v6;
+    size_t l = strcspn(h, v6 ? "]" : ":/?#"); if (l >= sizeof host) return 0;
+    memcpy(host, h, l); host[l] = 0;
+    if (!getaddrinfo(host, NULL, &number, &a)) { int home = strstr(net_addr_kind(a->ai_addr), "local") != NULL; freeaddrinfo(a); return home; }
+    return !v6 && (!strchr(host, '.') || (l > 6 && !strcasecmp(host + l - 6, ".local")));
 }
 static int at_home(int o) { char u[256]; service_url(&conf, o, u, sizeof u); return direct_home_url(u); }
 static int speech_wish(void)                /* 1 home, 0 cloud, -1 as saved */

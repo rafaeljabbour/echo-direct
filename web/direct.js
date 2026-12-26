@@ -514,7 +514,7 @@ function dirSpeechRow(what, second) {
     h('div', { class: 'ctl btns' }, second && ready ? dirBtn(`swap ${what}`, 'Use first', swap) : null, ready ? dirUntrusted(s.tried) && certBtn(`test ${slot}`, s.goes_to) || dirBtn(`test ${slot}`, 'Test', () => dirTry(slot), { 'aria-label': `Test ${name.toLowerCase()}` }) : null,
       dirBtn(`change ${slot}`, ready ? 'Change…' : second ? 'Add…' : 'Set up…', () => dirSpeechForm(what, second), { 'aria-label': `${ready ? 'Change' : 'Set up'} ${name.toLowerCase()}${second ? ', backup service' : ''}`, disabled: second && !dirReady(dir[what]) })));
 }
-// Which of the two the voice asked for ("use the cloud voice"), and the ring's colours for them
+// Which of the two the voice asked for ("use the cloud voice"), and the ring's colors for them
 function dirWishRow() {
   const both = ['listen', 'speak'].some((w) => dir[w].backup && dir[w].backup.home !== dir[w].home);
   return both && h('div', { class: 'row info' },
@@ -524,11 +524,11 @@ function dirWishRow() {
 }
 function dirRingRow() {
   const at = dir, on = !!dir.ring, one = (k, label) => { const i = h('input', { type: 'color', id: `dir-ring-${k}`, value: dir.ring[k] || '#00a0ff' });
-    i.onchange = () => dirChange((c) => { c.ring[k] = i.value; }, 'Saved', at); return h('label', { for: i.id, class: 'help dir-colour' }, label, ' ', i); };
+    i.onchange = () => dirChange((c) => { c.ring[k] = i.value; }, 'Saved', at); return h('label', { for: i.id, class: 'help dir-color' }, label, ' ', i); };
   return h('div', { class: 'row info' },
-    h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, 'Show where your speech goes'), h('p', { class: 'help' }, 'While the Echo thinks and speaks, its ring has one colour for home and one for the cloud.')),
+    h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, 'Show where your speech goes'), h('p', { class: 'help' }, 'While the Echo thinks and speaks, its ring has one color for home and one for the cloud.')),
     h('div', { class: 'ctl btns' }, on ? [one('home', 'Home'), one('cloud', 'Cloud')] : null,
-      dirBtn('ring', on ? 'Usual ring' : 'Use colours', () => dirChange((c) => { if (on) delete c.ring; else c.ring = { home: '#00ff40', cloud: '#0050ff' }; }, 'Saved', at))));
+      dirBtn('ring', on ? 'Usual ring' : 'Use colors', () => dirChange((c) => { if (on) delete c.ring; else c.ring = { home: '#00ff40', cloud: '#0050ff' }; }, 'Saved', at))));
 }
 function dirPlaceForm() {
   const box = dirInput('dir-place', dir.place, { maxlength: '90', placeholder: 'Toronto, Canada' });
@@ -608,7 +608,7 @@ const dirGroupOf = (id) => dirGroups.find((g) => g.id === id) || dirGroups[dirGr
 const dirMore = () => [
   ['speech', dirFold('backup', 'Backup speech services', false, () => { const b = ['listen', 'speak'].filter((w) => dir[w].backup); return b.length === 2 ? 'For both' : b.length ? `Only for ${b[0]}ing` : 'None'; },
     (el) => el.append(dirSpeechRow('listen', true), dirSpeechRow('speak', true)))],
-  ['speech', dirFold('ring', 'Ring colours', false, () => (dir.ring ? h('span', {}, h('i', { class: 'dir-dot', style: `background:${dir.ring.home || 'none'}` }), 'Home ', h('i', { class: 'dir-dot', style: `background:${dir.ring.cloud || 'none'}` }), 'Cloud') : 'The usual ring'), (el) => el.append(dirRingRow()))],
+  ['speech', dirFold('ring', 'Ring colors', false, () => (dir.ring ? h('span', {}, h('i', { class: 'dir-dot', style: `background:${dir.ring.home || 'none'}` }), 'Home ', h('i', { class: 'dir-dot', style: `background:${dir.ring.cloud || 'none'}` }), 'Cloud') : 'The usual ring'), (el) => el.append(dirRingRow()))],
   ['knows', dirFold('notes', 'What the AIs remember', false, () => (dir.notes.length ? `${dir.notes.length} ${dir.notes.length === 1 ? 'thing' : 'things'}` : 'Nothing yet'), (el) => el.append(
     ...dir.notes.map((x) => h('div', { class: 'row info beside' }, h('div', { class: 'row-t' }, h('div', { class: 'row-val' }, x.text), x.noticed ? h('p', { class: 'help' }, 'Noticed in a conversation') : null), h('div', { class: 'ctl btns' }, dirBtn(`forget ${x.number}`, 'Forget', () => dirForget(x), { 'aria-label': `Forget: ${x.text}` })))),
     h('div', { class: 'row info' }, h('div', { class: 'row-t' }, h('p', { class: 'help' }, `Say it: “${homeWake()}, remember that my sister is called Anna” or “when I say good morning, tell me the weather and play the news”. All AIs know it and are told it with every question${dir.echos.length ? ', on all your paired Echos' : ''}. Reminders and routines have a time: they are on the Overview.`)), h('div', { class: 'ctl btns' }, dirBtn('note', 'Add…', dirNoteForm))),
@@ -621,7 +621,7 @@ const dirMore = () => [
 function dirPaint() {
   directHomePaint(); directWakePaint();                    // direct_home.js
   if (!dirBox || !dir) return;
-  // nothing new: nothing drawn anew, or a colour being picked would lose its box every 15 s
+  // nothing new: nothing drawn anew, or a color being picked would lose its box every 15 s
   const t = dir.trouble, sig = JSON.stringify([{ ...dir, timers: 0, trouble: t && { ...t, ago_s: dirAgo(t.ago_s) } }]);
   if (sig !== dirSig) {
     dirSig = sig;

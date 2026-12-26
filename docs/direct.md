@@ -48,7 +48,7 @@ may use what is sent there [to improve its products](https://ai.google.dev/gemin
   replaces it for all of them. For a second account at the same service, tick **This key is only for this AI** under the key.
 - **Backup speech services** (folded): a second service for listening or speaking stands in by itself when the first one fails, for example OpenAI for
   when [your own computer](helper.md) is off. Without one, nothing goes anywhere else. "Alexa, use home speech" and
-  "Alexa, use cloud speech" change which comes first, and **Ring colours** show which one is used.
+  "Alexa, use cloud speech" change which comes first, and **Ring colors** show which one is used.
 - **Your place**: the town, for the weather, and the time zone of the browser that saved last.
 - **Instructions**: how they talk, in your own words. The Echo itself adds the time, the place and what they can do.
 - **Changed on another page meanwhile**: two open pages cannot undo each other. The one that is out of date is refused, and
@@ -265,7 +265,7 @@ directory kept by volunteers, and plays them itself: no account, no computer
 you (by the AI page's town and time zone), and that many people listen to. If one does not play, it tries the next.
 
 - "Next station" goes on through what the last search found. "Play the radio" is the station you heard last.
-- "Save this station" makes it a favourite. The **Radio & podcasts** card on the AI page has the favourites too, with a search, and
+- "Save this station" makes it a favorite. The **Radio & podcasts** card on the AI page has the favorites too, with a search, and
   you can give one a name of your own: "play dinner music".
 - It behaves like other music: quieter while you talk to the Echo or a timer rings, paused for a call and back after it.
   "Stop" and the action button stop it, and the button goes on with it within half an hour. Other music that starts ends it.
@@ -559,7 +559,7 @@ If the speaking service fails there is no voice to say it: the ring shows an err
   town, the last questions and answers, and what the tools return.
 - A search for a station sends its words, and a two-letter country, to Radio Browser, and then which station was started: it
   counts listeners that way. The station sees your internet address while it plays, as any website does. Many stations
-  send over plain `http://`, so your provider can see which one. Favourites stay on the Echo.
+  send over plain `http://`, so your provider can see which one. Favorites stay on the Echo.
 - A search for a podcast sends its words to Podcast Index, and nothing else; its server sees your internet address, and says it deletes its logs after
   90 days. Then the Echo fetches the list of episodes and the episode from the show's own servers, often through a service that counts listeners for it. They
   see your internet address and which episode, as with any podcast app; the Echo sends no name or number of its own. What you heard and where you stopped

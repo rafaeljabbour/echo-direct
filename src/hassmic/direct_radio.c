@@ -353,7 +353,7 @@ static int star(const struct tune *s, char *err, size_t cap)
     int full = i == FAVS_MAX;
     if (i == F.nfav && !full) { F.fav[F.nfav++] = *s; F.fav[i].own[0] = 0; }
     pthread_mutex_unlock(&F.lock);
-    if (full) snprintf(err, cap, "there are %d favourites already: remove one first", FAVS_MAX); else save();
+    if (full) snprintf(err, cap, "there are %d favorites already: remove one first", FAVS_MAX); else save();
     return full ? -1 : 0;
 }
 static int unstar(const char *id)

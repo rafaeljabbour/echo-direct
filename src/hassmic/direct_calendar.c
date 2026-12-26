@@ -5,6 +5,7 @@
 #include <string.h>
 #include <strings.h>
 #include <time.h>
+#include "clock.h"
 #include "direct.h"
 #include "http.h"
 #include "ical.h"
@@ -153,7 +154,7 @@ static void found(void *arg, const struct ical_event *e)
 static int sooner(const void *a, const void *b) { const struct ical_event *x = a, *y = b; return x->start != y->start ? (x->start > y->start) - (x->start < y->start) : y->all_day - x->all_day; }
 static void when(struct buf *b, const char *key, long long t, const char *form)
 {
-    char s[60]; time_t at = (time_t)t; struct tm tm; localtime_r(&at, &tm); strftime(s, sizeof s, form, &tm);
+    char s[60]; struct tm tm; local_time((time_t)t, &tm); strftime(s, sizeof s, form, &tm);
     puts_(b, ",\""); puts_(b, key); puts_(b, "\":"); put_json(b, s);
 }
 void calendar_tool(const struct json *j, int a, const struct limit *l, struct buf *b)
@@ -161,7 +162,7 @@ void calendar_tool(const struct json *j, int a, const struct limit *l, struct bu
     char from[20], search[80], why[200]; struct tm tm; time_t now = time(NULL), first, last; struct finds s = { 0 }; int read = 0, told;
     int y, m, d; json_str(j, json_get(j, a, "from"), from, sizeof from); json_str(j, json_get(j, a, "search"), search, sizeof search);
     long days = search[0] ? 366 : (long)json_int(j, json_get(j, a, "days"), 1); days = days < 1 ? 1 : days > 366 ? 366 : days;
-    tzset(); localtime_r(&now, &tm);
+    local_time(now, &tm);
     if (sscanf(from, "%4d-%2d-%2d", &y, &m, &d) == 3) { tm.tm_year = y - 1900; tm.tm_mon = m - 1; tm.tm_mday = d; }
     else if (from[0]) { puts_(b, "{\"error\":\"from is a date, YYYY-MM-DD\"}"); return; }
     tm.tm_hour = tm.tm_min = tm.tm_sec = 0; tm.tm_isdst = -1; first = mktime(&tm);
@@ -184,7 +185,7 @@ void calendar_tool(const struct json *j, int a, const struct limit *l, struct bu
     if (read) {
         puts_(b, "\"events\":[");
         for (told = 0; told < s.n && told < TOLD; told++) {
-            const struct ical_event *e = &s.f[told].e; long long end = e->all_day ? e->end - 43200 : e->end; time_t t0 = (time_t)e->start, t1 = (time_t)end; struct tm x, z; localtime_r(&t0, &x); localtime_r(&t1, &z);
+            const struct ical_event *e = &s.f[told].e; long long end = e->all_day ? e->end - 43200 : e->end; struct tm x, z; local_time((time_t)e->start, &x); local_time((time_t)end, &z);
             int same = x.tm_yday == z.tm_yday && x.tm_year == z.tm_year;
             puts_(b, told ? ",{\"what\":" : "{\"what\":"); put_json(b, e->what[0] ? e->what : "(no title)");
             if (e->all_day) { when(b, "all_day", e->start, "%A %Y-%m-%d"); if (!same) when(b, "last_day", end, "%A %Y-%m-%d"); }

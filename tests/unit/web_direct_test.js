@@ -21,8 +21,9 @@ const run = (code) => vm.runInContext(code, ctx), look = (d) => { ctx.d = d; ret
 
 const works = { what: 'none', ms: 0, said: '' }, is = (what) => ({ what, ms: 0, said: 'its words' });
 const ai = (tried, more) => ({ title: 'ChatGPT', api: 'openai', model: 'm', names: [], has_key: true, goes_to: OPENAI, tried, ...more });
+const SPEECH = [{ goes_to: OPENAI, listen: { model: 'hears-1' }, speak: { model: 'says-1', voice: 'one', voices: ['one', 'two'] } }, { goes_to: '', listen: { model: 'hears-0' }, speak: { model: 'says-0', voice: 'zero' } }];
 const part = (tried, more) => ({ has_key: true, goes_to: OPENAI, tried, ...more });
-const all = (r, l, s, more) => ({ direct: true, routes: r ? [r] : [], listen: l, speak: s, trouble: null, usual: {}, wake: [], zone: 'UTC', ...more });
+const all = (r, l, s, more) => ({ direct: true, routes: r ? [r] : [], listen: l, speak: s, trouble: null, speech_services: SPEECH, wake: [], zone: 'UTC', ...more });
 
 async function main() {
   // Overview says "Ready" only when all three worked
@@ -52,6 +53,13 @@ async function main() {
   // a form's AI is found again in newer settings: moved, changed, gone
   ctx.was = ctx.d.routes[1]; const now = (...routes) => { ctx.now = { routes }; return run('dirWhere(now, was)'); };
   assert.equal(now({ ...ctx.was, tried: null }, ai(works)), 0); assert.equal(now(ai(works), { ...ctx.was, model: 'other' }), 1); assert.equal(now(ai(works)), -1);
+
+  // hearing and speaking: what is really used is shown, with a word when that is not what was set, or has its last day
+  const row = (s) => { ctx.d = all(ai(works), part(works, { now: { model: 'hears-1' } }), part(works, s)); return run("dir = d; dirSpeechRow('speak').text"); };
+  assert.match(row({ now: { model: 'says-1', voice: 'one' } }), /says-1 · one/); assert.doesNotMatch(row({ now: { model: 'says-1', voice: 'one' } }), /does not have|ends this/);
+  assert.match(row({ model: 'old', voice: 'gone', now: { model: 'says-1', voice: 'one' } }), /says-1 · one.*does not have the model “old” or the voice “gone”/);
+  assert.match(row({ model: 'old', now: { model: 'old', voice: 'one', ends: '2099-02-26' } }), /ends this model on February 26, 2099/);
+  assert.equal(run("dirSuggests('speak', {}).model"), 'says-1'); assert.equal(run("dirSuggests('speak', { url: 'http://192.168.1.20:8790/v1' }).model"), 'says-0');
 
   // every service has its usual model with it
   for (const id of ['openai', 'anthropic', 'gemini']) assert.ok(run(`DIR_SERVICE.${id}.models[0] && DIR_SERVICE.${id}.title`), id);

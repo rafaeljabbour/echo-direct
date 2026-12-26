@@ -65,6 +65,7 @@ class Web(BaseHTTPRequestHandler):
             hit = [s for s in all_ if ("name" not in q or q["name"].lower() in low(s, "name")) and ("tag" not in q or q["tag"].lower() in low(s, "tags"))
                    and ("state" not in q or q["state"].lower() in low(s, "state")) and q.get("countrycode", s["countrycode"]) == s["countrycode"]]
             return self.answer(200, json.dumps(sorted(hit, key=lambda s: -s["clickcount"])[:int(q["limit"])]).encode())
+        if u.path.endswith("/models"): return self.answer(404, b"")
         if u.path == "/list.pls": return self.answer(200, b"[playlist]\r\nNumberOfEntries=1\r\nFile1=/moved\r\nTitle1=x\r\n", "audio/x-scpls")
         if u.path == "/moved": self.send_response(302); self.send_header("Location", "/live/jazz91"); self.end_headers(); return
         if u.path == "/loop.m3u": return self.answer(200, b"#EXTM3U\n#EXTINF:-1,x\nloop.m3u\n", "audio/x-mpegurl")

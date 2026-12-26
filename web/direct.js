@@ -107,6 +107,9 @@ const dirServiceOf = (r) => r.api === 'anthropic' && !r.url ? 'anthropic' : r.ur
 const dirNames = (text) => text.split(',').map((x) => x.trim()).filter(Boolean);
 const dirGoesTo = (e) => (e.url || (e.api === 'anthropic' ? 'https://api.anthropic.com/v1' : 'https://api.openai.com/v1')).replace(/\/+$/, '');
 
+// What a service that hears or speaks is asked for when nothing else is set: { model, voice, voices }.  The last is any other server
+const dirSuggests = (what, e) => (dir.speech_services.find((s) => s.goes_to === dirGoesTo(e)) || dir.speech_services[dir.speech_services.length - 1])[what];
+
 // An entry as a save sends it: how it did last and what the Echo found out itself are not in it
 function dirEntry(e) {
   const o = {}; for (const f of ['title', 'api', 'url', 'model', 'effort', 'language', 'voice', 'own']) if (e[f]) o[f] = e[f];
@@ -157,6 +160,13 @@ async function dirTry(...what) { try { for (const w of what) await dirPost(`test
 function dirBadge(t) {
   const [cls, text] = !t ? ['', 'Not tried yet'] : t.what === 'trying' ? ['', 'Trying…'] : t.what === 'none' ? ['ok', t.ms ? `Works · ${(t.ms / 1000).toFixed(1)} s` : 'Works'] : ['bad', dirDid(t.what)[0]];
   return h('span', { class: `badge ${cls}`, role: 'status' }, t && t.what === 'trying' ? h('span', { class: 'spin' }) : null, text);
+}
+// What a service that hears or speaks is asked for in the place of what is set, and until when it has that
+function dirInstead(s) {
+  const n = s.now, gone = [s.model && s.model !== n.model && `the model “${s.model}”`, s.voice && s.voice !== n.voice && `the voice “${s.voice}”`].filter(Boolean);
+  const day = n.ends && new Date(`${n.ends}T12:00`), year = day && day.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {};
+  return [gone.length ? `This service does not have ${gone.join(' or ')}. The Echo uses what you see here instead, so there is nothing to do.` : null,
+    day ? `The service ends this model on ${day.toLocaleDateString('en-US', { month: 'long', day: 'numeric', ...year })}. The Echo then takes another by itself.` : null].filter(Boolean).map((t) => h('p', { class: 'help' }, t));
 }
 const dirFailed = (t) => !!t && t.what !== 'none' && t.what !== 'trying';
 function dirWhy(t) {
@@ -327,12 +337,19 @@ function dirAiForm(i) {
 function dirSpeechForm(what, second) {
   const s = (second ? dir[what].backup : dir[what]) || {}, hears = what === 'listen', began = dir;
   const key = dirInput('dir-key', '', { type: 'password' }), url = dirInput('dir-url', s.url, { placeholder: 'https://api.openai.com/v1' });
-  const model = dirInput('dir-model', s.model, { placeholder: dir.usual[what] });
-  const extra = dirInput('dir-extra', hears ? s.language : s.voice, { placeholder: hears ? 'found out by itself' : dir.usual.voice });
+  // (what the service does not have is not offered again, and what is suggested anyway stays open to the next suggestion)
+  const set = (k) => (s[k] && s.now[k] !== dirSuggests(what, s)[k] ? s.now[k] : '');
+  const model = dirInput('dir-model', set('model')), voices = h('datalist', { id: 'dir-voices' });
+  const extra = hears ? dirInput('dir-extra', s.language, { placeholder: 'found out by itself' }) : dirInput('dir-extra', set('voice'), { list: 'dir-voices', maxlength: '60' });
   const entryOf = () => { const e = {}; if (url.value.trim()) e.url = url.value.trim(); if (model.value.trim()) e.model = model.value.trim();
     if (extra.value.trim()) e[hears ? 'language' : 'voice'] = extra.value.trim(); return e; };
   const own = dirOwn(s, false, key, entryOf, 'service');
-  url.oninput = own.paint; own.paint();
+  const paint = () => {
+    const usual = dirSuggests(what, { url: url.value.trim() });
+    own.paint(); model.placeholder = usual.model;
+    if (!hears) { extra.placeholder = usual.voice; voices.replaceChildren(...(usual.voices || []).map((v) => h('option', { value: v }))); }
+  };
+  url.oninput = paint; paint();
   const f = dirForm((hears ? 'Listening' : 'Speaking') + (second ? ', backup service' : ''), async (at) => {
     const e = own.put(entryOf()), k = key.value.trim();
     if (e.url && dirUrlBad(e.url)) return dirBad(url, dirUrlBad(e.url));
@@ -345,9 +362,10 @@ function dirSpeechForm(what, second) {
   }, (at) => { const x = second ? at[what].backup : at[what]; return x ? { ...dirEntry(x), backup: 0 } : null; }, second && dir[what].backup ? { label: 'Remove', do: () => dirChange((c) => { delete c[what].backup; }, 'Removed', began) } : null);
   f.show(h('div', { class: 'field' }, h('label', { for: 'dir-key' }, 'Key'), key, h('p', { class: 'help' }, dirLink(DIR_SERVICE.openai.keys, 'Make a key at OpenAI'), '. It is sent sealed and never shown again. The same key does listening and speaking.')), own.box,
     hears ? dirField('dir-extra', 'Language', extra, 'Two letters, such as en, fr or de: it understands better when it knows. Empty: any.')
-      : dirField('dir-extra', 'Voice', extra, h('span', {}, 'By name: ', dirLink('https://platform.openai.com/docs/guides/text-to-speech', 'OpenAI\'s voices'), '.')),
-    dirField('dir-model', 'Model', model),
-    dirField('dir-url', 'Address', url, 'Empty: OpenAI. Any server with the same audio API works, also one of your own.'));
+      : h('div', { class: 'field' }, h('label', { for: 'dir-extra' }, 'Voice'), extra, voices, h('p', { class: 'help' }, 'By its name at the service. Empty: the usual one.')),
+    h('details', { class: 'more dir-form-more', open: !!(s.url || model.value) }, h('summary', {}, 'Another service or model'),
+      dirField('dir-url', 'Address', url, 'Empty: OpenAI. Any server with OpenAI\'s older audio API works, also one of your own.'),
+      dirField('dir-model', 'Model', model, 'Empty: the usual one.')));
   key.focus();
 }
 
@@ -388,7 +406,7 @@ function dirSpeechRow(what, second) {
   return h('div', { class: 'row info' },
     h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, h('span', {}, name), ready ? dirBadge(s.tried) : second ? null : h('span', { class: 'badge warn' }, 'Not set up')),
       h('p', { class: 'help' }, second ? (ready ? 'Stands in by itself when the first one fails' : `None: when the first one fails, the Echo cannot ${hears ? 'understand you' : 'answer aloud'}`) : hears ? 'Turns what you say into words' : 'Reads the answers aloud'),
-      ready ? h('div', { class: 'row-val' }, h('span', { class: 'row-val-sub' }, [dirPlaceOf(s), s.model || dir.usual[what], hears ? s.language : s.voice || dir.usual.voice, s.own && 'its own key'].filter(Boolean).join(' · '))) : null, ready ? dirWhy(s.tried) : null),
+      ready ? h('div', { class: 'row-val' }, h('span', { class: 'row-val-sub' }, [dirPlaceOf(s), s.now.model, hears ? s.language : s.now.voice, s.own && 'its own key'].filter(Boolean).join(' · '))) : null, ready ? dirInstead(s) : null, ready ? dirWhy(s.tried) : null),
     h('div', { class: 'ctl btns' }, second && ready ? dirBtn(`swap ${what}`, 'Use first', swap) : null, ready ? dirBtn(`test ${slot}`, 'Test', () => dirTry(slot), { 'aria-label': `Test ${name.toLowerCase()}` }) : null,
       dirBtn(`change ${slot}`, ready ? 'Change…' : second ? 'Add…' : 'Set up…', () => dirSpeechForm(what, second), { 'aria-label': `${ready ? 'Change' : 'Set up'} ${name.toLowerCase()}${second ? ', backup service' : ''}`, disabled: second && !dirReady(dir[what]) })));
 }

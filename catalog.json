@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "services": {
+    "openai": {
+      "listen": { "model": "gpt-transcribe" },
+      "speak": {
+        "model": "gpt-realtime-2.1-mini",
+        "voice": "marin",
+        "voices": ["alloy", "ash", "ballad", "cedar", "coral", "echo", "marin", "sage", "shimmer", "verse"]
+      }
+    },
+    "other": {
+      "listen": { "model": "gpt-4o-mini-transcribe" },
+      "speak": { "model": "gpt-4o-mini-tts", "voice": "alloy" }
+    }
+  }
+}

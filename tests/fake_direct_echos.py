@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Two Echos in direct mode, without Home Assistant (build/hassmic-host x2, the cloud of fake_direct_live.py): each with a
+"""Several Echos in direct mode, without Home Assistant (build/hassmic-host, the cloud of fake_direct_live.py): each with a
 network of its own, both answer; paired with the volume buttons (SIGWINCH), only the one that heard better does and the
 other ducks.  Drop In from the settings page and by the AI's tool; a "stop" at one ends the ring at the other; an Echo in a
-live conversation refuses a Drop In, leaves the wake words it did not hear to the other, and keeps those both heard.
+live conversation refuses a Drop In, leaves the wake words it did not hear to the other, and keeps those both heard.  Then a
+third and a fourth, each from an older network than the others': nobody is left behind, one that was off neither.
 Everything between them goes over loopback (HASSMIC_ARB_ADDR)."""
-import json, os, signal, subprocess, sys, tempfile, time
+import base64, json, os, signal, subprocess, sys, tempfile, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.argv = sys.argv[:1]                                     # fake_direct_live.py's provider: gemini
 from fake_direct_live import ROOT, said, script, seen, serve, sessions, tone, until
@@ -14,7 +15,8 @@ ARB, last = 28998, [0]                                       # last: when the la
 
 
 class Echo:
-    def __init__(self, name, port, score, at):
+    def __init__(self, name, port, score, at, net=None):
+        """net: the id of the network it starts in, the lower the older"""
         self.name, self.port, self.web, self.score = name, port, port + 1, score
         self.node, self.me = name.lower().replace(" ", "-"), name.split()[-1].lower()
         self.dir = tempfile.mkdtemp(); f = lambda n: os.path.join(self.dir, n); self.log, self.cap = f("log"), f("cap.raw")
@@ -28,6 +30,7 @@ class Echo:
         self.env = dict(os.environ, HASSMIC_STATE=self.dir, HASSMIC_MODELS=f("models"), HASSMIC_PLAY=f("play.raw"), HASSMIC_VOIP=f("voip.raw"), HASSMIC_CAP=self.cap,
                         HASSMIC_CLOCK_FROM=f("clock-from"), HASSMIC_MDNS_FILE=f("none"), HASSMIC_ARB_ADDR="127.255.255.255", HASSMIC_ARB_SCALE="0.1", HASSMIC_ARB_RIVALS="0",
                         HASSMIC_TEST_SCORE=str(score), HASSMIC_DROPIN_TIMES="3000 4000")
+        if net: open(f("arbitration"), "w").write(f"join 1\nctr 0\nnet {net:016x} {base64.b64encode(os.urandom(32)).decode()}\n")
         self.room(False)
 
     def start(self, arb, binary="hassmic-host"):
@@ -44,7 +47,7 @@ class Echo:
     def dropin(self): return self.page.state()["dropin"]
     def asked(self, what="transcriptions"): return [b for p, b in list(seen) if p.startswith(f"/{self.me}/") and p.endswith(what)]
     def rounds(self): return self.text().count("arbitration: this Echo answers") + self.text().count("arbitration: another Echo answers")
-    def idle(self): return self.text().rpartition("state: ")[2].partition("\n")[0].lower().endswith("-> idle")
+    def idle(self): return ("-> idle\n" + self.text()).lower().rpartition("-> ")[2].startswith("idle")
 
 
 def quiet(*echos):
@@ -53,8 +56,19 @@ def quiet(*echos):
     for e in echos: until(e.idle, f"{e.name} idle")
 
 
+def pair(first, then):
+    first.proc.send_signal(signal.SIGWINCH); until(lambda: first.net()["pairing"], "the first press"); then.proc.send_signal(signal.SIGWINCH)
+
+
+def together(*echos):
+    """each has all the others in its network, and nobody is outside"""
+    for e in echos: until(lambda: sorted(m["node"] for m in e.net()["members"]) == sorted(o.node for o in echos if o != e) and not e.net()["others"], f"{e.name} with all of {[o.name for o in echos]}", 15)
+    assert len({e.net()["network"] for e in echos}) == 1
+
+
 def main():
     at = f"http://127.0.0.1:{serve()}"; a, b = Echo("Echo A", 26241, 500, at), Echo("Echo B", 26251, 700, at); both = (a, b)
+    c, d = Echo("Echo C", 26261, 900, at, net=2), Echo("Echo D", 26271, 600, at, net=1); all_ = [a, b]
     def ask(words, *echos):
         time.sleep(max(0, last[0] + 1.6 - time.monotonic()))                      # sooner it is the last wake word again (arb.c LOOKBACK_MS)
         n = {e: e.rounds() for e in echos}; seen.clear(); said[0] = words
@@ -73,9 +87,7 @@ def main():
         quiet(*both); print("ok   not paired: they see each other, both answer, and the AI is offered no Drop In")
         # ------------------------------------------------------------ paired as the page says: first the one that is to change its network
         first, then = (a, b) if a.net()["others"][0]["state"] == "older" else (b, a); keep = then.net()["network"]
-        first.proc.send_signal(signal.SIGWINCH); until(lambda: first.net()["pairing"], "the first press"); then.proc.send_signal(signal.SIGWINCH)
-        for e, o in (a, b), (b, a): until(lambda: [m["node"] for m in e.net()["members"]] == [o.node], f"{e.name} has {o.name} in its network")
-        assert a.net()["network"] == b.net()["network"] == keep, (a.net(), b.net())
+        pair(first, then); together(a, b); assert a.net()["network"] == keep, a.net()
         n = ask("What now?", *both); until(lambda: b.asked("messages") and a.rounds() > n[a], "the better one answers"); quiet(*both)
         assert not a.asked() and f"duck: {b.node} answers" in a.text(), a.text()[-900:]
         print("ok   paired with the volume buttons: only the one that heard better answers, the other ducks")
@@ -102,12 +114,25 @@ def main():
         ask("What now?", b); until(lambda: b.asked("messages"), "the other Echo answers its own wake word"); quiet(b); assert not s.over and not a.asked(), "the conversation did not go on"
         n = ask("What now?", *both); until(lambda: a.asked("messages") and b.rounds() > n[b], "the Echo in the conversation answers"); assert not b.asked(), "the other one answered too"
         quiet(*both); print("ok   a live conversation: a Drop In is refused as busy, the other Echo answers what it alone heard, and this one what both did")
+        # ------------------------------------------------------------ more than two
+        a.stop(); all_.append(c); c.start(ARB); c.page = Browser(c.web); assert c.page.login_with_button(c.proc), c.text()[-600:]
+        until(lambda: any(x["node"] == c.node and x["state"] == "older" for x in b.net()["others"]), "the third in sight"); pair(b, c)
+        until(lambda: b.net()["network"] == c.net()["network"], "the second and the third paired"); a.start(ARB); together(a, b, c)
+        print("ok   a third Echo from an older network: the first, which was off meanwhile, comes along")
+        all_.append(d); d.start(ARB); d.page = Browser(d.web); assert d.page.login_with_button(d.proc), d.text()[-600:]
+        until(lambda: any(x["node"] == d.node for x in c.net()["others"]), "the fourth in sight"); pair(c, d); together(*all_)
+        n = ask("What now?", *all_); until(lambda: c.asked("messages") and all(e.rounds() > n[e] for e in all_), "the best one answers"); quiet(*all_)
+        assert not any(e.asked() for e in (a, b, d)), [e.name for e in all_ if e.asked()]
+        tool = next(t for t in json.loads(c.asked("messages")[0])["tools"] if t["name"] == "drop_in"); assert sorted(tool["input_schema"]["properties"]["echo"]["enum"]) == [a.node, b.node, d.node], tool
+        assert a.page.call("POST", "/api/dropin", d.node.encode())[0] == 200; until(lambda: a.dropin()["state"] == d.dropin()["state"] == "connected", "a Drop In between two of four")
+        assert b.dropin()["state"] == c.dropin()["state"] == "idle"; a.page.call("POST", "/api/dropin", b"end"); until(lambda: a.dropin()["state"] == d.dropin()["state"] == "idle", "its end")
+        print("ok   a fourth from one older still: all come along at once; one of four answers, and any two can talk")
         print("PASS")
     except BaseException:
-        for e in both: print(f"---- {e.name}\n" + "".join(e.text().splitlines(True)[-50:]))
+        for e in all_: print(f"---- {e.name}\n" + "".join(e.text().splitlines(True)[-50:]))
         raise
     finally:
-        for e in both:
+        for e in all_:
             if getattr(e, "proc", None): e.proc.kill(); e.proc.wait()
 
 

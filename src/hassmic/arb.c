@@ -55,7 +55,10 @@
  * id has no counter at the others.  K went with the file, so it needs the owner's word again either way (tag or
  * pairing), and the new key's tag is what it shows.  The old id ages out at the others (PEER_TTL_MS).  Every Echo is in one, always: it looks for members
  * first; with none after DISCOVER_MS it makes up K and a random network id itself.  Two networks that formed at the
- * same time merge: the lower id wins.  The network is also how the settings pages find each other (members' signed
+ * same time merge: the lower id wins, and an Echo that moves takes the network it was in along: it hands the new K to
+ * whoever holds the old one (T_MOVED), at once and again whenever it hears a beacon of the old network, so a member that
+ * was off follows when it is back.  Without that, a third Echo with an older network took one of two that belonged
+ * together and left the other behind, wherever no Home Assistant vouched for it again.  The network is also how the settings pages find each other (members' signed
  * beacons give name and address), so it does not depend on the "arbitration" setting, which only says whether this
  * Echo takes part in rounds.  One that does not says so in its beacons (a flags byte after the counter) and the others
  * leave it out: they do not wait for its claims, it answers every wake word itself.  Older Echos reject that longer
@@ -100,6 +103,7 @@
  *   claim   "HMA1" 4  net[8] id[8] ctr[8] kw[8] score[4] prio won tag[16]
  *   pair    "HMA1" 5  pub[32] net[8] nlen node
  *   give    "HMA1" 6  to[32] net[8] key[104]     (taken while pairing, or from an Echo whose tag HA confirmed)
+ *   moved   "HMA1" 8  old net[8] net[8] nonce[24] mac[16] enc(K)[32]     (under a key derived from the old K)
  *   message "HMA1" 7  net[8] from[8] to[8] ctr[8] len payload[len] tag[16]     (Drop In's calls: dropin.c)
  *   key (the action's "key" argument, base64)  sender pub[32] nonce[24] mac[16] enc(K)[32], "network": the id in hex
  *   tag id  "hassmic_<pub, 64 hex>"; HA's entity tag.hassmic_<pub hex>, state the last scan's time
@@ -219,7 +223,7 @@ static long long pace = 1000;                          /* per mille */
 #define TLEN   80               /* "tag.hassmic_" + 64 hex */
 #define BLOB   (32 + 24 + 16 + 32)
 
-enum { T_BEACON = 1, T_CLAIM = 4, T_PAIR = 5, T_GIVE = 6, T_MSG = 7 };   /* older builds pass over a type they do not know */    /* 2 was the handoff entity's id (older Echos), ignored */
+enum { T_BEACON = 1, T_CLAIM = 4, T_PAIR = 5, T_GIVE = 6, T_MSG = 7, T_MOVED = 8 };   /* older builds pass over a type they do not know */    /* 2 was the handoff entity's id (older Echos), ignored */
 /* the beacon's flags byte.  F_HELLO: sent in the first beacons after a start or a join, when the sender counts nobody
  * yet; every member answers at once.  Without it a restarted Echo, which the others still count for minutes
  * (PEER_TTL_MS), would see none of them until their next beacon, up to BEACON_MAX_MS later.  Older builds ignore it */
@@ -239,6 +243,9 @@ static uint8_t sk[32], pk[32];
 static int in_net;
 static uint64_t net_id;
 static uint8_t net_key[32], mac_key[32];
+static uint64_t old_id;                                 /* the network we moved out of, 0: none, and its K */
+static uint8_t old_key[32];
+static long long moved_at; static int moved_left;       /* T_MOVED: the last one sent, how many are due */
 static uint64_t ctr, ctr_saved;
 static int ctr_known;                                  /* the state file had a counter */
 static long long started, beacon_at, answer_at, beacon_gap, hello_until;
@@ -335,6 +342,7 @@ static void save(void)
     f = s.f;
     fprintf(f, "arbitrate %d\nctr %llu\n", arbitrate, (unsigned long long)ctr_saved);
     if (in_net) { b64_encode(net_key, 32, k64, 0, 1); fprintf(f, "net %016llx %s\n", (unsigned long long)net_id, k64); crypto_wipe(k64, sizeof k64); }
+    if (old_id) { b64_encode(old_key, 32, k64, 0, 1); fprintf(f, "old %016llx %s\n", (unsigned long long)old_id, k64); crypto_wipe(k64, sizeof k64); }
     for (unsigned i = ndelay > NDELAY ? ndelay - NDELAY : 0; i < ndelay; i++) {        /* oldest first */
         char h[17]; if (delays[i % NDELAY].ms < 0) continue;
         hex8(h, delays[i % NDELAY].id); fprintf(f, "delay %s %d\n", h, delays[i % NDELAY].ms);
@@ -365,6 +373,7 @@ static void load(void)
         if (sscanf(line, "arbitrate %d", &j) == 1 || sscanf(line, "join %d", &j) == 1) arbitrate = j != 0;
         else if (sscanf(line, "ctr %llu", &v) == 1) { ctr_saved = v; ctr_known = 1; }
         else if (sscanf(line, "net %llx %63s", &v, k64) == 2 && v && b64_decode(k64, strlen(k64), net_key, 32) == 32) { net_id = v; in_net = 1; derive(); }
+        else if (sscanf(line, "old %llx %63s", &v, k64) == 2 && b64_decode(k64, strlen(k64), old_key, 32) == 32) old_id = v;
         else if (sscanf(line, "delay %16[0-9a-f] %d", hx, &j) == 2 && strlen(hx) == 16 && j >= 0 && j <= MEASURE_MS) {
             struct delay *d = &delays[ndelay++ % NDELAY];
             for (int i = 0; i < 8; i++) { unsigned b; sscanf(hx + 2 * i, "%2x", &b); d->id[i] = (uint8_t)b; }
@@ -674,6 +683,7 @@ static void beacon(int answer)                          /* answer: to another's 
 
 static void adopt(const uint8_t k[32], uint64_t id, const char *how, const char *from)
 {
+    if (in_net) { old_id = net_id; memcpy(old_key, net_key, 32); moved_left = 3; }      /* (three times: Wi-Fi drops broadcasts) */
     memcpy(net_key, k, 32); net_id = id; in_net = 1; derive();
     memset(peers, 0, sizeof peers); memset(claims, 0, sizeof claims);
     save();
@@ -703,6 +713,27 @@ static int wrap_key(uint8_t key[32], const uint8_t their[32], const uint8_t from
     return 0;
 }
 
+/* In, whichever way: the pairing gesture is done.  Left running, an Echo that just joined would be a member pairing, and
+ * hand K to whoever asked during its window (a forger's request, recorded while it was the one asking) */
+static void join(const uint8_t k[32], uint64_t id, const char *how, const char *from)
+{
+    adopt(k, id, how, from);
+    if (pair_until) { pair_until = 0; atomic_store(&pair_event, 2); }
+}
+
+/* K for the members of the network we moved out of; what it is wrapped with only they can derive */
+static void moved_key(uint8_t key[32], const uint8_t old[32]) { crypto_blake2b_keyed(key, 32, old, 32, (const uint8_t *)"hassmic arbitration moved", 25); }
+static void send_moved(void)
+{
+    struct pkt b; uint8_t key[32], nonce[24], mac[16], c[32];
+    head(&b, T_MOVED); put64(&b, old_id); put64(&b, net_id);
+    moved_key(key, old_key); ws_random(nonce, sizeof nonce);
+    crypto_aead_lock(c, mac, key, nonce, b.p, b.n, net_key, 32);
+    put(&b, nonce, sizeof nonce); put(&b, mac, sizeof mac); put(&b, c, sizeof c);
+    crypto_wipe(key, sizeof key);
+    send_pkt(&b);
+}
+
 /* K sealed to another Echo's public key: our key, nonce, MAC, enc(K) */
 static int seal(uint8_t blob[BLOB], const uint8_t to[32])
 {
@@ -725,10 +756,7 @@ static int take_key(uint64_t id, const uint8_t blob[BLOB], const char *from)
              || crypto_aead_unlock(k, blob + 56, wrap, blob + 32, blob, 32, blob + 72, 32))
         fprintf(stderr, "arbitration: key %s does not open with ours, ignored\n", from);
     else {
-        adopt(k, id, in_net ? "moved to the older" : "joined", from); ok = 1;
-        /* in, whichever way: the gesture is done.  Left running, an Echo that just joined would be a member pairing,
-         * and hand K to whoever asked during its window (a forger's request, recorded while it was the one asking) */
-        if (pair_until) { pair_until = 0; atomic_store(&pair_event, 2); }
+        join(k, id, in_net ? "moved to the older" : "joined", from); ok = 1;
     }
     crypto_wipe(k, sizeof k); crypto_wipe(wrap, sizeof wrap);
     return ok;
@@ -793,6 +821,7 @@ static void on_packet(const uint8_t *p, size_t n, long long now, uint32_t ip)
             if (f && (!known || (flags & F_HELLO))) beacon(1);
             return;
         }
+        if (old_id && net == old_id && !ago(moved_at, now, GIVE_MS) && !moved_left) moved_left = 1;     /* left behind */
         struct cand *c = cand(pub);
         /* someone new may wait for our tag: the fast rate again, at most once per slow period (anyone on the LAN can
          * make up new keys, and each scan is a logbook entry in HA) */
@@ -829,6 +858,13 @@ static void on_packet(const uint8_t *p, size_t n, long long now, uint32_t ip)
             }
             break;
         }
+    } break;
+    case T_MOVED: {
+        uint64_t from = get64(&r), net = get64(&r); const uint8_t *nonce = take(&r, 24), *mac = take(&r, 16), *c = take(&r, 32); uint8_t key[32], k[32];
+        if (r.bad || r.p != r.end || !in_net || from != net_id || !net || net >= net_id) return;
+        moved_key(key, net_key);
+        if (!crypto_aead_unlock(k, mac, key, nonce, p, 5 + 16, c, 32)) join(k, net, "moved along to the older", "from a member");
+        crypto_wipe(key, sizeof key); crypto_wipe(k, sizeof k);
     } break;
     case T_MSG: {
         uint64_t net = get64(&r); const uint8_t *from = take(&r, 8), *to = take(&r, 8); uint64_t c = get64(&r);
@@ -1165,6 +1201,7 @@ static void *loop(void *arg)
             send_pkt(&b); give_at = now;
             if (!--give_left) { crypto_wipe(give_pkt, sizeof give_pkt); pair_until = 0; atomic_store(&pair_event, 2); }
         }
+        if (moved_left && !ago(moved_at, now, 500)) { send_moved(); moved_at = now; moved_left--; }
         nq = npush; memcpy(q, pushes, sizeof q[0] * (size_t)nq); npush = 0;
         char pq[NPEER][TLEN]; int npq = npoll; memcpy(pq, polls, sizeof pq[0] * (size_t)npq); npoll = 0;
         int sd = scan_due; scan_due = 0;

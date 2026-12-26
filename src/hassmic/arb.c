@@ -199,7 +199,8 @@ static long long pace = 1000;                          /* per mille */
  * every few seconds in a conversation.  A stop loses at most that much (init kills hassmic: no last write) */
 #define SAVE_MS PACE(60000)
 #define DISCOVER_MS PACE(5000)      /* no member heard in this time: start a network */
-#define PUSH_MS PACE(30000)         /* hand our key to the same Echo at most this often */
+#define PUSH_MS PACE(30000)         /* hand our key to the same Echo at most this often, SCAN_N times, then every SCAN_SLOW_MS
+                                     * (one in direct mode has no such action) */
 #define CTR_BLOCK    4096
 #define POLL_MS PACE(3000)          /* ask Home Assistant again for an Echo's tag, until it confirms the key */
 #define SCAN_MS PACE(10000)         /* scan our tag this often while another Echo may be waiting for it to change... */
@@ -253,6 +254,7 @@ static struct cand {                                    /* Echos outside our net
     char tag0[48];                                      /* its tag's state at our first read ("": no answer yet) */
     uint32_t ip;                                        /* where its beacons come from (network byte order), for the settings page */
     long long seen, first, pushed, gave, polled;        /* pushed: through the action; gave: on the LAN */
+    int pushes;                                         /* how often through the action */
 } cands[NPEER];
 static struct push { char node[NLEN], net[20], key[160]; } pushes[NPEER];     /* for Home Assistant, sent outside the lock */
 static int npush;
@@ -748,10 +750,10 @@ static void push(struct cand *c, long long now)
         crypto_wipe(&b, sizeof b); crypto_wipe(blob, sizeof blob);
         return;
     }
-    if (ago(c->pushed, now, PUSH_MS) || !c->node[0] || !ha_since || now - (c->first > ha_since ? c->first : ha_since) < ATTEST_WAIT_MS
+    if (ago(c->pushed, now, c->pushes < SCAN_N ? PUSH_MS : SCAN_SLOW_MS) || !c->node[0] || !ha_since || now - (c->first > ha_since ? c->first : ha_since) < ATTEST_WAIT_MS
         || npush == NPEER) return;
     if (seal(blob, c->pub)) return;
-    c->pushed = now;
+    c->pushed = now; c->pushes++;
     b64_encode(blob, sizeof blob, k64, 0, 1);
     struct push *q = &pushes[npush++];
     snprintf(q->node, NLEN, "%s", c->node); snprintf(q->net, sizeof q->net, "%016llx", (unsigned long long)net_id);

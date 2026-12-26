@@ -11,7 +11,7 @@
  *   {... "do": "say", "from": room or "", "text": ...}        -> {"said": true} or {"no": why not}
  *   {... "do": "tool", "name": ..., "args": {...}}            -> {"told": what the tool told, as JSON} or {"no": why not}
  *   {... "do": "turn", "q": ..., "did": [...], "a": ...}     -> {"known": true}: a question whose wake word both heard and the asking one answered
- *   {... "do": "take", "settings": direct.json, keys and all, "calendars": calendars_give(), "phone": phone_give()} -> {"taken": true} or {"no": why not} */
+ *   {... "do": "take", "settings": direct.json, keys and all, "calendars": calendars_give(), "phone": phone_give(), "certs": certs_give()} -> {"taken": true} or {"no": why not} */
 #include "direct_peers.h"
 #include <arpa/inet.h>
 #include <pthread.h>
@@ -27,6 +27,7 @@
 #include "direct_lists.h"
 #include "direct_notes.h"
 #include "direct_phone.h"
+#include "direct_trust.h"
 #include "direct_tools.h"
 #include "direct_wire.h"
 #include "json.h"
@@ -265,7 +266,7 @@ void peers_turn(const struct peers *near, const char *q, const char *did, const 
 }
 void peers_give(const char *settings, struct buf *b)
 {
-    struct buf q = { 0 }; puts_(&q, "\"do\":\"take\",\"calendars\":"); calendars_give(&q); puts_(&q, ",\"phone\":"); phone_give(&q); puts_(&q, ",\"settings\":"); puts_(&q, settings);
+    struct buf q = { 0 }; puts_(&q, "\"do\":\"take\",\"calendars\":"); calendars_give(&q); puts_(&q, ",\"phone\":"); phone_give(&q); puts_(&q, ",\"certs\":"); certs_give(&q); puts_(&q, ",\"settings\":"); puts_(&q, settings);
     tell(NULL, &q, NULL, "copied_to", b);
     if (q.p) crypto_wipe(q.p, q.n);
     buf_free(&q);
@@ -313,6 +314,7 @@ static int take_here(const struct json *j, char *no, size_t cap)
 {
     struct buf s = { 0 }; int k = json_get(j, 0, "settings"), rc;
     if (k >= 0) wire_raw(&s, j, k);
+    certs_take(j, json_get(j, 0, "certs"));        /* (first: the services are tried as soon as they are there) */
     rc = direct_take(s.p && !s.bad ? s.p : "", no, cap);
     if (s.p) crypto_wipe(s.p, s.n);
     buf_free(&s);

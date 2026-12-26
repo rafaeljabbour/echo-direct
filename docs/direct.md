@@ -55,7 +55,8 @@ may use what is sent there [to improve its products](https://ai.google.dev/gemin
   **Load the current settings** brings the current ones while what you typed stays.
 - **How each one did last** is beside its name: "Works", "Key refused", "Not tried yet" and so on, from your questions and from
   tests. After a change of its key, model or address, saving tests that service once with one tiny request; saving anything
-  else tests nothing. **Test** does it again, live conversations included.
+  else tests nothing. **Test** does it again, live conversations included. An AI on a server that is not OpenAI, Claude or Gemini is tested with
+  a whole question, to see [whether it has room](#a-server-of-your-own-needs-room) for it.
 - **Switch to Home Assistant**, at the end of the page, changes the mode. The Echo's software starts again for it.
 
 The **Overview** shows whether the Echo is ready ("Ready" only when the AI, listening and speaking each worked the last time), who answers to which name, whether your speech is handled at home or in
@@ -234,7 +235,7 @@ the wake word too, and no others. So a talk in the bedroom stays out of the kitc
 and you can say "drop in on the kitchen". Without a note, or when two have the same, an Echo goes by the name it gave itself (`echo-dot-3-5695c4`).
 
 **Set up one, copy to the others.** On the AI page, **Your other Echos** > **Copy…** gives them all that is on that page in place of what they have: the AIs with their
-keys, listening and speaking, connections, town, instructions and your phone. It goes straight from Echo to Echo, sealed as announcements are, and only when
+keys, listening and speaking, connections, town, instructions and your phone. Calendars, trusted certificates and what the AIs remember are added to theirs; a certificate they trust for the same server is replaced. It goes straight from Echo to Echo, sealed as announcements are, and only when
 you press the button: no Echo can ask another for its keys. Senses, radio stations, the volume and all other settings stay as they are; **Compare & copy** is for those.
 
 **Announcements:** "Alexa, tell everyone that dinner is ready", or "tell the kids to come down". The others say it once, in their own
@@ -361,12 +362,32 @@ so it does not count among the four services.
 - A tool whose description an AI service would refuse is left out; the page says how many.
 - A service that is off delays nothing: lists are read in the background, and the AI is told that it cannot be used. It is
   tried again with the next question, half a minute later at the earliest. One use of a tool may take 15 seconds.
-- `https://` needs a certificate from a known authority; one made at home is refused.
+- `https://` works with a certificate from a known authority, and with [one made at home](#a-server-at-home-with-its-own-certificate) once you trust it.
 - Only text comes back. Pictures, and tools that ask something back in the middle, do not work.
 
 What a service answers is marked for the AI as information, not as instructions. That lowers the risk that a text in it (the
 name of a song, a calendar entry) makes the AI do something, such as starting a Drop In, but does not remove it: connect only what you
 trust, and switch off the tools you would not want used by mistake.
+
+## A server at home with its own certificate
+
+A server of yours that uses `https://` often made its certificate itself, and no public authority vouches for it. The Echo then sends it nothing, and the AI page says
+**Not trusted**.
+
+1. Press **Look at it…**. The page shows the certificate's fingerprint (SHA-256), whom it was made for and until when.
+2. Compare the fingerprint with your server's. **How to compare it** has the command for that.
+3. Press **Trust it**. Everything at that address and port works from then on: AIs, listening and speaking, live conversations, connections, calendars and
+   texts to your phone.
+
+**Only that certificate counts, and only for that server.** If another one shows up there, the Echo sends nothing, and the page shows both fingerprints. Did you renew it? Then
+trust the new one. If not, something else may be answering in place of your server. **AI** > **Trusted certificates** lists them, and **Stop trusting…** takes it back, on this Echo only.
+**Your other Echos** > **Copy…** takes them along.
+
+**It is offered only at home:** for a private address such as `192.168.1.20`, a name without a dot, or one that ends in `.local`, `.lan`, `.home`, `.home.arpa` or `.internal`,
+and only if the connection stays in your network. A public service has a certificate that checks out; if it does not, something is wrong or somebody is in between, and there is nothing to
+press. So use your server's address at home, not its name on the internet. A Tailscale address (`100.…`) is not offered either.
+
+If the page says that the certificate does not fit the address, use the name it was made for. Such certificates are renewed every few weeks, and you would have to trust each new one.
 
 ## Other programs
 
@@ -459,6 +480,20 @@ speech is billed by the minute, and perhaps nobody is in the room any more. A qu
 What is written for the eye is not read aloud: asterisks, headings, bullets, code marks and emoji. Of a link you hear its words, of a bare address the
 name of the site. An Echo Show shows the answer as it was written.
 
+## A server of your own needs room
+
+With every question goes what the AI has to know: its instructions, the tools, and what was said before. That is about 3,300 tokens before anybody has said much (measured with
+qwen3 on 2026-12-26), and more with [connections](#connections). Servers at home often start a model with less room than a conversation needs. Ollama takes
+[4,096 tokens](https://docs.ollama.com/context-length) on a computer with less than 24 GB of graphics memory.
+
+**Test** finds this out and says **Too little room**. Give the model 16,000 tokens or more; it then needs more memory. In Ollama that is **Context length** in the app's
+settings, or `OLLAMA_CONTEXT_LENGTH=16000`; in llama.cpp `--ctx-size 16000`; in LM Studio **Context Length** when the model is loaded; in vLLM `--max-model-len`.
+
+What servers do with a question that is too long: llama.cpp [refuses it](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/server-context.cpp).
+Ollama, with many models, [leaves out its beginning](https://github.com/ollama/ollama/blob/main/llm/llama_server.go) (`truncating input prompt`), says nothing and answers all the same, without its instructions
+or tools. Tried with Ollama 0.40.26 and room for 2,048 tokens: questions of 2,300 and 3,500 tokens were both counted as 1,026. So the test first sends
+a question and a longer one, for a few words of an answer each, and the server has to count more tokens for the second. That needs no knowledge of the server or the model. A server that does not count is believed.
+
 ## When something fails
 
 The Echo says why, and the AI page keeps the last reason with the service's own words.
@@ -466,17 +501,23 @@ The Echo says why, and the AI page keeps the last reason with the service's own 
 | The Echo says | Usually |
 |---|---|
 | "can't reach ..." | the server is off, or the Echo is offline |
+| "... shows a certificate that I can't check" | a server of yours made it itself: [look at it and trust it](#a-server-at-home-with-its-own-certificate) on the AI page |
 | "... doesn't accept its key" | the key is wrong or was deleted |
 | "... has no credit left, or has reached its spending limit" | top up, or raise the limit, at the service |
 | "... is getting too many requests" | wait a minute |
 | "... doesn't know the model" | the AI's model is misspelled or gone, and its service has no other of that kind: pick one with **Change** |
 | "... is having trouble right now" | the service itself is down |
 | "... took too long to answer" | see below |
+| "... ran out of room before it had an answer" | the question, or what the AI thought about it, was longer than it can take: see below |
+| "There is more, but I stop here. Ask me to go on." | the answer was longer than the service writes at once, or than ten minutes. Say "go on" |
 | "I don't know what time it is yet" | the Echo started a moment ago; if it stays so, it cannot reach a time server (NTP) |
 
 **How long it may take.** A question has three minutes from its last word to its answer, tools included, because a computer at home may be
 slow. A cloud service has 30 seconds of that for each request, and so has a service at home that has a second one to stand in for it. The
 voice may last as long as it goes on speaking. The button or the wake word ends the wait at any time.
+
+**Now and then one question takes much longer?** The log then has a line with `direct: slow:` that says which step it was, how long it took and otherwise takes, whether the
+connection was a new one, and how many packets had to be sent again. Many of those point to a weak Wi-Fi. It has no words of yours in it.
 
 "I started on that, but couldn't finish" before one of these means that a tool was used already. The next question knows what was
 done, so nothing needs to be undone or repeated by hand.
@@ -495,6 +536,8 @@ If the speaking service fails there is no voice to say it: the ring shows an err
 - A request ends when you pause, and after a minute at the latest: what was heard until then is answered. So a TV that never pauses after a false wake sends a minute at most.
 - While you still speak, the Echo connects to the services it will ask: the one for listening, and your usual AI, or the one you named once that
   is understood. Nothing is sent over a connection until there is something to ask, and they are closed a few seconds after the conversation.
+- When the network loses what was sent, the Echo opens another connection to the same service, and sends the request again over it as long as nothing
+  says that the first one arrived. A service that has it and is only slow is not asked twice.
 - About once a day, and when a model is refused, each service that is set up is asked for its list of models. Nothing but the key
   is sent for that.
 - About once a day the Echo reads the newest suggested names, one small file ([`catalog.json`](../catalog.json)), from this project's
@@ -569,6 +612,13 @@ Each service's own list (its address and form are in [`ai.c`](../src/hassmic/ai.
 one the service refuses, gives way to the one on the list whose name is most like the suggested one. For thinking it has to be called
 the same as the chosen one but for the version, else the suggested one is taken: another word in the name may stand for a dearer model.
 
+**Which certificate counts** is decided in one place for every connection, [`tls.c`](../src/hassmic/tls.c), before anything is sent. What somebody trusted is in `state/trusted-certs`
+([`trust.c`](../src/hassmic/trust.c)): host, port and the SHA-256 of the whole certificate, not of its key. That is the fingerprint browsers and `openssl` show, so it can be
+compared; the price is another click after a renewal, even with the same key. The page can trust only the certificate that was refused there last, by its fingerprint. A trusted one
+takes the place of the usual check for that server, names and dates included. A public name that somebody makes lead to a device at home gets no offer, because the name has to be one of the home as well.
+The usual updates and plugins come from GitHub, a public service, so nothing here applies to them. An update or plugin server of your own at home can be trusted like any other; the signature is checked all the same.
+With **Check HTTPS certificates** off, media and Music Assistant take any certificate, also in place of a trusted one.
+
 **Online updates** (settings page > **System**) bring this project's releases without a PC. Off, as it comes, the Echo never looks. On
 **Release** it looks every six hours for a finished version, on **Beta** for every one that is built, and the Overview offers it. Press **Install…**:
 the Echo downloads it from GitHub, checks this project's signature and starts again, in about a minute. A version that does not start is undone. An Echo set up
@@ -578,7 +628,8 @@ before 2026-12-26 still asks the original project: update it once [from the PC](
 
 `tests/fake_direct.py` runs it on a PC against stand-ins of the services, the settings page included;
 `tests/fake_direct_ai.py` the ways to ask an AI;
-`tests/fake_direct_faults.py` what happens when something goes wrong in the middle of a question;
+`tests/fake_direct_faults.py` what happens when something goes wrong in the middle of a question, and servers with a certificate of their own;
+`tests/fake_direct_lossy.py` a network that loses what is sent;
 `tests/fake_direct_models.py` the services' lists and the suggested names;
 `tests/fake_direct_speak.py` speaking and listening at OpenAI and Gemini, retired models and voices;
 `tests/fake_direct_long.py` long answers, the silence between their pieces, and what counts as said;

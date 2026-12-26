@@ -127,6 +127,7 @@ TESTS = [
     ("direct-update", [PY, "tests/fake_direct_update.py"]),
     ("direct-memory", [PY, "tests/fake_direct_memory.py"]),
     ("direct-early", [PY, "tests/fake_direct_early.py"]),
+    ("direct-lossy", [PY, "tests/fake_direct_lossy.py"]),
     ("direct-echos", [PY, "tests/fake_direct_echos.py"]),
     ("direct-serve", [PY, "tests/fake_direct_serve.py"]),
     ("direct-words", [PY, "tests/fake_direct_words.py"]),

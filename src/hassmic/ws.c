@@ -127,9 +127,13 @@ static int connect_as(struct ws *w, const struct ws_dial *d, int verify, int *st
     snprintf(ports, sizeof ports, "%d", d->port);
     if (err && cap) err[0] = 0;
     if (status) *status = 0;
-    int fd = net_connect(host, ports, 5);
+    int fd = d->fd ? *d->fd : net_connect(host, ports, 5);
+    if (d->fd) {                                                /* as net_connect leaves one */
+        struct timeval tv = { 5, 0 }; t = d->t; fcntl(fd, F_SETFL, t ? fcntl(fd, F_GETFL) : fcntl(fd, F_GETFL) & ~O_NONBLOCK);
+        setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv); setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv);
+    }
     if (fd < 0) { if (err) snprintf(err, cap, "%s:%d does not answer", host, d->port); return -1; }
-    if (d->tls) {
+    if (d->tls && !t) {
         char e[300];
         if (!(t = tls_open(fd, host, verify, tls_now_ms() + 10000, d->stop, e, sizeof e))) { if (err) snprintf(err, cap, "%s", e); close(fd); return -1; }
     }

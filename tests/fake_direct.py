@@ -113,8 +113,8 @@ def page(proc, state, at):
     def tried(what):
         seen.clear(); st, d = post(f"test {what}".encode()); assert st == 200, d
         until(lambda: how(get())[what] != "trying", f"the test of {what}"); return uses(get())[what]["tried"]
-    t = tried("0"); assert t["what"] == "none" and t["ms"] >= 0 and len(seen) == 1 and seen[0][2]["Authorization"] == "Bearer K-gemini", t
-    assert len(json.loads(seen[0][3])["messages"]) == 2, "a test sent the conversation along"
+    t = tried("0"); assert t["what"] == "none" and t["ms"] >= 0 and len(seen) == 2 and seen[0][2]["Authorization"] == "Bearer K-gemini", t
+    assert all(len(json.loads(s[3])["messages"]) == 2 for s in seen), "a test sent the conversation along"
     assert tried("listen")["what"] == "none" and tried("speak")["what"] == "none"
     fail["claude"] = (401, {"error": {"message": "invalid x-api-key"}}); t = tried("1"); fail.clear()
     assert t["what"] == "key" and t["said"] == "invalid x-api-key", t
@@ -124,7 +124,7 @@ def page(proc, state, at):
     def spent(conf): seen.clear(); st, d = save(conf); assert st == 200, d; return sorted((s[0], s[1].split("/")[-1]) for s in seen), get()
     assert spent(conf)[0] == [] == spent({**conf, "place": "Bonn"})[0]
     c = json.loads(json.dumps(conf)); c["routes"][1]["title"] = "Other"; asked, d = spent(c); assert asked == [] and how(d)["1"] == "key", (asked, how(d))
-    c["routes"][1]["model"] = "claude-next"; asked, d = spent(c); assert asked == [("claude", "messages")] and how(d)["1"] == "none", (asked, how(d))
+    c["routes"][1]["model"] = "claude-next"; asked, d = spent(c); assert asked == [("claude", "messages")] * 2 and how(d)["1"] == "none", (asked, how(d))
     c["routes"][0]["key"] = "K-gemini-2"; fail["gemini"] = (400, {"error": {"message": "API key not valid."}}); asked, d = spent(c); fail.clear()
     assert asked == [("gemini", "completions")] * 2 and how(d) == {"0": "key", "1": "none", "2": "key", "listen": "none", "speak": "none"} and "K-" not in json.dumps(d), (asked, how(d))
     c["speak"]["url"] = "http://127.0.0.1:9/v1"; asked, d = spent(c); assert asked == [] and how(d)["speak"] == "unreachable"

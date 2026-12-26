@@ -167,6 +167,15 @@ const char *net_addr_kind(const struct sockaddr *a)
     return "another kind";
 }
 
+int net_home_name(const char *host)
+{
+    static const char *const ends[] = { ".local", ".lan", ".home", ".home.arpa", ".internal" };
+    const struct addrinfo number = { .ai_flags = AI_NUMERICHOST, .ai_socktype = SOCK_STREAM }; struct addrinfo *a; size_t l = strlen(host);
+    if (!getaddrinfo(host, NULL, &number, &a)) { int home = strstr(net_addr_kind(a->ai_addr), "local") != NULL; freeaddrinfo(a); return home; }
+    for (size_t i = 0; i < sizeof ends / sizeof *ends; i++) { size_t e = strlen(ends[i]); if (l > e && !strcasecmp(host + l - e, ends[i])) return 1; }
+    return l && !strpbrk(host, ".:");
+}
+
 void net_why_add(char *buf, size_t cap, const struct sockaddr *a, const char *why)
 {
     size_t n = strnlen(buf, cap);

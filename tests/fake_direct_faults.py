@@ -2,7 +2,7 @@
 """Direct mode when something goes wrong in the middle of a question, on build/hassmic-host against stand-ins of the services:
 what was done for it stays known, and nobody claims to know what they cannot.  Each scene has an Echo of its own, and they run at the same time:
 `fake_direct_faults.py [scene ...]`."""
-import array, json, math, os, signal, ssl, subprocess, sys, tempfile, threading, time
+import array, hashlib, json, math, os, signal, ssl, subprocess, sys, tempfile, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from webclient import Browser, wait_port
@@ -18,12 +18,12 @@ now = time.monotonic
 class Echo:
     """A pretend Echo and its services.  BRAIN(service, request) answers for the AIs: a body, or (status, body).  TLS: the services' certificate, as a PEM file;
     their connections stay open then, as the real ones'.  over: (when, the client's port) of each connection, and of each request with its service.  seconds: how
-    much sound each request to listen brought"""
+    much sound each request to listen brought.  lines: the services' end of each connection, by the client's port"""
     def __init__(self, port, brain, routes=None, tls=None, **env):
-        self.port, self.brain, self.words, self.seen, self.state, self.lists, self.fetched = port, brain, "Do it.", [], tempfile.mkdtemp(), {}, []; self.scheme, self.opened, self.over, self.seconds = "https" if tls else "http", [], [], []; echo = self; self.voice = self.browser = None; self.hear = lambda: None
+        self.port, self.brain, self.words, self.seen, self.state, self.lists, self.fetched = port, brain, "Do it.", [], tempfile.mkdtemp(), {}, []; self.scheme, self.opened, self.over, self.seconds, self.lines = "https" if tls else "http", [], [], [], {}; echo = self; self.voice = self.browser = None; self.hear = lambda: None
         class Cloud(BaseHTTPRequestHandler):
             protocol_version = "HTTP/1.1" if tls else "HTTP/1.0"
-            def setup(self): super().setup(); echo.opened.append((now(), self.client_address[1]))
+            def setup(self): super().setup(); echo.opened.append((now(), self.client_address[1])); echo.lines[self.client_address[1]] = self.connection
             def log_message(self, *a): pass
             def do_GET(self):                               # a service's list of what it has: lists[path]; fetched: (path, headers)
                 echo.fetched.append((self.path, dict(self.headers))); out = echo.lists.get(self.path); out = out if type(out) is bytes else json.dumps(out).encode()
@@ -253,10 +253,90 @@ def clock(port):
         tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); tls.load_cert_chain(pem, pem + ".key")
         safe = ThreadingHTTPServer(("127.0.0.1", 0), BaseHTTPRequestHandler); safe.socket = tls.wrap_socket(safe.socket, server_side=True); threading.Thread(target=safe.serve_forever, daemon=True).start()
         echo.conf["routes"][0]["url"] = f"https://127.0.0.1:{safe.server_port}/v1"; echo.configure()
-        _, words = echo.ask("Hello?"); assert "can't reach Haiku" in words, words
+        _, words = echo.ask("Hello?"); assert words == "Haiku shows a certificate that I can't check, so I didn't send it anything. My settings page says more.", words
         echo.write("clock-from", ""); echo.stop(); echo.start(); echo.browser = None
         _, words = echo.ask("Hello?"); assert words.startswith("I don't know what time it is yet") and echo.page()["trouble"]["what"] == "clock", words
-        yield "a certificate refused before the clock is set: it says so; after it is set, the service cannot be reached"
+        yield "a certificate refused before the clock is set: it says so; after it is set, that the certificate cannot be checked"
+    except BaseException: print(echo.log()[-3000:]); raise
+    finally: echo.proc.kill()
+
+
+class Tls(ThreadingHTTPServer):
+    """a server whose certificate, self.context, may change"""
+    daemon_threads = True
+    def finish_request(self, sock, who):
+        try: super().finish_request(self.context.wrap_socket(sock, server_side=True), who)
+        except (ssl.SSLError, OSError): pass                # (a handshake that is refused is no fault of the test's)
+def made(name):
+    """a certificate made at home: its context and its fingerprint"""
+    pem = os.path.join(tempfile.mkdtemp(), "own.pem"); subprocess.run(["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes", "-days", "2", "-subj", f"/CN={name}", "-keyout", pem + ".key", "-out", pem], check=True, capture_output=True)
+    c = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); c.load_cert_chain(pem, pem + ".key"); return c, hashlib.sha256(ssl.PEM_cert_to_DER_cert(open(pem).read())).hexdigest()
+
+
+def certificate(port):
+    """A server at home with a certificate it made itself: nothing is sent to it until somebody trusts that one, on the settings page, for all there is at it"""
+    came = []; hold = threading.Event(); hold.set()
+    class House(BaseHTTPRequestHandler):                    # an AI, a connection, a calendar, the phone's texts and a live conversation, all at one address
+        protocol_version = "HTTP/1.1"
+        def log_message(self, *a): pass
+        def give(self, out, code=200, kind="application/json"): out = out if type(out) is bytes else json.dumps(out).encode(); self.send_response(code); self.send_header("Content-Type", kind); self.send_header("Content-Length", str(len(out))); self.end_headers(); self.wfile.write(out)
+        def do_GET(self): came.append(self.path); self.give(b"BEGIN:VCALENDAR\r\nVERSION:2.0\r\nEND:VCALENDAR\r\n" if self.path == "/cal.ics" else b"", 200 if self.path == "/cal.ics" else 404)
+        def do_POST(self):
+            came.append(self.path); body = self.rfile.read(int(self.headers["Content-Length"])); j = json.loads(body) if body[:1] == b"{" else {}
+            if self.path == "/messages": hold.wait(10)
+            if j.get("method") == "tools/call":              # done, its answer breaks off, and somebody else is there when the rest is asked for
+                house.context = second; self.close_connection = True; return self.give(b"id: 1\nretry: 500\ndata: \n\n", kind="text/event-stream")
+            if self.path != "/mcp": return self.give({"id": "x"} if self.path.startswith("/phone") else text("From home."))
+            if "id" not in j: return self.give(b"")
+            if "_meta" in j.get("params", {}): return self.give({"jsonrpc": "2.0", "id": j["id"], "error": {"code": -32000, "message": "no greeting"}})       # (the kind that is asked for the rest)
+            if j["method"] == "initialize": return self.give({"jsonrpc": "2.0", "id": j["id"], "result": {"protocolVersion": "2025-11-25", "capabilities": {"tools": {}}, "serverInfo": {"name": "x", "version": "1"}}})
+            self.give({"jsonrpc": "2.0", "id": j.get("id"), "result": {"tools": [{"name": "lamp", "description": "Lights.", "inputSchema": {"type": "object", "properties": {}}}]}})
+    (first, a), (second, b) = made("nas"), made("somebody")
+    house = Tls(("127.0.0.1", 0), House); house.context = first; threading.Thread(target=house.serve_forever, daemon=True).start(); at = f"127.0.0.1:{house.server_port}"
+    echo = Echo(port, lambda service, j: text("Fine."), lambda _: [{"title": "Haiku", "names": [], "api": "anthropic", "url": f"https://{at}", "key": "K", "model": "m", "live": {"on": True, "service": "openai"}}])
+    def post(body):
+        echo.page(); st, _, out = echo.browser.call("POST", "/api/direct", body if callable(body) else body.encode()); return st, json.loads(out)
+    def tried(what, *path):
+        """how a test of WHAT went, found at PATH of what the page gets"""
+        assert post(f"test {what}")[0] == 200
+        def outcome():
+            x = echo.page()
+            for p in path: x = x[p]
+            return x if (x.get("what") if "tools" not in x else not x["busy"] and (x["up"] or x["what"] != "none")) not in ("trying", False, None) else None
+        return echo.until(outcome, f"the test of {what}")
+    calendar = lambda: post(lambda c: b"calendar add " + echo.browser.seal2(c, json.dumps({"title": "Home", "url": f"https://{at}/cal.ics"}).encode()).hex().encode())
+    def phone():
+        echo.browser.call("POST", "/api/phone", b"test"); return echo.until(lambda: (lambda l: l and not l["busy"] and l)(echo.page("/api/phone")["last"]), "the phone's text")
+    certs = lambda: [(c["at"], c["pin"], c["now"]) for c in echo.page()["certs"]]; REFUSED = "shows a certificate that I can't check, so I didn't send it anything"
+    def all_refused():
+        came.clear(); assert REFUSED in echo.ask("Hello?")[1]
+        assert tried("0", "routes", 0, "tried")["what"] == "cert" and tried("connection-0", "connections", 0)["what"] == "cert" and tried("live-0", "routes", 0, "live_tried")["what"] == "cert" and not phone()["ok"]
+        assert not came, came
+    try:
+        echo.stop(); echo.conf["connections"] = [{"title": "House", "url": f"https://{at}/mcp"}]; echo.configure(); echo.write("direct-phone", f"https://{at}/phone\n"); echo.start()
+        all_refused(); st, d = calendar(); assert st == 400 and "certificate" in d["error"] and not came, d; assert certs() == [(at, "", a)], certs()
+        yield "an AI, a live conversation, a connection, the phone and a calendar behind a certificate made at home: refused, nothing sent, and the page has its fingerprint"
+        for bad in (f"trust {at} {b}", f"trust {at}", f"trust {at} {a[:-1]}", f"trust {at} {a}0", f"trust {at} {a.upper()}", f"trust 127.0.0.1:1 {a}", f"trust api.openai.com:443 {a}", f"untrust {at}", "untrust "): assert post(bad)[0] == 400, bad
+        assert certs() == [(at, "", a)] and not os.path.exists(echo.f("trusted-certs"))
+        st, d = post(f"trust {at} {a}"); assert st == 200 and [(c["pin"], c["now"]) for c in d["certs"]] == [(a, "")], d; assert os.stat(echo.f("trusted-certs")).st_mode & 0o777 == 0o600
+        assert echo.ask("Hello?")[1] == "From home." and tried("0", "routes", 0, "tried")["what"] == "none" and tried("connection-0", "connections", 0)["up"] and phone()["ok"] and calendar()[0] == 200
+        tried("live-0", "routes", 0, "live_tried"); assert {"/mcp", "/cal.ics"} <= set(came) and any(p.startswith("/realtime") for p in came), came
+        yield "trusted by exactly that fingerprint, and no other: everything at that address works, the live conversation's socket too"
+        echo.again(); assert certs() == [(at, a, "")] and echo.ask("Hello?")[1] == "From home."
+        yield "kept over a restart"
+        house.context = second; echo.again(); all_refused(); assert certs() == [(at, a, b)] and post(f"trust {at} {a}")[0] == 400
+        yield "another certificate there: refused everywhere, nothing sent, the page has both fingerprints"
+        said = lambda: echo.page()["calendars"][0]["said"]; assert post("test calendar-0")[0] == 200 and "certificate" in said() and post("test calendar-1")[0] == 400
+        house.context = first; assert post("test calendar-0")[0] == 200 and said() == ""
+        yield "a calendar is read again when the page asks for it, and so loses its complaint"
+        assert echo.ask("Hello?")[1] == "From home." and certs() == [(at, a, "")]
+        hold.clear(); came.clear(); echo.begin("Hello?"); echo.until(lambda: "/messages" in came, "a question on its way"); assert post(f"untrust {at}")[0] == 200 and not certs(); hold.set(); echo.until(echo.said, "its answer")
+        all_refused(); assert certs() == [(at, "", a)]
+        yield "the trust is taken back while a question is on its way: refused from the next one on, as at first"
+        assert post(f"trust {at} {a}")[0] == 200; echo.conf["routes"][0]["url"] = echo.at("claude"); echo.configure(); tried("connection-0", "connections", 0)
+        echo.brain = lambda service, j: text("Fine.") if type(j["messages"][-1]["content"]) is list else use("house__lamp"); n = len(echo.log()); told = json.loads(echo.ask("The lamp.")[0][1]["messages"][-1]["content"][0]["content"])
+        assert "not the one that was trusted" in echo.log()[n:] and "may have been done or not" in told["error"] and "nothing was done" not in told["error"], told
+        yield "another certificate after a tool did its work: the AI is not told that nothing was done"
     except BaseException: print(echo.log()[-3000:]); raise
     finally: echo.proc.kill()
 
@@ -268,9 +348,9 @@ def reminders(port):
     told = lambda: [w[len("Here's your reminder: "):].split(".")[0] for w in echo.said() if w.startswith("Here's")]
     left = lambda: [t["text"] for t in echo.read("direct-timers.json")]
     try:
-        names = [f"thing {i}" for i in range(7)]
-        echo.stop(); echo.write("direct-timers.json", json.dumps([due(9, -3, "every day", repeat=1), *(due(i + 1, -2, n) for i, n in enumerate(names))])); echo.start()
-        echo.begin("Hello?"); time.sleep(3.5); assert not told() and len(left()) == 8, (told(), left())
+        names = [f"thing {i}" for i in range(7)]; at = time.time() + 6            # (the Echo is up and asked before that, on a busy computer too)
+        echo.stop(); echo.write("direct-timers.json", json.dumps([due(9, -7, "every day", repeat=1), *(due(i + 1, -6, n) for i, n in enumerate(names))])); echo.start()
+        echo.begin("Hello?"); assert time.time() < at; time.sleep(at + 2.5 - time.time()); assert not told() and len(left()) == 8, (told(), left())
         yield "due while a question is answered: they wait, and are still saved"
         echo.stop(signal.SIGKILL); gate.set(); echo.start(); echo.until(lambda: len(told()) == 8, "all reminders", 20); echo.until(lambda: left() == ["every day"] and echo.read("direct-timers.json")[0]["due"] > time.time() + 80000, "the file, the daily one set for tomorrow")
         assert told() == names + ["every day"], told()
@@ -350,4 +430,4 @@ def play(scenes, first_port):
     print("PASS")
 
 
-if __name__ == "__main__": play([done, unsure, slow, slowly, refused, asks, clock, reminders, routines, back], 26300)
+if __name__ == "__main__": play([done, unsure, slow, slowly, refused, asks, clock, reminders, routines, back, certificate], 26300)

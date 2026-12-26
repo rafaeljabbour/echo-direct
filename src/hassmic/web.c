@@ -62,6 +62,7 @@
 #include "direct_radio.h"
 #include "direct_serve.h"
 #include "direct_phone.h"
+#include "direct_trust.h"
 #include "direct_sense.h"
 #include "direct_tools.h"
 #include "clock.h"
@@ -2307,13 +2308,14 @@ static void respond_secret(int fd, struct req *r, const char *name, char *secret
 /* /api/direct  GET   direct mode's settings, never a key (only whether there is one), its last trouble, how each service did last
  *              POST  "save <hex>"      the settings as JSON, sealed (seal2: they hold keys) -> as GET; what it changed is tested.
  *                                      "rev" as GET gave it; 409: something else was saved since
- *                    "test <what>"     listen, speak, an AI's number, live-<its number> or connection-<number>, in the background: GET has the outcome
+ *                    "test <what>"     listen, speak, an AI's number, live-<its number> or connection-<number>, in the background: GET has the outcome; calendar-<number>, before the answer
  *                    "speech home" | "speech cloud" | "speech saved"   which speech service comes first
  *                    "plan {...}"      a reminder or routine, as the AIs set one: "text", "at", "repeat", "carry_out"; with "alarm": true an alarm; with "number" and "kind" it changes that one, as change_timer does (direct_plans.c)
  *                    "cancel <number>"   a timer, alarm, reminder or routine ("timers" of GET); 0: all
  *                    "ring stop" | "ring snooze"   what rings now
  *                    "remember <text>" | "forget <number>"   what the AIs are told with every question ("notes" of GET, direct_notes.c); 0: all
  *                    "calendar add <hex>"   {title, url}, sealed as "save" is; read before it is kept (direct_calendar.c) | "calendar remove <title>"
+ *                    "trust <host:port> <fingerprint>" | "untrust <host:port>"   the certificate a server at home showed last ("certs" of GET, trust.h)
  *                    "update look" | "update install"   the newest version on the channel "Online updates" (update.c): "update" of GET has how it goes
  *                    "disconnect"      the phones connected by Bluetooth let go (a2dp_leave)
  *                    "copy"            all that "save" sets goes to the other Echos of the network, sealed -> peers_give()
@@ -2338,7 +2340,7 @@ static void direct_api(int fd, struct req *r)
         else if (direct_save(t, err, sizeof err) == -2) code = 409;
         crypto_wipe(t, cap); free(t);
     } else if (post && sscanf(r->body, "test %19s", what) == 1) {
-        if (direct_try(what)) snprintf(err, sizeof err, "there is nothing like that to test, or it is being tested");
+        int i; if (sscanf(what, "calendar-%d", &i) == 1 ? calendar_try(i) : direct_try(what)) snprintf(err, sizeof err, "there is nothing like that to test, or it is being tested");
     } else if (post && (!strcmp(r->body, "connect direct") || !strcmp(r->body, "connect ha"))) {
         int rc = direct_connect(r->body[8] == 'd');
         if (rc) snprintf(err, sizeof err, "%s", rc == -2 ? "add an AI first" : "the Echo could not be asked to start again");
@@ -2365,6 +2367,8 @@ static void direct_api(int fd, struct req *r)
         if (r->body[5] == 'f' ? past_forget() : past_switch(r->body[6] == 'n')) snprintf(err, sizeof err, "it could not be saved");
     } else if (post && !strncmp(r->body, "calendar remove ", 16)) {
         if (calendar_remove(r->body + 16)) snprintf(err, sizeof err, "it is gone already");
+    } else if (post && (!strncmp(r->body, "trust ", 6) || !strncmp(r->body, "untrust ", 8))) {
+        certs_page(r->body, err, sizeof err);
     } else if (post && (!strcmp(r->body, "update look") || !strcmp(r->body, "update install"))) {
         if (!direct_running() || update_channel(-1) == UPDATE_OFF) snprintf(err, sizeof err, "online updates are off");
         else if (r->body[7] == 'l') update_check();

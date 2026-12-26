@@ -9,13 +9,13 @@ const read = (n) => fs.readFileSync(path.join(__dirname, '../../web', n), 'utf8'
 const OPENAI = 'https://api.openai.com/v1', HOME = 'http://192.168.1.20:8790/v1', GEMINI = 'https://generativelanguage.googleapis.com/v1beta/openai';
 const values = {}, kept = {}, listeners = {}, calls = [], timers = []; let answer = null;
 const ctx = vm.createContext({
-  console, Intl, crypto, btoa, Uint8Array, setInterval: () => 0, clearTimeout: () => {}, setTimeout: (f, ms) => { timers.push(ms); return 0; },
+  console, Intl, URL, crypto, btoa, Uint8Array, setInterval: () => 0, clearTimeout: () => {}, setTimeout: (f, ms) => { timers.push(ms); return 0; },
   window: { addEventListener: () => {} }, document: { hidden: false, addEventListener: (n, f) => { listeners[n] = f; } },
   h: (tag, attrs, ...kids) => ({ tag, attrs, kids: kids.flat(Infinity), text: kids.flat(Infinity).filter((k) => k != null && k !== false).map((k) => (typeof k === 'object' ? k.text : String(k))).join('') }),
   titled: (title, ...rows) => ({ tag: 'div', attrs: {}, kids: rows.flat(Infinity), text: title }), settingValue: (n) => values[n], toast: () => {}, errText: String, icon: () => null, directHomePaint: () => {}, store: (k, v) => (v === undefined ? kept[k] : void (kept[k] = v)), renderTop: () => {}, paintStatus: () => {}, state: { direct: true }, curPage: 'overview',
   echo: { call: async (...a) => { calls.push(a); if (!answer) throw new Error('offline'); return { json: () => answer }; } },
 });
-vm.runInContext(`${read('direct.js')}\n${read('direct_home.js')}\n${read('direct_update.js')}\n${read('direct_lists.js')}\n${read('direct_phone.js')}\ndirectHomePaint = directWakePaint = () => {};
+vm.runInContext(`${read('direct.js')}\n${read('direct_cert.js')}\n${read('direct_home.js')}\n${read('direct_update.js')}\n${read('direct_lists.js')}\n${read('direct_phone.js')}\ndirectHomePaint = directWakePaint = () => {};
   const have = (d) => { dir = d; }, look = (d) => { dir = d; const [cls, , title, text, act] = homeHow(); return { cls, title, text, act: act ? act.text : '' }; };`, ctx);
 const run = (code) => vm.runInContext(code, ctx), look = (d) => { ctx.d = d; return run('look(d)'); };
 
@@ -79,6 +79,8 @@ async function main() {
   const two = buttons({ live: { on: true, service: 'openai' }, live_now: {}, live_tried: works }); assert.deepEqual(two.map((x) => x.text), ['Test', 'Change…']);
   answer = ctx.d; calls.length = 0; await two[0].attrs.onclick(); assert.deepEqual(calls.map((c) => c[2]), ['test 0', 'test live-0']);
   calls.length = 0; await buttons({})[0].attrs.onclick(); assert.deepEqual(calls.map((c) => c[2]), ['test 0']); answer = null;
+  // a server with too little room: what to do, with nothing quoted where it said nothing
+  ctx.d = all(ai({ what: 'room', ms: 900, said: '' }), part(works), part(works)); assert.match(run('dir = d; dirAiRow(dir.routes[0], 0).text'), /Too little room.*longer context/); assert.doesNotMatch(run('dirAiRow(dir.routes[0], 0).text'), /It said/);
   // an AI with a voice of its own says so, and what comes of it when the service does not have it; a save keeps it
   assert.match(aiRow({ voices: { [OPENAI]: 'two' } }), /OpenAI.* · voice two/); assert.doesNotMatch(aiRow({ voices: { [HOME]: 'two' } }), /voice two/);
   assert.deepEqual(JSON.parse(run('JSON.stringify(dirConfig(dir))')).routes[0].voices, { [HOME]: 'two' });
@@ -114,8 +116,26 @@ async function main() {
   assert.equal(run("phoneAddress('https://x.example/t', '')"), 'https://x.example/t');
   for (const token of ['tk_abc', 'tk_abcd', 'tk_a?>~~?']) { ctx.t = token; const q = run("phoneAddress('https://x.example/t', t)").split('?auth=')[1]; assert.match(q, /^[\w-]+$/); assert.equal(Buffer.from(q, 'base64url').toString(), `Bearer ${token}`); }
 
-  // ticked off a list: by what the entry is known by, not by its words
   const find = (n, tag, out = []) => { if (n && n.attrs) { if (n.tag === tag) out.push(n); (n.kids || []).forEach((k) => find(k, tag, out)); } return out; };
+  // a server at home with a certificate no authority vouches for: said where it is used, and trusted by the very fingerprint that was shown
+  const at = 'nas.lan:8443', NAS = `https://${at}/v1`, A = 'ab'.repeat(32), B = 'cd'.repeat(32), cert = (more) => ({ at, pin: '', now: A, names: 'nas.lan', until: '2036-01-01', known: false, good: false, ...more });
+  ctx.connAll = () => [];
+  const nas = (...certs) => { ctx.d = { ...all(ai(is('cert'), { url: NAS, goes_to: NAS }), part(works), part(works)), certs }; run('have(d)'); ctx.u = NAS; }, says = () => run('certSays(u)');
+  nas(cert()); assert.match(run('dirAiRow(dir.routes[0], 0).text'), /Not trusted.*It shows a certificate of its own.*Look at it…/); assert.equal(run("certSays('https://nas.lan/v1')"), null); assert.equal(run("certSays('http://nas.lan:8443/')"), null);
+  assert.equal(run("certAt('https://api.openai.com/v1')"), 'api.openai.com:443'); assert.equal(run("certPrint('" + A + "').text").replace(/\n/g, ':'), Array(32).fill('AB').join(':'));
+  const click = async (yes) => { let asked = null; ctx.ask = async (o) => { asked = o; return yes; }; calls.length = 0; answer = ctx.d; await find(says(), 'button')[0].attrs.onclick(); return [asked, calls.map((c) => c[2])]; };
+  let [asked, sent] = await click(false); assert.equal(asked.title, 'Trust this server?'); assert.match(asked.body.map((b) => b.text || b).join(' '), /AB:AB.*nas\.lan.*2036/s); assert.deepEqual(sent, []);
+  [, sent] = await click(true); assert.deepEqual(sent, [`trust ${at} ${A}`, 'test 0']);
+  ctx.d.calendars = [{ title: 'Else', goes_to: 'https://cal.example' }, { title: 'Home', goes_to: `https://${at}` }]; run("have(d); phone = { set: true, goes_to: 'https://nas.lan:8443', last: { busy: false, ok: false, why: '' } }");
+  [, sent] = await click(true); await new Promise(setImmediate); assert.deepEqual(calls.map((c) => `${c[1]} ${c[2]}`).slice(1).sort(), ['/api/direct test 0', '/api/direct test calendar-1', '/api/phone test']); run('phone = null');
+  nas(cert({ pin: A, now: B })); assert.match(says().text, /another certificate than the one you trusted/); [asked, sent] = await click(true); assert.equal(asked.danger, true); assert.match(asked.body.map((b) => b.text || b).join(' '), /AB:AB.*CD:CD/s); assert.equal(sent[0], `trust ${at} ${B}`);
+  nas(cert({ pin: A, now: B, good: true })); [, sent] = await click(true); assert.equal(sent[0], `untrust ${at}`);
+  nas(cert({ pin: A, now: '' })); assert.equal(says(), null); assert.equal(run('certPins().length'), 1);
+  ctx.d.certs = [cert()]; assert.deepEqual({ ...look(ctx.d) }, { cls: 'bad', title: 'Not working', text: 'ChatGPT shows a certificate that the Echo cannot check. Nothing was sent to it.', act: 'Look at it…' });
+  // one that is not offered (a public one) has no button, only what to do
+  nas(); assert.equal(says(), null); assert.match(run('dirAiRow(dir.routes[0], 0).text'), /Nothing was sent to it/); answer = null;
+
+  // ticked off a list: by what the entry is known by, not by its words
   ctx.d = { ...all(ai(works), part(works), part(works)), lists: [{ list: 'shopping', items: ['Milk', 'Milk chocolate'], marks: ['#1', '#2'] }] }; run('have(d)'); calls.length = 0; answer = ctx.d;
   await find(run('homeLists()'), 'button').find((b) => b.attrs['aria-label'] === 'Done: Milk chocolate').attrs.onclick(); assert.equal(calls[0][2], 'list {"do":"remove","marks":["#2"]}'); answer = null;
 

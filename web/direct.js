@@ -62,7 +62,7 @@ function dirFold(id, title, open, summary, fill) {
   const el = h('details', { class: 'dir-fold', id: `dir-card-${id}` }, h('summary', { id: `dir-fold-${id}` }, h('span', { class: 'dir-fold-t' }, title), line), body);
   let filled = false;
   const draw = () => {
-    try { line.replaceChildren(...[summary()].filter((x) => x != null && x !== false)); } catch (e) { console.error(e); line.textContent = ''; }
+    try { const now = summary(); el.classList.toggle('hidden', now === null); line.replaceChildren(now || ''); } catch (e) { console.error(e); line.textContent = ''; }
     if (!el.open && !filled) return;
     filled = true;
     const box = h('div', {});
@@ -96,10 +96,12 @@ const DIR_SERVICE = {
 };
 // How a service did: in a word, what it did, what to do about it
 const DIR_TROUBLE = {
+  cert: ['Not trusted', 'shows a certificate that the Echo cannot check', 'Nothing was sent to it: something else could be answering in its place. Is it a server of your own? Then use its address at home, and press Test.'],
   unreachable: ['Not reached', 'could not be reached', 'It may be switched off, or the Echo is offline.'], key: ['Key refused', 'did not accept its key', 'Put in a new key with Change.'],
   credit: ['No credit', 'has no credit left, or reached its spending limit', 'Top up or raise the limit at the service.'], busy: ['Too busy', 'got too many requests', 'Wait a minute and try again.'],
   model: ['Unknown model', 'does not know the model', 'Check the model\'s name with Change.'], down: ['Out of order', 'has trouble of its own', 'There is nothing to repair here: try again later.'],
   refused: ['Refused', 'did not take the request', ''], address: ['Wrong address', 'is not at this address', ''], clock: ['No time yet', 'could not be checked: the Echo does not know the time yet', 'It asks the internet for it. Try again in a minute.'], slow: ['Too slow', 'took too long to answer', 'Try again. A computer at home may need a smaller model.'], odd: ['Odd answer', 'gave an answer the Echo did not understand', 'Is it the right address and model?'], cut: ['Interrupted', 'was interrupted', ''], occupied: ['Not now', 'was not possible just then', ''],
+  room: ['Too little room', 'has too little room', 'A question and its answer do not fit. On your own computer, give the model a longer context: 16,000 tokens or more. Elsewhere, set Thinking to Low with Change.'],
 };
 const dirDid = (what) => DIR_TROUBLE[what] || [what, 'failed', ''];
 
@@ -185,8 +187,9 @@ function dirInstead(s, n = s.now) {
 // anyway stays open to the next suggestion
 const dirChosen = (s, now, usual, k) => (s[k] && now[k] !== usual[k] ? now[k] : '');
 const dirFailed = (t) => !!t && t.what !== 'none' && t.what !== 'trying';
-function dirWhy(t) {
-  return dirFailed(t) && h('p', { class: 'help' }, dirDid(t.what)[2], t.said ? h('span', { class: 'why' }, ` It said: ${t.said}`) : null);
+// What to do about it.  URL: where it is
+function dirWhy(t, url) {
+  return t && t.what === 'cert' && certSays(url) || dirFailed(t) && h('p', { class: 'help' }, dirDid(t.what)[2], t.said ? h('span', { class: 'why' }, ` It said: ${t.said}`) : null);
 }
 
 // ---------------------------------------------------------------- the forms
@@ -493,8 +496,8 @@ function dirAiRow(r, i) {
   return h('div', { class: 'row info' },
     h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, h('span', {}, r.title), dirBadge(r.tried)),
       h('p', { class: 'help dir-says' }, i === 0 ? `Answers when you say no name${says ? `, or ${says}` : ''}` : says ? `Answers when you say ${says} first` : 'Has no name yet, so nothing reaches it: give it one with Change'),
-      h('div', { class: 'row-val' }, h('span', { class: 'row-val-sub' }, `${r.now.model} · ${own ? r.goes_to : DIR_SERVICE[dirServiceOf(r)].name}${r.own ? ' · its own key' : ''}${voice ? ` · voice ${voice}` : ''}`)), voice && voice === dir.voice_gone ? h('p', { class: 'help' }, `The speaking service does not have the voice “${voice}”, so ${r.title} speaks with the usual one. Pick another with Change.`) : null, dirInstead(r), dirWhy(r.tried),
-      live ? h('div', { class: 'row-val' }, h('span', { class: 'badge' }, 'Live'), dirBadge(r.live_tried), h('span', { class: 'row-val-sub' }, dirLiveSays(r))) : null, live ? [dirInstead(r.live, r.live_now), dirWhy(r.live_tried)] : null),
+      h('div', { class: 'row-val' }, h('span', { class: 'row-val-sub' }, `${r.now.model} · ${own ? r.goes_to : DIR_SERVICE[dirServiceOf(r)].name}${r.own ? ' · its own key' : ''}${voice ? ` · voice ${voice}` : ''}`)), voice && voice === dir.voice_gone ? h('p', { class: 'help' }, `The speaking service does not have the voice “${voice}”, so ${r.title} speaks with the usual one. Pick another with Change.`) : null, dirInstead(r), dirWhy(r.tried, r.goes_to),
+      live ? h('div', { class: 'row-val' }, h('span', { class: 'badge' }, 'Live'), dirBadge(r.live_tried), h('span', { class: 'row-val-sub' }, dirLiveSays(r))) : null, live ? [dirInstead(r.live, r.live_now), dirWhy(r.live_tried, r.goes_to)] : null),
     h('div', { class: 'ctl btns' }, dirBtn(`test ${i}`, 'Test', () => dirTry(String(i), ...(live ? [`live-${i}`] : [])), { 'aria-label': `Test ${r.title}` }),
       dirBtn(`change ${i}`, 'Change…', () => dirAiForm(i), { 'aria-label': `Change ${r.title}` })));
 }
@@ -505,7 +508,7 @@ function dirSpeechRow(what, second) {
   return h('div', { class: 'row info' },
     h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, h('span', {}, name), ready ? dirBadge(s.tried) : second ? null : h('span', { class: 'badge warn' }, 'Not set up')),
       h('p', { class: 'help' }, second ? (ready ? 'Stands in by itself when the first one fails' : `None: when the first one fails, the Echo cannot ${hears ? 'understand you' : 'answer aloud'}`) : hears ? 'Turns what you say into words' : 'Reads the answers aloud'),
-      ready ? h('div', { class: 'row-val' }, h('span', { class: 'row-val-sub' }, [dirPlaceOf(s), s.now.model, hears ? s.language : s.now.voice, s.own && 'its own key'].filter(Boolean).join(' · '))) : null, ready ? dirInstead(s) : null, ready ? dirWhy(s.tried) : null),
+      ready ? h('div', { class: 'row-val' }, h('span', { class: 'row-val-sub' }, [dirPlaceOf(s), s.now.model, hears ? s.language : s.now.voice, s.own && 'its own key'].filter(Boolean).join(' · '))) : null, ready ? dirInstead(s) : null, ready ? dirWhy(s.tried, s.goes_to) : null),
     h('div', { class: 'ctl btns' }, second && ready ? dirBtn(`swap ${what}`, 'Use first', swap) : null, ready ? dirBtn(`test ${slot}`, 'Test', () => dirTry(slot), { 'aria-label': `Test ${name.toLowerCase()}` }) : null,
       dirBtn(`change ${slot}`, ready ? 'Change…' : second ? 'Add…' : 'Set up…', () => dirSpeechForm(what, second), { 'aria-label': `${ready ? 'Change' : 'Set up'} ${name.toLowerCase()}${second ? ', backup service' : ''}`, disabled: second && !dirReady(dir[what]) })));
 }
@@ -545,7 +548,7 @@ async function dirPromptForm() {
 
 // All of this page to the other Echos of the network, in place of what they have; the Echo sends it itself (direct_peers.c)
 async function dirCopyAll() {
-  if (!await ask({ title: `Copy to ${dirAnd(dir.echos)}?`, ok: 'Copy', body: ['What is on this page here replaces what is there: the AIs with their keys, listening and speaking, the connections, the town, the instructions and your phone. The calendars and what the AIs remember are added to theirs.', 'It goes straight from Echo to Echo, sealed.'] })) return;
+  if (!await ask({ title: `Copy to ${dirAnd(dir.echos)}?`, ok: 'Copy', body: ['What is on this page here replaces what is there: the AIs with their keys, listening and speaking, the connections, the town, the instructions and your phone. The calendars, the trusted certificates and what the AIs remember are added to theirs. A certificate that they trust for the same server is replaced.', 'It goes straight from Echo to Echo, sealed.'] })) return;
   try {
     const { copied_to: yes, not_copied_to: no } = await (await echo.call('POST', '/api/direct', 'copy')).json();
     toast([yes.length && `Copied to ${yes.join(', ')}`, ...no.map((x) => `${x.echo}: ${x.why}`)].filter(Boolean).join('. ') || 'There is no other Echo now');
@@ -610,6 +613,7 @@ const dirMore = () => [
     dirMemory('learn', 'Notice things by itself', dir.learns, 'After a conversation, the AI you spoke with keeps lasting facts that you mentioned, such as names and tastes, and corrects what has changed. It is told to leave out health, money and passwords. It cannot tell a guest from you.'),
     dirMemory('past', 'Past conversations', dir.past.on, `Kept for 30 days on this Echo only${dir.past.count ? `, ${dir.past.count} ${dir.past.count === 1 ? 'question' : 'questions'} now` : ''}. An AI looks something up${dir.echos.length ? ', on your other Echos too,' : ''} when you come back to it: “what was that restaurant you told me about yesterday?”`,
       dir.past.count ? dirBtn('past-forget', 'Forget all…', dirPastForget, { class: 'link' }) : null)))],
+  ['beyond', certFold()],
 ];
 
 function dirPaint() {

@@ -4,7 +4,7 @@
 let phone = null, phoneTimer = null;
 
 const phoneCard = directCard({
-  id: 'phone', title: 'Your phone', group: 'does', order: 30, open: false,
+  id: 'phone', title: 'Your phone', group: 'does', order: 30, open: false, of: () => dir.certs,
   summary: () => (!phone ? '' : !phone.set ? 'Not set up' : phone.last && !phone.last.busy && !phone.last.ok ? 'The last text was not sent' : 'On'),
   render: (el) => {
     if (!phone) { el.append(h('div', { class: 'row info' }, h('p', { class: 'help' }, 'Reading…'))); return; }
@@ -26,7 +26,7 @@ const phoneCard = directCard({
 function phoneLast() {
   const l = phone.last;
   if (!l) return null;
-  return h('p', { class: 'help dir-test ' + (l.busy ? '' : l.ok ? 'ok' : 'bad'), role: 'status' }, l.busy ? 'Sending…'
+  return (!l.busy && !l.ok && certSays(phone.goes_to)) || h('p', { class: 'help dir-test ' + (l.busy ? '' : l.ok ? 'ok' : 'bad'), role: 'status' }, l.busy ? 'Sending…'
     : l.ok ? [h('b', {}, `Sent ${dirAgo(l.ago_s)}.`), ' Nothing on your phone? Check that the name in the app is the same, and that the app may show notifications.'] : [h('b', {}, `Not sent ${dirAgo(l.ago_s)}`), `: ${l.why}.`]);
 }
 
@@ -74,7 +74,8 @@ async function phoneOff() {
 }
 // Read when the page opens, then now and then while the card is unfolded, and soon after something was sent
 async function phoneRead() {
-  try { phone = (await echo.call('GET', '/api/phone')).json(); phoneCard.redraw(); } catch (e) { /* the next look */ }
+  const sending = phone && phone.last && phone.last.busy;
+  try { phone = (await echo.call('GET', '/api/phone')).json(); phoneCard.redraw(); if (sending && !phone.last.busy && !phone.last.ok) dirRefresh(); } catch (e) { /* the next look */ }
   phoneNext();
 }
 function phoneNext() {

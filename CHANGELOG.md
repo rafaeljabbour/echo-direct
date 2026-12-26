@@ -2,6 +2,14 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-26 — Secure connections that do not grow old
+
+- **The Echo brings its own, current list of the authorities that vouch for `https://` servers.** Until now it used the one its Android came with, which nobody updates. That list
+  knows OpenAI, Claude, Gemini, Google Calendar and the web search only by one old certificate, which ends on January 28, 2028 and which they may stop sending any day.
+  All of them would have failed at once. From now on every release brings today's list, the one Firefox uses.
+- Authorities that have lost trust since then no longer count for servers on the internet. If you put a root certificate of your own on the Echo, it still works for your
+  servers at home.
+
 ## 2026-12-26 — No more long waits for a lost packet
 
 - **A moment without Wi-Fi no longer makes a question wait for seconds.** When something sent to a service gets lost, the Echo tries over a second connection at once and takes

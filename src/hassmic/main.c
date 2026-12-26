@@ -2957,11 +2957,16 @@ static void wake_clip(enum wakeclip_kind kind, int slot, uint64_t end)
     if (id) LOGT(LOG_REQUESTS, "wake clip %u: the word ended at sample %llu\n", id, (unsigned long long)end);
 }
 
+/* In a Drop In the other side's voice plays here, and what the echo canceller leaves of its "Alexa" (meant for the Echo
+ * over there) can be enough for ours.  While it talks, the wake word is left to that Echo.  An AI (CALL_TALK) has no
+ * Echo over there: the word said over it is for us */
+static int word_is_theirs(void) { return atomic_load(&in_call) && call_claimed() != CALL_TALK && call_far_talking(); }
+
 /* Pryon's near misses (its detector thread): only of the wake word picked, as on_wake takes them */
 static void on_near_miss(int slot, const char *keyword, uint64_t end)
 {
     if (!core_local_wake || !strcasecmp(keyword, "STOP") || (wake_keyword[slot][0] && strcasecmp(keyword, wake_keyword[slot]))) return;
-    if (atomic_load(&in_call) && call_far_talking()) return;
+    if (word_is_theirs()) return;
     wake_clip(WAKECLIP_NEAR_MISS, slot, end);
     wake_tell("near_miss");
 }
@@ -3008,9 +3013,7 @@ static void on_wake(int slot, const char *keyword, uint64_t begin, uint64_t end)
         }
         return;
     }
-    /* In a Drop In the other side's voice plays here, and what the echo canceller leaves of its "Alexa" (meant for the
-     * Echo over there) can be enough for ours.  While it talks, the wake word is left to that Echo */
-    if (atomic_load(&in_call) && call_far_talking()) {
+    if (word_is_theirs()) {
         /* the word's name: the plugin's or the owner's (wake_mark; a review of 7144548, 4) */
         pthread_mutex_lock(&core_lock); const char *mark = wake_mark(); pthread_mutex_unlock(&core_lock);
         log_marked_f(mark, "wake: %s while the other side of the Drop In talks (%.1f dBFS here), ignored", keyword, call_far_level());

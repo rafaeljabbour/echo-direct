@@ -115,7 +115,7 @@ enum { OPUS_APPLICATION_VOIP = 2048, OPUS_SET_BITRATE = 4002, OPUS_SET_COMPLEXIT
  * to rise, the first frames of whoever talks over it count as echo, it rises to their level, and they never pass (as #233
  * found).  So the estimate has a cap there on every microphone, and what goes with it: on micHfp the measured one or
  * TALK_CAP_HFP_DB; on micAsr TALK_CAP_DB: with call mode on, Amazon's canceller left -63..-69 dBFS of the far end in it
- * (2026-10-08) against speech at -48.  Reckoned from those numbers, not yet tried in a conversation */
+ * (2026-10-08) against speech at -48.  Reckoned from those numbers; micHfp's tried on an Echo 2 (docs/live.md) */
 #define TALK_CAP_HFP_DB -30.0f
 #define TALK_CAP_DB -45.0f
 #define DOUBLE_TALK_N_HFP 2

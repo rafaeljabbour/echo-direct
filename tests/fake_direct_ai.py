@@ -104,7 +104,7 @@ def scenes(way):
         e = One(port, way)
         try:
             _, said, _ = e.ask("Is it true?", way.say("\"Yes\" \u2013 it is.")); assert said == "\"Yes\" \u2013 it is.", said
-            _, said, _ = e.ask("Something bad.", way.no()); assert said == "Sorry, I can't help with that one.", said
+            _, said, _ = e.ask("Something bad.", way.no()); assert said == "Sorry, I can't help with that.", said
             _, said, _ = e.ask("Nothing.", {}); assert said == "I didn't understand the answer from Ada.", said
             yield "an answer, a refusal, and nothing at all"
             usual = way.about(e.ask("Hello?")[2][0]); e.conf["prompt"] = "You are Long John, a pirate."; e.configure(); own = way.about(e.ask("Hello?")[2][0])

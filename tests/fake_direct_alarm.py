@@ -159,7 +159,7 @@ def missed(port):
     e = Clock(port)
     try:
         e.plan((3, -3600, "work", {"days": 127}), (3, -300, "bus")); then = e.left()[0]["due"]; e.until(e.rings, "the one five minutes late"); time.sleep(1); e.button(); e.until(e.said, "what was missed")
-        assert e.said()[0].startswith(time.strftime("Sorry, I missed your alarm for %A, %H:%M.", time.localtime(then))) and "alarm: bus rings" in e.log() and "work rings" not in e.log(), e.said()
+        assert e.said()[0].startswith(time.strftime("Sorry, I missed your alarm at %H:%M.", time.localtime(then))) and "alarm: bus rings" in e.log() and "work rings" not in e.log(), e.said()
         e.until(lambda: [x["text"] for x in e.left()] == ["work"] and e.left()[0]["due"] > time.time(), "its next day"); e.idle()
         yield "five minutes late: it rings; an hour late: said, not rung, and set for the next day"
         e.stop(); e.write("clock-from", ""); e.plan((3, 2, "work")); n = e.rings(); e.until(lambda: e.rings() == n + 1, "the ring")

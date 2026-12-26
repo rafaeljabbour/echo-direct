@@ -6,7 +6,7 @@
 #include "json.h"
 #include "ws.h"
 
-/* status: FAULT_CUT given up from here, FAULT_BUSY a call or another conversation is on (said: which, to be said aloud), 0
+/* status: FAULT_CUT given up from here, FAULT_BUSY a call or another conversation is on (said: the sentence to be said aloud), 0
  * not reached, FAULT_ODD an answer nobody understands, else an HTTP status (a WebSocket's reason brought to the nearest).  said: the provider's own words, or the
  * body it refused with, whole enough to be read as JSON.  lent: the connected services' tools had been offered to it */
 enum { FAULT_CUT = -1, FAULT_BUSY = -2, FAULT_ODD = -3 };

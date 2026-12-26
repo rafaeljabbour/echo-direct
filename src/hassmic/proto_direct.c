@@ -33,6 +33,7 @@
 #include "direct_calendar.h"
 #include "direct_lists.h"
 #include "direct_notes.h"
+#include "direct_own.h"
 #include "direct_past.h"
 #include "direct_spoken.h"
 #include "update.h"
@@ -83,6 +84,7 @@ static int look;                            /* a request began: look_ahead */
 static unsigned gen;
 static int early_at, early_n, early_on;     /* the talker's frames at the pause whose words are wanted, 0 none; how many in this request; 1: the worker is at it */
 static volatile int stop_run;               /* the worker's request under way ends within 250 ms (http.h).  By stop_set and stop_is */
+static volatile int own_stop;               /* the translation under way ends (own_thread) */
 static struct buf mic;                      /* the request so far, REQUEST_S at most */
 static int mic_open;
 static char live_word[64];                  /* the wake word that leads straight into a live conversation, "" none (wake_apply) */
@@ -103,7 +105,7 @@ static void pausing(void)
 
 static void start(void)
 {
-    drop(); live_stop("a new request");
+    drop(); live_stop("a new request"); stop_set(&own_stop, 1);
     mic_open = 1; look = 1; early_at = early_n = 0; pthread_cond_signal(&wake_worker);
     follows = core_run_source() == PLUGIN_REQ_FOLLOW_UP ? follows + 1 : 0;
     if (!follows) alone = core_run_source() != PLUGIN_REQ_WAKE_WORD;
@@ -289,24 +291,22 @@ static int live_flag(int route, const char *key) { return json_bool(&conf, json_
 
 /* Why a service gave no answer, for the one who asked: said aloud, and shown on the settings page */
 enum trouble { T_NONE, T_CUT, T_REACH, T_CERT, T_CLOCK, T_KEY, T_CREDIT, T_BUSY, T_MODEL, T_DOWN, T_SLOW, T_REFUSED, T_ODD, T_HERE, T_ROOM, T_KINDS };
-static const struct { const char *id, *say; } troubles[T_KINDS] = {
-    [T_NONE] = { "none", "" }, [T_CUT] = { "cut", "" },
-    [T_REACH] = { "unreachable", "Sorry, I can't reach %s right now." },
-    [T_CERT] = { "cert", "%s shows a certificate that I can't check, so I didn't send it anything. My settings page says more." },
-    [T_CLOCK] = { "clock", "I don't know what time it is yet, and without it I can't connect safely. Please try again in a minute." },
-    [T_KEY] = { "key", "%s doesn't accept its key. Please check it on my settings page." },
-    [T_CREDIT] = { "credit", "%s has no credit left, or has reached its spending limit. Please check its billing page." },
-    [T_BUSY] = { "busy", "%s is getting too many requests. Please try again in a minute." },
-    [T_MODEL] = { "model", "%s doesn't know the model I ask it for. Please check it on my settings page." },
-    [T_DOWN] = { "down", "%s is having trouble right now. Please try again later." },
-    [T_SLOW] = { "slow", "%s took too long to answer. Please try again." },
-    [T_REFUSED] = { "refused", "%s didn't take that request. My settings page says why." },
-    [T_ODD] = { "odd", "I didn't understand the answer from %s." },
-    [T_HERE] = { "occupied", "Sorry, not now: %s." },            /* (nothing of the service's: `said` is why) */
-    [T_ROOM] = { "room", "%s ran out of room before it had an answer. My settings page says what helps." },
+static const struct { const char *id; enum own say, hears; } troubles[T_KINDS] = {       /* hears: of the service that listens, which has no name */
+    [T_NONE] = { "none", OWN_NONE, OWN_NONE }, [T_CUT] = { "cut", OWN_NONE, OWN_NONE }, [T_HERE] = { "occupied", OWN_NONE, OWN_NONE },      /* (T_HERE is nothing of the service's: `said` is what to say) */
+    [T_REACH] = { "unreachable", OWN_AI_REACH, OWN_HEAR_REACH },
+    [T_CERT] = { "cert", OWN_AI_CERT, OWN_HEAR_CERT },
+    [T_CLOCK] = { "clock", OWN_CLOCK, OWN_CLOCK },
+    [T_KEY] = { "key", OWN_AI_KEY, OWN_HEAR_KEY },
+    [T_CREDIT] = { "credit", OWN_AI_CREDIT, OWN_HEAR_CREDIT },
+    [T_BUSY] = { "busy", OWN_AI_BUSY, OWN_HEAR_BUSY },
+    [T_MODEL] = { "model", OWN_AI_MODEL, OWN_HEAR_MODEL },
+    [T_DOWN] = { "down", OWN_AI_DOWN, OWN_HEAR_DOWN },
+    [T_SLOW] = { "slow", OWN_AI_SLOW, OWN_HEAR_SLOW },
+    [T_REFUSED] = { "refused", OWN_AI_REFUSED, OWN_HEAR_REFUSED },
+    [T_ODD] = { "odd", OWN_AI_ODD, OWN_HEAR_ODD },
+    [T_ROOM] = { "room", OWN_AI_ROOM, OWN_HEAR_REFUSED },
 };
 
-static const char broke_off[] = "Sorry, the connection to %s broke off.";     /* T_REACH, when it had begun */
 static __thread long long question_end;    /* the worker's question must be answered by then (limit_now's clock); 0: none runs, a request has its own time */
 static int patience(int s)                  /* S seconds in ms; HASSMIC_DIRECT_PATIENCE: so many percent of it (tests) */
 {
@@ -934,14 +934,13 @@ static void told_first(struct buf *b)
     if (conf_str(0, "place", "", place, sizeof place)[0]) { puts_(b, " The speaker is in "); puts_(b, place); puts_(b, "."); }
 }
 
-static const char there_is_more[] = "There is more, but I stop here. Ask me to go on.";
 /* T, an answer that its AI could not write to the end: up to its last whole sentence or line, and that there is more */
 static void cut_short(struct buf *t)
 {
     puts_(t, " "); if (t->bad) return;
     size_t n = spoken_piece(t->p, t->n - 1); const char *line = strrchr(t->p, '\n');
     if (line && (size_t)(line - t->p) > n) n = (size_t)(line - t->p);
-    t->p[t->n = n] = 0; puts_(t, "\n\n"); puts_(t, there_is_more);
+    t->p[t->n = n] = 0; char more[OWN_MAX]; puts_(t, "\n\n"); puts_(t, own_say(more, sizeof more, OWN_MORE, NULL, NULL));
 }
 
 /* Something said, perhaps while it is still being written: "the reply", below.  The worker's */
@@ -1026,7 +1025,7 @@ static enum trouble think_as(int route, const struct names *names, void *arg)
             else if (s.n && round < ROUNDS) {
                 use_tools(&s, of->who, place, did); more = 1;
                 ai_comma(&talk); put(&talk, s.own.p, s.own.n); way->told(&talk, s.use, s.n); talk.bad |= s.own.bad;
-            } else if (s.refused) answer = strdup("Sorry, I can't help with that one.");
+            } else if (s.refused) { char no_[OWN_MAX]; answer = strdup(own_say(no_, sizeof no_, OWN_NO_HELP, NULL, NULL)); }
             else if (s.text.n && s.cut) { cut_short(&s.text); if (!s.text.bad) { answer = s.text.p; s.text = (struct buf){ 0 }; } }
             else if (s.cut) { why = T_ROOM; fprintf(stderr, "direct: %s: at its limit before the answer began\n", model); }       /* (thinking counts) */
             else if (s.text.n && !s.text.bad) { answer = s.text.p; s.text = (struct buf){ 0 }; }
@@ -1074,6 +1073,65 @@ static void learn(void)
     pthread_mutex_lock(&turn_lock); if (done && looking) unlearned(words.n);
     looking = 0; pthread_mutex_unlock(&turn_lock);
     buf_free(&words); buf_free(&about); buf_free(&did);
+}
+
+/* ---------------------------------------------------------------- its own sentences, in the user's language */
+
+/* The usual AI translates them, while nobody talks, a few at a time (direct_own.c).  A request ends that: a computer at home does one thing at a time */
+#define OWN_ONCE 15                         /* sentences for one answer: half a minute at most, as any answer has.  Fewer after a failure, so one that an AI does not take holds up no other */
+#define OWN_AGAIN_S 60                      /* after a failure; twice as long after each */
+static struct { char hears[20]; int busy, tries; long long next; } own_now;    /* core_lock.  hears: the language that the settings give for listening */
+
+/* Which language: the one set for listening, else the one spoken here (settings.c SPEECH_LANG, or the time zone's).  The latter knows the country as well */
+static int own_look(void)                   /* how many sentences are missing */
+{
+    char set[20], here[20]; core_speech_locale(here, sizeof here);
+    pthread_mutex_lock(&core_lock); memcpy(set, own_now.hears, sizeof set); pthread_mutex_unlock(&core_lock);
+    size_t n = strlen(set);
+    return own_want(!n || (!strncasecmp(here, set, n) && here[n] == '-') ? here : set);
+}
+static void own_set(void)                    /* the settings (conf) are new */
+{
+    char set[20]; conf_str(json_get(&conf, 0, "listen"), "language", "", set, sizeof set);
+    pthread_mutex_lock(&core_lock); memcpy(own_now.hears, set, sizeof set); own_now.tries = 0; own_now.next = 0; pthread_mutex_unlock(&core_lock);
+    own_look();
+}
+static void *own_thread(void *arg)
+{
+    int tries, left, good = 1; (void)arg; stopper = &own_stop;
+    pthread_mutex_lock(&core_lock); tries = own_now.tries; pthread_mutex_unlock(&core_lock);
+    while (good && !stop_is(&own_stop)) {
+        struct buf about = { 0 }, list = { 0 }, did = { 0 }; char language[20]; enum trouble t; int route;
+        if (!(left = own_task(OWN_ONCE >> (tries < 3 ? tries : 3), &about, &list, language))) { buf_free(&about); buf_free(&list); break; }
+        route = conf_load() ? -1 : json_first(&conf, json_get(&conf, 0, "routes")); good = 0;
+        if (route >= 0 && !about.bad && !list.bad) {
+            struct question a = { .q = list.p, .about = about.p, .did = &did };
+            t = with_names(THINK, route, think_as, &a); if (!t && a.answer) good = own_take(language, a.answer);
+            fprintf(stderr, "direct: its own sentences in \"%s\": %d of %d translated%s%s\n", language, good, left, t ? ", " : "", t ? troubles[t].id : "");
+            free(a.answer);
+        }
+        buf_free(&about); buf_free(&list); buf_free(&did);
+    }
+    conf_free();
+    pthread_mutex_lock(&core_lock);
+    own_now.busy = 0;
+    if (good) own_now.tries = 0;
+    else if (stop_is(&own_stop)) own_now.next = limit_now() + patience(OWN_AGAIN_S) / 10;      /* (it is no failure) */
+    else { own_now.next = limit_now() + ((long long)patience(OWN_AGAIN_S) << (own_now.tries < 10 ? own_now.tries : 10)); own_now.tries++; }
+    pthread_mutex_unlock(&core_lock);
+    return NULL;
+}
+static int at_rest(void);
+static void own_begin(void)                 /* the worker's, now and then */
+{
+    pthread_t t;
+    if (!own_look() || !clock_synced()) return;
+    pthread_mutex_lock(&core_lock);
+    if (!own_now.busy && limit_now() >= own_now.next && at_rest()) {
+        stop_set(&own_stop, 0);
+        if (!pthread_create(&t, NULL, own_thread, NULL)) { pthread_detach(t); own_now.busy = 1; }
+    }
+    pthread_mutex_unlock(&core_lock);
 }
 
 /* ---------------------------------------------------------------- the reply */
@@ -1225,7 +1283,7 @@ static void tell_piece(struct telling *w, const char *text)
     }
     question_end = 0;                       /* also why there is no answer is to be heard */
     w->left = before / (SPEECH_RATE * 2 / 1000) >= (size_t)patience(ALOUD_S);
-    const char *now = w->left ? there_is_more : text + w->at;
+    char more[OWN_MAX]; const char *now = w->left ? own_say(more, sizeof more, OWN_MORE, NULL, NULL) : text + w->at;
     w->s.more = w->words.n > 0;
     hurry = w->then >= 0; w->t = say_piece(w->o, now, &w->s, &n); hurry = 0;
     if (w->t && w->t != T_CUT && atomic_load(&w->s.sent) == before && w->then >= 0) {
@@ -1273,8 +1331,8 @@ static int tell_end(struct telling *w, const char *a, const char *sorry, int lis
         if (!w->over && !s->cut) { if (w->before) { put(&b, w->words.p, w->before); if (written[0]) puts_(&b, " "); } puts_(&b, written); }
         else if (w->words.n && !w->words.bad && !w->marks.bad) {
             const struct mark *m = (const struct mark *)(const void *)w->marks.p; const size_t k = w->marks.n / sizeof *m, end = k ? m[k - 1].sound : 0;
-            if (w->left && s->heard > end) s->heard = end;      /* (what plays then is there_is_more) */
-            put(&b, w->words.p, heard_of(w->words.p, m, k, s->heard, pace_text)); if (w->left && !w->t && !s->cut) { puts_(&b, " "); puts_(&b, there_is_more); }
+            if (w->left && s->heard > end) s->heard = end;      /* (what plays then is that there is more) */
+            put(&b, w->words.p, heard_of(w->words.p, m, k, s->heard, pace_text)); if (w->left && !w->t && !s->cut) { char more[OWN_MAX]; puts_(&b, " "); puts_(&b, own_say(more, sizeof more, OWN_MORE, NULL, NULL)); }
         }
         *heard = b.bad ? NULL : b.p ? b.p : strdup("");
     }
@@ -1378,10 +1436,12 @@ static enum trouble live_as(int route, const struct names *names, void *arg)
 static int mine(unsigned run) { pthread_mutex_lock(&core_lock); int r = run == gen; pthread_mutex_unlock(&core_lock); return r; }
 static void failed(unsigned run) { pthread_mutex_lock(&core_lock); if (run == gen) core_error(); pthread_mutex_unlock(&core_lock); }
 
+#define SORRY (2 * OWN_MAX)                 /* why something did not work: two sentences of the Echo's own */
+static enum own failed_as(enum trouble t, int begun) { return t == T_REACH && begun ? OWN_AI_BROKE_OFF : troubles[t].say; }
 /* The run goes over into a conversation with ROUTE, or ends with the reason why not */
 static void go_live(unsigned run, int route, const char *first, const int16_t *pcm, size_t n)
 {
-    char name[80], sorry[300];
+    char name[80], sorry[SORRY];
     conf_str(route, "title", "that AI", name, sizeof name);
     colour(run, at_home(route)); talks_to(name);
     live_near = near;
@@ -1392,12 +1452,12 @@ static void go_live(unsigned run, int route, const char *first, const int16_t *p
         return;
     }
     if (t == T_CUT || !mine(run)) return;
-    if (t == T_HERE) snprintf(sorry, sizeof sorry, troubles[t].say, said);
+    if (t == T_HERE) snprintf(sorry, sizeof sorry, "%s", said);
     else {
         fprintf(stderr, "direct: live: no conversation (%s)\n", troubles[t].id);
         if (said[0]) log_private("direct: live: %s said: %s", name, said);
         noted(t, name); did_go((struct use){ "live", route }, t, 0);
-        snprintf(sorry, sizeof sorry, troubles[t].say, name);
+        own_say(sorry, sizeof sorry, troubles[t].say, name, NULL);
     }
     if (!reply(run, sorry)) failed(run);
 }
@@ -1420,7 +1480,7 @@ static int live_stopped(unsigned run, const int16_t *pcm, size_t n)
  * row of the AI that spoke last */
 static void answer(unsigned run, const int16_t *pcm, size_t n, int word, int known, int follow)
 {
-    char text[WORDS_MAX], name[80], sorry[320] = ""; const char *q; enum trouble t; int used, then;
+    char text[WORDS_MAX], name[80], sorry[SORRY] = ""; const char *q; enum trouble t; int used, then;
     question_end = limit_now() + patience(QUESTION_S);
     if (conf_load()) { failed(run); return; }
     if (word) JSON_EACH(&conf, json_get(&conf, 0, "routes"), r)
@@ -1436,7 +1496,7 @@ static void answer(unsigned run, const int16_t *pcm, size_t n, int word, int kno
     if (t) {
         noted(t, "Listening");
         if (t == T_CUT || !mine(run)) return;
-        snprintf(sorry, sizeof sorry, troubles[t].say, "the speech recognition");       /* (the voice may be another service) */
+        own_say(sorry, sizeof sorry, troubles[t].hears, NULL, NULL);       /* (the voice may be another service) */
         if (!reply(run, sorry)) failed(run);
         return;
     }
@@ -1452,8 +1512,7 @@ static void answer(unsigned run, const int16_t *pcm, size_t n, int word, int kno
     int route = partner_of(text, &q);
     if (route >= 0 && live_of(route) >= 0) { mcp_fresh(&conf); go_live(run, route, *q ? text : NULL, NULL, 0); return; }
     if (route >= 0 && !*q) {                /* nothing but its name, and it cannot */
-        snprintf(sorry, sizeof sorry, json_get(&conf, route, "live") >= 0 ? "Live conversations are switched off for %s. My settings page has the switch." : "%s can't hold a live conversation. Just ask it something.",
-                 conf_str(route, "title", "that AI", name, sizeof name));
+        own_say(sorry, sizeof sorry, json_get(&conf, route, "live") >= 0 ? OWN_LIVE_OFF : OWN_LIVE_NOT, conf_str(route, "title", "that AI", name, sizeof name), NULL);
         if (!reply(run, sorry)) failed(run);
         return;
     }
@@ -1468,8 +1527,9 @@ static void answer(unsigned run, const int16_t *pcm, size_t n, int word, int kno
     int on = mine(run);
     if (on) { noted(t, name); did_go((struct use){ "ai", route }, t, 0); }
     if (on && !a) {
-        size_t k = did.n ? (size_t)snprintf(sorry, sizeof sorry, "I started on that, but couldn't finish. ") : 0;
-        snprintf(sorry + k, sizeof sorry - k, t == T_REACH && told(&w) ? broke_off : troubles[t].say, name);
+        size_t k = did.n ? strlen(own_say(sorry, OWN_MAX, OWN_HALF_DONE, NULL, NULL)) : 0;
+        if (k) sorry[k++] = ' ';
+        own_say(sorry + k, sizeof sorry - k, failed_as(t, told(&w)), name, NULL);
     }
     char *heard = NULL; const int some = told(&w);
     if (a || some) id_of((struct use){ "ai", route }, asker);
@@ -1485,18 +1545,18 @@ static int own_words;                       /* core_lock: the worker is about to
 static int at_rest(void) { return !job && core_state() == IDLE && !live_on(); }        /* core_lock held */
 static void live_over(const char *name, long seconds, const struct fault *f)
 {
-    char words[200]; enum trouble t = f ? fault_trouble(f) : T_NONE;
+    char words[400]; enum trouble t = f ? fault_trouble(f) : T_NONE;
     usage_add(name, 0, seconds);
     if (t == T_NONE || t == T_CUT) return;
     if (said[0]) log_private("direct: live: %s said: %s", name, said);
     noted(t, name);
-    snprintf(words, sizeof words, t == T_REACH ? broke_off : troubles[t].say, name);
+    own_say(words, sizeof words, failed_as(t, 1), name, NULL);
     plans_say(ITEM_NOTE, words);
 }
 /* A routine: its WORDS as a question to the AI they name, else the usual one.  1: done with, also when the AI failed */
 static int carry_out(unsigned run, const char *words)
 {
-    char name[80], sorry[640] = "", whole[640]; const char *q; enum trouble t; struct buf did = { 0 };
+    char name[80], sorry[SORRY + 640] = "", whole[640]; const char *q; enum trouble t; struct buf did = { 0 };
     int route = route_of(words, json_first(&conf, json_get(&conf, 0, "routes")), &q);
     if (route < 0) return 1;
     question_end = limit_now() + patience(QUESTION_S);
@@ -1509,7 +1569,7 @@ static int carry_out(unsigned run, const char *words)
     int on = mine(run), over = on || did.n || some;
     if (on) {
         noted(t, name); did_go((struct use){ "ai", route }, t, 0);
-        if (!a) { size_t k = (size_t)snprintf(sorry, sizeof sorry, t == T_REACH && some ? broke_off : troubles[t].say, name); snprintf(sorry + k, sizeof sorry - k, " You had planned for now: %s", q); }
+        if (!a) { size_t k = strlen(own_say(sorry, SORRY, failed_as(t, some), name, NULL)); sorry[k++] = ' '; own_say(sorry + k, sizeof sorry - k, OWN_PLANNED, q, NULL); }
     }
     char *heard = NULL;
     if (on || some) tell_end(&w, a, on ? sorry : "", 0, &heard);
@@ -1563,7 +1623,7 @@ static void *worker(void *arg)
             struct timespec t; clock_gettime(CLOCK_REALTIME, &t); t.tv_sec += waits || unread() ? 1 : 10;
             if (pthread_cond_timedwait(&wake_worker, &core_lock, &t)) {
                 int rest = at_rest(); pthread_mutex_unlock(&core_lock);
-                if (rest) wire_rest();
+                if (rest) { wire_rest(); own_begin(); }
                 peers_fresh(0); pthread_mutex_lock(&core_lock);
             }
         }
@@ -1884,7 +1944,7 @@ write:
     if (statefile_write(p, 0600, b.p, b.n)) { snprintf(err, cap, "could not be saved: %s", strerror(errno)); goto out; }
     fprintf(stderr, "direct: settings saved, %d AI%s\n", n, n == 1 ? "" : "s");
     pthread_mutex_lock(&note_lock); note.what = T_NONE; voice_gone[0] = 0; pthread_mutex_unlock(&note_lock);      /* it may be what was just put right */
-    if (!conf_load()) { try_changed(old, nold); zone_tell(); if (direct_running()) { mcp_fresh(&conf); models_look(1); wake_apply(); } }
+    if (!conf_load()) { try_changed(old, nold); zone_tell(); own_set(); if (direct_running()) { mcp_fresh(&conf); models_look(1); wake_apply(); } }
     rc = 0;
 out:
     conf_free();
@@ -2146,6 +2206,8 @@ char *direct_status(void)
     put_pair(&b, "zone", any ? conf_str(0, "zone", "", v, sizeof v) : ""); put_pair(&b, "place", any ? conf_str(0, "place", "", v, sizeof v) : "");
     int ring = any ? json_get(&conf, 0, "ring") : -1;
     puts_(&b, ",\"ring\":"); if (ring < 0) puts_(&b, "null"); else { puts_(&b, "{\"v\":1"); put_pair(&b, "home", conf_str(ring, "home", "", v, sizeof v)); put_pair(&b, "cloud", conf_str(ring, "cloud", "", v, sizeof v)); puts_(&b, "}"); }
+    pthread_mutex_lock(&core_lock); int stuck = own_now.tries > 0; pthread_mutex_unlock(&core_lock);
+    puts_(&b, ",\"own\":"); own_put(&b, stuck);
     puts_(&b, ",\"serves\":"); puts_(&b, serve_on() ? "true" : "false");
     put_pair(&b, "wish", speech_wish() == 1 ? "home" : speech_wish() == 0 ? "cloud" : "");
     for (int i = 0; i < 2; i++) {
@@ -2210,7 +2272,7 @@ void direct_start(void)
     pthread_t t;
     if (pthread_create(&t, NULL, worker, NULL)) { fprintf(stderr, "direct: not available\n"); return; }
     pthread_detach(t);
-    if (!conf_load()) { zone_tell(); mcp_fresh(&conf); models_look(0); peers_fresh(1); wake_apply(); }        /* (said at once what is wrong with it) */
+    if (!conf_load()) { zone_tell(); own_set(); mcp_fresh(&conf); models_look(0); peers_fresh(1); wake_apply(); }        /* (said at once what is wrong with it) */
     conf_free();
     tools_start(&(struct tool_hooks){ { due, name_voice, name_first }, speech_choice });
     sense_start();

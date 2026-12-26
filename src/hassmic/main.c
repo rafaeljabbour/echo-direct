@@ -2674,11 +2674,16 @@ static void speech_locale(const struct core_wake_word *w, int aligner, char *out
     if (dash && wake_is_vendor(w->manifest)) snprintf(out, cap, "%s", dash + 1);     /* a microWakeWord or a plugin's id is a name, no locale */
 }
 
+void core_speech_locale(char *out, size_t cap)
+{
+    struct core_wake_word none;
+    memset(&none, 0, sizeof none);                  /* no word: the setting or the zone only */
+    speech_locale(&none, 0, out, cap);
+}
 void core_speech_language(char *out, size_t cap)
 {
-    struct core_wake_word none; char loc[16];
-    memset(&none, 0, sizeof none);                  /* no word: the setting or the zone only */
-    speech_locale(&none, 0, loc, sizeof loc);
+    char loc[16];
+    core_speech_locale(loc, sizeof loc);
     snprintf(out, cap, "%.*s", (int)strcspn(loc, "-"), loc);
 }
 

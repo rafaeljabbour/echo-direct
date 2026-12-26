@@ -117,6 +117,7 @@ TESTS = [
     ("direct-faults", [PY, "tests/fake_direct_faults.py"]),
     ("direct-alarm", [PY, "tests/fake_direct_alarm.py"]),
     ("direct-ai", [PY, "tests/fake_direct_ai.py"]),
+    ("direct-own", [PY, "tests/fake_direct_own.py"]),
     ("direct-models", [PY, "tests/fake_direct_models.py"]),
     ("direct-speak", [PY, "tests/fake_direct_speak.py"]),
     ("direct-long", [PY, "tests/fake_direct_long.py"]),
@@ -167,7 +168,7 @@ DURATIONS = {
     "plugins-listen": 11, "arb-join": 10, "arb-ring": 9, "arb-afe": 16, "davs": 8, "remote-bargein": 7, "bt-proxy": 6,
     "ring-live-acs": 6, "ring": 5, "ring-designs": 5, "wyoming": 4, "ring-acs": 28, "remote-followup": 2,
     "direct-echos": 112, "direct-serve": 10, "direct-words": 10, "direct-faults": 74, "direct-memory": 116, "direct-phone": 50, "direct-ai": 36, "direct-alarm": 37, "direct-speak": 73, "direct-long": 40, "direct-along": 55, "direct-models": 13,
-    "direct": 230, "direct-connect": 52, "direct-radio": 48, "direct-senses": 52, "direct-early": 10, "direct-page": 2, "direct-update": 2,
+    "direct": 230, "direct-connect": 52, "direct-radio": 48, "direct-senses": 52, "direct-early": 10, "direct-page": 2, "direct-own": 110, "direct-update": 2,
     "direct-live-gemini": 120, "direct-live-openai": 128, "artifacts": 1, "otatool": 1, "overlay": 1, "log-detail": 36, "wake-clips": 24
 }
 DEFAULT_SECS = 60

@@ -70,7 +70,7 @@ const DIRECT_HELP = {
   log_music: 'Music, Bluetooth and volume in detail, for finding trouble. It goes off again by itself after a day.',
   log_network: 'The network\'s part of the log in detail, for finding trouble. It goes off again by itself after a day.',
   wake_engine: 'What listens for the wake word on the Echo. Amazon\'s engine hears it best. microWakeWord knows words anyone can train, and misses more; the one built in is replaced by the plugin of the same name.',
-  speech_language: 'The language you and the others at home speak. The Echo finds the end of the wake word better when it knows; Automatic goes by the wake word (“Alexa”: English). This does not change the language of the answers: the AIs answer in the one you ask in.',
+  speech_language: 'The language you and the others at home speak. The Echo finds the end of the wake word better when it knows; Automatic goes by the wake word (“Alexa”: English). This does not change the language of the answers: the AIs answer in the one you ask in. What the Echo says by itself follows it, unless Listening on the AI page has a language.',
   sound_detection: 'Listens for smoke and CO alarms, breaking glass, barking, a crying baby, snoring, coughing, running water and beeping appliances. It all happens on the Echo; nothing is recorded or sent. Ask “What did you hear?”; more is under Senses on the AI page.',
   wifi_motion: 'Someone walking between the Echo and your Wi-Fi router changes how the Echo receives it. It shows movement, not whether somebody is there; it also sees through walls, and is sometimes wrong.',
   ultrasound_motion: 'The speaker sends out sound too high to hear, and the microphones listen for what comes back. It sees the room in front of the Echo, not behind walls.',

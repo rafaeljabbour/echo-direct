@@ -2,6 +2,15 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-26 — The Echo speaks your language by itself
+
+- **"Tu temporizador de pasta ha terminado."** What the Echo says without an AI (a timer's name, a reminder's first words, a missed alarm, why there is no answer) is now in your language too,
+  also when the internet is gone. Until now it was English, whatever you spoke.
+- Your usual AI translates these sentences once, in the background; it costs three or four short questions. Any language works. In English nothing is asked and nothing changes.
+- The language is the one under **Listening** on the AI page, else the one on the **Wake word** page or that of your time zone. The AI page says below **Speaking** how far it is. A sentence whose
+  translation is no good stays in English.
+- A missed alarm is told with its time alone ("your alarm at 07:00"), without the day.
+
 ## 2026-12-26 — Checked with rubbish
 
 - **Everything that a service, a calendar, a radio station or another program can send to the Echo is now tried with millions of broken and hostile versions of it**, under a memory

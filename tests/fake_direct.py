@@ -329,7 +329,7 @@ def main():
                 ("gemini", 429, {"error": {"message": "You exceeded your current quota, please check your plan and billing details.", "code": "insufficient_quota"}}, "Gemini has no credit left"),
                 ("gemini", 429, {"error": {"message": "Rate limit reached", "code": "rate_limit_exceeded"}}, "Gemini is getting too many requests."),
                 ("gemini", 400, [{"error": {"code": 400, "message": "API key not valid. Please pass a valid API key.", "status": "INVALID_ARGUMENT"}}], "Gemini doesn't accept its key."),
-                ("stt", 429, {"error": {"message": "no", "code": "insufficient_quota"}}, "the speech recognition has no credit left")):
+                ("stt", 429, {"error": {"message": "no", "code": "insufficient_quota"}}, "The speech recognition has no credit left")):
             fail[service] = (status, body)
             got = told("scout hello" if service == "gemini" else "hello"); fail.clear()
             assert got.startswith(words), (service, status, got)

@@ -36,10 +36,10 @@ static const struct live_service *const services[] = { &live_gemini, &live_opena
 #define QUIET_MS 20000                      /* nobody says anything */
 #define LONGEST_MS (10 * 60 * 1000)
 #define WORDS_MS 600                        /* no more words for so long: the user has said them all */
-#define JOBS 16
+#define JOBS 16                             /* tools waiting to run; what is asked for beyond them is refused */
 
 enum { OFF, SETUP, TALK };
-struct job { char id[100], name[80]; char *args; int last, gone; };
+struct job { char id[100], name[80]; char *args; int last, gone; };     /* args NULL: refused */
 struct block { struct block *next; int16_t pcm[PLAY_BLOCK]; };
 
 static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
@@ -57,7 +57,7 @@ static struct {
     long long began, active; int talker;                /* when somebody last said or did something; the user speaks now */
     char words[400]; long long words_at; int words_new, words_done;      /* what the user said; not looked at yet; the AI answers it already */
     int leaving, bye; long long leave_by;
-    struct job job[JOBS]; int jobs, given, busy; volatile int job_stop;     /* given: how many of them may run, whole batches */
+    struct job *job; int jobs, given, busy; volatile int job_stop;     /* given: how many of them may run, whole batches */
 } s;
 static char job_now[100];                               /* mu: the tool that runs */
 
@@ -258,11 +258,11 @@ void live_heard(const char *words)
 void live_tool(const char *id, const char *name, const char *args)
 {
     pthread_mutex_lock(&mu);
-    if (s.jobs == JOBS) fprintf(stderr, "direct: live: too many tools at once, one left out\n");
-    else {
-        struct job *j = &s.job[s.jobs]; memset(j, 0, sizeof *j);
+    struct job *more = s.stop ? NULL : realloc(s.job, (size_t)(s.jobs + 1) * sizeof *more);
+    if (more) {
+        struct job *j = &more[s.jobs]; s.job = more; memset(j, 0, sizeof *j);
         snprintf(j->id, sizeof j->id, "%s", id); snprintf(j->name, sizeof j->name, "%s", name);
-        if ((j->args = strdup(args[0] ? args : "{}"))) s.jobs++;
+        if (s.jobs++ < JOBS) j->args = strdup(args[0] ? args : "{}");
     }
     pthread_mutex_unlock(&mu);
 }
@@ -362,39 +362,49 @@ static void mic_frame(const uint8_t *frame, size_t len, uint32_t seq, void *arg)
 static void run_tool(const struct job *j, struct buf *out)
 {
     struct json a = { 0 };
-    if (json_parse(&a, j->args, strlen(j->args)) || json_type(&a, 0) != J_OBJ) puts_(out, "{\"error\":\"the arguments were not valid JSON\"}");
+    if (!j->args) puts_(out, "{\"error\":\"too many tools at once: this one was not run\"}");
+    else if (json_parse(&a, j->args, strlen(j->args)) || json_type(&a, 0) != J_OBJ) puts_(out, "{\"error\":\"the arguments were not valid JSON\"}");
     else tools_run(j->name, &a, 0, s.place, &s.job_stop, out);
     if (out->bad || !out->n) { buf_free(out); puts_(out, "{\"error\":\"no memory\"}"); }
     json_free(&a);
 }
+struct done { char id[100], name[80]; struct buf out; };
+/* The answers of all the tools that were asked for together; freed here */
+static void tell(struct done *d, int n, int quiet)
+{
+    struct live_told *t = n && !quiet ? malloc((size_t)n * sizeof *t) : NULL;
+    for (int i = 0; t && i < n; i++) t[i] = (struct live_told){ d[i].id, d[i].name, d[i].out.p ? d[i].out.p : "{}" };
+    if (t) s.sv->told(t, n);
+    for (int i = 0; i < n; i++) buf_free(&d[i].out);
+    free(t); free(d);
+}
 static void *hands(void *arg)
 {
-    struct job j; struct buf out[JOBS]; char id[JOBS][100], name[JOBS][80]; int n = 0; (void)arg;
-    memset(out, 0, sizeof out);
+    struct job j; struct done *d = NULL; int n = 0, more = 0; (void)arg;       /* more: these are not all yet */
     for (;;) {
         pthread_mutex_lock(&mu);
-        s.busy = n > 0;
+        s.busy = more;
         while (!s.stop && !s.given) pthread_cond_wait(&job_more, &mu);
         if (s.stop) { pthread_mutex_unlock(&mu); break; }
         j = s.job[0]; memmove(s.job, s.job + 1, sizeof *s.job * (size_t)--s.jobs); s.given--;
         s.busy = 1; s.job_stop = 0; snprintf(job_now, sizeof job_now, "%s", j.id);
         pthread_mutex_unlock(&mu);
-        if (!n) mcp_turn();
-        if (!j.gone) run_tool(&j, &out[n]);
+        struct buf out = { 0 };
+        if (!more) mcp_turn();
+        if (!j.gone) run_tool(&j, &out);
         free(j.args);
         pthread_mutex_lock(&mu);
         int gone = j.gone || s.job_stop, quiet = s.bye; job_now[0] = 0; s.active = tls_now_ms();
         pthread_mutex_unlock(&mu);
-        if (gone) buf_free(&out[n]);
-        else { snprintf(id[n], sizeof id[n], "%s", j.id); snprintf(name[n], sizeof name[n], "%s", j.name); n++; }
-        if (!j.last && n < JOBS) continue;
-        struct live_told t[JOBS];
-        for (int i = 0; i < n; i++) t[i] = (struct live_told){ id[i], name[i], out[i].p };
-        if (n && !quiet) s.sv->told(t, n);          /* (after a goodbye there is nothing more to say) */
-        for (int i = 0; i < n; i++) buf_free(&out[i]);
-        n = 0;
+        struct done *a = gone ? NULL : realloc(d, (size_t)(n + 1) * sizeof *a);
+        if (!a) buf_free(&out);
+        else { d = a; a = &d[n++]; a->out = out; snprintf(a->id, sizeof a->id, "%s", j.id); snprintf(a->name, sizeof a->name, "%s", j.name); }
+        more = !j.last;
+        if (more) continue;
+        tell(d, n, quiet);                  /* (after a goodbye there is nothing more to say) */
+        d = NULL; n = 0;
     }
-    for (int i = 0; i < n; i++) buf_free(&out[i]);
+    tell(d, n, 1);
     return NULL;
 }
 
@@ -442,7 +452,7 @@ static void watch(int plays)
 static void reset(void)                     /* mu held: no conversation */
 {
     for (int i = 0; i < s.jobs; i++) free(s.job[i].args);
-    free(s.mic); play_clear();
+    free(s.job); free(s.mic); play_clear();
     int id = s.id; memset(&s, 0, sizeof s); s.id = id;
     pthread_cond_broadcast(&moved);
 }

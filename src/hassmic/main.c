@@ -80,6 +80,7 @@
 #include "ota.h"
 #include "plugin.h"
 #include "hfp.h"
+#include "live.h"
 #include "plugmsg.h"
 #include "plugin_fetch.h"
 #include "plugin_index.h"
@@ -1556,6 +1557,7 @@ int core_call_button(void)
     if (who == CALL_DROPIN) return dropin_running() && dropin_button();
     if (who >= CALL_PLUGIN) return plugin_call_button();
     if (who == CALL_HFP) return hfp_button();
+    if (who == CALL_TALK) return live_stop("the button");
     return 0;
 }
 
@@ -1578,6 +1580,7 @@ int core_call_hangup(const char *why)
     if (who == CALL_DROPIN && dropin_running()) { dropin_hangup(why); return 1; }
     if (who >= CALL_PLUGIN) return plugin_call_hangup(!strcmp(why, "the screen") ? PM_HANGUP_SCREEN : PM_HANGUP_SPOKEN);
     if (who == CALL_HFP) return hfp_hangup(why);
+    if (who == CALL_TALK) return live_stop(why);
     return 0;
 }
 
@@ -3433,6 +3436,32 @@ static int said(const char *w, const char *const *list, size_t count)
     return 0;
 }
 
+/* as they are spelled: compared folded.  "stop" is Romanian's too; "oprește" what else it says */
+static const char *const stops[] = { "stop", "stopp", "stoppen", "stoppa", "halt", "arrête", "basta", "para", "pare", "oprește" };
+/* a Drop In ends on these (and on the stops): Home Assistant has no intent for it, and the run is cancelled */
+static const char *const hangups[] = { "hang up", "end call", "end the call", "end drop in", "auflegen", "leg auf", "beenden",
+                                       "Anruf beenden", "Drop In beenden", "Gespräch beenden", "raccroche", "raccrocher",
+                                       "cuelga", "colgar", "riattacca", "riaggancia", "ophangen", "hang op", "leg op",
+                                       "închide", "închide apelul", "închide Drop In", "termină apelul", "încheie apelul" };
+                                                                 /* the blueprint's languages */
+
+/* Lock held: TEXT folded into W without the wake word before it ("Alexa, stop" with the wake word sent too).  1: it is the wake word alone */
+static int words_of(const char *text, char *w, size_t cap)
+{
+    char k[64], kw[64];
+    size_t n = fold(text, w, cap);
+    wake_phrase_bare(kw, sizeof kw);                                /* "Echo", not "Echo (de-DE)" */
+    size_t m = fold(kw, k, sizeof k);
+    if (m && n > m && !strncmp(w, k, m)) memmove(w, w + m, n - m + 1);
+    return m && n == m && !strcmp(w, k);
+}
+
+int core_said_stop(const char *text)
+{
+    char w[64]; words_of(text, w, sizeof w);
+    return said(w, stops, sizeof stops / sizeof *stops) || said(w, hangups, sizeof hangups / sizeof *hangups);
+}
+
 /* "<wake word>, stop" with an engine that has no "stop" keyword (microWakeWord, Home Assistant's): the transcript is the
  * word alone.  Home Assistant has nothing to stop a ringing satellite timer with (it forgot the timer when it
  * finished), so the run is cancelled here, as the button does, before Home Assistant answers it.  Music plays on
@@ -3443,14 +3472,6 @@ static int said(const char *w, const char *const *list, size_t count)
  * question during a ring is not answered */
 int core_transcript(const char *text)
 {
-    /* as they are spelled: compared folded.  "stop" is Romanian's too; "oprește" what else it says */
-    static const char *const stops[] = { "stop", "stopp", "stoppen", "stoppa", "halt", "arrête", "basta", "para", "pare", "oprește" };
-    /* a Drop In ends on these (and on the stops): Home Assistant has no intent for it, and the run is cancelled */
-    static const char *const hangups[] = { "hang up", "end call", "end the call", "end drop in", "auflegen", "leg auf", "beenden",
-                                           "Anruf beenden", "Drop In beenden", "Gespräch beenden", "raccroche", "raccrocher",
-                                           "cuelga", "colgar", "riattacca", "riaggancia", "ophangen", "hang op", "leg op",
-                                           "închide", "închide apelul", "închide Drop In", "termină apelul", "încheie apelul" };
-                                                                     /* the blueprint's languages */
     /* a ringing call is answered on these (issue #240): as they are spelled, compared folded; none is a stop or a
      * hang-up, and each is a whole transcript, so "answer the question" is a request as before */
     static const char *const answers[] = { "answer", "answer it", "answer the call", "answer the phone", "pick up",
@@ -3463,21 +3484,17 @@ int core_transcript(const char *text)
                                            "rispondi", "rispondere", "accetta", "accetta la chiamata",
                                            "opnemen", "neem op", "aannemen", "neem aan", "beantwoorden",
                                            "răspunde", "răspunde la apel", "preia apelul", "acceptă apelul" };
-    char w[64], k[64], kw[64];
-    size_t n = fold(text, w, sizeof w);
-    wake_phrase_bare(kw, sizeof kw);                                /* "Echo", not "Echo (de-DE)" */
-    size_t m = fold(kw, k, sizeof k);                               /* "Alexa, stop" with the wake word sent too */
-    if (m && n > m && !strncmp(w, k, m)) memmove(w, w + m, n - m + 1);
+    char w[64]; int bare = words_of(text, w, sizeof w);
     /* The wake word sent too and nothing after it: without the word Home Assistant would have heard nothing and ended
      * quietly (core_no_speech).  So here: not speech that stops a ring (timer_stop_any), nor a request for the agent */
-    if (replay_whole && m && n == m && !strcmp(w, k)) {
+    if (replay_whole && bare) {
         fprintf(stderr, "transcript: the wake word alone, as nothing said\n");
         if (run_wake) wake_told_run("no_speech");
         if (connected && proto->cancel) quiet_cancel(); else core_pipeline_finish();
         return 1;
     }
     if (call_claimed()) {
-        if (said(w, stops, sizeof stops / sizeof *stops) || said(w, hangups, sizeof hangups / sizeof *hangups)) {
+        if (core_said_stop(text)) {
             core_call_hangup("said hang up");
             atomic_fetch_add(&stopchk_gen, 1);              /* the keyword's check, if one runs, has nothing left to do */
             req_ending(PLUGIN_REQEND_CANCELLED);
@@ -4824,6 +4841,13 @@ int core_own_sound(void)
 }
 
 #define CAP_HELD_MS 100
+/* Lock held: SIGUSR1's wake word is the first; while the file $HASSMIC_FAKE_WAKE_SECOND exists, the second (tests) */
+static void fake_wake(void)
+{
+    const char *f = getenv("HASSMIC_FAKE_WAKE_SECOND");
+    if (f && n_act > 1 && !access(f, F_OK)) snprintf(wake_phrase, sizeof wake_phrase, "%s", wake_words[wake_act[1]].name); else wake_phrase[0] = 0;
+}
+
 static void *capture_thread(void *arg)
 {
     FILE *dump = NULL;
@@ -4853,7 +4877,7 @@ static void *capture_thread(void *arg)
         if (atomic_exchange(&held_pending, 0) && !on_held(mono_ms() - 1000)) button_event(BUTTON_ACTION, 1);    /* SIGURG: the action button held 1 s, as buttons.c tells it: down a second ago */
         { int t = atomic_exchange(&trigger_pending, 0);               /* 1: SIGUSR1 plays a wake word of the last 0.6 s that */
           uint64_t lag = CAP_RATE * 128 / 1000;                       /* ended 128 ms ago, as late as Pryon accepts one */
-          if (t == 1) { pthread_mutex_lock(&core_lock); wake_phrase[0] = 0; heard_ms = mono_ms(); wake_told("detected"); pthread_mutex_unlock(&core_lock); }   /* the first one's */
+          if (t == 1) { pthread_mutex_lock(&core_lock); fake_wake(); heard_ms = mono_ms(); wake_told("detected"); pthread_mutex_unlock(&core_lock); }   /* the first one's */
           if (t == 3) { wake_clip(WAKECLIP_NEAR_MISS, 0, ring_n > lag ? ring_n - lag : 0); wake_tell("near_miss"); }    /* SIGTTOU: Pryon's near miss */
           if (t == 2) trigger(1, 0);
           else if (t == 1) {

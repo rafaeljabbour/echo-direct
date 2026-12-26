@@ -24,6 +24,7 @@
 #include "direct_sense.h"
 #include "direct_tools.h"
 #include "http.h"
+#include "live.h"
 #include "logread.h"
 #include "statefile.h"
 
@@ -56,6 +57,7 @@ void buf_free(struct buf *b) { free(b->p); memset(b, 0, sizeof *b); }
 
 /* ---------------------------------------------------------------- the list */
 
+#define END_LIVE "end_conversation"         /* only where there is one */
 /* parameters: JSON Schema.  Descriptions are the AI's only manual: what for, and what to do in doubt */
 static const struct { const char *name, *about, *params; } tools[] = {
     { "set_timer", "Starts a countdown that rings at its end. For anything counted from now (\"in 10 minutes\", \"for the pasta\"). "
@@ -98,6 +100,7 @@ static const struct { const char *name, *about, *params; } tools[] = {
     { "speech_service", "Reads or changes where speech is processed: \"home\" is the user's own computer (private, local), \"cloud\" is the online "
       "service (OpenAI). Changes both listening and the voice, from the next sentence on. Only when the user asks for it.",
       "{\"type\":\"object\",\"properties\":{\"use\":{\"type\":\"string\",\"enum\":[\"home\",\"cloud\",\"just tell me\"]}},\"required\":[\"use\"]}" },
+    { END_LIVE, "Ends this live conversation. Say goodbye before you use it: nothing is heard after it.", "{\"type\":\"object\",\"properties\":{}}" },
 };
 
 void tool_put(struct buf *b, enum tool_style s, const char *name, const char *about, const char *params)
@@ -115,6 +118,7 @@ void tools_list(struct buf *b, enum tool_style s)
 {
     for (size_t i = 0; i < sizeof tools / sizeof *tools; i++) {
         struct buf about = { 0 };
+        if (!strcmp(tools[i].name, END_LIVE) && s != TOOLS_REALTIME && s != TOOLS_GEMINI) continue;
         put_json(&about, tools[i].about); b->bad |= about.bad;
         if (i) puts_(b, ",");
         tool_put(b, s, tools[i].name, about.p ? about.p : "\"\"", tools[i].params); buf_free(&about);
@@ -437,5 +441,6 @@ void tools_run(const char *name, const struct json *j, int a, const char *place,
     else if (!strcmp(name, "room_sense")) sense_room(b);
     else if (!strcmp(name, "notify_on_motion")) sense_notify(j, a, b);
     else if (!strcmp(name, "speech_service")) speech_service(j, a, b);
+    else if (!strcmp(name, END_LIVE)) live_goodbye(b);
     else if (!mcp_run(name, j, a, stop, b)) no(b, "there is no such tool");
 }

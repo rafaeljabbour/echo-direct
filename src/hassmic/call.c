@@ -111,6 +111,13 @@ enum { OPUS_APPLICATION_VOIP = 2048, OPUS_SET_BITRATE = 4002, OPUS_SET_COMPLEXIT
 /* ...not before the far end has played HFP_WARMUP_MS on micHfp, while Amazon's canceller still converges and leaves
  * more of the echo: the estimate learns up to 0 dB then, and is held to the cap after */
 #define HFP_WARMUP_MS 2000
+/* A conversation with an AI (CALL_TALK) is talked over all the time, and the AI talks in long turns: with the estimate free
+ * to rise, the first frames of whoever talks over it count as echo, it rises to their level, and they never pass (as #233
+ * found).  So the estimate has a cap there on every microphone, and what goes with it: on micHfp the measured one or
+ * TALK_CAP_HFP_DB; on micAsr TALK_CAP_DB: with call mode on, Amazon's canceller left -63..-69 dBFS of the far end in it
+ * (2026-10-08) against speech at -48.  Reckoned from those numbers, not yet tried in a conversation */
+#define TALK_CAP_HFP_DB -30.0f
+#define TALK_CAP_DB -45.0f
 #define DOUBLE_TALK_N_HFP 2
 #define FAR_FALL_HFP 1.0f
 /* micHfp silent this long (its blocks come every 50 ms): micAsr fills in.  A gap this long plays as the far end's loss
@@ -206,7 +213,7 @@ void call_release(int who)
 
 int call_claimed(void) { return atomic_load(&claimed); }
 /* a call's detail under its owner's topic: Drop In is the network of Echos (arbitration's), a phone Bluetooth's */
-static int call_topic(void) { int w = call_claimed(); return w == CALL_HFP ? LOG_BLUETOOTH : w >= CALL_PLUGIN ? LOG_PLUGINS : LOG_ARBITRATION; }
+static int call_topic(void) { int w = call_claimed(); return w == CALL_HFP ? LOG_BLUETOOTH : w == CALL_TALK ? LOG_REQUESTS : w >= CALL_PLUGIN ? LOG_PLUGINS : LOG_ARBITRATION; }
 
 
 
@@ -364,10 +371,10 @@ static void send_frame(const int16_t *pcm, int own, int hfp)
 
 static void send_frame_locked(const int16_t *pcm, int own, int hfp)
 {
-    uint8_t op[MAXPKT]; int gen, codec; void (*send)(const uint8_t *, size_t, uint32_t, void *); void *arg;
+    uint8_t op[MAXPKT]; int gen, codec, talk; void (*send)(const uint8_t *, size_t, uint32_t, void *); void *arg;
     pthread_mutex_lock(&ml);
     if (!m.live || !m.send) { pthread_mutex_unlock(&ml); return; }
-    gen = m.gen; send = m.send; arg = m.arg; codec = m.codec;
+    gen = m.gen; send = m.send; arg = m.arg; codec = m.codec; talk = m.who == CALL_TALK;
     float far = far_db(now_ms()), ffloor = far_floor;
     uint32_t seq = m.tx_seq++;
     pthread_mutex_unlock(&ml);
@@ -403,9 +410,10 @@ static void send_frame_locked(const int16_t *pcm, int own, int hfp)
     /* the cap only where it was measured (callmic_echo_cap: the Dots); elsewhere the estimate learns as micAsr's does,
      * which ducks a quick reply's start but never lets an echo the model's canceller leaves through */
     float cap = hfp ? callmic_echo_cap() : 0;
+    if (talk && cap >= 0) cap = hfp ? TALK_CAP_HFP_DB : TALK_CAP_DB;
     /* the three go together: a faster fall and a shorter wait for double talk only where the cap was measured too
      * (an unmeasured canceller's tail stays held as micAsr's is) */
-    int tuned = cap < 0 && hfp_warm >= HFP_WARMUP_MS / 20;     /* (all three wait for the canceller's warm-up) */
+    int tuned = cap < 0 && (hfp_warm >= HFP_WARMUP_MS / 20 || !hfp);     /* (all three wait for the canceller's warm-up) */
     float fall = tuned ? FAR_FALL_HFP : FAR_FALL, es_max = tuned ? cap : 0;
     if (es_c > es_max) es_c = es_max;
     int dt_need = tuned ? DOUBLE_TALK_N_HFP : DOUBLE_TALK_N;

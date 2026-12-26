@@ -1949,13 +1949,15 @@ static void serve(int fd) { (void)fd; }
  * pairing gesture */
 static int arb_send(const char *node, const char *network, const char *key) { (void)node; (void)network; (void)key; return -1; }
 
-static void print_mdns(void)                /* the settings page, for a browser that looks, and the player for Music Assistant */
+/* The settings page, for a browser that looks, and the player for Music Assistant.  The group's name is the node, as in
+ * proto_esphome.c: main.sh makes it the host name (avahi_start), so the page is at http://<node>.local too */
+static void print_mdns(void)
 {
     char ss[512] = "";
     if (core_sendspin_port) sendspin_mdns(core_sendspin_port, ss, sizeof ss);
     printf("<?xml version=\"1.0\" standalone='no'?>\n<!DOCTYPE service-group SYSTEM \"avahi-service.dtd\">\n"
-           "<service-group>\n  <name replace-wildcards=\"yes\">%s %%h</name>\n"
-           "  <service><type>_http._tcp</type><port>%d</port></service>\n%s</service-group>\n", core_name, core_web_port, ss);
+           "<service-group>\n  <name>%s</name>\n"
+           "  <service><type>_http._tcp</type><port>%d</port></service>\n%s</service-group>\n", core_node_name(), core_web_port, ss);
 }
 
 const struct proto proto_direct = { .id = "direct", .port = 26055, .timeout_s = 2 * QUESTION_S, .serve = serve, .start = start, .audio = audio, .stop = drop,

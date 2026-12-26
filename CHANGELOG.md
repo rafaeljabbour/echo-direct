@@ -5,6 +5,7 @@ What changed for people using the Echo, newest first. Details and measurements a
 ## 2026-12-26 — An easier first day
 
 - The setup warns before it installs into a live USB stick's memory, and its last screen speaks of the AI in a dry run too.
+- The settings page is also at `http://<the Echo's name>.local:28931/`, such as `echo-2-5695c4.local`. Not tried on a real Echo yet.
 
 ## 2026-12-26 — Shopping and other lists
 

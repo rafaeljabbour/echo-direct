@@ -29,6 +29,11 @@ def main():
         p = subprocess.Popen([f"{ROOT}/build/hassmic-host", "-P", mode, "-p", str(PORT), "-n", "Test Echo", "-B", "-W", str(WEB), "-z", str(MUSIC), "-a", "0", "-o", "0"],
                              env=dict(os.environ, HASSMIC_STATE=state, HASSMIC_PLAY="/dev/null", HASSMIC_CAP="/dev/zero", HASSMIC_CLOCK_FROM=f("clock-from")), stderr=open(log, "a"), start_new_session=True)
         wait_port(WEB); return p
+    # the name main.sh makes the Echo's host name of (avahi_start's own sed): the page opens at http://<node>.local too
+    sed = re.search(r"sed -n '([^']*)' \$AVAHI_SVC", open(f"{ROOT}/scripts/system/main.sh").read()).group(1)
+    out = subprocess.run([f"{ROOT}/build/hassmic-host", "-P", "direct", "-n", "Test Echo", "-W", str(WEB), "-S"], env=dict(os.environ, HASSMIC_STATE=state), capture_output=True, text=True).stdout
+    assert subprocess.run(["sed", "-n", sed], input=out, capture_output=True, text=True).stdout == "test-echo\n", out
+    print("ok   a host name of its own in the network")
     write("config", "wake_sound=off\n"); write("clock-from", "ha")
     write("direct.json", json.dumps({"listen": {"url": HOME, "backup": {"url": CLOUD, "key": "K-stt"}}, "speak": {"url": CLOUD, "key": "K-tts"},
                                      "routes": [{"title": "Haiku", "names": [], "api": "anthropic", "url": CLOUD, "key": "K-claude", "model": "m"}]}))

@@ -10,6 +10,7 @@
  *
  * mu is a leaf: no other lock is taken and nothing called out under it. */
 #include "direct_phone.h"
+#include "direct_own.h"
 #include <errno.h>
 #include <pthread.h>
 #include <stdio.h>
@@ -105,10 +106,9 @@ static void link_of(const char *s, char out[LINK])
     for (; *s && n + 4 < LINK; s++) if ((unsigned char)*s > 0x20 && (unsigned char)*s < 0x7f) out[n++] = *s; else n += (size_t)snprintf(out + n, 4, "%%%02X", (unsigned char)*s);
     out[*s ? 0 : n] = 0;
 }
-static const char ring[] = "Here I am! Your Echo is looking for this phone.";
 void phone_tool(const struct json *j, int a, const struct limit *l, struct buf *b)
 {
-    char what[12], text[TEXT + 8], title[TITLE + 8], raw[LINK], link[LINK] = "", why[300], told[340]; int rings, rc;
+    char what[12], ring[OWN_MAX], text[TEXT + 8], title[TITLE + 8], raw[LINK], link[LINK] = "", why[300], told[340]; int rings, rc;
     json_str(j, json_get(j, a, "do"), what, sizeof what); json_lines(j, json_get(j, a, "text"), text, sizeof text);
     json_str(j, json_get(j, a, "title"), title, sizeof title); json_str(j, json_get(j, a, "link"), raw, sizeof raw);
     rings = !strcmp(what, "ring");
@@ -119,7 +119,7 @@ void phone_tool(const struct json *j, int a, const struct limit *l, struct buf *
         if (strlen(title) > TITLE) { no(b, "not sent: the title is too long, a few words are enough"); return; }
         if (raw[0]) { link_of(raw, link); if (!link[0]) { no(b, "not sent: link is one whole web address that starts with https://"); return; } }
     }
-    rc = phone_send(rings ? &(struct phone_text){ .text = ring, .priority = "urgent" } : &(struct phone_text){ .text = text, .title = title, .link = link }, l, why, sizeof why);
+    rc = phone_send(rings ? &(struct phone_text){ .text = own_say(ring, sizeof ring, OWN_PHONE_RING, NULL, NULL), .priority = "urgent" } : &(struct phone_text){ .text = text, .title = title, .link = link }, l, why, sizeof why);
     if (rc) { snprintf(told, sizeof told, "%s%s", strncmp(why, "no answer", 9) ? "not sent: " : "", why); no(b, told); }
     else puts_(b, rings ? "{\"sent\":true,\"note\":\"It rings as soon as the phone gets it. A muted phone stays silent, unless that was allowed in the settings of its ntfy app.\"}" : "{\"sent\":true}");
 }
@@ -179,8 +179,8 @@ void phone_take(const struct json *j, int t) { char err[200]; if (json_type(j, t
 
 static void *try_thread(void *rings)
 {
-    char why[300];
-    phone_send(rings ? &(struct phone_text){ .text = ring, .priority = "urgent" } : &(struct phone_text){ .text = "It works: your Echo can send texts to this phone." }, NULL, why, sizeof why);
+    char why[300], text[OWN_MAX]; own_say(text, sizeof text, rings ? OWN_PHONE_RING : OWN_PHONE_WORKS, NULL, NULL);
+    phone_send(&(struct phone_text){ .text = text, .priority = rings ? "urgent" : NULL }, NULL, why, sizeof why);
     pthread_mutex_lock(&mu); last.busy = 0; pthread_mutex_unlock(&mu);
     return NULL;
 }

@@ -16,6 +16,7 @@
 #include <unistd.h>
 #include "clock.h"
 #include "core.h"
+#include "direct_own.h"
 #include "direct_tools.h"
 #include "statefile.h"
 
@@ -48,17 +49,17 @@ static const char *const days[] = { "sun", "mon", "tue", "wed", "thu", "fri", "s
 #define TIMERS_MAX 8                        /* main.c shows and rings that many */
 /* What there is to know of each kind.  name: the user's own, which are saved, listed and can be cancelled; NULL: the Echo's, forgotten by a restart.  rings: at its
  * time, else it is said.  ring_s: how late it may begin to ring, later it is said instead.  on_s: how long it rings at most.  late_s: how late anything comes of it at all, for one that
- * was due while the Echo was off; 0: always.  words: what is said, twice the text (timed: its time); NULL: nothing ever is.
+ * was due while the Echo was off; 0: always.  words: what is said, with the text (timed: its time) in its place; none: the text as it is.
  * called: what is said before it rings, of one that the user gave a name */
 enum { NO_RING, RINGS_ONCE, RINGS_ON };     /* once: main.c has it from then on.  On: it stays here until its ring was ended */
-static const struct kind { const char *name; int rings, ring_s, on_s, late_s, timed; const char *words, *called; } kinds[] = {
-    [ITEM_TIMER] = { "timer", .rings = RINGS_ONCE, .late_s = 12 * 3600, .called = "Your %s timer is done." },
-    [ITEM_REMINDER] = { "reminder", .late_s = 12 * 3600, .words = "Here's your reminder: %s. Again: %s." },
-    [ITEM_ROUTINE] = { "routine", .late_s = 15 * 60, .words = "%s" },               /* what belongs to the morning is not done at noon */
+static const struct kind { const char *name; int rings, ring_s, on_s, late_s, timed; enum own words, called; } kinds[] = {
+    [ITEM_TIMER] = { "timer", .rings = RINGS_ONCE, .late_s = 12 * 3600, .called = OWN_TIMER_DONE },
+    [ITEM_REMINDER] = { "reminder", .late_s = 12 * 3600, .words = OWN_REMINDER },
+    [ITEM_ROUTINE] = { "routine", .late_s = 15 * 60 },               /* what belongs to the morning is not done at noon */
     [ITEM_ALARM] = { "alarm", .rings = RINGS_ON, .ring_s = 10 * 60, .on_s = 3600, .late_s = 12 * 3600, .timed = 1,       /* later than that it wakes nobody in time any more; an hour as a clock radio (Sony's ICF-C1) */
-                     .words = "Sorry, I missed your alarm for %s. I was off then, or did not know the time.", .called = "Your alarm: %s." },
-    [ITEM_ALERT] = { .words = "%s Again: %s" },
-    [ITEM_NOTE] = { .words = "%s" },
+                     .words = OWN_ALARM_MISSED, .called = OWN_ALARM_NAME },
+    [ITEM_ALERT] = { .words = OWN_TWICE },
+    [ITEM_NOTE] = { .words = OWN_NONE },
 };
 /* DAYS: it comes again on these, a bit each, 0 not; at MINUTE of the day, which DUE is not on a day whose clocks skip it.  SNOOZED: rings then
  * instead, 0 not; DUE stays, for the next day.  BEGAN: when its ring did, 0 not yet.  RINGS: main.c has it now (not saved) */
@@ -157,7 +158,7 @@ static void over(int i, time_t now)
 #define NAMES_MAX 8
 static struct name { int number, rings; char text[sizeof ((struct item *)0)->text]; struct buf pcm; } names[NAMES_MAX]; static int nnames;       /* items_lock.  rings: its time came */
 
-struct making { struct name of; char words[sizeof ((struct name *)0)->text + 40]; };
+struct making { struct name of; char words[sizeof ((struct name *)0)->text + OWN_MAX]; };
 static void *name_make(void *arg)
 {
     struct making *m = arg; struct name *n = &m->of;
@@ -175,7 +176,7 @@ static void name_get(const struct item *t)      /* items_lock held; once for eac
     for (int i = 0; i < nnames; i++) if (names[i].number == t->number) return;
     n = &names[nnames++]; *n = (struct name){ .number = t->number }; snprintf(n->text, sizeof n->text, "%s", t->text);
     if (!(m = malloc(sizeof *m))) return;
-    m->of = *n; snprintf(m->words, sizeof m->words, kinds[t->kind].called, t->text);
+    m->of = *n; own_say(m->words, sizeof m->words, kinds[t->kind].called, t->text, NULL);
     if (pthread_create(&th, NULL, name_make, m)) free(m); else pthread_detach(th);
 }
 /* Before the rings of NOW begin: the names of them all in one, so none rings into another's */
@@ -258,9 +259,8 @@ int plans_next(char *words, size_t cap, enum item_kind *kind)
     pthread_mutex_lock(&items_lock);
     for (int i = 0; i < nitems; i++) if (to_say(&items[i], now) && (!t || at(&items[i]) < at(t))) t = &items[i];
     if (t) {
-        char then[40]; struct tm tm; local_time(at(t), &tm); strftime(then, sizeof then, "%A, %H:%M", &tm);
-        const char *what = kinds[t->kind].timed ? then : t->text;
-        n = t->number; *kind = t->kind; snprintf(words, cap, kinds[t->kind].words, what, what);
+        char then[40]; struct tm tm; local_time(at(t), &tm); strftime(then, sizeof then, "%H:%M", &tm); const struct kind *k = &kinds[t->kind];
+        n = t->number; *kind = t->kind; if (k->words) own_say(words, cap, k->words, k->timed ? then : t->text, NULL); else snprintf(words, cap, "%s", t->text);
     }
     pthread_mutex_unlock(&items_lock);
     return n;

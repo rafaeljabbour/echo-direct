@@ -13,6 +13,7 @@
  *   {... "do": "turn", "q": ..., "did": [...], "a": ...}     -> {"known": true}: a question whose wake word both heard and the asking one answered
  *   {... "do": "take", "settings": direct.json, keys and all, "calendars": calendars_give(), "phone": phone_give(), "certs": certs_give()} -> {"taken": true} or {"no": why not} */
 #include "direct_peers.h"
+#include "direct_own.h"
 #include <arpa/inet.h>
 #include <pthread.h>
 #include <stdio.h>
@@ -286,12 +287,11 @@ static int first_time(const uint8_t nonce[NONCE])
 }
 static const char *say_here(const struct json *j)      /* NULL, or why not */
 {
-    char text[PEERS_TEXT + 1], from[96], all[sizeof text + sizeof from + 16];
+    char text[PEERS_TEXT + 1], from[96], all[sizeof text + sizeof from + OWN_MAX];
     if (!direct_running()) return "it answers through Home Assistant, which makes its announcements";
     if (!json_str(j, json_get(j, 0, "text"), text, sizeof text) || !text[0]) return tools_aloud("");
     json_str(j, json_get(j, 0, "from"), from, sizeof from);
-    snprintf(all, sizeof all, "%s%s: %s", from[0] ? "From " : "Announcement", from, text);
-    return tools_aloud(all);
+    return tools_aloud(from[0] ? own_say(all, sizeof all, OWN_FROM_ROOM, from, text) : own_say(all, sizeof all, OWN_FROM_HOME, text, NULL));
 }
 static const char *tool_here(const struct json *j, struct buf *b)      /* NULL, or why not */
 {
@@ -327,9 +327,9 @@ int peers_answer(const char *body, struct buf *out)
     if (arb_derive(LABEL, key)) return -1;
     char *text = opened(body, key, NULL, nonce);
     if (!text || json_parse(&j, text, strlen(text))) goto out;
-    long long off = (long long)time(NULL) - json_int(&j, json_get(&j, 0, "at"), 0);
+    long long now = time(NULL), at = json_int(&j, json_get(&j, 0, "at"), 0);
     json_str(&j, json_get(&j, 0, "to"), to, sizeof to); json_str(&j, json_get(&j, 0, "do"), what, sizeof what);
-    if (strcmp(to, core_node_name()) || off > SKEW_S || off < -SKEW_S) goto out;
+    if (strcmp(to, core_node_name()) || at < now - SKEW_S || at > now + SKEW_S) goto out;
     for (size_t i = 0; i < SAME; i++) if (!strcmp(what, same[i]->name)) s = same[i];
     if (!strcmp(what, "room")) { struct sums now = sums_now(); web_note(room, sizeof room); puts_(&a, "{"); put_speaks(&a); puts_(&a, "\"room\":"); put_json(&a, room); for (size_t i = 0; i < SAME; i++) putf(&a, ",\"%s\":\"%s\"", same[i]->sum, now.of[i]); puts_(&a, "}"); }
     else if (s) { shared_take(s, &j, json_get(&j, 0, s->name)); putf(&a, "{\"%s\":", s->name); shared_give(s, &a, NULL, -1, its_speaks(&j) >= 2, 0); puts_(&a, "}"); }     /* (twice does no harm) */

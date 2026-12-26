@@ -1354,6 +1354,11 @@ Run in this order. Each step says what it proves.
       restarted; it applies the file once at start like an import (unknown lines logged) and keeps it as
       `preset.applied`; fake_web checks it, `setup.sh --dry-run --preset` walks it. Not done: on the device (the ring
       animation, the press)
+- [x] Settings page: text contrast (2026-12-25). axe over the twelve pages, 1200 and 390 px: `--faint` had 2.7 to 3.1:1
+      in the light theme and 3.5 to 4.4:1 in the dark one, `--accent` on `--accent-soft` 4.49:1; WCAG AA asks for 4.5:1.
+      Both take the nearest tone that has it on every background text sits on; `unit-web_contrast` holds the colours to
+      it. The light theme's `--muted` went from #5b6876 to #4d5966 with it: `--faint` had come within 1.08:1 of it, now
+      1.35:1 (dark: 1.31:1). Not covered: text dimmed by opacity (an Echo that does not answer, in the list under the name).
 - [~] Wake word arbitration between Echos (2026-09-25), stock's ESP ("Echo Spatial Perception", decided in Amazon's cloud)
       on the LAN, `arb.c`. Home Assistant alone only has first-come: `assist_pipeline/run.py` `accept_wake_word` drops a
       second wake-up with the same phrase within `WAKE_WORD_COOLDOWN` = 2 s (we send `wake_word_phrase` "Alexa") with error
@@ -4415,6 +4420,22 @@ Run in this order. Each step says what it proves.
       `run-satellite`, so `core_link_pause` marks it and no ring shows (`fake_ha.py`).  HA started with the switch on
       does not connect at all, which here reads as no link: the ring shows.
       Open: a sound as well; left out until someone asks.
+- [x] Night mode (2026-12-26, issue #237, MineraleYT's design; settings `night_mode`, `night_from`, `night_until` and
+      `night_*`, all exported; type S_TIME, "22:00").  From one local time to the other, each if wanted: Do not disturb
+      on, no wake sound, the volume at N %, the ring's and the screen's brightness fixed.  `settings_night_tick`, every
+      second.  The night's values go through the settings' own setters into the places the day's are in, and
+      `state/night` keeps the day's beside them from before the first change until they are back.  Not a layer that is
+      only read: main.sh's backlight, the mixer, ledcontroller and Home Assistant each read the values where they are,
+      so each would have had to learn of a night.  A setting changed by hand is one that no longer has the value the
+      night gave it, whoever changed it; it stays, in the morning too.  Exports and Compare & copy read and write the
+      day's.  Timers ring by the day's volume (`base_volume`: the mixer stays up, the rest is turned down in our
+      audio).  Local minutes, so summer time and a corrected clock need nothing; while the clock is not set nothing
+      changes.  From = until: never.  `night_mode` is no feature (feature = 0): switching it must not close Home
+      Assistant's link, and its switch has to be there while it is off.
+      Limits: a volume on a Bluetooth speaker stays the speaker's; an older version that runs meanwhile (a rollback)
+      keeps the night's values until a newer one runs again.
+      Tests: `tests/fake_ha_night.py` (HASSMIC_NIGHT_CLOCK: a file with the time).  Open (device): the ring at 5 % and
+      the screen at 10 % in a dark room, a timer over quiet music at night.
 - [x] Volume button step (2026-12-25, issue #425; setting `volume_button_step`, 1 to 20, default 10, exported).
       `stepped_volume` (main.c) takes the volume to the nearest multiple of the step, then one step on: with 10 what
       it did before.  For `core_volume` and, with separate volumes, a kind's own level.  Test: `part_step` in
@@ -7917,6 +7938,12 @@ import, the rest by kallsyms_lookup_name; main.sh kmod()'s KMOD_TRY guard agains
 - [-] 2b.4 Link metrics (enhanced-ack probing: the chip writing a Link Metrics IE into its acks within 192 us): only
       if the chip's ack path can carry header IEs (DWARF of gpHal's ack templates); likely not on this older chip.
       Not possible: no enhanced ACK at all (2.1).
+- [~] gprcp never slept (2026-12-26, found on an Echo 4 as Zigbee router while looking at issue #447): 72 to 88 % of
+      a core, its main loop ~20,000 times a second (ftrace's raw_syscalls: select, poll and the driver's ioctl, none
+      waiting).  Qorvo's gpBaseComps_StackInit calls hal_SleepSetGotoSleepEnable(0) and nothing in the library calls it
+      with 1; the count read as 1 in the running program.  system.c calls it with 1 once everything is up.
+      [ ] built and tried on an Echo 4: CPU, Zigbee (devices answer, rejoin), Thread (sleepy children, timed frames in
+      software, where a late wake-up from select() would show)
 - 2b's outcome: gprcp times frames on the chip where hassmic_gptime is loaded, and nothing in Thread needs that
   without CSL, so main.sh does not load the module; both stay for a radio that may need them.
 

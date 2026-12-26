@@ -69,6 +69,7 @@ TESTS = [
     ("wifi-join", [PY, "tests/fake_wifi_join.py"]),
     ("wifi-roam", [PY, "tests/fake_wifi_roam.py"]),
     ("volumes", [PY, "tests/fake_ha_volumes.py"]),
+    ("night", [PY, "tests/fake_ha_night.py"]),
     ("timer-sound", [PY, "tests/fake_ha_timer_sound.py"]),
     ("sounds", [PY, "tests/fake_web_sounds.py"]),
     ("wake-clips", [PY, "tests/fake_web_wakeclips.py"]),
@@ -116,6 +117,7 @@ TESTS = [
     ("direct-faults", [PY, "tests/fake_direct_faults.py"]),
     ("direct-alarm", [PY, "tests/fake_direct_alarm.py"]),
     ("direct-ai", [PY, "tests/fake_direct_ai.py"]),
+    ("direct-own", [PY, "tests/fake_direct_own.py"]),
     ("direct-models", [PY, "tests/fake_direct_models.py"]),
     ("direct-speak", [PY, "tests/fake_direct_speak.py"]),
     ("direct-long", [PY, "tests/fake_direct_long.py"]),
@@ -162,11 +164,11 @@ DURATIONS = {
     "end-of-request": 25, "esphome-timers": 25, "ota-push": 25, "arbitration": 23, "sounds": 22,
     "plugins-lan": 21, "arb-kiosk": 19, "arb-rounds": 19, "wakesound": 19, "mww": 19, "wake-sound-auto": 19,
     "sendspin": 17, "sendspin-14": 17, "update": 17, "esphome-buttons": 17, "time": 16, "plugins-ha": 16, "esphome-address": 15,
-    "sendspin-9": 15, "timer-sound": 13, "radio": 13, "talk-duplex": 12, "plugins-button": 12, "volumes": 15,
+    "sendspin-9": 15, "timer-sound": 13, "radio": 13, "talk-duplex": 12, "plugins-button": 12, "volumes": 15, "night": 15,
     "plugins-listen": 11, "arb-join": 10, "arb-ring": 9, "arb-afe": 16, "davs": 8, "remote-bargein": 7, "bt-proxy": 6,
     "ring-live-acs": 6, "ring": 5, "ring-designs": 5, "wyoming": 4, "ring-acs": 28, "remote-followup": 2,
     "direct-echos": 112, "direct-serve": 10, "direct-words": 10, "direct-faults": 74, "direct-memory": 116, "direct-phone": 50, "direct-ai": 36, "direct-alarm": 37, "direct-speak": 73, "direct-long": 40, "direct-along": 55, "direct-models": 13,
-    "direct": 230, "direct-connect": 52, "direct-radio": 48, "direct-senses": 52, "direct-early": 10, "direct-page": 2, "direct-update": 2,
+    "direct": 230, "direct-connect": 52, "direct-radio": 48, "direct-senses": 52, "direct-early": 10, "direct-page": 2, "direct-own": 110, "direct-update": 2,
     "direct-live-gemini": 120, "direct-live-openai": 128, "artifacts": 1, "otatool": 1, "overlay": 1, "log-detail": 36, "wake-clips": 24
 }
 DEFAULT_SECS = 60
@@ -274,6 +276,14 @@ def hunt(tests, rounds, jobs, timeout, logdir):
     return any(r["failures"] for r in res.values())
 
 
+def checkers(tmp):
+    """for a build with GCC's checkers in it (make test-asan, test-tsan; no other build looks at these): where they
+    write what they find"""
+    to = f"log_path={tmp}/checker"
+    return {"ASAN_OPTIONS": f"{to}:detect_leaks=0:handle_sigill=1",
+            "TSAN_OPTIONS": f"{to}:suppressions={ROOT}/tests/tsan.supp:history_size=4"}
+
+
 def run(name, argv, timeout, logdir, tag=""):
     log = os.path.join(logdir, name + tag + ".log")
     # a temporary folder of its own (TMPDIR, which tempfile and mktemp take): kept as files beside the log if it
@@ -284,10 +294,12 @@ def run(name, argv, timeout, logdir, tag=""):
         f.write("$ " + shlex.join(argv) + "\n"); f.flush()
         try:
             rc = subprocess.run(netns(argv, peer=name in PEER_TESTS, name=name), cwd=ROOT, stdout=f, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
-                                timeout=timeout, env=dict(os.environ, TMPDIR=tmp, TZ="UTC", HASSMIC_LOG_TOPICS="all")).returncode
+                                timeout=timeout, env=dict(os.environ, **checkers(tmp), TMPDIR=tmp, TZ="UTC", HASSMIC_LOG_TOPICS="all")).returncode
         except subprocess.TimeoutExpired:
             rc = "timeout"
             f.write(f"\n*** killed after {timeout} s\n")
+        for found in sorted(glob.glob(os.path.join(tmp, "checker.*"))):         # a test may pass over a process that died of it
+            f.write("\nFAIL: a checker found something\n" + open(found, errors="replace").read()); rc = "checker"
     if rc != 0:
         dest = os.path.join(logdir, name + tag + ".files"); shutil.rmtree(dest, ignore_errors=True); keep(tmp, dest)
     shutil.rmtree(tmp, ignore_errors=True)

@@ -92,7 +92,7 @@ def scenes(way):
             talks, said, asked = e.ask("On and on.", *[way.use(("call_1", "set_volume", {"how": "up_by", "percent": 1}))] * 6, way.say("Enough."))
             assert said == "Enough." and [way.last(r) for r in asked] == [False] * 6 + [True] and way.tools(asked[6]), (said, len(asked))
             yield "tools without end: the seventh time it has to answer"
-            e.stop(); e.write("direct-timers.json", json.dumps([{"number": i + 1, "reminder": 1, "repeat": 0, "total": 0, "due": int(time.time()) + 9000 + i, "text": f"caf\u00e9 {i} " + "x" * 90} for i in range(40)])); e.start()
+            e.stop(); e.write("direct-timers.json", json.dumps([{"number": i + 1, "reminder": 1, "repeat": 0, "total": 0, "due": int(time.time()) + 9000 + i, "text": f"caf\u00e9 {i} " + "x" * 105} for i in range(40)])); e.start()
             told = lambda t: next(x[2] for x in t if x[0] == "told")
             talks, _, _ = e.ask("What is coming?", way.use(("call_1", "list_timers", {})), way.say("A lot.")); all_ = told(talks[1]); assert len(all_["timers_and_reminders"]) == 40, all_
             asked = [e.ask(f"Question {i}?", way.use(("call_1", "list_timers", {})), way.say("Yes."))[0][0] for i in range(6)]; whole = [[x[2] for x in t if x[0] == "told"] for t in asked]
@@ -104,7 +104,7 @@ def scenes(way):
         e = One(port, way)
         try:
             _, said, _ = e.ask("Is it true?", way.say("\"Yes\" \u2013 it is.")); assert said == "\"Yes\" \u2013 it is.", said
-            _, said, _ = e.ask("Something bad.", way.no()); assert said == "Sorry, I can't help with that one.", said
+            _, said, _ = e.ask("Something bad.", way.no()); assert said == "Sorry, I can't help with that.", said
             _, said, _ = e.ask("Nothing.", {}); assert said == "I didn't understand the answer from Ada.", said
             yield "an answer, a refusal, and nothing at all"
             usual = way.about(e.ask("Hello?")[2][0]); e.conf["prompt"] = "You are Long John, a pirate."; e.configure(); own = way.about(e.ask("Hello?")[2][0])

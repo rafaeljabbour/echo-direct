@@ -2,6 +2,39 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-26 — The Echo speaks your language by itself
+
+- **"Tu temporizador de pasta ha terminado."** What the Echo says without an AI (a timer's name, a reminder's first words, a missed alarm, why there is no answer) is now in your language too,
+  also when that AI cannot be reached. Until now it was English, whatever you spoke.
+- Your usual AI translates these sentences once, in the background; it costs three or four short questions. Any language works. In English nothing is asked and nothing changes.
+- The language is the one under **Listening** on the AI page, else the one on the **Wake word** page or that of your time zone. The AI page says below **Speaking** how far it is. A sentence whose
+  translation is no good stays in English.
+- A missed alarm is told with its time alone ("your alarm at 07:00"), without the day.
+
+## 2026-12-26 — Checked with rubbish
+
+- **Everything that a service, a calendar, a radio station or another program can send to the Echo is now tried with millions of broken and hostile versions of it**, under a memory
+  checker, with every change and for an hour each night.
+- It found one memory fault, in the releases of today: when an AI looked for a list item of more than 200 letters, the Echo read up to 70 bytes too far. Nothing was
+  written or sent anywhere. Fixed.
+- A calendar with an event that has repeated for a thousand years, or with thousands of rules, no longer keeps the Echo busy for minutes: past a limit the answer says that
+  it is only the first part.
+- Events after January 2038 are at the right time.
+
+## 2026-12-26 — Night mode
+
+- **The Echo can go quiet at night by itself** (**Features** > **Night mode**, off until you switch it on). Between two times you choose it answers softly, makes no wake sound and lets
+  nobody drop in, each only if you want it. It can also dim the light ring and a Show's screen. In the morning everything is as it was before.
+- **Timers and alarms still ring as loud as by day.** What you change during the night stays changed.
+- MineraleYT thought of it and designed it for the original project ([echo-dot-assist#237](https://github.com/Gamer92000/echo-dot-assist/issues/237)). In Home Assistant mode there are a
+  switch and a sensor for it too. More: [Night mode](docs/wiki/Night-mode.md).
+
+## 2026-12-25 — Settings page: small grey text is easier to read
+
+- **The page's light grey text is darker, and in the dark theme lighter.** Group names in the menu, the lines under
+  names and values, and the footer now have the contrast the accessibility guidelines (WCAG AA) ask for. In the light
+  theme the blue of links is a touch darker, and so is the grey of descriptions, so the two greys still differ.
+
 ## 2026-12-26 — No more waiting for a long answer
 
 - **A story starts after two seconds instead of twenty.** The Echo speaks as soon as the AI has written the first sentences, while it goes on writing. Until now

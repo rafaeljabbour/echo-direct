@@ -241,6 +241,9 @@ jobs:
           # make leaves Wi-Fi motion's module out with a note when it cannot build it: a bundle must not lose it that way
           kmod=$(sed -n 's/^KMOD *:= *//p' devices/${{ matrix.device }}/device.mk)
           [ -z "$kmod" ] || [ -f build/${{ matrix.device }}/$kmod.ko ] || { echo "::error::$kmod.ko not built"; exit 1; }
+      - name: Numbers cut short in direct mode     # the same files for every model: once
+        if: matrix.device == 'biscuit'
+        run: make narrowing DEVICE=biscuit STUBS=1
 
       # The bundling as the release job does it, with a key of its own: checks the build is complete.  The release key
       # is not here: this job runs whatever code the branch or pull request brings.
@@ -536,6 +539,60 @@ jobs:
         env:
           HASSMIC_HA_REQUIRED: '1'
         run: .venv/bin/python tests/ha_real_end.py
+
+  # Direct mode reads what strangers send (services, calendars, stations, tool servers): its tests again with GCC's
+  # memory checker in hassmic, and five minutes of rubbish by libFuzzer, on from the inputs that nightly.yml found
+  # (DEVELOPMENT.md "Checkers")
+  checkers:
+    needs: prepare
+    if: ${{ !inputs.repeat && github.event_name != 'schedule' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [memory, rubbish]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+        with:
+          fetch-depth: 0                # the build id, as in prepare
+      - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7  # v10.2.0 (no major-version tags (v10) exist)
+        with:
+          python-version: '3.13'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8
+        with:
+          name: tests-env
+      - name: Environment
+        run: |
+          tar -xzmf tests-env.tar.gz && rm tests-env.tar.gz
+          r="$PWD/ci-root"
+          { echo "PATH=$r/usr/bin:$r/bin:$PATH"; echo "LD_LIBRARY_PATH=$r/usr/lib/x86_64-linux-gnu"; echo "LIBRARY_PATH=$r/usr/lib/x86_64-linux-gnu"; echo "CPATH=$r/usr/include"; } >> "$GITHUB_ENV"
+      - name: Python packages
+        timeout-minutes: 5
+        run: uv sync --locked
+      - name: User namespaces
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+      - name: Memory
+        if: matrix.what == 'memory'
+        run: make -j"$(nproc)" test-asan SAN_JOBS=3
+      - name: Inputs found so far
+        if: matrix.what == 'rubbish' && !env.ACT
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6
+        with:
+          path: build/direct_fuzz-corpus
+          key: direct-fuzz-none             # (the newest that begins as restore-keys says)
+          restore-keys: direct-fuzz-
+      - name: Rubbish
+        if: matrix.what == 'rubbish'
+        run: make -j"$(nproc)" unit-direct_fuzz FUZZ_JOBS=4 FUZZ_SECS=300
+      - name: What was found
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7
+        with:
+          name: checkers-${{ matrix.what }}
+          path: |
+            build/test-logs/
+            build/direct_fuzz-crash-*
 
   release:
     needs: [version, build, test, unit]

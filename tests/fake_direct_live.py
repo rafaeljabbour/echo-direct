@@ -3,10 +3,10 @@
 against a stand-in of one provider, written from its documentation: `fake_direct_live.py gemini` or `openai`.  A whole turn,
 talking over the AI, its tools and a connected service's, a ringing timer, what is remembered before and after, every way to start and
 to end, what is said when it fails, and that no key is logged."""
-import array, asyncio, base64, json, math, os, signal, subprocess, sys, tempfile, threading, time
+import array, asyncio, base64, json, math, os, re, signal, subprocess, sys, tempfile, threading, time
 from aiohttp import WSMsgType, web
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from webclient import Browser, wait_port
+from webclient import SLOW, Browser, wait_port
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WHICH = sys.argv[1] if len(sys.argv) > 1 else "gemini"
@@ -232,14 +232,15 @@ def main():
         until(lambda: "live: heard: " in text() and "How are you?" in text(), "the words in the log")
         print("ok   a turn: the room's sound arrives, the answer plays whole, at its pitch and length")
         # ------------------------------------------------------------ talked over
-        s.voice(700, 100); until(lambda: tones(700) > 1, "the long answer"); n = len(s.got); room(True); until(lambda: s.talking, "talking over it"); a = tones(700); room(False); time.sleep(0.7); b = tones(700)
-        assert b - a < 0.6, f"it went on for {b - a:.2f} s"; went = f"{(b - a) * 1000:.0f} ms"
+        s.voice(700, 100); until(lambda: tones(700) > 1, "the long answer"); n = len(s.got); room(True); until(lambda: s.talking, "talking over it"); a = tones(700); room(False); time.sleep(0.7 * SLOW); b = tones(700)
+        assert b - a < 0.6 * SLOW, f"it went on for {b - a:.2f} s"; went = f"{(b - a) * 1000:.0f} ms"
         if WHICH == "openai":
             c = [j for j in s.got[n:] if j["type"] == "conversation.item.truncate"]; assert len(c) == 1 and c[0]["item_id"] == s.item and abs(c[0]["audio_end_ms"] / 1000 - b) < 0.4, (c, b)
             s.send(type="response.output_audio.delta", item_id=s.item, content_index=0, delta=base64.b64encode(tone(900, 1, 24000)).decode())       # a late piece of it
         until(lambda: not s.talking, "the silence"); s.voice(550, 1); until(lambda: tones(550) > 0.85, "the next answer"); time.sleep(0.3); assert tones(900) == 0 and tones(700) - b < 0.1, "what was cut came back"
         print(f"ok   talked over with a minute and a half of it waiting: silent after {went}" + (", the service told how much was heard" if WHICH == "openai" else "") + "; the next answer plays")
-        s.voice(760, 320); until(lambda: "300 s of an answer wait already" in text(), "more than there is room for", 20); a = tones(760); n = len(s.got); room(True); until(lambda: s.talking, "talking over it"); time.sleep(0.3); b = tones(760); time.sleep(0.7); assert tones(760) - b < 0.1, (a, b, tones(760))
+        # (room for it is made 2 s at a time while less than 300 s wait, so how much waits in the end depends on what the speaker had taken by then)
+        s.voice(760, 320); until(lambda: re.search(r"live: 30[01] s of an answer wait already", text()), "more than there is room for", 20); a = tones(760); n = len(s.got); room(True); until(lambda: s.talking, "talking over it"); time.sleep(0.3); b = tones(760); time.sleep(0.7); assert tones(760) - b < 0.1, (a, b, tones(760))
         room(False); until(lambda: not s.talking, "the silence"); s.voice(590, 1); until(lambda: tones(590) > 0.85, "the next answer")
         print("ok   more of an answer than there is room for: what the service says next is heard all the same")
         # ------------------------------------------------------------ tools
@@ -301,8 +302,8 @@ def main():
         def post(body): st, _, out = b.call("POST", "/api/direct", body); return st, json.loads(out)
         get = lambda: json.loads(b.call("GET", "/api/direct")[2]); d = get(); assert d["trouble"]["what"] == "key" and "api" in d["trouble"]["said"].lower(), d["trouble"]
         ask("Talk to Claude"); until(lambda: spoken(), "Claude's answer"); assert "can't hold a live conversation" in spoken()[0], spoken()
-        ask("Talk to Claude about ants"); until(lambda: spoken(), "Claude's answer"); assert spoken() == ["Claude here."] and "messages" in paths(); time.sleep(0.8)      # (heard to its end: what was not does not count as said)
-        ask("Buddy, what's new?"); until(lambda: spoken(), "in turns"); assert spoken() == ["In turns."] and len(sessions) == n; time.sleep(0.8)
+        ask("Talk to Claude about ants"); until(lambda: spoken(), "Claude's answer"); assert spoken() == ["Claude here."] and "messages" in paths(); time.sleep(0.8 * SLOW)      # (heard to its end: what was not does not count as said)
+        ask("Buddy, what's new?"); until(lambda: spoken(), "in turns"); assert spoken() == ["In turns."] and len(sessions) == n; time.sleep(0.8 * SLOW)
         print("ok   a wrong key is said aloud and on the page; Claude says it cannot; without 'talk to' it is asked in turns")
         # ------------------------------------------------------------ what is remembered
         s = talk(); about = s.setup()[0]; assert "what's new?" in about and "In turns." in about and "Claude here." in about, about
@@ -320,7 +321,7 @@ def main():
         del talk_[used[-1]:used[-1] + 2]
         i = next(i for i, x in enumerate(talk_) if x["content"] == "Who wrote Dune?"); assert [x["content"] for x in talk_[i + 1:i + 4]] == ["Frank Herbert \u00e9crit \"Dune\".", "And who made the film?", "Denis Villeneuve did."], talk_
         q, a = talk_[i + 4:i + 6]; assert q["content"] == "Tell me a long story." and a["role"] == "assistant" and a["content"].startswith("Once upon a time") and len(a["content"]) < 250, a
-        said_ = [x["role"] for x in talk_[1:] if x["content"] and x["role"] != "tool"]; assert said_ == ["user", "assistant"] * (len(said_) // 2) + ["user"], talk_
+        said_ = [x["role"] for x in talk_[1:] if x["content"] and x["role"] != "tool"]; assert said_ == ["user", "assistant"] * (len(said_) // 2) + ["user"], talk_; time.sleep(0.8 * SLOW)
         s = talk(); about = s.setup()[0]; assert "Who wrote Dune?" in about and "and then?" in about; m = ended(); proc.send_signal(signal.SIGUSR2); over(s, "the button", m)
         print("ok   it knows what was said in turns before, and the questions in turns know what was said live, as far as it was heard, and what was done for it")
         s = talk()
@@ -334,7 +335,7 @@ def main():
         def tried(): assert post(b"test live-1")[0] == 200; until(lambda: get()["routes"][1]["live_tried"]["what"] != "trying", "the test"); return get()["routes"][1]["live_tried"]
         assert tried()["what"] == "none" and any(t["name"].endswith("__lamp") for t in sessions[-1].setup()[1]); refuse[0] = 401 if WHICH == "openai" else (1007, "API key not valid."); assert tried()["what"] == "key"; refuse[0] = None
         refuse[0] = (3000, f"no such key: {KEY}"); t = tried(); assert t["said"] == "no such key: " + "*" * len(KEY), t        # it quotes the key: neither here nor in the log
-        ask("Talk to buddy"); until(lambda: spoken(), "the reason aloud"); assert "no such key: ***" in text() and KEY not in text() and KEY not in json.dumps(get()); refuse[0] = None
+        ask("Talk to buddy"); until(lambda: spoken(), "the reason aloud"); until(lambda: "no such key: ***" in text(), "the reason in the log"); assert KEY not in text() and KEY not in json.dumps(get()); refuse[0] = None
         until(lambda: sessions[-1].over, "the test's connection closed"); assert KEY not in json.dumps(get()) and get()["routes"][1]["live"]["voice"] == "Kore"
         save = lambda c: post(lambda ctr: b"save " + b.seal2(ctr, json.dumps({"rev": json.loads(b.call("GET", "/api/direct")[2])["rev"], **c}).encode()).hex().encode()); keep = json.loads(json.dumps(conf))
         for e in (*keep["routes"], keep["listen"], keep["speak"]): e.pop("key", None)

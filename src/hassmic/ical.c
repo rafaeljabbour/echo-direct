@@ -13,6 +13,7 @@
 #define DAY 86400LL
 #define LINE_MAX_ 4096                      /* of a line that was folded, the rest is left out */
 #define KEEP 5000                           /* entries */
+#define WORK 20000000L                      /* days looked at to read a calendar, and again for each question: a file can ask for any number of them */
 enum { UTC = -1, HERE = -2, DATE = -3 };    /* or the zone's place in the list */
 
 struct moment { long long at; int zone; };
@@ -28,7 +29,7 @@ struct ical {
     long long from, to; int bad, begun, ended, in, deep;        /* in: 'E' an event, 'Z' a zone, 'O' one of its onsets; deep: inside something else */
     char line[LINE_MAX_]; size_t n; int whole;
     struct zone *zones; int nzones, zone; struct onset on; struct list more;
-    struct entry e, *all; int nall;
+    struct entry e, *all; int nall; long work;
 };
 
 /* ---------------------------------------------------------------- days */
@@ -54,8 +55,9 @@ static int named(const struct rule *r, long d, long first, long last, int mday, 
     return ok;
 }
 /* Something that began on day START and repeats by R is on day D (UNTIL and COUNT aside); its first day counts whatever the rule says */
-static int on_day(const struct rule *r, long start, long d)
+static int on_day(struct ical *c, const struct rule *r, long start, long d)
 {
+    c->work++;
     int y, m, md, y0, m0, md0, hit = !r->ndays, wd = wday_of(d);
     if (d <= start) return d == start;
     if (!r->freq) return 0;
@@ -76,45 +78,48 @@ static int on_day(const struct rule *r, long start, long d)
     long first = year ? day_of(y, 1, 1) : day_of(y, m, 1), last = year ? day_of(y + 1, 1, 1) - 1 : day_of(y + m / 12, m % 12 + 1, 1) - 1;
     if (!named(r, d, first, last, md, md0)) return 0;
     if (!r->npos) return 1;
-    int before = 0, after = 0;
+    int before = 0, after = 0; c->work += last - first;
     for (long k = first; k <= last; k++) if (named(r, k, first, last, (int)(k - first) + 1, md0)) { before += k <= d; after += k >= d; }
     for (int i = 0; i < r->npos; i++) if (r->pos[i] == before || -r->pos[i] == after) return 1;
     return 0;
 }
 /* The day of the COUNTth time */
-static void count_out(struct rule *r, long start)
+static void count_out(struct ical *c, struct rule *r, long start)
 {
     int left = r->count; r->last = start;
-    for (long d = start; left && d < start + 40000; d++) if (on_day(r, start, d)) { r->last = d; left--; }
+    for (long d = start; left && d < start + 40000 && c->work < WORK; d++) if (on_day(c, r, start, d)) { r->last = d; left--; }
 }
 
 /* ---------------------------------------------------------------- unix time */
 
-static long long here(long long naive)
+/* The Echo's time_t has 32 bits, 1902 to 2037: a year outside is asked as one inside that has the same days of the week */
+static long long here(struct ical *c, long long naive)
 {
+    c->work += 30;                          /* (as slow as so many days) */
     int y, m, d; long day = day_at(naive); struct tm t = { 0 }; date_of(day, &y, &m, &d);
-    t.tm_year = y - 1900; t.tm_mon = m - 1; t.tm_mday = d; t.tm_sec = (int)(naive - day * DAY); t.tm_isdst = -1;
+    int as = y > 2037 || y < 1902 ? 2010 + ((y - 2010) % 28 + 28) % 28 : y;
+    t.tm_year = as - 1900; t.tm_mon = m - 1; t.tm_mday = d; t.tm_sec = (int)(naive - day * DAY); t.tm_isdst = -1;
     t.tm_hour = t.tm_sec / 3600; t.tm_min = t.tm_sec % 3600 / 60; t.tm_sec %= 60;
-    return (long long)mktime(&t);
+    return (long long)mktime(&t) + (day - day_of(as, m, d)) * DAY;
 }
 /* Seconds east of UTC in Z when its clocks show AT: what the last change before it made them */
-static long offset(const struct zone *z, long long at)
+static long offset(struct ical *c, const struct zone *z, long long at)
 {
     long long best = 0; const struct onset *is = NULL, *first = NULL;
     for (int i = 0; i < z->n; i++) {
-        const struct onset *o = &z->on[i]; long s = day_at(o->at); long long tod = o->at - s * DAY, when = o->at;
+        c->work++; const struct onset *o = &z->on[i]; long s = day_at(o->at); long long tod = o->at - s * DAY, when = o->at;
         if (!first || o->at < first->at) first = o;
         if (o->at > at) continue;
-        if (o->r.freq) for (long d = day_at(at); d > s && d > day_at(at) - 800; d--) if (d * DAY + tod <= at && on_day(&o->r, s, d) && (!o->r.until_on || d * DAY + tod - o->from <= o->r.until.at)) { when = d * DAY + tod; break; }
+        if (o->r.freq) for (long d = day_at(at); d > s && d > day_at(at) - 800 && c->work < WORK; d--) if (d * DAY + tod <= at && on_day(c, &o->r, s, d) && (!o->r.until_on || d * DAY + tod - o->from <= o->r.until.at)) { when = d * DAY + tod; break; }
         if (!is || when > best) { is = o; best = when; }
     }
     return is ? is->to : first ? first->from : 0;
 }
-static long long unix_of(const struct ical *c, struct moment m)
+static long long unix_of(struct ical *c, struct moment m)
 {
     if (m.zone == UTC) return m.at;
-    if (m.zone < 0 || !c->zones[m.zone].n) return here(m.at);
-    return m.at - offset(&c->zones[m.zone], m.at);
+    if (m.zone < 0 || !c->zones[m.zone].n) return here(c, m.at);
+    return m.at - offset(c, &c->zones[m.zone], m.at);
 }
 
 /* ---------------------------------------------------------------- a line */
@@ -230,7 +235,8 @@ static void entry_done(struct ical *c)
     long long took = e->has_end ? e->end.at - e->start.at : e->has_took ? e->took : e->start.zone == DATE ? DAY : 0;
     if (e->has_end && e->end.zone != e->start.zone) took = -1;                /* (worked out with the zones, which may come later) */
     e->took = took;
-    if (e->r.count) count_out(&e->r, day_at(e->start.at));
+    if (e->r.count) count_out(c, &e->r, day_at(e->start.at));
+    if (c->work >= WORK) c->bad = 1;
     last = e->r.count ? (e->r.last + 1) * DAY : e->r.until_on ? e->r.until.at + DAY : e->r.freq ? c->to : e->start.at;
     /* one instead of another is kept whenever it is on, or it would be found at both times */
     if (!e->is_instead && !e->more.n && (e->start.at > c->to + 2 * DAY || last + (took > 0 ? took : 2 * DAY) < c->from - 2 * DAY)) { entry_free(e); return; }
@@ -312,37 +318,40 @@ int ical_done(struct ical *c)
     return c->bad || !c->ended ? -1 : c->nall;
 }
 static int has(const char *text, const char *search) { return text && strcasestr(text, search) != NULL; }
-struct ask { struct ical *c; long long from, to; void (*each)(void *, const struct ical_event *); void *arg; };
-static int same(const struct ical *c, struct moment m, long d, long long t) { return m.zone == DATE ? day_at(m.at) == d : unix_of(c, m) == t; }
+struct ask { struct ical *c; long long from, to; int (*each)(void *, const struct ical_event *); void *arg; };
+static int same(struct ical *c, struct moment m, long d, long long t) { long off = day_at(m.at) - d; return m.zone == DATE ? !off : off >= -2 && off <= 2 && unix_of(c, m) == t; }
 /* E, begun at AT: told, if it is still in the asked time and was not taken out or moved */
 static void once(const struct ask *q, const struct entry *e, struct moment at)
 {
-    const struct ical *c = q->c; long d = day_at(at.at); long long start = unix_of(c, at), end;
+    struct ical *c = q->c; long d = day_at(at.at); c->work += (e->out.n + c->nall) / 8; long long start = unix_of(c, at), end;
     if (e->took < 0) end = start + (unix_of(c, e->end) - unix_of(c, e->start));
     else end = e->has_took && at.zone != DATE ? start + e->took : unix_of(c, (struct moment){ at.at + e->took, at.zone });        /* (from 9 to 5 also when the clocks change in between) */
     if (end < start) end = start;
     if (start >= q->to || (end <= q->from && !(end == start && start == q->from))) return;
     for (int k = 0; k < e->out.n; k++) if (same(c, e->out.m[k], d, start)) return;
     if (!e->is_instead) for (int k = 0; k < c->nall; k++) if (c->all[k].is_instead && c->all[k].uid == e->uid && same(c, c->all[k].instead, d, start)) return;
-    q->each(q->arg, &(struct ical_event){ start, end, at.zone == DATE, e->what ? e->what : "", e->where ? e->where : "" });
+    if (q->each(q->arg, &(struct ical_event){ start, end, at.zone == DATE, e->what ? e->what : "", e->where ? e->where : "" })) c->work = WORK;
 }
-void ical_each(struct ical *c, long long from, long long to, const char *search, void (*each)(void *, const struct ical_event *), void *arg)
+int ical_each(struct ical *c, long long from, long long to, const char *search, int (*each)(void *, const struct ical_event *), void *arg)
 {
-    const struct ask q = { c, from, to, each, arg }; tzset();
-    for (int i = 0; i < c->nall; i++) {
+    const struct ask q = { c, from, to, each, arg }; tzset(); c->work = 0;
+    for (int i = 0; i < c->nall && c->work < WORK; i++) {
         const struct entry *e = &c->all[i]; long s = day_at(e->start.at), stop = day_at(to) + 2, d = day_at(from) - 2 - (long)((e->took > 0 ? e->took : e->took < 0 ? e->end.at - e->start.at : 0) / DAY);
         struct moment until = e->r.until;
         if (e->gone || (search && !has(e->what, search) && !has(e->where, search))) continue;
         if (until.zone == HERE) until.zone = e->start.zone;
         if (d < s) d = s;
         if (e->r.count && stop > e->r.last) stop = e->r.last;
-        for (; d <= stop && (e->r.freq || d == s); d++) {
+        if (e->r.until_on && stop > day_at(until.at) + 2) stop = day_at(until.at) + 2;
+        for (; d <= stop && (e->r.freq || d == s) && c->work < WORK; d++) {
             struct moment at = { e->start.at + (d - s) * DAY, e->start.zone };
+            if (!on_day(c, &e->r, s, d)) continue;
             if (e->r.until_on && d > s && (until.zone == DATE || at.zone == DATE ? d > day_at(until.at) : unix_of(c, at) > unix_of(c, until))) break;
-            if (on_day(&e->r, s, d)) once(&q, e, at);
+            once(&q, e, at);
         }
-        for (int k = 0; k < e->more.n; k++) if (e->more.m[k].zone != DATE || e->start.zone == DATE) once(&q, e, e->more.m[k]);
+        for (int k = 0; k < e->more.n && c->work < WORK; k++) if (e->more.m[k].zone != DATE || e->start.zone == DATE) once(&q, e, e->more.m[k]);
     }
+    return c->work < WORK ? 0 : -1;
 }
 void ical_free(struct ical *c)
 {

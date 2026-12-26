@@ -4,6 +4,7 @@
 import array, json, math, os, re, signal, sys, tempfile, threading, time, wave
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from fake_direct_faults import Echo, play, text, use
+from webclient import SLOW
 
 WEEK = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 PEAK = 12000                                                # of the stand-in for stock's alarm tone, half a second long
@@ -74,7 +75,7 @@ def named(port):
     try:
         plan((0, 3, "pasta")); due = e.left()[0]["due"]; e.until(e.said, "its name"); assert time.time() < due and "idle ->" not in log(), log(); spoken(["pasta"]); assert e.said() == ["Your pasta timer is done."], e.said()
         e.until(e.ended, "the end of the ring")
-        clock = lambda what: next(int(l[14:16]) * 60 + float(l[17:23]) for l in log().splitlines() if what in l); assert 0.9 < (clock("alarm: off") - clock("speaking -> idle")) % 3600 < 2, log()
+        clock = lambda what: next(int(l[14:16]) * 60 + float(l[17:23]) for l in log().splitlines() if what in l); assert 0.9 < (clock("alarm: off") - clock("speaking -> idle")) % 3600 < 1 + SLOW, log()
         yield "a timer says its name, made before it is due, and then rings for its whole time"
         plan((0, 2, ""), (3, 3000, "work"), (0, 600, "tea")); e.until(lambda: "rings (" in log(), "the ring"); e.until(lambda: "alarm: off" in log(), "its end"); assert not e.said() and "speaking" not in log(), e.said()
         yield "one without a name rings as ever, and nothing is made for those that are far off"
@@ -158,7 +159,7 @@ def missed(port):
     e = Clock(port)
     try:
         e.plan((3, -3600, "work", {"days": 127}), (3, -300, "bus")); then = e.left()[0]["due"]; e.until(e.rings, "the one five minutes late"); time.sleep(1); e.button(); e.until(e.said, "what was missed")
-        assert e.said()[0].startswith(time.strftime("Sorry, I missed your alarm for %A, %H:%M.", time.localtime(then))) and "alarm: bus rings" in e.log() and "work rings" not in e.log(), e.said()
+        assert e.said()[0].startswith(time.strftime("Sorry, I missed your alarm at %H:%M.", time.localtime(then))) and "alarm: bus rings" in e.log() and "work rings" not in e.log(), e.said()
         e.until(lambda: [x["text"] for x in e.left()] == ["work"] and e.left()[0]["due"] > time.time(), "its next day"); e.idle()
         yield "five minutes late: it rings; an hour late: said, not rung, and set for the next day"
         e.stop(); e.write("clock-from", ""); e.plan((3, 2, "work")); n = e.rings(); e.until(lambda: e.rings() == n + 1, "the ring")

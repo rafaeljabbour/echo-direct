@@ -8,3 +8,4 @@ geo/borders.bin binary
 # the speech corpus's clips (tools/speechcorpus, 500 MB) in Git LFS: a clone gets pointers only (.lfsconfig's
 # fetchexclude, also where Git LFS is installed), CI's checkout too (no lfs: true); .lfsconfig says how to fetch them
 testdata/corpus/**/*.wav filter=lfs diff=lfs merge=lfs -text
+tests/unit/direct_fuzz/** -text

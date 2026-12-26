@@ -1,5 +1,6 @@
 #include "direct_calendar.h"
 #include <pthread.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -162,16 +163,19 @@ void calendars_take(const struct json *j, int list)
 
 struct found { struct ical_event e; int from; };
 struct finds { struct found *f; int n, from, bad; };
-static void found(void *arg, const struct ical_event *e)
+static int found(void *arg, const struct ical_event *e)
 {
     struct finds *s = arg;
-    if (s->n % 64 == 0) { struct found *f = s->n < 6400 ? realloc(s->f, (size_t)(s->n + 64) * sizeof *f) : NULL; if (!f) { s->bad = 1; return; } s->f = f; }
+    if (s->n % 64 == 0) { struct found *f = s->n < 6400 ? realloc(s->f, (size_t)(s->n + 64) * sizeof *f) : NULL; if (!f) return -1; s->f = f; }
     s->f[s->n++] = (struct found){ *e, s->from };
+    return 0;
 }
 static int sooner(const void *a, const void *b) { const struct ical_event *x = a, *y = b; return x->start != y->start ? (x->start > y->start) - (x->start < y->start) : y->all_day - x->all_day; }
+/* The Echo's time_t ends in 2038: what goes on for longer is told as until then */
+static time_t stamp(long long t) { time_t at = (time_t)t; return at == t ? at : t < 0 ? INT32_MIN : INT32_MAX; }
 static void when(struct buf *b, const char *key, long long t, const char *form)
 {
-    char s[60]; struct tm tm; local_time((time_t)t, &tm); strftime(s, sizeof s, form, &tm);
+    char s[60]; struct tm tm; local_time(stamp(t), &tm); strftime(s, sizeof s, form, &tm);
     puts_(b, ",\""); puts_(b, key); puts_(b, "\":"); put_json(b, s);
 }
 void calendar_tool(const struct json *j, int a, const struct limit *l, struct buf *b)
@@ -193,14 +197,14 @@ void calendar_tool(const struct json *j, int a, const struct limit *l, struct bu
         if (!c->has || limit_now() - c->read_at > FRESH_S * 1000LL || c->about > now + 86400 || c->about < now - 86400) bad = read_again(c, l, why, sizeof why);
         if (bad) { puts_(&notes, notes.n ? "," : ""); puts_(&notes, "{\"calendar\":"); put_json(&notes, c->title); puts_(&notes, c->has ? ",\"only_as_it_was_a_while_ago\":" : ",\"not_read\":"); put_json(&notes, why); puts_(&notes, "}"); }
         if (!c->has) continue;
-        s.from = i; read++; ical_each(c->has, first, last, search[0] ? search : NULL, found, &s);
+        s.from = i; read++; if (ical_each(c->has, first, last, search[0] ? search : NULL, found, &s)) s.bad = 1;
     }
     if (s.n) qsort(s.f, (size_t)s.n, sizeof *s.f, sooner);
     puts_(b, "{");
     if (read) {
         puts_(b, "\"events\":[");
         for (told = 0; told < s.n && told < TOLD; told++) {
-            const struct ical_event *e = &s.f[told].e; long long end = e->all_day ? e->end - 43200 : e->end; struct tm x, z; local_time((time_t)e->start, &x); local_time((time_t)end, &z);
+            const struct ical_event *e = &s.f[told].e; long long end = e->all_day ? e->end - 43200 : e->end; struct tm x, z; local_time(stamp(e->start), &x); local_time(stamp(end), &z);
             int same = x.tm_yday == z.tm_yday && x.tm_year == z.tm_year;
             puts_(b, told ? ",{\"what\":" : "{\"what\":"); put_json(b, e->what[0] ? e->what : "(no title)");
             if (e->all_day) { when(b, "all_day", e->start, "%A %Y-%m-%d"); if (!same) when(b, "last_day", end, "%A %Y-%m-%d"); }

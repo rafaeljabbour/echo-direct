@@ -66,6 +66,9 @@ make DEVICE=donut STUBS=1                         # the same, without the firmwa
 make host                                         # PC build (build/hassmic-host) + qemu build for the tests (needs libopus)
 make host-tests                                   # what tests/run.py needs (HOST_TESTS: hassmic's PC builds, the stand-in plugins); CI's
 make unit-plugfuzz                                # the plugins' broker fuzzed for a minute (clang with libFuzzer; not in make unit)
+make unit-direct_fuzz                             # what direct mode gets from outside, the same way (FUZZ_CC=clang-18, FUZZ_JOBS, FUZZ_SECS)
+make test-asan / make test-tsan                   # direct mode's tests (or T="<names>") with GCC's memory or race checker in hassmic
+make narrowing                                    # direct mode's numbers that 32 bits cut short (the Echo's compiler)
 make unit                                         # C unit tests; microWakeWord against pymicro-features and TFLite (mww_ref.py);
                                                  # the Drop In blueprint (blueprint_dropin.py); one target each (make
                                                  # unit-<name>, UNIT_TESTS), so make -j unit runs them at once
@@ -167,6 +170,9 @@ tests/otatool_test.sh                             # the PC's otatool (Python) ag
 .venv/bin/python tests/fake_ha_volumes.py         # separate volumes: four of their own or following the music, media, keys,
                                                  # restart, Bluetooth speaker, page, exports, against the mixer's volumes as
                                                  # files (HASSMIC_FAKE_MIXER, HASSMIC_FAKE_SPEAKER)
+.venv/bin/python tests/fake_ha_night.py           # night mode: over midnight, summer time, no clock, a restart in the night,
+                                                 # changes by hand and from Home Assistant, exports, timers by the day's
+                                                 # volume (HASSMIC_NIGHT_CLOCK: a file with the time)
 .venv/bin/python tests/fake_ha_timer_sound.py     # the timer's sound: stock's tone (a stand-in) by default, looped and cut
                                                  # off, the beep at its level, uploads as the page makes them, Play, delete,
                                                  # a restart (the page's loudness check: tests/unit/web_loudness_test.py)
@@ -363,6 +369,17 @@ that load, and three races of hassmic's own hid among them as "flaky". The shard
 what a run measured), or a shard runs long. The longest test bounds a shard (plugins-request, 216 s); the whole takes
 about seven minutes from the push. A failed shard uploads `test-logs-<K>` (the logs and each failed test's temporary
 files, `<name>.files/`).
+
+**Checkers.** Direct mode reads what services, calendars, radio stations, tool servers and other Echos send, so its
+tests also run with GCC's checkers in hassmic: `make test-asan` (memory, undefined behavior; CI's job `checkers`, with every
+push) and `make test-tsan` (races; `nightly.yml`, as it is slow enough that a test may fail by the clock alone). A test fails
+when a checker says something, at the end of its log, with `(checker)` in the table. Races that are known and
+not direct mode's are in `tests/tsan.supp`, each with its reason: add to it only what is proven not to be ours. The
+third part, `make unit-direct_fuzz`, is libFuzzer (clang) over the real parsers with the network cut off below them
+(`tests/unit/direct_fuzz.c`; its head says how an input looks), five minutes with a push and an hour each night. What it finds is left as `build/direct_fuzz-crash-*` (in
+CI the artifact `checkers-rubbish`): `build/direct_fuzz <file>` runs it again; fix it, and put the file into
+`tests/unit/direct_fuzz/` as `fault-<what>`, where it is run first from then on. After any of these `make host-tests` brings
+the usual build back.
 
 **No firmware in CI.** `make STUBS=1` links against stand-ins for the stock libraries, built from
 `devices/<codename>/stubs/*.syms`: the functions our binaries take from each library, plus the symbols of the

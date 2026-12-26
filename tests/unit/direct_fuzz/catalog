@@ -1,0 +1,2 @@
+K00
+{"version":1,"services":{"openai":{"think":{"model":"m-1","models":["m-1","m-2"]},"speak":{"model":"v","voice":"a","voices":["a","b"]}}}}

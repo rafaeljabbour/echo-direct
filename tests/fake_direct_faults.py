@@ -5,7 +5,7 @@ what was done for it stays known, and nobody claims to know what they cannot.  E
 import array, hashlib, json, math, os, signal, ssl, subprocess, sys, tempfile, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from webclient import Browser, wait_port
+from webclient import SLOW, Browser, wait_port
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SPEECH = array.array("h", (int(6000 * math.sin(i * 0.1)) for i in range(6000))).tobytes()      # 0.25 s at 24 kHz
@@ -178,7 +178,7 @@ def slow(port):
         assert echo.page()["trouble"]["what"] == "slow"
         yield "an AI in the cloud that hangs: said soon, and on the page"
         echo.brain = lambda service, j: text("Fine."); echo.conf["listen"]["url"] = echo.at("stt", CLOUD); echo.configure(); echo.hear = hang
-        _, words = echo.ask("Hello?"); assert words == "the speech recognition took too long to answer. Please try again.", words
+        _, words = echo.ask("Hello?"); assert words == "The speech recognition took too long to answer. Please try again.", words
         echo.hear = lambda: None; yield "speech recognition that hangs: the same"
         def trickle(h):                                     # as long as it goes on speaking, it may
             h.send_response(200); h.end_headers()
@@ -349,8 +349,8 @@ def reminders(port):
     told = lambda: [w[len("Here's your reminder: "):].split(".")[0] for w in echo.said() if w.startswith("Here's")]
     left = lambda: [t["text"] for t in echo.read("direct-timers.json")]
     try:
-        names = [f"thing {i}" for i in range(7)]; at = time.time() + 6            # (the Echo is up and asked before that, on a busy computer too)
-        echo.stop(); echo.write("direct-timers.json", json.dumps([due(9, -7, "every day", repeat=1), *(due(i + 1, -6, n) for i, n in enumerate(names))])); echo.start()
+        names = [f"thing {i}" for i in range(7)]; at = time.time() + 6 * SLOW            # (the Echo is up and asked before that, on a busy computer too)
+        echo.stop(); echo.write("direct-timers.json", json.dumps([due(9, -6 * SLOW - 1, "every day", repeat=1), *(due(i + 1, -6 * SLOW, n) for i, n in enumerate(names))])); echo.start()
         echo.begin("Hello?"); assert time.time() < at; time.sleep(at + 2.5 - time.time()); assert not told() and len(left()) == 8, (told(), left())
         yield "due while a question is answered: they wait, and are still saved"
         echo.stop(signal.SIGKILL); gate.set(); echo.start(); echo.until(lambda: len(told()) == 8, "all reminders", 20); echo.until(lambda: left() == ["every day"] and echo.read("direct-timers.json")[0]["due"] > time.time() + 80000, "the file, the daily one set for tomorrow")

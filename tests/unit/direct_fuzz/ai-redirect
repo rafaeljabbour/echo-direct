@@ -1,0 +1,13 @@
+A00
+HTTP/1.1 302 Found
+Location: /v1/other?a=b
+Content-Length: 0
+
+
+====
+HTTP/1.1 307 T
+Location: https://elsewhere.example/x
+
+
+====
+{"output":[]}

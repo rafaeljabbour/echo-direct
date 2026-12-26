@@ -8,6 +8,7 @@ from fake_direct_ai import THOUGHT, Chat, Messages, One, Responses
 from fake_direct_faults import now, play
 from fake_direct_long import give, silences
 from fake_direct_speak import played, tone
+from webclient import SLOW
 
 FIRST = 0.4                                                 # until the AI's first word
 story = lambda n, start=0: " ".join(f"Sentence {i} is about a fox who asks for 3.5 berries." for i in range(start, start + n))
@@ -90,7 +91,7 @@ def scenes(way):
             e.quiet(n, 90); pieces = e.said(); worst = max([s for _, s in silences(e)], default=0)
             assert " ".join(pieces) == text and all(p[-1] == "." for p in pieces) and pen.done > at + 3 and len(e.asked()) == 1 and e.asked()[0]["stream"] is True, (pieces, len(e.asked()))
             yield f"said while it is written, every word once: the first of {len(pieces)} pieces {(at - pen.began) * 1000:.0f} ms after the AI began, the last word came {pen.done - at:.1f} s later"
-            assert worst < 0.1, worst
+            assert worst < 0.1 * SLOW, worst
             yield f"no silence between them (the longest {worst * 1000:.0f} ms)"
             e.voice = None; talk = e.ask("And then?")[0][0]; assert ("assistant", text) in talk, talk
             yield "the next question knows all of it"
@@ -154,7 +155,7 @@ def odd(port):
     """Endings that void or shorten what came"""
     e = Along(port, Messages); text = story(12)
     try:
-        said = e.whole("Something bad.", {**Messages.say(text), "stop_reason": "refusal"}); assert said[-1] == "Sorry, I can't help with that one." and text.startswith(" ".join(said[:-1])) and len(said) < 13, said
+        said = e.whole("Something bad.", {**Messages.say(text), "stop_reason": "refusal"}); assert said[-1] == "Sorry, I can't help with that." and text.startswith(" ".join(said[:-1])) and len(said) < 13, said
         yield "it refuses in the middle: what was said stays, and nothing more of it"
         said = e.whole("Tell me.", {**Messages.say(text + " And th"), "stop_reason": "max_tokens"}); assert " ".join(said) == text + " There is more, but I stop here. Ask me to go on.", said
         yield "it ends at its limit: the whole sentences that came, each once, and that there is more"

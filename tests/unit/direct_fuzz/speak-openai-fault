@@ -1,0 +1,3 @@
+S40
+{"type":"session.updated"}
+{"type":"error","error":{"type":"invalid_request_error","code":"model_not_found","message":"no such model"}}

@@ -127,6 +127,7 @@ through it, as only text passes. **Not planned until somebody wants it;** the co
 | Drop In | the same; starting one by voice is a tool of the brain | `dropin.c`, and `drop_in` in `direct_tools.c` |
 | Echos that ask each other something: rooms, announcements, tools used in another room, one memory, the AI page's settings | brain | `direct_peers.c`: a sealed request from Echo to Echo, its key and the address from `arb.c`. Not the network's broadcast messages: those are short, and nobody knows whether they arrived |
 | What is written, as it is said | brain | `direct_spoken.c`: text in, text out, for every AI and every voice. It also cuts off the first piece of a longer text, and says how much of a text that is still being written is final (`spoken_so_far()`): a long answer is said while the AI writes it |
+| What the Echo says by itself, in the user's language | brain | `direct_own.c`: one list of English sentences as data, translated once by the usual AI. The language comes from the body: `core_speech_locale()`, unless one is set for listening |
 | Words on the Show's screen | brain, through the door | `screen_words()`, called by direct mode too; not for live conversations |
 | Touch buttons for lights and scenes | drawing in the body, contents from the brain | touch works; no screen of this kind yet |
 | Music on several Echos | nothing to build | Music Assistant groups |

@@ -1,0 +1,57 @@
+/* Every sentence that the Echo says by itself in direct mode, in English: the one place for them (direct_own.c says how they are spoken in another language).
+ * OWN(key, sentence).  A sentence is whole, since other languages order and bend their words otherwise: none is put together from parts.  What only the
+ * moment knows goes into a {place}, at most two different ones, whose names tell the translator what comes there (direct_own.c own_task).  No other { or },
+ * and no %.  A changed sentence is translated anew by itself */
+/* no answer from an AI: {name} is what the user calls it */
+OWN(AI_REACH, "Sorry, I can't reach {name} right now.")
+OWN(AI_CERT, "{name} shows a certificate that I can't check, so I didn't send it anything. My settings page says more.")
+OWN(AI_KEY, "{name} doesn't accept its key. Please check it on my settings page.")
+OWN(AI_CREDIT, "{name} has no credit left, or has reached its spending limit. Please check its billing page.")
+OWN(AI_BUSY, "{name} is getting too many requests. Please try again in a minute.")
+OWN(AI_MODEL, "{name} doesn't know the model I ask it for. Please check it on my settings page.")
+OWN(AI_DOWN, "{name} is having trouble right now. Please try again later.")
+OWN(AI_SLOW, "{name} took too long to answer. Please try again.")
+OWN(AI_REFUSED, "{name} didn't take that request. My settings page says why.")
+OWN(AI_ODD, "I didn't understand the answer from {name}.")
+OWN(AI_ROOM, "{name} ran out of room before it had an answer. My settings page says what helps.")
+OWN(AI_BROKE_OFF, "Sorry, the connection to {name} broke off.")
+/* the same of the service that turns speech into words: it has no name, and where an article stands differs */
+OWN(HEAR_REACH, "Sorry, I can't reach the speech recognition right now.")
+OWN(HEAR_CERT, "The speech recognition shows a certificate that I can't check, so I didn't send it anything. My settings page says more.")
+OWN(HEAR_KEY, "The speech recognition doesn't accept its key. Please check it on my settings page.")
+OWN(HEAR_CREDIT, "The speech recognition has no credit left, or has reached its spending limit. Please check its billing page.")
+OWN(HEAR_BUSY, "The speech recognition is getting too many requests. Please try again in a minute.")
+OWN(HEAR_MODEL, "The speech recognition doesn't know the model I ask it for. Please check it on my settings page.")
+OWN(HEAR_DOWN, "The speech recognition is having trouble right now. Please try again later.")
+OWN(HEAR_SLOW, "The speech recognition took too long to answer. Please try again.")
+OWN(HEAR_REFUSED, "The speech recognition didn't take that request. My settings page says why.")
+OWN(HEAR_ODD, "I didn't understand the answer from the speech recognition.")
+/* of any service */
+OWN(CLOCK, "I don't know what time it is yet, and without it I can't connect safely. Please try again in a minute.")
+/* an answer */
+OWN(NO_HELP, "Sorry, I can't help with that.")
+OWN(MORE, "There is more, but I stop here. Ask me to go on.")
+OWN(HALF_DONE, "I started on that, but couldn't finish.")
+/* a live conversation */
+OWN(LIVE_OFF, "Live conversations are switched off for {name}. My settings page has the switch.")
+OWN(LIVE_NOT, "{name} can't hold a live conversation. Just ask it something.")
+OWN(LIVE_ENDING, "Sorry, not now: the last conversation is still ending.")
+OWN(LIVE_IN_CALL, "Sorry, not now: I'm in a call.")
+OWN(LIVE_TAKEN, "Sorry, not now: the speaker is taken.")
+/* what has a time */
+OWN(TIMER_DONE, "Your {timer} timer is done.")
+OWN(ALARM_NAME, "Your alarm: {alarm}.")
+OWN(ALARM_MISSED, "Sorry, I missed your alarm at {time}. I was off then, or did not know the time.")
+OWN(REMINDER, "Here's your reminder: {reminder}. Again: {reminder}.")
+OWN(PLANNED, "You had planned for now: {request}")
+/* told unasked, and on the phone.  "may have": the detector is mistaken now and then, and nothing checks it */
+OWN(TWICE, "{message} Again: {message}")
+OWN(SMOKE, "I may have heard a smoke or carbon monoxide alarm. Please check.")
+OWN(GLASS, "I may have heard glass breaking. Please check.")
+OWN(MOTION, "You asked me to tell you when something moves: I just noticed movement.")
+/* from another Echo */
+OWN(FROM_ROOM, "From {room}: {message}")
+OWN(FROM_HOME, "Announcement: {message}")
+/* on the phone */
+OWN(PHONE_RING, "Here I am! Your Echo is looking for this phone.")
+OWN(PHONE_WORKS, "It works: your Echo can send messages to this phone.")

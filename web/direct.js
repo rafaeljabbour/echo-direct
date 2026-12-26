@@ -468,7 +468,7 @@ function dirSpeechForm(what, second) {
     return null;
   }, (at) => { const x = second ? at[what].backup : at[what]; return x ? { ...dirEntry(x), backup: 0 } : null; }, second && dir[what].backup ? { label: 'Remove', do: () => dirChange((c) => { delete c[what].backup; }, 'Removed', began) } : null);
   f.show(dirField('dir-service', 'Service', service), urlField, h('div', { class: 'field' }, h('label', { for: 'dir-key' }, 'Key'), key, keyHelp), own.box,
-    hears ? dirField('dir-extra', 'Language', language, 'Two letters, such as en, fr or de: it understands better when it knows. Empty: any.') : voice.el, model.el);
+    hears ? dirField('dir-extra', 'Language', language, 'Two letters, such as en, fr or de: it understands better when it knows. What the Echo says by itself is in it too. Empty: any.') : voice.el, model.el);
   key.focus();
   dirRead(f.m.dlg, paint);
 }
@@ -503,6 +503,13 @@ function dirAiRow(r, i) {
     h('div', { class: 'ctl btns' }, [r.tried, live && r.live_tried].some(dirUntrusted) && certBtn(`test ${i}`, r.goes_to) || dirBtn(`test ${i}`, 'Test', () => dirTry(String(i), ...(live ? [`live-${i}`] : [])), { 'aria-label': `Test ${r.title}` }),
       dirBtn(`change ${i}`, 'Change…', () => dirAiForm(i), { 'aria-label': `Change ${r.title}` })));
 }
+// What the Echo says without an AI: English is there, any other language the user's AI translates it into
+function dirOwnSays() {
+  const o = dir.own, code = o && o.language.split('-')[0]; if (!code || !dir.direct) return null;
+  let name = code; try { name = new Intl.DisplayNames(['en'], { type: 'language' }).of(code) || code; } catch { /* no such code */ }
+  return { ready: `What the Echo says by itself is in ${name} too`, preparing: `What the Echo says by itself is being translated into ${name}`,
+    failed: `What the Echo says by itself could not all be translated into ${name} yet: the rest stays in English. The Echo tries again by itself` }[o.state];
+}
 const dirPlaceOf = (s) => `${s.home ? 'At home' : 'In the cloud'} · ${dirServiceOf(s) === 'other' ? s.goes_to : dirCalled(dirServiceOf(s))}`;
 function dirSpeechRow(what, second) {
   const s = second ? dir[what].backup : dir[what], hears = what === 'listen', ready = s && dirReady(s), slot = second ? `${what}-backup` : what, name = hears ? 'Listening' : 'Speaking';
@@ -510,7 +517,7 @@ function dirSpeechRow(what, second) {
   return h('div', { class: 'row info' },
     h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, h('span', {}, name), ready ? dirBadge(s.tried) : second ? null : h('span', { class: 'badge warn' }, 'Not set up')),
       h('p', { class: 'help' }, second ? (ready ? 'Stands in by itself when the first one fails' : `None: when the first one fails, the Echo cannot ${hears ? 'understand you' : 'answer aloud'}`) : hears ? 'Turns what you say into words' : 'Reads the answers aloud'),
-      ready ? h('div', { class: 'row-val' }, h('span', { class: 'row-val-sub' }, [dirPlaceOf(s), s.now.model, hears ? s.language : s.now.voice, s.own && 'its own key'].filter(Boolean).join(' · '))) : null, ready ? dirInstead(s) : null, ready ? dirWhy(s.tried, s.goes_to) : null),
+      ready ? h('div', { class: 'row-val' }, h('span', { class: 'row-val-sub' }, [dirPlaceOf(s), s.now.model, hears ? s.language : s.now.voice, s.own && 'its own key'].filter(Boolean).join(' · '))) : null, ready ? dirInstead(s) : null, ready ? dirWhy(s.tried, s.goes_to) : null, !hears && !second && ready && dirOwnSays() ? h('p', { class: 'help', role: 'status' }, dirOwnSays()) : null),
     h('div', { class: 'ctl btns' }, second && ready ? dirBtn(`swap ${what}`, 'Use first', swap) : null, ready ? dirUntrusted(s.tried) && certBtn(`test ${slot}`, s.goes_to) || dirBtn(`test ${slot}`, 'Test', () => dirTry(slot), { 'aria-label': `Test ${name.toLowerCase()}` }) : null,
       dirBtn(`change ${slot}`, ready ? 'Change…' : second ? 'Add…' : 'Set up…', () => dirSpeechForm(what, second), { 'aria-label': `${ready ? 'Change' : second ? 'Add' : 'Set up'} ${name.toLowerCase()}${second ? ', backup service' : ''}`, disabled: second && !dirReady(dir[what]) })));
 }

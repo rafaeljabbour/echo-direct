@@ -266,7 +266,13 @@ size_t spoken_so_far(struct buf *b, const char *written)
     return end;
 }
 
-static size_t whole_character(const char *s, size_t n) { while (n && ((unsigned char)s[n] & 0xc0) == 0x80) n--; return n; }
+/* Where a cut at N is not inside a character: up to three bytes before it.  In broken text, with more of such bytes than a character has, at N */
+static size_t whole_character(const char *s, size_t n)
+{
+    size_t k = n;
+    while (k && n - k < 3 && ((unsigned char)s[k] & 0xc0) == 0x80) k--;
+    return ((unsigned char)s[k] & 0xc0) == 0x80 ? n : k;
+}
 size_t spoken_piece(const char *s, size_t most)
 {
     size_t all = strlen(s), n, sentence = 0, gap = 0, k; int sure;

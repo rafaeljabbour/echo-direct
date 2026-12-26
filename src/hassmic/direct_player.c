@@ -137,7 +137,7 @@ static int on_head(void *arg, int status, long long length)
 static int ring_put(struct stream *s, const uint8_t *p, size_t n)      /* waits while it is full; nonzero: the player went */
 {
     pthread_mutex_lock(&s->m);
-    while (n && !s->stop) {
+    while (n && !stop_is(&s->stop)) {
         size_t room = RING - s->n, at = (s->head + s->n) % RING, k = room < n ? room : n;
         if (!k) { wait_ms(&s->c, &s->m, 200); continue; }
         if (k > RING - at) k = RING - at;
@@ -145,7 +145,7 @@ static int ring_put(struct stream *s, const uint8_t *p, size_t n)      /* waits 
         pthread_cond_broadcast(&s->c);
     }
     pthread_mutex_unlock(&s->m);
-    return s->stop;
+    return stop_is(&s->stop);
 }
 static int decide(struct stream *s, int last)       /* what the first bytes are (LAST: there are no more); nonzero: nothing for us */
 {
@@ -220,14 +220,14 @@ static int fetch_once(struct stream *s)
     char err[200] = "", part[48]; const char *const parts[] = { part, NULL }; char *url = malloc(HTTP_URL_MAX); int rc = -1;
     if (!url) { snprintf(s->why, sizeof s->why, "out of memory"); return -1; }
     snprintf(url, HTTP_URL_MAX, "%s", s->url);
-    for (int hop = 0; !s->stop; hop++) {
+    for (int hop = 0; !stop_is(&s->stop); hop++) {
         snprintf(part, sizeof part, "Range: bytes=%lld-", s->tail);
         s->from[0] = 0; s->status = 0; s->ok = 0; s->bad = 0; s->decided = K_UNKNOWN; s->nfirst = 0; s->list.n = 0;
         struct http r = { .url = url, .agent = AGENT, .headers = !s->live && s->tail ? parts : NULL, .redirects = 10, .verify = 1, .away = !getenv("HASSMIC_RADIO_DIRECTORY"), .icy = s->live, .connect_s = 6, .low_s = 15, .low_bytes = 1,
                           .stop = &s->stop, .head = on_head, .data = on_data, .field = on_field, .arg = s, .from = s->from, .from_cap = HTTP_URL_MAX };
         int h = http_run(&r, err, sizeof err);
-        if (s->stop) break;
-        if (h == HTTP_OK && s->ok && !s->decided && s->nfirst && decide(s, 1) && s->stop) break;       /* (a playlist shorter than what decide waits for) */
+        if (stop_is(&s->stop)) break;
+        if (h == HTTP_OK && s->ok && !s->decided && s->nfirst && decide(s, 1) && stop_is(&s->stop)) break;       /* (a playlist shorter than what decide waits for) */
         if (!s->live && s->status == 416 && s->tail) { rc = 1; break; }         /* (nothing left after it) */
         if (s->status && !s->ok) { snprintf(s->why, sizeof s->why, "it answers with HTTP %d", s->status); rc = s->status >= 500 || s->status == 429 ? 0 : -1; break; }
         if (s->bad) { snprintf(s->why, sizeof s->why, "it sends a kind of audio the Echo cannot play"); break; }
@@ -246,9 +246,9 @@ static void *fetcher(void *arg)
 {
     struct stream *s = arg; const char *e = getenv("HASSMIC_RADIO_BACKOFF_MS"); int unit = e ? atoi(e) : 1000, fails = 0;
     static const int wait[] = { 1, 2, 4, 8, 16, 16, 16 };
-    while (!s->stop) {
+    while (!stop_is(&s->stop)) {
         long long from = now_ms(), had = s->got; int rc = fetch_once(s);
-        if (s->stop) break;
+        if (stop_is(&s->stop)) break;
         pthread_mutex_lock(&s->m);
         int sound = s->sound; if (s->got > had && (!s->live || now_ms() - from > 20LL * unit)) fails = 0;       /* (a file came nearer to its end) */
         if (rc || fails >= (sound ? (int)(sizeof wait / sizeof *wait) : 1)) { s->over = 1; s->ended = rc == 1; pthread_cond_broadcast(&s->c); pthread_mutex_unlock(&s->m); break; }
@@ -256,7 +256,7 @@ static void *fetcher(void *arg)
         pthread_mutex_unlock(&s->m);
         LOGT(LOG_MUSIC, "radio: it dropped, connecting again in %d s\n", wait[fails]);
         long long until = now_ms() + (long long)wait[fails++] * unit;
-        while (!s->stop && now_ms() < until) usleep(unit < 1000 ? 5000 : 100000);
+        while (!stop_is(&s->stop) && now_ms() < until) usleep(unit < 1000 ? 5000 : 100000);
     }
     atomic_fetch_sub(&fetchers, 1);
     stream_free(s);
@@ -278,7 +278,7 @@ static struct stream *stream_open(const struct tune *t_, int live)
 }
 static void stream_close(struct stream *s)
 {
-    pthread_mutex_lock(&s->m); s->stop = 1; pthread_cond_broadcast(&s->c); pthread_mutex_unlock(&s->m);
+    pthread_mutex_lock(&s->m); stop_set(&s->stop, 1); pthread_cond_broadcast(&s->c); pthread_mutex_unlock(&s->m);
     stream_free(s);
 }
 
@@ -334,7 +334,7 @@ static size_t decode(struct player *p, int kind, unsigned *frames, unsigned *ch,
     if (!l) return at;
     if (at + l > p->n) return at;
     if (at + l + 1 < p->n && (p->in[at + l] != 0xff || (p->in[at + l + 1] & 0xf6) != 0xf0)) return at + 1;      /* (a sync in the middle of data) */
-    *frames = aac_stream_frame(p->aac, p->in + at, l, p->pcm, sizeof p->pcm / sizeof *p->pcm, ch, rate);
+    *frames = aac_stream_frame(p->aac, p->in + at, l, p->pcm, sizeof p->st / sizeof *p->st / 2, ch, rate);      /* (out() makes two channels of one) */
     return at + l;
 }
 

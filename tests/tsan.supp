@@ -1,0 +1,15 @@
+# Races that the thread checker finds with direct mode's tests (make test-tsan) and that are not in direct mode's files, one
+# reason each.  A new line needs one too; a race in direct mode is fixed instead
+
+# the PC build's stand-in for the speaker (not in an Echo): the mixer's volumes, one float each
+race:src/hassmic/audio_file.c
+# duck.c asks from a music player's thread, without core_lock, whether the assistant is busy: one int, looked at again with the next frame
+race:duck_active
+# several threads write the same path over itself
+race:ps_dir
+# mbedTLS makes its list of ciphers with the first connection: two at once write the same into it
+race:mbedtls_ssl_list_ciphersuites
+# glibc keeps the name of a time zone for good once it has it, and hands it out without a lock that the checker could see
+race:libc.so.6
+# plugin_fetch.c's flag that all ends: one word, set without the lock under which its thread reads it
+race:pf_shutdown

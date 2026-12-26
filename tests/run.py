@@ -111,6 +111,8 @@ TESTS = [
     ("direct-radio", [PY, "tests/fake_direct_radio.py"]),
     ("direct-senses", [PY, "tests/fake_direct_senses.py"]),
     ("direct-page", [PY, "tests/fake_direct_page.py"]),
+    ("direct-live-gemini", [PY, "tests/fake_direct_live.py", "gemini"]),
+    ("direct-live-openai", [PY, "tests/fake_direct_live.py", "openai"]),
     ("talk-duplex", [PY, "tests/fake_talk_duplex.py"]),
     ("screen", [PY, "tests/fake_screen.py"]),
     ("screen-9", [PY, "tests/fake_screen.py", "--legacy"]),
@@ -142,7 +144,7 @@ DURATIONS = {
     "sendspin-9": 15, "timer-sound": 13, "radio": 13, "talk-duplex": 12, "plugins-button": 12, "volumes": 15,
     "plugins-listen": 11, "arb-join": 10, "arb-ring": 9, "arb-afe": 16, "davs": 8, "remote-bargein": 7, "bt-proxy": 6,
     "ring-live-acs": 6, "ring": 5, "ring-designs": 5, "wyoming": 4, "ring-acs": 28, "remote-followup": 2,
-    "artifacts": 1, "otatool": 1, "overlay": 1, "log-detail": 25, "wake-clips": 24
+    "direct-live-gemini": 75, "direct-live-openai": 70, "artifacts": 1, "otatool": 1, "overlay": 1, "log-detail": 25, "wake-clips": 24
 }
 DEFAULT_SECS = 60
 

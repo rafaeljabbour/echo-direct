@@ -15,58 +15,99 @@
 #define MOST 2000
 
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;        /* a leaf */
-static struct list { char base[256]; struct model *m; int n, reading; long long until; } lists[6]; static int turn;
+typedef char voice[64];
+static struct list { char base[256]; struct model *m; voice *v; int n, nv, reading; long long until; } lists[16]; static int turn;       /* (as many as the settings may name) */
 
 static struct list *list_of(const char *base) { for (size_t i = 0; i < sizeof lists / sizeof *lists; i++) if (base[0] && !strcmp(lists[i].base, base)) return &lists[i]; return NULL; }     /* lock held */
 
 /* ---------------------------------------------------------------- reading it */
 
-struct job { char base[256], auth[64], key[400]; };
+struct job { char base[256], key[400]; const struct model_list *l; };
 
-static int parse(const struct buf *b, struct model **out)
+/* K's KEY, or as others call it ELSE_ */
+static int either(const struct json *j, int k, const char *key, const char *else_) { int t = json_get(j, k, key); return t < 0 || json_type(j, t) == J_NULL ? json_get(j, k, else_) : t; }
+/* a name, without BEFORE: 0, or -1: it is none */
+static int name_of(const struct json *j, int t, const char *before, char *out, size_t cap)
 {
-    struct json j = { 0 }; int n = 0; struct model *m = NULL;
+    char s[200]; size_t l = before ? strlen(before) : 0;
+    if (json_type(j, t) != J_STR || j->t[t].end - j->t[t].start >= (int)sizeof s || !json_str(j, t, s, sizeof s)) return -1;
+    if (!l || strncmp(s, before, l)) l = 0;
+    const char *c = s + l; while (*c > ' ' && *c <= '~') c++;
+    if (*c || !s[l] || strlen(s + l) >= cap) return -1;
+    strcpy(out, s + l);
+    return 0;
+}
+static long long day_of(const char *s)      /* "2026-09-21T..." in seconds, 0 none */
+{
+    struct tm t = { 0 };
+    if (sscanf(s, "%4d-%2d-%2d", &t.tm_year, &t.tm_mon, &t.tm_mday) != 3) return 0;
+    t.tm_year -= 1900; t.tm_mon--;
+    return (long long)timegm(&t);
+}
+/* OpenAI's list and those made after it, Claude's and Gemini's */
+static int parse(const struct buf *b, const char *before, struct model **out)
+{
+    struct json j = { 0 }; int n = 0; struct model *m = NULL; char s[40];
     if (b->p && !json_parse(&j, b->p, b->n) && (m = calloc(MOST, sizeof *m)))
-        JSON_EACH(&j, json_get(&j, 0, "data"), k) {
-            struct model *x = &m[n]; int id = json_get(&j, k, "id");
+        JSON_EACH(&j, either(&j, 0, "data", "models"), k) {
             if (n == MOST) break;
-            if (json_type(&j, id) != J_STR || j.t[id].end - j.t[id].start >= (int)sizeof x->id || !json_str(&j, id, x->id, sizeof x->id) || !x->id[0]) continue;
-            const char *c = x->id; while (*c > ' ' && *c <= '~') c++;
-            if (*c) continue;
-            json_str(&j, json_get(&j, k, "shutdown_date"), x->ends, sizeof x->ends); x->created = json_int(&j, json_get(&j, k, "created"), 0);
+            struct model *x = &m[n];
+            if (name_of(&j, either(&j, k, "id", "name"), before, x->id, sizeof x->id)) continue;
+            json_str(&j, either(&j, k, "display_name", "displayName"), x->title, sizeof x->title);
+            json_str(&j, either(&j, k, "shutdown_date", "retires_at"), x->ends, sizeof x->ends); x->stays = json_get(&j, k, "retires_at") >= 0;
+            x->created = json_str(&j, json_get(&j, k, "created_at"), s, sizeof s) ? day_of(s) : json_int(&j, json_get(&j, k, "created"), 0);
+            JSON_EACH(&j, json_get(&j, k, "supportedGenerationMethods"), w) x->does |= json_streq(&j, w, "generateContent") ? DOES_THINK : json_streq(&j, w, "bidiGenerateContent") ? DOES_LIVE : 0;
             n++;
         }
     json_free(&j);
     if (n) { struct model *less = realloc(m, (size_t)n * sizeof *m); *out = less ? less : m; } else free(m);
     return n;
 }
+/* Gemini's voices, those that everybody has: only they can be asked for in a conversation */
+static int parse_voices(const struct buf *b, voice **out)
+{
+    struct json j = { 0 }; int n = 0, all; voice *v = NULL; char type[40];
+    if (b->p && !json_parse(&j, b->p, b->n) && (all = json_len(&j, json_get(&j, 0, "voices"))) > 0 && (v = calloc((size_t)all, sizeof *v)))
+        JSON_EACH(&j, json_get(&j, 0, "voices"), k)
+            if ((!json_str(&j, json_get(&j, k, "type"), type, sizeof type) || strcasestr(type, "prebuilt")) && !name_of(&j, json_get(&j, k, "id"), NULL, v[n], sizeof *v)) n++;
+    json_free(&j);
+    if (n) *out = v; else free(v);
+    return n;
+}
+static int get(const struct job *a, const char *path, struct buf *out)
+{
+    static const volatile int never = 0; char base[256]; struct fault f; size_t l = strlen(a->base), c = a->l->cut ? strlen(a->l->cut) : 0;
+    if (l < c || strcmp(a->base + l - c, a->l->cut ? a->l->cut : "")) c = 0;
+    snprintf(base, sizeof base, "%.*s", (int)(l - c), a->base);
+    return wire_post(&(struct post){ .base = base, .path = path, .auth = a->l->auth, .key = a->key, .headers = a->l->headers, .connect_s = 8, .total_s = 30, .stop = &never }, NULL, out, &f);
+}
 static void *reader(void *arg)
 {
-    static const char *const none[] = { NULL }; static const volatile int never = 0;
-    struct job *a = arg; struct buf out = { 0 }; struct fault f; struct model *m = NULL;
-    int n = wire_post(&(struct post){ .base = a->base, .path = "/models", .auth = a->auth, .key = a->key, .headers = none, .connect_s = 8, .total_s = 30, .stop = &never }, NULL, &out, &f) ? 0 : parse(&out, &m);
-    buf_free(&out);
+    struct job *a = arg; struct buf out = { 0 }, says = { 0 }; struct model *m = NULL; voice *v = NULL;
+    int n = get(a, a->l->path, &out) ? 0 : parse(&out, a->l->before, &m), nv = !n || !a->l->voices || get(a, a->l->voices, &says) ? 0 : parse_voices(&says, &v);
+    buf_free(&out); buf_free(&says);
     pthread_mutex_lock(&lock);
     struct list *l = list_of(a->base);
     if (l) {
         l->reading = 0; l->until = limit_now() + (n ? FRESH_MS : AGAIN_MS);
         if (n) { free(l->m); l->m = m; l->n = n; m = NULL; }       /* (else what was known stays) */
+        if (nv) { free(l->v); l->v = v; l->nv = nv; v = NULL; }
     }
     pthread_mutex_unlock(&lock);
-    free(m); crypto_wipe(a, sizeof *a); free(a);
+    free(m); free(v); crypto_wipe(a, sizeof *a); free(a);
     return NULL;
 }
-void models_want(const char *base, const char *auth, const char *key, int fresh)
+void models_want(const char *base, const struct model_list *how, const char *key, int fresh)
 {
     struct job *a = NULL; pthread_t t;
     pthread_mutex_lock(&lock);
     struct list *l = list_of(base);
     if (!l) {
         l = &lists[turn++ % (int)(sizeof lists / sizeof *lists)];
-        free(l->m); memset(l, 0, sizeof *l); snprintf(l->base, sizeof l->base, "%s", base);
+        free(l->m); free(l->v); memset(l, 0, sizeof *l); snprintf(l->base, sizeof l->base, "%s", base);
     }
     if (!l->reading && (fresh || l->until <= limit_now()) && (a = calloc(1, sizeof *a))) {
-        snprintf(a->base, sizeof a->base, "%s", base); snprintf(a->auth, sizeof a->auth, "%s", auth); snprintf(a->key, sizeof a->key, "%s", key);
+        snprintf(a->base, sizeof a->base, "%s", base); a->l = how; snprintf(a->key, sizeof a->key, "%s", key);
         if (pthread_create(&t, NULL, reader, a)) { crypto_wipe(a, sizeof *a); free(a); } else { pthread_detach(t); l->reading = 1; }
     }
     pthread_mutex_unlock(&lock);
@@ -74,6 +115,34 @@ void models_want(const char *base, const char *auth, const char *key, int fresh)
 
 /* ---------------------------------------------------------------- what it says */
 
+static int past(const struct model *m)      /* its last day has come */
+{
+    char today[11]; struct tm tm; time_t t = time(NULL);
+    if (!m->ends[0] || !clock_synced()) return 0;
+    gmtime_r(&t, &tm); strftime(today, sizeof today, "%Y-%m-%d", &tm);
+    return strcmp(today, m->ends) >= 0;
+}
+static int over(const struct model *m) { return past(m) && !m->stays; }
+void models_put(struct buf *b, const char *base)
+{
+    pthread_mutex_lock(&lock);
+    struct list *l = list_of(base);
+    puts_(b, l && l->reading ? "{\"reading\":true,\"models\":[" : "{\"reading\":false,\"models\":[");
+    for (int i = 0, k = 0; l && i < l->n; i++) {
+        const struct model *m = &l->m[i];
+        if (over(m)) continue;
+        puts_(b, k++ ? ",{\"id\":" : "{\"id\":"); put_json(b, m->id);
+        if (m->title[0]) { puts_(b, ",\"title\":"); put_json(b, m->title); }
+        if (m->ends[0] && !past(m)) { puts_(b, ",\"ends\":"); put_json(b, m->ends); }
+        if (m->created) putf(b, ",\"created\":%lld", m->created);
+        if (m->does) putf(b, ",\"does\":[%s]", m->does == DOES_THINK ? "\"think\"" : m->does == DOES_LIVE ? "\"live\"" : "\"think\",\"live\"");
+        puts_(b, "}");
+    }
+    puts_(b, "],\"voices\":[");
+    for (int i = 0; l && i < l->nv; i++) { if (i) puts_(b, ","); put_json(b, l->v[i]); }
+    puts_(b, "]}");
+    pthread_mutex_unlock(&lock);
+}
 int models_get(const char *base, struct model **out)
 {
     pthread_mutex_lock(&lock);
@@ -82,13 +151,6 @@ int models_get(const char *base, struct model **out)
     if (*out) memcpy(*out, l->m, (size_t)n * sizeof **out); else n = 0;
     pthread_mutex_unlock(&lock);
     return n;
-}
-static int over(const struct model *m)      /* its last day has come */
-{
-    char today[11]; struct tm tm; time_t t = time(NULL);
-    if (!m->ends[0] || !clock_synced()) return 0;
-    gmtime_r(&t, &tm); strftime(today, sizeof today, "%Y-%m-%d", &tm);
-    return strcmp(today, m->ends) >= 0;
 }
 int model_ends(const char *base, const char *id, char out[11])
 {

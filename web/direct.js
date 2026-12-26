@@ -5,7 +5,7 @@
 // to a service (its address), or to one entry alone ("own": its label), and is sent only when it was typed.  The Echo tests what
 // a save changed, and says of each service how it did last ("tried"), in a test or in a question.
 
-let dir = null, dirAt = 0, dirSig = '', dirBox = null, dirCardBox = null, dirMoreBox = null, dirFolds = [], dirPoll = null;
+let dir = null, dirLists = {}, dirAt = 0, dirSig = '', dirBox = null, dirCardBox = null, dirMoreBox = null, dirFolds = [], dirPoll = null;
 
 // A card of another file on the AI page.  web/direct_*.js registers it, once, at its top level:
 //
@@ -101,6 +101,8 @@ const dirDid = (what) => DIR_TROUBLE[what] || [what, 'failed', ''];
 // The services one can talk with live, as the Echo has them (src/hassmic/live_<id>.c): id, live: { model, voice, voices }
 const dirLive = (id) => (dir.live_services || []).find((s) => s.id === id);
 const dirServiceOf = (r) => r.api === 'anthropic' && !r.url ? 'anthropic' : r.url && r.url.replace(/\/+$/, '') === DIR_SERVICE.gemini.url ? 'gemini' : !r.url && r.api !== 'anthropic' ? 'openai' : 'other';
+const dirCalled = (id) => DIR_SERVICE[id].name.split(' (')[0];
+const dirVoices = (ours, list) => ({ first: ours.map((id) => ({ id })), near: list.voices.filter((id) => !ours.includes(id)).map((id) => ({ id })) });
 const dirNames = (text) => text.split(',').map((x) => x.trim()).filter(Boolean);
 const dirGoesTo = (e) => (e.url || (e.api === 'anthropic' ? 'https://api.anthropic.com/v1' : 'https://api.openai.com/v1')).replace(/\/+$/, '');
 
@@ -160,12 +162,12 @@ function dirBadge(t) {
   const [cls, text] = !t ? ['', 'Not tried yet'] : t.what === 'trying' ? ['', 'Trying…'] : t.what === 'none' ? ['ok', t.ms ? `Works · ${(t.ms / 1000).toFixed(1)} s` : 'Works'] : ['bad', dirDid(t.what)[0]];
   return h('span', { class: `badge ${cls}`, role: 'status' }, t && t.what === 'trying' ? h('span', { class: 'spin' }) : null, text);
 }
+const dirDay = (d) => { const day = new Date(`${d}T12:00`); return day.toLocaleDateString('en-US', { month: 'long', day: 'numeric', ...(day.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) }); };
 // What a service that hears or speaks is asked for in the place of what is set, and until when it has that
 function dirInstead(s) {
-  const n = s.now, gone = [s.model && s.model !== n.model && `the model “${s.model}”`, s.voice && s.voice !== n.voice && `the voice “${s.voice}”`].filter(Boolean);
-  const day = n.ends && new Date(`${n.ends}T12:00`), year = day && day.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {};
+  const n = s.now, day = n.ends && dirDay(n.ends), gone = [s.model && s.model !== n.model && `the model “${s.model}”`, s.voice && s.voice !== n.voice && `the voice “${s.voice}”`].filter(Boolean);
   return [gone.length ? `This service does not have ${gone.join(' or ')}. The Echo uses what you see here instead, so there is nothing to do.` : null,
-    day ? `The service ends this model on ${day.toLocaleDateString('en-US', { month: 'long', day: 'numeric', ...year })}. The Echo then takes another by itself.` : null].filter(Boolean).map((t) => h('p', { class: 'help' }, t));
+    day ? `The service ends this model on ${day}. The Echo then takes another by itself.` : null].filter(Boolean).map((t) => h('p', { class: 'help' }, t));
 }
 const dirFailed = (t) => !!t && t.what !== 'none' && t.what !== 'trying';
 function dirWhy(t) {
@@ -234,35 +236,90 @@ function dirForm(title, save, now = () => null, remove = null) {
 // What is wrong, and to the field it is about, which may be in a folded part
 function dirBad(el, text) { const d = el.closest('details'); if (d) d.open = true; el.focus(); return text; }
 
+// What the services list themselves (GET /api/direct-models), asked for when a form opens and until the Echo has read them all.  A
+// service whose key is not saved yet has no list
+async function dirRead(dlg, paint) {
+  for (let i = 0; i < 20; i++) {
+    try { dirLists = (await echo.call('GET', '/api/direct-models')).json(); } catch (e) { console.error(e); return; }
+    if (!dlg.open) return;
+    paint();
+    if (!Object.values(dirLists).some((l) => l.reading)) return;
+    await new Promise((f) => setTimeout(f, 700));
+  }
+}
+function dirListOf(e) {
+  const at = dirGoesTo(e), s = dir.ai_services.find((x) => x.goes_to === at);
+  return dirLists[s ? s.id : at] || { models: [], voices: [] };
+}
+// Which models to offer for JOB ("think", "live", "listen", "speak"): first OURS, as far as the service has them, then near: what else it
+// has for that, the newest first.  rest: found only by typing.  Few services say what a model is for, and OpenAI has over a hundred
+// for everything: of a long list, near are those called as one of ours but for the version ("gpt-7-luna" where ours is "gpt-6-luna")
+const DIR_FEW = 12;
+const dirKind = (id) => id.split(/[-_/:. ]+/).filter((w) => w && !/^\d/.test(w)).sort().join(' ');
+function dirOffers(job, ours, models) {
+  const has = new Map(models.map((m) => [m.id, m])), first = ours.filter((id) => !has.size || has.has(id)).map((id) => has.get(id) || { id });
+  const copy = (id) => { const m = /^(.+)-\d{4}-?\d\d-?\d\d$/.exec(id); return m && has.has(m[1]); };       // the same model again, by its date
+  const fit = models.filter((m) => !ours.includes(m.id) && !copy(m.id) && (!m.does || m.does.includes(job)))
+    .sort((a, b) => (b.created || 0) - (a.created || 0) || b.id.localeCompare(a.id, 'en', { numeric: true }));
+  const kinds = new Set(ours.map(dirKind)), near = fit.length <= DIR_FEW ? fit : fit.filter((m) => kinds.has(dirKind(m.id)));
+  return { first, near, rest: models.filter((m) => !first.includes(m) && !near.includes(m)) };
+}
+// A field for a name: a list to pick from, and any other by typing, which finds the REST too.  fill: usual, what is taken when nothing is
+// picked ("" the service's own choice; undefined: something has to be), first, near and rest as dirOffers has them, at: whose they are
+function dirPick(id, label, what, ...help) {
+  const pick = h('select', { id, onchange: () => { want = pick.value; show(); if (want === '*') { typed.value = ''; typed.focus(); } } });
+  const all = h('datalist', { id: `${id}-rest` }), typed = dirInput(`${id}-typed`, '', { list: `${id}-rest`, maxlength: '90', 'aria-label': `The ${what}'s name`, oninput: () => { want = '*'; } });
+  const name = h('label', { for: id }, label), el = h('div', { class: 'field dir-pick' }, name, pick, typed, all, help);
+  let want = '', now = '', bare = true;
+  const says = (m) => `${m.title || m.id}${m.ends ? ` (ends ${dirDay(m.ends)})` : ''}`, option = (m) => h('option', { value: m.id }, says(m));
+  const show = () => { pick.classList.toggle('hidden', bare); typed.classList.toggle('hidden', !bare && want !== '*'); name.htmlFor = bare ? typed.id : id; };
+  const value = () => (bare || want === '*' ? typed.value.trim() : want);
+  const fill = ({ usual, first = [], near = [], rest = [], at }) => {
+    const v = value(), offers = [...first, ...near].filter((m) => m.id !== usual), was = want === '*';
+    bare = usual === undefined && !offers.length;
+    const known = [...first, ...near, ...rest].find((m) => m.id === v), group = (t, list) => list.length > 0 && h('optgroup', { label: t }, list.map(option));
+    const next = [usual !== undefined && h('option', { value: '' }, usual ? `${says([...first, ...near, ...rest].find((m) => m.id === usual) || { id: usual })}, the usual one` : 'The usual one'),
+      usual === undefined && !v && !was && h('option', { value: '' }, 'Choose…'), v && !was && v !== usual && !offers.some((m) => m.id === v) && option(known || { id: v }),
+      group('Suggested', first.filter((m) => m.id !== usual)), group(at ? `More from ${at}` : 'On this server', near), h('option', { value: '*' }, `Another ${what}…`)].filter(Boolean);
+    const sig = next.map((x) => x.outerHTML).join('');
+    if (sig !== now) { now = sig; pick.replaceChildren(...next); }
+    all.replaceChildren(...(bare ? near : rest).map((m) => h('option', { value: m.id }, m.title || '')));
+    typed.placeholder = rest.length ? `Type to search ${rest.length} more` : `The ${what}'s name`;
+    if (bare) typed.value = v; else if (!was) want = v === usual ? '' : v;
+    pick.value = want; show();
+  };
+  const set = (v) => { want = v; typed.value = bare ? v : ''; };
+  return { el, value, fill, set, at: () => (bare || want === '*' ? typed : pick) };
+}
+
 // An AI's live conversations, a part of its form.  service(): the one chosen there; called(): what one says to reach it
 function dirLiveFields(was, service, called) {
   const l = was || { on: false }, tick = (id, on, text, ...help) => { const i = h('input', { type: 'checkbox', id, checked: !!on, onchange: () => paint() });
     return [i, h('div', { class: 'field' }, h('label', { for: id, class: 'dir-tick' }, i, ' ', text), h('p', { class: 'help' }, help))]; };
   const says = h('b', {}), to = h('span', {}), [on, onField] = tick('dir-live', l.on, 'Talk live', 'While a live conversation is open, the room’s sound streams to ', to, '.');
   const [always, alwaysField] = tick('dir-live-always', l.always, 'Always', 'Every question to this AI starts a conversation. Otherwise only when you ask for one.');
-  const voices = h('datalist', { id: 'dir-live-voices' }), voice = dirInput('dir-live-voice', l.voice, { list: 'dir-live-voices', placeholder: 'the usual one', maxlength: '60' });
-  const model = dirInput('dir-live-model', l.model, { maxlength: '90' }), modelHelp = h('p', { class: 'help' });
+  const voice = dirPick('dir-live-voice', 'Voice', 'voice'), model = dirPick('dir-live-model', 'Live model', 'model', h('p', { class: 'help' }, 'Only a model made for live conversations works.'));
+  voice.set(l.voice || ''); model.set(l.model || '');
   const words = (dir.wake || []).filter((w) => !w.on || w.live), taken = dir.routes.find((r) => r.live && r.live !== was && r.live.on && r.live.wake);
   const wake = h('select', { id: 'dir-live-wake', disabled: !!taken }, h('option', { value: '' }, 'None'), words.map((w) => h('option', { value: w.id }, w.name)));
   wake.value = l.wake || ''; if (wake.selectedIndex < 0) wake.value = '';
   const more = h('div', { class: 'dir-live-more' }, h('p', { class: 'help dir-live-how' }, 'Say ', says, ' to start. “Stop”, the action button or 20 seconds of silence end it. It costs more than single questions do.'), alwaysField,
     words.length ? dirField('dir-live-wake', 'A wake word of its own', wake, taken ? `${taken.title} has one, and only one AI can.` : 'This word leads straight into a conversation, faster than asking for one. Your usual wake word stays.') : null,
-    h('div', { class: 'field' }, h('label', { for: 'dir-live-voice' }, 'Voice'), voice, voices), h('div', { class: 'field' }, h('label', { for: 'dir-live-model' }, 'Live model'), model, modelHelp));
+    voice.el, model.el);
   const box = h('div', { class: 'dir-live' }, onField, more);
   const paint = (changed) => {
     const s = dirLive(service());
     box.classList.toggle('hidden', !s); more.classList.toggle('hidden', !on.checked);
     says.textContent = `“${homeWake()}, talk to ${called()}”`;
     if (!s) return;
-    to.textContent = DIR_SERVICE[s.id].name.split(' (')[0];
-    if (changed) voice.value = model.value = '';           // they were the other service's
-    voices.replaceChildren(...s.live.voices.map((v) => h('option', { value: v }))); model.placeholder = s.live.model;
-    modelHelp.replaceChildren('Empty: the usual one. Only a model made for live conversations works: ', dirLink(DIR_SERVICE[s.id].list, 'its models'), '.');
+    const at = to.textContent = dirCalled(s.id), list = dirListOf(DIR_SERVICE[s.id]), { model: usual, models = [usual], voice: usualVoice = '', voices = [] } = s.live;
+    if (changed) { voice.set(''); model.set(''); }         // they were the other service's
+    voice.fill({ usual: usualVoice, ...dirVoices(voices, list), at }); model.fill({ usual, ...dirOffers('live', models, list.models), at });
   };
   const value = () => {
     if (!dirLive(service()) || (!on.checked && !was)) return null;
     const o = { on: on.checked, service: service(), always: always.checked };
-    for (const [k, el] of [['voice', voice], ['model', model], ['wake', wake]]) if (el.value.trim()) o[k] = el.value.trim();
+    for (const [k, v] of [['voice', voice.value()], ['model', model.value()], ['wake', wake.value]]) if (v) o[k] = v;
     return o;
   };
   return { box, paint, value };
@@ -274,14 +331,14 @@ function dirAiForm(i) {
   const service = h('select', { id: 'dir-service', onchange: () => paint(true) }, Object.entries(DIR_SERVICE).map(([k, s]) => h('option', { value: k }, s.name)));
   service.value = dirServiceOf(r);
   const title = dirInput('dir-title', r.title, { maxlength: '60' }), names = dirInput('dir-names', r.names.join(', '));
-  const list = h('datalist', { id: 'dir-models' }), model = dirInput('dir-model', r.model, { list: 'dir-models' }), modelHelp = h('p', { class: 'help' });
+  const modelHelp = h('p', { class: 'help' }), model = dirPick('dir-model', 'Model', 'model', modelHelp); model.set(r.model);
   const url = dirInput('dir-url', r.url, { placeholder: 'http://192.168.1.20:11434/v1' });
   const key = dirInput('dir-key', '', { type: 'password' }), keyHelp = h('p', { class: 'help' }), own = dirOwn(r, fresh, key, () => entryOf(), 'AI');
   const effort = h('select', { id: 'dir-effort' }, [['', 'Usual'], ['low', 'Low (fastest)'], ['medium', 'Medium'], ['high', 'High (slowest)']].map(([v, t]) => h('option', { value: v }, t)));
   effort.value = r.effort || '';
   const urlField = dirField('dir-url', 'Address', url, 'Where its OpenAI-style API is, as Ollama, LM Studio, vLLM and many services have one: usually ending in /v1. Plain http:// only for a server in your own network.');
   const entryOf = () => {
-    const s = DIR_SERVICE[service.value], e = { title: title.value.trim(), api: service.value === 'other' && dirServiceOf(r) === 'other' ? r.api : s.api, names: dirNames(names.value), model: model.value.trim() };
+    const s = DIR_SERVICE[service.value], e = { title: title.value.trim(), api: service.value === 'other' && dirServiceOf(r) === 'other' ? r.api : s.api, names: dirNames(names.value), model: model.value() };
     const u = s.url === null ? url.value.trim() : s.url;
     if (u) e.url = u;
     if (effort.value) e.effort = effort.value;
@@ -295,23 +352,23 @@ function dirAiForm(i) {
   const suggest = (s) => {
     const now = { title: s.title, names: alone ? '' : dirNames(s.names).filter((n) => !taken.includes(n)).join(', ') };
     for (const [k, el] of [['title', title], ['names', names]]) if (el.value === had[k]) el.value = now[k];
-    had = now; model.value = dirThinks(service.value).model || '';
+    had = now; model.set(dirThinks(service.value).model || '');
   };
   const paint = (changed) => {
     const s = DIR_SERVICE[service.value];
     if (changed) suggest(s);
     live.paint(changed);
     urlField.classList.toggle('hidden', s.url !== null);
-    list.replaceChildren(...(dirThinks(service.value).models || []).map((x) => h('option', { value: x })));
-    modelHelp.replaceChildren(...(s.list ? ['The name as the service writes it: ', dirLink(s.list, 'its models'), '.'] : ['The name as the server lists it.']));
+    model.fill({ ...dirOffers('think', dirThinks(service.value).models || [], dirListOf({ api: s.api, url: s.url === null ? url.value.trim() : s.url }).models), at: s.url === null ? '' : dirCalled(service.value) });
+    modelHelp.replaceChildren(...(s.list ? ['Not sure? Keep the one that is there. ', dirLink(s.list, 'What they can do and cost'), '.'] : ['The name as the server lists it.']));
     own.paint(); if (s.url === null && !url.value.trim()) key.placeholder = '';
     keyHelp.replaceChildren(...(s.keys ? [dirLink(s.keys, 'Make a key'), '. It is sent sealed, never shown again, and goes to this service only.'] : ['If the server wants one. It goes to this address only.']));
-    if (!model.value) more.open = true;
+    if (!model.value()) more.open = true;
   };
   url.oninput = () => paint(false);
   const namesField = dirField('dir-names', 'Names', names, 'What you say after the wake word to ask this one, such as "smart" or "my computer". Several with commas between them; none for the AI that answers when no name is said.');
   const more = h('details', { class: 'more dir-form-more', open: !fresh }, h('summary', {}, alone ? 'Model, names and more' : 'Model and more'),
-    h('div', { class: 'field' }, h('label', { for: 'dir-model' }, 'Model'), model, list, modelHelp),
+    model.el,
     dirField('dir-title', 'Title', title, 'What the Echo calls it when it says that it cannot reach it.'), alone ? namesField : null,
     dirField('dir-effort', 'Thinking', effort, 'How long it thinks before it answers. Usual: low for Claude and ChatGPT, the model\'s own for the others. A model without this is asked without it.'), live.box);
   const f = dirForm(fresh ? 'Add an AI' : `Change ${r.title}`, async (at) => {
@@ -319,7 +376,7 @@ function dirAiForm(i) {
     if (service.value === 'other' && dirUrlBad(e.url || '')) return dirBad(url, dirUrlBad(e.url || ''));
     if (dirKeyBad(k)) return dirBad(key, dirKeyBad(k));
     if (!k && !dirHasKey(e) && service.value !== 'other') return dirBad(key, 'It needs a key.');
-    if (!e.model) return dirBad(model, 'Which model?');
+    if (!e.model) return dirBad(model.at(), 'Which model?');
     if (!e.title) return dirBad(title, 'Give it a title.');
     const c = dirConfig(at), n = fresh ? -1 : dirWhere(at, r);
     if (n < 0) c.routes.push(e); else c.routes[n] = e;
@@ -330,6 +387,7 @@ function dirAiForm(i) {
   f.show(dirField('dir-service', 'Service', service, fresh && !(dirReady(dir.listen) && dirReady(dir.speak)) ? DIR_ONE_KEY : null), urlField,
     h('div', { class: 'field' }, h('label', { for: 'dir-key' }, 'Key'), key, keyHelp), own.box, alone ? null : namesField, more);
   (fresh || dirFailed(r.tried) ? key : service).focus();
+  dirRead(f.m.dlg, () => paint(false));
 }
 
 // Speech to words ("listen") or words to speech ("speak")
@@ -338,15 +396,15 @@ function dirSpeechForm(what, second) {
   const key = dirInput('dir-key', '', { type: 'password' }), url = dirInput('dir-url', s.url, { placeholder: 'https://api.openai.com/v1' });
   // (what the service does not have is not offered again, and what is suggested anyway stays open to the next suggestion)
   const set = (k) => (s[k] && s.now[k] !== dirSuggests(what, s)[k] ? s.now[k] : '');
-  const model = dirInput('dir-model', set('model')), voices = h('datalist', { id: 'dir-voices' });
-  const extra = hears ? dirInput('dir-extra', s.language, { placeholder: 'found out by itself' }) : dirInput('dir-extra', set('voice'), { list: 'dir-voices', maxlength: '60' });
-  const entryOf = () => { const e = {}; if (url.value.trim()) e.url = url.value.trim(); if (model.value.trim()) e.model = model.value.trim();
-    if (extra.value.trim()) e[hears ? 'language' : 'voice'] = extra.value.trim(); return e; };
+  const model = dirPick('dir-model', 'Model', 'model'), voice = dirPick('dir-extra', 'Voice', 'voice'), language = dirInput('dir-extra', s.language, { placeholder: 'found out by itself' });
+  model.set(set('model')); voice.set(set('voice'));
+  const entryOf = () => { const e = {}; if (url.value.trim()) e.url = url.value.trim(); if (model.value()) e.model = model.value();
+    const x = hears ? language.value.trim() : voice.value(); if (x) e[hears ? 'language' : 'voice'] = x; return e; };
   const own = dirOwn(s, false, key, entryOf, 'service');
   const paint = () => {
-    const usual = dirSuggests(what, { url: url.value.trim() });
-    own.paint(); model.placeholder = usual.model;
-    if (!hears) { extra.placeholder = usual.voice; voices.replaceChildren(...(usual.voices || []).map((v) => h('option', { value: v }))); }
+    const e = { url: url.value.trim() }, usual = dirSuggests(what, e), list = dirListOf(e), at = e.url ? '' : dirCalled('openai');
+    own.paint(); model.fill({ usual: usual.model, ...dirOffers(what, [usual.model], list.models), at });
+    voice.fill({ usual: usual.voice || '', ...dirVoices(usual.voices || [], list), at });
   };
   url.oninput = paint; paint();
   const f = dirForm((hears ? 'Listening' : 'Speaking') + (second ? ', backup service' : ''), async (at) => {
@@ -360,12 +418,13 @@ function dirSpeechForm(what, second) {
     return null;
   }, (at) => { const x = second ? at[what].backup : at[what]; return x ? { ...dirEntry(x), backup: 0 } : null; }, second && dir[what].backup ? { label: 'Remove', do: () => dirChange((c) => { delete c[what].backup; }, 'Removed', began) } : null);
   f.show(h('div', { class: 'field' }, h('label', { for: 'dir-key' }, 'Key'), key, h('p', { class: 'help' }, dirLink(DIR_SERVICE.openai.keys, 'Make a key at OpenAI'), '. It is sent sealed and never shown again. The same key does listening and speaking.')), own.box,
-    hears ? dirField('dir-extra', 'Language', extra, 'Two letters, such as en, fr or de: it understands better when it knows. Empty: any.')
-      : h('div', { class: 'field' }, h('label', { for: 'dir-extra' }, 'Voice'), extra, voices, h('p', { class: 'help' }, 'By its name at the service. Empty: the usual one.')),
-    h('details', { class: 'more dir-form-more', open: !!(s.url || model.value) }, h('summary', {}, 'Another service or model'),
+    hears ? dirField('dir-extra', 'Language', language, 'Two letters, such as en, fr or de: it understands better when it knows. Empty: any.')
+      : voice.el,
+    h('details', { class: 'more dir-form-more', open: !!(s.url || model.value()) }, h('summary', {}, 'Another service or model'),
       dirField('dir-url', 'Address', url, 'Empty: OpenAI. Any server with OpenAI\'s older audio API works, also one of your own.'),
-      dirField('dir-model', 'Model', model, 'Empty: the usual one.')));
+      model.el));
   key.focus();
+  dirRead(f.m.dlg, paint);
 }
 
 // ---------------------------------------------------------------- the page

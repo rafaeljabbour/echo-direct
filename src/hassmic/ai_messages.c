@@ -1,4 +1,4 @@
-/* Claude's Messages API (docs: platform.claude.com, API version 2026-10-21) */
+/* Claude's Messages API (docs: platform.claude.com) */
 #include "ai.h"
 #include "direct_wire.h"
 
@@ -42,5 +42,5 @@ static void told(struct buf *talk, const struct ai_use *u, int n)
     puts_(talk, "]}");
 }
 
-const struct ai_way ai_messages = { .path = "/messages", .auth = "x-api-key: %s", .headers = (const char *const[]){ "Content-Type: application/json", "anthropic-version: 2026-10-21", 0 },
+const struct ai_way ai_messages = { .path = "/messages", .auth = "x-api-key: %s", .headers = (const char *const[]){ "Content-Type: application/json", CLAUDE_VERSION, 0 },
     .effort = "low", .least = "", .tools = TOOLS_CLAUDE, .body = body, .read = read_, .used = used, .told = told };

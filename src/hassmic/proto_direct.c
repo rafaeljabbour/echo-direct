@@ -205,6 +205,7 @@ static const char *service_key(int o, char *out, size_t cap)
     return out;
 }
 
+static const struct ai_service *ai_of(int o) { char u[256], api[24]; service_url(&conf, o, u, sizeof u); return ai_at(conf_str(o, "api", "openai", api, sizeof api), u); }
 static const struct speech_service *speech_of(int o) { char u[256]; return speech_at(service_url(&conf, o, u, sizeof u)); }
 
 /* ---------------------------------------------------------------- which AI: the request's first word */
@@ -574,7 +575,7 @@ static enum trouble with_names(int part, int o, enum trouble (*one)(int o, const
     char seen[MODELS_TRIED][100], base[256], key[KEY_MAX], why[sizeof said]; int models = 1;
     memcpy(seen[0], n.model, sizeof seen[0]);
     enum trouble t = one(o, &n, arg), first = t; snprintf(why, sizeof why, "%s", said);
-    if (t == T_MODEL) { models_want(service_url(&conf, o, base, sizeof base), speech_of(o)->auth, service_key(o, key, sizeof key), 1); crypto_wipe(key, sizeof key); }     /* (for the next time) */
+    if (t == T_MODEL) { models_want(service_url(&conf, o, base, sizeof base), ai_of(o)->list, service_key(o, key, sizeof key), 1); crypto_wipe(key, sizeof key); }     /* (for the next time) */
     for (;;) {
         if (t == T_MODEL && models < MODELS_TRIED) {
             char *next = seen[models]; int found = 0, last = 0;
@@ -596,13 +597,13 @@ static enum trouble with_names(int part, int o, enum trouble (*one)(int o, const
     } else if (t == T_MODEL || t == T_REFUSED) { t = first; snprintf(said, sizeof said, "%s", why); }       /* no other did either: what was wrong with the first */
     return t;
 }
-/* The speech services' lists of models, in the background: about once a day, or FRESH now */
+/* The services' lists of models, in the background: about once a day, or FRESH now */
 static void models_look(int fresh)
 {
     struct use u[USES]; int n = uses(&conf, u); char base[256], key[KEY_MAX];
     if (!clock_synced()) return;            /* (no certificate is valid yet) */
     for (int i = 0; i < n; i++)
-        if (part_of(u[i].as) >= 0 && (service_key(u[i].o, key, sizeof key)[0] || conf_str(u[i].o, "url", "", base, sizeof base)[0])) models_want(service_url(&conf, u[i].o, base, sizeof base), speech_of(u[i].o)->auth, key, fresh);
+        if (strcmp(u[i].as, "live") && (service_key(u[i].o, key, sizeof key)[0] || conf_str(u[i].o, "url", "", base, sizeof base)[0])) models_want(service_url(&conf, u[i].o, base, sizeof base), ai_of(u[i].o)->list, key, fresh);
     crypto_wipe(key, sizeof key);
 }
 
@@ -742,10 +743,10 @@ static void told_first(struct buf *b)
 /* ROUTE's answer to Q, the last turns sent along with EARLIER, and with its tools: to be freed, or NULL and *WHY.  DID: what it did for it */
 static char *think(int route, const char *q, int earlier, struct buf *did, enum trouble *why)
 {
-    char api[24], base[256], key[KEY_MAX], model[100], effort[16], place[100], *answer = NULL; struct buf talk = { 0 }, about = { 0 };
-    const struct ai_way *way = ai_at(conf_str(route, "api", "openai", api, sizeof api), service_url(&conf, route, base, sizeof base))->way;
+    char base[256], key[KEY_MAX], model[100], effort[16], place[100], *answer = NULL; struct buf talk = { 0 }, about = { 0 };
+    const struct ai_way *way = ai_of(route)->way;
     int no = earlier ? spared((struct use){ "ai", route }) : NO_TOOLS, learned = 0;
-    service_key(route, key, sizeof key); conf_str(route, "model", "", model, sizeof model); conf_str(route, "effort", way->effort, effort, sizeof effort);
+    service_url(&conf, route, base, sizeof base); service_key(route, key, sizeof key); conf_str(route, "model", "", model, sizeof model); conf_str(route, "effort", way->effort, effort, sizeof effort);
     conf_str(0, "place", "", place, sizeof place);
     told_first(&about);
     size_t bare = about.n;
@@ -1666,6 +1667,24 @@ char *direct_status(void)
         put_pair(&b, "what", troubles[note.what].id); put_pair(&b, "who", note.who); put_pair(&b, "said", note.said); puts_(&b, "}");
     }
     pthread_mutex_unlock(&note_lock);
+    puts_(&b, "}");
+    conf_free();
+    if (b.bad) { buf_free(&b); return NULL; }
+    return b.p;
+}
+
+char *direct_models(void)
+{
+    struct buf b = { 0 }; struct use u[USES]; char at[256], was[256]; int n = conf_load() ? 0 : uses(&conf, u), k = 0;
+    if (n) models_look(0);
+    puts_(&b, "{");
+    for (int i = 0, old; i < n; i++) {
+        const struct ai_service *s = ai_of(u[i].o); service_url(&conf, u[i].o, at, sizeof at);
+        for (old = 0; old < i && strcmp(service_url(&conf, u[old].o, was, sizeof was), at); ) old++;
+        if (old < i) continue;
+        if (k++) puts_(&b, ",");
+        put_json(&b, s->base ? s->id : at); puts_(&b, ":"); models_put(&b, at);
+    }
     puts_(&b, "}");
     conf_free();
     if (b.bad) { buf_free(&b); return NULL; }

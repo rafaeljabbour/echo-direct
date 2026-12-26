@@ -2340,6 +2340,14 @@ static void direct_api(int fd, struct req *r)
     respond_sjson(fd, r, 200, s); free(s);
 }
 
+/* /api/direct-models   GET   the models and voices that the services list (direct_models).  Signed */
+static void models_api(int fd, struct req *r)
+{
+    if (!signed_ok(r, 0)) { respond_json(fd, 401, "{\"error\":\"not logged in\"}"); return; }
+    char *s = direct_models();
+    respond_sjson(fd, r, s ? 200 : 503, s ? s : "{\"error\":\"no memory\"}"); free(s);
+}
+
 /* /api/direct-radio   GET   what plays, the favourites, the last search (direct_radio.c)
  *                     POST  "search <words>" (in the background: GET has what was found), "play <id>", "stop", "star <id>",
  *                           "unstar <id>", "name <id> <text>" -> as GET.  All signed */
@@ -4316,6 +4324,7 @@ static void handle(int fd)
     else if (!strcmp(r.path, "/api/screen")) screen_api(fd, &r);
     else if (!strcmp(r.path, "/api/direct")) direct_api(fd, &r);
     else if (!strcmp(r.path, "/api/sense")) sense_api(fd, &r);
+    else if (!strcmp(r.path, "/api/direct-models")) models_api(fd, &r);
     else if (!strcmp(r.path, "/api/direct-radio")) station_api(fd, &r);
     else if (!strncmp(r.path, "/api/timer-sound", 16)) timer_sound_api(fd, &r);
     else if (!strncmp(r.path, "/api/sound/", 11)) sound_api(fd, &r);

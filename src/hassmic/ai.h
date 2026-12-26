@@ -4,6 +4,7 @@
 #ifndef AI_H
 #define AI_H
 #include "direct_buf.h"
+#include "direct_models.h"
 #include "direct_tools.h"
 #include "json.h"
 
@@ -30,10 +31,12 @@ struct ai_way {
     void (*used)(struct buf *talk, const struct ai_use *u, int n);
     void (*told)(struct buf *talk, const struct ai_use *u, int n);
 };
+#define CLAUDE_VERSION "anthropic-version: 2026-10-21"      /* of its API */
 struct ai_service {
     const char *id;                         /* its name in catalog.json */
     const char *api, *base;                 /* what the settings say it speaks, "anthropic" or "openai"; its address, NULL: any other that speaks so */
     const struct ai_way *way;
+    const struct model_list *list;
 };
 const struct ai_service *ai_at(const char *api, const char *base);     /* never NULL */
 void ai_services(struct buf *b);            /* for the settings page: [{id, goes_to, think}], those with an address */

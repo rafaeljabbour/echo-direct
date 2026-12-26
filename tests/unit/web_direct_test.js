@@ -65,6 +65,16 @@ async function main() {
   // a new AI gets what the Echo suggests for its service, wherever that has it from
   for (const [id, model] of [['openai', 'thinks-1'], ['gemini', 'thinks-2'], ['other', undefined]]) assert.equal(run(`dirThinks('${id}').model`), model, id);
 
+  // what is offered: ours as far as the service has them, then what else fits, the newest first; of a long list only what is called as ours
+  const offers = (job, ours, models) => { ctx.a = [job, ours, models]; const o = run('dirOffers(...a)'); return [o.first, o.near, o.rest].map((l) => Array.from(l, (m) => m.id)); };
+  const ids = (...l) => l.map((id, i) => ({ id, created: 100 + i })), many = ids(...Array.from({ length: 30 }, (_, i) => `gpt-image-${i}`));
+  assert.deepEqual(offers('think', ['ada-6-sun'], []), [['ada-6-sun'], [], []]);
+  assert.deepEqual(offers('think', ['ada-6-sun', 'ada-6-moon'], ids('ada-5', 'ada-6-moon', 'ada-7-sun')), [['ada-6-moon'], ['ada-7-sun', 'ada-5'], []]);
+  assert.deepEqual(offers('think', ['ada-6-sun'], [...many, ...ids('ada-6-sun', 'ada-7-sun', 'ada-7-sun-2027-01-01', 'ada-7-sun-audio', 'ada-8-sun')]).slice(0, 2), [['ada-6-sun'], ['ada-8-sun', 'ada-7-sun']]);
+  assert.equal(offers('think', ['ada-6-sun'], [...many, ...ids('ada-6-sun', 'ada-7-sun-audio')])[2].length, 31);
+  assert.deepEqual(offers('live', ['ada-live-1'], [{ id: 'ada-9', does: ['think'] }, { id: 'ada-live-1', does: ['live'] }, { id: 'ada-talk-2', does: ['live'] }]), [['ada-live-1'], ['ada-talk-2'], ['ada-9']]);
+  assert.deepEqual(offers('think', [], [{ id: 'b-3.5' }, { id: 'b-10' }, { id: 'b-4' }])[1], ['b-10', 'b-4', 'b-3.5']);
+
   // the first answer is asked for in a hidden window too, again soon when it failed, and anew when the window is looked at
   run('dir = null'); ctx.document.hidden = true; calls.length = timers.length = 0;
   const error = console.error; console.error = () => {}; await run('dirRefresh()'); console.error = error;

@@ -6,6 +6,7 @@ import json, os, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from fake_direct_faults import Echo, play
 
+THINKS = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../catalog.json")))["services"]["openai"]["think"]["model"]
 THOUGHT = "gAAAA-its-thought"                               # what a model wants to see again, unread, with the tools it used
 
 
@@ -121,7 +122,27 @@ def scenes(way):
             e.conf["routes"][0]["model"] = "m2"; e.configure(); _, _, asked = e.ask("Hello?"); assert [way.effort(r) for r in asked] == [usual], asked
             yield "another model is asked as usual"
         finally: e.stop()
-    for s in (tools, words, effort): s.__name__ = f"{way.__name__.lower()}_{s.__name__}"; yield s
+    def gone(port):
+        e = One(port, way, model="sun-4-large"); has = ["sun-6-large", "sun-6-large-pics", "sun-7-mini", "sun-5-large"]; own = way is Responses; tried = lambda: e.page()["routes"][0]
+        def brain(service, j): return (e.script.pop(0) if e.script else way.say("Fine.")) if j["model"] in has else (404, {"error": {"type": "not_found_error", "code": "model_not_found", "message": f"model: {j['model']}"}})
+        def listed(**ends): e.lists = {"/openai/models" if own else "/ada/models" + "?limit=1000" * (way is Messages): {"data": [{"id": m, "created": 1700000000 - i, "shutdown_date": ends.get(m)} for i, m in enumerate(has)]}}
+        def again(): n = len(e.fetched); e.again(); e.page(); e.until(lambda: len(e.fetched) > n, "the list"); time.sleep(0.3)
+        ask = lambda *script: (lambda r: ([j["model"] for j in r[2]], r[1]))(e.ask("Hello?", *script)); e.brain = brain
+        try:
+            listed(); again(); got = ask(); assert got == (["sun-4-large", "sun-6-large"], "Fine."), got
+            got = ask(); assert got == (["sun-6-large"], "Fine."), got; again(); got = ask(); assert got == (["sun-6-large"], "Fine."), got
+            r = tried(); assert r["model"] == "sun-4-large" and r["now"] == {"model": "sun-6-large"} and r["tried"]["what"] == "none", r
+            yield "a model that is gone: its successor answers, is asked at once the next time, and the page has both"
+            got = ask(way.use(("call_1", "set_volume", {"change": 1})), (404, {"error": {"message": "model: gone", "code": "model_not_found"}})); assert got[0] == ["sun-6-large"] * 2 and got[1].startswith("I started on that"), got
+            yield "gone in the middle of an answer: what was done is not done again"
+            e.conf["routes"][0]["model"] = "moon-1-large"; has.append(THINKS); e.configure(); models, said = ask()
+            assert (models, said) == ((["moon-1-large", THINKS], "Fine.") if own else (["moon-1-large"], "Ada doesn't know the model I ask it for. Please check it on my settings page.")), (models, said)
+            yield "none is like it: " + ("the suggested one" if own else "no other is taken, which might cost more or make pictures")
+            if own:
+                has.append("star-1"); has.append("star-2"); listed(**{"star-1": "2020-01-01"}); e.conf["routes"][0]["model"] = "star-1"; e.configure(); again(); got = ask(); assert got == (["star-2"], "Fine."), got
+                yield "a model past its last day is not asked for"
+        finally: e.stop()
+    for s in (tools, words, effort, gone): s.__name__ = f"{way.__name__.lower()}_{s.__name__}"; yield s
 
 
 if __name__ == "__main__": play([s for way in (Messages, Responses, Chat) for s in scenes(way)], 26500)

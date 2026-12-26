@@ -6,7 +6,7 @@ they run at the same time: `fake_direct_speak.py [scene ...]`."""
 import array, asyncio, base64, json, math, os, re, signal, sys, threading, time
 from aiohttp import WSMsgType, web
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from fake_direct_faults import CLOUD, ROOT, Browser, Echo, now, play, text
+from fake_direct_faults import CLOUD, ROOT, Echo, now, play, text
 
 CATALOG = json.load(open(f"{ROOT}/catalog.json"))["services"]["openai"]; HEARS, SAYS, VOICE = CATALOG["listen"]["model"], CATALOG["speak"]["model"], CATALOG["speak"]["voice"]
 tone = lambda secs, hz=400: array.array("h", (int(6000 * math.sin(2 * math.pi * hz * i / 24000)) for i in range(int(secs * 24000)))).tobytes()
@@ -88,7 +88,6 @@ def scene(port, brain=lambda service, j: text("Fine."), conf=(), service=None, *
     s = service or OpenAI(); echo = Echo(port, brain, HASSMIC_OPENAI=s.url, **env); s.echo = echo
     echo.conf.update(listen={}, speak={}, keys=[{"url": s.url, "key": s.key}, {"url": echo.at("claude"), "key": "K-claude"}]); echo.conf.update(conf); echo.configure(); return s, echo
 def played(echo): return open(echo.f("play.raw"), "rb").read() if os.path.exists(echo.f("play.raw")) else b""
-def again(echo): old = echo.browser.sk; echo.stop(); echo.start(); echo.browser = Browser(echo.port + 1, old); assert echo.browser.login() == "approved", "the browser is not known any more"
 def heard(echo, pcm, what="the sound"): echo.until(lambda: pcm in played(echo), what)
 def how(echo): d = echo.page(); return d["trouble"] and (d["trouble"]["who"], d["trouble"]["what"]), d["speak"], d["listen"]
 
@@ -162,7 +161,7 @@ def broken(port):
             if name == "no credit": assert "exceeded your current quota" in tried["said"], tried
             s.script.clear(); set_(); echo.conf["speak"]["backup"] = {"url": echo.at("tts"), "key": "K-tts"}; echo.conf["place"] = name; echo.configure(); echo.write("speech", "cloud\n"); echo.begin("Hello?"); echo.until(second, f"{name}: the second service")
             assert second() == ["Fine."], second(); time.sleep(0.2)
-            again(echo)       # (it is not asked first again for a minute)
+            echo.again()       # (it is not asked first again for a minute)
             yield f"{name}: the page says so, and a second service speaks"
         s.refuse = None; s.script.clear(); assert s.key not in echo.log(), "the key in the log"
         gate = threading.Event(); echo.conf["speak"].pop("backup"); echo.configure(); echo.brain = lambda service, j: gate.wait(10) and text("Late."); n = len(s.sessions); echo.begin("Hello?"); echo.until(lambda: len(s.sessions) > n and s.sessions[-1].got, "the connection")
@@ -171,7 +170,7 @@ def broken(port):
         async def half(x): await x.begin(); await x.sound(s.voice); await x.ws.close(code=1011, message=b"internal error")
         s.script[:] = [half]; echo.ask("Hello?"); echo.until(lambda: how(echo)[0] == ("Speaking", "down"), "why it ended"); assert len(echo.said()) == 1, "said twice"
         yield "it breaks off in the middle: not said again"
-        s.off(); echo.conf["listen"] = {"url": echo.at("stt"), "key": "K"}; echo.conf["speak"]["backup"] = {"url": echo.at("tts"), "key": "K-tts"}; echo.configure(); again(echo); _, words = echo.ask("Hello?")
+        s.off(); echo.conf["listen"] = {"url": echo.at("stt"), "key": "K"}; echo.conf["speak"]["backup"] = {"url": echo.at("tts"), "key": "K-tts"}; echo.configure(); echo.again(); _, words = echo.ask("Hello?")
         assert words == "Late." and second() == ["Late."] and how(echo)[1]["tried"]["what"] == "unreachable", (words, how(echo))
         yield "nobody answers there: the second service speaks"
     except BaseException: print(echo.log()[-3000:]); raise
@@ -185,7 +184,7 @@ def names(port):
     try:
         s.models |= {"say-old": None, "hear-old": None}; said, was = ask(); assert said[0] == "say-old" and said[-1] == SAYS and at() == VOICE and was == ["hear-old", HEARS], (said, was)
         yield "settings from before: the service has neither the models nor the voice any more, and the Echo hears and speaks all the same"
-        assert ask() == ([SAYS], [HEARS]) and at() == VOICE; how(echo); again(echo); assert ask() == ([SAYS], [HEARS]) and at() == VOICE
+        assert ask() == ([SAYS], [HEARS]) and at() == VOICE; how(echo); echo.again(); assert ask() == ([SAYS], [HEARS]) and at() == VOICE
         _, speak, listen = how(echo); assert speak["model"] == "say-old" and speak["now"] == {"model": SAYS, "voice": VOICE} and listen["now"] == {"model": HEARS} and speak["tried"]["what"] == listen["tried"]["what"] == "none", (speak, listen)
         yield "it asks only once, also after a restart, and the page has both: what is set and what is used"
         s.says.add("tomorrow-9"); s.voices.add("zoe"); echo.conf["speak"] = {"model": "tomorrow-9", "voice": "zoe"}; s.hears.add("ear-9"); echo.conf["listen"] = {"model": "ear-9"}; echo.configure(); assert ask() == (["tomorrow-9"], ["ear-9"]) and at() == "zoe"
@@ -193,11 +192,11 @@ def names(port):
         next_ = re.sub(r"\d[\d.]*", "77", SAYS); hears = HEARS + "-77"
         s.models = {"gpt-6-mini": None, "gpt-realtime-whisper": None, next_ + "-old": "2099-01-01", next_: None, hears: None}; s.says, s.hears = {next_}, {hears}; echo.conf.update(speak={}, listen={}); echo.configure(); ask(); assert ask() == ([next_], [hears]), how(echo)
         yield "the suggested ones are gone as well: the likest that the service lists"
-        s.models = {"x-ear": "2020-01-01", hears: None, "x-say": "2099-02-26", next_: None, SAYS: None}; s.says |= {"x-say", SAYS}; s.hears |= {"x-ear"}; echo.conf.update(speak={"model": "x-say"}, listen={"model": "x-ear"}); echo.configure(); n = s.lists; again(echo)
+        s.models = {"x-ear": "2020-01-01", hears: None, "x-say": "2099-02-26", next_: None, SAYS: None}; s.says |= {"x-say", SAYS}; s.hears |= {"x-ear"}; echo.conf.update(speak={"model": "x-say"}, listen={"model": "x-ear"}); echo.configure(); n = s.lists; echo.again()
         echo.until(lambda: s.lists > n, "the list"); time.sleep(0.3); assert ask() == (["x-say"], [hears]); d = how(echo); assert d[1]["now"]["ends"] == "2099-02-26" and d[2]["now"] == {"model": hears}, d
         yield "a model past its last day is not asked for any more; one that has a day is, and the page knows it"
         n = s.lists; ask(); assert s.lists == n, "the list read with every question"
-        s.list_status = 403; s.hears.add(HEARS); echo.conf.update(speak={"model": "gone"}, listen={"model": "gone"}); echo.configure(); again(echo); said, was = ask(); assert said[-1] == SAYS and was[-1] == HEARS, (said, was)
+        s.list_status = 403; s.hears.add(HEARS); echo.conf.update(speak={"model": "gone"}, listen={"model": "gone"}); echo.configure(); echo.again(); said, was = ask(); assert said[-1] == SAYS and was[-1] == HEARS, (said, was)
         yield "a key that may not read the list: the suggested ones"
         s.older.add("ear-1"); echo.conf["listen"] = {"model": "ear-1", "language": "en"}; echo.configure(); ask(); f = [i[2] for i in echo.seen if i[0] == "heard"]; assert "languages[]" in f[0] and f[1]["language"] == "en" and "languages[]" not in f[1], f
         echo.ask("Hello?"); [f] = [i[2] for i in echo.seen if i[0] == "heard"]; assert f["language"] == "en", f

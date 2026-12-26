@@ -18,9 +18,12 @@ now = time.monotonic
 class Echo:
     """A pretend Echo and its services.  BRAIN(service, request) answers for the AIs: a body, or (status, body)"""
     def __init__(self, port, brain, routes=None, **env):
-        self.port, self.brain, self.words, self.seen, self.state = port, brain, "Do it.", [], tempfile.mkdtemp(); echo = self; self.voice = self.browser = None; self.hear = lambda: None
+        self.port, self.brain, self.words, self.seen, self.state, self.lists, self.fetched = port, brain, "Do it.", [], tempfile.mkdtemp(), {}, []; echo = self; self.voice = self.browser = None; self.hear = lambda: None
         class Cloud(BaseHTTPRequestHandler):
             def log_message(self, *a): pass
+            def do_GET(self):                               # a service's list of what it has: lists[path]; fetched: (path, headers)
+                echo.fetched.append((self.path, dict(self.headers))); out = json.dumps(echo.lists.get(self.path)).encode()
+                self.send_response(200 if self.path in echo.lists else 404); self.send_header("Content-Length", str(len(out))); self.end_headers(); self.wfile.write(out)
             def do_POST(self):
                 body = self.rfile.read(int(self.headers["Content-Length"])); service, _, path = self.path[1:].partition("/")
                 kind = {"audio/transcriptions": "heard", "audio/speech": "said"}.get(path, "asked")
@@ -51,6 +54,10 @@ class Echo:
                                      env=dict(os.environ, HASSMIC_STATE=self.state, HASSMIC_PLAY=self.f("play.raw"), HASSMIC_CAP=self.f("cap.raw"), HASSMIC_CLOCK_FROM=self.f("clock-from"), **self.env))
         wait_port(self.port); time.sleep(0.3)
     def stop(self, how=signal.SIGTERM): self.proc.send_signal(how); self.proc.wait(5)
+    def again(self):
+        """it starts again, and still knows the page"""
+        self.stop(); self.start()
+        if self.browser: self.browser = Browser(self.port + 1, self.browser.sk); assert self.browser.login() == "approved", "the browser is not known any more"
 
     def until(self, pred, what, timeout=14):
         t = now() + timeout

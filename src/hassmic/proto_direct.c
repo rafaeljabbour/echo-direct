@@ -143,9 +143,9 @@ static const char *service_url(const struct json *j, int obj, char *out, size_t 
 #define KEY_MAX 400
 #define USES (2 * ROUTES_MAX + 4)
 struct use { const char *as; int o; };
-enum { HEAR, SAY };
-static const char *const parts[] = { "listen", "speak" };
-static int part_of(const char *as) { return !strcmp(as, parts[HEAR]) ? HEAR : !strcmp(as, parts[SAY]) ? SAY : -1; }
+enum { HEAR, SAY, THINK, LIVE };
+static const char *const parts[] = { "listen", "speak", "ai", "live" }, *const jobs[] = { "listen", "speak", "think", "live" };       /* as catalog.json calls them */
+static int part_of(const char *as) { int i = 0; while (strcmp(as, parts[i])) i++; return i; }
 static int uses(const struct json *j, struct use *u)
 {
     int n = 0;
@@ -207,6 +207,17 @@ static const char *service_key(int o, char *out, size_t cap)
 
 static const struct ai_service *ai_of(int o) { char u[256], api[24]; service_url(&conf, o, u, sizeof u); return ai_at(conf_str(o, "api", "openai", api, sizeof api), u); }
 static const struct speech_service *speech_of(int o) { char u[256]; return speech_at(service_url(&conf, o, u, sizeof u)); }
+/* Where O says what it is asked for as PART: a conversation has a place of its own in its AI's entry */
+static int entry_of(int part, int o) { return part == LIVE ? json_get(&conf, o, "live") : o; }
+/* The catalog's suggestion for it: WHAT is "model" or "voice" */
+static const char *usual_of(int part, int o, const char *what, char *out, size_t cap)
+{
+    char id[20];
+    if (part == LIVE) conf_str(entry_of(part, o), "service", "", id, sizeof id); else snprintf(id, sizeof id, "%s", part == THINK ? ai_of(o)->id : speech_of(o)->id);
+    return catalog_name(id, jobs[part], what, out, cap);
+}
+/* It is for that very service, not for any that is made alike */
+static int its_own(int part, int o) { return part == LIVE || (part == THINK ? ai_of(o)->base : speech_of(o)->base) != NULL; }
 
 /* ---------------------------------------------------------------- which AI: the request's first word */
 
@@ -315,8 +326,9 @@ static enum trouble trouble_of(int status, const struct buf *b)
 
 /* In a question or in a test: what the settings page says of it.  A result is found by all that the request depended on (ID),
  * so after a change of the key, the model or the address there is none.  Known after a restart too, but for the service's
- * own words: state/direct-tried has a line for each, "<id> <trouble> <model> <voice>".  The last two, "-" for none, are what a
- * speech service took in the place of a name it did not have (with_names) */
+ * own words: state/direct-tried has a line for each, "<id> <trouble> <model> <voice>".  The last two, "-" for none, are what the
+ * service took in the place of a name it did not have (with_names) */
+#define UNNAMED "."                         /* no voice at all, which leaves it to the service */
 typedef uint8_t use_id[16];
 struct names { char model[100], voice[64]; };
 static struct { use_id id; enum trouble what; long ms; char said[240]; struct names instead; } tried[USES]; static int ntried;     /* the oldest first; tried_lock, a leaf */
@@ -325,11 +337,9 @@ static pthread_mutex_t tried_lock = PTHREAD_MUTEX_INITIALIZER;
 
 static void id_of(struct use u, use_id id)
 {
-    static const char *const f[] = { "service", "voice", "api", "effort", "language" }; struct buf b = { 0 }; char v[KEY_MAX], usual[100] = ""; int part = part_of(u.as);
-    int from = strcmp(u.as, "live") ? u.o : json_get(&conf, u.o, "live");
+    static const char *const f[] = { "service", "voice", "api", "effort", "language" }; struct buf b = { 0 }; char v[KEY_MAX], usual[100]; int part = part_of(u.as), from = entry_of(part, u.o);
     puts_(&b, u.as);
-    if (part >= 0) catalog_name(speech_of(u.o)->id, parts[part], "model", usual, sizeof usual);
-    put_json(&b, conf_str(from, "model", usual, v, sizeof v));
+    put_json(&b, conf_str(from, "model", usual_of(part, u.o, "model", usual, sizeof usual), v, sizeof v));
     put_json(&b, service_url(&conf, u.o, v, sizeof v)); put_json(&b, service_key(u.o, v, sizeof v));
     for (size_t i = 0; i < sizeof f / sizeof *f; i++) put_json(&b, conf_str(from, f[i], "", v, sizeof v));
     if (part == SAY) puts_(&b, speech_of(u.o)->way->id);
@@ -360,7 +370,7 @@ static int tried_at(const use_id id)        /* its place in TRIED, -1; tried_loc
     for (int i = 0; i < ntried; i++) if (!memcmp(tried[i].id, id, sizeof(use_id))) return i;
     return -1;
 }
-static __thread struct names took;          /* what this thread's last speech request was done with, where that was not what the settings say */
+static __thread struct names took;          /* what this thread's last request was done with, where that was not what the settings say */
 /* U's request ended with T, after MS (0: a question, whose time says little).  `said` has the service's words */
 static void did_go(struct use u, enum trouble t, long ms)
 {
@@ -373,7 +383,7 @@ static void did_go(struct use u, enum trouble t, long ms)
         if (ntried == USES) memmove(tried, tried + 1, sizeof *tried * (size_t)--ntried);
         i = ntried++; memset(&tried[i], 0, sizeof *tried); memcpy(tried[i].id, id, sizeof id);
     }
-    if (!t && part_of(u.as) >= 0) { new |= memcmp(&tried[i].instead, &took, sizeof took) != 0; tried[i].instead = took; }
+    if (!t) { new |= memcmp(&tried[i].instead, &took, sizeof took) != 0; tried[i].instead = took; }
     tried[i].what = t; tried[i].ms = ms; snprintf(tried[i].said, sizeof tried[i].said, "%s", t ? said : "");
     if (new) {                              /* (not after every question: it is flash) */
         struct buf b = { 0 };
@@ -528,36 +538,45 @@ static enum trouble ask(const char *what, const char *base, const char *path, co
     return failed_with(what, &f, out->p ? out : NULL);
 }
 
-/* ---------------------------------------------------------------- speech: what a model and a voice are called */
+/* ---------------------------------------------------------------- what a model and a voice are called */
 
 /* Names are the settings', else the catalog's first suggestion, and go to the service as they are.  Which it has, and until
  * when, it says itself: in its list of models (direct_models.c), or by refusing one */
 static struct names suggested(int part, int o)
 {
-    struct names n; const char *id = speech_of(o)->id;
-    catalog_name(id, parts[part], "model", n.model, sizeof n.model); catalog_name(id, parts[part], "voice", n.voice, sizeof n.voice);
+    struct names n;
+    usual_of(part, o, "model", n.model, sizeof n.model); usual_of(part, o, "voice", n.voice, sizeof n.voice);
     return n;
 }
 static struct names names_set(int part, int o)
 {
-    struct names n, usual = suggested(part, o);
-    conf_str(o, "model", usual.model, n.model, sizeof n.model); conf_str(o, "voice", usual.voice, n.voice, sizeof n.voice);
+    struct names n, usual = suggested(part, o); int e = entry_of(part, o);
+    conf_str(e, "model", usual.model, n.model, sizeof n.model); conf_str(e, "voice", usual.voice, n.voice, sizeof n.voice);
     return n;
 }
-/* What another model is to be like: at a service that has a suggestion of its own that, else the one that was chosen */
-static struct names likeness(int part, int o) { return speech_of(o)->base ? suggested(part, o) : names_set(part, o); }
+/* What another model is to be like: at a service that has a suggestion of its own that, else the one that was chosen.  And always
+ * that for thinking: who chose a large or a small one meant it, and pays for it */
+static struct names likeness(int part, int o) { return part != THINK && its_own(part, o) ? suggested(part, o) : names_set(part, o); }
+static const int does[] = { [THINK] = DOES_THINK, [LIVE] = DOES_LIVE };
+/* MODEL, or another like LIKE when its last day has come */
+static void lasting(const char *base, const char *like, int part, char model[100])
+{
+    char ends[11], other[100];
+    if (model_ends(base, model, ends) && model_like(base, like, does[part], 0, other, sizeof other)) memcpy(model, other, sizeof other);
+}
 /* What O's service is asked for now: what it took the last time in the place of a name it did not have; and in the place of a
  * model whose last day has come, another */
 static struct names names_now(int part, int o)
 {
-    struct names n = names_set(part, o); use_id id; char base[256], ends[11], other[100];
+    struct names n = names_set(part, o); use_id id; char base[256];
     id_of((struct use){ parts[part], o }, id); service_url(&conf, o, base, sizeof base);
     pthread_mutex_lock(&tried_lock);
     int i = tried_at(id);
     if (i >= 0 && tried[i].instead.model[0]) memcpy(n.model, tried[i].instead.model, sizeof n.model);
     if (i >= 0 && tried[i].instead.voice[0]) memcpy(n.voice, tried[i].instead.voice, sizeof n.voice);
+    if (!strcmp(n.voice, UNNAMED)) n.voice[0] = 0;
     pthread_mutex_unlock(&tried_lock);
-    if (model_ends(base, n.model, ends) && model_like(base, likeness(part, o).model, 0, other, sizeof other)) memcpy(n.model, other, sizeof n.model);
+    lasting(base, likeness(part, o).model, part, n.model);
     return n;
 }
 static void names_forget(int part, int o)   /* a test asks for what is set, whatever was refused before */
@@ -568,9 +587,10 @@ static void names_forget(int part, int o)   /* a test asks for what is set, what
 
 #define MODELS_TRIED 4
 /* ONE with O's names.  Where its service does not have the model or the voice, with another: a retired name must not make the
- * Echo deaf or mute.  What went well is in `took` for did_go */
+ * Echo deaf, mute or without an answer.  What went well is in `took` for did_go */
 static enum trouble with_names(int part, int o, enum trouble (*one)(int o, const struct names *n, void *arg), void *arg)
 {
+    static const char *const what[] = { "speech to text", "text to speech", "thinking", "live" };
     const struct names set = names_set(part, o), usual = suggested(part, o), like = likeness(part, o); struct names n = names_now(part, o);
     char seen[MODELS_TRIED][100], base[256], key[KEY_MAX], why[sizeof said]; int models = 1;
     memcpy(seen[0], n.model, sizeof seen[0]);
@@ -580,20 +600,20 @@ static enum trouble with_names(int part, int o, enum trouble (*one)(int o, const
         if (t == T_MODEL && models < MODELS_TRIED) {
             char *next = seen[models]; int found = 0, last = 0;
             for (int i = 0; !found && !last; i++) {
-                if (!model_like(base, like.model, i, next, sizeof seen[0])) { last = 1; memcpy(next, usual.model, sizeof seen[0]); if (!speech_of(o)->base) break; }
+                if (!model_like(base, like.model, does[part], i, next, sizeof seen[0])) { last = 1; memcpy(next, usual.model, sizeof seen[0]); if (!its_own(part, o)) break; }
                 found = 1; for (int k = 0; k < models; k++) if (!strcmp(seen[k], next)) found = 0;
             }
             if (!found) break;
             models++; memcpy(n.model, next, sizeof n.model);
         } else if (t == T_REFUSED && n.voice[0] && (strcasestr(said, "voice") || strstr(said, n.voice))) snprintf(n.voice, sizeof n.voice, "%s", strcmp(n.voice, usual.voice) ? usual.voice : "");
         else break;
-        fprintf(stderr, "direct: %s: once more with the model %s%s%s\n", part == HEAR ? "speech to text" : "text to speech", n.model, n.voice[0] ? " and the voice " : "", n.voice);
+        fprintf(stderr, "direct: %s: once more with the model %s%s%s\n", what[part], n.model, n.voice[0] ? " and the voice " : "", n.voice);
         t = one(o, &n, arg);
     }
     if (!t) {
         memset(&took, 0, sizeof took);
         if (strcmp(n.model, set.model)) snprintf(took.model, sizeof took.model, "%s", n.model);
-        if (strcmp(n.voice, set.voice)) snprintf(took.voice, sizeof took.voice, "%s", n.voice);
+        if (strcmp(n.voice, set.voice)) snprintf(took.voice, sizeof took.voice, "%s", n.voice[0] ? n.voice : UNNAMED);
     } else if (t == T_MODEL || t == T_REFUSED) { t = first; snprintf(said, sizeof said, "%s", why); }       /* no other did either: what was wrong with the first */
     return t;
 }
@@ -740,27 +760,28 @@ static void told_first(struct buf *b)
     if (conf_str(0, "place", "", place, sizeof place)[0]) { puts_(b, " The speaker is in "); puts_(b, place); puts_(b, "."); }
 }
 
-/* ROUTE's answer to Q, the last turns sent along with EARLIER, and with its tools: to be freed, or NULL and *WHY.  DID: what it did for it */
-static char *think(int route, const char *q, int earlier, struct buf *did, enum trouble *why)
+/* ROUTE's answer to Q, the last turns sent along with EARLIER, and with its tools: to be freed, or NULL.  DID: what it did for it */
+struct question { const char *q; int earlier; struct buf *did; char *answer; };
+static enum trouble think_as(int route, const struct names *names, void *arg)
 {
-    char base[256], key[KEY_MAX], model[100], effort[16], place[100], *answer = NULL; struct buf talk = { 0 }, about = { 0 };
+    struct question *of = arg; const char *q = of->q, *model = names->model; int earlier = of->earlier; struct buf *did = of->did; enum trouble why = T_ODD;
+    char base[256], key[KEY_MAX], effort[16], place[100], *answer = NULL; struct buf talk = { 0 }, about = { 0 };
     const struct ai_way *way = ai_of(route)->way;
     int no = earlier ? spared((struct use){ "ai", route }) : NO_TOOLS, learned = 0;
-    service_url(&conf, route, base, sizeof base); service_key(route, key, sizeof key); conf_str(route, "model", "", model, sizeof model); conf_str(route, "effort", way->effort, effort, sizeof effort);
+    service_url(&conf, route, base, sizeof base); service_key(route, key, sizeof key); conf_str(route, "effort", way->effort, effort, sizeof effort);
     conf_str(0, "place", "", place, sizeof place);
     told_first(&about);
     size_t bare = about.n;
     if (!(no & (NO_TOOLS | NO_HANDS))) mcp_about(&about, stopper);
     begin_talk(&talk, way, earlier, !(no & NO_TOOLS), q);
-    *why = T_ODD;
     for (int round = 0, more = 1; more && round <= ROUNDS; round++) {
         struct buf b = { 0 }, out = { 0 }, tools = { 0 }; struct json j = { 0 }; struct ai_said s = { 0 }; int lent = 0;
         const char *e = no & NO_EFFORT ? way->least : effort;
         if (!(no & NO_TOOLS)) { tools_list(&tools, way->tools); if (!(no & NO_HANDS)) lent = mcp_list(&tools, way->tools); }
         way->body(&b, &(struct ai_ask){ .model = model, .effort = e, .about = about.p ? about.p : "", .talk = &talk, .tools = &tools, .last = round == ROUNDS });      /* (the last time it says what came of it) */
         b.bad |= talk.bad | about.bad | tools.bad; more = 0;
-        *why = ask(model, base, way->path, way->auth, key, way->headers, &b, &out);
-        if (*why == T_REFUSED) {            /* once more without what it may be for: some models take no tools, some no effort, and some not both */
+        why = ask(model, base, way->path, way->auth, key, way->headers, &b, &out);
+        if (why == T_REFUSED) {             /* once more without what it may be for: some models take no tools, some no effort, and some not both */
             int less = strcmp(e, way->least) && strcasestr(said, "effort") ? NO_EFFORT : lent ? NO_HANDS : tools.n && !did->n && strcasestr(said, "tool") ? NO_TOOLS : 0;
             if (less) {
                 fprintf(stderr, "direct: %s: once more without %s\n", model, less == NO_EFFORT ? "an effort" : less == NO_HANDS ? "the connected services' tools" : "tools");
@@ -768,8 +789,8 @@ static char *think(int route, const char *q, int earlier, struct buf *did, enum 
                 if (less == NO_TOOLS) begin_talk(&talk, way, earlier, 0, q);
                 no |= less; learned = more = 1; round--;
             }
-        } else if (!*why) {
-            *why = T_ODD;
+        } else if (!why) {
+            why = T_ODD;
             if (learned) { spare_it((struct use){ "ai", route }, no); learned = 0; }
             if (out.p && !json_parse(&j, out.p, out.n)) way->read(&j, &s);
             if (s.n && round < ROUNDS) {
@@ -782,8 +803,14 @@ static char *think(int route, const char *q, int earlier, struct buf *did, enum 
         json_free(&j); buf_free(&b); buf_free(&out); buf_free(&tools); ai_free(&s);
     }
     crypto_wipe(key, sizeof key); buf_free(&talk); buf_free(&about);
-    if (answer) *why = T_NONE;
-    return answer;
+    of->answer = answer;
+    return answer ? T_NONE : why == T_MODEL && did->n ? T_DOWN : why;       /* (another model would do again what is done) */
+}
+static char *think(int route, const char *q, int earlier, struct buf *did, enum trouble *why)
+{
+    struct question a = { q, earlier, did, NULL };
+    *why = with_names(THINK, route, think_as, &a);
+    return a.answer;
 }
 
 /* ---------------------------------------------------------------- the reply */
@@ -952,29 +979,31 @@ static void put_turns(struct buf *b)
 }
 
 /* Connects to ROUTE's live service (TRY_: only that); FIRST or PCM is what the user said to begin with */
-static int live_with(int route, const char *first, const int16_t *pcm, size_t n, int try_, struct fault *f)
+struct opening { const char *first; const int16_t *pcm; size_t n; int try_; };
+static enum trouble live_as(int route, const struct names *names, void *arg)
 {
     static const char more[] = " This is a live conversation: the user hears you while you speak and may interrupt you at any time. Take short turns, as people do when they talk. "
         "When the user says goodbye or wants to stop, say goodbye in a few words and use end_conversation. Use it as well after you started music or the radio, which cannot be heard "
         "during a conversation. What is clearly not said to you needs no answer.";
-    int l = json_get(&conf, route, "live"), rc, without = 0; char service[20], url[256], key[400], model[100], voice[64], name[80], place[100], usual[100], says[64], hears[100]; struct buf about = { 0 };
-    conf_str(l, "service", "", service, sizeof service); catalog_name(service, "live", "model", usual, sizeof usual); catalog_name(service, "live", "voice", says, sizeof says);
-    told_first(&about); puts_(&about, more); if (!try_) put_turns(&about);
+    const struct opening *o = arg; struct fault f; enum trouble t; int without = 0;
+    char service[20], url[256], key[400], name[80], place[100], hears[100], like[100]; struct buf about = { 0 };
+    conf_str(entry_of(LIVE, route), "service", "", service, sizeof service); service_url(&conf, route, url, sizeof url);
+    catalog_name(service, "listen", "model", hears, sizeof hears); memcpy(like, hears, sizeof like); lasting(url, like, HEAR, hears);
+    told_first(&about); puts_(&about, more); if (!o->try_) put_turns(&about);
     size_t bare = about.n;
-    struct live_ask a = { .service = service, .url = service_url(&conf, route, url, sizeof url), .key = service_key(route, key, sizeof key),
-        .model = conf_str(l, "model", usual, model, sizeof model), .voice = conf_str(l, "voice", says, voice, sizeof voice), .hears = catalog_name(service, "listen", "model", hears, sizeof hears), .name = conf_str(route, "title", "that AI", name, sizeof name),
-        .place = conf_str(0, "place", "", place, sizeof place), .first = first, .pcm = pcm, .n = n, .over = live_over, .kept = remember, .lent = !spared((struct use){ "live", route }) };
+    struct live_ask a = { .service = service, .url = url, .key = service_key(route, key, sizeof key), .model = names->model, .voice = names->voice, .hears = hears, .name = conf_str(route, "title", "that AI", name, sizeof name),
+        .place = conf_str(0, "place", "", place, sizeof place), .first = o->first, .pcm = o->pcm, .n = o->n, .over = live_over, .kept = remember, .lent = !spared((struct use){ "live", route }) };
     for (;;) {
         if (a.lent) mcp_about(&about, stopper);
         a.about = about.p ? about.p : "";
-        rc = try_ ? live_try(&a, f) : live_talk(&a, stopper, f);
-        if (!rc || !f->lent || fault_trouble(f) != T_REFUSED) break;
+        t = (o->try_ ? live_try(&a, &f) : live_talk(&a, stopper, &f)) ? fault_trouble(&f) : T_NONE;
+        if (t != T_REFUSED || !f.lent) break;
         fprintf(stderr, "direct: live: once more without the connected services' tools\n");     /* perhaps it was for one of theirs */
         a.lent = 0; without = 1; about.p[about.n = bare] = 0;
     }
-    if (!rc && without) spare_it((struct use){ "live", route }, NO_HANDS);
+    if (!t && without) spare_it((struct use){ "live", route }, NO_HANDS);
     crypto_wipe(key, sizeof key); buf_free(&about);
-    return rc;
+    return t;
 }
 
 /* ---------------------------------------------------------------- the worker */
@@ -985,15 +1014,15 @@ static void failed(unsigned run) { pthread_mutex_lock(&core_lock); if (run == ge
 /* The run goes over into a conversation with ROUTE, or ends with the reason why not */
 static void go_live(unsigned run, int route, const char *first, const int16_t *pcm, size_t n)
 {
-    char name[80], sorry[300]; struct fault f;
+    char name[80], sorry[300];
     conf_str(route, "title", "that AI", name, sizeof name);
     colour(run, at_home(route));
-    if (!live_with(route, first, pcm, n, 0, &f)) {
+    enum trouble t = with_names(LIVE, route, live_as, &(struct opening){ first, pcm, n, 0 });
+    if (!t) {
         noted(T_NONE, name); did_go((struct use){ "live", route }, T_NONE, 0);
         pthread_mutex_lock(&core_lock); if (run == gen) core_pipeline_finish(); pthread_mutex_unlock(&core_lock);
         return;
     }
-    enum trouble t = fault_trouble(&f);
     if (t == T_CUT || !mine(run)) return;
     if (t == T_HERE) snprintf(sorry, sizeof sorry, troubles[t].say, said);
     else {
@@ -1453,8 +1482,8 @@ static void clock_wait(void)
 }
 static enum trouble try_one(struct use u)
 {
-    enum trouble t = T_ODD; size_t bytes = 0; int part = part_of(u.as);
-    if (part >= 0) names_forget(part, u.o);
+    enum trouble t = T_ODD; size_t bytes = 0;
+    names_forget(part_of(u.as), u.o);
     if (!strcmp(u.as, "listen")) {
         char text[300]; int16_t *pcm = calloc(RATE, sizeof *pcm);       /* a second of silence: whether it answers, not what it hears */
         if (pcm) t = transcribe(u.o, pcm, RATE, text, sizeof text);
@@ -1463,9 +1492,8 @@ static enum trouble try_one(struct use u)
         t = voice_it(u.o, "Hello.", count, &bytes);
         if (!t && bytes < SPEECH_RATE / 10) t = T_ODD;
     } else if (!strcmp(u.as, "live")) {
-        struct fault f;
         if (direct_running()) mcp_fresh(&conf);         /* with all that a conversation is given */
-        t = live_with(u.o, NULL, NULL, 0, 1, &f) ? fault_trouble(&f) : T_NONE;
+        t = with_names(LIVE, u.o, live_as, &(struct opening){ .try_ = 1 });
     } else {
         struct buf did = { 0 };
         free(think(u.o, "Say hello in one short sentence.", 0, &did, &t)); buf_free(&did);
@@ -1605,21 +1633,26 @@ static void status_tried(struct buf *b, const char *key, struct use u)
     else { snprintf(v, sizeof v, "{\"ms\":%ld", tried[i].ms); puts_(b, v); put_pair(b, "what", troubles[tried[i].what].id); put_pair(b, "said", tried[i].said); puts_(b, "}"); }
     pthread_mutex_unlock(&tried_lock);
 }
+/* KEY: what U's service is asked for now, which may be something else than what is set */
+static void status_now(struct buf *b, const char *key, struct use u)
+{
+    int part = part_of(u.as); struct names n = names_now(part, u.o); char url[256], ends[11];
+    model_ends(service_url(&conf, u.o, url, sizeof url), n.model, ends);
+    puts_(b, ",\""); puts_(b, key); puts_(b, "\":{\"model\":"); put_json(b, n.model);
+    if (part != HEAR && part != THINK) put_pair(b, "voice", n.voice);
+    if (ends[0]) put_pair(b, "ends", ends);
+    puts_(b, "}");
+}
 static void status_service(struct buf *b, struct use u)
 {
-    int o = u.o, part = part_of(u.as);
+    int o = u.o;
     static const char *const f[] = { "title", "api", "url", "model", "effort", "language", "voice" }; char v[KEY_MAX], url[256];
     puts_(b, "{\"has_key\":"); puts_(b, service_key(o, v, sizeof v)[0] ? "true" : "false");
     crypto_wipe(v, sizeof v);
     for (size_t i = 0; i < sizeof f / sizeof *f; i++) if (conf_str(o, f[i], "", v, sizeof v)[0]) put_pair(b, f[i], v);
     put_pair(b, "goes_to", service_url(&conf, o, url, sizeof url));
     if (own_label(o, v, sizeof v)[0]) put_pair(b, "own", v);
-    if (part >= 0) {                        /* what it is asked for now, which may be something else than what is set */
-        struct names n = names_now(part, o); model_ends(url, n.model, v);
-        puts_(b, ",\"now\":{\"model\":"); put_json(b, n.model); if (part == SAY) put_pair(b, "voice", n.voice);
-        if (v[0]) put_pair(b, "ends", v);
-        puts_(b, "}");
-    }
+    status_now(b, "now", u);
     status_tried(b, "tried", u);
 }
 char *direct_status(void)
@@ -1652,7 +1685,7 @@ char *direct_status(void)
         int k = 0;
         if (n++) puts_(&b, ",");
         status_service(&b, (struct use){ "ai", r });
-        if (json_get(&conf, r, "live") >= 0) { puts_(&b, ",\"live\":"); wire_raw(&b, &conf, json_get(&conf, r, "live")); status_tried(&b, "live_tried", (struct use){ "live", r }); }
+        if (json_get(&conf, r, "live") >= 0) { puts_(&b, ",\"live\":"); wire_raw(&b, &conf, json_get(&conf, r, "live")); status_now(&b, "live_now", (struct use){ "live", r }); status_tried(&b, "live_tried", (struct use){ "live", r }); }
         puts_(&b, ",\"names\":[");
         JSON_EACH(&conf, json_get(&conf, r, "names"), t) if (json_str(&conf, t, v, 64)) { if (k++) puts_(&b, ","); put_json(&b, v); }
         puts_(&b, "]}");

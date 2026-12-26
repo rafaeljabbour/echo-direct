@@ -71,6 +71,8 @@ class Gemini(Session):
     async def on(self, j):
         if "setup" not in j: return
         if any("bad" in t["name"] for t in self.setup()[1]): await self.ws.close(code=1007, message=b"Request contains an invalid argument.")
+        elif self.setup()[2] == "models/live-old": await self.ws.close(code=1008, message=b"models/live-old is not found for API version v1beta, or is not supported for bidiGenerateContent.")
+        elif self.setup()[3] == "Gone": await self.ws.close(code=1007, message=b"Requested voice api_name 'Gone' is not available for the model.")
         else: await self.raw(setupComplete={})
     async def start(self): await self.raw(serverContent={"interrupted": True}); await self.raw(serverContent={"turnComplete": True})
     async def stop(self): pass
@@ -96,6 +98,8 @@ class OpenAI(Session):
         if j["type"] == "session.update":
             f = {"type": "audio/pcm", "rate": 24000}; s = j["session"]; assert s["type"] == "realtime" and s["audio"]["input"]["transcription"] == {"model": CATALOG["openai"]["listen"]["model"]} and s["audio"]["input"]["format"] == f == s["audio"]["output"]["format"], s
             if any("bad" in t["name"] for t in s["tools"]): await self.raw(type="error", error={"type": "invalid_request_error", "code": "invalid_function_parameters", "message": "Invalid schema for function"})
+            elif self.url.endswith("=live-old"): await self.raw(type="error", error={"type": "invalid_request_error", "code": "model_not_found", "message": "The model `live-old` does not exist or you do not have access to it."})
+            elif s["audio"]["output"].get("voice") == "Gone": await self.raw(type="error", error={"type": "invalid_request_error", "code": "invalid_value", "message": "Invalid value: 'Gone'.", "param": "session.audio.output.voice"})
             else: await self.raw(type="session.updated", session={})
         if j["type"] == "response.create" and self.busy: await self.raw(type="error", error={"type": "invalid_request_error", "code": "conversation_already_has_active_response", "message": "wait", "event_id": j.get("event_id")})
     async def start(self): OpenAI.items += 1; self.user = f"user_{OpenAI.items}"; await self.raw(type="input_audio_buffer.speech_started", audio_start_ms=0, item_id=self.user)
@@ -359,6 +363,10 @@ def main():
         write(lambda l: l.update(always=True)); m = ended(); s = talk("Buddy, tell me a joke."); assert s.texts() == ["tell me a joke."] and "speech" not in paths(), s.texts(); proc.send_signal(signal.SIGUSR2); over(s, "the button", m)
         write(lambda l: l.update(on=False)); ask("Talk to buddy"); until(lambda: spoken(), "why not"); assert "switched off" in spoken()[0], spoken(); write()
         print("ok   always live: the question is its first words; switched off: says so")
+        write(lambda l: l.update(model="live-old", voice="Gone")); n, m = len(sessions), ended(); s = talk(); assert len(sessions) > n + 2 and s.setup()[2] == "models/" + USUAL, (len(sessions) - n, s.url); proc.send_signal(signal.SIGUSR2); over(s, "the button", m)
+        n, m = len(sessions), ended(); s = talk(); assert len(sessions) == n + 1; proc.send_signal(signal.SIGUSR2); over(s, "the button", m); r = get()["routes"][1]
+        assert r["live"]["model"] == "live-old" and r["live_now"] == {"model": USUAL, "voice": CATALOG[WHICH]["live"].get("voice", "")} and r["live_tried"]["what"] == "none" == tried()["what"], r; write()
+        print("ok   a model and a voice that are gone: the conversation has the suggested ones, the next time at once, and the page has both")
         # ------------------------------------------------------------ time
         os.killpg(proc.pid, signal.SIGTERM); proc.wait(10); proc = run(HASSMIC_LIVE_QUIET_MS="2500", HASSMIC_LIVE_MAX_MS="9000")
         n = ended(); s = talk(); s.voice(440, 3); time.sleep(3.5); assert not s.over; over(s, "silence", n)

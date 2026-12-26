@@ -20,7 +20,7 @@ vm.runInContext(`${read('direct.js')}\n${read('direct_home.js')}\ndirectHomePain
 const run = (code) => vm.runInContext(code, ctx), look = (d) => { ctx.d = d; return run('look(d)'); };
 
 const works = { what: 'none', ms: 0, said: '' }, is = (what) => ({ what, ms: 0, said: 'its words' });
-const ai = (tried, more) => ({ title: 'ChatGPT', api: 'openai', model: 'm', names: [], has_key: true, goes_to: OPENAI, tried, ...more });
+const ai = (tried, more) => ({ title: 'ChatGPT', api: 'openai', model: 'm', now: { model: 'm' }, names: [], has_key: true, goes_to: OPENAI, tried, ...more });
 const SPEECH = [{ goes_to: OPENAI, listen: { model: 'hears-1' }, speak: { model: 'says-1', voice: 'one', voices: ['one', 'two'] } }, { goes_to: '', listen: { model: 'hears-0' }, speak: { model: 'says-0', voice: 'zero' } }];
 const THINK = [{ id: 'openai', goes_to: OPENAI, think: { model: 'thinks-1', models: ['thinks-1'] } }, { id: 'gemini', goes_to: 'https://generativelanguage.googleapis.com/v1beta/openai', think: { model: 'thinks-2' } }];
 const part = (tried, more) => ({ has_key: true, goes_to: OPENAI, tried, ...more });
@@ -57,9 +57,14 @@ async function main() {
 
   // hearing and speaking: what is really used is shown, with a word when that is not what was set, or has its last day
   const row = (s) => { ctx.d = all(ai(works), part(works, { now: { model: 'hears-1' } }), part(works, s)); return run("dir = d; dirSpeechRow('speak').text"); };
-  assert.match(row({ now: { model: 'says-1', voice: 'one' } }), /says-1 · one/); assert.doesNotMatch(row({ now: { model: 'says-1', voice: 'one' } }), /does not have|ends this/);
+  assert.match(row({ now: { model: 'says-1', voice: 'one' } }), /says-1 · one/); assert.doesNotMatch(row({ now: { model: 'says-1', voice: 'one' } }), /does not have|ends the model/);
   assert.match(row({ model: 'old', voice: 'gone', now: { model: 'says-1', voice: 'one' } }), /says-1 · one.*does not have the model “old” or the voice “gone”/);
-  assert.match(row({ model: 'old', now: { model: 'old', voice: 'one', ends: '2099-02-26' } }), /ends this model on February 26, 2099/);
+  assert.match(row({ model: 'old', now: { model: 'old', voice: 'one', ends: '2099-02-26' } }), /ends the model “old” on February 26, 2099/);
+  // an AI as well, in turns and live
+  const aiRow = (more) => { ctx.d = all(ai(works, more), part(works), part(works)); return run('dir = d; dirAiRow(dir.routes[0], 0).text'); };
+  assert.doesNotMatch(aiRow({}), /does not have|ends the model/);
+  assert.match(aiRow({ model: 'old', now: { model: 'new' } }), /new · OpenAI.*does not have the model “old”. The Echo uses “new” instead/);
+  assert.match(aiRow({ live: { on: true, service: 'openai', model: 'talks-0', voice: 'gone' }, live_now: { model: 'talks-1', voice: '' }, live_tried: works }), /Live.*the model “talks-0” or the voice “gone”. The Echo uses “talks-1” and the usual voice instead/);
   assert.equal(run("dirSuggests('speak', {}).model"), 'says-1'); assert.equal(run("dirSuggests('speak', { url: 'http://192.168.1.20:8790/v1' }).model"), 'says-0');
 
   // a new AI gets what the Echo suggests for its service, wherever that has it from

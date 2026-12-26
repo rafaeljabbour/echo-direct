@@ -56,7 +56,7 @@ static int parse(const struct buf *b, const char *before, struct model **out)
             json_str(&j, either(&j, k, "display_name", "displayName"), x->title, sizeof x->title);
             json_str(&j, either(&j, k, "shutdown_date", "retires_at"), x->ends, sizeof x->ends); x->stays = json_get(&j, k, "retires_at") >= 0;
             x->created = json_str(&j, json_get(&j, k, "created_at"), s, sizeof s) ? day_of(s) : json_int(&j, json_get(&j, k, "created"), 0);
-            JSON_EACH(&j, json_get(&j, k, "supportedGenerationMethods"), w) x->does |= json_streq(&j, w, "generateContent") ? DOES_THINK : json_streq(&j, w, "bidiGenerateContent") ? DOES_LIVE : 0;
+            JSON_EACH(&j, json_get(&j, k, "supportedGenerationMethods"), w) x->does |= json_streq(&j, w, "generateContent") ? DOES_THINK : json_streq(&j, w, "bidiGenerateContent") ? DOES_LIVE : DOES_OTHER;
             n++;
         }
     json_free(&j);
@@ -135,7 +135,7 @@ void models_put(struct buf *b, const char *base)
         if (m->title[0]) { puts_(b, ",\"title\":"); put_json(b, m->title); }
         if (m->ends[0] && !past(m)) { puts_(b, ",\"ends\":"); put_json(b, m->ends); }
         if (m->created) putf(b, ",\"created\":%lld", m->created);
-        if (m->does) putf(b, ",\"does\":[%s]", m->does == DOES_THINK ? "\"think\"" : m->does == DOES_LIVE ? "\"live\"" : "\"think\",\"live\"");
+        if (m->does) putf(b, ",\"does\":[%s%s%s]", m->does & DOES_THINK ? "\"think\"" : "", (m->does & (DOES_THINK | DOES_LIVE)) == (DOES_THINK | DOES_LIVE) ? "," : "", m->does & DOES_LIVE ? "\"live\"" : "");
         puts_(b, "}");
     }
     puts_(b, "],\"voices\":[");
@@ -180,10 +180,12 @@ static int better(const struct model *a, const struct model *b, const char *like
     if (!a->ends[0] != !b->ends[0]) x = !a->ends[0] ? 1 : -1;       /* (soon: whatever has a day) */
     return x ? x > 0 : a->created != b->created ? a->created > b->created : strlen(a->id) < strlen(b->id);
 }
-int model_like(const char *base, const char *like, int n, char *out, size_t cap)
+static int same_kind(const char *a, const char *b) { int x = alike(a, b); return x && x == alike(b, b); }
+int model_like(const char *base, const char *like, int does, int n, char *out, size_t cap)
 {
     struct model *m; int all = models_get(base, &m), k = 0;
-    for (int i = 0; i < all; i++) if (alike(m[i].id, like) && !over(&m[i])) m[k++] = m[i];
+    for (int i = 0; i < all; i++) 
+        if ((does == DOES_THINK ? same_kind(m[i].id, like) : alike(m[i].id, like) != 0) && !(does && m[i].does && !(m[i].does & does)) && !over(&m[i])) m[k++] = m[i];
     for (int i = 0; i <= n && i < k; i++) for (int c = i + 1; c < k; c++) if (better(&m[c], &m[i], like)) { struct model t = m[i]; m[i] = m[c]; m[c] = t; }
     if (n < k) snprintf(out, cap, "%s", m[n].id);
     free(m);

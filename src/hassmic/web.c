@@ -1302,7 +1302,8 @@ static int read_request(int fd, struct req *r)
     long max = !strncmp(r->path, "/api/artifact/chunk/", 20) || !strncmp(r->path, "/api/plugins/", 13) ? ART_CHUNK_MAX : !strncmp(r->path, "/api/mww/add/", 13) ? MWW_MODEL_MAX + 16384
              : !strncmp(r->path, "/api/ring/design/", 17) || !strcmp(r->path, "/api/ring/live") ? RD_TEXT_MAX
              : !strcmp(r->path, "/api/timer-sound") || !strncmp(r->path, "/api/sound/", 11) || !strncmp(r->path, "/api/sound-pack/", 16) ? SOUND_CUSTOM_MAX : WEB_BODY_MAX;
-    if (cl < 0 || (cl > WEB_BODY_MAX && (cl > max || !approved_key(r->pub)))) return -2;
+    int peer = !strcmp(r->path, "/api/direct-peer") && cl <= WEB_PEER_MAX;
+    if (cl < 0 || (cl > WEB_BODY_MAX && !peer && (cl > max || !approved_key(r->pub)))) return -2;
     if (!(r->body = malloc((size_t)cl + 1))) return -1;
     size_t have = n - hl < (size_t)cl ? n - hl : (size_t)cl;
     memcpy(r->body, hdr + hl, have);
@@ -2348,9 +2349,10 @@ static void direct_api(int fd, struct req *r)
         int number; const char *why = notes_add(r->body + 9, &number);
         if (why) snprintf(err, sizeof err, "%s", why);
     } else if (post && sscanf(r->body, "forget %9[0-9]", what) == 1) {
+        if (!atoi(what)) direct_unlearn();
         if (!notes_forget(atoi(what))) snprintf(err, sizeof err, "it is forgotten already");
     } else if (post && (!strcmp(r->body, "learn on") || !strcmp(r->body, "learn off"))) {
-        int on = r->body[7] == 'n'; if (notes_learning(on) != on) snprintf(err, sizeof err, "it could not be saved");
+        int on = r->body[7] == 'n'; if (!on) direct_unlearn(); if (notes_learning(on) != on) snprintf(err, sizeof err, "it could not be saved");
     } else if (post && (!strcmp(r->body, "past on") || !strcmp(r->body, "past off") || !strcmp(r->body, "past forget"))) {
         if (r->body[5] == 'f' ? past_forget() : past_switch(r->body[6] == 'n')) snprintf(err, sizeof err, "it could not be saved");
     } else if (post && !strncmp(r->body, "calendar remove ", 16)) {

@@ -3,7 +3,7 @@
 (direct_notes.c, proto_direct.c learn), and what was said in the last weeks (direct_past.c).  Both until they are switched off."""
 import json, os, signal, stat, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from fake_direct_faults import Echo, play, text, use
+from fake_direct_faults import BUSY, Echo, play, text, use
 
 told = lambda request: [json.loads(c["content"]) for m in request["messages"] if type(m["content"]) is list for c in m["content"] if c.get("type") == "tool_result"]
 tools = lambda request: [t["name"] for t in request["tools"]]
@@ -40,8 +40,13 @@ def noticed(port):
         n = notes(); assert sum(x[2] for x in n) == 20 and len(n) == 22 and n[0][1].endswith("Anna."), n
         yield "at most twenty: the oldest noticed one makes room"
         echo.ask("I like tea."); time.sleep(1.5); echo.begin("And coffee."); echo.until(echo.said, "an answer"); echo.until(looks, "a look"); assert "tea" in looks()[0]["messages"][-1]["content"] and "coffee" in looks()[0]["messages"][-1]["content"], looks()[0]["messages"]
-        assert post(echo, "learn off")[1]["learns"] is False and len(notes()) == 22; echo.ask("I like cocoa."); time.sleep(8); assert not looks()
-        yield "a talk that goes on is one conversation; switched off, nothing new is kept"
+        yield "a talk that goes on is one conversation"
+        script[:] = [BUSY]; echo.ask("I play the oboe."); echo.until(looks, "a look that is refused"); n = len(looks()); script[:] = [keep(("The user plays the oboe.", 0)), text("done")]
+        echo.ask("What now?"); echo.until(lambda: any("oboe" in x[1] for x in notes()), "the next look, at that too", 20); assert looks()[-1]["messages"][0]["content"] == "- I play the oboe.\n- What now?\n", looks()[-1]["messages"]
+        n = len(notes()); time.sleep(7); assert all("oboe" not in r["messages"][0]["content"] for r in looks()[3:]), "looked through again"
+        yield "the AI could not look through it: it is looked through later, once"
+        assert post(echo, "learn off")[1]["learns"] is False and len(notes()) == n; echo.ask("I like cocoa."); time.sleep(8); assert not looks()
+        yield "switched off, nothing new is kept"
     except BaseException: print(echo.log()[-3000:]); raise
     finally: echo.proc.kill()
 
@@ -62,6 +67,7 @@ def past(port):
         now = int(time.time()); old = lambda days, q: json.dumps({"at": now - days * 86400, "user": q, "you": "Yes. " + "\u00e9" * 900}) + "\n"
         echo.write("direct-past", old(40, "Older than that?") + old(20, "Three weeks ago?") + old(2, "The day before yesterday?") + '{"at": 17'); echo.again()
         a = look(days=30); assert said(a) == ["The day before yesterday?", "Three weeks ago?"], said(a); assert said(look(days=1))[-1] != "The day before yesterday?"; a = look(days=5); assert said(a)[1:] == ["What was it?", "The day before yesterday?"] and len(a["newest_first"][2]["you"].encode()) < 1400, a
+        echo.write("direct-past", old(2, "The day before yesterday?") + '{"at": 17'); echo.again(); echo.ask("Kept?"); a = look(days=30); assert said(a) == ["Kept?", "The day before yesterday?"], a
         yield "of the days asked for, and nothing older than thirty; a line that a power cut broke does no harm"
         echo.write("direct-past", "".join(old(1, f"Question {i}?" if i != 300 else "Elephants?") for i in range(600))); echo.again(); echo.ask("One more?"); assert 495 <= echo.page()["past"]["count"] <= 501, echo.page()["past"]
         a = look(search="question"); assert len(a["newest_first"]) == 20 and a["left_out"] > 400 and said(a)[0] == "Question 599?", (said(a), a["left_out"]); a = said(look(search="big elephant")); assert len(a) == 20 and a[-1] == "Elephants?" and "Question 599?" in a, a

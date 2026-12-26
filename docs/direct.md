@@ -95,7 +95,8 @@ If the AI cannot be reached, the Echo says so, and what it was about.
 
 **What it remembers** is kept on the Echo, survives a restart, and goes along with every question to whichever AI you ask, so do not tell it what no service should know. There is
 room for 40 things of 200 letters. The AI page lists them under **What the AIs remember**, to add and to forget; or say "forget my sister's name". Paired Echos remember
-the same: what you tell one, or have it forget, the others know a moment later, and one that was off once it is back. ([`direct_notes.c`](../src/hassmic/direct_notes.c))
+the same: what you tell one, or have it forget, the others know a moment later, and one that was off once it is back. Of what is forgotten only a fingerprint stays, by which the others know what to
+forget. ([`direct_notes.c`](../src/hassmic/direct_notes.c))
 
 Memory and schedules are two things. What has a time (a timer, a reminder, a routine) runs by itself and is on the Overview; what is remembered only helps with an answer, and never does anything by
 itself. So "remember to take the bins out tomorrow at eight" makes a reminder.
@@ -103,7 +104,7 @@ itself. So "remember to take the bins out tomorrow at eight" makes a reminder.
 **It also notices things by itself.** Five minutes after a conversation the AI you spoke with last gets what people said in it once more, their words only, and may keep a lasting fact: a name, a taste, where
 you live. When something changed ("we moved to Toronto"), the new fact takes the old one's place. It is told to leave out health, money, passwords and passing moods. The page marks what came this way
 **Noticed in a conversation**, twenty at most, and it never touches what you asked for yourself. This costs one more small question for each conversation, and it does not know who spoke:
-what a guest says of themselves can be kept too.
+what a guest says of themselves can be kept too. When the AI cannot be reached, or you ask something meanwhile, it is done later; the words wait in memory only.
 
 **Past conversations** are kept for 30 days on the Echo that had them, up to 600 questions with their answers. They do not go along with your questions: when you come back to something ("what was that restaurant you
 told me about yesterday?"), the AI looks it up there and at your other paired Echos, and gets the twenty questions and answers of each that fit best. ([`direct_past.c`](../src/hassmic/direct_past.c))

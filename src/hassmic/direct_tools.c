@@ -21,6 +21,7 @@
 #include "arb.h"
 #include "clock.h"
 #include "core.h"
+#include "direct.h"
 #include "direct_calendar.h"
 #include "direct_mcp.h"
 #include "direct_notes.h"
@@ -615,7 +616,7 @@ static void remember(const struct json *j, int a, struct buf *b)
 {
     char text[NOTE_TEXT + 8]; int number; json_str(j, json_get(j, a, "text"), text, sizeof text);
     const char *why = notes_add(text, &number);
-    if (why) no(b, why); else putf(b, "{\"remembered\":true,\"number\":%d}", number);
+    if (why) no(b, why); else puts_(b, "{\"remembered\":true}");         /* (its number is another one at another Echo, which may hear of this) */
 }
 static void notice(const struct json *j, int a, struct buf *b)
 {
@@ -630,7 +631,8 @@ static void notice(const struct json *j, int a, struct buf *b)
 }
 static void forget(const struct json *j, int a, struct buf *b)
 {
-    int gone = notes_forget((int)json_int(j, json_get(j, a, "number"), -1));
+    int number = (int)json_int(j, json_get(j, a, "number"), -1), gone = notes_forget(number);
+    if (!number) direct_unlearn();
     if (gone) putf(b, "{\"forgotten\":%d}", gone); else no(b, "there is none with that number");
 }
 static void speech_service(const struct json *j, int a, struct buf *b)

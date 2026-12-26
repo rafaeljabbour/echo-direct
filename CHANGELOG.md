@@ -2,6 +2,13 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-26 — The memory, put right
+
+- **A question that begins with the button stays with that Echo.** It could be passed on to the AI of an Echo that had heard an earlier wake word.
+- **Forgotten is forgotten.** The text of a forgotten note stayed in a file on the Echo; now only a fingerprint does.
+- What you said is no longer lost to the memory when the wake word or an error comes while the AI looks through it.
+- "Copy to the other Echos" works however much is remembered, and two Echos that both remember a lot end up with all of it.
+
 ## 2026-12-26 — A memory of its own
 
 - **The Echo learns from what you say.** After a conversation, the AI you spoke with keeps lasting facts, such as names and tastes, and corrects what has changed.

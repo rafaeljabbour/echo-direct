@@ -17,8 +17,11 @@ void peers_say(const char *name, const char *text, const struct limit *l, struct
 void peers_tool(const char *name, const char *tool, const struct json *j, int args, const struct limit *l, struct buf *b);
 /* The same at all others, at the same time as it was made here: into B a member ",<name>: what it tells" for each */
 void peers_tool_all(const char *tool, const struct json *j, int args, const struct limit *l, struct buf *b);
-/* What was just asked, done and answered here, for the Echos that heard the wake word too: the next question may be theirs */
-void peers_turn(const char *q, const char *did, const char *a);
+/* The Echos that heard the last wake word too; what was asked with it, done and answered here goes to them: the next question may be theirs */
+#define PEERS 16
+struct peers { int n; char node[PEERS][64]; };
+void peers_heard(struct peers *near);
+void peers_turn(const struct peers *near, const char *q, const char *did, const char *a);
 void peers_give(const char *settings, struct buf *b);  /* direct.json for all others, sealed; {"copied_to": [names], "not_copied_to": [{"echo", "why"}]} */
 int  peers_answer(const char *body, struct buf *out);   /* another Echo's request (web.c /api/direct-peer): 0, or -1: not from our network, or an old one */
 #endif

@@ -80,8 +80,9 @@ void past_add(const char *q, const char *a)
     if (past_on() && !b.bad) {
         if (count < 0) lines(NULL, NULL);
         if (count >= MOST || (count && oldest < now - (DAYS + 1) * 86400LL)) trim(now);
+        FILE *l = fopen(p, "rb"); int cut = l && !fseek(l, -1, SEEK_END) && fgetc(l) != '\n'; if (l) fclose(l);        /* (the power went in the middle of a line: this one is not to be part of it) */
         int fd = open(p, O_WRONLY | O_APPEND | O_CREAT | O_CLOEXEC, 0600); FILE *f = fd < 0 ? NULL : fdopen(fd, "a");
-        if (f) { fwrite(b.p, 1, b.n, f); fclose(f); if (count >= 0 && !count++) oldest = now; }
+        if (f) { if (cut) fputc('\n', f); fwrite(b.p, 1, b.n, f); fclose(f); if (count >= 0 && !count++) oldest = now; }
     }
     pthread_mutex_unlock(&lock);
     buf_free(&b);

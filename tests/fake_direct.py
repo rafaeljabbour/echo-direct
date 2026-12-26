@@ -221,8 +221,8 @@ def tools(request, proc, log, state, conf, at):
     for name, args, words in (("set_timer", {"seconds": 0}, "between"), ("set_reminder", {"text": "x", "at": "2021-01-01T10:00"}, "over already"), ("set_reminder", {"text": "x", "at": "soon"}, "YYYY"),
                               ("cancel_timer", {"number": 77}, "none"), ("nonsense", {}, "no such tool"), ("speech_service", {"use": "cloud"}, "is set up"), ("music", {"do": "pause"}, "no music")):
         assert words in told("claude", "Try it.", name, args)["error"], name
-    a = told("claude", "Remember that my sister is called Anna.", "remember", {"text": "The user's sister is called\nAnna."}); assert a == {"remembered": True, "number": 1}, a
-    assert told("gemini", "Scout, remember tea.", "remember", {"text": "The user likes tea."})["number"] == 2 and told("claude", "Tea!", "remember", {"text": "the user likes TEA."})["number"] == 2 and "too long" in told("claude", "A lot.", "remember", {"text": "x" * 201})["error"]
+    a = told("claude", "Remember that my sister is called Anna.", "remember", {"text": "The user's sister is called\nAnna."}); assert a == {"remembered": True}, a
+    assert told("gemini", "Scout, remember tea.", "remember", {"text": "The user likes tea."})["remembered"] and told("claude", "Tea!", "remember", {"text": "the user likes TEA."})["remembered"] and "too long" in told("claude", "A lot.", "remember", {"text": "x" * 201})["error"]
     def knows(): request("What now?", "claude"); return json.loads([s for s in seen if s[0] == "claude"][-1][3])["system"]
     assert "(1) The user's sister is called Anna. (2) The user likes tea." in knows() and "none" in told("claude", "Forget.", "forget", {"number": 9})["error"]
     assert told("claude", "Forget my sister.", "forget", {"number": 1}) == {"forgotten": 1} and "Anna" not in knows() and "(2) The user likes tea." in knows()

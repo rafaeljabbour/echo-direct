@@ -10,8 +10,8 @@
  *   {... "do": "notes", "notes": notes_give() of some}        -> {"notes": notes_give() of all}
  *   {... "do": "say", "from": room or "", "text": ...}        -> {"said": true} or {"no": why not}
  *   {... "do": "tool", "name": ..., "args": {...}}            -> {"told": what the tool told, as JSON} or {"no": why not}
- *   {... "do": "turn", "q": ..., "did": [...], "a": ...}     -> {"known": true}: a question that both heard and the asking one answered
- *   {... "do": "take", "settings": direct.json, keys and all, "notes": notes_put(), "calendars": calendars_give()} -> {"taken": true} or {"no": why not} */
+ *   {... "do": "turn", "q": ..., "did": [...], "a": ...}     -> {"known": true}: a question whose wake word both heard and the asking one answered
+ *   {... "do": "take", "settings": direct.json, keys and all, "calendars": calendars_give()} -> {"taken": true} or {"no": why not} */
 #include "direct_peers.h"
 #include <arpa/inet.h>
 #include <pthread.h>
@@ -32,7 +32,6 @@
 #include "ws.h"
 #include "../third_party/monocypher.h"
 
-#define PEERS 16
 #define FRESH_MS 60000
 #define ASK_MS 4000
 #define TOOL_MS 12000                       /* (finding a radio station takes a while) */
@@ -77,7 +76,7 @@ static char *ask(const char *node, const struct buf *ask, int ms, const struct l
     inet_ntop(AF_INET, &(struct in_addr){ ip }, where, sizeof where); snprintf(at, sizeof at, "http://%s:%d", where, port);
     puts_(&q, "{\"to\":"); put_json(&q, node); putf(&q, ",\"at\":%lld,", (long long)time(NULL)); put(&q, ask->p, ask->n); puts_(&q, "}"); q.bad |= ask->bad;
     seal(&body, key, NULL, &q, nonce); if (q.p) crypto_wipe(q.p, q.n);
-    if (body.n > WEB_BODY_MAX) *why = "it is too much to send";
+    if (body.n > WEB_PEER_MAX) *why = "it is too much to send";
     else if (!wire_post(&(struct post){ .base = at, .path = "/api/direct-peer", .auth = "", .key = "", .headers = (const char *const[]){ "Content-Type: text/plain", NULL }, .connect_s = 2,
                                    .total_s = limit_s(limit_end(l, ms)), .stop = l ? l->stop : NULL }, &body, &out, &f)) {
         *why = "it gave no answer that makes sense";
@@ -91,7 +90,7 @@ static char *ask(const char *node, const struct buf *ask, int ms, const struct l
 /* ---------------------------------------------------------------- their rooms */
 
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;        /* a leaf */
-static struct peer { char node[64], room[96]; } rooms[PEERS]; static int nrooms, reading; static long long read_at; static char had[NOTES_SUM];      /* had: what was remembered here when that was compared */
+static struct peer { char node[64], room[96]; } rooms[PEERS]; static int nrooms, reading; static long long read_at; static char had[NOTES_SUM];      /* had: what was remembered here when that was compared, "" not with all of them */
 
 static int members(struct peer *p)          /* those of the network heard from lately, without rooms */
 {
@@ -104,25 +103,26 @@ static int members(struct peer *p)          /* those of the network heard from l
 /* What NODE remembers and what this Echo does become the same: first its notes here, then those of ours that it lacks, in as many requests as it takes */
 static void share_notes(const char *node)
 {
-    struct buf q = { 0 }; int more = 1; puts_(&q, "\"do\":\"notes\",\"notes\":[]");
+    struct buf q = { 0 }; int more = 1; char *before = NULL; puts_(&q, "\"do\":\"notes\",\"notes\":[]");
     for (int k = 0; more && k < 20; k++) {
         struct json j = { 0 }; const char *why; char *text = ask(node, &q, ASK_MS, NULL, &j, &why); int theirs = text ? json_get(&j, 0, "notes") : -1;
         more = 0;
+        if (text && before && !strcmp(text, before)) theirs = -1;       /* it took nothing of the last ones, so it would not of the next */
         if (theirs >= 0) { notes_take(&j, theirs); q.n = 0; puts_(&q, "\"do\":\"notes\",\"notes\":"); more = notes_give(&q, &j, theirs, WEB_BODY_MAX / 3); }
-        json_free(&j); free(text);
+        json_free(&j); free(before); before = text;
     }
-    buf_free(&q);
+    free(before); buf_free(&q);
 }
 static void *read_rooms(void *arg)
 {
-    struct peer p[PEERS]; int n, round = 0; struct buf q = { 0 }; const char *why; char sum[NOTES_SUM], now[NOTES_SUM], its[NOTES_SUM]; (void)arg;
+    struct peer p[PEERS]; int n, round = 0, all; struct buf q = { 0 }; const char *why; char sum[NOTES_SUM], now[NOTES_SUM], its[NOTES_SUM]; (void)arg;
     puts_(&q, "\"do\":\"room\"");
     do {                                    /* once more when something changed meanwhile: what the last one told is news to the first */
-        n = members(p); notes_sum(sum);
+        n = members(p); notes_sum(sum); all = 1;
         for (int i = 0; i < n; i++) {
             struct json j = { 0 }; char *text = ask(p[i].node, &q, ASK_MS, NULL, &j, &why);
             if (text) json_str(&j, json_get(&j, 0, "room"), p[i].room, sizeof p[i].room);
-            notes_sum(now);
+            notes_sum(now); all &= text != NULL;
             if (text && json_str(&j, json_get(&j, 0, "remembers"), its, sizeof its) && its[0] && strcmp(its, now)) share_notes(p[i].node);
             json_free(&j); free(text);
         }
@@ -130,7 +130,7 @@ static void *read_rooms(void *arg)
     } while (strcmp(sum, now) && ++round < 4);
     buf_free(&q);
     pthread_mutex_lock(&lock);
-    memcpy(rooms, p, sizeof rooms); nrooms = n; reading = 0; read_at = limit_now(); memcpy(had, sum, sizeof had);
+    memcpy(rooms, p, sizeof rooms); nrooms = n; reading = 0; read_at = limit_now(); snprintf(had, sizeof had, "%s", all ? sum : "");
     pthread_mutex_unlock(&lock);
     return NULL;
 }
@@ -138,7 +138,7 @@ void peers_fresh(int asked)
 {
     struct peer p[PEERS]; pthread_t t; int n = members(p); char sum[NOTES_SUM]; notes_sum(sum);
     pthread_mutex_lock(&lock);
-    if (n && !reading && (n != nrooms || strcmp(sum, had) || (asked && limit_now() - read_at > FRESH_MS)) && !pthread_create(&t, NULL, read_rooms, NULL)) { pthread_detach(t); reading = 1; }
+    if (n && !reading && (n != nrooms || (had[0] && strcmp(sum, had)) || ((asked || !had[0]) && limit_now() - read_at > FRESH_MS)) && !pthread_create(&t, NULL, read_rooms, NULL)) { pthread_detach(t); reading = 1; }
     pthread_mutex_unlock(&lock);
 }
 /* The others there are now, each with what it is called in ROOM: its room, where it has one that no other has, else its node */
@@ -226,26 +226,31 @@ void peers_tool(const char *name, const char *tool, const struct json *j, int ar
     }
     json_free(&r); free(text); buf_free(&q);
 }
-struct turn { struct buf q; int n; char node[PEERS][64]; };
+struct turn { struct buf q; struct peers to; };
 static void *give_turn(void *arg)
 {
     struct turn *t = arg;
-    for (int i = 0; i < t->n; i++) { struct json j = { 0 }; const char *why; free(ask(t->node[i], &t->q, ASK_MS, NULL, &j, &why)); json_free(&j); }
+    for (int i = 0; i < t->to.n; i++) { struct json j = { 0 }; const char *why; free(ask(t->to.node[i], &t->q, ASK_MS, NULL, &j, &why)); json_free(&j); }
     buf_free(&t->q); free(t);
     return NULL;
 }
-void peers_turn(const char *q, const char *did, const char *a)
+void peers_heard(struct peers *near)
 {
-    struct peer p[PEERS]; int n = members(p); struct turn *t = n ? calloc(1, sizeof *t) : NULL; uint8_t id[8]; unsigned ip; pthread_t th;
+    struct peer p[PEERS]; int n = members(p); uint8_t id[8]; unsigned ip; near->n = 0;
+    for (int i = 0; i < n; i++) if (!arb_member(p[i].node, id, &ip) && arb_round_claimed(id)) memcpy(near->node[near->n++], p[i].node, 64);
+}
+void peers_turn(const struct peers *near, const char *q, const char *did, const char *a)
+{
+    struct turn *t = near->n ? calloc(1, sizeof *t) : NULL; pthread_t th;
     if (!t) return;
-    for (int i = 0; i < n; i++) if (!arb_member(p[i].node, id, &ip) && arb_round_claimed(id)) memcpy(t->node[t->n++], p[i].node, 64);
+    t->to = *near;
     puts_(&t->q, "\"do\":\"turn\",\"q\":"); put_json(&t->q, q); puts_(&t->q, ",\"a\":"); put_json(&t->q, a);
     if (did && t->q.n + strlen(did) < WEB_BODY_MAX / 2 - 400) { puts_(&t->q, ",\"did\":["); puts_(&t->q, did); puts_(&t->q, "]"); }      /* (a long one stays here: the answer says what came of it) */
-    if (!t->n || pthread_create(&th, NULL, give_turn, t)) { buf_free(&t->q); free(t); } else pthread_detach(th);
+    if (pthread_create(&th, NULL, give_turn, t)) { buf_free(&t->q); free(t); } else pthread_detach(th);
 }
 void peers_give(const char *settings, struct buf *b)
 {
-    struct buf q = { 0 }; puts_(&q, "\"do\":\"take\",\"notes\":"); notes_put(&q); puts_(&q, ",\"calendars\":"); calendars_give(&q); puts_(&q, ",\"settings\":"); puts_(&q, settings);
+    struct buf q = { 0 }; puts_(&q, "\"do\":\"take\",\"calendars\":"); calendars_give(&q); puts_(&q, ",\"settings\":"); puts_(&q, settings);
     tell(NULL, &q, NULL, "copied_to", b);
     if (q.p) crypto_wipe(q.p, q.n);
     buf_free(&q);
@@ -296,7 +301,7 @@ static int take_here(const struct json *j, char *no, size_t cap)
     rc = direct_take(s.p && !s.bad ? s.p : "", no, cap);
     if (s.p) crypto_wipe(s.p, s.n);
     buf_free(&s);
-    if (!rc) { notes_take(j, json_get(j, 0, "notes")); calendars_take(j, json_get(j, 0, "calendars")); }
+    if (!rc) calendars_take(j, json_get(j, 0, "calendars"));
     return rc;
 }
 int peers_answer(const char *body, struct buf *out)

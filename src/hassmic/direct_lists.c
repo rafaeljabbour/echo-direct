@@ -6,7 +6,7 @@
 /* An entry's text is "<list>: <item>".  A list is there as long as something is on it */
 #define MOST 200                            /* on all of them together */
 #define NAME 60                             /* letters' bytes of a list's */
-struct shared shared_lists = SHARED("direct-lists", "lists", "lists", 0);
+struct shared shared_lists = SHARED("direct-lists", "lists", "lists", 0, ENTRIES_GONE);       /* (all that is bought goes) */
 
 static const char *item_of(const struct entry *e) { const char *c = strstr(e->text, ": "); return c ? c + 2 : e->text; }
 static size_t name_of(const struct entry *e) { const char *c = strstr(e->text, ": "); return c ? (size_t)(c - e->text) : 0; }

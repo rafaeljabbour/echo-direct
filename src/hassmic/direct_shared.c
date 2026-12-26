@@ -22,6 +22,12 @@ static void mark(const char *text, char out[ENTRY_MARK])
     for (int k = 0; k < 8; k++) snprintf(out + 1 + 2 * k, 3, "%02x", h[k]);
 }
 static void marked(struct entry *x) { mark(x->text, x->mark); if (x->gone) memcpy(x->text, x->mark, ENTRY_MARK); }
+static int by_mark(const struct shared *s, const char *m) { int i = 0; while (i < s->n && strcmp(s->e[i].mark, m)) i++; return i < s->n ? i : -1; }
+/* X counts, not Y; of the same moment each Echo picks the same */
+static int later(const struct entry *x, const struct entry *y)
+{
+    return x->at != y->at ? x->at > y->at : x->gone != y->gone ? x->gone : x->noticed != y->noticed ? y->noticed : strcmp(x->text, y->text) > 0;
+}
 
 void shared_open(struct shared *s)
 {
@@ -35,7 +41,8 @@ void shared_open(struct shared *s)
         if (*c == '-') { x.gone = 1; c++; }
         if (*c == '@') x.at = strtoll(c + 1, &c, 10);
         if (*c != ' ' || !c[1]) continue;
-        snprintf(x.text, sizeof x.text, "%s", c + 1); marked(&x); s->e[s->n++] = x;
+        snprintf(x.text, sizeof x.text, "%s", c + 1); marked(&x);
+        int i = by_mark(s, x.mark); if (i < 0) s->e[s->n++] = x; else if (later(&x, &s->e[i])) s->e[i] = x;     /* (two of one, from another version: in shared_sum they would cancel out) */
     }
     fclose(f); s->loaded = 1;
 }
@@ -58,19 +65,19 @@ const char *shared_text(const char *text, char t[ENTRY_TEXT + 1])
 }
 
 static void take_out(struct shared *s, int i) { memmove(&s->e[i], &s->e[i + 1], (size_t)(--s->n - i) * sizeof *s->e); }
-static int by_mark(const struct shared *s, const char *m) { int i = 0; while (i < s->n && strcmp(s->e[i].mark, m)) i++; return i < s->n ? i : -1; }
 int shared_find(const struct shared *s, const char *text) { char m[ENTRY_MARK]; mark(text, m); return by_mark(s, m); }
+static int older(const struct entry *x, const struct entry *y) { return x->at != y->at ? x->at < y->at : strcmp(x->mark, y->mark) < 0; }
 int shared_count(const struct shared *s, int gone, int noticed, int *oldest)
 {
     int c = 0; *oldest = -1;
-    for (int i = 0; i < s->n; i++) if (s->e[i].gone == gone && (!noticed || s->e[i].noticed)) { c++; if (*oldest < 0 || s->e[i].at < s->e[*oldest].at) *oldest = i; }
+    for (int i = 0; i < s->n; i++) if (s->e[i].gone == gone && (!noticed || s->e[i].noticed)) { c++; if (*oldest < 0 || older(&s->e[i], &s->e[*oldest])) *oldest = i; }
     return c;
 }
 void shared_changed(struct entry *x) { long long now = time(NULL); x->at = now > x->at ? now : x->at + 1; }
 void shared_drop(struct shared *s, int i)
 {
     int old; s->e[i].gone = 1; marked(&s->e[i]); shared_changed(&s->e[i]);
-    if (shared_count(s, 1, 0, &old) > ENTRIES_GONE) take_out(s, old);
+    if (shared_count(s, 1, 0, &old) > s->gone) take_out(s, old);
 }
 /* X, there now: in the place of the one with its text that is gone, else at the end */
 static struct entry *there(struct shared *s, struct entry x)
@@ -106,13 +113,14 @@ void shared_sum(struct shared *s, char out[SHARED_SUM])
     shared_close(s);
     for (int k = 0; k < 8; k++) snprintf(out + 2 * k, 3, "%02x", all[k]);
 }
-int shared_give(struct shared *s, struct buf *b, const struct json *j, int list, size_t most)
+int shared_give(struct shared *s, struct buf *b, const struct json *j, int list, int gone, size_t most)
 {
     struct { char mark[ENTRY_MARK]; long long at; } *has = calloc(ENTRIES + ENTRIES_GONE, sizeof *has); int c = 0, h = 0; char t[ENTRY_TEXT + 1]; size_t from = b->n;
     shared_open(s); puts_(b, "[");
     if (list >= 0 && has) JSON_EACH(j, list, k) if (h < ENTRIES + ENTRIES_GONE && json_str(j, json_get(j, k, "text"), t, sizeof t)) { mark(t, has[h].mark); has[h++].at = json_int(j, json_get(j, k, "at"), 0); }
     for (int i = 0; i < s->n && has && (!most || b->n - from < most); i++) {
         const struct entry *x = &s->e[i]; int k = 0;
+        if (x->gone && !gone) continue;
         while (k < h && (has[k].at < x->at || strcmp(has[k].mark, x->mark))) k++;
         if (k < h) continue;
         puts_(b, c++ ? ",{\"text\":" : "{\"text\":"); put_json(b, x->text); putf(b, ",\"at\":%lld,\"noticed\":%s,\"gone\":%s}", x->at, x->noticed ? "true" : "false", x->gone ? "true" : "false");
@@ -120,11 +128,6 @@ int shared_give(struct shared *s, struct buf *b, const struct json *j, int list,
     puts_(b, "]");
     shared_close(s); free(has);
     return c;
-}
-/* X counts, not Y; of the same moment each Echo picks the same */
-static int later(const struct entry *x, const struct entry *y)
-{
-    return x->at != y->at ? x->at > y->at : x->gone != y->gone ? x->gone : x->noticed != y->noticed ? y->noticed : strcmp(x->text, y->text) > 0;
 }
 void shared_take(struct shared *s, const struct json *j, int list)
 {
@@ -136,10 +139,9 @@ void shared_take(struct shared *s, const struct json *j, int list)
         if (x.at > now + AHEAD) x.at = now + AHEAD;     /* (its clock is wrong: not for ever the later one) */
         marked(&x); int i = by_mark(s, x.mark);
         if (i >= 0 && !later(&x, &s->e[i])) continue;
-        if (x.gone) { if (i >= 0) take_out(s, i); s->e[s->n++] = x; if (shared_count(s, 1, 0, &old) > ENTRIES_GONE) take_out(s, old); }
+        if (x.gone) { if (i >= 0) take_out(s, i); s->e[s->n++] = x; if (shared_count(s, 1, 0, &old) > s->gone) take_out(s, old); }
         else if (i >= 0 && !s->e[i].gone) { x.number = s->e[i].number; s->e[i] = x; }
-        else if (shared_count(s, 0, 0, &old) < ENTRIES) { if (x.noticed && s->noticed && shared_count(s, 0, 1, &old) >= s->noticed) shared_drop(s, old); there(s, x); }
-        else continue;
+        else { if (x.noticed && s->noticed && shared_count(s, 0, 1, &old) >= s->noticed) shared_drop(s, old); there(s, x); if (shared_count(s, 0, 0, &old) > ENTRIES) take_out(s, old); }
         some = 1;
     }
     if (some) shared_keep(s);

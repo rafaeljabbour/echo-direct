@@ -444,7 +444,7 @@ void tools_run(const char *name, const struct json *j, int a, const char *place,
         buf_free(&here);
         return;
     }
-    if (echo[0] && strcmp(echo, HERE)) peers_tool(echo, name, j, a, l, b); else run(name, j, a, place, l, b);
+    if (echo[0] && strcmp(echo, HERE)) peers_tool(echo, name, j, a, json_first(j, json_get(j, a, "repeat")) >= 0 ? 2 : 0, l, b); else run(name, j, a, place, l, b);
 }
 int tools_run_asked(const char *name, const struct json *j, int a, const struct limit *l, struct buf *b)
 {

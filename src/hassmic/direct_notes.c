@@ -7,7 +7,7 @@
 /* state/direct-learn-off is there while it is not notes_learning */
 #define MOST 40                             /* here no more are added */
 #define NOTICED 20                          /* of them at most; the oldest makes room, also for what is asked for */
-struct shared shared_notes = SHARED("direct-notes", "notes", "remembers", NOTICED);
+struct shared shared_notes = SHARED("direct-notes", "notes", "remembers", NOTICED, 200);
 
 /* Room for one more, a NOTICED one or not.  0: there is none */
 static int room_for(int noticed)

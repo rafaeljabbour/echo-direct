@@ -8,6 +8,8 @@ What changed for people using the Echo, newest first. Details and measurements a
   it never looked unless you switched that on, so an Echo could go silent on the day a service ended something, and nobody knew why.
 - What you chose stays, **Off** too. An Echo that is on **Off** from before stays there, and the Overview asks, as until now. With Home Assistant nothing changes.
 - **An install that failed says why on the Overview**, not only on the System page.
+- **The first setup asks once whether the AIs may search the web**, and says who sees the search words. Yes adds the same connection as **Add web search…**. After a No it is not asked
+  again in that browser. An Echo that is set up already is not asked.
 
 ## 2026-12-26 — Nothing stops or ends early when the Echo's clock is corrected
 

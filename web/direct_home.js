@@ -61,6 +61,7 @@ function homeStatus() {
     dir.hears && !bad.length ? row('Your speech is handled', both ? where[dir.hears] : `Hearing: ${where[dir.hears].toLowerCase()} · Speaking: ${where[dir.speaks].toLowerCase()}`,
       (stands ? 'The service that comes first did not answer lately, so the second one stands in. ' : '')
       + (both && dir.hears === 'home' ? 'Your voice stays in your home. The words of a question go to the AI that answers.' : both ? 'The sound of your question goes to an online service, after the wake word only.' : 'After the wake word only.')) : null,
+    searchAsks() ? row('Web search', SEARCH_ASK, `For news, sports or opening hours. ${SEARCH_SAYS}`, [dirBtn('search yes', 'Yes', searchYes), dirBtn('search no', 'No', searchNo)]) : null,
     updAsks() ? row('New versions', 'Let the Echo look for them?', 'Nothing is installed until you press it.', [dirBtn('update yes', 'Yes', updYes), dirBtn('update no', 'No', updNo)]) : null);
 }
 
@@ -172,7 +173,7 @@ function directHomePaint() {
   if (!dir) return;
   // drawn anew only when it says something else: nothing moves under the hand, and a screen reader is not told twice
   const sig = JSON.stringify([dir.routes, dir.listen, dir.speak, dir.hears, dir.speaks, dir.wish, dir.place, dir.wake, dir.update, dir.trouble && [dir.trouble.who, dir.trouble.what, dirAgo(dir.trouble.ago_s)],
-    dir.timers.map((t) => [t.number, t.text, t.rings, t.snoozed, Math.round((dirAt / 1000 + t.left_s) / 5)]), dir.lists, settingValue('mute'), state.clock && state.clock.warn, updAsks()]);
+    dir.timers.map((t) => [t.number, t.text, t.rings, t.snoozed, Math.round((dirAt / 1000 + t.left_s) / 5)]), dir.lists, settingValue('mute'), state.clock && state.clock.warn, searchAsks(), updAsks()]);
   if (sig === homeSig) return;
   homeSig = sig; homeAsked = false;
   for (const [box, draw] of [[homeBox.now, homeStatus], [homeBox.timers, homeTimers], [homeBox.lists, homeLists], [homeBox.say, () => (homeMissing().length ? '' : homeTry())]]) keepFocus(box, () => box.replaceChildren(draw()));

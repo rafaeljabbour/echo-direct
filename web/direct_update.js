@@ -16,7 +16,7 @@ async function updInstall() {
 // asks, once it answers.  After a No never again in this browser, nor where this browser has seen it on: then somebody switched it off
 function updAsks() {
   if (updOn() && !store('updates-no')) store('updates-no', true);
-  return settingValue('online_updates') === 'off' && !store('updates-no') && homeHow()[0] === 'ok';
+  return settingValue('online_updates') === 'off' && !store('updates-no') && !searchAsks() && homeHow()[0] === 'ok';
 }
 async function updYes() { await set('online_updates', 'release'); if (updCheck.why) toast('Not switched on: this Echo cannot reach GitHub'); directHomePaint(); }
 function updNo() { store('updates-no', true); directHomePaint(); toast('You can switch it on under System, Online updates'); }

@@ -15,7 +15,7 @@ const ctx = vm.createContext({
   titled: (title, ...rows) => ({ tag: 'div', attrs: {}, kids: rows.flat(Infinity), text: title }), settingValue: (n) => values[n], toast: () => {}, errText: String, icon: () => null, directHomePaint: () => {}, store: (k, v) => (v === undefined ? kept[k] : void (kept[k] = v)), renderTop: () => {}, paintStatus: () => {}, state: { direct: true }, curPage: 'overview',
   echo: { call: async (...a) => { calls.push(a); if (!answer) throw new Error('offline'); return { json: () => answer }; } },
 });
-vm.runInContext(`${read('direct.js')}\n${read('direct_cert.js')}\n${read('direct_home.js')}\n${read('direct_update.js')}\n${read('direct_lists.js')}\n${read('direct_phone.js')}\ndirectHomePaint = directWakePaint = () => {};
+vm.runInContext(`${read('direct.js')}\n${read('direct_cert.js')}\n${read('direct_home.js')}\n${read('direct_update.js')}\n${read('direct_lists.js')}\n${read('direct_phone.js')}\n${read('direct_connect.js')}\ndirectHomePaint = directWakePaint = () => {};
   const have = (d) => { dir = d; }, look = (d) => { dir = d; const [cls, , title, text, act] = homeHow(); return { cls, title, text, act: act ? act.text : '' }; };`, ctx);
 const run = (code) => vm.runInContext(code, ctx), look = (d) => { ctx.d = d; return run('look(d)'); };
 
@@ -51,6 +51,11 @@ async function main() {
   values.online_updates = 'release'; assert.equal(asks(ready), false); values.online_updates = 'off'; run('updNo()'); assert.equal(asks(ready), false); assert.doesNotMatch(run('homeStatus().text'), /look for them/);
   // one that looked and does not any more: somebody switched it off
   delete kept['updates-no']; assert.equal(asks(ready), true); assert.equal(asks({ ...ready, update: { channel: 'release' } }), false); assert.equal(asks(ready), false);
+  // web search: asked for once in the first setup, when the Echo answers; an Echo that was set up before is not asked
+  const search = (d) => { look({ connections: [], ...d }); return run('searchAsks()'); }; assert.equal(search(ready), false); run('searchFirst()');
+  assert.equal(search(all(ai(null), part(works), part(works))), false); assert.equal(search(ready), true); assert.match(run('homeStatus().text'), /Let the AIs search the web\?.*go to Exa.*YesNo/);
+  delete kept['updates-no']; assert.equal(asks(ready), false, 'two questions at once'); assert.equal(search({ ...ready, connections: [{ url: 'https://mcp.exa.ai/mcp/' }] }), false);
+  run('searchNo()'); assert.equal(search(ready), false); run('searchFirst()'); assert.equal(search(ready), false, 'asked again after a No'); assert.doesNotMatch(run('homeStatus().text'), /search the web/); kept['updates-no'] = true;
   // an install that failed is said where it was pressed
   look({ ...ready, update: { channel: 'release', newer: true, latest: '2027.01.01.000000', url: '', failed: 'download failed: no answer' } }); assert.match(run('homeStatus().text'), /is readyDownload failed: no answer.*Install…/);
   values.mute = true; assert.deepEqual([look(ready).cls, look(ready).title], ['bad', 'Not ready']); delete values.mute; delete values.online_updates; assert.deepEqual([...(look(ready), run('directMark()'))], ['ok', 'Answers directly']);

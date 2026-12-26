@@ -51,7 +51,10 @@ Where you pay, set a spending limit at the service. [More](direct.md#setting-it-
 
 ## Say something
 
-At **Ready**, say "Alexa, why is the sky blue?". Then "Alexa, set a timer for ten minutes". The Overview has more under **Try saying**,
+At **Ready**, the Overview asks once whether the AIs may search the web, and [says who sees the search words](direct.md#connections). Yes or No, both are fine:
+you can change it later.
+
+Say "Alexa, why is the sky blue?". Then "Alexa, set a timer for ten minutes". The Overview has more under **Try saying**,
 and [here](direct.md#what-it-can-do) is all of it.
 
 It does not answer? The Overview says what is wrong, and [this table](direct.md#when-something-fails) what to do.

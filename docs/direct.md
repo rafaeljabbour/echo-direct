@@ -357,7 +357,7 @@ to four.
 The Echo uses the address `/api/mcp/assist`, which is device control and nothing else. The other one, `/api/mcp`, lets an
 administrator's token change Home Assistant itself.
 
-**Web search:** press **Add web search…**, and the AIs can look things up and read a page: "Alexa, who won the match last night?"
+**Web search:** say **Yes** when the Overview asks at the first setup, or press **Add web search…**, and the AIs can look things up and read a page: "Alexa, who won the match last night?"
 The search words, and the addresses of pages it reads, go to [Exa](https://exa.ai), a search company in the United States. Its
 [privacy policy](https://exa.ai/privacy-policy) says it uses them to improve its products, also to train its models.
 It needs no key: Exa offers search and reading [without one](https://exa.ai/docs/get-started/exa-mcp) for trying them out, with a limit

@@ -225,7 +225,7 @@ def voices(port):
         yield "one AI with its own voice, the other with the usual one, over the connection that was made early"
         d = echo.page(); assert d["routes"][0]["voices"] == {s.url: "zoe"} and "voices" not in d["routes"][1] and d["speak"]["now"]["voice"] == "max" and d["speak"]["tried"]["what"] == "none" and not d["voice_gone"], d
         yield "the page has it, and what it says of Speaking stays as it is"
-        s.voices.discard("zoe"); assert ask("Hello?")[-1] == "max" and ask("Hello?") == ["max"]; d = echo.page(); assert d["voice_gone"] == "zoe" and d["speak"]["now"]["voice"] == "max" and d["speak"]["tried"]["what"] == "none", d
+        s.voices.discard("zoe"); ask("Hello?"); echo.until(lambda: at()[-1] == "max", "the usual voice after the refusal"); assert ask("Hello?") == ["max"]; d = echo.page(); assert d["voice_gone"] == "zoe" and d["speak"]["now"]["voice"] == "max" and d["speak"]["tried"]["what"] == "none", d
         yield "a voice the service does not have any more: the usual one, found out once, and the page knows"
         B["voices"] = {s.url: "max", echo.at("tts"): "second-9"}; echo.conf["listen"] = {"url": echo.at("stt"), "key": "K"}; echo.conf["speak"] = {"backup": {"url": echo.at("tts"), "key": "K-tts", "voice": "usual-9"}}; echo.configure(); s.off(); echo.again()
         said = lambda words: (echo.ask(words), [i[2]["voice"] for i in echo.seen if i[0] == "said" and i[1] == "tts"])[1]

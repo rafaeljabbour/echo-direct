@@ -1,0 +1,12 @@
+/* What other programs may have done by this Echo in direct mode: see direct_serve.c */
+#ifndef DIRECT_SERVE_H
+#define DIRECT_SERVE_H
+#include "direct_buf.h"
+
+/* A POST to /mcp.  The headers, "" for none; origin: a web page sent it */
+struct served { const char *token, *version, *method, *name, *body; int origin; };
+int  serve_answer(const struct served *q, struct buf *out);     /* the HTTP status; OUT: JSON, or nothing */
+#define SERVE_TOKEN 48
+int  serve_switch(int on, char token[SERVE_TOKEN]);     /* on: with a new TOKEN, which nobody can read again, and the one before is worth nothing.  0, or -1: not written */
+int  serve_on(void);
+#endif

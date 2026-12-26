@@ -88,9 +88,10 @@ The ideas carry over. The code does not: it is TypeScript on a computer, and thi
 **Out: the Echo uses other services** (built, `direct_mcp.c`). It already works as a gateway: the AI is given the tools, and
 only the Echo holds the token. What is missing is signing in, for services without a fixed token.
 
-**In: other programs use the Echo** (not built). The Echo offers its own tools at `/mcp`: say something, set a timer, play,
-announce. Claude Code, T3 Code or a script could then use it. Off until switched on, with a token of its own, because
-whoever has it can speak in the room.
+**In: other programs use the Echo** (built, `direct_serve.c`). The Echo offers its own tools at `/mcp`: say something, set a timer, play,
+announce. Claude Code, T3 Code or a script can use it. Off until switched on, with a token of its own, because
+whoever has it can speak in the room. Two things are not on offer: Drop In, which would open the microphones, and the tools of the services
+the Echo itself is connected to.
 
 ### Signing in to Google
 
@@ -130,7 +131,7 @@ through it, as only text passes. **Not planned until somebody wants it;** the co
 | Music on several Echos | nothing to build | Music Assistant groups |
 | Routines | brain | at a time, once or again and again: `direct_tools.c`; not yet by a phrase or by what the Echo senses |
 | Google Calendar, Gmail: connections that need a sign-in | brain | fixed tokens only |
-| The Echo's own MCP server | brain | nothing |
+| The Echo's own MCP server | brain | `direct_serve.c`; which tools are for programs only, or not for them, is a column of the list in `direct_tools.c` |
 
 ### Routines
 
@@ -158,4 +159,4 @@ A second download becomes useful on the day the brain runs without `hassmic`, fo
    `brain_tool.h`, each with its check in CI. A beta on both Echos, then a release.
 3. Several Echos: closest one answers, Drop In, announcements (done). The Show: words on the screen (done).
 4. Routines (done for times), and a voice for each AI (done).
-5. Sign-in for connections, the Echo's own MCP server, touch buttons.
+5. The Echo's own MCP server (done), sign-in for connections, touch buttons.

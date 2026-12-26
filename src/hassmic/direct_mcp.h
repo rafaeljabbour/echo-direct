@@ -5,6 +5,8 @@
 #include "direct_tools.h"
 #include "json.h"
 
+#define MCP_NEWEST "2026-07-28"             /* the kind without a greeting */
+#define MCP_GREETED "2025-11-25"            /* the newest with one */
 #define MCP_CONNS 4                 /* connections in state/direct.json */
 #define MCP_OFF_MAX 64              /* tools switched off, of each */
 

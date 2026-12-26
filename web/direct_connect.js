@@ -4,7 +4,7 @@
 // not typed again is named by the connection that has it ("keep"), and the Echo refuses that for another address.
 
 const connShown = new Set();                                // the addresses whose tools are unfolded
-let connDrawn = '', connBusy = null;
+let connBusy = null;
 
 const CONN_TROUBLE = { ...Object.fromEntries(Object.entries(DIR_TROUBLE).map(([k, t]) => [k, `It ${t[1]}`])), key: 'The token was not accepted', address: 'Nothing of this kind is at this address' };
 const connAll = (d = dir) => (d && d.connections) || [];
@@ -18,7 +18,7 @@ const connCount = (n) => `${n} tool${n === 1 ? '' : 's'}`;
 const connConfig = (d = dir) => connAll(d).map((c, i) => ({ title: c.title, url: c.url, on: c.on, off: [...c.off], keep: `connection-${i}` }));
 
 const connCard = directCard({
-  id: 'connect', title: 'Connections', order: 40, open: false,
+  id: 'connect', title: 'Connections', order: 40, open: false, of: () => [dir.direct, dir.connections],
   summary: () => {
     if (!dir) return '';
     const on = connAll().filter((c) => c.on), bad = on.filter((c) => c.reads && !c.up);
@@ -164,9 +164,30 @@ function connForm(i) {
   title.focus();
 }
 
-// Drawn again when an answer of the Echo's says something new
-setInterval(() => {
-  if (curPage !== 'ai' || !dir) return;
-  const now = JSON.stringify([dir.direct, dir.connections]);
-  if (now !== connDrawn) { connDrawn = now; connCard.redraw(); }
-}, 700);
+// ---------------------------------------------------------------- the other way round: programs that use the Echo (direct_serve.c)
+
+directCard({
+  id: 'serve', title: 'Other programs', order: 45, open: false, of: () => dir.serves,
+  summary: () => (!dir ? '' : dir.serves ? 'May use this Echo' : 'Claude Code and others can use this Echo: off'),
+  render: (el) => {
+    const on = !!(dir && dir.serves);
+    el.append(h('div', { class: 'row info' },
+      h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, 'Let other programs use this Echo'), h('div', { class: 'row-val' }, on ? 'On, for whoever has the token' : 'Off', on ? h('span', { class: 'row-val-sub' }, serveAt()) : null),
+        h('p', { class: 'help' }, 'Claude Code, or any program that can use an MCP server, can then have the Echo say something (“tell me when the build is done”), set a timer, play the radio or read its senses. It never gets the microphones.')),
+      h('div', { class: 'ctl btns' }, on ? [dirBtn('serve new', 'New token…', () => serveOn(true)), dirBtn('serve off', 'Switch off', serveOff)] : dirBtn('serve on', 'Switch on…', () => serveOn(false)))));
+  },
+});
+const serveAt = () => `http://${(state.wifi && state.wifi.ip) || location.hostname}:${location.port || 80}/mcp`;
+async function serveOn(again) {
+  const yes = await ask(again ? { title: 'Make a new token?', ok: 'New token', body: ['Programs that have the old one cannot use the Echo any more until you give them the new one.'] }
+    : { title: 'Let other programs use this Echo?', ok: 'Switch on', body: ['You get a token to put into the program. Whoever has it can make the Echo speak, plan things for its AIs to do, and read its senses.', 'The token goes over your network unencrypted, so use this at home only.'] });
+  if (!yes) return;
+  let token;
+  try { token = await dirSecret('serve on', 'token'); } catch (e) { toast(errText(e)); return; }
+  dirRefresh();
+  dirCopy('Connect a program', [['For Claude Code, in a terminal', `claude mcp add --transport http echo ${serveAt()} --header "Authorization: Bearer ${token}"`], ['Address, for other programs', serveAt()], ['Token (as “Bearer” authorization)', token]],
+    'Copy what you need now: the token is not shown again.');
+}
+async function serveOff() {
+  try { await dirPost('serve off'); toast('Other programs cannot use the Echo any more'); } catch (e) { toast(errText(e)); }
+}

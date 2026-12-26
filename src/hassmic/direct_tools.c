@@ -88,7 +88,7 @@ void buf_free(struct buf *b) { free(b->p); memset(b, 0, sizeof *b); }
 
 #define END_LIVE "end_conversation"         /* only where there is one */
 /* parameters: JSON Schema.  Descriptions are the AI's only manual: what for, and what to do in doubt */
-static const struct { const char *name, *about, *params; } tools[] = {
+static const struct { const char *name, *about, *params; int users; } tools[] = {        /* users: enum tool_user, 0 for all */
     { "set_timer", "Starts a countdown that rings at its end. For anything counted from now (\"in 10 minutes\", \"for the pasta\"). "
       "Use set_reminder instead when the user wants to be told something.",
       "{\"type\":\"object\",\"properties\":{\"seconds\":{\"type\":\"integer\",\"description\":\"How long, 1 to 86400, as the user said it: ask when they did not\"},"
@@ -131,7 +131,9 @@ static const struct { const char *name, *about, *params; } tools[] = {
     { "speech_service", "Reads or changes where speech is processed: \"home\" is the user's own computer (private, local), \"cloud\" is an online "
       "service. Changes both listening and the voice, from the next sentence on. Only when the user asks for it.",
       "{\"type\":\"object\",\"properties\":{\"use\":{\"type\":\"string\",\"enum\":[\"home\",\"cloud\",\"just tell me\"]}},\"required\":[\"use\"]}" },
-    { END_LIVE, "Ends this live conversation. Say goodbye before you use it: nothing is heard after it.", "{\"type\":\"object\",\"properties\":{}}" },
+    { END_LIVE, "Ends this live conversation. Say goodbye before you use it: nothing is heard after it.", "{\"type\":\"object\",\"properties\":{}}", FOR_LIVE },
+    { "say", "Says a message aloud at this speaker, once, as soon as it is not busy. Write it in the language of those who hear it, as they should be told.",
+      "{\"type\":\"object\",\"properties\":{\"message\":{\"type\":\"string\",\"description\":\"At most 300 letters\"}},\"required\":[\"message\"]}", FOR_PROGRAM },
 };
 
 void tool_put(struct buf *b, enum tool_style s, const char *name, const char *about, const char *params)
@@ -141,14 +143,17 @@ void tool_put(struct buf *b, enum tool_style s, const char *name, const char *ab
         [TOOLS_CLAUDE] = { "{\"name\":", ",\"input_schema\":", "}" },
         [TOOLS_OPENAI] = { "{\"type\":\"function\",\"name\":", ",\"parameters\":", "}" },
         /* (its "parameters" takes less than JSON Schema has.  BLOCKING: it waits for the answer before it speaks of it) */
-        [TOOLS_GEMINI] = { "{\"behavior\":\"BLOCKING\",\"name\":", ",\"parametersJsonSchema\":", "}" } };
+        [TOOLS_GEMINI] = { "{\"behavior\":\"BLOCKING\",\"name\":", ",\"parametersJsonSchema\":", "}" },
+        [TOOLS_MCP] = { "{\"name\":", ",\"inputSchema\":", "}" } };
     puts_(b, as[s].open); put_json(b, name); puts_(b, ",\"description\":"); puts_(b, about);
     puts_(b, as[s].params); puts_(b, params); puts_(b, as[s].close);
 }
-/* Two tools name the other Echos there are now.  No Drop In from a live conversation: that is a call itself (call.h) */
+/* Two tools name the other Echos there are now.  No Drop In from a live conversation: that is a call itself (call.h).  Nor by a
+ * program: it opens the microphones, and that is for somebody in the room to ask for */
 #define DROP_IN "drop_in"
 #define ANNOUNCE "announce"
-static void echos_put(struct buf *b, enum tool_style s, int live)
+static int can_drop_in(enum tool_user u) { return u == FOR_TURN && dropin_running() && dropin_enable(-1); }
+static void echos_put(struct buf *b, enum tool_style s, enum tool_user u)
 {
     struct buf p = { 0 }, a = { 0 }, names = { 0 }; int n = peers_names(&names);
     puts_(&p, "{\"type\":\"object\",\"properties\":{\"echo\":{\"type\":\"string\",\"enum\":["); puts_(&a, "{\"type\":\"object\",\"properties\":{\"message\":{\"type\":\"string\"},\"echo\":{\"type\":\"string\",\"enum\":[\"all\"");
@@ -161,7 +166,7 @@ static void echos_put(struct buf *b, enum tool_style s, int live)
                  "Write the message as those who hear it should be told, in the user's language: for 'tell the kids that dinner is ready' it is 'Kids, dinner is ready.' "
                  "They cannot answer through this. Where it was not said, tell the user so and why.\"", a.p);
     }
-    if (n && !b->bad && !live && dropin_running() && dropin_enable(-1)) {
+    if (n && !b->bad && can_drop_in(u)) {
         puts_(b, ",");
         tool_put(b, s, DROP_IN, "\"Drop In: lets the user talk through this speaker to somebody at another Echo in the home. Only when the user asks for it. "
                  "With one Echo to choose from, take it whatever room the user names; with more, ask which one unless its name says it. "
@@ -169,16 +174,22 @@ static void echos_put(struct buf *b, enum tool_style s, int live)
     }
     buf_free(&names); buf_free(&p); buf_free(&a);
 }
-void tools_list(struct buf *b, enum tool_style s, int live)
+void tools_list(struct buf *b, enum tool_style s, enum tool_user u)
 {
-    for (size_t i = 0; i < sizeof tools / sizeof *tools; i++) {
+    for (size_t i = 0, n = 0; i < sizeof tools / sizeof *tools; i++) {
         struct buf about = { 0 };
-        if (!strcmp(tools[i].name, END_LIVE) && !live) continue;
+        if (tools[i].users && !(tools[i].users & (int)u)) continue;
         put_json(&about, tools[i].about); b->bad |= about.bad;
-        if (i) puts_(b, ",");
+        if (n++) puts_(b, ",");
         tool_put(b, s, tools[i].name, about.p ? about.p : "\"\"", tools[i].params); buf_free(&about);
     }
-    echos_put(b, s, live);
+    echos_put(b, s, u);
+}
+int tools_have(const char *name, enum tool_user u)
+{
+    struct buf names = { 0 }; int others = peers_names(&names); buf_free(&names);
+    for (size_t i = 0; i < sizeof tools / sizeof *tools; i++) if (!strcmp(tools[i].name, name)) return !tools[i].users || (tools[i].users & (int)u);
+    return others && (!strcmp(name, ANNOUNCE) || (!strcmp(name, DROP_IN) && can_drop_in(u)));
 }
 
 /* ---------------------------------------------------------------- the time */
@@ -540,6 +551,20 @@ static void announce(const struct json *j, int a, const struct limit *l, struct 
     json_str(j, json_get(j, a, "echo"), to, sizeof to); text_of(j, json_get(j, a, "message"), text, sizeof text);
     if (!*text || strlen(text) > PEERS_TEXT) no(b, *text ? "too long: at most 300 letters" : "no message"); else peers_say(!to[0] || !strcmp(to, "all") ? NULL : to, text, l, b);
 }
+const char *tools_aloud(const char *text)
+{
+    pthread_mutex_lock(&core_lock); int dnd = core_dnd(-1); pthread_mutex_unlock(&core_lock);
+    if (dnd) return "do not disturb is on there";
+    if (!text[0]) return "there was nothing to say";
+    tools_say(ITEM_NOTE, text);
+    return NULL;
+}
+static void say(const struct json *j, int a, struct buf *b)
+{
+    char text[PEERS_TEXT + 8]; text_of(j, json_get(j, a, "message"), text, sizeof text);
+    const char *why = strlen(text) > PEERS_TEXT ? "too long: at most 300 letters" : tools_aloud(text);
+    if (why) no(b, why); else puts_(b, "{\"said\":\"now, or as soon as the speaker is free\"}");
+}
 static void speech_service(const struct json *j, int a, struct buf *b)
 {
     char use[20], s[300]; json_str(j, json_get(j, a, "use"), use, sizeof use);
@@ -566,6 +591,7 @@ void tools_run(const char *name, const struct json *j, int a, const char *place,
     else if (!strcmp(name, "speech_service")) speech_service(j, a, b);
     else if (!strcmp(name, DROP_IN)) drop_in(j, a, l, b);
     else if (!strcmp(name, ANNOUNCE)) announce(j, a, l, b);
+    else if (!strcmp(name, "say")) say(j, a, b);
     else if (!strcmp(name, END_LIVE)) live_goodbye(b);
     else if (!mcp_run(name, j, a, l, b)) no(b, "there is no such tool");
 }

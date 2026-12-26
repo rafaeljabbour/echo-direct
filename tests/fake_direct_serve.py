@@ -1,0 +1,72 @@
+#!/usr/bin/env python3
+"""The Echo as an MCP server in direct mode (src/hassmic/direct_serve.c), on build/hassmic-host: who is let in, both kinds of client, and
+what a program can have done and what not."""
+import http.client, json, os, sys, time
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from fake_direct_faults import Echo, text
+
+NEW, OLD, META = "2026-07-28", "2025-11-25", "io.modelcontextprotocol/"
+PORT = 26590
+
+
+def main():
+    echo = Echo(PORT, lambda service, j: text("Fine.")); token = None
+    def http_(method="POST", body=None, path="/mcp", **headers):
+        c = http.client.HTTPConnection("127.0.0.1", PORT + 1, timeout=25); c.request(method, path, body if type(body) in (bytes, str, type(None)) else json.dumps(body), {k.replace("_", "-"): v for k, v in headers.items()})
+        r = c.getresponse(); out = r.read(); return r.status, json.loads(out) if out else None, r
+    let_in = lambda: {"Authorization": f"Bearer {token}"}
+    def old(method, params=None, id=1, version=OLD): return http_(body={"jsonrpc": "2.0", "method": method, **({"id": id} if id is not None else {}), **({"params": params} if params is not None else {})}, **let_in(), **({"MCP-Protocol-Version": version} if version else {}))
+    def new(method, params=None, headers=None, version=NEW): return http_(body={"jsonrpc": "2.0", "id": "a-1", "method": method, "params": {**(params or {}), "_meta": {META + "protocolVersion": version, META + "clientCapabilities": {}}}},
+                                                                          **{**let_in(), "MCP-Protocol-Version": version, "Mcp-Method": method, **({"Mcp-Name": params["name"]} if params else {}), **(headers or {})})
+    def call(name, **args): st, a, _ = old("tools/call", {"name": name, "arguments": args}); assert st == 200, (st, a); r = a["result"]; [c] = r["content"]; assert c["type"] == "text"; return r["isError"], json.loads(c["text"])
+    def switch(word):
+        st, _, out = echo.browser.call("POST", "/api/direct", f"serve {word}".encode()); assert st == 200, out
+        if word == "off": return json.loads(out)
+        t = json.loads(out)["token"]; return echo.browser.seal2(echo.browser.ctr, bytes.fromhex(t["sealed"]), b"hassmic seal back 3", bytes.fromhex(t["nonce"])).decode()
+    try:
+        assert not echo.page()["serves"] and http_(body={})[0] == 404 and http_("GET")[0] == 405
+        yield "off until it is switched on"
+        token = switch("on"); assert token.startswith("echo_") and len(token) == 37 and echo.page()["serves"] and token not in open(echo.f("direct-serve")).read() and token not in echo.log() + json.dumps(echo.page())
+        assert os.stat(echo.f("direct-serve")).st_mode & 0o777 == 0o600; hello = {"jsonrpc": "2.0", "id": 1, "method": "ping"}
+        for bad in ({}, {"Authorization": "Bearer "}, {"Authorization": f"Bearer {token[:-1]}"}, {"Authorization": f"Bearer {token}0"}, {"Authorization": f"Basic {token}"}):
+            st, a, r = http_(body=hello, **bad); assert st == 401 and r.headers["WWW-Authenticate"] == "Bearer", (bad, st, a)
+        assert http_(body=hello, **let_in())[0] == 200 and http_(body=hello, Origin="http://evil.example", **let_in())[0] == 403
+        assert http_("POST", b"serve on", "/api/direct", **let_in())[0] == 401, "the token opens the settings page"
+        yield "only for who has the token, never for a web page; the Echo itself keeps only the token's hash"
+
+        st, a, _ = old("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "t", "version": "1"}}, version=None); r = a["result"]
+        assert st == 200 and r["protocolVersion"] == "2025-06-18" and r["capabilities"] == {"tools": {}} and r["serverInfo"]["name"] == "echo-direct" and "Test Echo" in r["instructions"], a
+        assert old("initialize", {"protocolVersion": "1999-01-01"}, version=None)[1]["result"]["protocolVersion"] == OLD and old("notifications/initialized", id=None)[:2] == (202, None) and old("ping", id="x")[1] == {"jsonrpc": "2.0", "id": "x", "result": {}}
+        tools = {t["name"]: t for t in old("tools/list")[1]["result"]["tools"]}; assert all(t["description"] and t["inputSchema"]["type"] == "object" and set(t) == {"name", "description", "inputSchema"} for t in tools.values())
+        assert {"say", "set_timer", "set_reminder", "radio", "get_weather", "room_sense"} <= set(tools) and not {"drop_in", "end_conversation", "announce"} & set(tools), sorted(tools)
+        assert old("resources/list")[1]["error"]["code"] == -32601 and old("ping", version="2031-01-01")[0] == 400
+        yield "a client that greets"
+        st, a, _ = new("server/discover"); r = a["result"]; assert st == 200 and a["id"] == "a-1" and r["resultType"] == "complete" and r["supportedVersions"][:2] == [NEW, OLD] and r["ttlMs"] and r["cacheScope"] == "private" and r["_meta"][META + "serverInfo"]["title"] == "Test Echo", a
+        r = new("tools/list")[1]["result"]; assert {t["name"] for t in r["tools"]} == set(tools) and r["resultType"] == "complete" and r["ttlMs"], r
+        r = new("tools/call", {"name": "list_timers", "arguments": {}})[1]["result"]; assert r["resultType"] == "complete" and not r["isError"], r
+        st, a, _ = new("tools/list", version="2031-01-01"); assert st == 400 and a["error"]["code"] == -32022 and a["error"]["data"]["requested"] == "2031-01-01" and NEW in a["error"]["data"]["supported"], a
+        for wrong in ({"Mcp-Method": "ping"}, {"Mcp-Name": "say"}, {"MCP-Protocol-Version": OLD}): st, a, _ = new("tools/call", {"name": "list_timers"}, wrong); assert st == 400 and a["error"]["code"] == -32020, (wrong, a)
+        assert new("resources/list")[0] == 404 and new("initialize")[0] == 404
+        yield "a client of the kind without a greeting"
+        for body, st in ((b"{", 400), (b"[]", 400), (b"", 400), (b'{"jsonrpc":"2.0","id":1}', 202), (b'"x"', 400), (b'{"id":1,"method":"tools/call"}', 200), (b'{"id":1,"method":"tools/call","params":{"name":5}}', 200), (b"x" * 20000, 413)): assert http_(body=body, **let_in())[0] == st, body[:60]
+        yield "nonsense is refused, and harms nothing"
+
+        no, r = call("say", message='The "build" is done.'); assert not no and r["said"]; echo.until(lambda: echo.said() == ['The "build" is done.'], "it said aloud")
+        assert call("say", message="")[0] and call("say", message="x" * 301)[0] and call("say")[0]
+        no, r = call("set_timer", seconds=600, label="build"); assert not no and [t["text"] for t in echo.page()["timers"]] == ["build"], r; assert "build" in json.dumps(call("list_timers")[1])
+        yield "it says something, sets a timer, and tells of a mistake as one"
+        for name in ("drop_in", "end_conversation", "announce", "Door__unlock", "nothing"): st, a, _ = old("tools/call", {"name": name, "arguments": {}}); assert a["error"]["code"] == -32602, (name, a)
+        assert "say" not in [t["name"] for t in echo.ask("Hello?")[0][0]["tools"]]
+        yield "no Drop In, no tools of connected services; and the AIs are not offered what is for programs only"
+        st, _, out = echo.browser.call("POST", "/api/set", b"do_not_disturb=on\n"); assert st == 200, out; no, r = call("say", message="Hello."); assert no and "do not disturb" in r["error"], r
+        yield "do not disturb: it does not speak, and says why"
+        echo.again(); was = token; assert old("ping")[0] == 200; token = switch("on"); assert old("ping")[0] == 200 and http_(body=hello, Authorization=f"Bearer {was}")[0] == 401
+        assert not switch("off")["serves"] and old("ping")[0] == 404 and not os.path.exists(echo.f("direct-serve"))
+        yield "it lasts over a restart; a new token ends the old one, and off is off"
+    except BaseException: print(echo.log()[-3000:]); raise
+    finally: echo.proc.kill()
+
+
+if __name__ == "__main__":
+    for x in main(): print("ok  ", x, flush=True)
+    print("PASS")

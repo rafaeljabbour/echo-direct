@@ -2,6 +2,12 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-26 — Claude Code can use the Echo
+
+- **"Tell me when the build is done", and the Echo says it.** Claude Code, and any other program that can use an MCP server, can have the Echo
+  say something, set timers and reminders, play the radio or read its senses. Switch it on under **AI** > **Other programs**: it gives
+  you the command to paste. It is off until then, and it never gives a program the microphones.
+
 ## 2026-12-26 — One Gemini key is enough
 
 - **Gemini now hears and speaks too.** One Gemini key does all three, as one from OpenAI does, and Google has a free tier. It ends at a

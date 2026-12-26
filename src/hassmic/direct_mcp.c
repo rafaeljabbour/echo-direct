@@ -24,8 +24,6 @@
 #include "logread.h"
 #include "plugin_store.h"
 
-#define NEWEST "2026-07-28"                 /* the kind without a greeting */
-#define GREETED "2025-11-25"                /* the newest with one */
 #define REPLY_MAX (512 * 1024)
 #define CONNECT_S 3
 #define LIST_S 10                           /* reading a list, all its pages */
@@ -155,12 +153,12 @@ static int post(const struct link *l, const char *method, const char *tool, cons
     if (id) putf(&b, ",\"id\":%d", id);
     if (!l->greets) {
         puts_(&b, ",\"params\":{"); puts_(&b, params);
-        puts_(&b, "\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"" NEWEST "\",\"io.modelcontextprotocol/clientInfo\":{\"name\":\"hassmic\",\"version\":\"1\"},\"io.modelcontextprotocol/clientCapabilities\":{}}}");
+        puts_(&b, "\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"" MCP_NEWEST "\",\"io.modelcontextprotocol/clientInfo\":{\"name\":\"hassmic\",\"version\":\"1\"},\"io.modelcontextprotocol/clientCapabilities\":{}}}");
     } else if (params[0]) { puts_(&b, ",\"params\":{"); put(&b, params, strlen(params) - 1); puts_(&b, "}"); }
     puts_(&b, "}");
     h[n++] = "Content-Type: application/json"; h[n++] = accept;
     if (l->token[0]) { snprintf(auth, sizeof auth, "Authorization: Bearer %s", l->token); h[n++] = auth; }
-    if (!l->greets || strcmp(method, "initialize")) { snprintf(version, sizeof version, "MCP-Protocol-Version: %s", l->greets ? l->version : NEWEST); h[n++] = version; }
+    if (!l->greets || strcmp(method, "initialize")) { snprintf(version, sizeof version, "MCP-Protocol-Version: %s", l->greets ? l->version : MCP_NEWEST); h[n++] = version; }
     if (l->session[0]) { snprintf(session, sizeof session, "Mcp-Session-Id: %s", l->session); h[n++] = session; }
     if (!l->greets) {
         snprintf(what, sizeof what, "Mcp-Method: %s", method); h[n++] = what;
@@ -217,9 +215,9 @@ static int next_id(void)
 /* The greeting servers of the old kind want: L's session and version */
 static int greet(struct link *l, long long end, const volatile int *stop, struct reply *r)
 {
-    static const char *const old[] = { GREETED, "2025-06-18", "2025-03-26", "2024-11-05" }; int ours = 0;
+    static const char *const old[] = { MCP_GREETED, "2025-06-18", "2025-03-26", "2024-11-05" }; int ours = 0;
     l->greets = 1; l->session[0] = l->version[0] = 0;
-    int rc = post(l, "initialize", NULL, "\"protocolVersion\":\"" GREETED "\",\"capabilities\":{},\"clientInfo\":{\"name\":\"hassmic\",\"version\":\"1\"},", NULL, next_id(), end, stop, r);
+    int rc = post(l, "initialize", NULL, "\"protocolVersion\":\"" MCP_GREETED "\",\"capabilities\":{},\"clientInfo\":{\"name\":\"hassmic\",\"version\":\"1\"},", NULL, next_id(), end, stop, r);
     if (rc) return rc;
     json_str(&r->j, json_get(&r->j, r->result, "protocolVersion"), l->version, sizeof l->version);
     for (size_t i = 0; i < sizeof old / sizeof *old; i++) ours |= !strcmp(l->version, old[i]);
@@ -243,7 +241,7 @@ static int request(struct link *l, const char *method, const char *tool, const c
         /* a server of the old kind, which knows no request before its greeting; one of the new kind has numbers of its own
          * for what it does not like, and names the versions it knows */
         int old = r->code > -32020 || r->code < -32099;
-        if (r->code == -32022) JSON_EACH(&r->j, json_get(&r->j, json_get(&r->j, json_get(&r->j, 0, "error"), "data"), "supported"), k) { char v[16]; if (json_str(&r->j, k, v, sizeof v) && strcmp(v, GREETED) <= 0) old = 1; }
+        if (r->code == -32022) JSON_EACH(&r->j, json_get(&r->j, json_get(&r->j, json_get(&r->j, 0, "error"), "data"), "supported"), k) { char v[16]; if (json_str(&r->j, k, v, sizeof v) && strcmp(v, MCP_GREETED) <= 0) old = 1; }
         if (old) {
             int was = rc; char said[sizeof r->said]; snprintf(said, sizeof said, "%s", r->said);
             if ((rc = greet(l, end, stop, r))) {

@@ -30,6 +30,7 @@
 #include "direct_models.h"
 #include "direct_peers.h"
 #include "direct_radio.h"
+#include "direct_serve.h"
 #include "direct_sense.h"
 #include "direct_tools.h"
 #include "direct_wire.h"
@@ -780,7 +781,7 @@ static enum trouble think_as(int route, const struct names *names, void *arg)
     for (int round = 0, more = 1; more && round <= ROUNDS; round++) {
         struct buf b = { 0 }, out = { 0 }, tools = { 0 }; struct json j = { 0 }; struct ai_said s = { 0 }; int lent = 0;
         const char *e = no & NO_EFFORT ? way->least : effort;
-        if (!(no & NO_TOOLS)) { tools_list(&tools, way->tools, 0); if (!(no & NO_HANDS)) lent = mcp_list(&tools, way->tools); }
+        if (!(no & NO_TOOLS)) { tools_list(&tools, way->tools, FOR_TURN); if (!(no & NO_HANDS)) lent = mcp_list(&tools, way->tools); }
         way->body(&b, &(struct ai_ask){ .model = model, .effort = e, .about = about.p ? about.p : "", .talk = &talk, .tools = &tools, .last = round == ROUNDS });      /* (the last time it says what came of it) */
         b.bad |= talk.bad | about.bad | tools.bad; more = 0;
         why = ask(model, base, way->path, way->auth, key, way->headers, &b, &out);
@@ -1675,6 +1676,12 @@ static void status_service(struct buf *b, struct use u)
     status_now(b, "now", u);
     status_tried(b, "tried", u);
 }
+void direct_place(char *out, size_t cap)
+{
+    char p[300]; state_path(p, sizeof p, "direct.json"); out[0] = 0;
+    if (!access(p, F_OK) && !conf_load()) conf_str(0, "place", "", out, cap);
+    conf_free();
+}
 char *direct_status(void)
 {
     struct buf b = { 0 }; char p[300], v[4096]; int n = 0;
@@ -1689,6 +1696,7 @@ char *direct_status(void)
     put_pair(&b, "zone", any ? conf_str(0, "zone", "", v, sizeof v) : ""); put_pair(&b, "place", any ? conf_str(0, "place", "", v, sizeof v) : "");
     int ring = any ? json_get(&conf, 0, "ring") : -1;
     puts_(&b, ",\"ring\":"); if (ring < 0) puts_(&b, "null"); else { puts_(&b, "{\"v\":1"); put_pair(&b, "home", conf_str(ring, "home", "", v, sizeof v)); put_pair(&b, "cloud", conf_str(ring, "cloud", "", v, sizeof v)); puts_(&b, "}"); }
+    puts_(&b, ",\"serves\":"); puts_(&b, serve_on() ? "true" : "false");
     put_pair(&b, "wish", speech_wish() == 1 ? "home" : speech_wish() == 0 ? "cloud" : "");
     for (int i = 0; i < 2; i++) {
         int o = any ? json_get(&conf, 0, parts[i]) : -1, k = any ? json_get(&conf, o, "backup") : -1;

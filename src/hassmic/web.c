@@ -56,6 +56,7 @@
 #include "direct.h"
 #include "direct_peers.h"
 #include "direct_radio.h"
+#include "direct_serve.h"
 #include "direct_sense.h"
 #include "direct_tools.h"
 #include "clock.h"
@@ -1199,7 +1200,7 @@ static const char *login_ask(const uint8_t pub[32], const char *label, uint32_t 
 
 /* ---------------------------------------------------------------- HTTP */
 
-struct req { char method[8], path[256], pub[80], ctr[24], mac[48], ticket[24], origin[8]; char *body; size_t blen; };
+struct req { char method[8], path[256], pub[80], ctr[24], mac[48], ticket[24], origin[8], bearer[64], mcp[3][64]; char *body; size_t blen; };
 
 static int send_all(int fd, const void *p, size_t n)
 {
@@ -1211,7 +1212,7 @@ static int send_all(int fd, const void *p, size_t n)
 static void respond(int fd, int code, const char *type, const char *extra, const void *body, size_t len)
 {
     char h[1024];
-    const char *msg = code == 200 ? "OK" : code == 204 ? "No Content" : code == 400 ? "Bad Request" : code == 401 ? "Unauthorized"
+    const char *msg = code == 200 ? "OK" : code == 202 ? "Accepted" : code == 204 ? "No Content" : code == 400 ? "Bad Request" : code == 401 ? "Unauthorized" : code == 403 ? "Forbidden" : code == 405 ? "Method Not Allowed"
                     : code == 404 ? "Not Found" : code == 409 ? "Conflict" : code == 413 ? "Payload Too Large" : code == 503 ? "Service Unavailable" : "Error";
     int n = snprintf(h, sizeof h, "HTTP/1.1 %d %s\r\nContent-Type: %s\r\nContent-Length: %zu\r\nConnection: close\r\nCache-Control: no-store\r\n"
                      "Access-Control-Allow-Origin: *\r\nAccess-Control-Allow-Headers: X-HM-Pub, X-HM-Ctr, X-HM-Mac, Content-Type\r\n"
@@ -1290,6 +1291,9 @@ static int read_request(int fd, struct req *r)
         else if (!strcasecmp(line, "X-HM-Ctr")) snprintf(r->ctr, sizeof r->ctr, "%s", v);
         else if (!strcasecmp(line, "X-HM-Ticket")) snprintf(r->ticket, sizeof r->ticket, "%s", v);      /* (a member's GET /api/plugins/revoked) */
         else if (!strcasecmp(line, "X-HM-Mac")) snprintf(r->mac, sizeof r->mac, "%s", v);
+        else if (!strcasecmp(line, "Origin")) snprintf(r->origin, sizeof r->origin, "%s", v);
+        else if (!strcasecmp(line, "Authorization")) { if (!strncasecmp(v, "Bearer ", 7)) snprintf(r->bearer, sizeof r->bearer, "%s", v + 7); }
+        else for (int i = 0; i < 3; i++) if (!strcasecmp(line, (const char *const[]){ "MCP-Protocol-Version", "Mcp-Method", "Mcp-Name" }[i])) snprintf(r->mcp[i], sizeof r->mcp[i], "%s", v);
     }
     /* a piece of an artifact, a microWakeWord model, a light ring design and a sound of one's own are the big bodies:
      * everything else is a few lines */
@@ -2286,6 +2290,15 @@ static void mass_api(int fd, struct req *r)
     respond_s(fd, r, rc ? 500 : 200, "application/json", NULL, o, n);
 }
 
+/* SECRET, up to 159 bytes, as {NAME: {"nonce", "sealed"}} for this browser alone (seal2 "hassmic seal back 3"); wiped */
+static void respond_secret(int fd, struct req *r, const char *name, char *secret)
+{
+    uint8_t pub[32], nonce[16]; char nh[33], sh[321], o[420]; size_t n = strlen(secret); ws_random(nonce, sizeof nonce);
+    if (n > 159 || unhex(pub, r->pub, 32) || seal2(pub, r->ctr, nonce, "hassmic seal back 3", (uint8_t *)secret, n)) { crypto_wipe(secret, n); respond_sjson(fd, r, 401, "{\"error\":\"not logged in\"}"); return; }
+    hex(nh, nonce, 16); hex(sh, (uint8_t *)secret, n);
+    snprintf(o, sizeof o, "{\"%s\":{\"nonce\":\"%s\",\"sealed\":\"%s\"}}", name, nh, sh); respond_sjson(fd, r, 200, o);
+}
+
 /* /api/direct  GET   direct mode's settings, never a key (only whether there is one), its last trouble, how each service did last
  *              POST  "save <hex>"      the settings as JSON, sealed (seal2: they hold keys) -> as GET; what it changed is tested.
  *                                      "rev" as GET gave it; 409: something else was saved since
@@ -2298,6 +2311,7 @@ static void mass_api(int fd, struct req *r)
  *                    "pairing"         this Echo's Sendspin pairing token, for Music Assistant, sealed for this browser alone
  *                                      (seal2 "hassmic seal back 3") -> {"pairing": {"nonce", "sealed"}}; direct mode only: with
  *                                      Home Assistant that hands it over (proto_esphome.c)
+ *                    "serve on" | "serve off"   other programs may use the Echo (direct_serve.c); on: {"token": {"nonce", "sealed"}}, as above
  *                    "connect direct" | "connect ha"   how the Echo answers; it starts again.  All signed */
 static void direct_api(int fd, struct req *r)
 {
@@ -2323,16 +2337,18 @@ static void direct_api(int fd, struct req *r)
     } else if (post && !strcmp(r->body, "disconnect")) {
         if (a2dp_leave() < 0) snprintf(err, sizeof err, "Bluetooth audio is not available");
     } else if (post && !strcmp(r->body, "pairing")) {
-        char token[160]; uint8_t nonce[16]; char nh[33], sh[2 * sizeof token + 1];
+        char token[160];
         if (!direct_running() || !core_sendspin_port) { respond_sjson(fd, r, 404, "{\"error\":\"not found\"}"); return; }
-        sendspin_pairing_token(token, sizeof token); size_t tl = strlen(token); ws_random(nonce, sizeof nonce);
-        if (unhex(pub, r->pub, 32) || seal2(pub, r->ctr, nonce, "hassmic seal back 3", (uint8_t *)token, tl)) {
-            crypto_wipe(token, sizeof token); respond_sjson(fd, r, 401, "{\"error\":\"not logged in\"}"); return;
-        }
-        hex(nh, nonce, 16); hex(sh, (uint8_t *)token, tl);
-        snprintf(o, sizeof o, "{\"pairing\":{\"nonce\":\"%s\",\"sealed\":\"%s\"}}", nh, sh);
+        sendspin_pairing_token(token, sizeof token);
         fprintf(stderr, "web: the pairing token was shown on the settings page\n");
-        respond_sjson(fd, r, 200, o); return;
+        respond_secret(fd, r, "pairing", token); return;
+    } else if (post && (!strcmp(r->body, "serve on") || !strcmp(r->body, "serve off"))) {
+        char token[SERVE_TOKEN] = ""; int on = r->body[7] == 'n';
+        if (serve_switch(on, token)) snprintf(err, sizeof err, "the Echo could not save it");
+        else {
+            fprintf(stderr, "web: other programs may use this Echo: %s\n", on ? "yes, with a new token" : "no");
+            if (on) { respond_secret(fd, r, "token", token); return; }
+        }
     } else if (post && !strncmp(r->body, "wake ", 5)) {
         int rc = direct_wake(r->body + 5);
         if (rc) snprintf(err, sizeof err, rc == -2 ? "that word starts a live conversation: choose another one for that first" : "this Echo has no such wake word");
@@ -2358,6 +2374,16 @@ static void peer_api(int fd, struct req *r)
     if (strcmp(r->method, "POST") || peers_answer(r->body, &b)) respond_json(fd, 403, "{\"error\":\"not for this Echo\"}");
     else respond(fd, 200, "text/plain", NULL, b.p, b.n);
     buf_free(&b);
+}
+
+/* /mcp   POST   another program uses the Echo's tools (direct_serve.c), with the token of "serve on" */
+static void mcp_api(int fd, struct req *r)
+{
+    struct buf b = { 0 };
+    int code = strcmp(r->method, "POST") ? 405 : serve_answer(&(struct served){ .token = r->bearer, .version = r->mcp[0], .method = r->mcp[1], .name = r->mcp[2], .body = r->body, .origin = r->origin[0] != 0 }, &b);
+    const char *plain = code == 401 ? "{\"error\":\"the token is missing or wrong\"}" : code == 202 ? "" : "{\"error\":\"not here\"}"; int json = b.n && !b.bad;
+    respond(fd, code, "application/json", code == 401 ? "WWW-Authenticate: Bearer\r\n" : code == 405 ? "Allow: POST\r\n" : NULL, json ? b.p : plain, json ? b.n : strlen(plain));
+    crypto_wipe(r->bearer, sizeof r->bearer); buf_free(&b);
 }
 
 /* /api/direct-radio   GET   what plays, the favourites, the last search (direct_radio.c)
@@ -4178,6 +4204,7 @@ static void handle(int fd)
     char *q = strchr(r.path, '?'); if (q) *q = 0;       /* no query strings in what we serve */
 
     if (!strcmp(r.method, "OPTIONS")) respond(fd, 204, "text/plain", NULL, NULL, 0);
+    else if (!strcmp(r.path, "/mcp")) mcp_api(fd, &r);
     else if (!strcmp(r.method, "GET") && strncmp(r.path, "/api/", 5)) {
         int found = 0;
         for (int i = 0; i < web_nassets; i++) if (!strcmp(web_assets[i].path, r.path)) {

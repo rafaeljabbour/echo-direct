@@ -16,6 +16,7 @@ let dir = null, dirLists = {}, dirAt = 0, dirSig = '', dirBox = null, dirCardBox
 //     open: false,                 unfolded at first; what the reader folded is kept while the page is open
 //     summary: () => 'Off',        one line beside the heading while folded: text or a node, no request to the Echo in it.
 //                                  Not read yet: '' (nothing shown)
+//     of: () => dir.x,             what of `dir` it shows, if it does: drawn anew when that is another
 //     render: (el) => { ... },     fills EL, an empty element, with rows (below)
 //   });
 //
@@ -241,6 +242,22 @@ function dirForm(title, save, now = () => null, remove = null) {
   m.body.append(form);
   m.foot.append(...[msg, remove ? h('button', { class: 'danger dir-remove', onclick: async () => { m.dlg.close(); await remove.do(); } }, remove.label) : null, h('button', { onclick: () => m.dlg.close() }, 'Cancel'), go].filter(Boolean));
   return { m, show: (...fields) => { form.append(...fields.filter(Boolean)); m.show(); was = typed(); } };
+}
+// What the Echo answers to BODY under NAME, sealed for this browser: opened under the counter of this request and the answer's nonce
+async function dirSecret(body, name) {
+  const res = await echo.call('POST', '/api/direct', body), j = res.json()[name];
+  return new TextDecoder().decode(seal2(echo.k, res.ctr, unhex(j.sealed), 'hassmic seal back 3', unhex(j.nonce)));
+}
+// Texts to be copied, TEXTS: [label or null, text].  (A page over plain HTTP has no navigator.clipboard)
+function dirCopy(title, texts, ...intro) {
+  const m = modal(title, 'copy');
+  const pick = (box) => { box.focus(); getSelection().selectAllChildren(box); };
+  m.body.append(...intro.map((x) => h('p', {}, x)), ...texts.map(([label, text]) => {
+    const box = h('pre', { class: 'dir-copy', tabindex: '0', 'aria-label': label || title, onfocus: () => pick(box) }, text);
+    return h('div', { class: 'field' }, label ? h('b', {}, label) : null, h('div', { class: 'dir-copy-row' }, box, h('button', { class: 'small', 'aria-label': `Copy: ${label || title}`, onclick: () => { pick(box); toast(document.execCommand('copy') ? 'Copied' : 'Press Ctrl+C to copy it'); } }, 'Copy')));
+  }));
+  m.foot.append(h('button', { class: 'primary', onclick: () => m.dlg.close() }, 'Done'));
+  m.show(); m.body.querySelector('pre').focus();
 }
 // What is wrong, and to the field it is about, which may be in a folded part
 function dirBad(el, text) { const d = el.closest('details'); if (d) d.open = true; el.focus(); return text; }
@@ -559,6 +576,7 @@ function dirPaint() {
     else for (const f of dirFolds) keepFocus(f, () => f.redraw());
   }
   dirCardEls().forEach((e, i) => { if (dirCardBox.children[i] !== e) dirCardBox.insertBefore(e, dirCardBox.children[i] || null); });
+  for (const c of dirCards) if (c.of) { const now = JSON.stringify(c.of()); if (now !== c.drawn) { c.drawn = now; c.redraw(); } }
 }
 
 function buildDirect(el) {

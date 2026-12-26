@@ -15,10 +15,14 @@ enum item_kind { ITEM_TIMER, ITEM_REMINDER, ITEM_ROUTINE, ITEM_ALERT, ITEM_NOTE 
 void tools_say(enum item_kind kind, const char *text);
 int  tools_next(char *words, size_t cap, enum item_kind *kind);     /* what is to be said (a routine: asked) now: its number, 0 nothing.  It stays until tools_said */
 void tools_said(int number, int aloud);             /* it was; not ALOUD: there is no voice, so it rings */
-/* How an API wants a tool written: chat/completions, Claude's messages, OpenAI's Responses and Realtime, Gemini Live's functionDeclarations */
-enum tool_style { TOOLS_CHAT, TOOLS_CLAUDE, TOOLS_OPENAI, TOOLS_GEMINI };
+/* How an API wants a tool written: chat/completions, Claude's messages, OpenAI's Responses and Realtime, Gemini Live's functionDeclarations, MCP */
+enum tool_style { TOOLS_CHAT, TOOLS_CLAUDE, TOOLS_OPENAI, TOOLS_GEMINI, TOOLS_MCP };
+/* Who has them: an AI that answers a question, one in a live conversation, another program (direct_serve.c).  A few are not for all */
+enum tool_user { FOR_TURN = 1, FOR_LIVE = 2, FOR_PROGRAM = 4 };
 void tool_put(struct buf *b, enum tool_style s, const char *name, const char *about, const char *params);     /* ABOUT: a JSON string, PARAMS: JSON Schema */
-void tools_list(struct buf *b, enum tool_style s, int live);     /* all of them, commas between: the inside of an array.  LIVE: for a live conversation */
+void tools_list(struct buf *b, enum tool_style s, enum tool_user u);     /* U's, commas between: the inside of an array */
+int  tools_have(const char *name, enum tool_user u);    /* NAME is among them */
+const char *tools_aloud(const char *text);  /* somebody else has TEXT said here, once the Echo is free: NULL, or why not */
 /* runs NAME with the arguments ARGS (token of an object in J, -1 none): what the AI is told of it.  PLACE: where the
  * Echo is, "" unknown.  L: the question's limit */
 void tools_run(const char *name, const struct json *j, int args, const char *place, const struct limit *l, struct buf *out);

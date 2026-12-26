@@ -17,6 +17,7 @@ your own server (Ollama, LM Studio). No Alexa, no hub, and no PC once it is inst
 - **Your voice can stay at home.** An old PC can turn speech into words, so no recording leaves the house.
 - **Timers, reminders, routines, the weather, the volume, the time**: the AI does them on the Echo itself.
 - **Hands for the house.** Connect Home Assistant, or any MCP server, and the AI can switch lights, the TV or a PC.
+- **A voice for your programs.** Claude Code and others can use the Echo: "tell me when the build is done".
 - **Internet radio** without an account: "play some jazz radio".
 - **Senses.** Ask whether it is dark or something moves. It can tell you, and your phone, that it may have heard a smoke
   alarm or breaking glass; it does not replace a real one.

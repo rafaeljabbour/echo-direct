@@ -244,12 +244,28 @@ What a service answers is marked for the AI as information, not as instructions.
 name of a song, a calendar entry) makes the AI do something, such as starting a Drop In, but does not remove it: connect only what you
 trust, and switch off the tools you would not want used by mistake.
 
+## Other programs
+
+The other way round, a program can use the Echo: Claude Code, for example, tells you aloud that the build is done. **AI** >
+**Other programs** > **Switch on…** gives you the command for Claude Code, and the address and token for any other program that uses MCP
+servers.
+
+- **What it can have done:** say something (`say`), timers, reminders and routines, the radio and what else plays, the volume, the weather, announcements at your
+  other Echos, and what the senses notice. With **Do not disturb** on, nothing is said, and the program is told so.
+- **What it cannot:** hear the room. Drop In is not on offer, nor are the tools of the services under **Connections**. But a routine asks one of your
+  AIs, which has those.
+- **The token is the key to all of it.** It is shown once, and the Echo keeps only a hash of it. **New token…** ends the old one. It goes over your network
+  unencrypted, like everything at an `http://` address, so do not open the port to the internet. Web pages in a browser are refused.
+
+The Echo speaks MCP over Streamable HTTP without sessions, in the versions 2026-07-28, 2025-11-25, 2025-06-18 and 2025-03-26
+([`direct_serve.c`](../src/hassmic/direct_serve.c)).
+
 ## What direct mode does not do
 
 The AIs answer in your language, but the Echo's own sentences (what is wrong, a reminder's first words) and "talk to ..." are
 English only so far.
 
-These need Home Assistant for now: announcements, playing from an address, and the Bluetooth proxy. The AIs look things up
+These need Home Assistant for now: announcements from an automation, playing from an address, and the Bluetooth proxy. The AIs look things up
 online only once you added [web search](#connections).
 
 ## When something fails
@@ -346,6 +362,6 @@ before 2026-12-26 still asks the original project: update it once [from the PC](
 ## Tests
 
 `tests/fake_direct.py` runs it on a PC against stand-ins of the services, the settings page included;
-`tests/fake_direct_ai.py` the ways to ask an AI; `tests/fake_direct_faults.py` what happens when something goes wrong in the middle of a question; `tests/fake_direct_models.py` the services' lists and the suggested names; `tests/fake_direct_speak.py` speaking and listening at OpenAI and Gemini, retired models and voices; `tests/fake_direct_radio.py` the radio; `tests/fake_direct_senses.py` the senses, the alarms and the phone alert; `tests/fake_direct_connect.py` the connections;
+`tests/fake_direct_ai.py` the ways to ask an AI; `tests/fake_direct_faults.py` what happens when something goes wrong in the middle of a question; `tests/fake_direct_models.py` the services' lists and the suggested names; `tests/fake_direct_speak.py` speaking and listening at OpenAI and Gemini, retired models and voices; `tests/fake_direct_radio.py` the radio; `tests/fake_direct_senses.py` the senses, the alarms and the phone alert; `tests/fake_direct_connect.py` the connections; `tests/fake_direct_serve.py` other programs;
 `tests/fake_direct_page.py` what the Overview shows and does; `tests/fake_direct_live.py` live conversations, against a stand-in of each
 provider.

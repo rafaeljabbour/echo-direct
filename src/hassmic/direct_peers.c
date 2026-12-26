@@ -193,13 +193,10 @@ static const char *say_here(const struct json *j)      /* NULL, or why not */
 {
     char text[PEERS_TEXT + 1], from[96], all[sizeof text + sizeof from + 16];
     if (!direct_running()) return "it answers through Home Assistant, which makes its announcements";
-    pthread_mutex_lock(&core_lock); int dnd = core_dnd(-1); pthread_mutex_unlock(&core_lock);
-    if (dnd) return "do not disturb is on there";
-    if (!json_str(j, json_get(j, 0, "text"), text, sizeof text) || !text[0]) return "there was nothing to say";
+    if (!json_str(j, json_get(j, 0, "text"), text, sizeof text) || !text[0]) return tools_aloud("");
     json_str(j, json_get(j, 0, "from"), from, sizeof from);
     snprintf(all, sizeof all, "%s%s: %s", from[0] ? "From " : "Announcement", from, text);
-    tools_say(ITEM_NOTE, all);
-    return NULL;
+    return tools_aloud(all);
 }
 int peers_answer(const char *body, struct buf *out)
 {

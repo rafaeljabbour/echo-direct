@@ -170,17 +170,7 @@ function pairRow() {
 }
 
 async function pairShow() {
-  let res;
-  try { res = await echo.call('POST', '/api/direct', 'pairing'); } catch (e) { toast(errText(e)); return; }
-  const j = res.json().pairing;
-  // sealed for this browser: opened under the counter of this request and the answer's nonce
-  const token = new TextDecoder().decode(seal2(echo.k, res.ctr, unhex(j.sealed), 'hassmic seal back 3', unhex(j.nonce)));
-  const m = modal('Pair with Music Assistant', 'pair');
-  const box = h('textarea', { id: 'pair-text', rows: 4, style: 'width: 100%', readonly: '', spellcheck: 'false', 'aria-label': 'Pairing token', onfocus: () => box.select() });
-  box.value = token;
-  m.body.append(h('p', {}, 'Copy this and paste it where Music Assistant asks for the pairing token.'), h('div', { class: 'field' }, box));
-  // (a page over plain HTTP has no navigator.clipboard)
-  m.foot.append(h('button', { class: 'primary', onclick: () => { box.focus(); box.select(); toast(document.execCommand('copy') ? 'Copied' : 'Press Ctrl+C to copy it'); } }, 'Copy'),
-    h('button', { onclick: () => m.dlg.close() }, 'Done'));
-  m.show(); box.focus();
+  let token;
+  try { token = await dirSecret('pairing', 'pairing'); } catch (e) { toast(errText(e)); return; }
+  dirCopy('Pair with Music Assistant', [[null, token]], 'Copy this and paste it where Music Assistant asks for the pairing token.');
 }

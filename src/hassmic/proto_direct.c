@@ -798,7 +798,8 @@ static void early_words(const int16_t *pcm, size_t n, int follow)
 }
 
 /* Nothing was said in PCM after FROM, softly neither (the talker's frames, which end a pause, are the loud ones): its loudest tenth of a second is no
- * more than 4 dB above the quietest one of the whole.  On 240 spoken sentences with a room's noise under them: 97 % of the early words still
+ * more than 4 dB above the quietest one of the whole.  What is digital silence tells nothing of the room: the Echo put it there itself (main.c LEAD_IN_MS,
+ * ahead of every request, and its wake sound).  On 240 spoken sentences with a room's noise under them: 97 % of the early words still
  * count, and of the softer last words that came after them, 14 dB down, two in three are found */
 static int hushed(const int16_t *pcm, size_t from, size_t n)
 {
@@ -807,11 +808,11 @@ static int hushed(const int16_t *pcm, size_t from, size_t n)
     for (size_t k = 0; (k + 1) * STEP <= n; k++) {
         double p = 0; for (size_t i = k * STEP; i < (k + 1) * STEP; i++) p += (double)pcm[i] * pcm[i];
         step[k % TENTH] = p; if (k + 1 < TENTH) continue;
-        sum = 0; for (int i = 0; i < TENTH; i++) sum += step[i];
-        if (sum < low) low = sum;
+        int heard = 1; sum = 0; for (int i = 0; i < TENTH; i++) { sum += step[i]; heard &= step[i] > 0; }
+        if (heard && sum < low) low = sum;
         if ((k + 1 - TENTH) * STEP >= from && sum > high) high = sum;
     }
-    return high <= 2.5 * (low + STEP * TENTH);       /* (one unit each: digital silence) */
+    return high <= 2.5 * (low + STEP * TENTH);       /* (one unit each: hardly more than digital silence) */
 }
 
 /* How long the parts of an answer took, for the log.  The worker's; end 0: nobody waits */

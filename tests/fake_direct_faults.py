@@ -2,7 +2,7 @@
 """Direct mode when something goes wrong in the middle of a question, on build/hassmic-host against stand-ins of the services:
 what was done for it stays known, and nobody claims to know what they cannot.  Each scene has an Echo of its own, and they run at the same time:
 `fake_direct_faults.py [scene ...]`."""
-import array, hashlib, json, math, os, signal, ssl, subprocess, sys, tempfile, threading, time
+import array, hashlib, json, math, os, random, signal, ssl, subprocess, sys, tempfile, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from webclient import SLOW, Browser, wait_port
@@ -15,6 +15,7 @@ BUSY = (529, {"error": {"type": "overloaded_error", "message": "Overloaded"}})
 now = time.monotonic
 
 
+_dice = random.Random(1); NOISE = [round(_dice.gauss(0, 8)) for _ in range(64000)]      # -72 dBFS, as at an Echo's microphones
 class Echo:
     """A pretend Echo and its services.  BRAIN(service, request) answers for the AIs: a body, (status, body), or what does it with the request handler.  TLS: the services' certificate, as a PEM file;
     their connections stay open then, as the real ones'.  over: (when, the client's port) of each connection, and of each request with its service.  seconds: how
@@ -77,9 +78,11 @@ class Echo:
             time.sleep(0.02)
         raise AssertionError(f"timeout: {what}; seen: {[s[:2] for s in self.seen]}")
     def room(self, speech):
-        """a second of voice every four from now on, or a silent room"""
-        voice = array.array("h", (int(9000 * math.sin(i * 0.15) * (0.6 + 0.4 * math.sin(i * 0.002))) if speech and i < 24000 else 0 for i in range(64000))).tobytes()
-        with open(self.f("cap.raw"), "r+b") as g: g.write(voice)
+        """a second of voice every four from now on, or nobody"""
+        self.sound(lambda i: 9000 * math.sin(i * 0.15) * (0.6 + 0.4 * math.sin(i * 0.002)) if speech and i < 24000 else 0)
+    def sound(self, at):
+        """what the microphone hears from now on, four seconds over and over: AT(sample), in a room with its noise, as every real one has"""
+        with open(self.f("cap.raw"), "r+b") as g: g.write(array.array("h", (int(at(i)) + n for i, n in enumerate(NOISE))).tobytes())
     asked = lambda self: [s[2] for s in list(self.seen) if s[0] == "asked"]
     said = lambda self: [s[2]["input"] for s in list(self.seen) if s[0] == "said"]
     def begin(self, words="Do it."):

@@ -28,9 +28,7 @@ def pauses(port):
         echo.stop()
         with open(echo.f("config"), "a") as g: g.write("end_of_request=relaxed\n")
         echo.start(); n = numbered(echo); echo.seen.clear()
-        voice = array.array("h", (int(9000 * math.sin(i * 0.15)) for i in range(64000))).tobytes()
-        def talker(on):
-            with open(echo.f("cap.raw"), "r+b") as g: g.write(voice if on else bytes(len(voice)))
+        def talker(on): echo.sound(lambda i: 9000 * math.sin(i * 0.15) if on else 0)
         echo.proc.send_signal(signal.SIGUSR1)
         for i in range(5):
             talker(True); time.sleep(1); talker(False)
@@ -125,7 +123,7 @@ def softly(port):
     try:
         echo.room(False); echo.proc.send_signal(signal.SIGUSR1); time.sleep(0.4)
         loud = lambda i: 146 if i < 24000 else 36 if 25280 <= i < 33280 else 0          # as people sound at the microphones; 12 dB less
-        with open(echo.f("cap.raw"), "r+b") as g: g.write(array.array("h", (int(loud(i) * math.sin(i * 0.15)) for i in range(64000))).tobytes())
+        echo.sound(lambda i: loud(i) * math.sin(i * 0.15))
         echo.until(echo.said, "an answer"); wav = heard(echo)[-1][2].partition(b"WAVE")[2].partition(b"data")[2][4:]; pcm = array.array("h", wav[:len(wav) // 320 * 320])
         level = [math.sqrt(sum(x * x for x in pcm[i:i + 160]) / 160) for i in range(0, len(pcm) - 159, 160)]; top = max(level); soft = sum(top / 8 < x < top / 2.5 for x in level)
         assert soft >= 45, (soft, [int(x) for x in level]); yield "a last word said softly goes to the speech service too"

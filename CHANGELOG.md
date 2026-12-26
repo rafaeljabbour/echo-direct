@@ -2,6 +2,12 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-26 — Half a second sooner, on every question
+
+- The Echo has your words written down already while it waits to see whether you go on. On a real Echo it then threw them away and asked for them again, every time: it took the
+  silence that it puts ahead of each request for the quietest that the room gets, so the room's own noise sounded like somebody speaking softly. Every question is answered about half a
+  second sooner now, and speech to text costs half.
+
 ## 2026-12-26 — A month in a few minutes
 
 - **A whole month of use now runs in minutes as a test**, with every change, and three months each night: timers, alarms, reminders, routines, lost Wi-Fi, clocks that jump. It found two faults:

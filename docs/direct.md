@@ -150,7 +150,7 @@ first and at full volume after half a minute.
   To choose another volume for alarms and timers: **Sound** > **Separate volumes**.
 - **It needs no internet, no AI and no speech service**, and rings in Do not disturb, over music and in a live conversation. During a question it waits for
   the end of the answer. A routine or a reminder for the same time waits until you ended the ring: "wake me at seven" and "every day at seven, tell me the weather" go well together.
-- **After a restart** it rings on, or as soon as the Echo is back. One that is more than ten minutes late does not ring any more: the Echo says that it was missed.
+- **After a restart** it rings on for the rest of its hour, or begins as soon as the Echo is back. One that did not ring yet and is more than ten minutes late does not ring any more: the Echo says that it was missed.
 
 > [!IMPORTANT]
 > **A power cut can stop it.** The clock of an Echo Dot has no battery: after a power cut the Echo needs the internet once to know the time. Until then no
@@ -240,6 +240,8 @@ you press the button: no Echo can ask another for its keys. Senses, radio statio
 voice: "From Living room: Kids, come down." If one was not reached, or has **Do not disturb** on, the AI tells you. One that answers through Home Assistant
 does not take them. The message goes straight from Echo to Echo, sealed with a key that only paired Echos have. The other Echo's speaking service gets it to say it.
 ([`direct_peers.c`](../src/hassmic/direct_peers.c))
+
+**Keep all paired Echos on the same version.** An older one cannot set what repeats on some days when you ask at another, which the AI tells you, and does not hear of what you have forgotten.
 
 **In another room:** "Alexa, set a pasta timer for nine minutes in the kitchen", "how long is left in the kitchen?", "turn the bedroom down", "play jazz in the kitchen".
 Timers, alarms, reminders, routines, the volume, the radio, pause and play, Bluetooth pairing and the senses work at any paired Echo that has its room as a note. The AI hears back what
@@ -402,8 +404,8 @@ If the speaking service fails there is no voice to say it: the ring shows an err
 
 - Audio goes to the `listen` service, only after the wake word or the button, and only when a voice was heard (a TV's
   counts). If that service fails it goes to the second one, where you set one up.
-- It goes at your first short pause (0.3 seconds), so that the words are there when you are done. When you go on, the Echo drops that and
-  sends the whole again, three times at most and then at the end: somebody who pauses often uses a little more of the service.
+- It goes at your first short pause (0.3 seconds), so that the words are there when you are done. When you go on, even softly, the Echo drops that and
+  sends the whole again, three times at most and then at the end: a question with pauses costs up to four requests in place of one.
 - While you still speak, the Echo connects to the services it will ask: the one for listening, and your usual AI, or the one you named once that
   is understood. Nothing is sent over a connection until there is something to ask, and they are closed a few seconds after the conversation.
 - About once a day, and when a model is refused, each service that is set up is asked for its list of models. Nothing but the key
@@ -478,6 +480,6 @@ before 2026-12-26 still asks the original project: update it once [from the PC](
 ## Tests
 
 `tests/fake_direct.py` runs it on a PC against stand-ins of the services, the settings page included;
-`tests/fake_direct_ai.py` the ways to ask an AI; `tests/fake_direct_faults.py` what happens when something goes wrong in the middle of a question; `tests/fake_direct_models.py` the services' lists and the suggested names; `tests/fake_direct_speak.py` speaking and listening at OpenAI and Gemini, retired models and voices; `tests/fake_direct_radio.py` the radio; `tests/fake_direct_senses.py` the senses and what they tell; `tests/fake_direct_phone.py` texts to the phone; `tests/fake_direct_connect.py` the connections; `tests/fake_direct_serve.py` other programs;
-`tests/fake_direct_page.py` what the Overview shows and does; `tests/fake_direct_update.py` a new version from the settings page; `tests/fake_direct_memory.py` what it remembers, and the lists; `tests/fake_direct_live.py` live conversations, against a stand-in of each
+`tests/fake_direct_ai.py` the ways to ask an AI; `tests/fake_direct_faults.py` what happens when something goes wrong in the middle of a question; `tests/fake_direct_models.py` the services' lists and the suggested names; `tests/fake_direct_speak.py` speaking and listening at OpenAI and Gemini, retired models and voices; `tests/fake_direct_radio.py` the radio; `tests/fake_direct_senses.py` the senses, the alarms and what they tell; `tests/fake_direct_phone.py` texts to the phone; `tests/fake_direct_connect.py` the connections; `tests/fake_direct_serve.py` other programs;
+`tests/fake_direct_page.py` what the Overview shows and does; `tests/fake_direct_update.py` a new version from the settings page; `tests/fake_direct_memory.py` what it remembers, and the lists; `tests/unit/direct_shared_test.c` how paired Echos come to have the same; `tests/fake_direct_live.py` live conversations, against a stand-in of each
 provider.

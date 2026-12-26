@@ -4,9 +4,6 @@ What changed for people using the Echo, newest first. Details and measurements a
 
 ## 2026-12-26 — To your phone
 
-- **A home whose IPv6 leads nowhere no longer waits for it.** The Echo tried a server's addresses one after another, up to
-  ten seconds for each, before every connection. Now the next one is tried after a quarter second, and the first to answer
-  is taken.
 - **"Send me the shopping list." "Send that address to my phone."** A text comes to your phone, with a link to tap where there is one.
 - **"Where is my phone?"** It rings. A muted phone does so only after you switched that on in the app's settings; the page says where.
 - **AI** > **Your phone** sets it up in three steps with the free app ntfy, for iPhone and Android, and sends a test. An address that you gave for the phone alert
@@ -18,6 +15,20 @@ What changed for people using the Echo, newest first. Details and measurements a
 - **Answers come a little sooner again**: the Echo connects to your services while you still speak, and asks everything over the same connections. Before,
   each step of a question made its own.
 - **Gemini answers about a second sooner**: it is told to think briefly, as Claude and ChatGPT are. **AI** > the entry > **Thinking** changes it.
+- **A home whose IPv6 leads nowhere no longer waits for it.** The Echo tried a server's addresses one after another, up to
+  ten seconds for each, before every connection. Now the next one is tried after a quarter second, and the first to answer
+  is taken.
+
+## 2026-12-26 — Alarms, lists and the memory, put right
+
+- **An alarm rings on after a restart, however long it has rung**, for the rest of its hour. After ten minutes the Echo said that it was missed.
+- **Tick something off twice, as two phones can, and only that one goes.** "Milk" could take "Milk chocolate" with it.
+- The page and the AI say so when something is too long for a list, or the lists are full.
+- **"Forget everything" and switching learning off also stop an AI that is looking through your words just then.** It could still keep something from them.
+- A last word that you say softly after a short pause is heard again.
+- An Echo that was off for weeks no longer brings back what was bought meanwhile, and Echos with very full lists end up with the same.
+- **Update all your paired Echos.** One with an older version cannot set a reminder that repeats when you ask at another Echo, and the AI now says so. What you have
+  forgotten at a new one is still known to the older one until you update it.
 
 ## 2026-12-26 — An alarm clock
 
@@ -46,6 +57,7 @@ What changed for people using the Echo, newest first. Details and measurements a
 
 - **Up to 0.4 seconds sooner, with every AI and every speech service.** The Echo has your words written down at the first short pause; when you say nothing more,
   the AI gets them the moment you are done.
+- A question with pauses costs more requests to the speech service, up to four in place of one. That is paid for, or counts against a free plan's daily limit.
 - With **Requests** in the log switched on there is a line for each answer: how long the words, the AI and the voice took.
 
 ## 2026-12-26 — The memory, put right

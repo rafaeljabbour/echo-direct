@@ -4,7 +4,10 @@
 #include <time.h>
 #include "direct_buf.h"
 #include "json.h"
-void plans_start(void (*due)(void));        /* DUE: something waits to be said (plans_next); called again and again as long as it does */
+/* due: something waits to be said (plans_next); called again and again as long as it does.  voice: TEXT as sound, with the usual voice; it takes its time, -1: there
+ * is none.  first: that sound is said before what rings now, or in its middle; -1: the Echo is busy.  No core_lock held for any */
+struct plans_hooks { void (*due)(void); int (*voice)(const char *text, struct buf *pcm); int (*first)(const struct buf *pcm); };
+void plans_start(const struct plans_hooks *h);
 /* What the Echo says by itself once it is free: one queue, any thread, core_lock not held.  A reminder comes by its time, and is in
  * state/ until it was said; so does a routine, which is not said but asked of the usual AI, whose answer is said; an alarm rings, and is said only when it was missed; an alert (said twice; rings when there is no voice) and a note are said first, and a restart forgets them */
 enum item_kind { ITEM_TIMER, ITEM_REMINDER, ITEM_ROUTINE, ITEM_ALARM, ITEM_ALERT, ITEM_NOTE };      /* (the first four as numbers in state/) */
@@ -13,7 +16,8 @@ int  plans_next(char *words, size_t cap, enum item_kind *kind);     /* what is t
 void plans_said(int number, int aloud);             /* it was; not ALOUD: there is no voice, so it rings */
 /* The tools of the AIs: the arguments A of J, what came of it into B as JSON */
 void plans_timer(const struct json *j, int a, struct buf *b);
-void plans_set(const struct json *j, int a, enum item_kind kind, struct buf *b);     /* all that has a time of day */
+void plans_reminder(const struct json *j, int a, struct buf *b);     /* or a routine */
+void plans_alarm(const struct json *j, int a, struct buf *b);
 void plans_change(const struct json *j, int a, struct buf *b);       /* one that is there: its time, days or words */
 void plans_list(struct buf *b);
 void plans_ringing(const struct json *j, int a, struct buf *b);

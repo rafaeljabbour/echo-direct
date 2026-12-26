@@ -2,6 +2,17 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-26 — Night mode
+
+- **New: "Night mode"** (Features page, issue #237, thanks to MineraleYT for the idea and its design). Between two
+  times you choose, the Echo switches Do not disturb on, makes no wake sound and turns its volume down, each only if
+  you want it. It can also dim the light ring and, on an Echo Show, the screen. In the morning everything is as it was
+  before. It is off by default, and works without Home Assistant once the Echo knows the time.
+- **Timers still ring as loud as by day**, and mute is left alone.
+- **What you change during the night stays**, by hand or from Home Assistant.
+- **In Home Assistant**: the switch "Night mode", and the sensor "Night mode active" for automations of your own. More
+  in the wiki: [Night mode](docs/wiki/Night-mode.md).
+
 ## 2026-12-25 — Settings page: small grey text is easier to read
 
 - **The page's light grey text is darker, and in the dark theme lighter.** Group names in the menu, the lines under

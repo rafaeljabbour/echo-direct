@@ -97,7 +97,7 @@ const DIR_TROUBLE = {
   unreachable: ['Not reached', 'could not be reached', 'It may be switched off, or the Echo is offline.'], key: ['Key refused', 'did not accept its key', 'Put in a new key with Change.'],
   credit: ['No credit', 'has no credit left, or reached its spending limit', 'Top up or raise the limit at the service.'], busy: ['Too busy', 'got too many requests', 'Wait a minute and try again.'],
   model: ['Unknown model', 'does not know the model', 'Check the model\'s name with Change.'], down: ['Out of order', 'has trouble of its own', 'There is nothing to repair here: try again later.'],
-  refused: ['Refused', 'did not take the request', ''], odd: ['Odd answer', 'gave an answer the Echo did not understand', 'Is it the right address and model?'], cut: ['Interrupted', 'was interrupted', ''], occupied: ['Not now', 'was not possible just then', ''],
+  refused: ['Refused', 'did not take the request', ''], slow: ['Too slow', 'took too long to answer', 'Try again. A computer at home may need a smaller model.'], odd: ['Odd answer', 'gave an answer the Echo did not understand', 'Is it the right address and model?'], cut: ['Interrupted', 'was interrupted', ''], occupied: ['Not now', 'was not possible just then', ''],
 };
 const dirDid = (what) => DIR_TROUBLE[what] || [what, 'failed', ''];
 

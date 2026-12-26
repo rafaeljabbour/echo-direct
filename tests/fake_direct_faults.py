@@ -5,7 +5,7 @@ what was done for it stays known, and nobody claims to know what they cannot.  E
 import array, json, math, os, signal, subprocess, sys, tempfile, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from webclient import wait_port
+from webclient import Browser, wait_port
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SPEECH = array.array("h", (int(6000 * math.sin(i * 0.1)) for i in range(6000))).tobytes()      # 0.25 s at 24 kHz
@@ -18,7 +18,7 @@ now = time.monotonic
 class Echo:
     """A pretend Echo and its services.  BRAIN(service, request) answers for the AIs: a body, or (status, body)"""
     def __init__(self, port, brain, routes=None, **env):
-        self.port, self.brain, self.words, self.seen, self.state = port, brain, "Do it.", [], tempfile.mkdtemp(); echo = self
+        self.port, self.brain, self.words, self.seen, self.state = port, brain, "Do it.", [], tempfile.mkdtemp(); echo = self; self.voice = self.browser = None; self.hear = lambda: None
         class Cloud(BaseHTTPRequestHandler):
             def log_message(self, *a): pass
             def do_POST(self):
@@ -26,6 +26,8 @@ class Echo:
                 kind = {"audio/transcriptions": "heard", "audio/speech": "said"}.get(path, "asked")
                 j = None if kind == "heard" else json.loads(body)
                 echo.seen.append((kind, service, j, now()))
+                if kind == "said" and echo.voice: return echo.voice(self)
+                if kind == "heard": echo.hear()
                 out = {"text": echo.words} if kind == "heard" else SPEECH if kind == "said" else echo.brain(service, j)
                 code, out = out if type(out) is tuple else (200, out)
                 if type(out) is not bytes: out = json.dumps(out).encode()
@@ -71,6 +73,10 @@ class Echo:
         """a question: what the AIs were asked, and what was said"""
         self.begin(words); self.until(self.said, f"an answer to {words!r}", timeout); return self.asked(), self.said()[0]
     def idle(self): time.sleep(0.6)                         # (the reply of a quarter of a second is over)
+    def page(self, path="/api/direct", body=None):
+        """what the settings page gets from PATH, or for BODY"""
+        if not self.browser: self.browser = Browser(self.port + 1); assert self.browser.login_with_button(self.proc), "no login"
+        return json.loads(self.browser.call("POST" if body is not None else "GET", path, *([json.dumps(body).encode()] if body is not None else []))[2])
     def button(self): self.proc.send_signal(signal.SIGUSR2)
 
 
@@ -145,7 +151,41 @@ def unsure(port):
     finally: echo.proc.kill()
 
 
-SCENES = [done, unsure]
+CLOUD = "0x7f.1"                                            # this computer, by a name that is not a home address
+def slow(port):
+    """A service that hangs is given up in time, and why is said.  (A tenth of the usual patience: 3 s for a cloud service, 18 for a question)"""
+    never = threading.Event(); hang = lambda *a: never.wait(20) and None
+    echo = Echo(port, lambda service, j: hang() or text("Too late."), lambda at: [{"title": "Haiku", "names": [], "api": "anthropic", "url": at("claude", CLOUD), "key": "K-claude", "model": "m"}], HASSMIC_DIRECT_PATIENCE="10")
+    try:
+        t = now(); _, words = echo.ask("Hello?"); assert words == "Haiku took too long to answer. Please try again." and now() - t < 10, (words, now() - t)
+        assert echo.page()["trouble"]["what"] == "slow"
+        yield "an AI in the cloud that hangs: said soon, and on the page"
+        echo.brain = lambda service, j: text("Fine."); echo.conf["listen"]["url"] = echo.at("stt", CLOUD); echo.configure(); echo.hear = hang
+        _, words = echo.ask("Hello?"); assert words == "the speech recognition took too long to answer. Please try again.", words
+        echo.hear = lambda: None; yield "speech recognition that hangs: the same"
+        def trickle(h):                                     # as long as it goes on speaking, it may
+            h.send_response(200); h.end_headers()
+            for i in range(10): h.wfile.write(SPEECH); h.wfile.flush(); time.sleep(0.5)
+            h.close_connection = True; whole.set()
+        echo.conf["speak"]["url"] = echo.at("tts", CLOUD); echo.configure(); whole = threading.Event(); echo.voice = trickle; n = echo.log().count("text to speech:")
+        echo.ask("Tell me a story."); assert whole.wait(9); echo.idle(); assert echo.log().count("text to speech:") == n, "the speech was cut"
+        yield "a speech that lasts longer than that is not cut"
+        echo.voice = hang; echo.ask("Again."); echo.until(lambda: "text to speech: nothing came for 3 s" in echo.log(), "the end of a voice that hangs", 6)
+        yield "a voice that says nothing: given up as well"
+    except BaseException: print(echo.log()[-3000:]); raise
+    finally: never.set(); echo.proc.kill()
+
+def slowly(port):
+    """A computer at home may take longer than anything in the cloud"""
+    echo = Echo(port, lambda service, j: time.sleep(33) or text("Here I am."))
+    try:
+        t = now(); _, words = echo.ask("Hello?", 45); assert words == "Here I am." and now() - t > 33 and "pipeline timeout" not in echo.log(), words
+        yield "an AI at home that thinks for 33 seconds: its answer comes, and the Echo waited for it"
+    except BaseException: print(echo.log()[-3000:]); raise
+    finally: echo.proc.kill()
+
+
+SCENES = [done, unsure, slow, slowly]
 if len(sys.argv) == 3 and sys.argv[1] == "-1":
     i = [s.__name__ for s in SCENES].index(sys.argv[2])
     for line in SCENES[i](26300 + 2 * i): print("ok  ", line, flush=True)

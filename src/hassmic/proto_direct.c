@@ -45,6 +45,9 @@
 #define SAY_MAX 3000                        /* bytes of an answer that are spoken */
 #define TURNS 6                             /* earlier questions and answers sent along */
 #define FORGET_S 300
+#define QUESTION_S 180                      /* the longest a question takes, from the end of its words to its answer's: a slow computer at home may need minutes */
+#define CLOUD_S 30                          /* the longest a cloud service has for one request, or a service that another one stands in for */
+#define SPEECH_S 64                         /* the longest a voice at home stays silent (http.h's longest LOW_S) */
 #define ROUNDS 6                            /* times an AI may use its tools for one question */
 #define DOWN_S 60                           /* a speech service that failed is not asked first again for so long */
 
@@ -235,7 +238,7 @@ static int keep(void *arg, const void *d, size_t n)
 }
 
 /* Why a service gave no answer, for the one who asked: said aloud, and shown on the settings page */
-enum trouble { T_NONE, T_CUT, T_REACH, T_KEY, T_CREDIT, T_BUSY, T_MODEL, T_DOWN, T_REFUSED, T_ODD, T_HERE, T_KINDS };
+enum trouble { T_NONE, T_CUT, T_REACH, T_KEY, T_CREDIT, T_BUSY, T_MODEL, T_DOWN, T_SLOW, T_REFUSED, T_ODD, T_HERE, T_KINDS };
 static const struct { const char *id, *say; } troubles[T_KINDS] = {
     [T_NONE] = { "none", "" }, [T_CUT] = { "cut", "" },
     [T_REACH] = { "unreachable", "Sorry, I can't reach %s right now." },
@@ -244,10 +247,18 @@ static const struct { const char *id, *say; } troubles[T_KINDS] = {
     [T_BUSY] = { "busy", "%s is getting too many requests. Please try again in a minute." },
     [T_MODEL] = { "model", "%s doesn't know the model I ask it for. Please check it on my settings page." },
     [T_DOWN] = { "down", "%s is having trouble right now. Please try again later." },
+    [T_SLOW] = { "slow", "%s took too long to answer. Please try again." },
     [T_REFUSED] = { "refused", "%s didn't take that request. My settings page says why." },
     [T_ODD] = { "odd", "I didn't understand the answer from %s." },
     [T_HERE] = { "occupied", "Sorry, not now: %s." },            /* (nothing of the service's: `said` is why) */
 };
+
+static __thread long long question_end;    /* the worker's question must be answered by then (limit_now's clock); 0: none runs, a request has its own time */
+static int patience(int s)                  /* S seconds in ms; HASSMIC_DIRECT_PATIENCE: so many percent of it (tests) */
+{
+    const char *e = getenv("HASSMIC_DIRECT_PATIENCE"); int p = e ? atoi(e) : 0;
+    return s * 10 * (p > 0 ? p : 100);
+}
 
 /* the last one, until something works again */
 static pthread_mutex_t note_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -443,6 +454,13 @@ static int answer_data(void *arg, const void *d, size_t n)
     return a->data && a->status >= 200 && a->status < 300 ? a->data(a->arg, d, n) : keep(a->out, d, n);
 }
 
+/* The seconds a request to BASE may take */
+static int time_for(const char *base)
+{
+    const struct limit question = { NULL, question_end };
+    return limit_s(limit_end(question_end ? &question : NULL, patience(hurry || !direct_home_url(base) ? CLOUD_S : QUESTION_S)));
+}
+
 /* POST BODY to BASE + PATH, with the service's key as its kind wants it.  T_NONE: a 2xx, its body in OUT (or given to
  * DATA); else OUT may hold what the server said */
 static enum trouble ask(const char *what, const char *base, const char *path, const char *key, int anthropic, const char *type,
@@ -460,11 +478,12 @@ static enum trouble ask(const char *what, const char *base, const char *path, co
     if (anthropic) hdr[h++] = "anthropic-version: 2026-10-21";
     hdr[h] = NULL;
     struct http r = { .url = url, .headers = hdr, .body = body->p, .body_len = body->n, .agent = "hassmic", .verify = 1,
-                      .connect_s = hurry ? 2 : 8, .total_s = 90, .stop = stopper, .head = answer_head, .data = answer_data, .arg = &a };
+                      .connect_s = hurry ? 2 : 8, .total_s = time_for(base), .stop = stopper, .head = answer_head, .data = answer_data, .arg = &a };
+    if (data) { r.low_s = r.total_s > SPEECH_S ? SPEECH_S : r.total_s; r.low_bytes = 1; r.total_s = 0; }       /* speech may last: only its silence counts */
     int rc = http_run(&r, err, sizeof err);
     if (rc == HTTP_OK && r.status >= 200 && r.status < 300) return T_NONE;
     if (rc == HTTP_CANCELLED || rc == HTTP_ENDED) return T_CUT;
-    if (rc) { fprintf(stderr, "direct: %s: %s\n", what, err); snprintf(said, sizeof said, "%s", err); return T_REACH; }
+    if (rc) { fprintf(stderr, "direct: %s: %s\n", what, err); snprintf(said, sizeof said, "%s", err); return http_too_slow(err) ? T_SLOW : T_REACH; }
     if (out->p) mask_key(out->p, out->n, key);
     enum trouble t = trouble_of(r.status, out);
     fprintf(stderr, "direct: %s: HTTP %d (%s)\n", what, r.status, troubles[t].id);
@@ -600,7 +619,7 @@ static void begin_talk(struct buf *talk, int claude, int earlier, int tools, con
 /* The tools the AI asked for in J (ITS message), run, and all of it added to the conversation TALK and to DID: how many */
 static int use_tools(int claude, const struct json *j, int its, const char *place, struct buf *talk, struct buf *did)
 {
-    int n = 0; char name[64], id[200];
+    int n = 0; char name[64], id[200]; const struct limit l = { stopper, question_end - patience(CLOUD_S) };      /* the AI has yet to say what came of it */
     puts_(talk, ",{\"role\":\"assistant\",\"content\":"); raw(talk, j, json_get(j, its, "content"));
     if (claude) puts_(talk, "},{\"role\":\"user\",\"content\":[");
     else { puts_(talk, ",\"tool_calls\":"); raw(talk, j, json_get(j, its, "tool_calls")); puts_(talk, "}"); }
@@ -609,12 +628,12 @@ static int use_tools(int claude, const struct json *j, int its, const char *plac
         if (claude && !json_streq(j, json_get(j, k, "type"), "tool_use")) continue;
         json_str(j, json_get(j, f, "name"), name, sizeof name); json_str(j, json_get(j, k, "id"), id, sizeof id);
         if (stop_run) puts_(&told, "{\"error\":\"the user interrupted\"}");
-        else if (claude) { tools_run(name, j, json_get(j, f, "input"), place, stopper, &told); tools_did(did, name, j, json_get(j, f, "input"), told.p); }
+        else if (claude) { tools_run(name, j, json_get(j, f, "input"), place, &l, &told); tools_did(did, name, j, json_get(j, f, "input"), told.p); }
         else {                              /* its arguments are JSON in a string */
             int a = json_get(j, f, "arguments"); struct json args = { 0 }; size_t cap = a < 0 ? 3 : (size_t)(j->t[a].end - j->t[a].start) + 3; char *t = malloc(cap);
             if (t && (!json_str(j, a, t, cap) || !t[0])) strcpy(t, "{}");
             if (!t || json_parse(&args, t, strlen(t)) || json_type(&args, 0) != J_OBJ) puts_(&told, "{\"error\":\"the arguments were not valid JSON\"}");
-            else { tools_run(name, &args, 0, place, stopper, &told); tools_did(did, name, &args, 0, told.p); }
+            else { tools_run(name, &args, 0, place, &l, &told); tools_did(did, name, &args, 0, told.p); }
             json_free(&args); free(t);
         }
         put_result(talk, claude, !n++, id); put_json(talk, told.p ? told.p : "{}"); puts_(talk, "}");
@@ -738,6 +757,7 @@ static int speak(unsigned run, const char *text)
 {
     struct speech s = { .gen = run }; int then, o = service_of(SAY, &then); enum trouble t;
     if (!at_home(o)) colour(run, 0);
+    question_end = 0;                       /* also why there is no answer is to be heard */
     hurry = then >= 0; t = voice_it(o, text, speech_data, &s); hurry = 0;
     if (t != T_CUT) went(SAY, o, t);
     if (t && t != T_CUT && !s.began && then >= 0) {
@@ -908,6 +928,7 @@ static int live_stopped(unsigned run, const int16_t *pcm, size_t n)
 static void answer(unsigned run, const int16_t *pcm, size_t n, int word)
 {
     char text[2048], name[80], sorry[320] = ""; const char *q; enum trouble t; int used, then;
+    question_end = limit_now() + patience(QUESTION_S);
     if (conf_load()) { failed(run); return; }
     if (word) JSON_EACH(&conf, json_get(&conf, 0, "routes"), r)
         if (conf_str(live_of(r), "wake", "", name, sizeof name)[0]) {
@@ -1563,5 +1584,5 @@ static void print_mdns(void)                /* the settings page, for a browser 
            "  <service><type>_http._tcp</type><port>%d</port></service>\n%s</service-group>\n", core_name, core_web_port, ss);
 }
 
-const struct proto proto_direct = { .id = "direct", .port = 26055, .serve = serve, .start = start, .audio = audio, .stop = drop,
+const struct proto proto_direct = { .id = "direct", .port = 26055, .timeout_s = 2 * QUESTION_S, .serve = serve, .start = start, .audio = audio, .stop = drop,
                                     .cancel = drop, .end = end, .sound = sense_heard, .arb_send = arb_send, .print_mdns = print_mdns };

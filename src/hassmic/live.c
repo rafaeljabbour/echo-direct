@@ -33,6 +33,7 @@ static const struct live_service *const services[] = { &live_gemini, &live_opena
 #define PLAY_MAX (300 * RATE)               /* ...up to this much, 9.6 MB; what comes beyond it is not played */
 #define AHEAD 5                             /* frames call.c has before they play: what is still heard after a cut */
 #define SETUP_S 10
+#define TOOLS_S 25                          /* all the tools the AI asks for at once */
 #define QUIET_MS 20000                      /* nobody says anything */
 #define LONGEST_MS (10 * 60 * 1000)
 #define WORDS_MS 600                        /* no more words for so long: the user has said them all */
@@ -465,7 +466,7 @@ static long did(const struct job *j, const struct json *a, const char *told, lon
     pthread_mutex_unlock(&mu);
     return at;
 }
-static void run_tool(const struct job *j, struct buf *out)
+static void run_tool(const struct job *j, const struct limit *l, struct buf *out)
 {
     struct json a = { 0 };
     if (!j->args) puts_(out, "{\"error\":\"too many tools at once: this one was not run\"}");
@@ -473,7 +474,7 @@ static void run_tool(const struct job *j, struct buf *out)
     else {
         /* the conversation may end while it runs, and what was said and done is kept at once then (keep) */
         long at = did(j, &a, "{\"error\":\"the conversation ended meanwhile: it may have been done or not\"}", -1);
-        tools_run(j->name, &a, 0, s.place, &s.job_stop, out);
+        tools_run(j->name, &a, 0, s.place, l, out);
         did(j, &a, out->p, at);
     }
     if (out->bad || !out->n) { buf_free(out); puts_(out, "{\"error\":\"no memory\"}"); }
@@ -491,7 +492,7 @@ static void tell(struct done *d, int n, int quiet)
 }
 static void *hands(void *arg)
 {
-    struct job j; struct done *d = NULL; int n = 0, more = 0; (void)arg;       /* more: these are not all yet */
+    struct job j; struct done *d = NULL; int n = 0, more = 0; struct limit l = { &s.job_stop, 0 }; (void)arg;       /* more: these are not all yet */
     for (;;) {
         pthread_mutex_lock(&mu);
         s.busy = more;
@@ -501,8 +502,8 @@ static void *hands(void *arg)
         s.busy = 1; s.job_stop = 0; snprintf(job_now, sizeof job_now, "%s", j.id);
         pthread_mutex_unlock(&mu);
         struct buf out = { 0 };
-        if (!more) mcp_turn();
-        if (!j.gone) run_tool(&j, &out);
+        if (!more) l.end = limit_now() + TOOLS_S * 1000;
+        if (!j.gone) run_tool(&j, &l, &out);
         free(j.args);
         pthread_mutex_lock(&mu);
         int gone = j.gone || s.job_stop, quiet = s.bye; job_now[0] = 0; s.active = tls_now_ms();

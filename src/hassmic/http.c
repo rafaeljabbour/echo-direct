@@ -580,3 +580,4 @@ int http_join(const char *base, const char *ref, char *out, size_t cap)
 }
 
 int http_cert_refused(const char *err) { return strstr(err, "does not check out") != NULL; }
+int http_too_slow(const char *err) { return !strncmp(err, "no answer within ", 17) || !strncmp(err, "nothing came for ", 17) || !strncmp(err, "slower than ", 12); }

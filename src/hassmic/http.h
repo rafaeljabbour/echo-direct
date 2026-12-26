@@ -55,4 +55,6 @@ int http_join(const char *base, const char *ref, char *out, size_t cap);
 
 /* A certificate's refusal, for the words around it ("the settings page's ... off accepts it"): ERR as http_run left it */
 int http_cert_refused(const char *err);
+/* one of the times above (TOTAL_S, LOW_S) ran out, likewise */
+int http_too_slow(const char *err);
 #endif

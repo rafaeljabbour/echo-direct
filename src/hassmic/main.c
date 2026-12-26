@@ -5047,7 +5047,7 @@ static void *capture_thread(void *arg)
         }
 
         pthread_mutex_lock(&core_lock);
-        if ((state == LISTENING || state == THINKING) && time(NULL) - state_since > PIPELINE_TIMEOUT) {
+        if ((state == LISTENING || state == THINKING) && time(NULL) - state_since > (proto->timeout_s ? proto->timeout_s : PIPELINE_TIMEOUT)) {
             fprintf(stderr, "pipeline timeout\n");
             req_ending(PLUGIN_REQEND_TIMEOUT);
             core_pipeline_finish();

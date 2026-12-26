@@ -211,7 +211,7 @@ def main():
             print("ok   a wrong token is said on the page; a slow list keeps no answer waiting")
 
             assert save({"connections": [{**ha, "url": at("mcp-ha/api/mcp/assist")}]})[0] == 200; until(lambda: get()[0]["reads"] and get()[0]["up"], "Home again"); state_of["hang"] = 40; at0 = time.time(); reqs, _ = ask("What is on?", use("home__GetLiveContext"), use("home__GetLiveContext")); took = time.time() - at0
-            state_of["hang"] = 0; assert "may have been done or not" in told(reqs)["error"] and took < 34, (told(reqs), took)
+            state_of["hang"] = 0; assert "may have been done or not" in told(reqs)["error"] and took < 40, (told(reqs), took)
             print(f"ok   a tool that hangs: the AI is told that it may have been done, and all of it ends ({took:.0f} s)")
 
             many = [tool(f"tool_{i}", "y" * 900) for i in range(150)]; state_of["junk"] = many; assert save({"connections": [{"title": "Many", "url": at("mcp-new"), "key": "T-new-secret"}]})[0] == 200

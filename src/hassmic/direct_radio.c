@@ -494,11 +494,11 @@ static void start(const struct station *s, int n, int at)
     pthread_mutex_unlock(&R.lock);
 }
 /* Waits up to MS until it is known whether it plays: 1 it does, 0 not known yet, -1 not (WHY).  S: which it is now */
-static int settled(int ms, const volatile int *stop, struct station *s, char *why, size_t cap)
+static int settled(int ms, const struct limit *l, struct station *s, char *why, size_t cap)
 {
-    long long until = now_ms() + ms; int r = 0;
+    long long until = limit_end(l, ms); int r = 0;
     pthread_mutex_lock(&R.lock);
-    while (R.want && R.state == TUNING && now_ms() < until && !(stop && *stop)) wait_ms(&R.cond, &R.lock, 100);
+    while (R.want && R.state == TUNING && now_ms() < until && !limit_stopped(l)) wait_ms(&R.cond, &R.lock, 100);
     if (R.state == PLAYING) r = 1; else if (R.state == FAILED) { r = -1; snprintf(why, cap, "%s", R.why); }
     if (R.n) *s = R.list[R.at];
     pthread_mutex_unlock(&R.lock);
@@ -611,15 +611,14 @@ static int servers(char out[][80], int max)
 }
 
 static int collect(void *arg, const void *d, size_t n) { struct buf *b = arg; if (b->n + n > 1 << 20) return 1; put(b, d, n); return b->bad; }
-/* GET PATH from one of the servers, the next one when one does not answer, until UNTIL: 0 and the answer in O and J */
-static int ask(const char *path, long long until, const volatile int *stop, struct buf *o, struct json *j)
+/* GET PATH from one of the servers, the next one when one does not answer: 0 and the answer in O and J */
+static int ask(const char *path, const struct limit *l, struct buf *o, struct json *j)
 {
     char base[4][80], url[1200], err[200] = "no server"; int n = servers(base, 4);
-    for (int i = 0; i < n && !(stop && *stop); i++) {
-        long long left = until - now_ms();
-        if (left < 500) break;
+    for (int i = 0; i < n && !limit_stopped(l); i++) {
+        if (l->end - now_ms() < 500) break;
         snprintf(url, sizeof url, "%s%s", base[i], path); o->n = 0;
-        struct http r = { .url = url, .agent = AGENT, .redirects = 2, .redirect_https = !test_directory(), .verify = 1, .connect_s = 4, .total_s = (int)(left < 7000 ? left / 1000 + 1 : 7), .stop = stop, .data = collect, .arg = o };
+        struct http r = { .url = url, .agent = AGENT, .redirects = 2, .redirect_https = !test_directory(), .verify = 1, .connect_s = 4, .total_s = limit_s(limit_end(l, 7000)), .stop = l->stop, .data = collect, .arg = o };
         int rc = http_run(&r, err, sizeof err);
         if (!rc && r.status == 200 && o->n && !o->bad && !json_parse(j, o->p, o->n)) return 0;
         if (!rc) snprintf(err, sizeof err, "HTTP %d", r.status);
@@ -752,12 +751,12 @@ static void take(struct found *f, const struct want *w, const struct json *j)
     }
 }
 static void url_word(struct buf *b, const char *s) { for (; *s; s++) if (isalnum((unsigned char)*s)) put(b, s, 1); else putf(b, "%%%02X", (unsigned char)*s); }
-static int query(struct found *f, const struct want *w, const char *by, const char *words, const char *cc, long long until, const volatile int *stop)
+static int query(struct found *f, const struct want *w, const char *by, const char *words, const char *cc, const struct limit *l)
 {
     struct buf p = { 0 }, o = { 0 }; struct json j = { 0 };
     putf(&p, "/json/stations/search?limit=60&hidebroken=true&order=clickcount&reverse=true&%s=", by); url_word(&p, words);
     if (cc && cc[0]) putf(&p, "&countrycode=%s", cc);
-    int rc = p.bad || !p.p ? -1 : ask(p.p, until, stop, &o, &j);
+    int rc = p.bad || !p.p ? -1 : ask(p.p, l, &o, &j);
     if (!rc) take(f, w, &j);
     json_free(&j); buf_free(&o); buf_free(&p);
     return rc;
@@ -766,17 +765,17 @@ static int better(const void *a, const void *b) { const struct hit *x = a, *y = 
 
 /* The stations WORDS mean, the best first, into OUT: how many; -1 the directory could not be asked.  KIND: "name",
  * "genre", "place" or "" not known.  CC: the country that was named, "" none: then the Echo's own counts more */
-static int find(const char *words, const char *kind, const char *cc, struct station *out, int max, const volatile int *stop)
+static int find(const char *words, const char *kind, const char *cc, struct station *out, int max, const struct limit *question)
 {
     struct want *w = malloc(sizeof *w); struct found *f = calloc(1, sizeof *f); char t[100], town[60], sig[100] = ""; int bad = 0, asked = 0, n = -1;
-    long long until = now_ms() + 12000;
+    struct limit l = { question ? question->stop : NULL, limit_end(question, 12000) };
     if (!w || !f) goto out;
     want_of(w, words, kind); home(w->cc, town, sizeof town); fold(town, w->town, sizeof w->town);
     if (cc[0]) snprintf(w->cc, sizeof w->cc, "%s", cc);
     if (!w->n) { n = 0; goto out; }
     snprintf(t, sizeof t, "%.99s", words); one_line(t); for (char *c = t; *c; c++) *c = (char)tolower((unsigned char)*c);
     for (int i = 0; i < w->n; i++) { size_t l = strlen(sig); snprintf(sig + l, sizeof sig - l, "%s%s", l ? " " : "", w->word[i]); }     /* without the fillers */
-#define ASK(by, what, where) (asked++, bad += query(f, w, by, what, where, until, stop) != 0)
+#define ASK(by, what, where) (asked++, bad += query(f, w, by, what, where, &l) != 0)
     if (w->genre) {                                     /* near by first, then everywhere */
         if (w->cc[0]) ASK("tag", sig, w->cc);
         if (!cc[0] && f->n < 5) ASK("tag", sig, "");
@@ -823,11 +822,11 @@ static int fav_named(const char *words)
     return best;
 }
 /* a favourite whose address moved: asked for by its id.  1: it has another now */
-static int refreshed(struct station *s)
+static int refreshed(struct station *s, const struct limit *l)
 {
     char p[120]; struct buf o = { 0 }; struct json j = { 0 }; struct want w; struct found *f = calloc(1, sizeof *f); int moved = 0;
     snprintf(p, sizeof p, "/json/stations/byuuid?uuids=%s", s->id); want_of(&w, s->name, "");
-    if (f && w.n && !ask(p, now_ms() + 6000, NULL, &o, &j)) take(f, &w, &j);
+    if (f && w.n && !ask(p, &(struct limit){ l ? l->stop : NULL, limit_end(l, 6000) }, &o, &j)) take(f, &w, &j);
     if (f && f->n && strcmp(f->h[0].s.url, s->url)) {
         moved = 1; memcpy(s->url, f->h[0].s.url, sizeof s->url);
         pthread_mutex_lock(&R.lock); for (int i = 0; i < R.nfav; i++) if (!strcmp(R.fav[i].id, s->id)) memcpy(R.fav[i].url, s->url, sizeof s->url); pthread_mutex_unlock(&R.lock);
@@ -836,10 +835,10 @@ static int refreshed(struct station *s)
     return moved;
 }
 /* a station by itself that start() began: 1 it plays, 0 not known yet, -1 not (WHY) */
-static int settled_one(struct station *s, const volatile int *stop, char *why, size_t cap)
+static int settled_one(struct station *s, const struct limit *l, char *why, size_t cap)
 {
-    int r = settled(9000, stop, s, why, cap);
-    if (r < 0 && refreshed(s)) { start(s, 1, 0); r = settled(9000, stop, s, why, cap); }
+    int r = settled(9000, l, s, why, cap);
+    if (r < 0 && refreshed(s, l)) { start(s, 1, 0); r = settled(9000, l, s, why, cap); }
     return r;
 }
 
@@ -874,9 +873,9 @@ static int unstar(const char *id)
     return gone ? 0 : -1;
 }
 
-void radio_tool(const struct json *j, int a, const volatile int *stop, struct buf *b)
+void radio_tool(const struct json *j, int a, const struct limit *l, struct buf *b)
 {
-    char act[16], words[100], kind[12], cc[4], why[160] = ""; struct station s, *l; int n;
+    char act[16], words[100], kind[12], cc[4], why[160] = ""; struct station s, *all; int n;
     memset(&s, 0, sizeof s);
     json_str(j, json_get(j, a, "action"), act, sizeof act); json_str(j, json_get(j, a, "search"), words, sizeof words); one_line(words);
     json_str(j, json_get(j, a, "kind"), kind, sizeof kind); json_str(j, json_get(j, a, "country"), cc, sizeof cc);
@@ -889,7 +888,7 @@ void radio_tool(const struct json *j, int a, const volatile int *stop, struct bu
         pthread_mutex_lock(&R.lock); int on = R.want; pthread_mutex_unlock(&R.lock);
         if (!on) { no(b, "no radio plays"); return; }
         if (!src_skip(*act == 'n' ? 1 : -1)) { no(b, "the last search found only this station: search for something else"); return; }
-        n = settled(9000, stop, &s, why, sizeof why); told(b, n, &s, why);
+        n = settled(9000, l, &s, why, sizeof why); told(b, n, &s, why);
     } else if (!strcmp(act, "keep")) {              /* "save this station" */
         pthread_mutex_lock(&R.lock); int on = R.want && R.n; if (on) s = R.list[R.at]; pthread_mutex_unlock(&R.lock);
         if (!on) no(b, "no radio plays"); else if (star(&s, why, sizeof why)) no(b, why);
@@ -903,15 +902,15 @@ void radio_tool(const struct json *j, int a, const volatile int *stop, struct bu
             if (at >= 0) s = R.fav[at];
         }
         pthread_mutex_unlock(&R.lock);
-        if (at >= 0) { start(&s, 1, 0); n = settled_one(&s, stop, why, sizeof why); told(b, n, &s, why); return; }
+        if (at >= 0) { start(&s, 1, 0); n = settled_one(&s, l, why, sizeof why); told(b, n, &s, why); return; }
         if (fav) { no(b, "there is no favourite station yet: ask which station or kind of music to play"); return; }
-        if (!(l = calloc(LIST_MAX, sizeof *l))) { no(b, "out of memory"); return; }
-        n = find(words, kind, cc, l, LIST_MAX, stop);
-        if (stop && *stop) no(b, "it was stopped");
+        if (!(all = calloc(LIST_MAX, sizeof *all))) { no(b, "out of memory"); return; }
+        n = find(words, kind, cc, all, LIST_MAX, l);
+        if (limit_stopped(l)) no(b, "it was stopped");
         else if (n < 0) no(b, "the directory of radio stations cannot be reached");
         else if (!n) no(b, "no station was found that this speaker can play; try the station's name alone, or a kind of music");
-        else { start(l, n, 0); n = settled(12000, stop, &s, why, sizeof why); told(b, n, &s, why); }
-        free(l);
+        else { start(all, n, 0); n = settled(12000, l, &s, why, sizeof why); told(b, n, &s, why); }
+        free(all);
     } else no(b, "action is play, stop, next, previous or keep");
 }
 

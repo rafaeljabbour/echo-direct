@@ -204,8 +204,7 @@ account had $10 of use a month) and put it in with **Change** as the token.
   told, in the order of the page. Home Assistant's own timers and clock are off at first, as the Echo has both.
 - A tool whose description an AI service would refuse is left out; the page says how many.
 - A service that is off delays nothing: lists are read in the background, and the AI is told that it cannot be used. It is
-  tried again with the next question, half a minute later at the earliest. One use of a tool may take 15 seconds, all of
-  one question 25.
+  tried again with the next question, half a minute later at the earliest. One use of a tool may take 15 seconds.
 - `https://` needs a certificate from a known authority; one made at home is refused.
 - Only text comes back. Pictures, and tools that ask something back in the middle, do not work.
 
@@ -233,6 +232,11 @@ The Echo says why, and the AI page keeps the last reason with the service's own 
 | "... is getting too many requests" | wait a minute |
 | "... doesn't know the model" | the model's name is misspelled or retired |
 | "... is having trouble right now" | the service itself is down |
+| "... took too long to answer" | see below |
+
+**How long it may take.** A question has three minutes from its last word to its answer, tools included, because a computer at home may be
+slow. A cloud service has 30 seconds of that for each request, and so has a service at home that has a second one to stand in for it. The
+voice may last as long as it goes on speaking. The button or the wake word ends the wait at any time.
 
 "I started on that, but couldn't finish" before one of these means that a tool was used already. The next question knows what was
 done, so nothing needs to be undone or repeated by hand.

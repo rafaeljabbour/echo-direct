@@ -29,8 +29,7 @@
 #define REPLY_MAX (512 * 1024)
 #define CONNECT_S 3
 #define LIST_S 10                           /* reading a list, all its pages */
-#define CALL_S 15                           /* one use of a tool, */
-#define TURN_S 25                           /* and all of one question */
+#define CALL_S 15                           /* one use of a tool */
 #define FRESH_S 600                         /* a list older than this is read again */
 #define AGAIN_S 30                          /* a service that failed is left alone for so long */
 #define FIRST_MS 1500                       /* the longest wait of a question for a list never read before */
@@ -172,8 +171,7 @@ static int post(const struct link *l, const char *method, const char *tool, cons
     struct http q = { .url = url, .headers = h, .body = b.p, .body_len = b.n, .agent = "hassmic", .verify = 1, .connect_s = CONNECT_S, .stop = stop,
                       .head = on_head, .field = on_field, .data = on_data, .arg = r };
     for (int tries = 0; ; tries++) {
-        long long left = end - now_ms();
-        q.total_s = left > 1000 ? (int)(left / 1000) : 1;
+        q.total_s = limit_s(end);
         rc = b.bad ? HTTP_FAILED : http_run(&q, err, sizeof err);
         r->sent |= tool && q.sent;
         /* a server of the old kind may hang up in the middle and be asked for the rest: the stream after its last event */
@@ -403,7 +401,7 @@ struct conn {
     int loading, reads, up, stale; long long read_at, again_at; long ms;    /* reads: finished, well or not.  up: the last thing it did was to answer */
     int why; char said[240];
 };
-static struct conn conns[MCP_CONNS]; static int nconns; static unsigned version = 1; static long long turn_end;     /* lock */
+static struct conn conns[MCP_CONNS]; static int nconns; static unsigned version = 1;     /* lock */
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;        /* never held while a service is asked */
 unsigned mcp_version(void) { pthread_mutex_lock(&lock); unsigned v = version; pthread_mutex_unlock(&lock); return v; }
 
@@ -553,7 +551,6 @@ void mcp_status(const struct json *conf, struct buf *b)
 
 /* ---------------------------------------------------------------- a question */
 
-void mcp_turn(void) { pthread_mutex_lock(&lock); turn_end = now_ms() + TURN_S * 1000; pthread_mutex_unlock(&lock); }
 void mcp_about(struct buf *b, const volatile int *stop)
 {
     long long until = now_ms() + FIRST_MS; int wait;
@@ -564,7 +561,6 @@ void mcp_about(struct buf *b, const volatile int *stop)
         pthread_mutex_unlock(&lock); usleep(30000);
     }
     int any = 0;
-    turn_end = now_ms() + TURN_S * 1000;
     for (int i = 0; i < nconns; i++) {
         struct conn *c = &conns[i]; int given = 0; char pre[32];
         for (int k = 0; k < c->n; k++) given += c->tool[k].given;
@@ -639,15 +635,14 @@ static void no(struct buf *b, const char *title, const char *why, const char *sa
     if (said[0]) member(b, "it_said", said);
     puts_(b, "}");
 }
-int mcp_run(const char *name, const struct json *j, int a, const volatile int *stop, struct buf *out)
+int mcp_run(const char *name, const struct json *j, int a, const struct limit *question, struct buf *out)
 {
     struct link l; char real[136] = "", title[80], *schema = NULL, *more[MIRRORS + 1] = { 0 }; int nm = 0, up = 0, rc; struct reply r = { 0 }; struct buf p = { 0 }; struct json s = { 0 };
-    long long end = now_ms() + CALL_S * 1000;
+    long long end = limit_end(question, CALL_S * 1000);
     pthread_mutex_lock(&lock);
     for (int i = 0; i < nconns && !real[0]; i++) for (int k = 0; k < conns[i].n; k++) if (conns[i].tool[k].given && !strcmp(conns[i].tool[k].ai, name)) {
         l = conns[i].l; up = conns[i].up; snprintf(real, sizeof real, "%s", conns[i].tool[k].name); memcpy(title, conns[i].title, sizeof title); schema = strdup(conns[i].tool[k].schema); break;
     }
-    if (turn_end < end) end = turn_end;
     pthread_mutex_unlock(&lock);
     if (!real[0]) return 0;
     if (!up) { no(out, title, "this service does not answer at the moment", ""); goto done; }
@@ -657,7 +652,7 @@ int mcp_run(const char *name, const struct json *j, int a, const volatile int *s
     puts_(&p, "\"name\":"); put_json(&p, real); puts_(&p, ",\"arguments\":");
     if (json_type(j, a) == J_OBJ) put(&p, j->s + j->t[a].start, size_of(j, a)); else puts_(&p, "{}");
     puts_(&p, ",");
-    rc = p.bad ? ODD : request(&l, "tools/call", real, p.p, more, end, stop, &r);
+    rc = p.bad ? ODD : request(&l, "tools/call", real, p.p, more, end, question->stop, &r);
     int unsure = r.sent && (rc == REACH || rc == ODD || rc == DOWN || rc == CUT);      /* it went out, and no clear answer came back */
     pthread_mutex_lock(&lock);
     struct conn *c = conn_of(&was);

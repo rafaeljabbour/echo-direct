@@ -391,10 +391,10 @@ static void cancel_timer(const struct json *j, int a, struct buf *b)
 
 #define WEB_MAX (64 * 1024)
 static int keep(void *arg, const void *d, size_t n) { struct buf *b = arg; if (b->n + n > WEB_MAX) return 1; put(b, d, n); return b->bad; }
-static int fetch(const char *url, const volatile int *stop, struct buf *out, struct json *j)
+static int fetch(const char *url, const struct limit *l, struct buf *out, struct json *j)
 {
     char err[200] = "";
-    struct http r = { .url = url, .agent = "hassmic", .verify = 1, .connect_s = 6, .total_s = 15, .stop = stop, .data = keep, .arg = out };
+    struct http r = { .url = url, .agent = "hassmic", .verify = 1, .connect_s = 6, .total_s = limit_s(limit_end(l, 15000)), .stop = l->stop, .data = keep, .arg = out };
     int rc = http_run(&r, err, sizeof err);
     if (rc || r.status != 200 || !out->p || json_parse(j, out->p, out->n)) { fprintf(stderr, "direct: weather: %s (HTTP %d)\n", err, r.status); return -1; }
     return 0;
@@ -403,7 +403,7 @@ static void url_word(struct buf *b, const char *s)
 {
     for (; *s; s++) if (isalnum((unsigned char)*s)) put(b, s, 1); else putf(b, "%%%02X", (unsigned char)*s);
 }
-static void get_weather(const struct json *a, int args, const char *home, const volatile int *stop, struct buf *b)
+static void get_weather(const struct json *a, int args, const char *home, const struct limit *l, struct buf *b)
 {
     char place[120], name[120], country[80], *comma; struct buf u = { 0 }, o = { 0 }; struct json j = { 0 };
     text_of(a, json_get(a, args, "place"), place, sizeof place);
@@ -411,7 +411,7 @@ static void get_weather(const struct json *a, int args, const char *home, const 
     if (!place[0]) { no(b, "the speaker does not know where it is: ask the user for the town, and say that it can be saved on the AI page"); return; }
     if ((comma = strchr(place, ','))) *comma = 0;       /* "Toronto, Canada": the search knows the town alone */
     puts_(&u, "https://geocoding-api.open-meteo.com/v1/search?count=5&name="); url_word(&u, place);
-    if (fetch(u.p, stop, &o, &j)) { no(b, "the weather service cannot be reached"); goto out; }
+    if (fetch(u.p, l, &o, &j)) { no(b, "the weather service cannot be reached"); goto out; }
     int all = json_get(&j, 0, "results"), hit = json_first(&j, all);
     if (hit < 0) { no(b, "no such place was found"); goto out; }
     if (comma) {
@@ -426,7 +426,7 @@ static void get_weather(const struct json *a, int args, const char *home, const 
     putf(&u, "https://api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f&timezone=auto&forecast_days=4%s", lat, lon, us ? "&temperature_unit=fahrenheit&wind_speed_unit=mph" : "");
     puts_(&u, "&current=temperature_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m&hourly=temperature_2m,precipitation_probability&forecast_hours=12"
               "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset");
-    if (fetch(u.p, stop, &o, &j)) { no(b, "the weather service cannot be reached"); goto out; }
+    if (fetch(u.p, l, &o, &j)) { no(b, "the weather service cannot be reached"); goto out; }
     puts_(b, "{\"place\":"); put_json(b, name); puts_(b, ",\"country\":"); put_json(b, country);
     puts_(b, ",\"weather_code\":\"WMO code: 0 clear, 1-3 more and more clouds, 45-48 fog, 51-57 drizzle, 61-67 rain, 71-77 snow, 80-82 showers, 85-86 snow showers, 95-99 thunderstorm\",\"forecast\":");
     put(b, o.p, o.n); puts_(b, "}");
@@ -464,12 +464,12 @@ static void bluetooth_disconnect(struct buf *b)
     int n = a2dp_leave();
     if (n < 0) no(b, "Bluetooth audio is not available"); else if (!n) puts_(b, "{\"disconnected\":0,\"note\":\"nothing was connected\"}"); else putf(b, "{\"disconnected\":%d}", n);
 }
-static void drop_in(const struct json *j, int a, const volatile int *stop, struct buf *b)
+static void drop_in(const struct json *j, int a, const struct limit *l, struct buf *b)
 {
     char to[64], why[120]; int r;
     json_str(j, json_get(j, a, "echo"), to, sizeof to);
     if (dropin_call(to, why, sizeof why)) { no(b, why); return; }
-    while ((r = dropin_last(NULL)) < 0 && !*stop) usleep(50000);        /* (dropin.c gives up after 4 s without a word from there) */
+    while ((r = dropin_last(NULL)) < 0 && !limit_stopped(l)) usleep(50000);        /* (dropin.c gives up after 4 s without a word from there) */
     if (r < 0) no(b, "the user interrupted"); else putf(b, "{\"result\":\"%s\"}", dropin_results[r]);
 }
 static void speech_service(const struct json *j, int a, struct buf *b)
@@ -480,25 +480,25 @@ static void speech_service(const struct json *j, int a, struct buf *b)
     puts_(b, "{\"speech\":"); put_json(b, s); puts_(b, "}");
 }
 
-void tools_run(const char *name, const struct json *j, int a, const char *place, const volatile int *stop, struct buf *b)
+void tools_run(const char *name, const struct json *j, int a, const char *place, const struct limit *l, struct buf *b)
 {
     LOGT(LOG_REQUESTS, "direct: tool %s\n", name);
     if (!strcmp(name, "set_timer")) set_timer(j, a, b);
     else if (!strcmp(name, "set_reminder")) set_reminder(j, a, b);
     else if (!strcmp(name, "list_timers")) list_timers(b);
     else if (!strcmp(name, "cancel_timer")) cancel_timer(j, a, b);
-    else if (!strcmp(name, "get_weather")) get_weather(j, a, place, stop, b);
+    else if (!strcmp(name, "get_weather")) get_weather(j, a, place, l, b);
     else if (!strcmp(name, "set_volume")) set_volume(j, a, b);
-    else if (!strcmp(name, "radio")) radio_tool(j, a, stop, b);
+    else if (!strcmp(name, "radio")) radio_tool(j, a, l, b);
     else if (!strcmp(name, "music")) music(j, a, b);
     else if (!strcmp(name, "bluetooth_pairing")) bluetooth_pairing(b);
     else if (!strcmp(name, "bluetooth_disconnect")) bluetooth_disconnect(b);
     else if (!strcmp(name, "room_sense")) sense_room(b);
     else if (!strcmp(name, "notify_on_motion")) sense_notify(j, a, b);
     else if (!strcmp(name, "speech_service")) speech_service(j, a, b);
-    else if (!strcmp(name, DROP_IN)) drop_in(j, a, stop, b);
+    else if (!strcmp(name, DROP_IN)) drop_in(j, a, l, b);
     else if (!strcmp(name, END_LIVE)) live_goodbye(b);
-    else if (!mcp_run(name, j, a, stop, b)) no(b, "there is no such tool");
+    else if (!mcp_run(name, j, a, l, b)) no(b, "there is no such tool");
 }
 
 void tools_did(struct buf *did, const char *name, const struct json *j, int a, const char *told)

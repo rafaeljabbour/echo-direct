@@ -2,6 +2,7 @@
 #ifndef DIRECT_TOOLS_H
 #define DIRECT_TOOLS_H
 #include "direct_buf.h"
+#include "direct_limit.h"
 #include "json.h"
 
 /* say: speaks a reminder when the Echo is free (any thread; the text is copied).  speech: "home" or "cloud" chosen by
@@ -13,8 +14,8 @@ enum tool_style { TOOLS_CHAT, TOOLS_CLAUDE, TOOLS_REALTIME, TOOLS_GEMINI };
 void tool_put(struct buf *b, enum tool_style s, const char *name, const char *about, const char *params);     /* ABOUT: a JSON string, PARAMS: JSON Schema */
 void tools_list(struct buf *b, enum tool_style s);  /* all of them, commas between: the inside of an array */
 /* runs NAME with the arguments ARGS (token of an object in J, -1 none): what the AI is told of it.  PLACE: where the
- * Echo is, "" unknown.  STOP: ends a request to the internet */
-void tools_run(const char *name, const struct json *j, int args, const char *place, const volatile int *stop, struct buf *out);
+ * Echo is, "" unknown.  L: the question's limit */
+void tools_run(const char *name, const struct json *j, int args, const char *place, const struct limit *l, struct buf *out);
 /* Adds what was asked of NAME and what it TOLD, its beginning if it is long, to what the AI did for an answer: items of a
  * JSON array, {name, args, told}, commas between.  An AI that sees its earlier answers without them takes them for guesses */
 void tools_did(struct buf *did, const char *name, const struct json *j, int args, const char *told);

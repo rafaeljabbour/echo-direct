@@ -10,6 +10,9 @@ What changed for people using the Echo, newest first. Details and measurements a
 - An AI that went on using tools without end left you with "I didn't understand the answer". After six times it now has to answer.
 - **"Nothing was done" is only said when it is certain.** A connected service that did what you asked and then lost the connection was
   reported as "nothing was done", so the AI could offer to unlock the door again. It now hears that it may have been done or not.
+- **A slow computer at home gets the time it needs, a cloud service that hangs does not.** Whatever took longer than 30 seconds was given up
+  without a word. A question may now take three minutes with a model at home, and the ring stays on; a cloud service has 30 seconds for each
+  request, and then the Echo says that it took too long. Long answers are no longer cut off after a minute and a half.
 
 ## 2026-12-26 — One key, one form, and it says whether it works
 

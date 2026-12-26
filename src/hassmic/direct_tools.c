@@ -92,45 +92,45 @@ static const struct { const char *name, *about, *params; int users; } tools[] = 
     { "set_timer", "Starts a countdown that rings at its end. For anything counted from now (\"in 10 minutes\", \"for the pasta\"). "
       "Use set_reminder instead when the user wants to be told something.",
       "{\"type\":\"object\",\"properties\":{\"seconds\":{\"type\":\"integer\",\"description\":\"How long, 1 to 86400, as the user said it: ask when they did not\"},"
-      "\"label\":{\"type\":\"string\",\"description\":\"What it is for, in a word or two, such as pasta. Leave out if not said\"}},\"required\":[\"seconds\"]}" },
+      "\"label\":{\"type\":\"string\",\"description\":\"What it is for, in a word or two, such as pasta. Leave out if not said\"}},\"required\":[\"seconds\"]}", 0 },
     { "set_reminder", "Says something aloud on this speaker at a later time, today or on another day; or, with carry_out, does something then: a routine.",
       "{\"type\":\"object\",\"properties\":{\"text\":{\"type\":\"string\",\"description\":\"What to say, such as: take the bins out. With carry_out: the whole request, such as: tell me the weather, then play jazz radio\"},"
       "\"carry_out\":{\"type\":\"boolean\",\"description\":\"true when something has to be done or looked up at that time, such as the weather, the news, music or a device: "
       "you are then given text as a request, with your tools. Otherwise text is only read out\"},"
       "\"at\":{\"type\":\"string\",\"description\":\"Local date and time, YYYY-MM-DDTHH:MM, worked out from what the user said and the current time. Ask when they gave no time\"},"
       "\"repeat\":{\"type\":\"string\",\"enum\":[\"no\",\"daily\",\"weekdays\",\"weekly\"],"
-      "\"description\":\"daily: every day. weekdays: Monday to Friday, for \\\"every weekday\\\" or work days. weekly: once a week, on the day of the week of at\"}},\"required\":[\"text\",\"at\"]}" },
-    { "list_timers", "All running timers and coming reminders and routines, with their numbers and the time left.", "{\"type\":\"object\",\"properties\":{}}" },
+      "\"description\":\"daily: every day. weekdays: Monday to Friday, for \\\"every weekday\\\" or work days. weekly: once a week, on the day of the week of at\"}},\"required\":[\"text\",\"at\"]}", 0 },
+    { "list_timers", "All running timers and coming reminders and routines, with their numbers and the time left.", "{\"type\":\"object\",\"properties\":{}}", 0 },
     { "cancel_timer", "Cancels a timer, a reminder or a routine. For all of them use 0 straight away; for one, look up its number with list_timers first.",
-      "{\"type\":\"object\",\"properties\":{\"number\":{\"type\":\"integer\",\"description\":\"Its number; 0 for all of them\"}},\"required\":[\"number\"]}" },
+      "{\"type\":\"object\",\"properties\":{\"number\":{\"type\":\"integer\",\"description\":\"Its number; 0 for all of them\"}},\"required\":[\"number\"]}", 0 },
     { "get_weather", "The weather now, by the hour today, and for the next days.",
-      "{\"type\":\"object\",\"properties\":{\"place\":{\"type\":\"string\",\"description\":\"A town or city. Leave out for the user's home\"}}}" },
+      "{\"type\":\"object\",\"properties\":{\"place\":{\"type\":\"string\",\"description\":\"A town or city. Leave out for the user's home\"}}}", 0 },
     { "set_volume", "Changes how loud this speaker is.",
       "{\"type\":\"object\",\"properties\":{\"percent\":{\"type\":\"integer\",\"description\":\"0 to 100\"},"
-      "\"change\":{\"type\":\"integer\",\"description\":\"Instead of percent: by how much, such as 10 or -10\"}}}" },
+      "\"change\":{\"type\":\"integer\",\"description\":\"Instead of percent: by how much, such as 10 or -10\"}}}", 0 },
     { "radio", "Internet radio on this speaker, by itself: finds a station by its name, a kind of music or a place, and plays it live. It has no single songs, "
       "albums or podcasts. Say the station's name in one short sentence, as the result gives it. \"play\" without search goes on with the last station.",
       "{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\",\"enum\":[\"play\",\"stop\",\"next\",\"previous\",\"keep\"],\"description\":\"next, previous: another station of the "
       "last search; keep: the station that plays becomes a favourite\"},"
       "\"search\":{\"type\":\"string\",\"description\":\"For play. Only the station's name (CBC Radio One Toronto), one kind of music or theme (jazz, classic rock, news), a town, or favourite\"},"
       "\"kind\":{\"type\":\"string\",\"enum\":[\"name\",\"genre\",\"place\"],\"description\":\"What search is\"},"
-      "\"country\":{\"type\":\"string\",\"description\":\"Two letter code, only if the user names a country\"}},\"required\":[\"action\"]}" },
+      "\"country\":{\"type\":\"string\",\"description\":\"Two letter code, only if the user names a country\"}},\"required\":[\"action\"]}", 0 },
     { "music", "Controls what plays on this speaker, whether from a phone over Bluetooth, Music Assistant or the radio: pause and going on. It cannot search for or start new music.",
-      "{\"type\":\"object\",\"properties\":{\"do\":{\"type\":\"string\",\"enum\":[\"pause\",\"play\",\"next\",\"previous\"]}},\"required\":[\"do\"]}" },
-    { "bluetooth_pairing", "Lets a phone or computer nearby pair with this speaker for a few minutes, to play its music here.", "{\"type\":\"object\",\"properties\":{}}" },
-    { "bluetooth_disconnect", "Disconnects the phones and computers connected to this speaker by Bluetooth. They stay paired and can connect again from their own Bluetooth settings.", "{\"type\":\"object\",\"properties\":{}}" },
+      "{\"type\":\"object\",\"properties\":{\"do\":{\"type\":\"string\",\"enum\":[\"pause\",\"play\",\"next\",\"previous\"]}},\"required\":[\"do\"]}", 0 },
+    { "bluetooth_pairing", "Lets a phone or computer nearby pair with this speaker for a few minutes, to play its music here.", "{\"type\":\"object\",\"properties\":{}}", 0 },
+    { "bluetooth_disconnect", "Disconnects the phones and computers connected to this speaker by Bluetooth. They stay paired and can connect again from their own Bluetooth settings.", "{\"type\":\"object\",\"properties\":{}}", 0 },
     { "room_sense", "What this speaker notices around it: how bright it is (lux: below 5 dark, 50 dim, 300 a lit room, 1000 and more daylight), whether something "
       "moves now or when it last did, the sounds it recognised lately (smoke or CO alarm, breaking glass, barking, a crying baby, snoring, coughing, running water, "
       "beeping appliances), the temperature and its Wi-Fi signal. Motion is not presence: Wi-Fi motion sees movement between the speaker and the router, also behind walls, misses "
       "people who sit still and is sometimes wrong, so never say that somebody is or is not there. It hears no sounds while it plays something itself. For a sense that is "
-      "switched off or missing, say so and how to switch it on; do not guess.", "{\"type\":\"object\",\"properties\":{}}" },
+      "switched off or missing, say so and how to switch it on; do not guess.", "{\"type\":\"object\",\"properties\":{}}", 0 },
     { "notify_on_motion", "Tells the user once, aloud and on the phone if that is set up, when something next starts to move. Needs a motion sensor that is on. "
       "Not a burglar alarm: say so if it is asked for as one.",
       "{\"type\":\"object\",\"properties\":{\"hours\":{\"type\":\"integer\",\"description\":\"How long to watch, 1 to 24, usually 8; 0 stops watching\"},"
-      "\"after_minutes\":{\"type\":\"integer\",\"description\":\"Starts so much later, usually 2, for the user to leave the room\"}}}" },
+      "\"after_minutes\":{\"type\":\"integer\",\"description\":\"Starts so much later, usually 2, for the user to leave the room\"}}}", 0 },
     { "speech_service", "Reads or changes where speech is processed: \"home\" is the user's own computer (private, local), \"cloud\" is an online "
       "service. Changes both listening and the voice, from the next sentence on. Only when the user asks for it.",
-      "{\"type\":\"object\",\"properties\":{\"use\":{\"type\":\"string\",\"enum\":[\"home\",\"cloud\",\"just tell me\"]}},\"required\":[\"use\"]}" },
+      "{\"type\":\"object\",\"properties\":{\"use\":{\"type\":\"string\",\"enum\":[\"home\",\"cloud\",\"just tell me\"]}},\"required\":[\"use\"]}", 0 },
     { END_LIVE, "Ends this live conversation. Say goodbye before you use it: nothing is heard after it.", "{\"type\":\"object\",\"properties\":{}}", FOR_LIVE },
     { "say", "Says a message aloud at this speaker, once, as soon as it is not busy. Write it in the language of those who hear it, as they should be told.",
       "{\"type\":\"object\",\"properties\":{\"message\":{\"type\":\"string\",\"description\":\"At most 300 letters\"}},\"required\":[\"message\"]}", FOR_PROGRAM },

@@ -335,7 +335,7 @@ def main():
         def tried(): assert post(b"test live-1")[0] == 200; until(lambda: get()["routes"][1]["live_tried"]["what"] != "trying", "the test"); return get()["routes"][1]["live_tried"]
         assert tried()["what"] == "none" and any(t["name"].endswith("__lamp") for t in sessions[-1].setup()[1]); refuse[0] = 401 if WHICH == "openai" else (1007, "API key not valid."); assert tried()["what"] == "key"; refuse[0] = None
         refuse[0] = (3000, f"no such key: {KEY}"); t = tried(); assert t["said"] == "no such key: " + "*" * len(KEY), t        # it quotes the key: neither here nor in the log
-        ask("Talk to buddy"); until(lambda: spoken(), "the reason aloud"); assert "no such key: ***" in text() and KEY not in text() and KEY not in json.dumps(get()); refuse[0] = None
+        ask("Talk to buddy"); until(lambda: spoken(), "the reason aloud"); until(lambda: "no such key: ***" in text(), "the reason in the log"); assert KEY not in text() and KEY not in json.dumps(get()); refuse[0] = None
         until(lambda: sessions[-1].over, "the test's connection closed"); assert KEY not in json.dumps(get()) and get()["routes"][1]["live"]["voice"] == "Kore"
         save = lambda c: post(lambda ctr: b"save " + b.seal2(ctr, json.dumps({"rev": json.loads(b.call("GET", "/api/direct")[2])["rev"], **c}).encode()).hex().encode()); keep = json.loads(json.dumps(conf))
         for e in (*keep["routes"], keep["listen"], keep["speak"]): e.pop("key", None)

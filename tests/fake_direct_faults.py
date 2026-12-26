@@ -205,7 +205,31 @@ def refused(port):
     finally: echo.proc.kill()
 
 
-SCENES = [done, unsure, slow, slowly, refused]
+def asks(port):
+    """An answer that ends in a question is followed by listening, without the wake word"""
+    answers = []; who = []
+    def brain(service, j): who.append(service); return text(answers.pop(0) if answers else "Fine.")
+    echo = Echo(port, brain, lambda at: [{"title": s, "names": [s], "api": "anthropic", "url": at(s), "key": "K", "model": "m"} for s in ("Haiku", "Scout")])
+    def answered(words):
+        """WORDS are said without a wake word: the AI's next answer"""
+        n = len(echo.said()); echo.words = words; echo.room(True); echo.until(lambda: len(echo.said()) > n, f"an answer to {words!r}, which followed a question"); echo.room(False); return echo.said()[-1]
+    try:
+        answers[:] = ["Which city?", "\u00ab\u03a0\u03bf\u03cd;\u00bb", "\u300c\u3069\u3053\uff1f\u300d", "**\u0623\u064a\u0646\u061f** ", "Have fun."]; echo.ask("Scout, plan my weekend.")
+        for want in answers[:]: assert answered("Paris.") == want
+        assert who == ["Scout"] * 5, who
+        yield "a question, also in Greek, Japanese and Arabic, in quotes or bold: the Echo listens, and the AI that asked hears the answer"
+        n = len(echo.seen); echo.room(True); time.sleep(5); assert len(echo.seen) == n, echo.seen[n:]; echo.room(False)
+        yield "no question: it does not listen"
+        who.clear(); answers[:] = ["Which city?"]; echo.ask("Scout, plan my weekend."); n = len(echo.seen); time.sleep(8); echo.room(True); time.sleep(4.5); assert len(echo.seen) == n, echo.seen[n:]
+        echo.ask("Hello."); assert who == ["Scout", "Haiku"], who
+        yield "nobody answers: it ends without a word, and the next question is a new one"
+        echo.brain = lambda service, j: text("And then?"); echo.begin("Tell me."); echo.room(True); echo.until(lambda: len(echo.said()) == 6, "five answers in a row", 40); time.sleep(6); assert len(echo.said()) == 6
+        yield "a TV answers every question: after five the Echo waits for its wake word"
+    except BaseException: print(echo.log()[-3000:]); raise
+    finally: echo.proc.kill()
+
+
+SCENES = [done, unsure, slow, slowly, refused, asks]
 if len(sys.argv) == 3 and sys.argv[1] == "-1":
     i = [s.__name__ for s in SCENES].index(sys.argv[2])
     for line in SCENES[i](26300 + 2 * i): print("ok  ", line, flush=True)

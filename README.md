@@ -34,7 +34,7 @@ your own server (Ollama, LM Studio). No Alexa, no hub, and no PC once it is inst
 
 | Say "Alexa, ..." | What happens |
 |---|---|
-| "why is the sky blue?" | your usual AI answers. Ask again within five minutes ("Alexa, and at sunset?"), and it knows what you mean |
+| "why is the sky blue?" | your usual AI answers. Ask again within five minutes ("Alexa, and at sunset?"), and it knows what you mean. When it asks you something, just answer: no wake word |
 | "smart, plan my weekend" | the AI you named "smart" answers |
 | "talk to Gemini" | a live conversation, until you say "stop" |
 | "set a timer for ten minutes", "remind me every weekday at eight to take out the bins" | on the Echo itself |

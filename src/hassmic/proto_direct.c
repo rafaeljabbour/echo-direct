@@ -30,6 +30,7 @@
 #include "json.h"
 #include "live.h"
 #include "logread.h"
+#include "plugin.h"
 #include "screen.h"
 #include "sendspin.h"
 #include "sntp.h"
@@ -48,6 +49,7 @@
 #define QUESTION_S 180                      /* the longest a question takes, from the end of its words to its answer's: a slow computer at home may need minutes */
 #define CLOUD_S 30                          /* the longest a cloud service has for one request, or a service that another one stands in for */
 #define SPEECH_S 64                         /* the longest a voice at home stays silent (http.h's longest LOW_S) */
+#define ASKS 5                              /* questions of the AI that open the microphone in a row, without a wake word between: a TV answers them all */
 #define ROUNDS 6                            /* times an AI may use its tools for one question */
 #define DOWN_S 60                           /* a speech service that failed is not asked first again for so long */
 
@@ -62,6 +64,7 @@ static int16_t *mic; static size_t mic_n;   /* the request so far, REQUEST_S at 
 static int mic_open;
 static char live_word[64];                  /* the wake word that leads straight into a live conversation, "" none (wake_apply) */
 static int by_word;                         /* it began this run */
+static int follows;                         /* this run is the answer to a question of the AI's: how many in a row, 0 no */
 
 static void drop(void) { gen++; job = JOB_NONE; mic_open = 0; stop_run = 1; live_cancel(); }
 static void submit(int what) { mic_open = 0; job = what; pthread_cond_signal(&wake_worker); }
@@ -69,7 +72,9 @@ static void submit(int what) { mic_open = 0; job = what; pthread_cond_signal(&wa
 static void start(void)
 {
     drop(); live_stop("a new request");
-    mic_n = 0; mic_open = 1; by_word = live_word[0] && !strcmp(core_wake_id(), live_word);
+    mic_n = 0; mic_open = 1;
+    follows = core_run_source() == PLUGIN_REQ_FOLLOW_UP ? follows + 1 : 0;
+    by_word = !follows && live_word[0] && !strcmp(core_wake_id(), live_word);
 }
 static void audio(const void *pcm, size_t len)
 {
@@ -211,9 +216,9 @@ static const char *after(const char *text, const char *name)
     }
     return text;
 }
-/* The route TEXT names (its token in "routes"), else the first; *REST is what is left to ask.  "Alexa", "hey" and "ask"
+/* The route TEXT names (its token in "routes"), else USUAL; *REST is what is left to ask.  "Alexa", "hey" and "ask"
  * before the name are passed over.  A name with nothing after it is the question itself */
-static int route_of(const char *text, const char **rest)
+static int route_of(const char *text, int usual, const char **rest)
 {
     static const char *const lead[] = { "alexa", "hey", "ask" };
     const char *t = text; int routes = json_get(&conf, 0, "routes");
@@ -224,7 +229,7 @@ static int route_of(const char *text, const char **rest)
             if (json_str(&conf, k, name, sizeof name) && (a = after(t, name))) { *rest = *a ? a : text; return r; }
         }
     *rest = text;
-    return json_first(&conf, routes);
+    return usual;
 }
 
 /* ---------------------------------------------------------------- asking a server */
@@ -775,8 +780,20 @@ static enum trouble voice_it(int o, const char *text, int (*data)(void *, const 
     return t;
 }
 
-/* 1: TEXT is (being) spoken, and the run ends with the playback */
-static int speak(unsigned run, const char *text)
+/* TEXT ends in a question, in any script (the Greek mark is a semicolon), whatever quote or bracket closes after it */
+static int asks(const char *text)
+{
+    static const char *const mark[] = { "?", "\uff1f", "\u061f", ";", "\u037e" };
+    static const char *const after[] = { " ", "\n", "\r", "\t", "\"", "'", ")", "]", "*", "_", "!", "\u00a0", "\u00bb", "\u200f", "\u2019", "\u201c", "\u201d", "\u203a", "\u3000", "\u300d", "\u300f", "\uff01", "\uff09" };
+    size_t n = strlen(text);
+#define ENDS(w) (n >= strlen(w) && !memcmp(text + n - strlen(w), w, strlen(w)))
+    for (size_t i = 0; i < sizeof after / sizeof *after; i++) if (ENDS(after[i])) { n -= strlen(after[i]); i = (size_t)-1; }
+    for (size_t i = 0; i < sizeof mark / sizeof *mark; i++) if (ENDS(mark[i])) return 1;
+#undef ENDS
+    return 0;
+}
+/* 1: TEXT is (being) spoken, and the run ends with the playback.  LISTEN: then the user is heard without the wake word */
+static int speak(unsigned run, const char *text, int listen)
 {
     struct speech s = { .gen = run }; int then, o = service_of(SAY, &then); enum trouble t;
     if (!at_home(o)) colour(run, 0);
@@ -789,15 +806,19 @@ static int speak(unsigned run, const char *text)
         if ((t = voice_it(then, text, speech_data, &s)) != T_CUT) went(SAY, then, t);
     }
     if (t) noted(t, "Speaking");
+    if (listen && !t && s.began) {          /* (as Home Assistant's continue_conversation) */
+        pthread_mutex_lock(&core_lock); if (run == gen && !core_tts_flushing()) core_restart_after(); pthread_mutex_unlock(&core_lock);
+    }
     if (s.began) core_tts_end();            /* also for one cut short: main.c waits for it before the next run */
     return s.began;
 }
 /* the same as the answer to a request, whose words go to the Show's screen too */
-static int reply(unsigned run, const char *text)
+static int say(unsigned run, const char *text, int listen)
 {
     pthread_mutex_lock(&core_lock); if (run == gen) screen_words(SCREEN_WORDS_REPLY, text); pthread_mutex_unlock(&core_lock);
-    return speak(run, text);
+    return speak(run, text, listen);
 }
+static int reply(unsigned run, const char *text) { return say(run, text, 0); }
 
 /* ---------------------------------------------------------------- a live conversation (live.c, docs/live.md) */
 
@@ -942,9 +963,11 @@ static int live_stopped(unsigned run, const int16_t *pcm, size_t n)
     return done;
 }
 
-/* WORD: the live wake word began it, and what was said goes to its AI as it is */
-static void answer(unsigned run, const int16_t *pcm, size_t n, int word)
+/* WORD: the live wake word began it, and what was said goes to its AI as it is.  FOLLOW: it answers the FOLLOWth question in a
+ * row of the AI that spoke last */
+static void answer(unsigned run, const int16_t *pcm, size_t n, int word, int follow)
 {
+    static use_id asker; use_id id;
     char text[2048], name[80], sorry[320] = ""; const char *q; enum trouble t; int used, then;
     question_end = limit_now() + patience(QUESTION_S);
     if (conf_load()) { failed(run); return; }
@@ -980,7 +1003,11 @@ static void answer(unsigned run, const int16_t *pcm, size_t n, int word)
         if (!reply(run, sorry)) failed(run);
         return;
     }
-    if (route < 0) route = route_of(text, &q);
+    if (route < 0) {
+        int routes = json_get(&conf, 0, "routes"), usual = json_first(&conf, routes);
+        if (follow) JSON_EACH(&conf, routes, r) if (id_of((struct use){ "ai", r }, id), !memcmp(id, asker, sizeof id)) usual = r;
+        route = route_of(text, usual, &q);
+    }
     if (route >= 0 && live_flag(route, "always")) { go_live(run, route, q, NULL, 0); return; }
     if (route < 0) { fprintf(stderr, "direct: no routes in direct.json\n"); failed(run); return; }
     conf_str(route, "title", "that AI", name, sizeof name);
@@ -994,7 +1021,9 @@ static void answer(unsigned run, const int16_t *pcm, size_t n, int word)
     }
     if (did.n || (on && a)) remember(q, did.bad ? NULL : did.p, !on ? "" : a ? a : sorry);
     buf_free(&did);
-    if (on && !reply(run, a ? a : sorry)) failed(run);
+    int question = a && follow < ASKS && strlen(a) <= SAY_MAX && asks(a);
+    if (question) id_of((struct use){ "ai", route }, asker);
+    if (on && !say(run, a ? a : sorry, question)) failed(run);
     free(a);
 }
 
@@ -1029,7 +1058,7 @@ static void remind(void)
     int once = !strcmp(id, LIVE_OVER);
     if (once) snprintf(words, sizeof words, "%s", text);
     else snprintf(words, sizeof words, strncmp(id, SENSE_ALERT, sizeof SENSE_ALERT - 1) ? "Here's your reminder: %s. Again: %s." : "%s Again: %s", text, text);
-    if ((!conf_load() && speak(run, words)) || once) return;
+    if ((!conf_load() && speak(run, words, 0)) || once) return;
     pthread_mutex_lock(&core_lock);         /* no voice for it: it rings, with its words on the page and the screen */
     if (run == gen) core_timer_finished(id, text, 0);
     else if (ndue < 4) { snprintf(due[ndue].id, sizeof due[ndue].id, "%s", id); snprintf(due[ndue].text, sizeof due[ndue].text, "%s", text); ndue++; }     /* a request came first: after it */
@@ -1046,13 +1075,13 @@ static void *worker(void *arg)
             if (ndue) pthread_cond_timedwait(&wake_worker, &core_lock, &t); else pthread_cond_wait(&wake_worker, &core_lock);
         }
         if (!job) { pthread_mutex_unlock(&core_lock); remind(); continue; }
-        int what = job, word = by_word; unsigned run = gen; size_t n = mic_n;
+        int what = job, word = by_word, follow = follows; unsigned run = gen; size_t n = mic_n;
         job = JOB_NONE; stop_run = 0;
         memcpy(pcm, mic, n * 2);            /* the next request may begin meanwhile */
         if (what == JOB_SILENCE) core_no_speech();
         else { core_mic_off(); if (core_state() == LISTENING) core_set_state(THINKING); }
         pthread_mutex_unlock(&core_lock);
-        if (what == JOB_ANSWER) answer(run, pcm, n, word);
+        if (what == JOB_ANSWER) answer(run, pcm, n, word, follow);
     }
     return NULL;
 }

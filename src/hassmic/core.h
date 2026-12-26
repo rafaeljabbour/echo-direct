@@ -127,6 +127,7 @@ int  core_wake_sound_removal(int set);           /* our sounds taken out of what
 int  core_mic_denoise(int set);                 /* noise reduction on what the pipeline gets (micdenoise.h): 0 off .. 3 high, -1 reads */
 void core_pipeline_finish(void);
 int  core_follow_up(void);                       /* the pipeline being started answers a question: no wake word stage, even with -w remote */
+int  core_run_source(void);                      /* lock held: what started this run (plugin.h PLUGIN_REQ_*); 0: -w remote's, no request yet */
 void core_restart_after(void);                  /* start another pipeline once the current one has finished */
 int  core_wake_run_ended(int failed);            /* lock held: a run ended during a reply; 1: the one that only listened for the wake word */
 void core_wake_clip_outcome(const char *event);   /* lock held: what Home Assistant said of this run's own wake word, onto its clip (wakeclip.h) */

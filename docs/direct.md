@@ -69,6 +69,11 @@ The AI chooses these by itself; just ask. They run on the Echo ([`direct_tools.c
 
 Timers and reminders survive a restart. One that came due while the Echo was off is said late, up to twelve hours.
 
+**When the answer is a question** ("Which city?"), the Echo listens again, without the wake word, and the AI that asked hears what you
+say. Say nothing, and it ends quietly after six seconds. After five such questions in a row it waits for its wake word, so that a TV cannot keep it
+talking. If you do not want this, add "Never end with a question" to the **Instructions** on the AI page. With several Echos, only the one that asked listens;
+each of them still hears its wake word meanwhile.
+
 ## Live conversations
 
 With Gemini or OpenAI you can also just talk: back and forth, without the wake word, and you may interrupt. On the AI

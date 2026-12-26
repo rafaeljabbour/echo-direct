@@ -15,6 +15,8 @@ What changed for people using the Echo, newest first. Details and measurements a
   request, and then the Echo says that it took too long. Long answers are no longer cut off after a minute and a half.
 - **An AI that once refused the tools gets them again.** One refusal, and a model had no timers, no weather and no connected services until
   the Echo restarted, even after you changed its settings. Now it is asked with them again after ten minutes, or after a change.
+- **When the AI asks you something, just answer.** "Which city?" needed the wake word again, and then went to your usual AI, whoever had
+  asked. Now the Echo listens after a question, for the AI that asked. Silence ends it.
 
 ## 2026-12-26 — One key, one form, and it says whether it works
 

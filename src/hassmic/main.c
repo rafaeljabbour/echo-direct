@@ -1817,6 +1817,7 @@ static void heard_end(void)
 }
 
 int core_follow_up(void) { return follow_up; }
+int core_run_source(void) { return run_source; }
 void core_restart_after(void)
 {
     /* muted: Home Assistant's question back (continue_conversation) or an announcement's start_conversation opens no

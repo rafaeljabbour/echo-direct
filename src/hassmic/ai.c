@@ -13,12 +13,14 @@ static const struct model_list
     list_claude = { .path = "/models?limit=1000", .auth = "x-api-key: %s", .headers = (const char *const[]){ CLAUDE_VERSION, 0 } },
     list_gemini = { .cut = GEMINI_CUT, .path = "/models?pageSize=1000", .before = "models/", .auth = GEMINI_AUTH, .headers = (const char *const[]){ 0 } };
 
+/* Low effort where the service knows it: Gemini 3.8 Flash answered in 1.9 s with it and in 3.2 s when left to itself (2026-12-26, medians).  Of others nobody
+ * knows, and "none" there because OpenAI's models, reached over somebody else, take tools only so */
 static const struct ai_service services[] = {
-    { "openai", "openai", OPENAI, &ai_responses, &list_openai },
-    { "anthropic", "anthropic", "https://api.anthropic.com/v1", &ai_messages, &list_claude },
-    { "gemini", "openai", GEMINI, &ai_chat, &list_gemini },
-    { "other", "openai", NULL, &ai_chat, &list_openai },          /* others that say they are as OpenAI are as it was first */
-    { "other", "anthropic", NULL, &ai_messages, &list_claude },
+    { "openai", "openai", OPENAI, &ai_responses, "low", "", &list_openai },
+    { "anthropic", "anthropic", "https://api.anthropic.com/v1", &ai_messages, "low", "", &list_claude },
+    { "gemini", "openai", GEMINI, &ai_chat, "low", "", &list_gemini },
+    { "other", "openai", NULL, &ai_chat, "", "none", &list_openai },          /* others that say they are as OpenAI are as it was first */
+    { "other", "anthropic", NULL, &ai_messages, "low", "", &list_claude },
 };
 #define SERVICES (sizeof services / sizeof *services)
 

@@ -23,7 +23,6 @@ struct ai_ask { const char *model, *effort, *about; const struct buf *talk, *too
 
 struct ai_way {
     const char *path, *auth, *const *headers;
-    const char *effort, *least;             /* the usual effort; the one for a model that refuses it */
     enum tool_style tools;
     void (*body)(struct buf *b, const struct ai_ask *a);
     void (*read)(const struct json *j, struct ai_said *s);
@@ -36,6 +35,7 @@ struct ai_service {
     const char *id;                         /* its name in catalog.json */
     const char *api, *base;                 /* what the settings say it speaks, "anthropic" or "openai"; its address, NULL: any other that speaks so */
     const struct ai_way *way;
+    const char *effort, *least;             /* the usual effort, "" the model's own; the one for a model that refuses it */
     const struct model_list *list;
 };
 const struct ai_service *ai_at(const char *api, const char *base);     /* never NULL */

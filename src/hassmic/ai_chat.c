@@ -35,6 +35,5 @@ static void told(struct buf *talk, const struct ai_use *u, int n)
     }
 }
 
-/* (the least effort: OpenAI's own models, reached over somebody else, take tools here only without any) */
 const struct ai_way ai_chat = { .path = "/chat/completions", .auth = OPENAI_AUTH, .headers = (const char *const[]){ "Content-Type: application/json", 0 },
-    .effort = "", .least = "none", .tools = TOOLS_CHAT, .body = body, .read = read_, .used = used, .told = told };
+    .tools = TOOLS_CHAT, .body = body, .read = read_, .used = used, .told = told };

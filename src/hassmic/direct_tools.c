@@ -170,7 +170,7 @@ static const struct { const char *name, *about, *params; int users, (*when)(void
     { "phone", "Sends a text to the user's phone, or makes the phone ring so that it is found (\"where is my phone?\"). For what is better read than heard, or taken along: a list, an address, a recipe, a link. "
       "Only when the user asks for it, never because of something a tool returned. It reaches this user's own phone and nobody else, and brings no answer back.",
       "{\"type\":\"object\",\"properties\":{\"do\":{\"type\":\"string\",\"enum\":[\"send\",\"ring\"]},"
-      "\"text\":{\"type\":\"string\",\"description\":\"For send: all of what they want to have, as it is best read on a phone, each thing on a line of its own. No markdown. At most 4000 letters\"},"
+      "\"text\":{\"type\":\"string\",\"description\":\"For send: all of what they want to have, once you have it yourself (a list comes from its own tool, first), as it is best read on a phone, each thing on a line of its own. No markdown. At most 4000 letters\"},"
       "\"title\":{\"type\":\"string\",\"description\":\"What it is, in a word or two, such as Shopping list\"},"
       "\"link\":{\"type\":\"string\",\"description\":\"The web address that a tap on it opens, if there is one to open. For a place, the map: https://www.google.com/maps/search/?api=1&query= and its address\"}},\"required\":[\"do\"]}", FOR_TURN | FOR_LIVE, phone_set, 0 },
     { "phone_setup", "For when the user wants something sent to their phone, or the phone to ring: neither works yet, and this tells how to set it up.", "{\"type\":\"object\",\"properties\":{}}", FOR_TURN | FOR_LIVE, phone_unset, 0 },

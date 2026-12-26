@@ -895,9 +895,9 @@ static enum trouble think_as(int route, const struct names *names, void *arg)
 {
     struct question *of = arg; const char *q = of->q, *model = names->model; int earlier = of->earlier; struct buf *did = of->did; enum trouble why = T_ODD;
     char base[256], key[KEY_MAX], effort[16], place[100], *answer = NULL; struct buf talk = { 0 }, about = { 0 };
-    const struct ai_way *way = ai_of(route)->way;
+    const struct ai_service *at = ai_of(route); const struct ai_way *way = at->way;
     int no = of->who ? spared((struct use){ "ai", route }) : NO_TOOLS, learned = 0, hands = of->who == FOR_TURN;
-    service_url(&conf, route, base, sizeof base); service_key(route, key, sizeof key); conf_str(route, "effort", way->effort, effort, sizeof effort);
+    service_url(&conf, route, base, sizeof base); service_key(route, key, sizeof key); conf_str(route, "effort", at->effort, effort, sizeof effort);
     conf_str(0, "place", "", place, sizeof place);
     if (of->about) puts_(&about, of->about); else told_first(&about);
     size_t bare = about.n;
@@ -905,13 +905,13 @@ static enum trouble think_as(int route, const struct names *names, void *arg)
     begin_talk(&talk, way, earlier, !(no & NO_TOOLS), q);
     for (int round = 0, more = 1; more && round <= ROUNDS; round++) {
         struct buf b = { 0 }, out = { 0 }, tools = { 0 }; struct json j = { 0 }; struct ai_said s = { 0 }; int lent = 0;
-        const char *e = no & NO_EFFORT ? way->least : effort;
+        const char *e = no & NO_EFFORT ? at->least : effort;
         if (!(no & NO_TOOLS)) { tools_list(&tools, way->tools, of->who); if (hands && !(no & NO_HANDS)) lent = mcp_list(&tools, way->tools); }
         way->body(&b, &(struct ai_ask){ .model = model, .effort = e, .about = about.p ? about.p : "", .talk = &talk, .tools = &tools, .last = round == ROUNDS });      /* (the last time it says what came of it) */
         b.bad |= talk.bad | about.bad | tools.bad; more = 0;
         why = ask(model, base, way->path, way->auth, key, way->headers, &b, &out);
         if (why == T_REFUSED) {             /* once more without what it may be for: some models take no tools, some no effort, and some not both */
-            int less = strcmp(e, way->least) && strcasestr(said, "effort") ? NO_EFFORT : lent ? NO_HANDS : tools.n && !did->n && strcasestr(said, "tool") ? NO_TOOLS : 0;
+            int less = strcmp(e, at->least) && (strcasestr(said, "effort") || strcasestr(said, "thinking")) ? NO_EFFORT : lent ? NO_HANDS : tools.n && !did->n && strcasestr(said, "tool") ? NO_TOOLS : 0;
             if (less) {
                 fprintf(stderr, "direct: %s: once more without %s\n", model, less == NO_EFFORT ? "an effort" : less == NO_HANDS ? "the connected services' tools" : "tools");
                 if (less != NO_EFFORT && about.p) about.p[about.n = bare] = 0;

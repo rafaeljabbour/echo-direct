@@ -146,4 +146,15 @@ def scenes(way):
     for s in (tools, words, effort, gone): s.__name__ = f"{way.__name__.lower()}_{s.__name__}"; yield s
 
 
-if __name__ == "__main__": play([s for way in (Messages, Responses, Chat) for s in scenes(way)], 26500)
+def gemini(port):
+    """Gemini, which speaks as OpenAI did first, thinks long when nobody says how long"""
+    e = One(port, Chat); e.stop(); e.env |= {"HASSMIC_GEMINI": e.conf["routes"][0]["url"]}; e.start()
+    try:
+        _, _, asked = e.ask("Hello?"); assert [Chat.effort(r) for r in asked] == ["low"], asked
+        _, said, asked = e.ask("Hello?", (400, [{"error": {"code": 400, "message": "Thinking level LOW is not supported for this model. Please retry with other thinking level.", "status": "INVALID_ARGUMENT"}}]))
+        assert said == "Fine." and [Chat.effort(r) for r in asked] == ["low", None], (said, asked)
+        yield "Gemini: a low effort, and a model that does not know it is asked without"
+    finally: e.stop()
+
+
+if __name__ == "__main__": play([gemini, *(s for way in (Messages, Responses, Chat) for s in scenes(way))], 26500)

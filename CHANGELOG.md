@@ -2,6 +2,13 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-26 — A question goes on when Home Assistant drops out, and the weather for a week
+
+- **An AI that uses a connected service, such as Home Assistant, just as that goes away now tells you that it does not answer.** Until now the question itself could fail, with the newest Claude
+  models: they refuse to go on when the list of what they can use changes in the middle of a question. That list now stays the same until the answer.
+- When a question has to be asked once more in another way, because it was too long for instance, it begins anew. The AI is told what it has done already, so that it does not do it twice.
+- **"What's the weather next Saturday?" and "Will it rain tomorrow afternoon?" have an answer.** The Echo now looks 8 days ahead, and 48 hours by the hour. It was 4 days and 12 hours.
+
 ## 2026-12-26 — Nothing stops or ends early when the Echo's clock is corrected
 
 - **An Echo Dot has no battery for its clock**, so Home Assistant or a time server corrects it while everything runs.

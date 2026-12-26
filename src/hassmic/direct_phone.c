@@ -143,11 +143,10 @@ void phone_status(struct buf *b)
     }
     pthread_mutex_unlock(&mu);
 }
-int phone_save(const char *text, char *err, size_t cap)
+static int save(const struct json *j, int t, char *err, size_t cap)
 {
-    struct json j = { 0 }; char url[ADDRESS * 2] = "", p[300]; int t, rc = -1; const char *h, *path;
-    if (json_parse(&j, text, strlen(text)) || json_type(&j, t = json_get(&j, 0, "phone")) != J_STR) { snprintf(err, cap, "not understood"); goto out; }
-    json_str(&j, t, url, sizeof url);
+    char url[ADDRESS * 2] = "", p[300]; int rc = -1; const char *h, *path;
+    json_str(j, t, url, sizeof url);
     path_of(p, sizeof p);
     if (!url[0]) {
         if (unlink(p) && errno != ENOENT) snprintf(err, cap, "could not be removed: %s", strerror(errno)); else rc = 0;
@@ -165,9 +164,18 @@ int phone_save(const char *text, char *err, size_t cap)
     }
     if (!rc) { pthread_mutex_lock(&mu); int busy = last.busy; memset(&last, 0, sizeof last); last.busy = busy; pthread_mutex_unlock(&mu); fprintf(stderr, "direct: phone %s\n", url[0] ? "set up" : "removed"); }
 out:
-    crypto_wipe(url, sizeof url); json_free(&j);
+    crypto_wipe(url, sizeof url);
     return rc;
 }
+int phone_save(const char *text, char *err, size_t cap)
+{
+    struct json j = { 0 }; int t = json_parse(&j, text, strlen(text)) ? -1 : json_get(&j, 0, "phone"), rc = -1;
+    if (json_type(&j, t) != J_STR) snprintf(err, cap, "not understood"); else rc = save(&j, t, err, cap);
+    json_free(&j);
+    return rc;
+}
+void phone_give(struct buf *b) { char url[ADDRESS + 2]; address(url); put_json(b, url); crypto_wipe(url, sizeof url); }
+void phone_take(const struct json *j, int t) { char err[200]; if (json_type(j, t) == J_STR && j->t[t].end > j->t[t].start) save(j, t, err, sizeof err); }
 
 static void *try_thread(void *rings)
 {

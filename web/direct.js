@@ -542,7 +542,7 @@ async function dirPromptForm() {
 
 // All of this page to the other Echos of the network, in place of what they have; the Echo sends it itself (direct_peers.c)
 async function dirCopyAll() {
-  if (!await ask({ title: `Copy to ${dir.echos.join(', ').replace(/, (?=[^,]*$)/, ' and ')}?`, ok: 'Copy', body: ['What is on this page here replaces what is there: the AIs with their keys, listening and speaking, the connections, the town and the instructions, but not your phone. The calendars and what the AIs remember are added to theirs.', 'It goes straight from Echo to Echo, sealed.'] })) return;
+  if (!await ask({ title: `Copy to ${dir.echos.join(', ').replace(/, (?=[^,]*$)/, ' and ')}?`, ok: 'Copy', body: ['What is on this page here replaces what is there: the AIs with their keys, listening and speaking, the connections, the town, the instructions and your phone. The calendars and what the AIs remember are added to theirs.', 'It goes straight from Echo to Echo, sealed.'] })) return;
   try {
     const { copied_to: yes, not_copied_to: no } = await (await echo.call('POST', '/api/direct', 'copy')).json();
     toast([yes.length && `Copied to ${yes.join(', ')}`, ...no.map((x) => `${x.echo}: ${x.why}`)].filter(Boolean).join('. ') || 'There is no other Echo now');

@@ -233,7 +233,7 @@ the wake word too, and no others. So a talk in the bedroom stays out of the kitc
 and you can say "drop in on the kitchen". Without a note, or when two have the same, an Echo goes by the name it gave itself (`echo-dot-3-5695c4`).
 
 **Set up one, copy to the others.** On the AI page, **Your other Echos** > **Copy…** gives them all that is on that page in place of what they have: the AIs with their
-keys, listening and speaking, connections, town and instructions, but not your phone. It goes straight from Echo to Echo, sealed as announcements are, and only when
+keys, listening and speaking, connections, town, instructions and your phone. It goes straight from Echo to Echo, sealed as announcements are, and only when
 you press the button: no Echo can ask another for its keys. Senses, radio stations, the volume and all other settings stay as they are; **Compare & copy** is for those.
 
 **Announcements:** "Alexa, tell everyone that dinner is ready", or "tell the kids to come down". The others say it once, in their own

@@ -8,7 +8,7 @@ What changed for people using the Echo, newest first. Details and measurements a
 - **"Where is my phone?"** It rings. A muted phone does so only after you switched that on in the app's settings; the page says where.
 - **AI** > **Your phone** sets it up in three steps with the free app ntfy, for iPhone and Android, and sends a test. An address that you gave for the phone alert
   stays, and has moved there from **Senses**.
-- When a text could not be sent, the Echo says so, and why.
+- When a text could not be sent, the Echo says so, and why. **Copy to the other Echos** takes the phone along.
 
 ## 2026-12-26 — Connections stay open for a question
 

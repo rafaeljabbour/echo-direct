@@ -20,8 +20,9 @@ ran again alone and counted as flaky when it passed; in 100 runs that hid three 
 tests whose checks ran ahead of what they checked, and every run had some.  At two at a time a failure is a failure.
 
 A test that fails without --strict runs again alone afterwards (up to RETRY_MAX of them, one after the other): passing
-alone, it counts as flaky (a warning with its first log, <name>.first.log), not a failure; failing again, it fails.
-Locally, with -j 8 or more, that is still handy; a flaky test is worth a look all the same.  --unit K/N runs every
+alone, it is named as flaky, with its first log (<name>.first.log).  That says where to look, not that all is well: the
+run fails all the same, as it would in CI.  The fault is the test's (it looks before what it looks for can be there) or
+a race of hassmic's.  -j is half the CPUs, as crowded as CI's runners (two on four).  --unit K/N runs every
 N-th of make's unit tests from the K-th on (`make unit-list`) in place of `make unit`, for CI's two unit jobs.
 
 --repeat N hunts the unsteady ones: all of it N times, no reruns, the logs of the failures only
@@ -291,7 +292,7 @@ def run(name, argv, timeout, logdir, tag=""):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("-j", type=int, default=len(TESTS), help="tests at once (default: all)")
+    ap.add_argument("-j", type=int, default=max(2, (os.cpu_count() or 4) // 2), help="tests at once (default: half the CPUs, as in CI)")
     ap.add_argument("-t", type=int, default=300, help="seconds before a test is killed")
     ap.add_argument("-l", action="store_true", help="list the tests")
     ap.add_argument("--strict", action="store_true", help="no reruns: a test that fails with the others fails")
@@ -358,15 +359,15 @@ def main():
     for name, log in flaky:
         print(f"::group::{name} (flaky: its first run)" if gh else f"\n===== {name}, flaky: its first run ({os.path.relpath(log, ROOT)})")
         sys.stdout.write(open(log, errors="replace").read())
-        if gh: print("::endgroup::"); print(f"::warning title=flaky test::{name} failed with the others and passed alone (first log: test-logs/{name}.first.log)")
+        if gh: print("::endgroup::"); print(f"::error title=flaky test::{name} failed with the others and passed alone (first log: test-logs/{name}.first.log)")
     for name, log in failed:
         print(f"::group::{name}" if gh else f"\n===== {name} ({os.path.relpath(log, ROOT)})")
         sys.stdout.write(open(log, errors="replace").read())
         if gh: print("::endgroup::"); print(f"::error::{name} failed")
-    print(f"\n{len(tests) - len(failed)} of {len(tests)} passed in {time.monotonic() - t0:.1f} s" +
-          (f"; flaky (passed alone): {' '.join(n for n, _ in flaky)}" if flaky else "") +
+    print(f"\n{len(tests) - len(failed) - len(flaky)} of {len(tests)} passed in {time.monotonic() - t0:.1f} s" +
+          (f"; FLAKY (failed with the others, passed alone: CI will fail on it now and then): {' '.join(n for n, _ in flaky)}" if flaky else "") +
           (f"; failed: {' '.join(n for n, _ in failed)}" if failed else ""))
-    sys.exit(1 if failed else 0)
+    sys.exit(1 if failed or flaky else 0)
 
 
 if __name__ == "__main__":

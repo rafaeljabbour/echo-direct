@@ -319,6 +319,13 @@ def main():
         assert [x["role"] for x in talk_[1:]] == ["user", "assistant"] * (len(talk_) // 2 - 1) + ["user"] and len(talk_) <= 14, talk_
         s = talk(); about = s.setup()[0]; assert "Who wrote Dune?" in about and "and then?" in about; m = ended(); proc.send_signal(signal.SIGUSR2); over(s, "the button", m)
         print("ok   it knows what was said in turns before, and the questions in turns know what was said live, as far as it was heard, and what was done for it")
+        s = talk()
+        if WHICH == "openai": room(True); until(lambda: s.talking, "the request"); room(False); until(lambda: not s.talking, "its end")
+        s.heard("Dim the lamp."); c = house["calls"]; s.tool((names[-1].replace("lamp", "wait"), {})); until(lambda: house["calls"] > c, "a tool that takes long"); m = ended(); proc.send_signal(signal.SIGUSR2); over(s, "the button", m)
+        ask("Buddy, is it dim?"); until(lambda: spoken(), "in turns"); talk_ = json.loads(next(x for p, x in seen if p.endswith("completions")))["messages"]; i = next((i for i, x in enumerate(talk_) if x["content"] == "Dim the lamp."), 0)
+        assert i and talk_[i + 1]["tool_calls"][0]["function"]["name"].endswith("__wait") and "may have been done or not" in talk_[i + 2]["content"] and "interrupted" in talk_[i + 3]["content"], talk_
+        s = talk(); about = s.setup()[0]; assert '"your_tools":[{"name":' in about and "__wait" in about, about; m = ended(); proc.send_signal(signal.SIGUSR2); over(s, "the button", m)
+        print("ok   ended while a tool still ran, with nothing said: what was asked for and begun is remembered all the same, in turns and live")
         # ------------------------------------------------------------ the page
         def tried(): assert post(b"test live-1")[0] == 200; until(lambda: get()["routes"][1]["live_tried"]["what"] != "trying", "the test"); return get()["routes"][1]["live_tried"]
         assert tried()["what"] == "none" and any(t["name"].endswith("__lamp") for t in sessions[-1].setup()[1]); refuse[0] = 401 if WHICH == "openai" else (1007, "API key not valid."); assert tried()["what"] == "key"; refuse[0] = None

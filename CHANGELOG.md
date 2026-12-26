@@ -2,6 +2,13 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-26 — When something goes wrong in the middle
+
+- **What was done is not done twice.** "Set an egg timer" set it, then the AI had a hiccup, or you pressed the button: asked again, it set a
+  second one, because it knew nothing of the first. The Echo now remembers what was done even when no answer came of it, in live
+  conversations too, and says "I started on that, but couldn't finish."
+- An AI that went on using tools without end left you with "I didn't understand the answer". After six times it now has to answer.
+
 ## 2026-12-26 — One key, one form, and it says whether it works
 
 - **One OpenAI key does all three:** hearing you, thinking and speaking. Before, it had to be typed for each. A new AI needs a key

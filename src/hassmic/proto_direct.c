@@ -525,8 +525,13 @@ static void forget(int n)                   /* the N oldest; turn_lock held */
     memmove(turn, turn + n, (size_t)(turns - n) * sizeof *turn); turns -= n;
 }
 static void expire(void) { if (turns && mono() - turn_at > FORGET_S) forget(turns); }      /* turn_lock held */
+/* A turn, in turns or live, is remembered once something was said or done for it.  DID: what was done, NULL nothing; A: what
+ * was said, "" nothing.  Without what was done, an AI asked again does it again */
 static void remember(const char *q, const char *did, const char *a)
 {
+    if (!a[0] && !(did && did[0])) return;
+    if (!q[0]) q = "(not understood)";      /* (neither may be empty: Claude refuses such a message) */
+    if (!a[0]) a = "(interrupted before anything was said)";
     pthread_mutex_lock(&turn_lock);
     expire();
     if (turns == TURNS) forget(1);
@@ -645,13 +650,14 @@ static char *think(int route, const char *q, int earlier, struct buf *did, enum 
     if (!hands && about.p) about.p[about.n = bare] = 0;
     begin_talk(&talk, claude, earlier, strcmp(no_tools, model), q);
     *why = T_ODD;
-    for (int round = 0; round < ROUNDS && !say.n; round++) {
+    for (int round = 0; round <= ROUNDS && !say.n; round++) {
         struct buf b = { 0 }, out = { 0 }; struct json j = { 0 }; int used = 0, tools = earlier && strcmp(no_tools, model), lent = 0;
         const char *e = !claude && tools && !strcmp(no_effort, model) ? "none" : effort;
         puts_(&b, "{\"model\":"); put_json(&b, model);
         if (claude) { puts_(&b, ",\"max_tokens\":4096,\"output_config\":{\"effort\":"); put_json(&b, e); puts_(&b, "},\"system\":"); put_json(&b, about.p ? about.p : ""); }   /* (thinking counts too) */
         else if (e[0]) { puts_(&b, ",\"reasoning_effort\":"); put_json(&b, e); }
         if (tools) { enum tool_style s = claude ? TOOLS_CLAUDE : TOOLS_CHAT; puts_(&b, ",\"tools\":["); tools_list(&b, s); if (hands) lent = mcp_list(&b, s); puts_(&b, "]"); }
+        if (tools && round == ROUNDS) puts_(&b, claude ? ",\"tool_choice\":{\"type\":\"none\"}" : ",\"tool_choice\":\"none\"");      /* now it says what came of it (Claude wants to see the tools it used) */
         puts_(&b, ",\"messages\":[");
         if (!claude) { message(&b, "system", about.p ? about.p : "", 1); puts_(&b, ","); }
         put(&b, talk.p ? talk.p : "", talk.n); puts_(&b, "]}"); b.bad |= talk.bad | about.bad;
@@ -671,7 +677,7 @@ static char *think(int route, const char *q, int earlier, struct buf *did, enum 
             if (out.p && json_parse(&j, out.p, out.n)) json_free(&j), memset(&j, 0, sizeof j);
             int its = claude ? 0 : json_get(&j, json_first(&j, json_get(&j, 0, "choices")), "message");
             char *t = malloc(out.n + 1);    /* (unescaped it is never longer) */
-            if (j.t && (claude ? json_streq(&j, json_get(&j, 0, "stop_reason"), "tool_use") : json_len(&j, json_get(&j, its, "tool_calls")) > 0)) used = use_tools(claude, &j, its, place, &talk, did);
+            if (j.t && round < ROUNDS && (claude ? json_streq(&j, json_get(&j, 0, "stop_reason"), "tool_use") : json_len(&j, json_get(&j, its, "tool_calls")) > 0)) used = use_tools(claude, &j, its, place, &talk, did);
             else if (t && j.t && claude) {
                 if (json_streq(&j, json_get(&j, 0, "stop_reason"), "refusal")) puts_(&say, "Sorry, I can't help with that one.");
                 else JSON_EACH(&j, json_get(&j, 0, "content"), k)
@@ -818,7 +824,9 @@ static void put_turns(struct buf *b)
         char part[1000]; size_t n = strlen(turn[i].a);          /* a long answer's beginning will do */
         if (n >= sizeof part) { n = sizeof part - 1; while (n && ((unsigned char)turn[i].a[n] & 0xc0) == 0x80) n--; }
         memcpy(part, turn[i].a, n); part[n] = 0;
-        puts_(b, i ? ",{\"user\":" : "{\"user\":"); put_json(b, turn[i].q); puts_(b, ",\"you\":"); put_json(b, part); puts_(b, "}");
+        puts_(b, i ? ",{\"user\":" : "{\"user\":"); put_json(b, turn[i].q); puts_(b, ",\"you\":"); put_json(b, part);
+        if (turn[i].did[0]) { puts_(b, ",\"your_tools\":["); puts_(b, turn[i].did); puts_(b, "]"); }
+        puts_(b, "}");
     }
     if (turns) puts_(b, "]");
     pthread_mutex_unlock(&turn_lock);
@@ -899,7 +907,7 @@ static int live_stopped(unsigned run, const int16_t *pcm, size_t n)
 /* WORD: the live wake word began it, and what was said goes to its AI as it is */
 static void answer(unsigned run, const int16_t *pcm, size_t n, int word)
 {
-    char text[2048], name[80], sorry[240]; const char *q; enum trouble t; int used, then;
+    char text[2048], name[80], sorry[320] = ""; const char *q; enum trouble t; int used, then;
     if (conf_load()) { failed(run); return; }
     if (word) JSON_EACH(&conf, json_get(&conf, 0, "routes"), r)
         if (conf_str(live_of(r), "wake", "", name, sizeof name)[0]) {
@@ -939,12 +947,15 @@ static void answer(unsigned run, const int16_t *pcm, size_t n, int word)
     conf_str(route, "title", "that AI", name, sizeof name);
     LOGT(LOG_REQUESTS, "direct: asking %s\n", name);
     struct buf did = { 0 }; char *a = think(route, q, 1, &did, &t);
-    if (!mine(run)) { free(a); buf_free(&did); return; }
-    noted(t, name); did_go((struct use){ "ai", route }, t, 0);
-    if (a) remember(q, did.bad ? NULL : did.p, a);
+    int on = mine(run);
+    if (on) { noted(t, name); did_go((struct use){ "ai", route }, t, 0); }
+    if (on && !a) {
+        size_t k = did.n ? (size_t)snprintf(sorry, sizeof sorry, "I started on that, but couldn't finish. ") : 0;
+        snprintf(sorry + k, sizeof sorry - k, troubles[t].say, name);
+    }
+    if (did.n || (on && a)) remember(q, did.bad ? NULL : did.p, !on ? "" : a ? a : sorry);
     buf_free(&did);
-    snprintf(sorry, sizeof sorry, troubles[t].say, name);
-    if (!reply(run, a ? a : sorry)) failed(run);
+    if (on && !reply(run, a ? a : sorry)) failed(run);
     free(a);
 }
 

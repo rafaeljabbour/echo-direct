@@ -22,8 +22,8 @@ struct live_fault { int status, lent; char code[64], said[4096]; };
 /* url: where the AI's requests go, whose host alone gets the key.  model, voice: "" the usual one.  name: as said and
  * shown.  about: the instructions.  lent: with the connected services' tools (mcp_list).  first: what the user said to
  * begin with, NULL nothing; or pcm, N samples at 16 kHz of it.  over: the conversation ended, by a fault or (NULL)
- * otherwise.  kept: a question, what was done for it (tools_did, NULL nothing) and its answer (what was heard of it), for each of the
- * last turns, as soon as it ends.
+ * otherwise.  kept: a question, what was done for it (tools_did, NULL nothing) and its answer (what was heard of it), each
+ * "" where there was none, for each of the last turns, as soon as it ends.
  * Both on a thread of live.c's without a lock.  All is copied */
 struct live_ask {
     const char *service, *url, *key, *model, *voice, *name, *about, *place, *first;

@@ -234,6 +234,9 @@ The Echo says why, and the AI page keeps the last reason with the service's own 
 | "... doesn't know the model" | the model's name is misspelled or retired |
 | "... is having trouble right now" | the service itself is down |
 
+"I started on that, but couldn't finish" before one of these means that a tool was used already. The next question knows what was
+done, so nothing needs to be undone or repeated by hand.
+
 If the speaking service fails there is no voice to say it: the ring shows an error, and the page has the reason.
 
 ## What leaves the Echo
@@ -242,7 +245,8 @@ If the speaking service fails there is no voice to say it: the ring shows an err
   counts). If that service fails it goes to the second one, where you set one up.
 - The words go to the AI that was named, with the time and your town. A question about the weather sends the town asked
   for to Open-Meteo. The last six questions and answers of five minutes go along, whichever AI
-  answered them, also those of a live conversation, and what its tools told it for them (of each, the first 1000 bytes). They are
+  answered them, also those of a live conversation, and what its tools told it for them (of each, the first 1000 bytes), also where
+  no answer came of it. They are
   kept in memory only.
 - Sound detection runs on the Echo: its audio is not kept or sent anywhere. Which sounds it heard and when, and when
   something last moved, are kept in memory only, and go to the AI when somebody asks about the room.
@@ -277,6 +281,6 @@ before 2026-12-26 still asks the original project: update it once [from the PC](
 ## Tests
 
 `tests/fake_direct.py` runs it on a PC against stand-ins of the services, the settings page included;
-`tests/fake_direct_radio.py` the radio; `tests/fake_direct_senses.py` the senses, the alarms and the phone alert; `tests/fake_direct_connect.py` the connections;
+`tests/fake_direct_faults.py` what happens when something goes wrong in the middle of a question; `tests/fake_direct_radio.py` the radio; `tests/fake_direct_senses.py` the senses, the alarms and the phone alert; `tests/fake_direct_connect.py` the connections;
 `tests/fake_direct_page.py` what the Overview shows and does; `tests/fake_direct_live.py` live conversations, against a stand-in of each
 provider.

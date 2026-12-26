@@ -16,7 +16,7 @@ now = time.monotonic
 
 
 class Echo:
-    """A pretend Echo and its services.  BRAIN(service, request) answers for the AIs: a body, or (status, body).  TLS: the services' certificate, as a PEM file;
+    """A pretend Echo and its services.  BRAIN(service, request) answers for the AIs: a body, (status, body), or what does it with the request handler.  TLS: the services' certificate, as a PEM file;
     their connections stay open then, as the real ones'.  over: (when, the client's port) of each connection, and of each request with its service.  seconds: how
     much sound each request to listen brought.  lines: the services' end of each connection, by the client's port"""
     def __init__(self, port, brain, routes=None, tls=None, **env):
@@ -37,6 +37,7 @@ class Echo:
                 if kind == "said" and echo.voice: return echo.voice(self)
                 if kind == "heard": echo.hear()
                 out = {"text": echo.words} if kind == "heard" else SPEECH if kind == "said" else echo.brain(service, j)
+                if callable(out): return out(self)
                 code, out = out if type(out) is tuple else (200, out)
                 if type(out) is not bytes: out = json.dumps(out).encode()
                 try: self.send_response(code); self.send_header("Content-Length", str(len(out))); self.end_headers(); self.wfile.write(out)

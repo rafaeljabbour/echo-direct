@@ -259,13 +259,16 @@ static void write_settings(void) { char p[300]; state_path(p, sizeof p, "direct.
 static int route_no(int n) { int i = 0; JSON_EACH(&conf, json_get(&conf, 0, "routes"), r) if (i++ == n) return r; abort(); }
 static int heard(void *arg, const void *pcm, size_t n) { (void)arg; static volatile unsigned sum; for (size_t i = 0; i < n; i++) sum += ((const uint8_t *)pcm)[i]; return 0; }
 
-/* ARG: the first piece, NUL at its end.  WHICH: the digit */
+/* ARG: the first piece, NUL at its end.  WHICH: the digit; 8 and 9: the answer is said while it is written, to a user who cuts its voice off at once
+ * (nothing plays here, so one who listens would wait for ever) */
 static void k_think(int which, char *arg)
 {
     struct buf did = { 0 }; enum trouble why; (void)arg;
     question_end = limit_now() + 100000; stop_run = 0;
     for (int i = 0; i < 3 && next_piece < npieces; i++) {                 /* one question after the other: what was said and done goes along */
-        char *a = think(route_no((which + i * (which / 4)) % 4), "What time is it?", 1, &did, &why);
+        struct telling w = { .run = gen + 1 };
+        char *a = think(route_no((which + i * (which / 4)) % 4), "What time is it?", 1, &did, which < 8 ? NULL : &w, &why);
+        if (which >= 8) { char *h; tell_end(&w, a, "Sorry.", 0, &h); free(h); }
         if (a) { spoke("What time is it?", did.bad ? NULL : did.p, a); usage_add(a, 1, 0); }
         is_json("what was done", &did, "[", "]"); free(a);
     }
@@ -372,6 +375,7 @@ static void k_voice(int which, char *arg)   /* ARG: an answer as an AI writes it
     struct buf b = { 0 }; spoken(&b, arg);
     for (size_t at = 0, k; at < b.n; at += k) { size_t most = 4 + (size_t)which * 30; k = spoken_piece(b.p + at, most); if (!k || k > most || k > b.n - at) bad("a piece", &b); }
     if (b.n && spoken_words(b.p, b.n / 2) > b.n / 2) bad("words", &b);
+    if (spoken_so_far(&b, arg) > b.n) bad("what is sure", &b);
     buf_free(&b);
 }
 static void k_radio(int which, char *arg) { (void)arg; fuzz_radio(NULL, 0, which % 2); }
@@ -420,6 +424,8 @@ static const struct { char letter; int takes; void (*run)(int which, char *arg);
 /* ---------------------------------------------------------------- */
 
 static void nothing(void) { }
+static int no_name(const char *text, struct buf *pcm) { (void)text; (void)pcm; return -1; }
+static int not_first(const struct buf *pcm) { (void)pcm; return -1; }
 int LLVMFuzzerInitialize(int *argc, char ***argv)
 {
     static char dir[] = "/dev/shm/direct_fuzz-XXXXXX"; (void)argc; (void)argv;
@@ -428,7 +434,7 @@ int LLVMFuzzerInitialize(int *argc, char ***argv)
     write_settings();
     atomic_store(&running, 1); core_name = "Echo";
     if (serve_switch(1, token)) abort();
-    tools_start(&(struct tool_hooks){ nothing, speech_choice });
+    tools_start(&(struct tool_hooks){ { nothing, no_name, not_first }, speech_choice });
     fuzz_radio_ready();
     usleep(300000);                         /* (the timers' list is read by its thread) */
     counts = 1;

@@ -215,7 +215,7 @@ const PAGES = [
   { id: 'plugins/browse', sub: 'plugins', title: 'Browse plugins', icon: 'box', nav: 'This Echo', always: true, intro: 'What the plugin index lists: this project\'s own plugins, reviewed, and others\' as they come. The Echo reads the list itself and checks its signature, and installs nothing you have not accepted with its action button.' },
   { id: 'echos', title: 'Echos', icon: 'net', nav: 'All your Echos', always: true, intro: 'Your Echos find each other on the local network and share a key, so nothing else on the network can join them or silence them. This runs with arbitration off too: it is also how this page finds your other Echos.' },
   { id: 'compare', title: 'Compare & copy', icon: 'table', nav: 'All your Echos', always: true, intro: 'Your Echos side by side. Click the value you want and it goes to the other Echos in that row, from whichever Echo has it; click another one to turn it around. Nothing changes until you press Apply.' },
-  { id: 'models', title: 'Models', icon: 'box', nav: 'All your Echos', always: true, intro: 'Amazon\'s extra wake words and models, microWakeWord\'s models and your light ring designs: fetched, copied between Echos, kept on file.' },
+  { id: 'models', title: 'Wake word files', icon: 'box', nav: 'All your Echos', always: true, intro: 'Amazon\'s extra wake words and models, microWakeWord\'s models and your light ring designs: fetched, copied between Echos, kept on file.' },
   { id: 'system', title: 'System', icon: 'sliders', nav: 'This Echo\'s system', groups: ['System', 'Log'], always: true, intro: 'This Echo\'s name and network, updates, backups and troubleshooting.' },
 ];
 const BRIGHTNESS = ['screen_brightness_auto', 'screen_brightness', 'screen_brightness_adjust', 'screen_adaptive_colour'];      // the Show's backlight, and its colour where Fire OS has that
@@ -360,7 +360,7 @@ const HELP = {
         microwakeword: ['-', 'Significantly worse: expect more missed wake words, above all from across the room or over music, and more false wakes. Its small models were trained mostly on synthetic speech, never with this Echo\'s microphones and audio front end'],
         homeassistant: ['-', 'Expect it to be less reliable than Amazon\'s engine: openWakeWord\'s models, like microWakeWord\'s, are trained mostly on synthetic speech'] }],
       ['Wake words', {
-        amazon: ['-', 'Amazon\'s only, no new ones: Alexa, and Echo, Computer, Amazon, Ziggy in many languages from Amazon (Models page)'],
+        amazon: ['-', 'Amazon\'s only, no new ones: Alexa, and Echo, Computer, Amazon, Ziggy in many languages from Amazon (Wake word files page)'],
         microwakeword: ['+', 'Any someone trained a model for: “Okay Nabu”, “Hey Jarvis”, “Hey Mycroft”, or your own from microWakeWord\'s training notebook. The same model files ESPHome devices (Home Assistant Voice PE) use. Amazon\'s, also those downloaded from Amazon, are not offered (its “Alexa” is a model of its own)'],
         homeassistant: ['+', 'Any your Home Assistant knows, openWakeWord models of your own included: the same as your other satellites, set up in one place'] }],
       ['“<wake word>, stop”', {
@@ -451,7 +451,7 @@ const HELP = {
       const s = state.sound; if (!s) return null;
       if (s.failed) return h('p', { class: 'f-bad' }, icon('warn'), h('span', {}, 'Could not start: the model did not load, so it was switched off. The Echo\'s log (boot.log) says why.'));
       return h('p', { class: 'f-model' }, s.model === 'newer' ? 'Model: Amazon\'s newer one, from Amazon.'
-        : 'Model: the one in the Echo\'s firmware. Download from Amazon (Models page) gets Amazon\'s newer one (retrained, same sounds).');
+        : 'Model: the one in the Echo\'s firmware. Download from Amazon (Wake word files page) gets Amazon\'s newer one (retrained, same sounds).');
     } },
   plugins_community: { help: 'Official plugins are made by this project, reviewed, and listed as official by the plugin index. Everything else is a community plugin: listed by the index without a review, or installed from a file. Off (the default), the Echo installs none of them and stops those it has, which stay installed. Switching on here asks first. On an Echo whose sandbox lacks its SELinux wall, the page says in full what is missing and how to close the gap in that question and again in the install dialog of every community plugin, which is the step an import, a preset or a copy from another Echo does not skip. Exported and copied to other Echos like any setting: there too, each plugin is installed only with that Echo\'s action button.' },
   plugins: { help: 'A plugin is a program of its own that its author keeps working: another wake word engine, for instance. It runs as a user of its own, under a filter that leaves it no files and no sockets of its own making, and gets only what you accept when you install it. Off: no plugin runs. While on, Home Assistant has an event entity "Plugin" that fires when a plugin is installed, updated or removed on this Echo. While on and a plugin is installed, the Echo asks the plugin index once a day by itself, at a random time, for its list of withdrawn plugins (a request to GitHub Pages that names no plugin and no version), and passes that list to and from the other Echos of its network. Off, it asks nothing. Exported and copied to other Echos like any setting: there it runs only the plugins installed on that Echo, and each install still takes that Echo\'s action button.' },
@@ -1627,12 +1627,12 @@ const FINDABLE = [
   ['AIs, names, models and keys', 'ai', '', 'claude anthropic openai chatgpt gemini google ollama local direct mode prompt instructions voice speech api key'],
   ['Alarms, timers and reminders', 'overview', 'home-timers', 'alarm wake snooze routine plan cancel running left', () => state.direct],
   ['Backup speech services', 'ai', 'dir-card-backup', 'second listening speaking cloud home fails', () => state.direct],
-  ['Ring colours for home and cloud', 'ai', 'dir-card-ring', 'light speech colour color', () => state.direct],
+  ['Ring colors for home and cloud', 'ai', 'dir-card-ring', 'light speech colour color', () => state.direct],
   ['Instructions for the AIs', 'ai', 'dir-card-prompt', 'prompt system personality', () => state.direct],
   ['Senses', 'ai', 'dir-card-sense', 'motion movement light sound detection alarm temperature', () => state.direct],
   ['Your phone', 'ai', 'dir-card-phone', 'phone text message send ntfy alert notification push find ring', () => state.direct],
   ['Connections', 'ai', 'dir-card-connect', 'home assistant devices lights mcp tools calendar google outlook icloud', () => state.direct],
-  ['Radio', 'ai', 'dir-card-radio', 'stations internet music favourites', () => state.direct],
+  ['Radio', 'ai', 'dir-card-radio', 'stations internet music favorites favourites', () => state.direct],
   ['Switch to Home Assistant', 'ai', 'dir-card-switch', 'mode esphome', () => state.direct],
   ['Wake word', 'wake', 'wake-word', 'alexa echo computer name', () => state.direct],
   ['Compare and copy settings', 'compare', '', 'matrix sync differences other echos same'],
@@ -1813,7 +1813,7 @@ function linkModels(text) {
 }
 
 // What does not work: Home Assistant's link on every page, the rest on Overview (its count on the menu) and, for the
-// models they are about, on Models
+// models they are about, on Wake word files
 function renderAttention() {
   const box = $('attention'), all = (state && state.warnings) || [];
   if (!box) return;
@@ -2429,7 +2429,7 @@ function renderWake() {
   const head = cardHead('microWakeWord models', ['Wake word models for microWakeWord: a ', h('code', {}, '.tflite'), ' file with its ', h('code', {}, '.json'),
     ' manifest, as ESPHome uses them. Home Assistant\'s wake word select offers them; pick one there or with \u201cUse\u201d. ',
     'A second one picked in Home Assistant\'s \u201cWake word 2\u201d listens beside it and starts \u201cAssistant 2\u201d. ',
-    'The Models page copies them to your other Echos.'], 'ear');
+    'The Wake word files page copies them to your other Echos.'], 'ear');
   const rows = ms.map((m) => {
     const second = on && mww.second === m.id, active = (on && mww.active === m.id) || second, busy = !!mwwBusy;
     const rename = async () => {

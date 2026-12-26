@@ -9,9 +9,8 @@
  * (keys/release.conf names it; a fork's own: secrets/fork.conf) comes with every build and install; root checks the
  * signature against it from the copy that runs or the system partition (scripts/system/main.sh) before anything is
  * installed, and falls back to the factory copy if the new one does not stay up, as for a push.  So the download itself
- * needs no trust: GitHub over HTTPS, through http.c on hassmic's own TLS (tls.c: the system CA store,
- * /system/etc/security/cacerts, has GitHub's roots).  Its sockets are opened as the group the egress lock lets out
- * (net_socket); a plain one would only reach the LAN.
+ * needs no trust: GitHub over HTTPS, through http.c on hassmic's own TLS (tls.c).  Its
+ * sockets are opened as the group the egress lock lets out (net_socket); a plain one would only reach the LAN.
  *
  * Looked at a minute after start, then every 6 hours, on a change of channel and when Home Assistant asks (the
  * entity's "check").  Release: /releases/latest, the newest that is not a prerelease.  Beta: the highest version among

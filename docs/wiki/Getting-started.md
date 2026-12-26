@@ -101,7 +101,7 @@ the **action button** (the one with the dot) to let this browser in.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="img/settings/page-overview-dark.png">
-  <img alt="The settings page's Overview: the Echo's name on the left with the menu (Voice, Wake word, Sound, Lights, Features, Plugins, Echos, Compare & copy, Models, System), and on the right the Home Assistant connection, the wake word engine, Wi-Fi, firmware, quick controls and features." src="img/settings/page-overview-light.png">
+  <img alt="The settings page's Overview: the Echo's name on the left with the menu (Voice, Wake word, Sound, Lights, Features, Plugins, Echos, Compare & copy, Wake word files, System), and on the right the Home Assistant connection, the wake word engine, Wi-Fi, firmware, quick controls and features." src="img/settings/page-overview-light.png">
 </picture>
 
 A tour of every page, logging in, and copying settings between Echos: [Settings page](Settings-page.md).

@@ -9,11 +9,11 @@ const senseAgo = (s) => s < 60 ? 'just now' : s < 5400 ? `${Math.round(s / 60)} 
 const senseMoves = (m) => m.now === 1 ? 'Something moves' : m.now === 0 ? (m.ago_s >= 0 ? `Still, last movement ${senseAgo(m.ago_s)}` : 'Still, nothing moved yet') : 'No readings yet';
 
 const senseCard = directCard({
-  id: 'sense', title: 'Senses', order: 30, open: false,
+  id: 'sense', title: 'Senses', group: 'does', order: 40, open: false,
   summary: () => {
     if (!sense) return '';
     const on = [sense.wifi_motion.on || sense.ultrasound_motion.on ? 'motion' : '', sense.sound.on ? 'sounds' : '', sense.temperature.on ? 'temperature' : ''].filter(Boolean);
-    return on.length ? `On: ${on.join(', ')}` : 'Motion and sounds are off';
+    return on.length ? `On: ${on.join(', ')}` : 'Off';
   },
   render: (el) => {
     if (!sense) { el.append(h('div', { class: 'row info' }, h('p', { class: 'help' }, 'Reading…'))); return; }
@@ -32,7 +32,7 @@ const senseCard = directCard({
   },
 });
 
-const senseRow = (label, val, help, ...ctl) => h('div', { class: 'row info' },
+const senseRow = (label, val, help, ...ctl) => h('div', { class: 'row info beside' },
   h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, label), h('div', { class: 'row-val' }, val), h('p', { class: 'help' }, help)),
   ctl.length ? h('div', { class: 'ctl btns' }, ...ctl) : null);
 

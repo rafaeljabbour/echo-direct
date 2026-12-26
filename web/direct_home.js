@@ -35,7 +35,7 @@ function homeHow() {
     cert ? dirBtn('mend', 'Look at it…', () => certLook(cert)) : ['key', 'model'].includes(failed[2].what) ? dirBtn('mend', 'Change…', () => (failed[0] === '0' ? dirAiForm(0) : dirSpeechForm(...failed[0].split('-')))) : dirBtn('mend', 'Test again', () => dirTry(failed[0]))]; }
   if (chain.some(([, , x]) => x && x.what === 'trying')) return ['', 'refresh', 'Trying it…', 'A short test of each service, once.'];
   if (todo.length) return ['', 'talk', 'Set up, not tried yet', 'Ask something, or let the Echo test it.', dirBtn('try', 'Test now', () => dirTry(...todo))];
-  if (t) return ['warn', 'warn', 'Something went wrong last time', `${homeWho(t.who)} ${dirDid(t.what)[1]}.`];
+  if (t) return ['warn', 'warn', 'Something went wrong last time', `${homeWho(t.who)} ${dirDid(t.what)[1]} (${dirAgo(t.ago_s)}). ${dirDid(t.what)[2]}`, h('a', { class: 'home-go', href: '#/ai' }, 'Look')];
   return ['ok', 'check', 'Ready', `Say “${homeWake()}”, then ask. ${dir.routes[0].title} answers.`];
 }
 
@@ -46,10 +46,9 @@ function directMark() {
 }
 
 function homeStatus() {
-  const bad = homeMissing(), t = dir.trouble, r = dir.routes[0], [cls, ic, title, text, act] = homeHow();
+  const bad = homeMissing(), [cls, ic, title, text, act] = homeHow();
   const row = (label, val, sub, ctl) => h('div', { class: 'row info' }, h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, label), h('div', { class: 'row-val' }, val), sub ? h('p', { class: 'help' }, sub) : null), ctl ? h('div', { class: 'ctl btns' }, ctl) : null);
-  const named = dir.routes.slice(1).filter((x) => x.names.length), own = r ? r.names : [];
-  const says = (n) => n.map((x) => `“${x}”`).join(' or ');
+  const named = dir.routes.slice(1).filter((x) => x.names.length);
   const where = { home: 'At home', cloud: 'In the cloud' }, both = dir.hears === dir.speaks;
   // the second service stands in while the first is down: not where it was meant to go
   const first = (w) => { const b = dir[w].backup; return !b ? dir[w] : dir.wish && dir[w].home !== (dir.wish === 'home') && b.home === (dir.wish === 'home') ? b : dir[w]; };
@@ -58,14 +57,11 @@ function homeStatus() {
     h('div', { class: 'home-head ' + cls, role: 'status' }, h('span', { class: 'home-ic' }, icon(ic)), h('div', { class: 'grow' }, h('h3', {}, title), h('p', {}, text)), act || null),
     bad.map(([what, how, to], i) => h('div', { class: 'row info' }, h('div', { class: 'row-t' }, i ? h('div', { class: 'row-label' }, what) : null, h('p', { class: 'help' }, how)), to ? h('div', { class: 'ctl' }, typeof to === 'string' ? h('a', { class: 'home-go', href: to }, 'Look') : dirBtn('set up', 'Set up…', to, { class: 'primary' })) : null)),
     updNew() ? row('Update', `Version ${dir.update.latest} is ready`, dir.update.busy ? `Installing: ${dir.update.percent} %` : updNotes(), dir.update.busy ? null : updBtn('update', 'Install…')) : null,
-    r ? row('Who answers', r.title, own.length ? `When you say no name, or ${says(own)}` : 'When you say no name') : null,
-    named.map((x) => row(null, x.title, `When you say ${says(x.names)} first`)),
+    named.length ? row('Others answer by name', dirAnd(named.map((x) => `“${x.names[0]}”`)), `Say it first: “${homeWake()}, ${named[0].names[0]}, …”`) : null,
     dir.hears && !bad.length ? row('Your speech is handled', both ? where[dir.hears] : `Hearing: ${where[dir.hears].toLowerCase()} · Speaking: ${where[dir.speaks].toLowerCase()}`,
       (stands ? 'The service that comes first did not answer lately, so the second one stands in. ' : '')
       + (both && dir.hears === 'home' ? 'Your voice stays in your home. The words of a question go to the AI that answers.' : both ? 'The sound of your question goes to an online service, after the wake word only.' : 'After the wake word only.')) : null,
-    updAsks() ? row('New versions', 'Let the Echo look for them?', 'Nothing is installed until you press it.', [dirBtn('update yes', 'Yes', updYes), dirBtn('update no', 'No', updNo)]) : null,
-    t && row('Last trouble', `${homeWho(t.who)} ${dirDid(t.what)[1]}`, `${big(dirAgo(t.ago_s))}. ${dirDid(t.what)[2]} It goes away once a question is answered.`,
-      h('a', { class: 'home-go', href: '#/ai' }, 'Look')));
+    updAsks() ? row('New versions', 'Let the Echo look for them?', 'Nothing is installed until you press it.', [dirBtn('update yes', 'Yes', updYes), dirBtn('update no', 'No', updNo)]) : null);
 }
 
 const big = (s) => s && s[0].toUpperCase() + s.slice(1);
@@ -132,11 +128,10 @@ function homeTimers() {
 }
 
 function homeTry() {
-  const w = homeWake(), talks = dir.routes.find((r) => r.live && r.live.on), named = dir.routes.slice(1).find((r) => r.names.length), bright = dir.routes[0];
-  const list = [['what is the time in Tokyo?', 'any question'], ['set a pasta timer for nine minutes', 'then: “how long is left?”'], ['wake me at seven', 'then: “snooze” or “stop”'], ['remind me on Mondays and Thursdays at eight to water the plants', 'spoken aloud'], ['every morning at seven, tell me the weather and play the news', 'a routine: the AI does it by itself'],
-    ['put milk and eggs on the shopping list', 'then: “what is on it?”'], [dir.place ? 'do I need an umbrella tonight?' : 'what is the weather in Paris?', dir.place ? `for ${dir.place.split(',')[0]}` : 'or add your town on the AI page'], ['a bit louder', 'or “volume thirty”'],
-    talks ? [`talk to ${talks.names[0] || talks.title}`, 'a conversation; “stop” ends it'] : null,
-    named && bright ? [`${named.names[0]}, why is the sky blue?`, `${named.title} answers this one`] : null, ['stop', 'ends a ringing timer, an answer or music']].filter(Boolean);
+  const w = homeWake(), talks = dir.routes.find((r) => r.live && r.live.on), named = dir.routes.slice(1).find((r) => r.names.length);
+  const list = [['what is the time in Tokyo?', 'any question'], ['set a pasta timer for nine minutes', 'then: “how long is left?”'], ['wake me at seven', 'then: “snooze” or “stop”'], ['every morning at seven, tell me the weather and play the news', 'a routine: the AI does it by itself'],
+    ['put milk and eggs on the shopping list', 'then: “what is on it?”'], [dir.place ? 'do I need an umbrella tonight?' : 'what is the weather in Paris?', dir.place ? `for ${dir.place.split(',')[0]}` : 'or add your town on the AI page'],
+    talks ? [`talk to ${talks.names[0] || talks.title}`, 'a conversation; “stop” ends it'] : named ? [`${named.names[0]}, why is the sky blue?`, `${named.title} answers this one`] : null].filter(Boolean);
   return titled('Try saying', h('ul', { class: 'home-say' }, list.map(([say, more]) => h('li', {}, h('b', {}, `“${w}, ${say}”`), h('span', {}, more)))));
 }
 
@@ -146,11 +141,11 @@ function directHome(el) {
   homeBox = { now: h('div', {}, top), timers: h('div', { id: 'home-timers' }, titled('Alarms, timers and reminders', h('div', { class: 'row info' }, h('p', { class: 'help' }, 'Reading…')))), lists: h('div', {}), say: h('div', {}), tiles: h('div', { class: 'tiles' }) };
   ovEchos = h('div', { class: 'card hidden' });
   // two columns of their own, not flow(): a card that grows by a line must not send the others across
-  el.append(h('div', { class: 'home' }, h('div', {}, homeBox.now, homeBox.timers, homeBox.lists), h('div', {}, titled('Quick controls',
+  el.append(h('div', { class: 'home' }, h('div', {}, homeBox.now, homeBox.timers), h('div', {}, titled('Quick controls',
     overviewRow('volume', 'Volume', () => (settingValue('separate_volumes') ? 'The music volume; the others are on the Sound page' : 'Everything the Echo plays')),
     overviewRow('mute', 'Mute', 'Stops listening for the wake word'),
     overviewRow('wake_sound', 'Wake sound', () => ({ off: 'No tone when the Echo starts listening', auto: 'A tone only when you pause after the wake word' })[settingValue('wake_sound')] || 'A tone when the Echo starts listening')),
-  homeBox.say, ovEchos)), homeBox.tiles);
+  homeBox.lists, homeBox.say, ovEchos)), homeBox.tiles);
   if (!homeTick) homeTick = setInterval(() => {
     if (curPage !== 'overview' || document.hidden) return;
     let over = false;

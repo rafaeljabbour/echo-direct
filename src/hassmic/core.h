@@ -274,6 +274,9 @@ size_t core_tts_queued(void);                               /* bytes not yet pla
  * wake word alone) or the ring time (core_timer_ring) is up */
 void   core_timer_finished(const char *id, const char *name, unsigned total);
 void   core_timer_cancelled(const char *id);
+/* Lock held, before the ring it is for, with the Echo at rest: what is said first (16 bit, mono, at RATE).  The ring waits behind it and has its full time
+ * after it; whatever ends the ring ends this too */
+void   core_ring_says(unsigned rate, const void *pcm, size_t len);
 /* An alarm clock (direct mode), lock held: rings as a finished timer does, and stops by the same, but with stock's alarm tone, for S
  * seconds, and loud enough to wake somebody whatever the volume is, which is as before afterwards.  core_rings: ID rings, one or the other */
 void   core_alarm_rings(const char *id, const char *name, int s);

@@ -544,7 +544,7 @@ No model `#ifdef`s in shared code: new differences become a board field, a `devi
   header-only for `tests/unit/pb_test.c` under UBSan; a message that did not fit its buffer (`over`, carried out of
   inner messages by `pb_msg`) is never sent: HA drops the link on a cut one and connects again, over and over) and `proto_wyoming.c` + `wyoming.c`. Selected with `-P`.  `esphome_api.h`: the API version we speak and the ESPHome
   release DeviceInfoResponse names (the newest that speaks it with an api.proto looked at), kept by
-  `tools/esphome-version.py` (monthly `.github/workflows/esphome-version.yml`, a `tracking` issue; DEVELOPMENT.md
+  `tools/esphome-version.py` (monthly `.github/workflows/versions.yml`, a `tracking` issue; DEVELOPMENT.md
   "ESPHome version").  The core calls `start/audio/stop/played/...` on the active proto with lock held.
 - **Audio backend (`audio.h`)**: `audio_mixer.c` on device (mixer C API: capture, voice/TTS, music, Bluetooth and
   earcon streams mixed by the mixer); `audio_android.c` where there is no mixer (checkers, Echo Show 5; cronos, its 2nd gen; athena, Echo Show 8 2nd gen; cupcake, Echo Input: OpenSL ES over
@@ -1799,9 +1799,11 @@ No model `#ifdef`s in shared code: new differences become a board field, a `devi
   the release tarball unchanged by `tools/mbedtls-vendor.sh <tar> <sha256>` (again after a config change that turns
   on more; never edit those files), built as a library per target (`$(OUT)/libmbedtls.a`, `build/libmbedtls-host.a`;
   `MBEDTLS_INC` on every compile that includes tls.h's users).  Randomness: /dev/urandom for TLS and PSA
-  (`MBEDTLS_PSA_CRYPTO_EXTERNAL_RNG`, `mbedtls_psa_external_get_random` in tls.c).  CAs: `/system/etc/security/cacerts`
-  (else the PC's bundle; `HASSMIC_CA_FILE` alone, a file or folder, for tests), parsed once at the first check and
-  kept (~420 kB), read-only after.  A connection: non-blocking socket, every mbedTLS call under its lock and returning
+  (`MBEDTLS_PSA_CRYPTO_EXTERNAL_RNG`, `mbedtls_psa_external_get_random` in tls.c).  CAs: Mozilla's list, built in
+  (`src/third_party/cacert.pem`, `tools/cacert.py`; monthly `.github/workflows/versions.yml`, a `tracking` issue), and
+  for a connection that stays in the home's network the Echo's `/system/etc/security/cacerts` as well (the owner's own
+  root; `HASSMIC_CA_FILE` alone, a file or folder, for tests); each parsed once at the first check that needs it and
+  kept (~130 kB, the Echo's ~320 kB), read-only after.  `make unit-roots`.  A connection: non-blocking socket, every mbedTLS call under its lock and returning
   at once, the waits poll()s without it (one reader and any writers: ws.c); an address's certificate is checked
   against its IP entries after the handshake (no SNI for an address).  `http.c` `http_run` (struct http): GET/POST,
   the caller's headers (none to another origin after a redirect), redirects (`redirect_https`), Content-Length,

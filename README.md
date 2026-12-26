@@ -19,7 +19,7 @@ your own server (Ollama, LM Studio). No Alexa, no hub, and no PC once it is inst
   [speak through the Echo](docs/direct.md#from-an-automation), too.
 - **It remembers** what you ask it to, and names and tastes from what you say. That is kept on the Echo, and can be [switched off](docs/direct.md#memory).
 
-![The AI page: who answers to which name, the services that listen and speak, your place, and the folded parts below](docs/img/ai-page.png)
+![The AI page: which AI answers to which name and how each one did last, the services that listen and speak, what the AIs know, what the Echo can do, and your other Echos and programs](docs/img/ai-page.png)
 
 ## Supported Echos
 

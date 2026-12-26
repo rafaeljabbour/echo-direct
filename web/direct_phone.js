@@ -4,8 +4,8 @@
 let phone = null, phoneTimer = null;
 
 const phoneCard = directCard({
-  id: 'phone', title: 'Your phone', order: 25, open: false, of: () => dir.certs,
-  summary: () => (!phone ? '' : !phone.set ? 'Not set up' : phone.last && !phone.last.busy && !phone.last.ok ? 'The last text was not sent' : 'Set up'),
+  id: 'phone', title: 'Your phone', group: 'does', order: 30, open: false, of: () => dir.certs,
+  summary: () => (!phone ? '' : !phone.set ? 'Not set up' : phoneFailed() ? 'The last text was not sent' : 'On'),
   render: (el) => {
     if (!phone) { el.append(h('div', { class: 'row info' }, h('p', { class: 'help' }, 'Reading…'))); return; }
     const row = (label, val, help, ...ctl) => h('div', { class: 'row info' }, h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, label), h('div', { class: 'row-val' }, val), help), h('div', { class: 'ctl btns' }, ctl));
@@ -16,17 +16,18 @@ const phoneCard = directCard({
     }
     const busy = !!(phone.last && phone.last.busy), send = (key, text, what) => dirBtn(key, text, () => phonePost(what), { disabled: busy });
     el.append(row('Texts from the Echo', ['On', h('span', { class: 'row-val-sub' }, `through ${phone.goes_to.replace(/^https:\/\//, '')}`)], [p(`“${w}, send me the shopping list.” An alarm that the Echo hears comes here too.`), phoneLast()],
-      send('phone test', 'Send a test', 'test'), dirBtn('phone set', 'Change…', phoneForm), dirBtn('phone off', 'Remove…', phoneOff)),
+      phoneFailed() && certBtn('phone test', phone.goes_to) || send('phone test', 'Send a test', 'test'), dirBtn('phone set', 'Change…', phoneForm, { 'aria-label': 'Change your phone' })),
     row('Where is my phone?', 'The Echo makes it ring', [p(`Say “${w}, where is my phone?” A muted phone stays silent, unless you switch this on in the ntfy app’s settings:`),
       h('ul', { class: 'help phone-steps' }, h('li', {}, h('b', {}, 'iPhone'), ': “Critical alerts for max priority”'), h('li', {}, h('b', {}, 'Android'), ': “Keep alerting for highest priority”. It then rings until you find it.'))],
     send('phone ring', 'Let it ring', 'ring')));
   },
 });
 
+const phoneFailed = () => !!phone.last && !phone.last.busy && !phone.last.ok;
 function phoneLast() {
   const l = phone.last;
   if (!l) return null;
-  return (!l.busy && !l.ok && certSays(phone.goes_to)) || h('p', { class: 'help dir-test ' + (l.busy ? '' : l.ok ? 'ok' : 'bad'), role: 'status' }, l.busy ? 'Sending…'
+  return (phoneFailed() && certSays(phone.goes_to)) || h('p', { class: 'help dir-test ' + (l.busy ? '' : l.ok ? 'ok' : 'bad'), role: 'status' }, l.busy ? 'Sending…'
     : l.ok ? [h('b', {}, `Sent ${dirAgo(l.ago_s)}.`), ' Nothing on your phone? Check that the name in the app is the same, and that the app may show notifications.'] : [h('b', {}, `Not sent ${dirAgo(l.ago_s)}`), `: ${l.why}.`]);
 }
 
@@ -49,7 +50,7 @@ function phoneForm() {
     if (k && (dirKeyBad(k) || u.includes('?'))) return dirBad(token, dirKeyBad(k) ? 'That is not a token: it has spaces or other characters no token has.' : 'With a token the address must have no “?”.');
     await phoneSave(phoneAddress(u || `https://ntfy.sh/${name}`, k));
     await phonePost('test'); toast('Saved. A test is on its way to your phone'); return null;
-  });
+  }, undefined, phone.set ? { label: 'Remove…', do: phoneOff } : null);
   const own = h('details', { class: 'more dir-form-more' }, h('summary', {}, 'I have an ntfy server of my own'),
     dirField('phone-url', 'Address', url, 'With the topic at its end. In the app, choose “Use another server” when you subscribe.'), dirField('phone-token', 'Access token', token, 'If the topic is protected.'));
   f.show(h('ol', { class: 'phone-steps' },

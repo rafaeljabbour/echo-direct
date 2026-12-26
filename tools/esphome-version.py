@@ -18,7 +18,7 @@ added without a minor sometimes: read the diff, then --to it or --looked).
     tools/esphome-version.py --looked   leave it where it is: say nothing again until a release after the newest now
     --report FILE                       the same words as Markdown, for the monthly issue
 
-The monthly workflow (.github/workflows/esphome-version.yml) runs it with --report and keeps one issue labelled
+The monthly workflow (.github/workflows/versions.yml) runs it with --report and keeps one issue labelled
 `tracking` open while it exits 3.  Raising ESPHOME_API_MINOR is code first (what that version changes), then --to.
 
 GitHub: the releases API (GH_TOKEN or GITHUB_TOKEN if set: 60 requests an hour without) and raw files.  Stdlib only.

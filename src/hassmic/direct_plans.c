@@ -3,7 +3,7 @@
  * It is kept here and in state/direct-timers.json, by the wall clock, so that a restart or a power cut
  * loses none.  A timer rings as Home Assistant's do (core_timer_running, core_timer_finished): the ring's animation,
  * "stop", the button and the screen are main.c's.  So does an alarm (core_alarm_rings), which stays in the file until its ring
- * was ended, with the time that began, so a restart in the middle of it rings on for the rest; it needs no network, no AI and no voice.  A reminder is spoken, a routine is a question
+ * was ended, with the time that began, so a restart in the middle of it rings on for the rest; it needs no network, no AI and no voice.  One with a name says it first, if its sound is there in time (names).  A reminder is spoken, a routine is a question
  * kept for later: the AI is asked it when its time comes. */
 #include "direct_plans.h"
 #include <errno.h>
@@ -48,14 +48,15 @@ static const char *const days[] = { "sun", "mon", "tue", "wed", "thu", "fri", "s
 #define TIMERS_MAX 8                        /* main.c shows and rings that many */
 /* What there is to know of each kind.  name: the user's own, which are saved, listed and can be cancelled; NULL: the Echo's, forgotten by a restart.  rings: at its
  * time, else it is said.  ring_s: how late it may begin to ring, later it is said instead.  on_s: how long it rings at most.  late_s: how late anything comes of it at all, for one that
- * was due while the Echo was off; 0: always.  words: what is said, twice the text (timed: its time); NULL: nothing ever is */
+ * was due while the Echo was off; 0: always.  words: what is said, twice the text (timed: its time); NULL: nothing ever is.
+ * called: what is said before it rings, of one that the user gave a name */
 enum { NO_RING, RINGS_ONCE, RINGS_ON };     /* once: main.c has it from then on.  On: it stays here until its ring was ended */
-static const struct kind { const char *name; int rings, ring_s, on_s, late_s, timed; const char *words; } kinds[] = {
-    [ITEM_TIMER] = { "timer", .rings = RINGS_ONCE, .late_s = 12 * 3600 },
+static const struct kind { const char *name; int rings, ring_s, on_s, late_s, timed; const char *words, *called; } kinds[] = {
+    [ITEM_TIMER] = { "timer", .rings = RINGS_ONCE, .late_s = 12 * 3600, .called = "Your %s timer is done." },
     [ITEM_REMINDER] = { "reminder", .late_s = 12 * 3600, .words = "Here's your reminder: %s. Again: %s." },
     [ITEM_ROUTINE] = { "routine", .late_s = 15 * 60, .words = "%s" },               /* what belongs to the morning is not done at noon */
     [ITEM_ALARM] = { "alarm", .rings = RINGS_ON, .ring_s = 10 * 60, .on_s = 3600, .late_s = 12 * 3600, .timed = 1,       /* later than that it wakes nobody in time any more; an hour as a clock radio (Sony's ICF-C1) */
-                     .words = "Sorry, I missed your alarm for %s. I was off then, or did not know the time." },
+                     .words = "Sorry, I missed your alarm for %s. I was off then, or did not know the time.", .called = "Your alarm: %s." },
     [ITEM_ALERT] = { .words = "%s Again: %s" },
     [ITEM_NOTE] = { .words = "%s" },
 };
@@ -64,7 +65,7 @@ static const struct kind { const char *name; int rings, ring_s, on_s, late_s, ti
 struct item { int number; enum item_kind kind; int days, minute; unsigned total; time_t due, snoozed, began; int rings; char text[400]; };       /* alerts and notes have numbers below 0, and are due at 0 */
 static struct item items[ITEMS_MAX + ASIDE_MAX]; static int nitems, last_number, last_aside, loaded;     /* items_lock; core_lock may be taken under it, never the other way */
 static pthread_mutex_t items_lock = PTHREAD_MUTEX_INITIALIZER;
-static void (*said_due)(void);
+static struct plans_hooks hook;
 static int own(const struct item *t) { return kinds[t->kind].name != NULL; }
 static int owns(void) { int n = 0; for (int i = 0; i < nitems; i++) n += own(&items[i]); return n; }
 
@@ -147,6 +148,56 @@ static void over(int i, time_t now)
     if (!t->days || t->due == (time_t)-1) drop(i, 0);
 }
 
+/* ---------------------------------------------------------------- the name of what rings */
+
+/* Its sound is made AHEAD_S before the time and kept in memory: nothing is paid for a timer that is cancelled, the voice is the one of now, and after a restart it is
+ * made anew.  The ring never waits for it: a name that is not there at the time is not said.  One that is, while the Echo is busy, is said once it is
+ * free, if it rings then still */
+#define AHEAD_S 20
+#define NAMES_MAX 8
+static struct name { int number, rings; char text[sizeof ((struct item *)0)->text]; struct buf pcm; } names[NAMES_MAX]; static int nnames;       /* items_lock.  rings: its time came */
+
+struct making { struct name of; char words[sizeof ((struct name *)0)->text + 40]; };
+static void *name_make(void *arg)
+{
+    struct making *m = arg; struct name *n = &m->of;
+    if (hook.voice(m->words, &n->pcm)) buf_free(&n->pcm);
+    pthread_mutex_lock(&items_lock);
+    for (int i = 0; i < nnames; i++) if (names[i].number == n->number && !names[i].pcm.n && !strcmp(names[i].text, n->text)) { names[i].pcm = n->pcm; n->pcm = (struct buf){ 0 }; }
+    pthread_mutex_unlock(&items_lock);
+    buf_free(&n->pcm); free(m);
+    return NULL;
+}
+static void name_get(const struct item *t)      /* items_lock held; once for each */
+{
+    pthread_t th; struct name *n; struct making *m;
+    if (!kinds[t->kind].called || !t->text[strspn(t->text, " ")] || nnames == NAMES_MAX) return;
+    for (int i = 0; i < nnames; i++) if (names[i].number == t->number) return;
+    n = &names[nnames++]; *n = (struct name){ .number = t->number }; snprintf(n->text, sizeof n->text, "%s", t->text);
+    if (!(m = malloc(sizeof *m))) return;
+    m->of = *n; snprintf(m->words, sizeof m->words, kinds[t->kind].called, t->text);
+    if (pthread_create(&th, NULL, name_make, m)) free(m); else pthread_detach(th);
+}
+/* Before the rings of NOW begin: the names of them all in one, so none rings into another's */
+static void names_say(time_t now)
+{
+    struct buf all = { 0 }; int n = 0;
+    for (int i = 0; i < nnames; i++) {
+        struct name *c = &names[i]; const struct item *t = NULL; char id[24]; item_id(&(struct item){ .number = c->number }, id);
+        for (int k = 0; k < nitems; k++) if (items[k].number == c->number) t = &items[k];
+        int keep = t && !strcmp(t->text, c->text) && at(t) <= now + AHEAD_S;
+        if (c->rings) { pthread_mutex_lock(&core_lock); keep = core_rings(id); pthread_mutex_unlock(&core_lock); }
+        else if (keep && at(t) <= now) keep = c->rings = c->pcm.n > 0;
+        if (!keep) { buf_free(&c->pcm); memmove(c, c + 1, sizeof *c * (size_t)(--nnames - i)); i--; }
+        else if (c->rings) put(&all, c->pcm.p, c->pcm.n);
+    }
+    if (all.n && !all.bad && !hook.first(&all)) {
+        for (int i = 0; i < nnames; i++) if (names[i].rings) buf_free(&names[i].pcm); else names[n++] = names[i];
+        nnames = n;
+    }
+    buf_free(&all);
+}
+
 static void *watch(void *arg)
 {
     (void)arg;
@@ -154,9 +205,10 @@ static void *watch(void *arg)
         time_t now = time(NULL); int changed = 0, waits = 0;
         pthread_mutex_lock(&items_lock);
         if (!loaded && time_known()) { load(); loaded = 1; for (int i = 0; i < nitems; i++) if (own(&items[i])) show(&items[i]); }
+        names_say(now);
         for (int i = 0; i < nitems; i++) {
             struct item t = items[i]; char id[24];
-            if (at(&t) > now) continue;
+            if (at(&t) > now) { if (at(&t) - now <= AHEAD_S) name_get(&t); continue; }
             item_id(&t, id);
             if (t.rings) {                  /* until it is stopped, or has rung for its time */
                 pthread_mutex_lock(&core_lock); int on = core_rings(id); pthread_mutex_unlock(&core_lock);
@@ -178,15 +230,15 @@ static void *watch(void *arg)
             if (late) fprintf(stderr, "direct: a %s was due long ago: let go\n", k->name);
         }
         if (changed) save();
-        if (waits) said_due();
+        if (waits) hook.due();
         pthread_mutex_unlock(&items_lock);
         usleep(200000);
     }
     return NULL;
 }
-void plans_start(void (*due)(void))
+void plans_start(const struct plans_hooks *h)
 {
-    pthread_t t; said_due = due;
+    pthread_t t; hook = *h;
     if (pthread_create(&t, NULL, watch, NULL)) fprintf(stderr, "direct: no timers\n"); else pthread_detach(t);
 }
 
@@ -328,7 +380,7 @@ static const char *time_of(const struct json *j, int a, struct item *t)
     if (t->days && (t->due <= now || !(t->days >> tm.tm_wday & 1))) t->due = following(t, now);
     return NULL;
 }
-void plans_set(const struct json *j, int a, enum item_kind kind, struct buf *b)     /* all that has a time of day */
+static void set(const struct json *j, int a, enum item_kind kind, struct buf *b)     /* all that has a time of day */
 {
     struct item t = { .kind = kind }; const char *why;
     text_of(j, json_get(j, a, kind == ITEM_ALARM ? "label" : "text"), t.text, kind == ITEM_ALARM ? 60 : sizeof t.text);
@@ -337,6 +389,8 @@ void plans_set(const struct json *j, int a, enum item_kind kind, struct buf *b) 
     if ((why = time_of(j, a, &t))) { no(b, why); return; }
     if (add(&t, b)) { putf(b, "{\"set\":true,\"number\":%d,\"repeat\":", t.number); again(b, t.days); puts_(b, ",\"at\":"); when(b, t.due); others(&t, b); }
 }
+void plans_reminder(const struct json *j, int a, struct buf *b) { set(j, a, ITEM_REMINDER, b); }
+void plans_alarm(const struct json *j, int a, struct buf *b) { set(j, a, ITEM_ALARM, b); }
 void plans_list(struct buf *b)
 {
     pthread_mutex_lock(&items_lock); puts_(b, "{\"timers_and_reminders\":"); list_put(b, NULL, 0); puts_(b, "}"); pthread_mutex_unlock(&items_lock);
@@ -385,7 +439,7 @@ int plans_page(const char *args, char *err, size_t cap)
     snprintf(err, cap, "bad request");
     if (!json_parse(&j, args, strlen(args)) && json_type(&j, 0) == J_OBJ) {
         if (json_get(&j, 0, "number") >= 0) plans_change(&j, 0, &b);
-        else plans_set(&j, 0, json_bool(&j, json_get(&j, 0, "alarm"), 0) ? ITEM_ALARM : ITEM_REMINDER, &b);
+        else set(&j, 0, json_bool(&j, json_get(&j, 0, "alarm"), 0) ? ITEM_ALARM : ITEM_REMINDER, &b);
         if (!b.bad && !json_parse(&r, b.p, b.n)) { int e = json_get(&r, 0, "error"); if (e < 0) { err[0] = 0; rc = 0; } else json_str(&r, e, err, cap); }
     }
     json_free(&j); json_free(&r); buf_free(&b);

@@ -4,6 +4,9 @@
 #define DIRECT_SPOKEN_H
 #include "direct_buf.h"
 void spoken(struct buf *b, const char *written);        /* added to B: the words without the marks.  Nothing may be left of it (a lone emoji) */
+/* The same into B, which is emptied, for a text that is still being written.  How many of B's bytes, whole sentences, stay as they are whatever comes (but for
+ * a last full stop, when nothing comes that is said) */
+size_t spoken_so_far(struct buf *b, const char *written);
 /* The bytes of S that are said at once, MOST at most (4 or more): all of them, else up to the end of a sentence, else of a word, never inside a
  * character.  0 only for "" */
 size_t spoken_piece(const char *s, size_t most);

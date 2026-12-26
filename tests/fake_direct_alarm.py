@@ -4,6 +4,7 @@
 import array, json, math, os, re, signal, sys, tempfile, threading, time, wave
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from fake_direct_faults import Echo, play, text, use
+from webclient import SLOW
 
 WEEK = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 PEAK = 12000                                                # of the stand-in for stock's alarm tone, half a second long
@@ -56,6 +57,44 @@ def quiet(port):
         yield "who gave timers a volume of their own is woken at that"
     except BaseException: print(e.main(), e.log()[-3000:]); raise
     finally: e.proc.kill()
+
+
+def named(port):
+    """What the user gave a name says it before it rings, and no ring waits for that"""
+    e = Clock(port, lambda service, j: gate.wait(20) and text("Fine."), config="timer_sound=alarm\n"); gate = threading.Event(); wait = threading.Event(); wait.set(); long = [1.5]
+    def voice(h):
+        wait.wait(20); out = bytes(int(48000 * long[0]) // 2 * 2)
+        try: h.send_response(200); h.send_header("Content-Length", str(len(out))); h.end_headers(); h.wfile.write(out)
+        except OSError: pass
+    def plan(*items): nonlocal at; e.plan(); at = len(e.log()); e.plan(*items)
+    e.voice = voice; at = 0; log = lambda: e.log()[at:]; tone = "until stopped, peak"
+    def spoken(names, n=1):
+        """NAMES were said in one, then it rang"""
+        e.until(lambda: tone in log(), "the ring's sound"); words = [l for l in log().splitlines() if re.search(r"state: |rings \(|" + tone, l)]
+        assert "idle -> speaking" in words[0] and [n for n in names if f"{n} rings" not in "".join(words[1:1 + len(names)])] == [] and "speaking -> idle" in words[1 + len(names)] and tone in words[2 + len(names)], words
+    try:
+        plan((0, 3, "pasta")); due = e.left()[0]["due"]; e.until(e.said, "its name"); assert time.time() < due and "idle ->" not in log(), log(); spoken(["pasta"]); assert e.said() == ["Your pasta timer is done."], e.said()
+        e.until(e.ended, "the end of the ring")
+        clock = lambda what: next(int(l[14:16]) * 60 + float(l[17:23]) for l in log().splitlines() if what in l); assert 0.9 < (clock("alarm: off") - clock("speaking -> idle")) % 3600 < 1 + SLOW, log()
+        yield "a timer says its name, made before it is due, and then rings for its whole time"
+        plan((0, 2, ""), (3, 3000, "work"), (0, 600, "tea")); e.until(lambda: "rings (" in log(), "the ring"); e.until(lambda: "alarm: off" in log(), "its end"); assert not e.said() and "speaking" not in log(), e.said()
+        yield "one without a name rings as ever, and nothing is made for those that are far off"
+        plan((0, 3, "pasta"), (0, 3, "eggs")); spoken(["pasta", "eggs"]); assert sorted(e.said()) == ["Your eggs timer is done.", "Your pasta timer is done."] and log().count("idle -> speaking") == 1, (e.said(), log())
+        yield "two at once: both names, then one ring"
+        e.main(10); plan((3, 3, "work")); spoken(["work"]); assert e.said() == ["Your alarm: work."], e.said(); assert e.main() == 60 and float(re.findall(r"tts gain ([\d.]+)", log())[-1]) < 0.3, log(); time.sleep(1); assert log().count(tone) >= 1 and log().count("speaking") == 2 and e.left(), log(); e.button()
+        e.until(lambda: e.main() == 10, "the volume of before"); yield "an alarm too, once, at the volume of the night, and it rings on"
+        wait.clear(); plan((0, 2, "pasta")); due = e.left()[0]["due"]; e.until(lambda: tone in log(), "the ring"); assert e.said() and time.time() < due + 2; wait.set(); e.until(lambda: "alarm: off" in log(), "its end"); assert "speaking" not in log(), log()
+        yield "a voice that is late: it rings on time, and nothing is said into the ring"
+        long[0] = 6; plan((0, 3, "pasta")); e.until(lambda: "pasta rings" in log(), "its time"); time.sleep(0.5); t = time.time(); e.button(); e.until(lambda: "speaking -> idle" in log(), "silence"); assert time.time() - t < 1.5 and tone not in log(), log(); time.sleep(0.6); assert tone not in log(), log()
+        long[0] = 0.5; plan((0, 3, "eggs")); spoken(["eggs"])
+        yield "stopped in the middle of the name: silence at once, no ring, and the next one is said again"
+        long[0] = 1; e.until(lambda: "alarm: off" in log(), "its end"); plan((3, 7, "work")); e.begin("Hello?"); e.until(lambda: "work rings" in log(), "its time", 12); assert tone not in log() and "speaking" not in log(), log(); gate.set()
+        e.until(lambda: tone in log().split("speaking -> idle")[-1] and log().count("speaking -> idle") == 2, "the answer, the name, the ring"); assert e.asked()
+        yield "due during a question: the answer, then the name in the ring's first pause, then the ring"
+        e.button(); e.stop(); e.conf["speak"]["url"] = "http://127.0.0.1:9"; e.configure(); plan((0, 3, "pasta")); due = e.left()[0]["due"]; e.until(lambda: tone in log(), "the ring"); assert time.time() < due + 2 and "speaking" not in log(), log()
+        yield "without a voice it only rings, on time"
+    except BaseException: print(log()[-3000:]); raise
+    finally: gate.set(); wait.set(); e.proc.kill()
 
 
 def snooze(port):
@@ -129,7 +168,7 @@ def missed(port):
         n = e.rings(); e.stop(); e.write("direct-timers.json", json.dumps([{"number": 1, "reminder": 3, "total": 0, "due": int(time.time()) + 1, "text": "work"}])); os.utime(e.f("direct-timers.json"), (time.time() + 9e4,) * 2); e.start()
         time.sleep(3); assert e.rings() == n and e.left(); e.write("clock-from", "ntp"); e.until(lambda: e.rings() == n + 1, "the ring once the time is known")
         yield "after a power cut the clock is wrong: nothing by that, and it rings as soon as the time is known"
-        e.button(); e.until(lambda: not e.left(), "the button ends it"); said = e.said()
+        e.button(); e.until(lambda: not e.left(), "the button ends it"); said = []
         def again(due, began): e.stop(signal.SIGKILL); n = e.rings(); e.write("direct-timers.json", json.dumps([{**x, "due": x["due"] + due, "began": x["began"] + began}])); e.start(); return n
         e.plan((3, -590, "work")); e.until(lambda: e.log().count("work rings") == 3, "the one almost ten minutes late"); e.until(lambda: e.left()[0].get("began"), "when it began"); x = e.left()[0]
         n = again(-1200, -1200); e.until(lambda: e.rings() == n + 1, "it rings on"); time.sleep(1); assert e.left()[0]["began"] == x["began"] - 1200 and e.said() == said, (e.left(), e.said())
@@ -193,4 +232,4 @@ def talk(port):
     finally: e.proc.kill()
 
 
-if __name__ == "__main__": play([rings, quiet, snooze, change, missed, clocks, busy, talk], 26800)
+if __name__ == "__main__": play([rings, quiet, named, snooze, change, missed, clocks, busy, talk], 26800)

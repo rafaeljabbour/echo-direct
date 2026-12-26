@@ -56,7 +56,7 @@ Use it in automations: "When Sound fires with `smoke_or_co_alarm`, send me a not
 - **Private**: everything happens on the Echo, only the event leaves it (a stock Echo uploads the recordings).
 - **Cost**: about 13 % of one CPU core while it is on (measured on an Echo Dot 2).
 - **The model**: the one in the Echo's firmware. Amazon's newest can replace it: "Download from Amazon" on the
-  settings page's [Models](Settings-page.md#models) page, or `scripts/artifacts.sh` ("Other artifacts"). It scored the
+  settings page's [Wake word files](Settings-page.md#wake-word-files) page, or `scripts/artifacts.sh` ("Other artifacts"). It scored the
   same so far.
 - ESPHome only. How the model was worked out: [re-aed.md](../re-aed.md).
 
@@ -67,7 +67,7 @@ conversation agent that you whispered, so it can answer quietly too.
 
 **Getting the model.** It uses Amazon's whisper detector on the Echo, with a model only Amazon hands out:
 
-- **"Download from Amazon"** on the settings page's [Models](Settings-page.md#models) page, or
+- **"Download from Amazon"** on the settings page's [Wake word files](Settings-page.md#wake-word-files) page, or
 - `scripts/artifacts.sh <echo-ip>` on your PC: "Other artifacts" › "Whisper detection". Over Wi-Fi, open
   [debug access](Advanced.md#adb-over-wi-fi) first.
 

@@ -203,7 +203,7 @@ def tools(request, proc, log, state, conf, at):
     text = lambda: open(log).read(); clean = lambda: request("What now?", "claude")
     a = told("claude", "Set a tea timer.", "set_timer", {"seconds": 6, "label": "tea"}); assert a["started"] and a["number"] == 1, a
     sent = json.loads([s for s in seen if s[0] == "claude"][0][3]); assert time.strftime("%A, %d %B %Y") in sent["system"] and "Springfield" in sent["system"], sent["system"]
-    until(lambda: "alarm: tea rings" in text(), "the timer's ring", 15); proc.send_signal(signal.SIGUSR2); until(lambda: "alarm: off" in text(), "the button ends it")
+    until(lambda: "alarm: tea rings" in text(), "the timer's ring", 15); proc.send_signal(signal.SIGUSR2); until(lambda: "alarm: off" in text() and text().rindex("state: speaking -> idle") > text().rindex("alarm: tea rings"), "the button ends it, and its name")
     print("ok   tools: the time is known, a timer set by Claude rings, the button stops it")
     def recalled(words, kind):                              # what a later question is sent of the timer: from its question to its answer
         m = request(words, kind)[1]["messages"]; i = next(i for i, x in enumerate(m) if x["content"] == "Set a tea timer."); return m[i + 1:next(k for k in range(i + 1, len(m)) if m[k]["role"] == "assistant" and type(m[k]["content"]) is str) + 1]

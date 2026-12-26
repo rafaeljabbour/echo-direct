@@ -92,7 +92,7 @@ def scenes(way):
             talks, said, asked = e.ask("On and on.", *[way.use(("call_1", "set_volume", {"how": "up_by", "percent": 1}))] * 6, way.say("Enough."))
             assert said == "Enough." and [way.last(r) for r in asked] == [False] * 6 + [True] and way.tools(asked[6]), (said, len(asked))
             yield "tools without end: the seventh time it has to answer"
-            e.stop(); e.write("direct-timers.json", json.dumps([{"number": i + 1, "reminder": 1, "repeat": 0, "total": 0, "due": int(time.time()) + 9000 + i, "text": f"caf\u00e9 {i} " + "x" * 90} for i in range(40)])); e.start()
+            e.stop(); e.write("direct-timers.json", json.dumps([{"number": i + 1, "reminder": 1, "repeat": 0, "total": 0, "due": int(time.time()) + 9000 + i, "text": f"caf\u00e9 {i} " + "x" * 105} for i in range(40)])); e.start()
             told = lambda t: next(x[2] for x in t if x[0] == "told")
             talks, _, _ = e.ask("What is coming?", way.use(("call_1", "list_timers", {})), way.say("A lot.")); all_ = told(talks[1]); assert len(all_["timers_and_reminders"]) == 40, all_
             asked = [e.ask(f"Question {i}?", way.use(("call_1", "list_timers", {})), way.say("Yes."))[0][0] for i in range(6)]; whole = [[x[2] for x in t if x[0] == "told"] for t in asked]
@@ -201,7 +201,14 @@ def room(way):
             yield "too little of it, or just enough for the first question: the test says so, whether the server does or not"
             how[0] = "refuse"; has[0] = full // 2; said = e.ask("Hello?")[1]; assert said.startswith("Ada ran out of room"), said
             yield "a question that it refuses for its length: why"
-            how[0] = "cut"; counts[0] = False; t = tried(); assert t["what"] == "none" and [short(r) for r in e.asked()] == [True, False], t
+            e.stop(); e.start(); has[0] = full + 700; long = "So it went on. " * 300; e.ask("Tell me a story.", way.say(long))
+            talks, said, _ = e.ask("Is it true?"); assert said == "Hello." and [len(t) for t in talks] == [3, 1] and talks[1] == [("user", "Is it true?")], (said, talks)
+            talks, said, _ = e.ask("Sure?"); assert said == "Hello." and talks == [[("user", "Is it true?"), ("assistant", "Hello."), ("user", "Sure?")]], (said, talks)
+            yield "a conversation that got too long goes on without its earlier turns, and the next question fits at once"
+            e.stop(); e.start(); e.ask("Tell me a story.", way.say(long[:1200])); talks, said, _ = e.ask("An egg timer.", way.use(("call_1", "set_timer", {"seconds": 600, "label": "egg " * 500})), way.say("It runs."))
+            assert said == "It runs." and [[x[0] for x in t if x[0] != "thought"] for t in talks[1:]] == [["user", "assistant", "user"] + (["assistant"] if way is not Responses else []) + ["used", "told"], ["user"] + (["assistant"] if way is not Responses else []) + ["used", "told"]], (said, talks)
+            yield "too long after a tool: what it told stays, and it is not used again"
+            os.remove(e.f("direct-timers.json")); how[0] = "cut"; counts[0] = False; t = tried(); assert t["what"] == "none" and [short(r) for r in e.asked()] == [True, False], t
             yield "a server that does not count is believed"
             has[0] = 10**6; counts[0] = True; e.script[:] = [way.use(("call_1", "set_timer", {"seconds": 600}))] * 3; t = tried(); assert t["what"] == "none" and len(e.asked()) == 3 and not os.path.exists(e.f("direct-timers.json")), t
             yield "a test does nothing, whatever the AI wants to do"

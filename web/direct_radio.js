@@ -1,4 +1,4 @@
-// The AI page's card "Radio & podcasts" (direct_radio.c): what plays, the favourites, and a search in the directory of stations the
+// The AI page's card "Radio & podcasts" (direct_radio.c): what plays, the favorites, and a search in the directory of stations the
 // Echo asks (Radio Browser).  GET /api/direct-radio has all of it; stations are named by their id, never by an address.
 
 let dirRadioNow = null, dirRadioTimer = null, dirRadioAsked = 0, dirRadioSig = '';
@@ -12,19 +12,19 @@ const dirRadioLand = (cc) => { try { return cc ? new Intl.DisplayNames(['en'], {
 const dirRadioBox = h('input', { type: 'search', id: 'radio-words', placeholder: 'CBC Radio One, jazz, Toronto…', maxlength: 70, autocomplete: 'off', enterkeyhint: 'search' });
 
 const dirRadioCard = directCard({
-  id: 'radio', title: 'Radio & podcasts', order: 50, open: false,
+  id: 'radio', title: 'Radio & podcasts', group: 'does', order: 20, open: false,
   summary: () => {
     if (!dirRadioNow) return '';
     const n = dirRadioNow.favourites.length, pod = dirRadioNow.podcast;
     if (pod) return `${pod.show}, ${dirPodcastState()}`;
-    return dirRadioNow.station && dirRadioIs(dirRadioNow.station.id) ? `${dirRadioNow.station.name}, ${DIR_RADIO_STATE[dirRadioNow.state]}` : n ? `${n} favourite${n > 1 ? 's' : ''}` : 'No account needed';
+    return dirRadioNow.station && dirRadioIs(dirRadioNow.station.id) ? `${dirRadioNow.station.name}, ${DIR_RADIO_STATE[dirRadioNow.state]}` : n ? `${n} favorite${n > 1 ? 's' : ''}` : 'No account needed';
   },
   render: (el) => {
     if (!dirRadioNow) { el.append(h('div', { class: 'row info' }, h('p', { class: 'help' }, 'Reading…'))); return; }
     if (!dirRadioNow.running) { el.append(h('div', { class: 'row info' }, h('p', { class: 'help' }, 'Radio and podcasts work when the Echo answers directly. Home Assistant plays stations of its own.'))); return; }
     const s = dirRadioNow.search, now = dirRadioNow.station, typing = document.activeElement === dirRadioBox;
     el.append(...[
-      h('div', { class: 'row info' }, h('p', { class: 'help' }, 'Say “play some jazz radio”, “play CBC Radio One”, “next station” or “stop the radio”. “Save this station” makes it a favourite. For podcasts: “play the latest Daily”, “back thirty seconds”, “go on where I was”.')),
+      h('div', { class: 'row info' }, h('p', { class: 'help' }, 'Say “play some jazz radio”, “play CBC Radio One”, “next station” or “stop the radio”. “Save this station” makes it a favorite. For podcasts: “play the latest Daily”, “back thirty seconds”, “go on where I was”.')),
       dirRadioNow.podcast && dirPodcastRow(dirRadioNow.podcast),
       now && dirRadioRow(now, dirRadioNow.state === 'failed' ? `Does not play: ${dirRadioNow.why}` : DIR_RADIO_STATE[dirRadioNow.state] || ''),
       ...dirRadioNow.favourites.filter((f) => !now || f.id !== now.id).map((f) => dirRadioRow(f, '')),
@@ -57,7 +57,7 @@ function dirRadioRow(s, state) {
     h('div', { class: 'ctl btns' },
       h('button', { onclick: () => dirRadioPost(on ? 'stop' : `play ${s.id}`), 'aria-label': `${on ? 'Stop' : 'Play'} ${s.own || s.name}` }, on ? 'Stop' : 'Play'),
       star ? h('button', { onclick: () => dirRadioName(s), 'aria-label': `Name for ${s.name}` }, 'Name…') : null,
-      h('button', { onclick: () => dirRadioPost(`${star ? 'unstar' : 'star'} ${s.id}`), title: star ? 'Remove from the favourites' : 'Add to the favourites', 'aria-pressed': String(star), 'aria-label': `Favourite: ${s.name}` }, star ? '★' : '☆')));
+      h('button', { onclick: () => dirRadioPost(`${star ? 'unstar' : 'star'} ${s.id}`), title: star ? 'Remove from the favorites' : 'Add to the favorites', 'aria-pressed': String(star), 'aria-label': `Favorite: ${s.name}` }, star ? '★' : '☆')));
 }
 function dirRadioName(s) {
   const name = dirInput('radio-name', s.own, { placeholder: s.name, maxlength: 50 });

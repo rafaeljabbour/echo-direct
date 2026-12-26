@@ -2319,7 +2319,7 @@ static void respond_secret(int fd, struct req *r, const char *name, char *secret
  *                    "calendar add <hex>"   {title, url}, sealed as "save" is; read before it is kept (direct_calendar.c) | "calendar remove <title>"
  *                    "trust <host:port> <fingerprint>" | "untrust <host:port>"   the certificate a server at home showed last ("certs" of GET, trust.h)
  *                    "update look" | "update install"   the newest version on the channel "Online updates" (update.c): "update" of GET has how it goes
- *                    "disconnect"      the phones connected by Bluetooth let go (a2dp_leave)
+ *                    "disconnect"      the phones connected by Bluetooth let go (a2dp_leave_now)
  *                    "copy"            all that "save" sets goes to the other Echos of the network, sealed -> peers_give()
  *                    "wake <id>"       the wake word ("wake" of GET)
  *                    "pairing"         this Echo's Sendspin pairing token, for Music Assistant, sealed for this browser alone
@@ -2379,7 +2379,7 @@ static void direct_api(int fd, struct req *r)
         char *s = direct_give();
         respond_sjson(fd, r, s ? 200 : 503, s ? s : "{\"error\":\"no memory\"}"); free(s); return;
     } else if (post && !strcmp(r->body, "disconnect")) {
-        if (a2dp_leave() < 0) snprintf(err, sizeof err, "Bluetooth audio is not available");
+        if (a2dp_leave_now() < 0) snprintf(err, sizeof err, "Bluetooth audio is not available");
     } else if (post && !strcmp(r->body, "pairing")) {
         char token[160];
         if (!direct_running() || !core_sendspin_port) { respond_sjson(fd, r, 404, "{\"error\":\"not found\"}"); return; }

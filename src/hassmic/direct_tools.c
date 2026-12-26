@@ -341,7 +341,7 @@ static void bluetooth_pairing(struct buf *b)
 }
 static void bluetooth_disconnect(struct buf *b)
 {
-    int n = a2dp_leave();
+    int n = a2dp_leave_now();
     if (n < 0) no(b, "Bluetooth audio is not available"); else if (!n) puts_(b, "{\"disconnected\":0,\"note\":\"nothing was connected\"}"); else putf(b, "{\"disconnected\":%d}", n);
 }
 static void drop_in(const struct json *j, int a, const struct limit *l, struct buf *b)

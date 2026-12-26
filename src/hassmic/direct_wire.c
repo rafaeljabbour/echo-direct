@@ -140,13 +140,15 @@ void wire_closed(const struct ws *w, struct fault *f)
     if (!strchr(why, ' ')) snprintf(f->code, sizeof f->code, "%.63s", dot ? dot + 1 : why);
 }
 
-char *wire_string(const struct json *j, int t)
+static char *string(const struct json *j, int t, int (*read)(const struct json *, int, char *, size_t))
 {
     if (json_type(j, t) != J_STR) return NULL;
     size_t cap = (size_t)(j->t[t].end - j->t[t].start) + 1; char *d = malloc(cap);
-    if (d) json_str(j, t, d, cap);
+    if (d) read(j, t, d, cap);
     return d;
 }
+char *wire_string(const struct json *j, int t) { return string(j, t, json_str); }
+char *wire_lines(const struct json *j, int t) { return string(j, t, json_lines); }
 
 static size_t raw_at(const struct json *j, int t, const char **s)
 {

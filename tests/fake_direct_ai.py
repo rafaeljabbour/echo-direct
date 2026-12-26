@@ -146,6 +146,25 @@ def scenes(way):
     for s in (tools, words, effort, gone): s.__name__ = f"{way.__name__.lower()}_{s.__name__}"; yield s
 
 
+def thoughts(port):
+    """Servers at home, whose models think aloud: none of it is said, or comes back to the AI"""
+    e = One(port, Chat); says = lambda content, **more: {"choices": [{"message": {"role": "assistant", "content": content, **more}}]}
+    try:
+        for name, *all_ in (("tags", "<think>\nTwo and two.\n</think>\n\n", "<thinking>Hm.</thinking>", "[THINK]Hm.[/THINK]", "<seed:think>Hm.</seed:think>", "\u25c1think\u25b7Hm.\u25c1/think\u25b7", "<|channel>thought\nHm.<channel|>", "<|channel|>analysis<|message|>Hm.<|end|><|start|>assistant<|channel|>final<|message|>"),
+                            ("the first tag missing", "Two and two.\n</think>\n"), ("twice", "<think>Hm.</think>\n<think></think>")):
+            for t in all_: _, said, _ = e.ask("Two plus two?", says(t + "It is four.")); assert said == "It is four.", (t, said)
+            talk = e.ask("Sure?")[0][0]; assert ("assistant", "It is four.") in talk and "Hm." not in str(talk) and "Two and two" not in str(talk), talk
+            yield f"thinking in the text ({name}): neither said nor remembered"
+        for field in ("reasoning", "reasoning_content"): _, said, _ = e.ask("Two plus two?", says("It is four.", **{field: "Two and two."})); assert said == "It is four.", said
+        _, said, _ = e.ask("Two plus two?", says([{"type": "thinking", "thinking": [{"type": "text", "text": "Two and two."}]}, {"type": "text", "text": "It is four."}])); assert said == "It is four.", said
+        yield "thinking in a field or a part of its own"
+        for nothing in (says("<think>Two and two.</think>\n"), says("<think>Two and tw"), says("", reasoning="Two and two."), says(None, reasoning_content="Two and two.")): _, said, _ = e.ask("Two plus two?", nothing); assert said == "I didn't understand the answer from Ada.", said
+        yield "nothing but thinking is no answer"
+        words = "The mark <think> begins it, and </think> ends it."; _, said, _ = e.ask("How do models think?", says(words)); assert said == words, said
+        yield "an answer about these tags is an answer"
+    finally: e.stop()
+
+
 def gemini(port):
     """Gemini, which speaks as OpenAI did first, thinks long when nobody says how long"""
     e = One(port, Chat); e.stop(); e.env |= {"HASSMIC_GEMINI": e.conf["routes"][0]["url"]}; e.start()
@@ -157,4 +176,4 @@ def gemini(port):
     finally: e.stop()
 
 
-if __name__ == "__main__": play([gemini, *(s for way in (Messages, Responses, Chat) for s in scenes(way))], 26500)
+if __name__ == "__main__": play([gemini, thoughts, *(s for way in (Messages, Responses, Chat) for s in scenes(way))], 26500)

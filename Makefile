@@ -690,7 +690,7 @@ unit-direct_radio:
 # calendars (ical.c) byte by byte, with a big one and rubbish
 unit-ical:
 	@mkdir -p build
-	cc -O1 -g -Wall -Wextra -D_GNU_SOURCE -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc/hassmic tests/unit/ical_test.c src/hassmic/ical.c -o build/ical_test && build/ical_test
+	cc -O1 -g -Wall -Wextra -D_GNU_SOURCE -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc/hassmic -Wl,--wrap=mktime tests/unit/ical_test.c src/hassmic/ical.c -o build/ical_test && build/ical_test
 unit-tz:
 	@mkdir -p build
 	cc -O2 -Wall -Wextra -Isrc/hassmic tests/unit/tz_test.c src/hassmic/tz.c -o build/tz_test && .venv/bin/python tests/unit/tz_ref.py build/tz_test

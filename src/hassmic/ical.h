@@ -10,7 +10,8 @@ struct ical_event { long long start, end; int all_day; const char *what, *where;
 struct ical *ical_new(long long from, long long to);    /* only what may fall between these is kept.  NULL: no memory; to be freed */
 int  ical_feed(struct ical *c, const void *d, size_t n);        /* 0; -1: this is no calendar, or too much of one */
 int  ical_done(struct ical *c);                         /* after the last piece: how many entries were kept, -1: not a whole calendar */
-/* Each event that touches FROM to TO (not included), in no order, those that repeat once for each time; SEARCH: only with that in WHAT or WHERE, NULL all */
-void ical_each(struct ical *c, long long from, long long to, const char *search, void (*each)(void *arg, const struct ical_event *e), void *arg);
+/* Each event that touches FROM to TO (not included), in no order, those that repeat once for each time; SEARCH: only with that in WHAT or WHERE, NULL all.
+ * EACH nonzero: enough.  0; -1: not all of them, EACH had enough or it would take too long */
+int  ical_each(struct ical *c, long long from, long long to, const char *search, int (*each)(void *arg, const struct ical_event *e), void *arg);
 void ical_free(struct ical *c);
 #endif

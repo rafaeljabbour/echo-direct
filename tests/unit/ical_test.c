@@ -1,18 +1,24 @@
 /* ical.c: calendars as Google, Outlook and iCloud write them, against what is on by hand and by python's recurring-ical-events */
 #include "ical.h"
 #include <assert.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
 
+/* as on the Echo, where time_t has 32 bits (the linker puts this in front of the C library's) */
+time_t __real_mktime(struct tm *t);
+time_t __wrap_mktime(struct tm *t) { time_t at = __real_mktime(t); return at == (int32_t)at ? at : -1; }
+
 static char told[8000];
-static void each(void *arg, const struct ical_event *e)
+static int each(void *arg, const struct ical_event *e)
 {
     char a[40], b[40]; time_t s = (time_t)e->start, t = (time_t)e->end; struct tm x, y; (void)arg;
     strftime(a, sizeof a, "%m-%d %H:%M", localtime_r(&s, &x)); strftime(b, sizeof b, "%m-%d %H:%M", localtime_r(&t, &y));
     size_t n = strlen(told);
     snprintf(told + n, sizeof told - n, "%s%s %s%s%s%s%s\n", a, e->all_day ? " all day" : "", b, *e->what ? " " : "", e->what, *e->where ? " @" : "", e->where);
+    return 0;
 }
 static long long at(int y, int m, int d) { struct tm t = { .tm_year = y - 1900, .tm_mon = m - 1, .tm_mday = d, .tm_isdst = -1 }; return mktime(&t); }
 static struct ical *read_all(const char *text, size_t n, size_t step, int *kept)
@@ -71,6 +77,19 @@ int main(void)
     static const char *const bad[] = { "<!doctype html><html>", "", "BEGIN:VCALENDAR\r\nVERSION:2.0\r\n", "{\"error\":1}" };
     for (int i = 0; i < 4; i++) { c = read_all(bad[i], strlen(bad[i]), 5, &kept); assert(kept == -1); ical_free(c); }
     c = read_all("BEGIN:VCALENDAR\nEND:VCALENDAR\n", 31, 5, &kept); assert(kept == 0); ical_free(c);
+    /* far years, with a clock that ends in 2038 as the Echo's does (mktime below) */
+    static const char far[] = HEAD EVENT("UID:1\r\nSUMMARY:x\r\nDTSTART:20260601T090000\r\nDTEND:20260601T100000\r\nRRULE:FREQ=MONTHLY;UNTIL=20991231T235959") EVENT("UID:2\r\nSUMMARY:y\r\nDTSTART:20260601T090000\r\nDTEND:20450701T100000") "END:VCALENDAR";
+    c = read_all(far, sizeof far - 1, 7, &kept); assert(kept == 2); is(on(c, at(2026, 7, 1), at(2026, 7, 2), NULL), "07-01 09:00 07-01 10:00 x\n06-01 09:00 07-01 10:00 y\n"); ical_free(c);
+    /* entries that ask for days without end: each a thousand years long, on every day of them; counted out by the last day of each year */
+    static const char zoned[] = "UID:%d\r\nDTSTART;TZID=America/Toronto:10130601T180000\r\nDTEND;TZID=America/Toronto:20261203T193000\r\nRRULE:FREQ=DAILY;UNTIL=20270203T235959Z", counted[] = "UID:%d\r\nDTSTART:20260101T180000\r\nRRULE:FREQ=YEARLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-366;COUNT=999";
+    for (int which = 0; which < 2; which++) {
+        char *big = malloc(700000); size_t n = (size_t)sprintf(big, "%s", HEAD TORONTO); clock_t began = clock();
+        for (int i = 0; i < 3000; i++) { n += (size_t)sprintf(big + n, "BEGIN:VEVENT\r\n"); n += (size_t)sprintf(big + n, which ? counted : zoned, i); n += (size_t)sprintf(big + n, "\r\nEND:VEVENT\r\n"); }
+        n += (size_t)sprintf(big + n, "END:VCALENDAR\r\n");
+        c = read_all(big, n, 1000, &kept); assert(kept == (which ? -1 : 3000));
+        if (!which) assert(ical_each(c, at(2026, 1, 1), at(2027, 1, 1), NULL, each, NULL) == -1);
+        ical_free(c); free(big); assert(clock() - began < 20 * CLOCKS_PER_SEC);
+    }
     /* rubbish: nothing breaks (the sanitizers watch), and nothing takes forever */
     srand(1); char *t = malloc(sizeof family);
     for (int i = 0; i < 500; i++) {

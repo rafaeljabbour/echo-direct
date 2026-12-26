@@ -52,6 +52,11 @@ async function main() {
   values.mute = true; assert.deepEqual([look(ready).cls, look(ready).title], ['bad', 'Not ready']); delete values.mute; delete values.online_updates; assert.deepEqual([...(look(ready), run('directMark()'))], ['ok', 'Answers directly']);
   assert.equal(look(all(ai(works, { goes_to: 'https://api.anthropic.com/v1' }), none, none)).title, 'Almost there'); assert.equal(run('homeMissing()').length, 1);
 
+  // the Echo's own sentences: a word on them where another language than English is spoken
+  const own = (o) => { ctx.d = { ...all(ai(works), part(works, { now: { model: 'm' } }), part(works, { now: { model: 'm', voice: 'v' } })), own: o }; run('have(d)'); return run('dirOwnSays()'); };
+  assert.equal(own({ language: '', state: 'ready' }), null); assert.equal(own({ language: 'pt-BR', state: 'ready' }), 'What the Echo says by itself is in Portuguese too'); assert.match(own({ language: 'ar', state: 'preparing' }), /being translated into Arabic$/);
+  assert.match(own({ language: 'x?', state: 'failed' }), /into x\? yet: the rest stays in English/); assert.match(run("dirSpeechRow('speak').text"), /stays in English/); assert.doesNotMatch(run("dirSpeechRow('listen').text"), /English/);
+
   // a key is known by its address, and a save names none
   ctx.d = all(ai(works), part(works), part(works, { url: HOME, goes_to: HOME, has_key: false })); run('have(d)');
   assert.equal(run("dirHasKey({ api: 'openai' })"), true); assert.equal(run("dirHasKey({ api: 'openai', url: 'https://elsewhere.example/v1' })"), false); assert.equal(run("dirHasKey({ api: 'anthropic' })"), false);

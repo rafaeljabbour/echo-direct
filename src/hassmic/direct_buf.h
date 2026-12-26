@@ -8,4 +8,7 @@ void puts_(struct buf *b, const char *s);
 void put_json(struct buf *b, const char *s);        /* as a JSON string, quotes included */
 void putf(struct buf *b, const char *fmt, ...) __attribute__((format(printf, 2, 3)));      /* at most 500 bytes */
 void buf_free(struct buf *b);
+/* Wherever a service's own words come in, before they are shown, logged or sent on: KEY in the N bytes at S (JSON or plain)
+ * becomes ****, also when only its beginning is there.  A key shorter than 6 is left: it could be any word */
+void mask_key(char *s, size_t n, const char *key);
 #endif

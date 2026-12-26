@@ -43,6 +43,31 @@ void put(struct buf *b, const void *d, size_t n)
     memcpy(b->p + b->n, d, n); b->n += n; b->p[b->n] = 0;
 }
 void puts_(struct buf *b, const char *s) { put(b, s, strlen(s)); }
+/* the byte written at S as itself, \/ or \u002f, and how long that is */
+static int written(const char *s, size_t n, size_t *len)
+{
+    char h[5] = ""; *len = 1;
+    if (*s != '\\' || n < 2) return (unsigned char)*s;
+    if (s[1] != 'u') { *len = 2; return (unsigned char)s[1]; }
+    if (n < 6) return '\\';
+    memcpy(h, s + 2, 4); *len = 6;
+    return (int)strtol(h, NULL, 16);
+}
+void mask_key(char *s, size_t n, const char *key)
+{
+    size_t kl = strlen(key), least = kl < 12 ? kl : 12, len;
+    if (kl < 6) return;
+    for (size_t i = 0; i < n; i++) {
+        size_t e = i, k = 0;
+        if (s[i] != key[0] && s[i] != '\\') continue;
+        while (k < kl && e < n) {
+            if (s[e] == key[k]) len = 1;
+            else if (written(s + e, n - e, &len) != (unsigned char)key[k]) break;
+            e += len; k++;
+        }
+        if (k >= least) { memset(s + i, '*', e - i); i = e - 1; }
+    }
+}
 void put_json(struct buf *b, const char *s)
 {
     size_t cap = strlen(s) * 6 + 3; char *t = malloc(cap);

@@ -32,7 +32,7 @@ class Cloud(BaseHTTPRequestHandler):
         if script.get(service): out = json.dumps(script[service].pop(0)).encode()
         if service == "gemini" and "gemini-tools" in fail and json.loads(body).get("reasoning_effort") != "none": code, out = 400, json.dumps({"error": {"message": fail["gemini-tools"]}}).encode()
         if service == "gemini" and "gemini-none" in fail and "tools" in json.loads(body): code, out = 400, json.dumps({"error": {"message": fail["gemini-none"]}}).encode()
-        if service in fail: code, out = fail[service][0], json.dumps(fail[service][1]).encode()
+        if service in fail: code, out = fail[service]; out = (out if type(out) is str else json.dumps(out)).encode()
         try:
             self.send_response(code); self.send_header("Content-Length", str(len(out))); self.end_headers()
             for i in range(0, len(out), 4097): self.wfile.write(out[i:i + 4097])            # odd pieces: samples cut in two
@@ -141,6 +141,14 @@ def page(proc, state, at):
     st, d = save({"routes": [{**page_b["routes"][0], "key": "K-NEW-12345678"}, page_b["routes"][1], {k: v for k, v in third.items() if k != "own"}]})
     assert st == 200 and used() == {"Work": "K-NEW-12345678", "Mine": "K-MINE-1234567", "Third": "K-NEW-12345678"} and len(saved()["keys"]) == 2, used()
     print("ok   page: two keys for one service stay with their AIs, however they are moved, and a page that is out of date changes nothing")
+    # a service that quotes the key: whole, cut off, or written otherwise in JSON
+    odd = "sk+odd/key==0123456789"; assert save({"routes": [{**work, "key": odd}]})[0] == 200
+    for words, kept in ((f"Incorrect API key provided: {odd}.", True), ("x" * 215 + odd, False), (f"wrong: {odd[:-4]}...", True)):
+        fail["gemini"] = (401, {"error": {"message": words}}); t = tried("0"); assert t["what"] == "key" and odd[:12] not in json.dumps(get()) and "***" in t["said"] and (not kept or t["said"].startswith(words[:5])), t
+    fail["gemini"] = (401, '{"error": {"message": "wrong: ' + odd.replace("+", "\\u002B").replace("/", "\\/") + '"}}'); t = tried("0"); assert t["said"].startswith("wrong: ***") and "odd" not in t["said"] and "789" not in t["said"], t
+    said[0] = "Hello?"; seen.clear(); proc.send_signal(signal.SIGUSR1); until(lambda: get()["trouble"], "a question's trouble"); fail.clear()
+    log = open(os.path.join(state, "log")).read(); assert "said: Incorrect API key provided: ****" in log and odd[:12] not in log and odd[:12] not in json.dumps(get()), "the key in clear"
+    print("ok   a key the service quotes is struck out: on the page and in the log")
     assert save(keyed)[0] == 200 and keys() == had
     clock = os.path.join(state, "clock-from")
     open(clock, "w").close(); seen.clear(); st, _ = post(b"test 0"); time.sleep(1); assert st == 200 and how(get())["0"] == "trying" and not seen, "asked before the clock was set"

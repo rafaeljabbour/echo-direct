@@ -465,6 +465,7 @@ static enum trouble ask(const char *what, const char *base, const char *path, co
     if (rc == HTTP_OK && r.status >= 200 && r.status < 300) return T_NONE;
     if (rc == HTTP_CANCELLED || rc == HTTP_ENDED) return T_CUT;
     if (rc) { fprintf(stderr, "direct: %s: %s\n", what, err); snprintf(said, sizeof said, "%s", err); return T_REACH; }
+    if (out->p) mask_key(out->p, out->n, key);
     enum trouble t = trouble_of(r.status, out);
     fprintf(stderr, "direct: %s: HTTP %d (%s)\n", what, r.status, troubles[t].id);
     if (said[0]) log_private("direct: %s said: %s", what, said);

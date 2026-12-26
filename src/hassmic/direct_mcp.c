@@ -68,7 +68,6 @@ static int hex4(const char *s) { for (int i = 0; i < 4; i++) if (!isxdigit((unsi
 static unsigned hexed(const char *s) { char t[5] = { s[0], s[1], s[2], s[3], 0 }; return (unsigned)strtoul(t, NULL, 16); }
 static void clean(struct buf *b, const char *token)
 {
-    size_t tl = strlen(token);
     if (!b->p) return;
     for (size_t i = 0, k; i < b->n; i += k) {
         if (!(k = ps_utf8_char(b->p + i, b->n - i))) { b->p[i] = '?'; k = 1; }
@@ -82,7 +81,7 @@ static void clean(struct buf *b, const char *token)
             else if (!v) memcpy(b->p + i + 2, "0020", 4);
         }
     }
-    if (tl >= 6) for (char *p = b->p; (p = memmem(p, b->n - (size_t)(p - b->p), token, tl)); p += tl) memset(p, '*', tl);
+    mask_key(b->p, b->n, token);
 }
 
 /* A line of an event stream; 1: the answer is there */

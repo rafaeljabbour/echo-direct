@@ -249,7 +249,7 @@ If the speaking service fails there is no voice to say it: the ring shows an err
   so do the names and descriptions of its tools with every question. What the AI asks a tool for goes to that service.
 - An alarm's words go to the speaking service, to be said aloud, and to the phone alert's address where there is one.
   That address is handled like a key.
-- Each key goes only to its own service, and is never logged. The settings page seals it on the way to the Echo and
+- Each key goes only to its own service, and is never logged: where a service quotes it in an answer, it is struck out first. The settings page seals it on the way to the Echo and
   never shows it again; a new address takes its key again. On the Echo the keys are in a file that root and `hassmic`
   can read: whoever gets a root shell there has them.
 - A server with an `http://` address gets its key and your audio unencrypted: only for your own network.

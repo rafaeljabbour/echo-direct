@@ -49,7 +49,7 @@ static pthread_once_t once = PTHREAD_ONCE_INIT;
 static struct {
     int phase, id, ready, failed; volatile int stop; const char *why; struct live_fault fault;
     const struct live_service *sv; struct ws ws; int wired;     /* the connection stands: it may be hung up */
-    char name[80], place[100]; void (*over)(const char *, const struct live_fault *); void (*kept)(const char *, const char *, const char *);
+    char name[80], place[100], key[400]; void (*over)(const char *, const struct live_fault *); void (*kept)(const char *, const char *, const char *);
     int16_t *mic; size_t mic_at, mic_n; unsigned lost;
     struct block *play, *play_end; size_t play_at, play_to, play_n;     /* the next sample in the first block, the room in the last, how many there are */
     int play_full; long long play_got;                  /* PLAY_MAX was reached: nothing more until all is played or cut; when the last of it came */
@@ -587,6 +587,7 @@ static void *owner(void *arg)
     while (n) pthread_join(t[--n], NULL);
     ws_close(&s.ws);
     void (*over)(const char *, const struct live_fault *) = s.over; struct live_fault f = s.fault; int failed = s.failed; char name[sizeof s.name];
+    mask_key(f.said, strlen(f.said), s.key);
     snprintf(name, sizeof name, "%s", s.name);
     pthread_mutex_lock(&mu); reset(); pthread_mutex_unlock(&mu);
     if (over) over(name, failed ? &f : NULL);
@@ -611,7 +612,7 @@ static int take(const struct live_ask *a, struct live_fault *f)
     else if (!(s.mic = malloc(MIC_MAX * 2))) { reset(); rc = fault(f, 503, "no memory"); }
     else {
         s.phase = SETUP; s.id++; s.sv = sv; s.over = a->over; s.kept = a->kept; s.ws.fd = -1;
-        snprintf(s.name, sizeof s.name, "%s", a->name); snprintf(s.place, sizeof s.place, "%s", a->place);
+        snprintf(s.name, sizeof s.name, "%s", a->name); snprintf(s.place, sizeof s.place, "%s", a->place); snprintf(s.key, sizeof s.key, "%s", a->key);
         rate_init(&mic_rate, RATE, sv->rate_in); rate_init(&play_rate, sv->rate_out, RATE);
     }
     pthread_mutex_unlock(&mu);
@@ -667,6 +668,7 @@ static int give_back(struct live_fault *f)      /* what was taken, after a failu
 {
     pthread_mutex_lock(&mu); s.wired = 0; int cut = s.stop && !s.failed; pthread_mutex_unlock(&mu);
     if (s.ws.fd >= 0) ws_close(&s.ws);
+    mask_key(f->said, strlen(f->said), s.key);
     pthread_mutex_lock(&mu); reset(); pthread_mutex_unlock(&mu);
     if (cut) { memset(f, 0, sizeof *f); f->status = LIVE_CUT; }
     return -1;

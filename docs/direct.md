@@ -92,6 +92,10 @@ The AI chooses these by itself; just ask. They run on the Echo ([`direct_tools.c
 | Movement, told once | "Tell me when something moves" |
 | Where speech goes | "Use home speech" |
 
+**A timer with a name says it** when its time is up: "Your pasta timer is done", then it rings. Two at once say both names, then ring together. An alarm with a name says that too ("Your alarm: work"),
+no louder than the Echo is turned to. The ring never waits: without the internet or a voice it rings on time without the name. During a question or a conversation the name comes once the Echo is free, if it still
+rings. "Stop" and the button end both. A timer without a name just rings, and a Show has the name on its screen as well.
+
 Timers, alarms and reminders survive a restart. A reminder that came due while the Echo was off is said late, up to twelve hours, and so is one
 that came due during a question or a conversation: it is kept until it was said.
 
@@ -150,7 +154,7 @@ first and at full volume after half a minute.
   By voice this needs the AI, and if that fails the alarm rings on.
 - **Turned down for the night?** It rings at volume 60 at least, and louder if the Echo is louder. Afterwards the volume is what it was.
   To choose another volume for alarms and timers: **Sound** > **Separate volumes**.
-- **It needs no internet, no AI and no speech service**, and rings in Do not disturb, over music and in a live conversation. During a question it waits for
+- **It needs no internet, no AI and no speech service** (only its name is not said then), and rings in Do not disturb, over music and in a live conversation. During a question it waits for
   the end of the answer. A routine or a reminder for the same time waits until you ended the ring: "wake me at seven" and "every day at seven, tell me the weather" go well together.
 - **After a restart** it rings on for the rest of its hour, or begins as soon as the Echo is back. One that did not ring yet and is more than ten minutes late does not ring any more: the Echo says that it was missed.
 
@@ -566,6 +570,7 @@ If the speaking service fails there is no voice to say it: the ring shows an err
   stays on the Echo (`state/direct-podcasts.json`), but the AI is told the title when you ask for one.
 - What a connected service's tools return, such as the names and states of your devices, goes to the AI that was asked, and
   so do the names and descriptions of its tools with every question. What the AI asks a tool for goes to that service.
+- The name of a timer or an alarm goes to the speaking service 20 seconds before it rings, as one short sentence. The sound of it stays in memory and is gone afterwards.
 - An alarm's words go to the speaking service, to be said aloud, and to your phone where one is set up. Texts to the phone pass through the ntfy server you chose, which can read them and
   keeps them for a while (ntfy.sh: twelve hours). Whoever knows the address can read them too, so it is handled like a key.
 - Each key goes only to its own service, and is never logged: where a service quotes it in an answer, it is struck out first. The settings page seals it on the way to the Echo and
@@ -628,6 +633,7 @@ before 2026-12-26 still asks the original project: update it once [from the PC](
 
 `tests/fake_direct.py` runs it on a PC against stand-ins of the services, the settings page included;
 `tests/fake_direct_ai.py` the ways to ask an AI;
+`tests/fake_direct_alarm.py` alarms and timers, and what says its name before it rings;
 `tests/fake_direct_faults.py` what happens when something goes wrong in the middle of a question, and servers with a certificate of their own;
 `tests/fake_direct_lossy.py` a network that loses what is sent;
 `tests/fake_direct_models.py` the services' lists and the suggested names;

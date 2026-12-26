@@ -4,7 +4,10 @@
 #include <time.h>
 #include "direct_buf.h"
 #include "json.h"
-void plans_start(void (*due)(void));        /* DUE: something waits to be said (plans_next); called again and again as long as it does */
+/* due: something waits to be said (plans_next); called again and again as long as it does.  voice: TEXT as sound, with the usual voice; it takes its time, -1: there
+ * is none.  first: that sound is said before what rings now, or in its middle; -1: the Echo is busy.  No core_lock held for any */
+struct plans_hooks { void (*due)(void); int (*voice)(const char *text, struct buf *pcm); int (*first)(const struct buf *pcm); };
+void plans_start(const struct plans_hooks *h);
 /* What the Echo says by itself once it is free: one queue, any thread, core_lock not held.  A reminder comes by its time, and is in
  * state/ until it was said; so does a routine, which is not said but asked of the usual AI, whose answer is said; an alarm rings, and is said only when it was missed; an alert (said twice; rings when there is no voice) and a note are said first, and a restart forgets them */
 enum item_kind { ITEM_TIMER, ITEM_REMINDER, ITEM_ROUTINE, ITEM_ALARM, ITEM_ALERT, ITEM_NOTE };      /* (the first four as numbers in state/) */

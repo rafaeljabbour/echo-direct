@@ -6,9 +6,8 @@
 #include "direct_plans.h"
 #include "json.h"
 
-/* due: something waits to be said (plans_next); called again and again as long as it does.  speech: "home" or "cloud"
- * chosen by voice, NULL reads the state into OUT; 0, or -1: no such service is set up */
-struct tool_hooks { void (*due)(void); int (*speech)(const char *where, char *out, size_t cap); };
+/* speech: "home" or "cloud" chosen by voice, NULL reads the state into OUT; 0, or -1: no such service is set up */
+struct tool_hooks { struct plans_hooks plans; int (*speech)(const char *where, char *out, size_t cap); };
 void tools_start(const struct tool_hooks *h);
 /* How an API wants a tool written: chat/completions, Claude's messages, OpenAI's Responses and Realtime, Gemini Live's functionDeclarations, MCP */
 enum tool_style { TOOLS_CHAT, TOOLS_CLAUDE, TOOLS_OPENAI, TOOLS_GEMINI, TOOLS_MCP };

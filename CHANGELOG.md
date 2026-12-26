@@ -2,6 +2,12 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-26 — "Your pasta timer is done"
+
+- **A timer with a name says it, then rings.** With several timers you now hear which one it is. An alarm with a name does the same. One without a name rings as before.
+- The ring never waits for the voice: without the internet it rings on time, only without the name. "Stop" and the button end both.
+- It costs one short sentence of your speaking service, and nothing for a timer that you cancel.
+
 ## 2026-12-26 — No more long waits for a lost packet
 
 - **A moment without Wi-Fi no longer makes a question wait for seconds.** When something sent to a service gets lost, the Echo tries over a second connection at once and takes

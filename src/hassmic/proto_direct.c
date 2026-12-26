@@ -1388,6 +1388,7 @@ static void answer(unsigned run, const int16_t *pcm, size_t n, int word, int kno
 /* Reminders that came due and what else the Echo says by itself (direct_plans.c has them), once it is free */
 static int waits;                           /* core_lock: something may be there, looked for now or as soon as it is free */
 static void due(void) { pthread_mutex_lock(&core_lock); waits = 1; pthread_cond_signal(&wake_worker); pthread_mutex_unlock(&core_lock); }
+static int own_words;                       /* core_lock: the worker is about to say something by itself */
 static int at_rest(void) { return !job && core_state() == IDLE && !live_on(); }        /* core_lock held */
 static void live_over(const char *name, long seconds, const struct fault *f)
 {
@@ -1423,12 +1424,33 @@ static int carry_out(unsigned run, const char *words)
     early_drop(); buf_free(&did); free(heard); free(a);
     return over;
 }
+/* The name of a timer (plans_hooks): made on a thread of its own, so that it neither waits for a question nor holds one up */
+#define NAME_S 10                           /* the longest: more is no name */
+static int name_data(void *arg, const void *d, size_t n) { struct buf *b = arg; put(b, d, n); return b->bad || b->n > NAME_S * SPEECH_RATE * 2; }
+static int name_voice(const char *text, struct buf *pcm)
+{
+    static const int never = 0; enum trouble t = T_ODD; int then = -1, o; stopper = &never;
+    if (!conf_load()) {
+        o = service_of(SAY, &then); hurry = then >= 0; t = voice_it(o, text, name_data, pcm); hurry = 0;
+        if (t && then >= 0) { pcm->n = 0; t = voice_it(then, text, name_data, pcm); }
+    }
+    conf_free();
+    return t ? -1 : 0;
+}
+static int name_first(const struct buf *pcm)
+{
+    pthread_mutex_lock(&core_lock);
+    int free_ = at_rest() && !own_words;
+    if (free_) core_ring_says(SPEECH_RATE, pcm->p, pcm->n & ~(size_t)1);
+    pthread_mutex_unlock(&core_lock);
+    return free_ ? 0 : -1;
+}
 static void remind(void)
 {
     char words[900]; enum item_kind kind; int n = plans_next(words, sizeof words, &kind);
     pthread_mutex_lock(&core_lock);
     unsigned run = gen; int go = n && at_rest();
-    if (go) stop_set(&stop_run, 0);
+    if (go) { stop_set(&stop_run, 0); own_words = 1; }
     pthread_mutex_unlock(&core_lock);
     if (!go) return;
     int none = conf_load();
@@ -1460,7 +1482,8 @@ static void *worker(void *arg)
             pthread_mutex_lock(&core_lock); early_on = 0; pthread_mutex_unlock(&core_lock); continue;
         }
         if (!job && done) { stop_set(&stop_run, 0); with = "learning"; pthread_mutex_unlock(&core_lock); learn(); continue; }
-        if (!job) { waits = 0; with = "what it says by itself"; pthread_mutex_unlock(&core_lock); remind(); speaker = 0; continue; }
+        if (!job) { waits = 0; with = "what it says by itself"; pthread_mutex_unlock(&core_lock); remind(); speaker = 0;
+            pthread_mutex_lock(&core_lock); own_words = 0; pthread_mutex_unlock(&core_lock); continue; }
         int what = job, quiet = alone, known = draft.gen == gen && draft.at && draft.at == core_talker_heard() && draft.t != T_CUT; unsigned run = gen;
         job = JOB_NONE; stop_set(&stop_run, 0); pace.end = ended;
         struct buf pcm = mic; memset(&mic, 0, sizeof mic);      /* the next request may begin meanwhile */
@@ -2096,7 +2119,7 @@ void direct_start(void)
     pthread_detach(t);
     if (!conf_load()) { zone_tell(); mcp_fresh(&conf); models_look(0); peers_fresh(1); wake_apply(); }        /* (said at once what is wrong with it) */
     conf_free();
-    tools_start(&(struct tool_hooks){ due, speech_choice });
+    tools_start(&(struct tool_hooks){ { due, name_voice, name_first }, speech_choice });
     sense_start();
     radio_begin();
     update_start(NULL);

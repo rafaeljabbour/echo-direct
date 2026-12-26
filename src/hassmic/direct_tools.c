@@ -258,7 +258,7 @@ int tools_have(const char *name, enum tool_user u)
 }
 
 static struct tool_hooks hook;
-void tools_start(const struct tool_hooks *h) { hook = *h; plans_start(h->due); }
+void tools_start(const struct tool_hooks *h) { hook = *h; plans_start(&h->plans); }
 static void no(struct buf *b, const char *why) { puts_(b, "{\"error\":"); put_json(b, why); puts_(b, "}"); }
 void text_of(const struct json *j, int t, char *out, size_t cap)
 {

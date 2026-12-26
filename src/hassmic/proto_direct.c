@@ -288,7 +288,7 @@ static int live_flag(int route, const char *key) { return json_bool(&conf, json_
 /* ---------------------------------------------------------------- asking a server */
 
 /* Why a service gave no answer, for the one who asked: said aloud, and shown on the settings page */
-enum trouble { T_NONE, T_CUT, T_REACH, T_CERT, T_CLOCK, T_KEY, T_CREDIT, T_BUSY, T_MODEL, T_DOWN, T_SLOW, T_REFUSED, T_ODD, T_HERE, T_KINDS };
+enum trouble { T_NONE, T_CUT, T_REACH, T_CERT, T_CLOCK, T_KEY, T_CREDIT, T_BUSY, T_MODEL, T_DOWN, T_SLOW, T_REFUSED, T_ODD, T_HERE, T_ROOM, T_KINDS };
 static const struct { const char *id, *say; } troubles[T_KINDS] = {
     [T_NONE] = { "none", "" }, [T_CUT] = { "cut", "" },
     [T_REACH] = { "unreachable", "Sorry, I can't reach %s right now." },
@@ -303,6 +303,7 @@ static const struct { const char *id, *say; } troubles[T_KINDS] = {
     [T_REFUSED] = { "refused", "%s didn't take that request. My settings page says why." },
     [T_ODD] = { "odd", "I didn't understand the answer from %s." },
     [T_HERE] = { "occupied", "Sorry, not now: %s." },            /* (nothing of the service's: `said` is why) */
+    [T_ROOM] = { "room", "%s ran out of room before it had an answer. My settings page says what helps." },
 };
 
 static __thread long long question_end;    /* the worker's question must be answered by then (limit_now's clock); 0: none runs, a request has its own time */
@@ -342,6 +343,8 @@ static enum trouble trouble_from(int status, const char *code)
         strcasestr(said, "usage limits") || strcasestr(said, "exceeded your current quota") || (status == 429 && strcasestr(said, "billing"))) return T_CREDIT;
     if (status == 401 || status == 403 || !strcmp(code, "invalid_api_key") || strcasestr(said, "api key not valid") || strcasestr(said, "invalid api key")) return T_KEY;
     if (status == 429 || strstr(code, "rate_limit")) return T_BUSY;
+    /* longer than the model takes: llama.cpp, Ollama, LM Studio, vLLM, OpenAI; Claude; Gemini (their words, read 2026-12) */
+    if (strcasestr(said, "context length") || strcasestr(said, "context size") || strcasestr(said, "context window") || strcasestr(said, "prompt is too long") || strcasestr(said, "input token count")) return T_ROOM;
     if (status == 404 || !strcmp(code, "model_not_found")) return T_MODEL;
     return status >= 500 ? T_DOWN : T_REFUSED;
 }
@@ -914,9 +917,20 @@ static void told_first(struct buf *b)
     if (conf_str(0, "place", "", place, sizeof place)[0]) { puts_(b, " The speaker is in "); puts_(b, place); puts_(b, "."); }
 }
 
+static const char there_is_more[] = "There is more, but I stop here. Ask me to go on.";
+/* T, an answer that its AI could not write to the end: up to its last whole sentence or line, and that there is more */
+static void cut_short(struct buf *t)
+{
+    puts_(t, " "); if (t->bad) return;
+    size_t n = spoken_piece(t->p, t->n - 1); const char *line = strrchr(t->p, '\n');
+    if (line && (size_t)(line - t->p) > n) n = (size_t)(line - t->p);
+    t->p[t->n = n] = 0; puts_(t, "\n\n"); puts_(t, there_is_more);
+}
+
 /* ROUTE's answer to Q: to be freed, or NULL.  WHO: whose tools it has, 0 none.  EARLIER: the last turns are sent along.  ABOUT: its instructions,
- * NULL what every AI is told.  DID: what it did for it */
-struct question { const char *q; enum tool_user who; int earlier; const char *about; struct buf *did; char *answer; };
+ * NULL what every AI is told.  DID: what it did for it.  TRY_: only to see whether it answers: no tool is run.  MOST:
+ * only to see how much it reads, so many tokens of an answer are enough.  read: the tokens it says it was sent, 0 unknown */
+struct question { const char *q; enum tool_user who; int earlier; const char *about; struct buf *did; int try_, most; char *answer; long long read; };
 static enum trouble think_as(int route, const struct names *names, void *arg)
 {
     struct question *of = arg; const char *q = of->q, *model = names->model; int earlier = of->earlier; struct buf *did = of->did; enum trouble why = T_ODD;
@@ -933,10 +947,10 @@ static enum trouble think_as(int route, const struct names *names, void *arg)
         struct buf b = { 0 }, out = { 0 }, tools = { 0 }; struct json j = { 0 }; struct ai_said s = { 0 }; int lent = 0;
         const char *e = no & NO_EFFORT ? at->least : effort;
         if (!(no & NO_TOOLS)) { tools_list(&tools, way->tools, of->who); if (hands && !(no & NO_HANDS)) lent = mcp_list(&tools, way->tools); }
-        way->body(&b, &(struct ai_ask){ .model = model, .effort = e, .about = about.p ? about.p : "", .talk = &talk, .tools = &tools, .last = round == ROUNDS });      /* (the last time it says what came of it) */
+        way->body(&b, &(struct ai_ask){ .model = model, .effort = e, .about = about.p ? about.p : "", .talk = &talk, .tools = &tools, .last = round == ROUNDS, .most = of->most });      /* (the last time it says what came of it) */
         b.bad |= talk.bad | about.bad | tools.bad; more = 0;
         why = ask(model, base, way->path, way->auth, key, way->headers, &b, &out);
-        if (why == T_REFUSED) {             /* once more without what it may be for: some models take no tools, some no effort, and some not both */
+        if (why == T_REFUSED || why == T_ROOM) {        /* once more without what it may be for: some models take no tools, some no effort, and some not both */
             int less = strcmp(e, at->least) && (strcasestr(said, "effort") || strcasestr(said, "thinking")) ? NO_EFFORT : lent ? NO_HANDS : tools.n && !did->n && strcasestr(said, "tool") ? NO_TOOLS : 0;
             if (less) {
                 fprintf(stderr, "direct: %s: once more without %s\n", model, less == NO_EFFORT ? "an effort" : less == NO_HANDS ? "the connected services' tools" : "tools");
@@ -948,10 +962,14 @@ static enum trouble think_as(int route, const struct names *names, void *arg)
             why = T_ODD;
             if (learned) { spare_it((struct use){ "ai", route }, no); learned = 0; }
             if (out.p && !json_parse(&j, out.p, out.n)) way->read(&j, &s);
-            if (s.n && round < ROUNDS) {
+            of->read = s.read;
+            if (of->most || (s.n && of->try_)) answer = strdup("");
+            else if (s.n && round < ROUNDS) {
                 use_tools(&s, of->who, place, did); more = 1;
                 ai_comma(&talk); put(&talk, s.own.p, s.own.n); way->told(&talk, s.use, s.n); talk.bad |= s.own.bad;
             } else if (s.refused) answer = strdup("Sorry, I can't help with that one.");
+            else if (s.text.n && s.cut) { cut_short(&s.text); if (!s.text.bad) { answer = s.text.p; s.text = (struct buf){ 0 }; } }
+            else if (s.cut) { why = T_ROOM; fprintf(stderr, "direct: %s: at its limit before the answer began\n", model); }       /* (thinking counts) */
             else if (s.text.n && !s.text.bad) { answer = s.text.p; s.text = (struct buf){ 0 }; }
             if (!more && !answer) fprintf(stderr, "direct: %s: an answer without text\n", model);
         }
@@ -1125,7 +1143,6 @@ static size_t heard_of(const char *text, const struct mark *mark, size_t n, size
  * that nobody waits for, and what plays bridges the wait */
 static int speak(unsigned run, const char *written, int listen, char **said_)
 {
-    static const char more[] = "There is more, but I stop here. Ask me to go on.";
     static double pace = 15.0 / (SPEECH_RATE * 2);      /* bytes of text for a byte of sound, as it was last.  The worker's */
     struct speech s = { .gen = run }; struct buf plain = { 0 }, marks = { 0 }; int then, o = service_of(SAY, &then), left = 0; enum trouble t = T_NONE; pthread_t ear; size_t at = 0, n;
     spoken(&plain, written);
@@ -1136,7 +1153,7 @@ static int speak(unsigned run, const char *written, int listen, char **said_)
     while (!t && !left && text[at]) {
         size_t before = atomic_load(&s.sent);
         left = before / (SPEECH_RATE * 2 / 1000) >= (size_t)patience(ALOUD_S);
-        const char *now = left ? more : text + at;
+        const char *now = left ? there_is_more : text + at;
         s.more = at > 0;
         hurry = then >= 0; t = say_piece(o, now, &s, &n); hurry = 0;
         if (t && t != T_CUT && atomic_load(&s.sent) == before && then >= 0) {
@@ -1158,9 +1175,9 @@ static int speak(unsigned run, const char *written, int listen, char **said_)
         if (!t && !left && !s.cut) *said_ = strdup(written);
         else {
             size_t end = marks.n >= sizeof(struct mark) ? ((const struct mark *)(const void *)(marks.p + marks.n))[-1].sound : 0;
-            if (left && s.heard > end) s.heard = end;      /* (what plays then is `more`) */
+            if (left && s.heard > end) s.heard = end;      /* (what plays then is there_is_more) */
             n = marks.bad ? 0 : heard_of(text, (const struct mark *)(const void *)marks.p, marks.n / sizeof(struct mark), s.heard, pace);
-            struct buf b = { 0 }; put(&b, text, n); if (left && !t && !s.cut) { puts_(&b, " "); puts_(&b, more); }
+            struct buf b = { 0 }; put(&b, text, n); if (left && !t && !s.cut) { puts_(&b, " "); puts_(&b, there_is_more); }
             *said_ = b.bad ? NULL : b.p ? b.p : strdup("");
         }
     }
@@ -1785,6 +1802,36 @@ static void clock_wait(void)
     sntp_enabled(1);
     for (int i = 0; i < 150 && !clock_synced(); i++) usleep(100000);
 }
+/* Whether O's AI has room for a question.  A server at home often has little, and some then leave out the start and say nothing (Ollama).  So it gets all that a
+ * real question brings along, and once more with as much again as a few turns of a conversation: it has to count more tokens then.  Its answer does not
+ * matter here, and without its start it may never end.  One that does not count, or does not take the limit of the answer, is believed */
+static enum trouble try_room(int o, struct question a)
+{
+    struct buf longer = { 0 }; enum trouble t; long long first = 0; a.most = 16;
+    if (!(t = with_names(THINK, o, think_as, &a)) && (first = a.read)) {
+        free(a.answer); a.answer = NULL;
+        puts_(&longer, a.q); puts_(&longer, " Leave out what follows, it is only to be long:");
+        for (int i = 0; i < 8; i++) { puts_(&longer, " "); puts_(&longer, always); }
+        if (!longer.bad) a.q = longer.p;
+        t = with_names(THINK, o, think_as, &a);
+        if (!t && !longer.bad && a.read < first + (long long)longer.n / 8) {        /* (a token is about 4 bytes) */
+            fprintf(stderr, "direct: a question is cut: %lld tokens, and %lld with %zu bytes more\n", first, a.read, longer.n); t = T_ROOM;
+        }
+    }
+    free(a.answer); buf_free(&longer);
+    return t == T_REFUSED ? T_NONE : t;
+}
+/* Whether it answers; one whose room we do not know, with all that a question brings along */
+static enum trouble try_ai(int o)
+{
+    struct buf did = { 0 }; const int unknown = !ai_of(o)->base; enum trouble t = T_NONE;
+    struct question a = { .q = "Say hello in one short sentence.", .who = unknown ? FOR_TURN : 0, .did = &did, .try_ = 1 };
+    if (unknown && direct_running()) mcp_fresh(&conf);
+    if (unknown) t = try_room(o, a);
+    if (!t) { said[0] = 0; t = with_names(THINK, o, think_as, &a); }
+    free(a.answer); buf_free(&did);
+    return t;
+}
 static enum trouble try_one(struct use u)
 {
     enum trouble t = T_ODD; size_t bytes = 0;
@@ -1799,10 +1846,7 @@ static enum trouble try_one(struct use u)
     } else if (!strcmp(u.as, "live")) {
         if (direct_running()) mcp_fresh(&conf);         /* with all that a conversation is given */
         t = with_names(LIVE, u.o, live_as, &(struct opening){ .try_ = 1 });
-    } else {
-        struct buf did = { 0 };
-        free(think(u.o, "Say hello in one short sentence.", 0, &did, &t)); buf_free(&did);
-    }
+    } else t = try_ai(u.o);
     return t;
 }
 /* the first of WANTED, by the settings as they are now: it may be in them no longer */

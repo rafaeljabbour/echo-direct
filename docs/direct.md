@@ -55,7 +55,8 @@ may use what is sent there [to improve its products](https://ai.google.dev/gemin
   **Load the current settings** brings the current ones while what you typed stays.
 - **How each one did last** is beside its name: "Works", "Key refused", "Not tried yet" and so on, from your questions and from
   tests. After a change of its key, model or address, saving tests that service once with one tiny request; saving anything
-  else tests nothing. **Test** does it again.
+  else tests nothing. **Test** does it again. An AI on a server that is not OpenAI, Claude or Gemini is tested with a whole question, to see
+  [whether it has room](#a-server-of-your-own-needs-room) for it.
 - **Switch to Home Assistant** (folded) changes the mode. The Echo's software starts again for it.
 
 The **Overview** shows whether the Echo is ready ("Ready" only when the AI, listening and speaking each worked the last time), who answers to which name, whether your speech is handled at home or in
@@ -479,6 +480,20 @@ speech is billed by the minute, and perhaps nobody is in the room any more. A qu
 What is written for the eye is not read aloud: asterisks, headings, bullets, code marks and emoji. Of a link you hear its words, of a bare address the
 name of the site. An Echo Show shows the answer as it was written.
 
+## A server of your own needs room
+
+With every question goes what the AI has to know: its instructions, the tools, and what was said before. That is about 3,300 tokens before anybody has said much (measured with
+qwen3 on 2026-12-26), and more with [connections](#connections). Servers at home often start a model with less room than a conversation needs. Ollama takes
+[4,096 tokens](https://docs.ollama.com/context-length) on a computer with less than 24 GB of graphics memory.
+
+**Test** finds this out and says **Too little room**. Give the model 16,000 tokens or more; it then needs more memory. In Ollama that is **Context length** in the app's
+settings, or `OLLAMA_CONTEXT_LENGTH=16000`; in llama.cpp `--ctx-size 16000`; in LM Studio **Context Length** when the model is loaded; in vLLM `--max-model-len`.
+
+What servers do with a question that is too long: llama.cpp [refuses it](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/server-context.cpp).
+Ollama, with many models, [leaves out its beginning](https://github.com/ollama/ollama/blob/main/llm/llama_server.go) (`truncating input prompt`), says nothing and answers all the same, without its instructions
+or tools. Tried with Ollama 0.40.26 and room for 2,048 tokens: questions of 2,300 and 3,500 tokens were both counted as 1,026. So the test first sends
+a question and a longer one, for a few words of an answer each, and the server has to count more tokens for the second. That needs no knowledge of the server or the model. A server that does not count is believed.
+
 ## When something fails
 
 The Echo says why, and the AI page keeps the last reason with the service's own words.
@@ -493,6 +508,8 @@ The Echo says why, and the AI page keeps the last reason with the service's own 
 | "... doesn't know the model" | the AI's model is misspelled or gone, and its service has no other of that kind: pick one with **Change** |
 | "... is having trouble right now" | the service itself is down |
 | "... took too long to answer" | see below |
+| "... ran out of room before it had an answer" | the question, or what the AI thought about it, was longer than it can take: see below |
+| "There is more, but I stop here. Ask me to go on." | the answer was longer than the service writes at once, or than ten minutes. Say "go on" |
 | "I don't know what time it is yet" | the Echo started a moment ago; if it stays so, it cannot reach a time server (NTP) |
 
 **How long it may take.** A question has three minutes from its last word to its answer, tools included, because a computer at home may be

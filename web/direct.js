@@ -100,6 +100,7 @@ const DIR_TROUBLE = {
   credit: ['No credit', 'has no credit left, or reached its spending limit', 'Top up or raise the limit at the service.'], busy: ['Too busy', 'got too many requests', 'Wait a minute and try again.'],
   model: ['Unknown model', 'does not know the model', 'Check the model\'s name with Change.'], down: ['Out of order', 'has trouble of its own', 'There is nothing to repair here: try again later.'],
   refused: ['Refused', 'did not take the request', ''], clock: ['No time yet', 'could not be checked: the Echo does not know the time yet', 'It asks the internet for it. Try again in a minute.'], slow: ['Too slow', 'took too long to answer', 'Try again. A computer at home may need a smaller model.'], odd: ['Odd answer', 'gave an answer the Echo did not understand', 'Is it the right address and model?'], cut: ['Interrupted', 'was interrupted', ''], occupied: ['Not now', 'was not possible just then', ''],
+  room: ['Too little room', 'has too little room', 'A question and its answer do not fit. On your own computer, give the model a longer context: 16,000 tokens or more. Elsewhere, set Thinking to Low with Change.'],
 };
 const dirDid = (what) => DIR_TROUBLE[what] || [what, 'failed', ''];
 

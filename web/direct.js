@@ -92,6 +92,11 @@ const DIR_TROUBLE = {
   refused: 'It did not take the request', odd: 'Its answer was not understood', cut: 'Interrupted',
 };
 
+// The services one can talk with live (src/hassmic/live_<id>.c): what they use when nothing is chosen, and their voices
+const DIR_LIVE = {
+  gemini: { model: 'gemini-live-1', voices: ['Aoede', 'Charon', 'Fenrir', 'Kore', 'Leda', 'Orus', 'Puck', 'Zephyr'], list: 'https://ai.google.dev/gemini-api/docs/models' },
+  openai: { model: 'gpt-realtime-2.1', voices: ['alloy', 'ash', 'ballad', 'cedar', 'coral', 'echo', 'marin', 'sage', 'shimmer', 'verse'], list: 'https://platform.openai.com/docs/models' },
+};
 const dirServiceOf = (r) => r.api === 'anthropic' && !r.url ? 'anthropic' : r.url && r.url.replace(/\/+$/, '') === DIR_SERVICE.gemini.url ? 'gemini' : !r.url && r.api !== 'anthropic' ? 'openai' : 'other';
 const dirNames = (text) => text.split(',').map((x) => x.trim()).filter(Boolean);
 const dirGoesTo = (e) => (e.url || (e.api === 'anthropic' ? 'https://api.anthropic.com/v1' : 'https://api.openai.com/v1')).replace(/\/+$/, '');
@@ -100,7 +105,7 @@ const dirGoesTo = (e) => (e.url || (e.api === 'anthropic' ? 'https://api.anthrop
 function dirConfig(d) {
   const one = (e, keep, fields) => { const o = { keep }; for (const f of fields) if (e[f]) o[f] = e[f]; if (e.backup) o.backup = one(e.backup, `${keep}-backup`, fields); return o; };
   const o = { listen: one(d.listen, 'listen', ['url', 'model', 'language']), speak: one(d.speak, 'speak', ['url', 'model', 'voice']),
-    routes: d.routes.map((r, i) => ({ ...one(r, String(i), ['title', 'api', 'url', 'model', 'effort']), names: [...r.names] })) };
+    routes: d.routes.map((r, i) => ({ ...one(r, String(i), ['title', 'api', 'url', 'model', 'effort']), names: [...r.names], ...(r.live ? { live: { ...r.live } } : {}) })) };
   for (const f of ['prompt', 'place']) if (d[f]) o[f] = d[f];
   o.zone = Intl.DateTimeFormat().resolvedOptions().timeZone || d.zone;       // the Echo has nobody else to ask
   if (d.ring) o.ring = { home: d.ring.home, cloud: d.ring.cloud };
@@ -162,6 +167,39 @@ function dirForm(title, save, remove) {
   return { m, show: (...fields) => { m.body.append(...fields, h('div', { class: 'field' }, msg)); m.show(); } };
 }
 
+// An AI's live conversations, a part of its form.  service(): the one chosen there; called(): what one says to reach it
+function dirLiveFields(was, service, called) {
+  const l = was || { on: false }, tick = (id, on, text, ...help) => { const i = h('input', { type: 'checkbox', id, checked: !!on, onchange: () => paint() });
+    return [i, h('div', { class: 'field' }, h('label', { for: id, class: 'dir-tick' }, i, ' ', text), h('p', { class: 'help' }, help))]; };
+  const says = h('b', {}), [on, onField] = tick('dir-live', l.on, 'Talk live', 'A real conversation, back and forth, that you can interrupt. Say ', says, '. While it lasts, the Echo sends all it hears to this service, not just your question, and that costs more than questions do. The ring is lit all the time. “Stop”, the action button or 20 seconds of silence end it.');
+  const [always, alwaysField] = tick('dir-live-always', l.always, 'Always', 'Every question to this AI starts a conversation. Otherwise only when you ask for one.');
+  const voices = h('datalist', { id: 'dir-live-voices' }), voice = dirInput('dir-live-voice', l.voice, { list: 'dir-live-voices', placeholder: 'the usual one', maxlength: '60' });
+  const model = dirInput('dir-live-model', l.model, { maxlength: '90' }), modelHelp = h('p', { class: 'help' });
+  const words = (dir.wake || []).filter((w) => !w.on || w.live), taken = dir.routes.find((r) => r.live && r.live !== was && r.live.on && r.live.wake);
+  const wake = h('select', { id: 'dir-live-wake', disabled: !!taken }, h('option', { value: '' }, 'None'), words.map((w) => h('option', { value: w.id }, w.name)));
+  wake.value = l.wake || ''; if (wake.selectedIndex < 0) wake.value = '';
+  const more = h('div', { class: 'dir-live-more' }, alwaysField,
+    words.length ? dirField('dir-live-wake', 'A wake word of its own', wake, taken ? `${taken.title} has one, and only one AI can.` : 'This word leads straight into a conversation, faster than asking for one. Your usual wake word stays.') : null,
+    h('div', { class: 'field' }, h('label', { for: 'dir-live-voice' }, 'Voice'), voice, voices), h('div', { class: 'field' }, h('label', { for: 'dir-live-model' }, 'Live model'), model, modelHelp));
+  const box = h('div', { class: 'dir-live' }, onField, more);
+  const paint = (changed) => {
+    const s = DIR_LIVE[service()];
+    box.classList.toggle('hidden', !s); more.classList.toggle('hidden', !on.checked);
+    says.textContent = `“${homeWake()}, talk to ${called()}”`;
+    if (!s) return;
+    if (changed) voice.value = model.value = '';           // they were the other service's
+    voices.replaceChildren(...s.voices.map((v) => h('option', { value: v }))); model.placeholder = s.model;
+    modelHelp.replaceChildren('Empty: the usual one. Only a model made for live conversations works: ', dirLink(s.list, 'its models'), '.');
+  };
+  const value = () => {
+    if (!DIR_LIVE[service()] || (!on.checked && !was)) return null;
+    const o = { on: on.checked, service: service(), always: always.checked };
+    for (const [k, el] of [['voice', voice], ['model', model], ['wake', wake]]) if (el.value.trim()) o[k] = el.value.trim();
+    return o;
+  };
+  return { box, paint, value };
+}
+
 // One AI: a new one, or number I
 function dirAiForm(i) {
   const r = i === undefined ? { title: '', api: 'anthropic', names: [], model: '' } : dir.routes[i];
@@ -180,10 +218,14 @@ function dirAiForm(i) {
     if (u) e.url = u;
     if (effort.value) e.effort = effort.value;
     if (i !== undefined) e.keep = String(i);
+    const l = live.value(); if (l) e.live = l;
     return e;
   };
+  const live = dirLiveFields(r.live, () => service.value, () => dirNames(names.value)[0] || title.value.trim() || DIR_SERVICE[service.value].name.split(' ')[0]);
+  names.oninput = title.oninput = () => live.paint();
   const paint = (changed) => {
     const s = DIR_SERVICE[service.value];
+    live.paint(changed);
     urlField.classList.toggle('hidden', s.url !== null);
     list.replaceChildren(...s.models.map((x) => h('option', { value: x })));
     if (changed) model.value = s.models[0] || '';
@@ -215,7 +257,7 @@ function dirAiForm(i) {
     dirField('dir-names', 'Names', names, 'What you say after the wake word to ask this one, such as "smart" or "my computer". Several with commas between them; none for the AI that answers when no name is said.'),
     h('div', { class: 'field' }, h('label', { for: 'dir-model' }, 'Model'), model, list, modelHelp),
     h('div', { class: 'field' }, h('label', { for: 'dir-key' }, 'Key'), key, keyHelp),
-    dirField('dir-effort', 'Thinking', effort, 'How long it thinks before it answers. Usual: low for Claude, the model\'s own for the others. Not every model has this.'));
+    dirField('dir-effort', 'Thinking', effort, 'How long it thinks before it answers. Usual: low for Claude, the model\'s own for the others. Not every model has this.'), live.box);
   title.focus();
 }
 
@@ -266,14 +308,19 @@ async function dirChange(fn, done) {
 }
 
 const dirBtn = (k, text, onclick, more = {}) => h('button', { 'data-k': k, onclick, ...more }, text);
+function dirLiveSays(r) {
+  const w = r.live.wake && (dir.wake || []).find((x) => x.id === r.live.wake && x.live);
+  return [r.live.always ? 'every question starts a conversation' : `“${homeWake()}, talk to ${r.names[0] || r.title}”`, w ? `or just “${w.name}”` : null].filter(Boolean).join(', ');
+}
 function dirAiRow(r, i) {
   const says = r.names.length ? r.names.map((n) => `“${n}”`).join(' or ') : null, own = dirServiceOf(r) === 'other';
   return h('div', { class: 'row info' },
     h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, h('span', {}, r.title), i === 0 ? h('span', { class: 'badge acc' }, 'Default') : null),
       h('p', { class: 'help dir-says' }, i === 0 ? `Answers when you say no name${says ? `, or ${says}` : ''}` : says ? `Answers when you say ${says} first` : 'Has no name yet, so nothing reaches it: give it one with Change'),
-      h('div', { class: 'row-val' }, h('span', { class: 'row-val-sub' }, `${r.model} · ${own ? r.goes_to : DIR_SERVICE[dirServiceOf(r)].name}`)), dirResult(String(i))),
+      h('div', { class: 'row-val' }, h('span', { class: 'row-val-sub' }, `${r.model} · ${own ? r.goes_to : DIR_SERVICE[dirServiceOf(r)].name}`)),
+      r.live && r.live.on ? h('div', { class: 'row-val' }, h('span', { class: 'badge' }, 'Live'), h('span', { class: 'row-val-sub' }, dirLiveSays(r))) : null, dirResult(String(i)), dirResult(`live-${i}`)),
     h('div', { class: 'ctl btns' }, i ? dirBtn(`first ${i}`, 'Make default', () => dirChange((c) => c.routes.unshift(...c.routes.splice(i, 1)), `${r.title} answers when no name is said`)) : null,
-      dirBtn(`test ${i}`, 'Test', () => dirTry(String(i)), { 'aria-label': `Test ${r.title}` }), dirBtn(`change ${i}`, 'Change…', () => dirAiForm(i), { 'aria-label': `Change ${r.title}` })));
+      dirBtn(`test ${i}`, 'Test', () => dirTry(String(i)), { 'aria-label': `Test ${r.title}` }), r.live && r.live.on ? dirBtn(`test live-${i}`, 'Test live', () => dirTry(`live-${i}`), { 'aria-label': `Test a live conversation with ${r.title}` }) : null, dirBtn(`change ${i}`, 'Change…', () => dirAiForm(i), { 'aria-label': `Change ${r.title}` })));
 }
 const dirPlaceOf = (s) => `${s.home ? 'At home' : 'In the cloud'} · ${s.url ? s.goes_to : 'OpenAI'}`;
 const dirReady = (s) => s.has_key || s.url;

@@ -69,9 +69,10 @@ function homeTimers() {
 }
 
 function homeTry() {
-  const w = homeWake(), named = dir.routes.slice(1).find((r) => r.names.length), bright = dir.routes[0];
+  const w = homeWake(), talks = dir.routes.find((r) => r.live && r.live.on), named = dir.routes.slice(1).find((r) => r.names.length), bright = dir.routes[0];
   const list = [['what is the time in Tokyo?', 'any question'], ['set a pasta timer for nine minutes', 'then: “how long is left?”'], ['remind me every weekday at seven to take my vitamins', 'spoken aloud'],
     [dir.place ? 'do I need an umbrella tonight?' : 'what is the weather in Paris?', dir.place ? `for ${dir.place.split(',')[0]}` : 'or add your town on the AI page'], ['a bit louder', 'or “volume thirty”'],
+    talks ? [`talk to ${talks.names[0] || talks.title}`, 'a conversation; “stop” ends it'] : null,
     named && bright ? [`${named.names[0]}, why is the sky blue?`, `${named.title} answers this one`] : null, ['stop', 'ends a ringing timer, an answer or music']].filter(Boolean);
   return titled('Try saying', h('ul', { class: 'home-say' }, list.map(([say, more]) => h('li', {}, h('b', {}, `“${w}, ${say}”`), h('span', {}, more)))));
 }
@@ -123,11 +124,11 @@ function directWakePaint() {
   if (!wakeWordBox) return;
   const words = (dir && dir.wake) || [], on = words.filter((w) => w.on).map((w) => w.id);
   const pick = async (id) => { try { await dirPost(`wake ${id}`); toast(`The Echo listens for “${homeWake()}” now`); } catch (e) { toast(errText(e)); } };
-  const sel = h('select', { id: 'wake-pick', 'data-k': 'wake', disabled: words.length < 2, onchange: () => pick(sel.value) }, words.map((w) => h('option', { value: w.id }, w.name)));
+  const sel = h('select', { id: 'wake-pick', 'data-k': 'wake', disabled: words.length < 2, onchange: () => pick(sel.value) }, words.filter((w) => !w.live).map((w) => h('option', { value: w.id }, w.name)));
   if (on.length) sel.value = on[0];
   const amazon = settingValue('wake_engine') === undefined || settingValue('wake_engine') === 'amazon';
   keepFocus(wakeWordBox, () => wakeWordBox.replaceChildren(titled('Wake word', h('div', { class: 'row val' }, h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, h('label', { for: 'wake-pick' }, 'The Echo listens for')),
-    h('p', { class: 'help' }, !dir ? 'Reading…' : words.length > 1 ? 'Say this word first, then your question' : amazon ? ['This is the only one on the Echo. Amazon\'s others (Echo, Computer, …) come with ', h('a', { href: '#/models/davs' }, 'Download from Amazon'), '.'] : 'This is the only one its engine has.')), h('div', { class: 'ctl' }, sel)))));
+    h('p', { class: 'help' }, !dir ? 'Reading…' : words.some((x) => x.live) ? `Say this word first, then your question. “${words.find((x) => x.live).name}” starts a live conversation (AI page)` : words.length > 1 ? 'Say this word first, then your question' : amazon ? ['This is the only one on the Echo. Amazon\'s others (Echo, Computer, …) come with ', h('a', { href: '#/models/davs' }, 'Download from Amazon'), '.'] : 'This is the only one its engine has.')), h('div', { class: 'ctl' }, sel)))));
 }
 
 // ---------------------------------------------------------------- Music Assistant's pairing token (the Music page)

@@ -2,6 +2,11 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-26 — No more long waits for a lost packet
+
+- **A moment without Wi-Fi no longer makes a question wait for seconds.** When something sent to a service gets lost, the Echo tries over a second connection at once and takes
+  the first that works. A service that is only thinking is not asked twice. When a step takes far longer than usual, the log says why (`direct: slow:`).
+
 ## 2026-12-26 — Echo Dot 3: no more restart after a day and a half
 
 - **An Echo Dot 3 no longer runs out of memory after about 35 hours.** Amazon's app starter kept trying to start a

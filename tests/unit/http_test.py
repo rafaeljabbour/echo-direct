@@ -4,11 +4,12 @@ TLS 1.3 alone (Home Assistant's "Modern" profile) and TLS 1.2 alone, certificate
 self-signed one, one for another name, one run out; bodies by length, by chunks and by the connection's end, one cut
 off; redirects (relative, absolute, to another origin without the caller's headers, to plain http:// refused where
 asked, too many, 303 and a POST); a POST's body; the low speed limit, the whole's time, a stop from another thread, the
-reader ending it; addresses and headers refused; one connection for several requests, and what ends it.
+reader ending it; addresses and headers refused; one connection for several requests, and what ends it; a second one
+beside a connection that is slow or lets nothing through.
 
     python3 tests/unit/http_test.py build/http_test
 """
-import datetime, hashlib, ipaddress, os, socket, ssl, subprocess, sys, tempfile, threading, time
+import ctypes, datetime, hashlib, ipaddress, os, socket, ssl, struct, subprocess, sys, tempfile, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from cryptography import x509
@@ -110,6 +111,9 @@ class H(BaseHTTPRequestHandler):
         if p == "/last": self.close_connection = True; return self.send(200, b"goodbye")      # closed without having said so
         if p == "/says": return self.send(200, b"goodbye", headers=[("Connection", "close"), ("Content-Length", "7")])
         if p == "/first" and not first: self.close_connection = True; return                   # it had closed as the request came
+        if p == "/deaf":                                       # nothing arrives over this connection after its answer: a filter that drops all (SO_ATTACH_FILTER)
+            self.send(200, b"goodbye"); self.wfile.flush(); time.sleep(0.1); drop = ctypes.create_string_buffer(struct.pack("HBBI", 6, 0, 0, 0))
+            self.connection.setsockopt(socket.SOL_SOCKET, 26, struct.pack("HP", 1, ctypes.addressof(drop))); return
         if p == "/404": return self.send(404, b"no such thing")
         if p == "/rel/a": return self.send(302, headers=[("Location", "b")])
         if self.path == "/ftp": return self.send(302, headers=[("Location", "ftp://127.0.0.1/x")])
@@ -373,15 +377,41 @@ def runs(*args):
     came.clear(); r = subprocess.run([BIN, "-K", "-o", out, *args], capture_output=True, text=True, env={**os.environ, "HASSMIC_CA_FILE": CA}, timeout=60)
     return [l.split(" err=")[0] for l in r.stdout.splitlines()], len({c for c, _ in came}), [p for _, p in came]
 good = lambda n: f"rc=0 status=200 bytes={n} sent=1"
-for at, what in ((f"https://127.0.0.1:{s13}", "TLS 1.3"), (f"https://127.0.0.1:{s12}", "TLS 1.2"), (f"http://127.0.0.1:{plain}", "plain")):
-    r = runs("-d", "abc", f"{at}/big", f"{at}/chunked", f"{at}/echo", f"{at}/404")
+for at, what, *race in ((f"https://127.0.0.1:{s13}", "TLS 1.3"), (f"https://127.0.0.1:{s13}", "TLS 1.3, a race", "-R"), (f"https://127.0.0.1:{s12}", "TLS 1.2"), (f"http://127.0.0.1:{plain}", "plain"), (f"http://127.0.0.1:{plain}", "plain, a race", "-R")):
+    r = runs(*race, "-d", "abc", f"{at}/big", f"{at}/chunked", f"{at}/echo", f"{at}/404")
     check(r[:2] == ([good(len(BIG)), good(len(BIG)), good(8), "rc=0 status=404 bytes=13 sent=1"], 1), f"four requests, one connection ({what}): {r}")
-    r = runs("-Z", "200", f"{at}/last", f"{at}/echo"); check(r[:2] == ([good(7), good(4)], 2), f"a server that closed it meanwhile: a new one ({what}): {r}")
-    r = runs(f"{at}/echo", f"{at}/first", f"{at}/echo"); check(r == ([good(4), good(5), good(4)], 2, ["/echo", "/first", "/first", "/echo"]), f"closed as the request came: asked again over a new one, once ({what}): {r}")
-    r = runs(f"{at}/says", f"{at}/eof", f"{at}/echo"); check(r[:2] == ([good(7), good(300000), good(4)], 3), f"a server that wants to close it, or whose answer ends with it ({what}): {r}")
-    r = runs("-C", "-Z", "200", f"{at}/echo", f"{at}/echo"); check(r[:2] == ([good(4)] * 2, 1), f"connected before there was anything to ask ({what}): {r}")
+    r = runs(*race, "-Z", "200", f"{at}/last", f"{at}/echo"); check(r[:2] == ([good(7), good(4)], 2), f"a server that closed it meanwhile: a new one ({what}): {r}")
+    r = runs(*race, f"{at}/echo", f"{at}/first", f"{at}/echo"); check(r == ([good(4), good(5), good(4)], 2, ["/echo", "/first", "/first", "/echo"]), f"closed as the request came: asked again over a new one, once ({what}): {r}")
+    r = runs(*race, f"{at}/says", f"{at}/eof", f"{at}/echo"); check(r[:2] == ([good(7), good(300000), good(4)], 3), f"a server that wants to close it, or whose answer ends with it ({what}): {r}")
+    r = runs(*race, "-C", "-Z", "200", f"{at}/echo", f"{at}/echo"); check(r[:2] == ([good(4)] * 2, 1), f"connected before there was anything to ask ({what}): {r}")
 r = runs("-l", "1:1", f"https://127.0.0.1:{s13}/echo", f"https://127.0.0.1:{s13}/slow"); check(len(r[0]) == 2 and r[2] == ["/echo", "/slow"], f"a slow answer is not asked for again: {r}")
 r = runs(f"https://127.0.0.1:{s13}/echo", f"https://127.0.0.1:{s12}/echo", f"http://127.0.0.1:{plain}/echo"); check(r[:2] == ([good(4)] * 3, 3), f"each server its own: {r}")
+
+# a race (struct http's race): company for a connection that is slow, or lets nothing through
+def timed(f, *args): t = time.time(); r = f(*args); return r, time.time() - t
+for at, what in ((f"https://127.0.0.1:{s13}", "TLS"), (f"http://127.0.0.1:{plain}", "plain")):
+    r, dt = timed(runs, "-R", "-Z", "300", "-d", "abc", f"{at}/deaf", f"{at}/echo", f"{at}/echo")
+    check(r == ([good(7), good(8), good(8)], 2, ["/deaf", "/echo", "/echo"]) and dt < 3, f"a kept connection that lets nothing through any more: over another, once ({what}, {dt:.1f} s): {r}")
+r, dt = timed(runs, "-R", "-d", "abc", f"https://127.0.0.1:{s13}/echo", f"https://127.0.0.1:{s13}/sum")
+check(r[1:] == (1, ["/echo", "/sum"]) and dt > 1.5, f"a server that has the request and thinks: not asked twice: {r}")
+def deaf_first():
+    """a way to the TLS server on which the first connection leads nowhere"""
+    s = socket.create_server(("127.0.0.1", 0)); kept = []
+    def pipe(a, b):
+        try:
+            while d := a.recv(65536): b.sendall(d)
+        except OSError: pass
+    def go():
+        kept.append(s.accept())
+        while True:
+            c, o = s.accept()[0], socket.create_connection(("127.0.0.1", s13))
+            for p in ((c, o), (o, c)): threading.Thread(target=pipe, args=p, daemon=True).start()
+    threading.Thread(target=go, daemon=True).start(); return s.getsockname()[1]
+r, dt = timed(run, "-R", "-c", "5", f"https://127.0.0.1:{deaf_first()}/echo"); check(ok(r, 4) and 0.5 < dt < 2, f"a handshake that is not answered: the second connection's ({dt:.1f} s, {r['err']})")
+at = f"https://127.0.0.1:{silent.getsockname()[1]}/"
+r, dt = timed(run, "-R", "-c", "2", at); check(r["rc"] == -1 and "handshake" in r["err"] and not r["sent"] and dt < 3.5, f"none is answered: over with the first one's time ({r['err']}, {dt:.1f} s)")
+r, dt = timed(run, "-R", "-x", "400", at); check(r["rc"] == -3 and dt < 1.5, f"a stop while they race ({r['err']}, {dt:.1f} s)")
+r = run("-R", "https://127.0.0.1:1/"); check(r["rc"] == -1 and "refused" in r["err"].lower() and not r["sent"], f"nobody there: said as without a race ({r['err']})")
 
 # addresses and headers that are refused
 for u, why in ((f"https://user:pw@127.0.0.1:{s13}/", "user or password"), (f"https://127.0.0.1:{s13}/a b", "space or control"),

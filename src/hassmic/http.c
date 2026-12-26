@@ -30,11 +30,13 @@
 #include <string.h>
 #include <strings.h>
 #include <sys/socket.h>
+#include <time.h>
 #include <unistd.h>
 #include "net.h"
 #include "tls.h"
 
 #define SLICE_MS   250                  /* the longest wait between looks at STOP and the clocks */
+#define LOOK_MS    50                   /* the same while another connection may take over */
 #define LINE_MAX_  (HTTP_URL_MAX + 64)   /* a header line kept (longer ones are read and dropped: we need none of them but
                                          * a Location, which may be as long as any address taken) */
 #define HEAD_MAX   (64 << 10)           /* all of a response's header lines */
@@ -167,6 +169,11 @@ struct run {
     const char *host;                   /* the exchange's (for what is said) */
     int up;                             /* a connection is up: the low speed limit counts from then (libcurl's: during
                                            the transfer only), not over addresses tried and handshakes */
+    /* with struct http's RACE */
+    const struct url *to;               /* where the request goes; NULL: no other connection may take it over (any more) */
+    struct race *race;                  /* those under way that would, as nothing gets through */
+    int took_over;                      /* one did: the request is to go again */
+    unsigned resent;                    /* what the connection had sent twice before this request */
 };
 
 static void tick_to(struct run *x, long long now)      /* the ring moved on to NOW's quarter second */
@@ -200,7 +207,7 @@ static int clocks(struct run *x)
 
 static int slice(struct run *x)                         /* the next wait's length */
 {
-    long long ms = SLICE_MS, now = tls_now_ms();
+    long long ms = x->to ? LOOK_MS : SLICE_MS, now = tls_now_ms();
     if (x->deadline && x->deadline - now < ms) ms = x->deadline - now;
     return ms < 1 ? 1 : (int)ms;
 }
@@ -228,12 +235,15 @@ static int connect_first(struct run *x, const struct addrinfo *list, char *tried
                                               .skip = x->r->away ? not_home : NULL, .over = run_over, .arg = x }, tried, cap);
 }
 
-static int conn_open(struct run *x, const struct url *u, struct conn *c)
+/* AT: straight to this address, NULL: to those its name has */
+static int conn_open(struct run *x, const struct url *u, const struct addrinfo *at, struct conn *c)
 {
     struct addrinfo hints = { 0 }, *ai = NULL; struct sockaddr_in sin = { 0 }; int fd = -1, one = 1; char tried[400] = "";
     size_t hl = strlen(u->host);
     c->fd = -1; c->t = NULL; c->off = c->have = 0; c->eof = 0;
-    if (hl > 6 && !strcasecmp(u->host + hl - 6, ".local")) {    /* homeassistant.local: mDNS first */
+    if (at) {
+        if ((fd = connect_first(x, at, tried, sizeof tried)) < 0) { snprintf(x->err, x->cap, "%s:%s: %s", u->host, u->port, tried); return -1; }
+    } else if (hl > 6 && !strcasecmp(u->host + hl - 6, ".local")) {     /* homeassistant.local: mDNS first */
         unsigned a = mdns_resolve4(u->host);
         if (a) { sin.sin_family = AF_INET; sin.sin_port = htons((unsigned short)atoi(u->port)); sin.sin_addr.s_addr = a;
                  fd = connect_first(x, &(struct addrinfo){ .ai_family = AF_INET, .ai_addr = (struct sockaddr *)&sin, .ai_addrlen = sizeof sin }, tried, sizeof tried); }
@@ -277,11 +287,171 @@ static void conn_close(struct conn *c)
     if (c->fd >= 0) { close(c->fd); c->fd = -1; }
 }
 
+/* ---------------------------------------------------------------- a race of connections (struct http's race) */
+
+/* One lost packet can cost seconds: a name's lookup is asked again after 5 s and cannot be ended (Android's resolver), a connection's first packet
+ * after 1, 2 and 4 s, and what goes over one that stands after 0.2, 0.4, 0.8 and 1.6 s, for as long as nothing is acknowledged.  So a connection
+ * that is not there after COMPANY_MS gets company, and the first that stands is used ("happy eyeballs" by RFC 8305, for one address).  It is the
+ * same when a request does not get through: company at its first time-out, by the kernel's own count (TCP_INFO), and the request goes over
+ * that as soon as it stands, if it still does not get through.  A server that has the request and thinks is left to it: an AI asked twice costs twice.
+ *
+ * Each opens in a thread of its own, since nothing ends a lookup; one that comes too late closes its connection and is gone.  The first has the time
+ * it would have had alone, and when that is over it is over for all */
+#define COMPANY_MS 600
+#define COMPANY    3                    /* at once for one request, the first one included */
+#define OPENERS    12                   /* threads in all; past that a connection is opened as without a race */
+struct race {
+    pthread_mutex_t m; pthread_cond_t c; int refs, nth, over; volatile int stop;       /* m.  nth: threads begun to run; over: the first has failed, ERR */
+    int fd; struct tls *t;              /* m.  the one that stands, fd -1: none yet */
+    char err[300];
+    struct http r; struct url u; long long deadline;                                    /* the openers' */
+    int begun; long long next;                                                          /* the asking thread's */
+};
+static int openers;                     /* atomic */
+
+/* Where a server was reached last, its certificate checked.  A second lookup of a name waits on Android until the first is answered
+ * (bionic's _cache_check_pending_request_locked, 20 s), so company goes there without one */
+static struct { char host[256], port[8]; struct sockaddr_storage a; socklen_t len; } known[6];
+static int known_n;
+static pthread_mutex_t known_lock = PTHREAD_MUTEX_INITIALIZER;      /* a leaf */
+static int known_at(const struct url *u) { int i = 0; while (i < 6 && (strcasecmp(known[i].host, u->host) || strcmp(known[i].port, u->port))) i++; return i; }
+static void known_put(const struct url *u, int fd)
+{
+    struct sockaddr_storage a; socklen_t len = sizeof a;
+    if (getpeername(fd, (struct sockaddr *)&a, &len)) return;
+    pthread_mutex_lock(&known_lock);
+    int i = known_at(u); if (i == 6) i = known_n++ % 6;
+    snprintf(known[i].host, sizeof known[i].host, "%s", u->host); snprintf(known[i].port, sizeof known[i].port, "%s", u->port); known[i].a = a; known[i].len = len;
+    pthread_mutex_unlock(&known_lock);
+}
+static int known_get(const struct url *u, struct sockaddr_storage *a, socklen_t *len)
+{
+    pthread_mutex_lock(&known_lock);
+    int i = known_at(u), is = i < 6;
+    if (is) { *a = known[i].a; *len = known[i].len; }
+    pthread_mutex_unlock(&known_lock);
+    return is;
+}
+
+static void race_let_go(struct race *g)
+{
+    pthread_mutex_lock(&g->m); int last = !--g->refs; pthread_mutex_unlock(&g->m);
+    if (last) { pthread_mutex_destroy(&g->m); pthread_cond_destroy(&g->c); free(g); }
+}
+static void *opener(void *arg)
+{
+    struct race *g = arg; struct conn c = { .fd = -1 }; char err[300] = ""; struct sockaddr_storage a; struct addrinfo at = { 0 };
+    struct run x = { .r = &g->r, .err = err, .cap = sizeof err, .why = HTTP_FAILED, .deadline = g->deadline, .start = tls_now_ms() };
+    pthread_mutex_lock(&g->m); int nth = g->nth++; pthread_mutex_unlock(&g->m);
+    int old = nth == 1 && g->u.https && g->r.verify && known_get(&g->u, &a, &at.ai_addrlen);
+    if (old) { at.ai_family = a.ss_family; at.ai_addr = (struct sockaddr *)&a; }
+    int bad = conn_open(&x, &g->u, old ? &at : NULL, &c);
+    if (!bad && g->u.https && g->r.verify) known_put(&g->u, c.fd);
+    pthread_mutex_lock(&g->m);
+    if (!bad && !g->stop && g->fd < 0) { g->fd = c.fd; g->t = c.t; c.fd = -1; c.t = NULL; }
+    else if (bad && !nth) { g->over = 1; snprintf(g->err, sizeof g->err, "%s", err); }
+    pthread_cond_signal(&g->c); pthread_mutex_unlock(&g->m);
+    conn_close(&c); race_let_go(g);
+    __atomic_sub_fetch(&openers, 1, __ATOMIC_RELAXED);
+    return NULL;
+}
+static int race_more(struct race *g)                    /* one more opens a connection: 0 */
+{
+    pthread_t t;
+    g->begun++; g->next = tls_now_ms() + COMPANY_MS;
+    if (__atomic_add_fetch(&openers, 1, __ATOMIC_RELAXED) <= OPENERS) {
+        pthread_mutex_lock(&g->m); g->refs++; pthread_mutex_unlock(&g->m);
+        if (!pthread_create(&t, NULL, opener, g)) { pthread_detach(t); return 0; }
+        race_let_go(g);
+    }
+    __atomic_sub_fetch(&openers, 1, __ATOMIC_RELAXED);
+    return -1;
+}
+static struct race *race_new(struct run *x, const struct url *u)       /* with the first under way, or NULL */
+{
+    struct race *g = calloc(1, sizeof *g); pthread_condattr_t a;
+    if (!g) return NULL;
+    pthread_condattr_init(&a); pthread_condattr_setclock(&a, CLOCK_MONOTONIC);
+    pthread_mutex_init(&g->m, NULL); pthread_cond_init(&g->c, &a); pthread_condattr_destroy(&a);
+    g->refs = 1; g->fd = -1; g->u = *u; g->deadline = x->deadline;
+    g->r = (struct http){ .lan = x->r->lan, .verify = x->r->verify, .away = x->r->away, .connect_s = x->r->connect_s, .total_s = x->r->total_s, .stop = &g->stop };
+    if (race_more(g)) { race_let_go(g); return NULL; }
+    return g;
+}
+static void race_end(struct race **at)
+{
+    struct race *g = *at; struct conn c = { .fd = -1 };
+    if (!g) return;
+    *at = NULL;
+    pthread_mutex_lock(&g->m); __atomic_store_n(&g->stop, 1, __ATOMIC_RELAXED); c.fd = g->fd; c.t = g->t; g->fd = -1; g->t = NULL; pthread_mutex_unlock(&g->m);
+    conn_close(&c); race_let_go(g);
+}
+/* waits MS at most: 1 a connection stands, now in C; 0 none yet; -1 none will, ERR says why */
+static int race_look(struct run *x, struct race *g, struct conn *c, int ms)
+{
+    int got = 0; struct timespec t;
+    if (g->begun < COMPANY && tls_now_ms() >= g->next) { x->r->how.company++; race_more(g); }
+    clock_gettime(CLOCK_MONOTONIC, &t); t.tv_nsec += ms * 1000000L; if (t.tv_nsec >= 1000000000) { t.tv_sec++; t.tv_nsec -= 1000000000; }
+    pthread_mutex_lock(&g->m);
+    while (ms && g->fd < 0 && !g->over && !pthread_cond_timedwait(&g->c, &g->m, &t)) ;
+    if (g->fd >= 0) { c->fd = g->fd; c->t = g->t; c->off = c->have = 0; c->eof = c->some = 0; g->fd = -1; g->t = NULL; got = 1; }
+    else if (g->over) { snprintf(x->err, x->cap, "%s", g->err); got = -1; }
+    pthread_mutex_unlock(&g->m);
+    return got;
+}
+
+static int conn_get(struct run *x, const struct url *u, struct conn *c)
+{
+    struct race *g = x->r->race ? race_new(x, u) : NULL; int got = 0;
+    if (!g) return conn_open(x, u, NULL, c);
+    c->fd = -1; c->t = NULL;
+    while (!got) got = clocks(x) ? -1 : race_look(x, g, c, LOOK_MS);
+    race_end(&g);
+    return got > 0 ? 0 : -1;
+}
+
+/* 1: another connection stands in C's place, over which the request is to go again: over C it did not get through */
+static int overtaken(struct run *x, struct conn *c)
+{
+    struct tcp_info i; socklen_t l = sizeof i; struct conn *n;
+    if (!x->to || c->some) return 0;
+    memset(&i, 0, sizeof i);
+    if (getsockopt(c->fd, IPPROTO_TCP, TCP_INFO, &i, &l) || !i.tcpi_unacked || !i.tcpi_retransmits) { race_end(&x->race); return 0; }      /* on its way, or there */
+    if (!x->race) {
+        if (!(x->race = race_new(x, x->to))) { x->to = NULL; return 0; }
+        x->r->how.company++;
+    }
+    if (!(n = malloc(sizeof *n))) return 0;
+    int got = race_look(x, x->race, n, 0);
+    if (got) race_end(&x->race);
+    if (got < 0) x->to = NULL;
+    if (got > 0) {
+        x->r->how.resent += i.tcpi_total_retrans - x->resent;
+        setsockopt(c->fd, SOL_SOCKET, SO_LINGER, &(struct linger){ 1, 0 }, sizeof(struct linger));      /* dropped with what it holds, which else would still be delivered: the request, twice */
+        conn_close(c); c->fd = n->fd; c->t = n->t; c->off = c->have = 0; c->eof = 0; x->took_over = 1;
+    }
+    free(n);
+    return got > 0;
+}
+
+/* how the request over C went, once its answer begins or nothing came of it */
+static void note_how(struct run *x, const struct conn *c)
+{
+    struct tcp_info i; socklen_t l = sizeof i; memset(&i, 0, sizeof i);
+    if (c->fd < 0 || getsockopt(c->fd, IPPROTO_TCP, TCP_INFO, &i, &l)) return;
+    x->r->how.resent += i.tcpi_total_retrans - x->resent; x->r->how.rtt_ms = (long)(i.tcpi_rtt / 1000);
+}
+static unsigned resent_before(int fd)
+{
+    struct tcp_info i; socklen_t l = sizeof i; memset(&i, 0, sizeof i);
+    return getsockopt(fd, IPPROTO_TCP, TCP_INFO, &i, &l) ? 0 : i.tcpi_total_retrans;
+}
+
 static int conn_write(struct run *x, struct conn *c, const void *d, size_t n)
 {
     const char *p = d;
     while (n) {
-        if (clocks(x)) return -1;
+        if (clocks(x) || overtaken(x, c)) return -1;
         ssize_t w;
         if (c->t) {
             w = tls_write(c->t, p, n, slice(x));
@@ -308,7 +478,7 @@ static int conn_fill(struct run *x, struct conn *c)
     else if (c->off) { memmove(c->buf, c->buf + c->off, c->have - c->off); c->have -= c->off; c->off = 0; }
     if (c->have == sizeof c->buf) return 1;
     for (;;) {
-        if (clocks(x)) return -1;
+        if (clocks(x) || overtaken(x, c)) return -1;
         ssize_t r;
         if (c->t) {
             r = tls_read(c->t, c->buf + c->have, sizeof c->buf - c->have, slice(x));
@@ -504,18 +674,18 @@ static void now_to(struct http_line *l, const struct url *u, int verify)
 }
 
 /* L: a connection from before, or an empty one; *KEPT: 1 when it can carry another request afterwards, else it is closed */
-static int exchange(struct http *r, char *err, size_t cap, struct http_line *l, int *kept)
+static int exchange(struct run *x, struct http_line *l, int *kept)
 {
-    struct conn *c = &l->c;
-    struct run x = { .r = r, .err = err, .cap = cap, .why = HTTP_FAILED };
+    struct conn *c = &l->c; struct http *r = x->r; char *err = x->err; const size_t cap = x->cap;
     struct url u; struct answer a;
     char next[URL_MAX]; int hops = 0, headers = 1, origin_https;
     const char *method = r->method ? r->method : r->body ? "POST" : "GET";
     int with_body = r->body != NULL;
     char host0[256], port0[8];
-    err[0] = 0; r->status = r->sent = 0;
-    x.deadline = r->total_s > 0 ? tls_now_ms() + r->total_s * 1000LL : 0;
-    x.start = tls_now_ms();
+    err[0] = 0; r->status = r->sent = 0; memset(&r->how, 0, sizeof r->how);
+    const long long began = tls_now_ms();
+    x->deadline = r->total_s > 0 ? tls_now_ms() + r->total_s * 1000LL : 0;
+    x->start = tls_now_ms();
     for (const char *const *h = r->headers; h && *h; h++)
         if (bad_header(*h)) { snprintf(err, cap, "a header with a control character in it"); return HTTP_FAILED; }
     if (url_parse(r->url, &u, err, cap)) return HTTP_FAILED;
@@ -523,14 +693,22 @@ static int exchange(struct http *r, char *err, size_t cap, struct http_line *l, 
     snprintf(host0, sizeof host0, "%s", u.host); snprintf(port0, sizeof port0, "%s", u.port); origin_https = u.https;
     for (;;) {
         int old = c->fd >= 0 && goes_to(l, &u) && l->verify == r->verify && stands(c);
-        x.up = 0;
-        if (!old) { conn_close(c); if (conn_open(&x, &u, c)) return x.why; now_to(l, &u, r->verify); }
-        c->some = 0; x.up = 1; x.start = tls_now_ms(); x.tick = 0; memset(x.ticks, 0, sizeof x.ticks); x.host = u.host; r->sent = 1;
-        if (send_request(&x, c, &u, method, headers, with_body) || read_head(&x, c, &a)) {
-            conn_close(c);
-            if (old && !c->some && x.why == HTTP_FAILED && !http_too_slow(err)) continue;       /* it had been closed meanwhile */
-            return x.why;
+        x->up = 0;
+        if (!old) {
+            const long long t = tls_now_ms(); conn_close(c);
+            int bad = conn_get(x, &u, c); r->how.connect_ms += (long)(tls_now_ms() - t);
+            if (bad) return x->why;
+            now_to(l, &u, r->verify);
         }
+        r->how.kept = old && !x->took_over; x->took_over = 0; x->to = r->race && r->how.again < COMPANY ? &u : NULL; x->resent = resent_before(c->fd);
+        c->some = 0; x->up = 1; x->start = tls_now_ms(); x->tick = 0; memset(x->ticks, 0, sizeof x->ticks); x->host = u.host; r->sent = 1;
+        if (send_request(x, c, &u, method, headers, with_body) || read_head(x, c, &a)) {
+            if (x->took_over) { r->how.again++; now_to(l, &u, r->verify); continue; }
+            note_how(x, c); conn_close(c);
+            if (old && !c->some && x->why == HTTP_FAILED && !http_too_slow(err)) continue;       /* it had been closed meanwhile */
+            return x->why;
+        }
+        note_how(x, c); race_end(&x->race); r->how.first_ms = (long)(tls_now_ms() - began) + 1;
         int redirect = a.status >= 300 && a.status < 400 && a.status != 304 && a.location[0] && r->redirects > 0;
         if (redirect) {
             conn_close(c);
@@ -559,11 +737,11 @@ static int exchange(struct http *r, char *err, size_t cap, struct http_line *l, 
         if (r->from) snprintf(r->from, r->from_cap, "%s://%s%s", u.https ? "https" : "http", u.hostport, u.path);
         int has_body = strcmp(method, "HEAD") && a.status != 204 && a.status != 304 && !(a.status >= 100 && a.status < 200);
         if (r->head && r->head(r->arg, a.status, has_body ? a.length : 0)) { conn_close(c); snprintf(err, cap, "ended at the answer's head"); return HTTP_ENDED; }
-        int rc = read_body(&x, c, &a, has_body);
+        int rc = read_body(x, c, &a, has_body);
         *kept = !rc && r->line && !a.last && (a.chunked || a.length >= 0 || !has_body) && a.status != 101 && c->off == c->have;
         if (!*kept) conn_close(c);
         if (!rc) err[0] = 0;                            /* (an address that failed before the one that worked said so) */
-        return rc ? x.why : HTTP_OK;
+        return rc ? x->why : HTTP_OK;
     }
 }
 
@@ -579,7 +757,9 @@ int http_run(struct http *r, char *err, size_t cap)
 {
     int kept = 0; struct http_line *l = line_of(r);
     if (!l) { snprintf(err, cap, "out of memory"); r->status = r->sent = 0; return HTTP_FAILED; }
-    int rc = exchange(r, err, cap, l, &kept);
+    struct run x = { .r = r, .err = err, .cap = cap, .why = HTTP_FAILED };
+    int rc = exchange(&x, l, &kept);
+    race_end(&x.race);
     if (kept) *r->line = l; else http_line_drop(l);
     return rc;
 }
@@ -591,10 +771,15 @@ int http_dial(struct http *r, char *err, size_t cap)
     if (!l || !u) snprintf(err, cap, "out of memory");
     else if (!url_parse(r->url, u, err, cap)) {
         conn_close(&l->c);
-        if (conn_open(&x, u, &l->c)) rc = x.why; else { now_to(l, u, r->verify); *r->line = l; l = NULL; rc = HTTP_OK; }
+        if (conn_get(&x, u, &l->c)) rc = x.why; else { now_to(l, u, r->verify); *r->line = l; l = NULL; rc = HTTP_OK; }
     }
     http_line_drop(l); free(u);
     return rc;
+}
+int http_line_open(struct http_line *l, struct tls **t)
+{
+    int fd = l->c.fd; *t = l->c.t; free(l);
+    return fd;
 }
 int http_line_to(const struct http_line *l, const char *url)
 {

@@ -1423,7 +1423,7 @@ static void remind(void)
 
 static void *worker(void *arg)
 {
-    (void)arg;
+    (void)arg; const char *with = "";       /* what it did last */
     for (;;) {
         peers_fresh(0);
         pthread_mutex_lock(&core_lock);
@@ -1437,20 +1437,21 @@ static void *worker(void *arg)
             }
         }
         int ahead = look, follow = follows, word = by_word; look = 0;
-        if (!job && ahead) { stop_set(&stop_run, 0); pthread_mutex_unlock(&core_lock); if (!word) look_ahead(follow); continue; }
+        if (!job && ahead) { stop_set(&stop_run, 0); pthread_mutex_unlock(&core_lock); with = "looking ahead"; if (!word) look_ahead(follow); continue; }
         if (!job && early_wanted()) {
-            struct buf pcm = { 0 }; put(&pcm, mic.p, mic.n); draft.gen = gen; draft.at = early_at; draft.n = pcm.n / 2; early_on = 1; stop_set(&stop_run, 0);
+            struct buf pcm = { 0 }; put(&pcm, mic.p, mic.n); draft.gen = gen; draft.at = early_at; draft.n = pcm.n / 2; early_on = 1; stop_set(&stop_run, 0); with = "the words at a pause";
             pthread_mutex_unlock(&core_lock); early_words((const int16_t *)pcm.p, pcm.n / 2, follow); buf_free(&pcm);
             pthread_mutex_lock(&core_lock); early_on = 0; pthread_mutex_unlock(&core_lock); continue;
         }
-        if (!job && done) { stop_set(&stop_run, 0); pthread_mutex_unlock(&core_lock); learn(); continue; }
-        if (!job) { waits = 0; pthread_mutex_unlock(&core_lock); remind(); speaker = 0; continue; }
+        if (!job && done) { stop_set(&stop_run, 0); with = "learning"; pthread_mutex_unlock(&core_lock); learn(); continue; }
+        if (!job) { waits = 0; with = "what it says by itself"; pthread_mutex_unlock(&core_lock); remind(); speaker = 0; continue; }
         int what = job, quiet = alone, known = draft.gen == gen && draft.at && draft.at == core_talker_heard() && draft.t != T_CUT; unsigned run = gen;
         job = JOB_NONE; stop_set(&stop_run, 0); pace.end = ended;
         struct buf pcm = mic; memset(&mic, 0, sizeof mic);      /* the next request may begin meanwhile */
         if (what == JOB_SILENCE) core_no_speech();
         else { core_mic_off(); if (core_state() == LISTENING) core_set_state(THINKING); }
         pthread_mutex_unlock(&core_lock);
+        long long late = limit_now() - pace.end; if (late > 1000) fprintf(stderr, "direct: slow: begun %lld ms after the end of the request, busy with %s until then\n", late, with);
         if (quiet) near.n = 0; else if (!follow) peers_heard(&near);
         if (known && !hushed((const int16_t *)pcm.p, draft.n, pcm.n / 2)) known = 0;
         if (what == JOB_ANSWER) { answer(run, (const int16_t *)pcm.p, pcm.n / 2, word, known, follow); early_drop(); speaker = 0; }

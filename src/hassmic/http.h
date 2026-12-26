@@ -29,6 +29,10 @@ struct http {
      * came over, when it can carry another request, else NULL inside.  A server may close a kept one at any moment, also as the request goes out: when
      * it ends without a byte of an answer, the request goes out once more over a new one.  So only for what may be asked twice */
     struct http_line **line;
+    /* 1: somebody waits for it, and it may be asked twice.  A connection that is slow to stand gets company, and so does one over which the request does
+     * not get through (packets lost, a router that forgot it): the first that stands is used, and the request goes again over that one only when
+     * the server's side has not acknowledged all of it.  Never because the server thinks */
+    int race;
     int icy;                            /* 1: "ICY 200 OK" is an answer too (old Shoutcast servers) */
     /* times (s; 0: none, but CONNECT_S 0 is 30 s): CONNECT_S for each address's connection and TLS handshake, TOTAL_S for all of it from the
      * name lookup on, and the transfer fails when fewer than LOW_BYTES came in any LOW_S (libcurl's low speed limit:
@@ -44,6 +48,10 @@ struct http {
     /* out */
     char *from; size_t from_cap;        /* may be NULL: the address the final answer came from, after redirects */
     int status;                         /* the final response's (0 if none came) */
+    struct { int kept, company, again;  /* it went over a connection from before; more were opened beside a slow one; times it was sent anew */
+             long connect_ms, first_ms; /* waited for a connection; from the beginning to the answer's head, 0: none came */
+             unsigned resent; long rtt_ms;      /* packets that went twice, and the round trip, as the kernel measured them (TCP_INFO) */
+    } how;
     int sent;                           /* 1: a connection stood and the request began to go out, so the server may have acted
                                            on it, whatever came of it; 0: no server has seen anything of it */
 };
@@ -54,9 +62,11 @@ enum { HTTP_OK = 0, HTTP_FAILED = -1, HTTP_ENDED = -2, HTTP_CANCELLED = -3 };
  * when STOP did, HTTP_FAILED with why in ERR.  Blocks; no lock held. */
 int http_run(struct http *r, char *err, size_t cap);
 
-/* Connects to R's server (its url, connect_s, total_s, stop, lan, away, verify and line) and asks nothing yet.  HTTP_OK with the connection in LINE, or as above */
+/* Connects to R's server (its url, connect_s, total_s, stop, lan, away, verify, race and line) and asks nothing yet.  HTTP_OK with the connection in LINE, or as above */
 int http_dial(struct http *r, char *err, size_t cap);
 int http_line_to(const struct http_line *l, const char *url);       /* 1: it goes to URL's server */
+struct tls;
+int http_line_open(struct http_line *l, struct tls **t);     /* its socket (non-blocking) and TLS (NULL: none), the caller's from now on; L is gone */
 void http_line_drop(struct http_line *l);                            /* closes it; NULL is fine */
 
 /* REF as a document at BASE means it (a playlist's entry), into OUT: 0, or -1 (another scheme, too long, no address) */

@@ -478,6 +478,9 @@ The Echo says why, and the AI page keeps the last reason with the service's own 
 slow. A cloud service has 30 seconds of that for each request, and so has a service at home that has a second one to stand in for it. The
 voice may last as long as it goes on speaking. The button or the wake word ends the wait at any time.
 
+**Now and then one question takes much longer?** The log then has a line with `direct: slow:` that says which step it was, how long it took and otherwise takes, whether the
+connection was a new one, and how many packets had to be sent again. Many of those point to a weak Wi-Fi. It has no words of yours in it.
+
 "I started on that, but couldn't finish" before one of these means that a tool was used already. The next question knows what was
 done, so nothing needs to be undone or repeated by hand.
 
@@ -495,6 +498,8 @@ If the speaking service fails there is no voice to say it: the ring shows an err
 - A request ends when you pause, and after a minute at the latest: what was heard until then is answered. So a TV that never pauses after a false wake sends a minute at most.
 - While you still speak, the Echo connects to the services it will ask: the one for listening, and your usual AI, or the one you named once that
   is understood. Nothing is sent over a connection until there is something to ask, and they are closed a few seconds after the conversation.
+- When the network loses what was sent, the Echo opens another connection to the same service, and sends the request again over it as long as nothing
+  says that the first one arrived. A service that has it and is only slow is not asked twice.
 - About once a day, and when a model is refused, each service that is set up is asked for its list of models. Nothing but the key
   is sent for that.
 - About once a day the Echo reads the newest suggested names, one small file ([`catalog.json`](../catalog.json)), from this project's
@@ -579,6 +584,7 @@ before 2026-12-26 still asks the original project: update it once [from the PC](
 `tests/fake_direct.py` runs it on a PC against stand-ins of the services, the settings page included;
 `tests/fake_direct_ai.py` the ways to ask an AI;
 `tests/fake_direct_faults.py` what happens when something goes wrong in the middle of a question;
+`tests/fake_direct_lossy.py` a network that loses what is sent;
 `tests/fake_direct_models.py` the services' lists and the suggested names;
 `tests/fake_direct_speak.py` speaking and listening at OpenAI and Gemini, retired models and voices;
 `tests/fake_direct_long.py` long answers, the silence between their pieces, and what counts as said;

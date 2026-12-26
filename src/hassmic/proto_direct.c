@@ -878,16 +878,16 @@ static int partner_of(const char *text, const char **rest)
     return -1;
 }
 
-static enum trouble live_trouble(const struct live_fault *f)
+static enum trouble live_trouble(const struct fault *f)
 {
-    if (f->status == LIVE_CUT) return T_CUT;
-    if (f->status == LIVE_BUSY) { snprintf(said, sizeof said, "%.239s", f->said); return T_HERE; }
+    if (f->status == FAULT_CUT) return T_CUT;
+    if (f->status == FAULT_BUSY) { snprintf(said, sizeof said, "%.239s", f->said); return T_HERE; }
     if (f->said[0] == '{' || f->said[0] == '[') return trouble_of(f->status, &(struct buf){ .p = (char *)f->said, .n = strlen(f->said) });      /* the body of a refusal */
     snprintf(said, sizeof said, "%.239s", f->said);
     if (f->status == 400 && strcasestr(said, "is not found")) return T_MODEL;       /* (Gemini closes with 1008 and "models/x is not found for API version ...") */
     return f->status ? trouble_from(f->status, f->code) : unanswered(said);
 }
-static void live_over(const char *name, const struct live_fault *f);
+static void live_over(const char *name, const struct fault *f);
 
 /* The last turns for a conversation's instructions, which every service takes alike (how, or whether, it takes them as
  * messages of their own differs, and changes) */
@@ -908,7 +908,7 @@ static void put_turns(struct buf *b)
 }
 
 /* Connects to ROUTE's live service (TRY_: only that); FIRST or PCM is what the user said to begin with */
-static int live_with(int route, const char *first, const int16_t *pcm, size_t n, int try_, struct live_fault *f)
+static int live_with(int route, const char *first, const int16_t *pcm, size_t n, int try_, struct fault *f)
 {
     static const char more[] = " This is a live conversation: the user hears you while you speak and may interrupt you at any time. Take short turns, as people do when they talk. "
         "When the user says goodbye or wants to stop, say goodbye in a few words and use end_conversation. Use it as well after you started music or the radio, which cannot be heard "
@@ -940,7 +940,7 @@ static void failed(unsigned run) { pthread_mutex_lock(&core_lock); if (run == ge
 /* The run goes over into a conversation with ROUTE, or ends with the reason why not */
 static void go_live(unsigned run, int route, const char *first, const int16_t *pcm, size_t n)
 {
-    char name[80], sorry[300]; struct live_fault f;
+    char name[80], sorry[300]; struct fault f;
     conf_str(route, "title", "that AI", name, sizeof name);
     colour(run, at_home(route));
     if (!live_with(route, first, pcm, n, 0, &f)) {
@@ -1042,7 +1042,7 @@ static void answer(unsigned run, const int16_t *pcm, size_t n, int word, int fol
 static int waits;                           /* core_lock: something may be there, looked for now or as soon as it is free */
 static void due(void) { pthread_mutex_lock(&core_lock); waits = 1; pthread_cond_signal(&wake_worker); pthread_mutex_unlock(&core_lock); }
 static int at_rest(void) { return !job && core_state() == IDLE && !live_on(); }        /* core_lock held */
-static void live_over(const char *name, const struct live_fault *f)
+static void live_over(const char *name, const struct fault *f)
 {
     char words[200]; enum trouble t = f ? live_trouble(f) : T_NONE;
     if (t == T_NONE || t == T_CUT) return;
@@ -1392,7 +1392,7 @@ static enum trouble try_one(struct use u)
         t = voice_it(u.o, "Hello.", count, &bytes);
         if (!t && bytes < TTS_RATE / 10) t = T_ODD;
     } else if (!strcmp(u.as, "live")) {
-        struct live_fault f;
+        struct fault f;
         if (direct_running()) mcp_fresh(&conf);         /* with all that a conversation is given */
         t = live_with(u.o, NULL, NULL, 0, 1, &f) ? live_trouble(&f) : T_NONE;
     } else {

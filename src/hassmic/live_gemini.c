@@ -44,14 +44,14 @@ static void content(const struct json *j, int c)
 {
     char *words;
     if (json_bool(j, json_get(j, c, "interrupted"), 0)) { live_cut(NULL, 0); live_said("", 1); }
-    if ((words = live_string(j, json_get(j, json_get(j, c, "inputTranscription"), "text")))) live_heard(words, "");
+    if ((words = wire_string(j, json_get(j, json_get(j, c, "inputTranscription"), "text")))) live_heard(words, "");
     free(words);
     JSON_EACH(j, json_get(j, json_get(j, c, "modelTurn"), "parts"), p) {
-        char *d = live_string(j, json_get(j, json_get(j, p, "inlineData"), "data"));
+        char *d = wire_string(j, json_get(j, json_get(j, p, "inlineData"), "data"));
         if (d) live_voice(d, strlen(d), "");           /* (unescaped: it may write "=" as \u003d) */
         free(d);
     }
-    if ((words = live_string(j, json_get(j, json_get(j, c, "outputTranscription"), "text")))) live_said(words, 0);
+    if ((words = wire_string(j, json_get(j, json_get(j, c, "outputTranscription"), "text")))) live_said(words, 0);
     free(words);
     if (json_bool(j, json_get(j, c, "turnComplete"), 0)) live_said("", 1);
 }

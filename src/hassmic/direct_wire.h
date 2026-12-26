@@ -1,0 +1,35 @@
+/* What direct mode's conversations and voices share on the way to a service (direct_wire.c): a request, a WebSocket, and
+ * why there is no answer, brought to one form whoever it came from */
+#ifndef DIRECT_WIRE_H
+#define DIRECT_WIRE_H
+#include "direct_buf.h"
+#include "json.h"
+#include "ws.h"
+
+/* status: FAULT_CUT given up from here, FAULT_BUSY a call or another conversation is on (said: which, to be said aloud), 0
+ * not reached, else an HTTP status (a WebSocket's reason brought to the nearest).  said: the provider's own words, or the
+ * body it refused with, whole enough to be read as JSON.  lent: the connected services' tools had been offered to it */
+enum { FAULT_CUT = -1, FAULT_BUSY = -2 };
+struct fault { int status, lent; char code[64], said[4096]; };
+int  fault_is(struct fault *f, int status, const char *said);      /* -1 */
+
+/* POST BODY to BASE + PATH (NULL: a GET).  HEADERS: "Name: value" lines, NULL at the end; AUTH: the one with the key, %s its place, left
+ * out where KEY is "".  Times as http.h has them.  0: a 2xx, its body in OUT, or given to DATA; else -1, F, and in OUT what
+ * the server said, the key struck out */
+struct post {
+    const char *base, *path, *auth, *key, *const *headers; int connect_s, total_s, low_s; const volatile int *stop;
+    int (*data)(void *arg, const void *d, size_t n); void *arg;
+};
+int  wire_post(const struct post *p, const struct buf *body, struct buf *out, struct fault *f);
+
+/* A WebSocket to the service at the http or https address BASE.  ADDRESS writes the path, from BASE's own and MODEL.  0, or -1 and F */
+struct dial { const char *base, *auth, *key, *model; void (*address)(struct buf *path, const char *base, const char *model); const volatile int *stop; };
+int  wire_dial(struct ws *w, const struct dial *d, struct fault *f);
+void wire_closed(const struct ws *w, struct fault *f);  /* the service ended it by itself: as a fault */
+char *wire_string(const struct json *j, int t);         /* a string of J of any length, to be freed; NULL: none */
+
+/* OpenAI's Realtime API, for a conversation as for a voice */
+#define OPENAI_AUTH "Authorization: Bearer %s"
+void openai_address(struct buf *path, const char *base, const char *model);
+void openai_fault(const struct json *j, int err, struct fault *f);     /* ERR: {type, code, message} */
+#endif

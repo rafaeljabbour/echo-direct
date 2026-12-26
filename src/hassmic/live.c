@@ -21,7 +21,6 @@
 #include "logread.h"
 #include "tls.h"
 #include "ws.h"
-#include "../third_party/monocypher.h"
 
 static const struct live_service *const services[] = { &live_gemini, &live_openai };
 
@@ -48,9 +47,9 @@ static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t moved, mic_more, job_more;    /* anything the owner or a waiting live_talk looks at; the sender's; the tools' */
 static pthread_once_t once = PTHREAD_ONCE_INIT;
 static struct {
-    int phase, id, ready, failed; volatile int stop; const char *why; struct live_fault fault;
+    int phase, id, ready, failed; volatile int stop; const char *why; struct fault fault;
     const struct live_service *sv; struct ws ws; int wired;     /* the connection stands: it may be hung up */
-    char name[80], place[100], key[400]; void (*over)(const char *, const struct live_fault *); void (*kept)(const char *, const char *, const char *);
+    char name[80], place[100], key[400]; void (*over)(const char *, const struct fault *); void (*kept)(const char *, const char *, const char *);
     int16_t *mic; size_t mic_at, mic_n; unsigned lost;
     struct block *play, *play_end; size_t play_at, play_to, play_n;     /* the next sample in the first block, the room in the last, how many there are */
     int play_full; long long play_got;                  /* PLAY_MAX was reached: nothing more until all is played or cut; when the last of it came */
@@ -189,13 +188,6 @@ void live_failed(int status, const char *code, const char *said)
         halt("a fault of the service");
     }
     pthread_mutex_unlock(&mu);
-}
-char *live_string(const struct json *j, int t)
-{
-    if (json_type(j, t) != J_STR) return NULL;
-    size_t cap = (size_t)(j->t[t].end - j->t[t].start) + 1; char *d = malloc(cap);
-    if (d) json_str(j, t, d, cap);
-    return d;
 }
 
 /* The sound that waits for the speaker, all with mu held.  The reader never waits for room in it: what else the service
@@ -393,15 +385,10 @@ static int message(void)
     json_free(&j);
     return 0;
 }
-/* The connection ended by itself: as a fault.  A reason without a space is a code ("invalid_request_error.invalid_api_key") */
-static void closed(struct live_fault *f)
+/* The connection ended by itself */
+static void closed(struct fault *f)
 {
-    const char *why = s.ws.why, *dot = strrchr(why, '.');
-    static const struct { int code, status; } as[] = { { 1002, 400 }, { 1003, 400 }, { 1007, 400 }, { 1008, 400 }, { 1009, 400 }, { 1011, 500 }, { 1012, 503 }, { 1013, 503 } };
-    f->status = s.ws.code >= 3000 ? 400 : 0;
-    for (size_t i = 0; i < sizeof as / sizeof *as; i++) if (as[i].code == s.ws.code) f->status = as[i].status;
-    snprintf(f->said, sizeof f->said, "%s", why[0] ? why : "the connection was closed");
-    if (!strchr(why, ' ')) snprintf(f->code, sizeof f->code, "%.63s", dot ? dot + 1 : why);
+    wire_closed(&s.ws, f);
     fprintf(stderr, "direct: live: the service closed the connection (%d)\n", s.ws.code);
 }
 
@@ -599,7 +586,7 @@ static void *owner(void *arg)
     ws_send(&s.ws, WS_CLOSE, "\x03\xe8", 2); ws_hang_up(&s.ws);
     while (n) pthread_join(t[--n], NULL);
     ws_close(&s.ws);
-    void (*over)(const char *, const struct live_fault *) = s.over; struct live_fault f = s.fault; int failed = s.failed; char name[sizeof s.name];
+    void (*over)(const char *, const struct fault *) = s.over; struct fault f = s.fault; int failed = s.failed; char name[sizeof s.name];
     mask_key(f.said, strlen(f.said), s.key);
     snprintf(name, sizeof name, "%s", s.name);
     pthread_mutex_lock(&mu); reset(); pthread_mutex_unlock(&mu);
@@ -609,20 +596,18 @@ static void *owner(void *arg)
 
 /* ---------------------------------------------------------------- the start */
 
-static int fault(struct live_fault *f, int status, const char *said) { f->status = status; snprintf(f->said, sizeof f->said, "%s", said); return -1; }
-
 /* This conversation's turn: one before it has a moment to end */
-static int take(const struct live_ask *a, struct live_fault *f)
+static int take(const struct live_ask *a, struct fault *f)
 {
     const struct live_service *sv = NULL; int rc = 0;
     pthread_once(&once, begin_once);
     memset(f, 0, sizeof *f);
     for (size_t i = 0; i < sizeof services / sizeof *services; i++) if (!strcmp(services[i]->id, a->service)) sv = services[i];
-    if (!sv) return fault(f, 400, "no such live service");
+    if (!sv) return fault_is(f, 400, "no such live service");
     pthread_mutex_lock(&mu);
     for (long long until = tls_now_ms() + 5000; s.phase != OFF && tls_now_ms() < until; ) wait_ms(&moved, 100);
-    if (s.phase != OFF) rc = fault(f, LIVE_BUSY, "the last conversation is still ending");
-    else if (!(s.mic = malloc(MIC_MAX * 2))) { reset(); rc = fault(f, 503, "no memory"); }
+    if (s.phase != OFF) rc = fault_is(f, FAULT_BUSY, "the last conversation is still ending");
+    else if (!(s.mic = malloc(MIC_MAX * 2))) { reset(); rc = fault_is(f, 503, "no memory"); }
     else {
         s.phase = SETUP; s.id++; s.sv = sv; s.over = a->over; s.kept = a->kept; s.ws.fd = -1;
         snprintf(s.name, sizeof s.name, "%s", a->name); snprintf(s.place, sizeof s.place, "%s", a->place); snprintf(s.key, sizeof s.key, "%s", a->key);
@@ -632,36 +617,11 @@ static int take(const struct live_ask *a, struct live_fault *f)
     return rc;
 }
 
-/* HOST, PORT and the rest of the address of an http or https URL: 1 for https, 0, or -1 */
-static int address(const char *url, char *host, size_t cap, int *port, const char **path)
-{
-    int tls = !strncmp(url, "https://", 8), v6; const char *h = url + (tls ? 8 : 7), *e;
-    if (!tls && strncmp(url, "http://", 7)) return -1;
-    if ((v6 = *h == '[')) h++;
-    size_t n = strcspn(h, v6 ? "]" : ":/");
-    if (!n || n >= cap) return -1;
-    memcpy(host, h, n); host[n] = 0; e = h + n + v6;
-    *port = *e == ':' ? atoi(e + 1) : tls ? 443 : 80;
-    *path = e + strcspn(e, "/");
-    return tls;
-}
-static int dial(const struct live_ask *a, const char *model, struct live_fault *f)
-{
-    char host[256], auth[600]; const char *base, *const headers[] = { auth, "User-Agent: hassmic", NULL }; struct buf path = { 0 }; int port, status, rc;
-    int tls = address(a->url, host, sizeof host, &port, &base);
-    if (tls < 0) return fault(f, 400, "its address is no http or https address");
-    if ((size_t)snprintf(auth, sizeof auth, s.sv->auth, a->key) >= sizeof auth) return fault(f, 401, "the key is too long");
-    s.sv->address(&path, base, model);
-    rc = path.bad ? fault(f, 503, "no memory") : ws_dial(&s.ws, &(struct ws_dial){ .host = host, .port = port, .tls = tls, .path = path.p, .headers = headers, .stop = &s.stop }, &status, f->said, sizeof f->said);
-    if (rc && !path.bad) f->status = status;
-    crypto_wipe(auth, sizeof auth); buf_free(&path);
-    return rc;
-}
 /* Connected, and the service ready */
-static int reach(const struct live_ask *a, struct live_fault *f)
+static int reach(const struct live_ask *a, struct fault *f)
 {
     const char *model = a->model[0] ? a->model : s.sv->model, *voice = a->voice[0] ? a->voice : s.sv->voice; struct buf tools = { 0 };
-    if (dial(a, model, f)) return -1;
+    if (wire_dial(&s.ws, &(struct dial){ .base = a->url, .auth = s.sv->auth, .key = a->key, .model = model, .address = s.sv->address, .stop = &s.stop }, f)) return -1;
     pthread_mutex_lock(&mu); s.wired = 1; int stop = s.stop; pthread_mutex_unlock(&mu);
     ws_timeout(&s.ws, SETUP_S);
     tools_list(&tools, s.sv->tools);
@@ -669,7 +629,7 @@ static int reach(const struct live_ask *a, struct live_fault *f)
     if (!stop && !tools.bad) s.sv->hello(model, voice, a->about, tools.p);
     buf_free(&tools);
     for (long long until = tls_now_ms() + SETUP_S * 1000; !s.ready && !s.stop; ) {
-        if (tls_now_ms() > until) return fault(f, 0, "it did not get ready in time");
+        if (tls_now_ms() > until) return fault_is(f, 0, "it did not get ready in time");
         if (message() && !s.stop) { closed(f); f->lent = lent; return -1; }
     }
     if (s.failed) *f = s.fault;
@@ -677,27 +637,27 @@ static int reach(const struct live_ask *a, struct live_fault *f)
     ws_timeout(&s.ws, 0);
     return s.stop ? -1 : 0;
 }
-static int give_back(struct live_fault *f)      /* what was taken, after a failure or a try */
+static int give_back(struct fault *f)      /* what was taken, after a failure or a try */
 {
     pthread_mutex_lock(&mu); s.wired = 0; int cut = s.stop && !s.failed; pthread_mutex_unlock(&mu);
     if (s.ws.fd >= 0) ws_close(&s.ws);
     mask_key(f->said, strlen(f->said), s.key);
     pthread_mutex_lock(&mu); reset(); pthread_mutex_unlock(&mu);
-    if (cut) { memset(f, 0, sizeof *f); f->status = LIVE_CUT; }
+    if (cut) { memset(f, 0, sizeof *f); f->status = FAULT_CUT; }
     return -1;
 }
 
-int live_try(const struct live_ask *a, struct live_fault *f)
+int live_try(const struct live_ask *a, struct fault *f)
 {
     if (take(a, f)) return -1;
     int rc = reach(a, f);
-    give_back(rc ? f : &(struct live_fault){ 0 });
+    give_back(rc ? f : &(struct fault){ 0 });
     return rc;
 }
-int live_talk(const struct live_ask *a, const volatile int *stop, struct live_fault *f)
+int live_talk(const struct live_ask *a, const volatile int *stop, struct fault *f)
 {
     pthread_t t; int gen, go;
-    if (call_claimed() != CALL_NOBODY && call_claimed() != CALL_TALK) { memset(f, 0, sizeof *f); return fault(f, LIVE_BUSY, "I'm in a call"); }
+    if (call_claimed() != CALL_NOBODY && call_claimed() != CALL_TALK) { memset(f, 0, sizeof *f); return fault_is(f, FAULT_BUSY, "I'm in a call"); }
     if (take(a, f)) return -1;
     if (*stop) live_cancel();
     if (reach(a, f)) return give_back(f);
@@ -706,20 +666,20 @@ int live_talk(const struct live_ask *a, const volatile int *stop, struct live_fa
         s.sv->text(a->first);
     }
     for (size_t i = 0; i < a->n && !s.stop; i += PIECE) send_pcm(a->pcm + i, a->n - i < PIECE ? a->n - i : PIECE);
-    if (call_claim(CALL_TALK)) { fault(f, LIVE_BUSY, "I'm in a call"); return give_back(f); }
+    if (call_claim(CALL_TALK)) { fault_is(f, FAULT_BUSY, "I'm in a call"); return give_back(f); }
     pthread_mutex_lock(&mu);
     if ((go = !s.stop)) { s.phase = TALK; s.began = s.active = tls_now_ms(); }
     pthread_mutex_unlock(&mu);
     if (!go || (gen = call_begin(CALL_TALK, CALL_CODEC_PCM, mic_frame, (void *)(intptr_t)s.id)) < 0) {
         call_release(CALL_TALK);
-        if (go) fault(f, LIVE_BUSY, "the speaker is taken");
+        if (go) fault_is(f, FAULT_BUSY, "the speaker is taken");
         return give_back(f);
     }
     s.gen = gen;
     core_call(CALL_TALK, CALL_LIVE, a->name, 1);
     if (pthread_create(&t, NULL, owner, NULL)) {
         call_end(gen); core_call(CALL_TALK, CALL_IDLE, a->name, 1); call_release(CALL_TALK);
-        fault(f, 503, "no memory"); return give_back(f);
+        fault_is(f, 503, "no memory"); return give_back(f);
     }
     pthread_detach(t);
     LOGT(LOG_REQUESTS, "direct: live: talking with %s\n", a->name);

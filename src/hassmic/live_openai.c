@@ -4,7 +4,6 @@
  * was really heard of one it has to be told (conversation.item.truncate), or it takes all of it for said.  After a tool's
  * answer it speaks only when asked to (response.create), and it refuses that while an answer is under way.  Not while the
  * user speaks either: that answer would talk into their sentence. */
-#include <ctype.h>
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -15,13 +14,6 @@ static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;        /* a leaf: event
 static int answering, wanted, speaking;     /* an answer is under way; another is to be asked for, once that and the user are done; the user speaks */
 static int ready;                           /* event's thread alone, and hello before it */
 static char cut[100];                       /* the utterance talked over: what still comes of it is not played (event's thread alone) */
-
-static void address(struct buf *path, const char *base, const char *model)
-{
-    size_t n = strlen(base); while (n && base[n - 1] == '/') n--;
-    put(path, base, n); puts_(path, "/realtime?model=");
-    for (; *model; model++) if (isalnum((unsigned char)*model) || strchr("-._", *model)) put(path, model, 1); else putf(path, "%%%02X", (unsigned char)*model);
-}
 
 static void hello(const char *model, const char *voice, const char *about, const char *tools)
 {
@@ -80,13 +72,7 @@ static void talked_over(void)
     live_send(&b);
 }
 
-/* ERR: {type, code, message}, as an HTTP error would have it */
-static void fault(const struct json *j, int err)
-{
-    char type[64], code[64], message[400];
-    json_str(j, json_get(j, err, "type"), type, sizeof type); json_str(j, json_get(j, err, "code"), code, sizeof code); json_str(j, json_get(j, err, "message"), message, sizeof message);
-    live_failed(!strcmp(code, "invalid_api_key") ? 401 : strstr(code, "rate_limit") ? 429 : strstr(type, "server") ? 500 : 400, code, message);
-}
+static void fault(const struct json *j, int err) { struct fault f; openai_fault(j, err, &f); live_failed(f.status, f.code, f.said); }
 
 /* An answer is over: said whole, broken off, failed, or it wants tools.  What a broken off one asked for is not done: its
  * arguments may be half there, and the user said something else since */
@@ -98,7 +84,7 @@ static void done(const struct json *j, int r)
     if (whole) JSON_EACH(j, json_get(j, r, "output"), k) {
         int st = json_get(j, k, "status"); char *args;
         if (!json_streq(j, json_get(j, k, "type"), "function_call") || (st >= 0 && !json_streq(j, st, "completed"))) continue;
-        if (!(args = live_string(j, json_get(j, k, "arguments")))) continue;
+        if (!(args = wire_string(j, json_get(j, k, "arguments")))) continue;
         json_str(j, json_get(j, k, "call_id"), id, sizeof id); json_str(j, json_get(j, k, "name"), name, sizeof name);
         live_tool(id, name, args); calls++;
         free(args);
@@ -113,15 +99,15 @@ static void event(const struct json *j)
     json_str(j, json_get(j, 0, "type"), type, sizeof type);
     json_str(j, json_get(j, 0, "item_id"), item, sizeof item);
     if (!strcmp(type, "response.output_audio.delta")) {
-        if (!strcmp(item, cut) || !(s = live_string(j, json_get(j, 0, "delta")))) return;
+        if (!strcmp(item, cut) || !(s = wire_string(j, json_get(j, 0, "delta")))) return;
         live_voice(s, strlen(s), item);
         free(s);
     }
     else if (!strcmp(type, "session.updated")) { ready = 1; live_ready(); }
     else if (!strcmp(type, "input_audio_buffer.speech_started")) { talked_over(); speaks(1); live_talker(1, item); }
     else if (!strcmp(type, "input_audio_buffer.speech_stopped")) { live_talker(0, item); speaks(0); }
-    else if (!strcmp(type, "conversation.item.input_audio_transcription.completed")) { if ((s = live_string(j, json_get(j, 0, "transcript"))) && *s) live_heard(s, item); free(s); }
-    else if (!strcmp(type, "response.output_audio_transcript.done")) { if ((s = live_string(j, json_get(j, 0, "transcript")))) live_said(s, 1); free(s); }
+    else if (!strcmp(type, "conversation.item.input_audio_transcription.completed")) { if ((s = wire_string(j, json_get(j, 0, "transcript"))) && *s) live_heard(s, item); free(s); }
+    else if (!strcmp(type, "response.output_audio_transcript.done")) { if ((s = wire_string(j, json_get(j, 0, "transcript")))) live_said(s, 1); free(s); }
     else if (!strcmp(type, "response.created")) { pthread_mutex_lock(&lock); answering = 1; pthread_mutex_unlock(&lock); }
     else if (!strcmp(type, "response.done")) done(j, json_get(j, 0, "response"));
     else if (!strcmp(type, "error")) {
@@ -145,4 +131,4 @@ static void told(const struct live_told *t, int n)
 }
 
 const struct live_service live_openai = { .id = "openai", .called = "openai,chat gpt,chatgpt,gpt", .model = "gpt-realtime-2.1", .voice = "marin", .voices = "alloy,ash,ballad,cedar,coral,echo,marin,sage,shimmer,verse", .models = "https://platform.openai.com/docs/models",
-    .rate_in = 24000, .rate_out = 24000, .auth = "Authorization: Bearer %s", .tools = TOOLS_REALTIME, .address = address, .hello = hello, .audio = audio, .text = text, .event = event, .told = told };
+    .rate_in = 24000, .rate_out = 24000, .auth = OPENAI_AUTH, .tools = TOOLS_REALTIME, .address = openai_address, .hello = hello, .audio = audio, .text = text, .event = event, .told = told };

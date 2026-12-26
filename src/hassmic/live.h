@@ -7,16 +7,11 @@
 #include <stdint.h>
 #include "direct_buf.h"
 #include "direct_tools.h"
+#include "direct_wire.h"
 #include "json.h"
 
 /* ---------------------------------------------------------------- for proto_direct.c, main.c and the tools */
 
-/* Why there is no conversation, or no longer one.  status: LIVE_CUT given up from here, LIVE_BUSY a call or another
- * conversation is on (said: which, to be said aloud), 0 not reached, else an HTTP status (a WebSocket's reason brought to
- * the nearest).  said: the provider's own words, or the body it refused with, whole enough to be read as JSON.  lent: the
- * connected services' tools had been offered to it */
-enum { LIVE_CUT = -1, LIVE_BUSY = -2 };
-struct live_fault { int status, lent; char code[64], said[4096]; };
 #define LIVE_TURNS 6                    /* of a conversation, the last ones, are kept to its end */
 
 /* url: where the AI's requests go, whose host alone gets the key.  model, voice: "" the usual one.  name: as said and
@@ -28,13 +23,13 @@ struct live_fault { int status, lent; char code[64], said[4096]; };
 struct live_ask {
     const char *service, *url, *key, *model, *voice, *name, *about, *place, *first;
     int lent; const int16_t *pcm; size_t n;
-    void (*over)(const char *name, const struct live_fault *f);
+    void (*over)(const char *name, const struct fault *f);
     void (*kept)(const char *q, const char *did, const char *a);
 };
 /* Connects, and has the conversation run when it returns 0; -1 with the reason in F.  Any thread, no lock held.  *STOP
  * is looked at once; from then on live_cancel gives up */
-int  live_talk(const struct live_ask *a, const volatile int *stop, struct live_fault *f);
-int  live_try(const struct live_ask *a, struct live_fault *f);      /* connects, and that is all */
+int  live_talk(const struct live_ask *a, const volatile int *stop, struct fault *f);
+int  live_try(const struct live_ask *a, struct fault *f);      /* connects, and that is all */
 
 /* Any lock or none: a mark is left, the conversation's own thread does the rest.  1: there was one.  WHY for the log, not
  * copied */
@@ -74,10 +69,9 @@ int  live_cut(char *item, size_t cap);                  /* the user talks over i
 void live_talker(int on, const char *item);             /* the user speaks, or no longer; ITEM: which utterance of theirs */
 void live_heard(const char *words, const char *item);   /* what the user said, whole or bit by bit */
 void live_said(const char *words, int whole);           /* what the AI says, bit by bit; WHOLE: that was all until its next sound.  After live_cut for what that cut */
-char *live_string(const struct json *j, int t);         /* a string of J of any length, to be freed; NULL: none */
 void live_tool(const char *id, const char *name, const char *args);     /* it wants a tool; ARGS: JSON, copied */
 void live_tools_go(void);                               /* these were all for now: run them, then told() */
 void live_untool(const char *id);                       /* it no longer wants the answer of that one */
 void live_leaving(int seconds);                         /* the service closes the connection in so long */
-void live_failed(int status, const char *code, const char *said);       /* no conversation (any more); as live_fault */
+void live_failed(int status, const char *code, const char *said);       /* no conversation (any more); as struct fault */
 #endif

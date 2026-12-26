@@ -1399,8 +1399,9 @@ static void live_over(const char *name, long seconds, const struct fault *f)
     snprintf(words, sizeof words, t == T_REACH ? "Sorry, the connection to %s broke off." : troubles[t].say, name);
     plans_say(ITEM_NOTE, words);
 }
-/* A routine: its WORDS as a question to the AI they name, else the usual one.  1: done with, also when the AI failed */
-static int carry_out(unsigned run, const char *words)
+/* A routine: its WORDS as a question to the AI they name, else the usual one.  1: done with, also when the AI failed;
+ * *ALOUD 0: there were words for it, and no voice said them */
+static int carry_out(unsigned run, const char *words, int *aloud)
 {
     char name[80], sorry[640] = "", whole[640]; const char *q; enum trouble t; struct buf did = { 0 };
     int route = route_of(words, json_first(&conf, json_get(&conf, 0, "routes")), &q);
@@ -1418,7 +1419,7 @@ static int carry_out(unsigned run, const char *words)
         if (!a) { size_t k = (size_t)snprintf(sorry, sizeof sorry, troubles[t].say, name); snprintf(sorry + k, sizeof sorry - k, " You had planned for now: %s", q); }
     }
     char *heard = NULL;
-    if (on) speak(run, a ? a : sorry, 0, &heard);
+    if (on) *aloud = speak(run, a ? a : sorry, 0, &heard) || !mine(run) || (a && !*a);
     if (did.n || (on && a)) remember(q, did.bad ? NULL : did.p, heard ? heard : "");
     early_drop(); buf_free(&did); free(heard); free(a);
     return over;
@@ -1432,8 +1433,9 @@ static void remind(void)
     pthread_mutex_unlock(&core_lock);
     if (!go) return;
     int none = conf_load();
-    if (!none && kind == ITEM_ROUTINE) { if (carry_out(run, words)) plans_said(n, 1); return; }
-    int aloud = !none && speak(run, words, 0, NULL);
+    int aloud = 1;
+    if (!none && kind == ITEM_ROUTINE) { if (carry_out(run, words, &aloud)) plans_said(n, aloud); return; }
+    aloud = !none && speak(run, words, 0, NULL);
     if (aloud || mine(run)) plans_said(n, aloud);       /* else a request came first: after it */
 }
 

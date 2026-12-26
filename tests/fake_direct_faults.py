@@ -388,6 +388,9 @@ def routines(port):
         echo.until(lambda: any(s[0] == "heard" for s in echo.seen), "the question"); echo.room(False)
         echo.until(lambda: len(echo.said()) == 2, "both answers"); assert echo.said() == ["Four.", "Now it is sunny."], echo.said()
         yield "somebody asks something meanwhile: that first, then the routine"
+        echo.stop(); echo.conf["speak"]["url"] = "http://127.0.0.1:9"; echo.configure(); echo.start(); again(plan(2, "Tell me the weather.", repeat=0)); echo.until(lambda: not left(), "that it is over")
+        assert "Tell me the weather. rings" in echo.log()
+        yield "no voice: it rings instead"
     except BaseException: print(echo.log()[-3000:]); raise
     finally: echo.proc.kill()
 

@@ -7,9 +7,9 @@
 #include "ws.h"
 
 /* status: FAULT_CUT given up from here, FAULT_BUSY a call or another conversation is on (said: which, to be said aloud), 0
- * not reached, else an HTTP status (a WebSocket's reason brought to the nearest).  said: the provider's own words, or the
+ * not reached, FAULT_ODD an answer nobody understands, else an HTTP status (a WebSocket's reason brought to the nearest).  said: the provider's own words, or the
  * body it refused with, whole enough to be read as JSON.  lent: the connected services' tools had been offered to it */
-enum { FAULT_CUT = -1, FAULT_BUSY = -2 };
+enum { FAULT_CUT = -1, FAULT_BUSY = -2, FAULT_ODD = -3 };
 struct fault { int status, lent; char code[64], said[4096]; };
 int  fault_is(struct fault *f, int status, const char *said);      /* -1 */
 
@@ -29,6 +29,15 @@ void wire_closed(const struct ws *w, struct fault *f);  /* the service ended it 
 char *wire_string(const struct json *j, int t);         /* a string of J of any length, to be freed; NULL: none */
 void wire_raw(struct buf *b, const struct json *j, int t);      /* a value of J as it was written, "null" for none */
 char *wire_text(const struct json *j, int t);           /* the same as a string to be freed */
+
+/* Two services that are more than an AI.  Theirs is an address that an entry has none of, or the one of their OpenAI-style API;
+ * the tests have stand-ins: HASSMIC_OPENAI, HASSMIC_GEMINI */
+#define OPENAI "https://api.openai.com/v1"
+#define GEMINI "https://generativelanguage.googleapis.com/v1beta/openai"
+#define GEMINI_AUTH "x-goog-api-key: %s"
+#define GEMINI_CUT "/openai"                /* its own API is at that address without this */
+const char *openai_url(void);              /* OPENAI, or its stand-in */
+const char *wire_known(const char *base);  /* BASE, for a stand-in what it stands for */
 
 /* OpenAI's Realtime API, for a conversation as for a voice */
 #define OPENAI_AUTH "Authorization: Bearer %s"

@@ -65,9 +65,9 @@ your own server (Ollama, LM Studio). No Alexa, no hub, and no PC once it is inst
 ```
 "Alexa, smart, why is the sky blue?"
    on the Echo    wake word, microphones, the end of the request
-   speech to text                         OpenAI, or a server of yours
+   speech to text                         OpenAI, Gemini, or a server of yours
    the AI that "smart" names              Claude, Gemini, OpenAI, Ollama, LM Studio, vLLM, ...
-   text to speech                         OpenAI, or a server of yours
+   text to speech                         OpenAI, Gemini, or a server of yours
    on the Echo    speaker
 ```
 
@@ -100,7 +100,7 @@ and soldered, as [the list](docs/echo-dot-assist.md#supported-echos) says.
    touches the Echo until you type `yes`. Stop whenever you like and run it again to go on. To read it first:
    [install.sh](install.sh).
 2. When it is done, open the address it shows, `http://<the Echo's address>:28931/`, and press the Echo's action button to log in.
-3. Press **Set up…** and paste a key. One from OpenAI is all it takes; with Claude or Gemini add a speech service. At "Ready", say "Alexa".
+3. Press **Set up…** and paste a key. One from OpenAI or Gemini is all it takes (Google has a free tier); with Claude add a speech service. At "Ready", say "Alexa".
 
 The AI services bill you for what you use. Set a spending limit with each.
 

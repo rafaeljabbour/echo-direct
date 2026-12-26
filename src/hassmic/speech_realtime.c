@@ -14,7 +14,6 @@
 #include "speech.h"
 #include "../third_party/monocypher.h"
 
-#define PIECE (SPEECH_RATE / 5 * 2)         /* bytes handed on at once: 0.2 s, so that a cut is heard at once */
 #define WAITS_MAX (300 * SPEECH_RATE * 2)   /* sound that waits; no text of SAY_MAX is that long */
 
 struct line {
@@ -136,7 +135,7 @@ static int ask_for(struct line *l, const char *text)        /* mu held */
 }
 static int hand_on(const struct buf *pcm, int (*data)(void *, const void *, size_t), void *arg)
 {
-    for (size_t i = 0; i < pcm->n; i += PIECE) if (data(arg, pcm->p + i, pcm->n - i < PIECE ? pcm->n - i : PIECE)) return 1;
+    for (size_t i = 0; i < pcm->n; i += SPEECH_PIECE) if (data(arg, pcm->p + i, pcm->n - i < SPEECH_PIECE ? pcm->n - i : SPEECH_PIECE)) return 1;
     return 0;
 }
 /* The text on L, which may still be connecting.  *AGAIN: the service ended the connection, and nothing was heard yet */

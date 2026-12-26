@@ -21,15 +21,19 @@ Everything is on the **AI** page of the Echo's settings page, `http://<the Echo'
 every day comes first; the rest is folded, with its state beside the heading.
 
 **The quickest way: one key.** On the **Overview** press **Set up…**, put in an [OpenAI key](https://platform.openai.com/api-keys)
-and save. It is used for hearing you, thinking and speaking. The Echo tests each once and says **Ready**. With Claude or
-Gemini you also need a speech service: OpenAI, or [your own computer](helper.md).
+or a [Gemini key](https://aistudio.google.com/apikey) and save. It is used for hearing you, thinking and speaking. The Echo tests each once and
+says **Ready**. With Claude you also need a speech service: OpenAI, Gemini, or [your own computer](helper.md).
+
+**Without paying:** Google has a free tier for Gemini. It ends at a number of requests a day (for listening 300, on 2026-12-26), and Google
+may use what is sent there [to improve its products](https://ai.google.dev/gemini-api/docs/pricing). With billing switched on at Google it does not.
 
 - **Who answers**: the one marked Default answers when no name is said. The others answer to their **names**, said at the start
   of a request ("Alexa, smart ...", "Alexa, ask smart ..."). A name may be several words, and an AI may have several.
 - **Service**: OpenAI, Claude, Gemini, or any server with an OpenAI-style API (Ollama, LM Studio, vLLM and others). A new AI
   gets the service's usual model, a title and a name; **Model and more** changes them.
-- **Listening** and **Speaking**: OpenAI, or a server with OpenAI's older audio API (`/audio/transcriptions`, `/audio/speech`), as
-  [your own computer](helper.md) has it. Speaking at OpenAI costs about 3 cents for each minute of speech (measured on 2026-12-26).
+- **Listening** and **Speaking**: OpenAI, Gemini, or a server with OpenAI's older audio API (`/audio/transcriptions`, `/audio/speech`), as
+  [your own computer](helper.md) has it. A minute of speech costs about 3 cents at OpenAI (measured on 2026-12-26) and 2 at Gemini (its price
+  from January 2027).
 - **Models and voices are picked from a list**: first the suggested ones, then the other models the service itself says it has, the newest first and
   with the day it ends, where the service tells. **Another model** finds the rest, or takes any name you type. Until a key is saved, only the
   suggested ones are there.
@@ -318,9 +322,10 @@ Responses, and Chat Completions for Gemini, your own server and everybody else. 
 memory and what is done after a refusal are the same for all. Which service has which is said once, in [`ai.c`](../src/hassmic/ai.c).
 
 **How a text becomes sound** is one file for each kind of interface, `speech_<way>.c`, behind three functions (`struct speech_way`,
-[`speech.h`](../src/hassmic/speech.h)): get ready, say this, give up. There are two: `speech_http.c` for `/audio/speech`, and
-`speech_realtime.c` for OpenAI, which ends `/audio/speech` on January 6, 2027. Which service has which is one table in
-[`speech.c`](../src/hassmic/speech.c). A third is one file and one line there.
+[`speech.h`](../src/hassmic/speech.h)): get ready, say this, give up. There are three: `speech_http.c` for `/audio/speech`,
+`speech_realtime.c` for OpenAI, which ends `/audio/speech` on January 6, 2027, and `speech_gemini.c`. **How sound becomes words** is one function
+(`speech_hear`) in the same files. Which service has which is one table in [`speech.c`](../src/hassmic/speech.c). Another is one file and one line
+there, and the settings page offers it once it is named in `DIR_SERVICE` ([`direct.js`](../web/direct.js)).
 
 **No name of a model or a voice is in the code** (`make unit-catalog` looks). The suggested ones are in
 [`catalog.json`](../catalog.json); any other works by its name alone. To suggest a new model, change that file: Echos in direct mode
@@ -341,6 +346,6 @@ before 2026-12-26 still asks the original project: update it once [from the PC](
 ## Tests
 
 `tests/fake_direct.py` runs it on a PC against stand-ins of the services, the settings page included;
-`tests/fake_direct_ai.py` the ways to ask an AI; `tests/fake_direct_faults.py` what happens when something goes wrong in the middle of a question; `tests/fake_direct_models.py` the services' lists and the suggested names; `tests/fake_direct_speak.py` speaking and listening at OpenAI, retired models and voices; `tests/fake_direct_radio.py` the radio; `tests/fake_direct_senses.py` the senses, the alarms and the phone alert; `tests/fake_direct_connect.py` the connections;
+`tests/fake_direct_ai.py` the ways to ask an AI; `tests/fake_direct_faults.py` what happens when something goes wrong in the middle of a question; `tests/fake_direct_models.py` the services' lists and the suggested names; `tests/fake_direct_speak.py` speaking and listening at OpenAI and Gemini, retired models and voices; `tests/fake_direct_radio.py` the radio; `tests/fake_direct_senses.py` the senses, the alarms and the phone alert; `tests/fake_direct_connect.py` the connections;
 `tests/fake_direct_page.py` what the Overview shows and does; `tests/fake_direct_live.py` live conversations, against a stand-in of each
 provider.

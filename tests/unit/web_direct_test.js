@@ -6,7 +6,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const read = (n) => fs.readFileSync(path.join(__dirname, '../../web', n), 'utf8');
-const OPENAI = 'https://api.openai.com/v1', HOME = 'http://192.168.1.20:8790/v1';
+const OPENAI = 'https://api.openai.com/v1', HOME = 'http://192.168.1.20:8790/v1', GEMINI = 'https://generativelanguage.googleapis.com/v1beta/openai';
 const listeners = {}, calls = [], timers = []; let answer = null;
 const ctx = vm.createContext({
   console, Intl, setInterval: () => 0, clearTimeout: () => {}, setTimeout: (f, ms) => { timers.push(ms); return 0; },
@@ -21,8 +21,8 @@ const run = (code) => vm.runInContext(code, ctx), look = (d) => { ctx.d = d; ret
 
 const works = { what: 'none', ms: 0, said: '' }, is = (what) => ({ what, ms: 0, said: 'its words' });
 const ai = (tried, more) => ({ title: 'ChatGPT', api: 'openai', model: 'm', now: { model: 'm' }, names: [], has_key: true, goes_to: OPENAI, tried, ...more });
-const SPEECH = [{ goes_to: OPENAI, listen: { model: 'hears-1' }, speak: { model: 'says-1', voice: 'one', voices: ['one', 'two'] } }, { goes_to: '', listen: { model: 'hears-0' }, speak: { model: 'says-0', voice: 'zero' } }];
-const THINK = [{ id: 'openai', goes_to: OPENAI, think: { model: 'thinks-1', models: ['thinks-1'] } }, { id: 'gemini', goes_to: 'https://generativelanguage.googleapis.com/v1beta/openai', think: { model: 'thinks-2' } }];
+const SPEECH = [{ goes_to: OPENAI, listen: { model: 'hears-1' }, speak: { model: 'says-1', voice: 'one', voices: ['one', 'two'] } }, { goes_to: GEMINI, listen: { model: 'hears-2' }, speak: { model: 'says-2', voices: ['star'] } }, { goes_to: '', listen: { model: 'hears-0' }, speak: { model: 'says-0', voice: 'zero' } }];
+const THINK = [{ id: 'openai', goes_to: OPENAI, think: { model: 'thinks-1', models: ['thinks-1'] } }, { id: 'gemini', goes_to: GEMINI, think: { model: 'thinks-2' } }];
 const part = (tried, more) => ({ has_key: true, goes_to: OPENAI, tried, ...more });
 const all = (r, l, s, more) => ({ direct: true, routes: r ? [r] : [], listen: l, speak: s, trouble: null, speech_services: SPEECH, ai_services: THINK, live_services: [], wake: [], zone: 'UTC', ...more });
 
@@ -69,6 +69,11 @@ async function main() {
   assert.match(aiRow({ voices: { [OPENAI]: 'two' } }), /OpenAI.* · voice two/); assert.doesNotMatch(aiRow({ voices: { [HOME]: 'two' } }), /voice two/);
   assert.deepEqual(JSON.parse(run('JSON.stringify(dirConfig(dir))')).routes[0].voices, { [HOME]: 'two' });
   ctx.d = all(ai(works, { voices: { [OPENAI]: 'two' } }), part(works), part(works), { voice_gone: 'two' }); assert.match(run('dir = d; dirAiRow(dir.routes[0], 0).text'), /does not have the voice “two”, so ChatGPT speaks with the usual one/);
+  // which service an address is, and which need no other: the Echo knows that
+  ctx.g = { url: `${GEMINI}/` }; assert.equal(run('dirServiceOf(g)'), 'gemini'); assert.equal(run('dirServiceOf({})'), 'openai'); assert.equal(run("dirServiceOf({ api: 'anthropic' })"), 'anthropic');
+  assert.equal(run("dirServiceOf({ ...g, api: 'anthropic' })"), 'other'); assert.equal(run(`dirServiceOf({ url: '${HOME}' })`), 'other');
+  assert.match(run('dirOneKey()'), /^One OpenAI or Gemini key does all three.* With Claude you also need/); assert.equal(run('dirPlaceOf({ url: g.url })'), 'In the cloud · Gemini'); assert.equal(run('dirPlaceOf({})'), 'In the cloud · OpenAI');
+  assert.equal(run("dirSuggests('speak', { url: g.url.slice(0, -1) }).model"), 'says-2');
   assert.equal(run("dirSuggests('speak', {}).model"), 'says-1'); assert.equal(run("dirSuggests('speak', { url: 'http://192.168.1.20:8790/v1' }).model"), 'says-0');
 
   // a new AI gets what the Echo suggests for its service, wherever that has it from

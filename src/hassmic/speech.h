@@ -1,11 +1,13 @@
-/* How a text becomes sound at a service.  A way (speech_<way>.c) stands for an interface, not for a model: what the model and
+/* How a text becomes sound at a service, and speech words.  A way (speech_<way>.c) stands for an interface, not for a model: what the model and
  * the voice are called is handed to it, and it knows none.  Which service has which way is said in speech.c, and nowhere else */
 #ifndef SPEECH_H
 #define SPEECH_H
 #include <stddef.h>
+#include <stdint.h>
 #include "direct_wire.h"
 
 #define SPEECH_RATE 24000                   /* 16 bit, mono: what every way gives */
+#define SPEECH_PIECE (SPEECH_RATE / 5 * 2)  /* bytes handed on at once: 0.2 s, so that a cut is heard at once */
 
 /* voice: "" leaves it to the service.  CONNECT_S to reach it, then SILENT_S at most without anything from it.  STOP: set by
  * another thread, it is given up within 250 ms */
@@ -22,14 +24,18 @@ struct speech_way {
     int (*say)(void *line, const struct speech_ask *a, const char *text, int (*data)(void *arg, const void *pcm, size_t n), void *arg, struct fault *f);
 };
 
+/* PCM (N samples, 16 bit, mono, at RATE) to words.  language: "" for any; language_as: what the service calls it, NULL: leave it
+ * out.  0, and TEXT ("": nothing was said), else -1 and F */
+struct hear_ask { const char *base, *key, *model, *language, *language_as; int connect_s, total_s; const volatile int *stop; const int16_t *pcm; size_t n; int rate; };
+typedef int speech_hear(const struct hear_ask *a, char *text, size_t cap, struct fault *f);
+void speech_wav(struct buf *b, const struct hear_ask *a);      /* its sound as a WAV file */
+
 struct speech_service {
     const char *id, *base;                  /* its name in catalog.json; its address, NULL: any other server */
-    const char *auth;
-    const char *language;                   /* what /audio/transcriptions calls the language there */
+    speech_hear *hear;
+    const char *language[2];                /* what its models for listening call the language, and what others there do */
     const struct speech_way *way;
 };
 const struct speech_service *speech_at(const char *base);       /* never NULL */
-#define OPENAI "https://api.openai.com/v1"
-const char *openai_url(void);              /* that, or the tests' stand-in of it */
 void speech_services(struct buf *b);        /* for the settings page: [{goes_to, listen, speak}], the last one's goes_to "": any other */
 #endif

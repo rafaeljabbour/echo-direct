@@ -3,7 +3,6 @@
 #include <string.h>
 #include "direct_catalog.h"
 #include "direct_wire.h"
-#include "speech.h"
 
 extern const struct ai_way ai_messages, ai_responses, ai_chat;
 /* Where each lists its models (developers.openai.com/api/reference, platform.claude.com/docs/en/api/models/list, ai.google.dev/api/models,
@@ -12,12 +11,12 @@ extern const struct ai_way ai_messages, ai_responses, ai_chat;
 static const struct model_list
     list_openai = { .path = "/models", .auth = OPENAI_AUTH, .headers = (const char *const[]){ 0 } },
     list_claude = { .path = "/models?limit=1000", .auth = "x-api-key: %s", .headers = (const char *const[]){ CLAUDE_VERSION, 0 } },
-    list_gemini = { .cut = "/openai", .path = "/models?pageSize=1000", .before = "models/", .auth = "x-goog-api-key: %s", .headers = (const char *const[]){ 0 } };
+    list_gemini = { .cut = GEMINI_CUT, .path = "/models?pageSize=1000", .before = "models/", .auth = GEMINI_AUTH, .headers = (const char *const[]){ 0 } };
 
 static const struct ai_service services[] = {
     { "openai", "openai", OPENAI, &ai_responses, &list_openai },
     { "anthropic", "anthropic", "https://api.anthropic.com/v1", &ai_messages, &list_claude },
-    { "gemini", "openai", "https://generativelanguage.googleapis.com/v1beta/openai", &ai_chat, &list_gemini },
+    { "gemini", "openai", GEMINI, &ai_chat, &list_gemini },
     { "other", "openai", NULL, &ai_chat, &list_openai },          /* others that say they are as OpenAI are as it was first */
     { "other", "anthropic", NULL, &ai_messages, &list_claude },
 };
@@ -26,8 +25,7 @@ static const struct ai_service services[] = {
 const char *ai_url(const char *api) { return !strcmp(api, "anthropic") ? services[1].base : openai_url(); }
 const struct ai_service *ai_at(const char *api, const char *base)
 {
-    size_t i = 0; const char *e = getenv("HASSMIC_GEMINI");         /* (the tests' stand-in of it) */
-    if (!strcmp(base, openai_url())) base = OPENAI; else if (e && !strcmp(base, e)) base = services[2].base;
+    size_t i = 0; base = wire_known(base);
     if (strcmp(api, "anthropic")) api = "openai";
     while (strcmp(services[i].api, api) || (services[i].base && strcmp(services[i].base, base))) i++;
     return &services[i];

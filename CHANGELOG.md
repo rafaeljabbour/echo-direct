@@ -2,6 +2,12 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-26 — One Gemini key is enough
+
+- **Gemini now hears and speaks too.** One Gemini key does all three, as one from OpenAI does, and Google has a free tier. It ends at a
+  number of requests a day, and what you say there may be used to improve Google's products. Thirty voices.
+- **Listening and Speaking have a Service to pick:** OpenAI, Gemini, or a server of your own with its address. What is set stays.
+
 ## 2026-12-26 — Announcements, and Echos by their rooms
 
 - **"Tell everyone that dinner is ready."** Your other paired Echos say it aloud. One room works as well: "tell the kitchen I'm on my way".

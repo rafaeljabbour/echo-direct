@@ -1,6 +1,6 @@
 # Speech at home
 
-The Echo can send your voice to a computer of your own instead of to OpenAI. What you say is then turned into words at
+The Echo can send your voice to a computer of your own instead of to OpenAI or Gemini. What you say is then turned into words at
 home, and only the words go to the AI you asked. The Echo itself is too slow for it; an old PC is enough.
 
 On a Linux PC with 3 GB of disk and 2 GB of memory to spare (no graphics card needed):

@@ -6,9 +6,7 @@ What changed for people using the Echo, newest first. Details and measurements a
 
 - **An Echo Dot 3 no longer runs out of memory after about 35 hours.** Amazon's app starter kept trying to start a
   metrics app that cannot reach the cloud and lost a little memory each time, about 30 MB an hour, until the Dot restarted
-  by itself. It is stopped now, as on the newer models. Found and measured by the owner of six Dot 3s (#454).
-
-## 2026-12-25 — Settings page: small grey text is easier to read
+  by itself. It is stopped now, as on the newer models. Found and measured by the owner of six Dot 3s ([echo-dot-assist#454](https://github.com/Gamer92000/echo-dot-assist/issues/454)).
 
 ## 2026-12-26 — Stories to the end
 

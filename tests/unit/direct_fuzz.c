@@ -139,6 +139,7 @@ void fuzz_no_shows(void) { pthread_mutex_lock(&P.lock); P.n = 0; pthread_mutex_u
 #include "../../src/hassmic/direct_phone.h"
 #include "../../src/hassmic/direct_serve.h"
 #include "../../src/hassmic/direct_spoken.h"
+#include "../../src/hassmic/trust.h"
 
 #define NOW 1798300000                      /* 2026-12-26, whatever the clock says: seeds have dates in them */
 #define PIECES 24
@@ -443,6 +444,7 @@ static void forget_all(void)
     ntried = 0; memset(spare, 0, sizeof spare); memset(down, 0, sizeof down); voice_gone[0] = 0; memset(&took, 0, sizeof took); memset(&note, 0, sizeof note);
     plans_cancel(0); notes_forget(0); plans_ring(0, NULL); past_forget(); fuzz_no_shows();
     for (int i = 0; i < 2; i++) { struct shared *s = i ? &shared_notes : &shared_lists; shared_open(s); if (s->n) { s->n = 0; shared_keep(s); } shared_close(s); }
+    for (struct trust t; trust_get(0, &t) && !trust_drop(t.at); ) { }
     { char e[200]; if (phone_set()) phone_save("{\"phone\":\"\"}", e, sizeof e); }
     while (calendars()) { struct buf b = { 0 }; struct json j = { 0 }; char t[300]; calendars_put(&b); if (json_parse(&j, b.p, b.n) || !json_str(&j, json_get(&j, json_first(&j, 0), "title"), t, sizeof t) || calendar_remove(t)) abort(); json_free(&j); buf_free(&b); }
     for (int n; ; ) { char w[600]; enum item_kind k; if (!(n = plans_next(w, sizeof w, &k))) break; plans_said(n, 1); }       /* what somebody had said here */

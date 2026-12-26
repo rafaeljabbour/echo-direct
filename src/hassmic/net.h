@@ -29,6 +29,9 @@ int net_first(const struct addrinfo *list, const struct net_try *t, char *why, s
  * (fc00::/7); anything else is public, 100.64/10 (carrier NAT, Tailscale) too: outside the home's network either way.
  * Issue #378: "No route to host" alone did not say the Echo had been handed a public address from inside the network */
 const char *net_addr_kind(const struct sockaddr *a);
+/* 1: HOST is a private address, or a name that only the home network knows, whatever it leads to: one without a dot, or under an ending no public
+ * name can have (.local RFC 6762, .home.arpa RFC 8375, .internal kept for this by ICANN, .lan and .home not in the DNS root).  No lookup */
+int net_home_name(const char *host);
 /* Appends "<kind>: <why>" to BUF (after "; " where BUF is not empty), cut at CAP: one entry per address tried */
 void net_why_add(char *buf, size_t cap, const struct sockaddr *a, const char *why);
 

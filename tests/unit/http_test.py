@@ -9,7 +9,7 @@ beside a connection that is slow or lets nothing through.
 
     python3 tests/unit/http_test.py build/http_test
 """
-import ctypes, datetime, hashlib, ipaddress, os, socket, ssl, struct, subprocess, sys, tempfile, threading, time
+import ctypes, datetime, hashlib, ipaddress, os, re, socket, ssl, struct, subprocess, sys, tempfile, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from cryptography import x509
@@ -216,6 +216,66 @@ r = run(f"http://127.0.0.1:{s13}/", "-t", "5")
 check(r["rc"] == -1, f"plain HTTP to a TLS port: a failure, not a hang ({r['err']})")
 r = run(f"https://127.0.0.1:{plain}/", "-t", "5")
 check(r["rc"] == -1 and "handshake" in r["err"].lower(), f"TLS to a plain port: the handshake fails ({r['err']})")
+
+# a certificate of its own, trusted for one server at home (trust.c)
+home = os.path.join(d, "state"); os.mkdir(home)
+def many(*args, state=home):
+    """several requests of one Echo: each one's line, and what it knows of certificates afterwards by its server"""
+    r = subprocess.run([BIN, "-o", out, *args] if args[0] != "trust" else [BIN, *args], capture_output=True, text=True, env=dict(os.environ, HASSMIC_CA_FILE=CA, HASSMIC_STATE=state), timeout=60)
+    lines = r.stdout.splitlines(); assert r.returncode == 0, r.stderr
+    return [l for l in lines if not l.startswith("at=")], {f["at"]: f for f in (dict(re.findall(r"(\w+)=(.*?)(?= \w+=|$)", l)) for l in lines if l.startswith("at="))}
+def print_of(path): return x509.load_pem_x509_certificate(open(path, "rb").read()).fingerprint(hashes.SHA256()).hex()
+fine = lambda l: l.startswith("rc=0 status=200")
+refused = lambda l: l.startswith("rc=-1 status=0") and "sent=0" in l and "does not check out" in l
+P, at = print_of(chains["self"]), f"127.0.0.1:{sself}"; U = f"https://{at}/"
+def asked(): return len(came)
+
+n = asked(); l, c = many(U)
+check(refused(l[0]) and asked() == n and c[at]["now"] == P and c[at]["pin"] == "" and c[at]["names"] == "127.0.0.1" and c[at]["known"] == "0" and c[at]["good"] == "0", f"self-signed at home: refused before a byte of the request, its fingerprint known ({l}, {c})")
+check(not os.path.exists(f"{home}/trusted-certs"), "... and nothing is trusted by looking")
+l, c = many("-T", U, U, U)
+check(refused(l[0]) and fine(l[1]) and fine(l[2]) and c[at]["pin"] == P and c[at]["now"] == "", f"trusted: works ({l}, {c})")
+l, c = many(U); check(fine(l[0]) and c[at]["pin"] == P and os.stat(f"{home}/trusted-certs").st_mode & 0o777 == 0o600, f"... also after a restart ({l}, {c})")
+l, c = many(f"https://127.0.0.1:{sold}/", f"https://localhost:{sself}/", f"https://127.0.0.1:{s13}/")
+check(refused(l[0]) and refused(l[1]) and fine(l[2]), f"... for that server alone: another port and another name are refused, one that checks out is not ({l})")
+
+k_new, k_same = ec.generate_private_key(ec.SECP256R1()), k_self
+for what, key in (("another key", k_new), ("the same key, made anew", k_same)):
+    p = pem(os.path.join(d, "new.pem"), cert("127.0.0.1", key, name("127.0.0.1"), key, san=IP), key); s_new = serve(p); a = f"127.0.0.1:{s_new}"
+    with open(f"{home}/trusted-certs", "w") as f: f.write(f"{a} {P}\n")
+    n = asked(); l, c = many(f"https://{a}/", f"https://{a}/")
+    check(all(map(refused, l)) and "not the one that was trusted" in l[0] and asked() == n and c[a]["pin"] == P and c[a]["now"] == print_of(p) and c[a]["good"] == "0", f"later another certificate, {what}: refused, and the trusted one stays ({l}, {c})")
+a = f"127.0.0.1:{s13}"
+with open(f"{home}/trusted-certs", "w") as f: f.write(f"{a} {P}\n")
+l, c = many(f"https://{a}/"); check(refused(l[0]) and c[a]["good"] == "1", f"... one from an authority too, and it is known that it would check out ({l}, {c})")
+l, c = many("-U", f"https://{a}/", f"https://{a}/"); check(refused(l[0]) and fine(l[1]) and not c, f"... which it does once the trust is taken back ({l}, {c})")
+
+p = pem(os.path.join(d, "words.pem"), cert("QNAP NAS\t1", k_new, name("QNAP NAS\t1"), k_new), k_new); v = serve(p); l, c = many(f"https://127.0.0.1:{v}/"); got = c[f"127.0.0.1:{v}"]["names"]; check(got == "QNAP NAS?1", f"its name with its spaces, and nothing odd ({got!r})")
+a = f"localhost:{sother}"; l, c = many("-T", f"https://{a}/", f"https://{a}/")
+check(refused(l[0]) and fine(l[1]) and c[a]["pin"] == print_of(chains["other"]), f"for another name: refused, and works once it is trusted ({l}, {c})")
+l, c = many("-U", f"https://{a}/", f"https://{a}/"); check(fine(l[0]) and refused(l[1]) and c[a]["pin"] == "" and c[a]["known"] == "1" and c[a]["names"] == "elsewhere.example", f"... taken back: refused again, and it says for whom it is ({l}, {c})")
+check(a not in open(f"{home}/trusted-certs").read(), "... on the flash too")
+a = f"127.0.0.1:{sold}"; l, c = many("-T", f"https://{a}/", f"https://{a}/"); check(refused(l[0]) and fine(l[1]), f"run out, and trusted all the same ({l})")
+a = f"nas.lan:{sself}"; l, c = many("-T", f"https://NAS.lan:{sself}/", f"https://{a}/"); check(refused(l[0]) and fine(l[1]) and c[a]["pin"] == P, f"by a name of the home network, however it is written ({l}, {c})")
+for tls in ("1.2", "1.3"):
+    v = serve(chains["self"], tls); l, c = many("-T", f"https://127.0.0.1:{v}/big", f"https://127.0.0.1:{v}/big"); check(refused(l[0]) and fine(l[1]), f"TLS {tls} alone ({l})")
+    v = serve(chains["self"], tls); l, c = many("-T", f"https://nas.lan:{v}/", f"https://nas.lan:{v}/"); check(refused(l[0]) and fine(l[1]), f"... by a name ({l})")
+
+# a public name that somebody in the home network makes lead to a server there
+a = f"example.com:{sself}"; l, c = many("-T", f"https://{a}/", f"https://{a}/")
+check(refused(l[0]) and refused(l[1]) and a not in c, f"a public name: refused, and nothing to trust ({l}, {c})")
+with open(f"{home}/trusted-certs", "a") as f: f.write(f"{a} {P}\n")
+l, c = many(f"https://{a}/"); check(refused(l[0]) and a not in c, f"... also with a line for it in the file ({l}, {c})")
+l, c = many("trust", f"={a} {P}", f"=[2001:db8::1]:443 {P}", f"=1.1.1.1:443 {P}", "=nas.lan:443 nonsense", f"=nas.lan:0 {P}", f"=nas.lan {P}"); check(l == ["not understood"] * 6 and a not in c, f"... or from another Echo ({l})")
+
+# the settings page trusts what somebody looked at
+os.remove(f"{home}/trusted-certs"); l, c = many("trust", f"+{at} {P}"); check("look again" in l[0] and not c, f"one that was not refused lately cannot be trusted ({l}, {c})")
+l, c = many("trust", f"=[fd00::1]:8443 {P}", f"=NAS.lan:443 {P}", f"=nas.lan:443 {P}", f"=nas.lan:443 {'0' * 64}", "-[fd00::1]:8443", "-[fd00::1]:8443")
+check(l == ["done", "not understood", "done", "done", "done", "it is gone already"] and list(c) == ["nas.lan:443"] and c["nas.lan:443"]["pin"] == "0" * 64, f"another Echo's are taken over, a second one in the place of the first ({l}, {c})")
+l, c = many("trust", *[f"=h{i}:443 {P}" for i in range(30)]); check(len(c) == 24 and l.count("no more fit") == 7, f"at most 24 ({len(c)})")
+gone = os.path.join(d, "gone"); l, c = many("-T", U, U, state=gone); check("it could not be saved" in l and refused(l[-1]), f"not saved: not trusted either ({l})")
+got = subprocess.run([BIN, "home", "nas", "nas.local", "a.b.lan", "nas.home.arpa", "x.internal", "192.168.1.2", "10.0.0.1", "fd00::1", "::1", "example.com", "nas.example.com", "local", "lan.example", "1.1.1.1", "2001:db8::1", "100.64.0.1", "", "nas.", "notlan.xlan", "fritz.box"], capture_output=True, text=True).stdout.strip()
+check(got == "1111" "11111" "00" "1" "0" "000" "0000", f"names and addresses of a home network ({got})")
 
 # bodies
 r = run(f"https://127.0.0.1:{s13}/chunked")

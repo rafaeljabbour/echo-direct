@@ -10,6 +10,7 @@
 static void body(struct buf *b, const struct ai_ask *a)
 {
     puts_(b, "{\"model\":"); put_json(b, a->model);
+    if (a->most) putf(b, ",\"max_tokens\":%d", a->most);
     if (a->effort[0]) { puts_(b, ",\"reasoning_effort\":"); put_json(b, a->effort); }
     if (a->tools->n) { puts_(b, ",\"tools\":["); put(b, a->tools->p, a->tools->n); puts_(b, a->last ? "],\"tool_choice\":\"none\"" : "]"); }
     puts_(b, ",\"messages\":["); ai_message(b, "system", a->about); ai_comma(b); put(b, a->talk->p, a->talk->n); puts_(b, "]}");
@@ -46,7 +47,9 @@ static void say(struct ai_said *s, const struct json *j, int t)
 
 static void read_(const struct json *j, struct ai_said *s)
 {
-    int its = json_get(j, json_first(j, json_get(j, 0, "choices")), "message"), uses = json_get(j, its, "tool_calls");
+    int one = json_first(j, json_get(j, 0, "choices")), its = json_get(j, one, "message"), uses = json_get(j, its, "tool_calls");
+    s->cut = json_streq(j, json_get(j, one, "finish_reason"), "length");
+    s->read = json_int(j, json_get(j, json_get(j, 0, "usage"), "prompt_tokens"), 0);
     if (json_len(j, uses) <= 0) {
         int c = json_get(j, its, "content"); say(s, j, c);
         if (json_type(j, c) == J_ARR) JSON_EACH(j, c, k) say(s, j, json_get(j, k, "text"));       /* (Mistral's, in parts: the others are its thoughts) */

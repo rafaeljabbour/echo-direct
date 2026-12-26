@@ -16,6 +16,7 @@ class Messages:
     say = staticmethod(lambda words: {"content": [{"type": "thinking", "thinking": "", "signature": THOUGHT}, {"type": "text", "text": words}], "stop_reason": "end_turn"})
     use = staticmethod(lambda *uses: {"content": [{"type": "thinking", "thinking": "", "signature": THOUGHT}, {"type": "text", "text": "One moment."}] + [{"type": "tool_use", "id": i, "name": n, "input": a} for i, n, a in uses], "stop_reason": "tool_use"})
     no = staticmethod(lambda: {"content": [{"type": "text", "text": "Well, first"}], "stop_reason": "refusal"})
+    cut = classmethod(lambda c, words: {**c.say(words), "stop_reason": "max_tokens"}); count = staticmethod(lambda n: {"usage": {"input_tokens": 9, "cache_creation_input_tokens": 1, "cache_read_input_tokens": n - 10}})
     effort = staticmethod(lambda r: r.get("output_config", {}).get("effort")); last = staticmethod(lambda r: r.get("tool_choice") == {"type": "none"}); about = staticmethod(lambda r: r["system"])
     tools = staticmethod(lambda r: {t["name"]: t["input_schema"] for t in r.get("tools", [])})
     @staticmethod
@@ -32,6 +33,7 @@ class Responses:
     say = classmethod(lambda c, words: {"status": "completed", "output": [c.think, c.words("How long, I wonder?", "commentary"), c.words(words)]})
     use = classmethod(lambda c, *uses: {"status": "completed", "output": [c.think, c.words("One moment.", "commentary")] + [{"id": "fc_" + i, "type": "function_call", "status": "completed", "call_id": i, "name": n, "arguments": json.dumps(a)} for i, n, a in uses]})
     no = staticmethod(lambda: {"status": "completed", "output": [{"id": "msg_1", "type": "message", "role": "assistant", "content": [{"type": "refusal", "refusal": "I can't."}]}]})
+    cut = classmethod(lambda c, words: {"status": "incomplete", "incomplete_details": {"reason": "max_output_tokens"}, "output": [c.think] + ([c.words(words)] if words else [])}); count = staticmethod(lambda n: {"usage": {"input_tokens": n, "input_tokens_details": {"cached_tokens": n - 10}}})
     effort = staticmethod(lambda r: r.get("reasoning", {}).get("effort")); last = staticmethod(lambda r: r.get("tool_choice") == "none"); about = staticmethod(lambda r: r["instructions"])
     tools = staticmethod(lambda r: {t["name"]: t["parameters"] for t in r.get("tools", [])})
     @staticmethod
@@ -47,6 +49,7 @@ class Chat:
     say = staticmethod(lambda words: {"choices": [{"message": {"role": "assistant", "content": words, "refusal": None}}]})
     use = staticmethod(lambda *uses: {"choices": [{"message": {"role": "assistant", "content": "One moment.", "tool_calls": [{"id": i, "type": "function", "function": {"name": n, "arguments": json.dumps(a)}, "extra_content": {"google": {"thought_signature": THOUGHT}}} for i, n, a in uses]}}]})
     no = staticmethod(lambda: {"choices": [{"message": {"role": "assistant", "content": None, "refusal": "I can't."}}]})
+    cut = staticmethod(lambda words: {"choices": [{"finish_reason": "length", "message": {"role": "assistant", "content": words}}]}); count = staticmethod(lambda n: {"usage": {"prompt_tokens": n, "prompt_tokens_details": {"cached_tokens": n - 10}}})
     effort = staticmethod(lambda r: r.get("reasoning_effort")); last = staticmethod(lambda r: r.get("tool_choice") == "none"); about = staticmethod(lambda r: r["messages"][0]["content"])
     tools = staticmethod(lambda r: {t["function"]["name"]: t["function"]["parameters"] for t in r.get("tools", [])})
     @staticmethod
@@ -143,7 +146,17 @@ def scenes(way):
                 has.append("star-1"); has.append("star-2"); listed(**{"star-1": "2020-01-01"}); e.conf["routes"][0]["model"] = "star-1"; e.configure(); again(); got = ask(); assert got == (["star-2"], "Fine."), got
                 yield "a model past its last day is not asked for"
         finally: e.stop()
-    for s in (tools, words, effort, gone): s.__name__ = f"{way.__name__.lower()}_{s.__name__}"; yield s
+    def cut(port):
+        e = One(port, way); more = "There is more, but I stop here. Ask me to go on."
+        try:
+            for wrote, whole in (("Once there was a fox. It was 3.5 years old. One day it we", "Once there was a fox. It was 3.5 years old."), ("Once there was a fox.", "Once there was a fox."), ("You need this.\n- milk\n- egg", "You need this. milk."), ("one two thr", "one two.")):
+                _, said, _ = e.ask("Tell me a story.", way.cut(wrote)); assert said == f"{whole} {more}", said
+            talk = e.ask("Go on.")[0][0]; assert talk[-2][0] == "assistant" and talk[-2][1].startswith("one two") and talk[-2][1].endswith(more), talk[-2:]
+            yield "an answer cut at the service's limit: said to its last whole sentence or line, that there is more, and the next question knows"
+            _, said, _ = e.ask("Tell me a story.", way.cut("")); assert said.startswith("Ada ran out of room"), said
+            yield "cut before a word of it: why"
+        finally: e.stop()
+    for s in (tools, words, effort, gone, cut): s.__name__ = f"{way.__name__.lower()}_{s.__name__}"; yield s
 
 
 def thoughts(port):
@@ -165,6 +178,39 @@ def thoughts(port):
     finally: e.stop()
 
 
+def room(way):
+    def scene(port):
+        """A server that nobody knows, with room for so many tokens.  How one too many is dealt with: Ollama keeps the end, about half of the room, and says nothing; llama.cpp refuses"""
+        e = One(port, way, url=None); e.conf["routes"][0]["url"] = e.at("home"); e.configure(); has, how, counts = [0], ["cut"], [True]
+        tokens = lambda j: len(json.dumps(j)) // 4
+        def brain(service, j):
+            n = tokens(j)
+            if n >= has[0]:
+                if how[0] == "refuse": return 400, {"error": {"code": 400, "type": "exceed_context_size_error", "message": f"request ({n} tokens) exceeds the available context size ({has[0]} tokens), try increasing it"}}
+                n = has[0] - 1 if how[0] == "full" else has[0] // 2
+            return {**(e.script.pop(0) if e.script else way.say("Hello.")), **(way.count(n) if counts[0] else {})}
+        def tried():
+            e.seen.clear(); e.page(); r = json.loads(e.browser.call("POST", "/api/direct", b"test 0")[2]); e.until(lambda: e.page()["routes"][0]["tried"]["what"] != "trying", "the test"); return e.page()["routes"][0]["tried"]
+        e.brain = brain; short = lambda r: r.get("max_tokens", 4096) < 100
+        try:
+            has[0] = 10**6; t = tried(); asked = e.asked(); assert t["what"] == "none" and [short(r) for r in asked] == [True, True, False], (t, len(asked)); full = tokens(asked[0]); real = e.ask("Hello?")[2][0]
+            assert way.tools(asked[0]) == way.tools(real) and len(way.tools(real)) > 20 and way.about(asked[0])[:900] == way.about(real)[:900], "a test asks for less than a question"
+            yield f"enough room: it works, asked with all that a question brings along (about {full} tokens)"
+            for how[0] in ("cut", "full", "refuse"):
+                for has[0] in (full // 2, full + 100): t = tried(); assert t["what"] == "room" and (how[0] == "refuse") == ("exceeds the available" in t["said"]), (how, has, full, t)
+            yield "too little of it, or just enough for the first question: the test says so, whether the server does or not"
+            how[0] = "refuse"; has[0] = full // 2; said = e.ask("Hello?")[1]; assert said.startswith("Ada ran out of room"), said
+            yield "a question that it refuses for its length: why"
+            how[0] = "cut"; counts[0] = False; t = tried(); assert t["what"] == "none" and [short(r) for r in e.asked()] == [True, False], t
+            yield "a server that does not count is believed"
+            has[0] = 10**6; counts[0] = True; e.script[:] = [way.use(("call_1", "set_timer", {"seconds": 600}))] * 3; t = tried(); assert t["what"] == "none" and len(e.asked()) == 3 and not os.path.exists(e.f("direct-timers.json")), t
+            yield "a test does nothing, whatever the AI wants to do"
+            e.brain = lambda service, j: (400, {"error": {"message": "Unsupported parameter: 'max_tokens'"}}) if short(j) else way.say("Hello."); t = tried(); assert t["what"] == "none" and len(e.asked()) == 2, t
+            yield "a server that takes no limit of its answer is believed too"
+        finally: e.stop()
+    scene.__name__ = f"{way.__name__.lower()}_room"; return scene
+
+
 def gemini(port):
     """Gemini, which speaks as OpenAI did first, thinks long when nobody says how long"""
     e = One(port, Chat); e.stop(); e.env |= {"HASSMIC_GEMINI": e.conf["routes"][0]["url"]}; e.start()
@@ -176,4 +222,4 @@ def gemini(port):
     finally: e.stop()
 
 
-if __name__ == "__main__": play([gemini, thoughts, *(s for way in (Messages, Responses, Chat) for s in scenes(way))], 26500)
+if __name__ == "__main__": play([gemini, thoughts, room(Messages), room(Chat), *(s for way in (Messages, Responses, Chat) for s in scenes(way))], 26500)

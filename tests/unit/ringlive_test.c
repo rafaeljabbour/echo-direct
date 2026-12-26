@@ -66,6 +66,8 @@ static int shows(const char *led)
     for (int i = 0; i < 200; i++) { get(t, sizeof t); if (strlen(t) == 73 && !strcmp(t + 66, led)) { msleep(20); return 1; } msleep(10); }
     return 0;
 }
+/* until COND holds of the frame, T: a busy computer only makes it later (5 s: then the check after it fails) */
+#define WAIT(cond) for (int i_ = 0; i_ < 500; i_++) { get(t, sizeof t); if (cond) break; msleep(10); }
 static const char *dark = "000000000000000000000000000000000000000000000000000000000000000000000000\n";
 
 /* led_mute_ring_config.json's shape: black's pwm as donut's at the measured levels, white's lower */
@@ -331,7 +333,7 @@ int main(void)
     hold = 1; ringlive_begin(); msleep(150); get(t, sizeof t);
     check(!strcmp(t, left) && access(marker, F_OK), "  muted or the Echo's own showing then: left to it, the marker gone");
     hold = 0; put(marker, "boot-2\n");
-    ringlive_start(hold_fn, level_fn, changed_fn); ringlive_begin(); msleep(150); get(t, sizeof t);
+    ringlive_start(hold_fn, level_fn, changed_fn); ringlive_begin(); WAIT(!strcmp(t, dark) && access(marker, F_OK));
     check(!strcmp(t, dark) && access(marker, F_OK), "  else what a crash left on the ring (a frozen effect too) is dark again, the marker gone");
 
     char c[12][16] = { "#0000ff", "", "ff0000" }, e[120];
@@ -402,18 +404,18 @@ int main(void)
     snprintf(p, sizeof p, "%s/state/ring/1", dir);
     put(p, "name Sunrise\nleds 12\nloop once\n500:FF8000,000000,000000,000000,000000,000000,000000,000000,000000,000000,000000,000000\n");
     check(ringlive_design("sunrise", 0, 1, e, sizeof e) == 0, "the design \"Sunrise\" by name");
-    msleep(150); get(t, sizeof t);
+    WAIT(!strncmp(t, "FD3700", 6));
     check(!strncmp(t, "FD3700", 6), "  its first LED on the driver's first, FF8000 through gamma and pwm");
     check(ringlive_design("Nothing", 0, 1, e, sizeof e) == -1, "  a name not in the library refused");
-    msleep(600); ringlive_playing(nm, sizeof nm); check(!nm[0], "  once: over");
+    WAIT((ringlive_playing(nm, sizeof nm), !nm[0])); check(!nm[0], "  once: over");
 
     /* a timeout */
     changes = 0;
     char c2[12][16] = { "ffffff" };
     ringlive_frame(c2, 1, 1, 1, e, sizeof e);
-    msleep(1400); struct live_led l; ringlive_led_get(0, &l);
+    struct live_led l; WAIT((ringlive_led_get(0, &l), !l.on && changes > 0 && !ringlive_active()));
     check(!l.on && changes > 0 && !ringlive_active(), "a frame's timeout: dark after it, said");
-    msleep(300); get(t, sizeof t);
+    WAIT(!strcmp(t, dark));
     check(!strcmp(t, dark), "nothing left: the dark frame, the ring ledcontroller's again");
     char b0[12][16] = { "ff0000", "00ff00" };
     check(ringlive_frame(b0, 2, 0, 0, e, sizeof e) == 0, "a frame at brightness 0");
@@ -442,7 +444,7 @@ int main(void)
     check(!strncmp(t + 66, "00FD00", 6) && !strncmp(t, "00FD00", 6) && !strncmp(t + 24, "00FD00", 6) && !strncmp(t + 30, "000000", 6),
           "the light at 50 %: green on the fill's 6 LEDs, the rest dark");
     struct live_led one = { 1, 1, 1, 0, 0 }; ringlive_led_set(1, &one);       /* LED 2 = the driver's 0 */
-    msleep(150); get(t, sizeof t);
+    WAIT(!strncmp(t, "FD0000", 6));
     check(!strncmp(t, "FD0000", 6) && !strncmp(t + 66, "00FD00", 6), "an LED light over it: red on its LED, the light around");
     one.on = 0; ringlive_led_set(1, &one);
     /* a fade: the light off over 1 s, through the levels in between, then dark and handed back.  Watched, not
@@ -467,10 +469,10 @@ int main(void)
     flashing = 1; light.r = 1; light.g = 0; light.b = 0; msleep(1100);
     flashing = 0; light.effect = RING_E_NONE;
     /* off: everything off, ring.c's palette back */
-    ringlive_enable(0); msleep(300); get(t, sizeof t);
+    ringlive_enable(0); WAIT(!strcmp(t, dark));
     check(!ringlive_enabled() && !light_live && !strcmp(t, dark), "\"Light ring live\" off: dark, the palette's light back");
     /* the end: ours on the ring, then hassmic stops: the dark frame */
-    ringlive_enable(1); light.on = 1; light.r = light.g = light.b = 1; msleep(250); get(t, sizeof t);
+    ringlive_enable(1); light.on = 1; light.r = light.g = light.b = 1; WAIT(!strncmp(t, "FDFDFD", 6));
     check(!strncmp(t, "FDFDFD", 6), "white on");
     struct stat ms1; check(!stat(marker, &ms1) && ms1.st_ino == ms0.st_ino && ms1.st_mtime == ms0.st_mtime,
                            "the marker written once in all of it (frames, effects, fades, levels): /data is flash");

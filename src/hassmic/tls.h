@@ -11,7 +11,8 @@ struct tls;
 
 /* The handshake on FD, a connected TCP socket (made non-blocking here; still the caller's to close, after
  * tls_free).  HOST: the name sent (SNI) and checked against the certificate, or an address (checked against its
- * IP entries).  VERIFY 0 accepts any certificate (the settings page's "Check HTTPS certificates" off).  Waits until
+ * IP entries).  For a server at home the certificate that somebody trusted counts in the place of
+ * that check (trust.h).  VERIFY 0 accepts any certificate (the settings page's "Check HTTPS certificates" off).  Waits until
  * DEADLINE_MS (the monotonic clock, ms) at most; STOP (may be NULL), set by another thread, ends it within 250 ms.
  * NULL with the reason in ERR on any failure, a certificate's named as such. */
 struct tls *tls_open(int fd, const char *host, int verify, long long deadline_ms, const volatile int *stop, char *err, size_t cap);

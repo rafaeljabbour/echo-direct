@@ -18,7 +18,7 @@ const connCount = (n) => `${n} tool${n === 1 ? '' : 's'}`;
 const connConfig = (d = dir) => connAll(d).map((c, i) => ({ title: c.title, url: c.url, on: c.on, off: [...c.off], keep: `connection-${i}` }));
 
 const connCard = directCard({
-  id: 'connect', title: 'Connections', order: 40, open: false, of: () => [dir.direct, dir.connections, dir.calendars],
+  id: 'connect', title: 'Connections', order: 40, open: false, of: () => [dir.direct, dir.connections, dir.calendars, dir.certs],
   summary: () => {
     if (!dir) return '';
     const on = connAll().filter((c) => c.on), bad = on.filter((c) => c.reads && !c.up);
@@ -56,6 +56,7 @@ function connRow(c, i) {
 function connResult(c) {
   if (c.busy || !c.reads) return null;
   if (c.up) return h('p', { class: 'help dir-test ok', role: 'status' }, h('b', {}, `Works (${(c.ms / 1000).toFixed(1)} s)`), `: ${connCount(c.tools.length)} found`, c.left_out ? `, ${c.left_out} left out because no AI would take ${c.left_out === 1 ? 'it' : 'them'}` : '');
+  const cert = c.what === 'cert' && certSays(c.url); if (cert) return cert;
   const ha = connIsHa(c.url), todo = !ha ? '' : c.what === 'address' ? 'In Home Assistant, open Settings, System, AI and press Enable at Model Context Protocol.'
     : c.what === 'key' ? 'Make a new token in Home Assistant and put it in with Change.' : c.what === 'unreachable' ? 'Is Home Assistant on, and is this its address?' : '';
   return h('p', { class: 'help dir-test bad', role: 'status' }, h('b', {}, CONN_TROUBLE[c.what] || c.what), c.said ? `: ${c.said}` : '', todo ? h('span', {}, h('br', {}), todo) : null);
@@ -171,7 +172,7 @@ function connForm(i) {
 function connCalendar(c) {
   return h('div', { class: 'row info' },
     h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, c.title), h('div', { class: 'row-val' }, 'Calendar, read only', h('span', { class: 'row-val-sub' }, c.host)),
-      c.said ? h('p', { class: 'help dir-test bad', role: 'status' }, h('b', {}, 'Not read the last time'), `: ${c.said}`) : null),
+      c.said ? certSays(c.goes_to) || h('p', { class: 'help dir-test bad', role: 'status' }, h('b', {}, 'Not read the last time'), `: ${c.said}`) : null),
     h('div', { class: 'ctl btns' }, dirBtn(`calendar ${c.title}`, 'Remove…', async () => {
       if (!await ask({ title: `Remove ${c.title}?`, ok: 'Remove', danger: true, body: ['Its address goes from the Echo, and the AIs can no longer look into it. The calendar itself stays as it is.'] })) return;
       try { await dirPost(`calendar remove ${c.title}`); toast(`${c.title} removed`); } catch (e) { toast(errText(e)); dirRefresh(); }
@@ -180,13 +181,17 @@ function connCalendar(c) {
 function connCalendarForm() {
   const title = dirInput('cal-title', dir.calendars.length ? '' : 'Calendar', { maxlength: '60' }), url = dirInput('cal-url', '', { type: 'password', placeholder: 'https://…/basic.ics' });
   const step = (where, ...x) => h('li', {}, h('b', {}, where), ': ', ...x);
-  dirForm('Add a calendar', async () => {
+  const f = dirForm('Add a calendar', async () => {
     const t = title.value.trim(), u = url.value.trim();
     if (!t) { title.focus(); return 'Give it a title.'; }
     if (!/^(https?|webcal):\/\/\S+$/i.test(u)) { url.focus(); return 'That is not an address: it starts with https://'; }
-    await dirPost((ctr) => `calendar add ${hex(seal2(echo.k, ctr, enc.encode(JSON.stringify({ title: t, url: u })), 'hassmic seal 2'))}`);
+    try { await dirPost((ctr) => `calendar add ${hex(seal2(echo.k, ctr, enc.encode(JSON.stringify({ title: t, url: u })), 'hassmic seal 2'))}`); } catch (e) {
+      await dirRefresh(); const c = certOf(u.replace(/^webcal:/i, 'https:')); if (!c) throw e;
+      return ['The Echo cannot check the certificate of this server. ', h('button', { type: 'button', class: 'dir-load', onclick: async () => { if (await certLook(c)) url.form.requestSubmit(); } }, 'Look at it…')];
+    }
     toast(`${t} added`); return null;
-  }).show(dirField('cal-title', 'Title', title, 'Whose or what it is. The AIs read it.'),
+  });
+  f.show(dirField('cal-title', 'Title', title, 'Whose or what it is. The AIs read it.'),
     dirField('cal-url', 'Secret address', url, 'Whoever has it can read the calendar, so it is sent sealed and never shown again. The AIs can look into the calendar, not change it.'),
     h('div', { class: 'field help' }, h('b', {}, 'Where to find it, on a computer'), h('ul', { class: 'conn-steps' },
       step('Google', 'open calendar.google.com, then Settings, click the calendar on the left, Integrate calendar, and copy “Secret address in iCal format”. A school or company may have switched it off.'),

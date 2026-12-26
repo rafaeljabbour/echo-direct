@@ -79,4 +79,30 @@ def past(port):
     finally: echo.proc.kill()
 
 
-if __name__ == "__main__": play([noticed, past], 26700)
+def lists(port):
+    """Shopping and the like (direct_lists.c)"""
+    script = []; echo = Echo(port, lambda service, j: script.pop(0) if script else text("Done."))
+    def do(**args): script[:] = [use("lists", **args), text("Done.")]; return told(echo.ask("The list, please.")[0][1])[-1]
+    page = lambda: {x["list"]: x["items"] for x in echo.page()["lists"]}
+    try:
+        assert page() == {} and do(do="read") == {"lists": []}; a = do(do="add", list="shopping", items=["2 liters of milk", "Eggs", "  "]); assert a == {"list": "shopping", "added": ["2 liters of milk", "Eggs"], "now_on_it": ["2 liters of milk", "Eggs"]}, a
+        a = do(do="add", list="Shopping", items=["eggs", "salt: fine"]); assert a["added"] == ["salt: fine"] and a["on_it_already"] == ["eggs"], a; do(do="add", list="to: do", items=["call Anna"])
+        asked, _ = echo.ask("What now?"); assert "Lists there are now: shopping (3), to  do (1)." in about(asked[0]) and "milk" not in about(asked[0]), about(asked[0])
+        yield "put on by voice, once each; the AI knows which lists there are, and reads one when it is asked"
+        do(do="add", list="shopping", items=["3 ripe bananas", "coffee", "coffee filters", "shampoo"])
+        a = do(do="remove", list="shopping", items=["Bananas", "EGGS", "coff", "ham"]); assert a["removed"] == ["3 ripe bananas", "Eggs"] and a["not_on_it"] == ["coff", "ham"], a
+        a = do(do="remove", list="shopping", items=["coffee", "coffee filters", "shampoo"]); assert a["now_on_it"] == ["2 liters of milk", "salt: fine"], a
+        a = do(do="read"); assert a == {"lists": [{"list": "shopping", "items": ["2 liters of milk", "salt: fine"]}, {"list": "to  do", "items": ["call Anna"]}]}, a
+        yield "taken off by its name, or by a word that only one has; what is not on it comes back with what is"
+        assert "which list" in do(do="add", items=["x"])["error"] and "items" in do(do="add", list="x")["error"] and "one of" in do(do="eat", list="x")["error"] and do(do="add", list="shopping", items=["y" * 195])["no_room_for"]
+        assert "one of" in post(echo, "list {}")[1]["error"] and post(echo, "list nonsense")[0] == 400; post(echo, 'list {"do":"add","list":"shopping","items":["Eggs"]}'); assert page()["shopping"] == ["2 liters of milk", "salt: fine", "Eggs"], page()
+        echo.again(); assert page() == {"shopping": ["2 liters of milk", "salt: fine", "Eggs"], "to  do": ["call Anna"]}, page(); assert stat.S_IMODE(os.stat(echo.f("direct-lists")).st_mode) == 0o600
+        yield "the page does the same; kept over a restart, and what makes no sense is refused in words"
+        a = do(do="clear", list="shopping"); assert len(a["removed"]) == 3 and a["now_on_it"] == [] and list(page()) == ["to  do"] and "milk" not in open(echo.f("direct-lists")).read(), a
+        a = do(do="add", list="big", items=[f"Thing {i}" for i in range(210)]); assert len(a["added"]) == 199 and len(a["no_room_for"]) == 11, a
+        yield "cleared, its words are gone from the Echo; two hundred things at most"
+    except BaseException: print(echo.log()[-3000:]); raise
+    finally: echo.proc.kill()
+
+
+if __name__ == "__main__": play([noticed, past, lists], 26700)

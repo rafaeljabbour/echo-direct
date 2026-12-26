@@ -2,6 +2,11 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-26 — Shopping and other lists
+
+- **"Put milk and eggs on the shopping list." "What's on it?" "Take the milk off."** Shopping, to-do, packing: a list is there as soon as you name it.
+- The lists are on the Overview, to read on the phone in the shop, to tick off and to add to. Paired Echos have the same ones.
+
 ## 2026-12-26 — Answers come sooner
 
 - **Up to 0.4 seconds sooner, with every AI and every speech service.** The Echo has your words written down at the first short pause; when you say nothing more,

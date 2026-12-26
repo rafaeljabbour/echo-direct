@@ -15,7 +15,7 @@ const ctx = vm.createContext({
   settingValue: () => undefined, toast: () => {}, errText: String, renderTop: () => {}, paintStatus: () => {}, state: { direct: true }, curPage: 'overview',
   echo: { call: async (...a) => { calls.push(a); if (!answer) throw new Error('offline'); return { json: () => answer }; } },
 });
-vm.runInContext(`${read('direct.js')}\n${read('direct_home.js')}\n${read('direct_update.js')}\ndirectHomePaint = directWakePaint = () => {};
+vm.runInContext(`${read('direct.js')}\n${read('direct_home.js')}\n${read('direct_update.js')}\n${read('direct_lists.js')}\ndirectHomePaint = directWakePaint = () => {};
   const have = (d) => { dir = d; }, look = (d) => { dir = d; const [cls, , title, text, act] = homeHow(); return { cls, title, text, act: act ? act.text : '' }; };`, ctx);
 const run = (code) => vm.runInContext(code, ctx), look = (d) => { ctx.d = d; return run('look(d)'); };
 

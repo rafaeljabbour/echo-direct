@@ -1,5 +1,5 @@
 // Overview in direct mode: ready or not and why, who answers to which name, where speech is worked out, timers,
-// reminders and routines, the last trouble, and what to try.  What it shows is GET /api/direct (direct.js dirRefresh) and the page's
+// reminders and routines, the lists (direct_lists.js), the last trouble, and what to try.  What it shows is GET /api/direct (direct.js dirRefresh) and the page's
 // state; the countdowns run here between two answers.  And the wake word's card on the Wake word page: picking the word is
 // Home Assistant's select in the other modes.
 
@@ -93,14 +93,14 @@ function homeTimers() {
     return h('div', { class: 'row info home-timer' }, h('span', { class: 'home-kind' }, icon(signs[t.kind])), h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, timer && t.text ? `${big(t.text)} timer` : big(name)),
       h('div', { class: 'row-val' }, timer ? h('span', { class: 'home-left', 'data-end': String(end) }, homeLeft((end - Date.now()) / 1000)) : null, h('span', { class: 'row-val-sub' }, timer ? `rings at ${new Date(end).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : homeWhen(end, t.repeat)))),
       h('div', { class: 'ctl' }, h('button', { class: 'small', 'data-k': `cancel ${t.number}`, 'aria-label': `Cancel the ${t.kind} ${t.text}`, onclick: () => gone(t.number, big(t.kind)) }, 'Cancel')));
-  }), list.length ? null : h('div', { class: 'row info' }, h('p', { class: 'help' }, `None are running. Say “${homeWake()}, set a timer for ten minutes” “remind me at eight tomorrow to take the bins out” or “every weekday at seven, tell me the weather and play the news”.`)),
+  }), list.length ? null : h('div', { class: 'row info' }, h('p', { class: 'help' }, `None are running. Say “${homeWake()}, set a timer for ten minutes”, “remind me at eight tomorrow to take the bins out” or “every weekday at seven, tell me the weather and play the news”.`)),
   h('div', { class: 'card-foot' }, h('button', { class: 'small', 'data-k': 'plan', onclick: homePlan }, 'Plan something…'), list.length > 1 ? h('button', { class: 'small', 'data-k': 'cancel 0', onclick: async () => { if (await ask({ title: 'Cancel all of them?', ok: 'Cancel them all', danger: true, body: [`All ${list.length} of them are gone then, those that repeat too.`] })) gone(0, 'All'); } }, 'Cancel all…') : null));
 }
 
 function homeTry() {
   const w = homeWake(), talks = dir.routes.find((r) => r.live && r.live.on), named = dir.routes.slice(1).find((r) => r.names.length), bright = dir.routes[0];
   const list = [['what is the time in Tokyo?', 'any question'], ['set a pasta timer for nine minutes', 'then: “how long is left?”'], ['remind me every weekday at seven to take my vitamins', 'spoken aloud'], ['every morning at seven, tell me the weather and play the news', 'a routine: the AI does it by itself'],
-    [dir.place ? 'do I need an umbrella tonight?' : 'what is the weather in Paris?', dir.place ? `for ${dir.place.split(',')[0]}` : 'or add your town on the AI page'], ['a bit louder', 'or “volume thirty”'],
+    ['put milk and eggs on the shopping list', 'then: “what is on it?”'], [dir.place ? 'do I need an umbrella tonight?' : 'what is the weather in Paris?', dir.place ? `for ${dir.place.split(',')[0]}` : 'or add your town on the AI page'], ['a bit louder', 'or “volume thirty”'],
     talks ? [`talk to ${talks.names[0] || talks.title}`, 'a conversation; “stop” ends it'] : null,
     named && bright ? [`${named.names[0]}, why is the sky blue?`, `${named.title} answers this one`] : null, ['stop', 'ends a ringing timer, an answer or music']].filter(Boolean);
   return titled('Try saying', h('ul', { class: 'home-say' }, list.map(([say, more]) => h('li', {}, h('b', {}, `“${w}, ${say}”`), h('span', {}, more)))));
@@ -109,10 +109,10 @@ function homeTry() {
 function directHome(el) {
   ovTiles = null; homeSig = '';
   const top = h('div', { class: 'card home-now' }, h('div', { class: 'home-head' }, h('span', { class: 'home-ic' }), h('div', { class: 'grow' }, h('h3', {}, 'Looking…'), h('p', {}, 'Asking the Echo how it is.'))));
-  homeBox = { now: h('div', {}, top), timers: h('div', { id: 'home-timers' }, titled('Timers, reminders and routines', h('div', { class: 'row info' }, h('p', { class: 'help' }, 'Reading…')))), say: h('div', {}), tiles: h('div', { class: 'tiles' }) };
+  homeBox = { now: h('div', {}, top), timers: h('div', { id: 'home-timers' }, titled('Timers, reminders and routines', h('div', { class: 'row info' }, h('p', { class: 'help' }, 'Reading…')))), lists: h('div', {}), say: h('div', {}), tiles: h('div', { class: 'tiles' }) };
   ovEchos = h('div', { class: 'card hidden' });
   // two columns of their own, not flow(): a card that grows by a line must not send the others across
-  el.append(h('div', { class: 'home' }, h('div', {}, homeBox.now, homeBox.timers), h('div', {}, titled('Quick controls',
+  el.append(h('div', { class: 'home' }, h('div', {}, homeBox.now, homeBox.timers, homeBox.lists), h('div', {}, titled('Quick controls',
     overviewRow('volume', 'Volume', () => (settingValue('separate_volumes') ? 'The music volume; the others are on the Sound page' : 'Everything the Echo plays')),
     overviewRow('mute', 'Mute', 'Stops listening for the wake word'),
     overviewRow('wake_sound', 'Wake sound', () => ({ off: 'No tone when the Echo starts listening', auto: 'A tone only when you pause after the wake word' })[settingValue('wake_sound')] || 'A tone when the Echo starts listening')),
@@ -142,10 +142,10 @@ function directHomePaint() {
   if (!dir) return;
   // drawn anew only when it says something else: nothing moves under the hand, and a screen reader is not told twice
   const sig = JSON.stringify([dir.routes, dir.listen, dir.speak, dir.hears, dir.speaks, dir.wish, dir.place, dir.wake, dir.update, dir.trouble && [dir.trouble.who, dir.trouble.what, dirAgo(dir.trouble.ago_s)],
-    dir.timers.map((t) => [t.number, t.text, Math.round((dirAt / 1000 + t.left_s) / 5)]), settingValue('mute'), state.clock && state.clock.warn]);
+    dir.timers.map((t) => [t.number, t.text, Math.round((dirAt / 1000 + t.left_s) / 5)]), dir.lists, settingValue('mute'), state.clock && state.clock.warn]);
   if (sig === homeSig) return;
   homeSig = sig; homeAsked = false;
-  for (const [box, draw] of [[homeBox.now, homeStatus], [homeBox.timers, homeTimers], [homeBox.say, homeTry]]) keepFocus(box, () => box.replaceChildren(draw()));
+  for (const [box, draw] of [[homeBox.now, homeStatus], [homeBox.timers, homeTimers], [homeBox.lists, homeLists], [homeBox.say, homeTry]]) keepFocus(box, () => box.replaceChildren(draw()));
 }
 
 // ---------------------------------------------------------------- the Wake word page: which word

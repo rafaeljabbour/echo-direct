@@ -6,8 +6,8 @@
  * derive (arb_derive): "<nonce><mac><text>" in hex digits.  An answer is bound to its request's nonce.  A request says whom it is
  * for and when it was made, and one that has something done is taken once: a recording of it is worth nothing to anybody.
  *
- *   {"to": node, "at": unix time, "do": "room"}               -> {"room": the note on its settings page, "" for none, "remembers": notes_sum()}
- *   {... "do": "notes", "notes": notes_give() of some}        -> {"notes": notes_give() of all}
+ *   {"to": node, "at": unix time, "do": "room"}               -> {"room": the note on its settings page, "" for none, and shared_sum() of each thing they share}
+ *   {... "do": "notes", "notes": shared_give() of some}       -> {"notes": shared_give() of all}; the same with "lists"
  *   {... "do": "say", "from": room or "", "text": ...}        -> {"said": true} or {"no": why not}
  *   {... "do": "tool", "name": ..., "args": {...}}            -> {"told": what the tool told, as JSON} or {"no": why not}
  *   {... "do": "turn", "q": ..., "did": [...], "a": ...}     -> {"known": true}: a question whose wake word both heard and the asking one answered
@@ -24,6 +24,7 @@
 #include "core.h"
 #include "direct.h"
 #include "direct_calendar.h"
+#include "direct_lists.h"
 #include "direct_notes.h"
 #include "direct_tools.h"
 #include "direct_wire.h"
@@ -90,7 +91,13 @@ static char *ask(const char *node, const struct buf *ask, int ms, const struct l
 /* ---------------------------------------------------------------- their rooms */
 
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;        /* a leaf */
-static struct peer { char node[64], room[96]; } rooms[PEERS]; static int nrooms, reading; static long long read_at; static char had[NOTES_SUM];      /* had: what was remembered here when that was compared, "" not with all of them */
+/* What all of them have the same.  One that an older Echo does not know stays here */
+static struct shared *const same[] = { &shared_notes, &shared_lists };
+#define SAME (sizeof same / sizeof *same)
+struct sums { char of[SAME][SHARED_SUM]; };
+static struct sums sums_now(void) { struct sums s; memset(&s, 0, sizeof s); for (size_t i = 0; i < SAME; i++) shared_sum(same[i], s.of[i]); return s; }
+
+static struct peer { char node[64], room[96]; } rooms[PEERS]; static int nrooms, reading; static long long read_at; static struct sums had;      /* had: ours when they were compared, "" not with all of them */
 
 static int members(struct peer *p)          /* those of the network heard from lately, without rooms */
 {
@@ -100,45 +107,46 @@ static int members(struct peer *p)          /* those of the network heard from l
     json_free(&j);
     return n;
 }
-/* What NODE remembers and what this Echo does become the same: first its notes here, then those of ours that it lacks, in as many requests as it takes */
-static void share_notes(const char *node)
+/* S becomes the same at NODE and here: first what it has, then those of ours that it lacks, in as many requests as it takes */
+static void share(struct shared *s, const char *node)
 {
-    struct buf q = { 0 }; int more = 1; char *before = NULL; puts_(&q, "\"do\":\"notes\",\"notes\":[]");
+    struct buf q = { 0 }; int more = 1; char *before = NULL, open[60]; snprintf(open, sizeof open, "\"do\":\"%s\",\"%s\":", s->name, s->name); puts_(&q, open); puts_(&q, "[]");
     for (int k = 0; more && k < 20; k++) {
-        struct json j = { 0 }; const char *why; char *text = ask(node, &q, ASK_MS, NULL, &j, &why); int theirs = text ? json_get(&j, 0, "notes") : -1;
+        struct json j = { 0 }; const char *why; char *text = ask(node, &q, ASK_MS, NULL, &j, &why); int theirs = text ? json_get(&j, 0, s->name) : -1;
         more = 0;
         if (text && before && !strcmp(text, before)) theirs = -1;       /* it took nothing of the last ones, so it would not of the next */
-        if (theirs >= 0) { notes_take(&j, theirs); q.n = 0; puts_(&q, "\"do\":\"notes\",\"notes\":"); more = notes_give(&q, &j, theirs, WEB_BODY_MAX / 3); }
+        if (theirs >= 0) { shared_take(s, &j, theirs); q.n = 0; puts_(&q, open); more = shared_give(s, &q, &j, theirs, WEB_BODY_MAX / 3); }
         json_free(&j); free(before); before = text;
     }
     free(before); buf_free(&q);
 }
 static void *read_rooms(void *arg)
 {
-    struct peer p[PEERS]; int n, round = 0, all; struct buf q = { 0 }; const char *why; char sum[NOTES_SUM], now[NOTES_SUM], its[NOTES_SUM]; (void)arg;
+    struct peer p[PEERS]; int n, round = 0, all; struct buf q = { 0 }; const char *why; struct sums sum, now; char its[SHARED_SUM]; (void)arg;
     puts_(&q, "\"do\":\"room\"");
     do {                                    /* once more when something changed meanwhile: what the last one told is news to the first */
-        n = members(p); notes_sum(sum); all = 1;
+        n = members(p); sum = sums_now(); all = 1;
         for (int i = 0; i < n; i++) {
             struct json j = { 0 }; char *text = ask(p[i].node, &q, ASK_MS, NULL, &j, &why);
             if (text) json_str(&j, json_get(&j, 0, "room"), p[i].room, sizeof p[i].room);
-            notes_sum(now); all &= text != NULL;
-            if (text && json_str(&j, json_get(&j, 0, "remembers"), its, sizeof its) && its[0] && strcmp(its, now)) share_notes(p[i].node);
+            now = sums_now(); all &= text != NULL;
+            for (size_t k = 0; text && k < SAME; k++) if (json_str(&j, json_get(&j, 0, same[k]->sum), its, sizeof its) && its[0] && strcmp(its, now.of[k])) share(same[k], p[i].node);
             json_free(&j); free(text);
         }
-        notes_sum(now);
-    } while (strcmp(sum, now) && ++round < 4);
+        now = sums_now();
+    } while (memcmp(&sum, &now, sizeof sum) && ++round < 4);
     buf_free(&q);
     pthread_mutex_lock(&lock);
-    memcpy(rooms, p, sizeof rooms); nrooms = n; reading = 0; read_at = limit_now(); snprintf(had, sizeof had, "%s", all ? sum : "");
+    memcpy(rooms, p, sizeof rooms); nrooms = n; reading = 0; read_at = limit_now(); if (all) had = sum; else memset(&had, 0, sizeof had);
     pthread_mutex_unlock(&lock);
     return NULL;
 }
 void peers_fresh(int asked)
 {
-    struct peer p[PEERS]; pthread_t t; int n = members(p); char sum[NOTES_SUM]; notes_sum(sum);
+    struct peer p[PEERS]; pthread_t t; int n = members(p), fresh; struct sums sum = sums_now();
     pthread_mutex_lock(&lock);
-    if (n && !reading && (n != nrooms || (had[0] && strcmp(sum, had)) || ((asked || !had[0]) && limit_now() - read_at > FRESH_MS)) && !pthread_create(&t, NULL, read_rooms, NULL)) { pthread_detach(t); reading = 1; }
+    fresh = had.of[0][0] != 0;
+    if (n && !reading && (n != nrooms || (fresh && memcmp(&sum, &had, sizeof sum)) || ((asked || !fresh) && limit_now() - read_at > FRESH_MS)) && !pthread_create(&t, NULL, read_rooms, NULL)) { pthread_detach(t); reading = 1; }
     pthread_mutex_unlock(&lock);
 }
 /* The others there are now, each with what it is called in ROOM: its room, where it has one that no other has, else its node */
@@ -306,15 +314,16 @@ static int take_here(const struct json *j, char *no, size_t cap)
 }
 int peers_answer(const char *body, struct buf *out)
 {
-    uint8_t key[32], nonce[NONCE], mine[NONCE]; struct json j = { 0 }; struct buf a = { 0 }; char what[16], to[64], room[96], why[200]; const char *no = NULL; int rc = -1;
+    uint8_t key[32], nonce[NONCE], mine[NONCE]; struct json j = { 0 }; struct buf a = { 0 }; char what[16], to[64], room[96], why[200]; const char *no = NULL; struct shared *s = NULL; int rc = -1;
     if (arb_derive(LABEL, key)) return -1;
     char *text = opened(body, key, NULL, nonce);
     if (!text || json_parse(&j, text, strlen(text))) goto out;
     long long off = (long long)time(NULL) - json_int(&j, json_get(&j, 0, "at"), 0);
     json_str(&j, json_get(&j, 0, "to"), to, sizeof to); json_str(&j, json_get(&j, 0, "do"), what, sizeof what);
     if (strcmp(to, core_node_name()) || off > SKEW_S || off < -SKEW_S) goto out;
-    if (!strcmp(what, "room")) { web_note(room, sizeof room); notes_sum(why); puts_(&a, "{\"room\":"); put_json(&a, room); putf(&a, ",\"remembers\":\"%s\"}", why); }
-    else if (!strcmp(what, "notes")) { notes_take(&j, json_get(&j, 0, "notes")); puts_(&a, "{\"notes\":"); notes_give(&a, NULL, -1, 0); puts_(&a, "}"); }     /* (twice does no harm) */
+    for (size_t i = 0; i < SAME; i++) if (!strcmp(what, same[i]->name)) s = same[i];
+    if (!strcmp(what, "room")) { struct sums now = sums_now(); web_note(room, sizeof room); puts_(&a, "{\"room\":"); put_json(&a, room); for (size_t i = 0; i < SAME; i++) putf(&a, ",\"%s\":\"%s\"", same[i]->sum, now.of[i]); puts_(&a, "}"); }
+    else if (s) { shared_take(s, &j, json_get(&j, 0, s->name)); putf(&a, "{\"%s\":", s->name); shared_give(s, &a, NULL, -1, 0); puts_(&a, "}"); }     /* (twice does no harm) */
     else if (!first_time(nonce)) goto out;
     else if (!strcmp(what, "say")) { if (!(no = say_here(&j))) puts_(&a, "{\"said\":true}"); }
     else if (!strcmp(what, "tool")) no = tool_here(&j, &a);

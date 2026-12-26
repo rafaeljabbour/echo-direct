@@ -24,6 +24,7 @@
 #include "direct.h"
 #include "direct_calendar.h"
 #include "direct_mcp.h"
+#include "direct_lists.h"
 #include "direct_notes.h"
 #include "direct_past.h"
 #include "direct_peers.h"
@@ -149,6 +150,11 @@ static const struct { const char *name, *about, *params; int users, (*when)(void
       "{\"type\":\"object\",\"properties\":{\"from\":{\"type\":\"string\",\"description\":\"The first day, YYYY-MM-DD; today if left out\"},"
       "\"days\":{\"type\":\"integer\",\"description\":\"How many days from there: 1 for one day, 7 for a week\"},"
       "\"search\":{\"type\":\"string\",\"description\":\"Only events with this in their name or place, one word as it is probably written there, such as dentist: looks through a whole year from the first day, whatever days is\"}}}", FOR_TURN | FOR_LIVE, calendars, 0 },
+    { "lists", "The home's lists: shopping, things to do, or any other the user names. For what somebody wants to buy, do or bring; not for lasting facts (remember), and not for anything with a time (set_reminder). "
+      "You are told what is on the list then.",
+      "{\"type\":\"object\",\"properties\":{\"do\":{\"type\":\"string\",\"enum\":[\"read\",\"add\",\"remove\",\"clear\"]},"
+      "\"list\":{\"type\":\"string\",\"description\":\"Its name without the word list, such as shopping: of those there are now the one that is meant, else a new one in the user's language. To read them all, leave it out\"},"
+      "\"items\":{\"type\":\"array\",\"items\":{\"type\":\"string\"},\"description\":\"To add or remove: each thing by itself, with what was said of it, such as 2 liters of milk\"}},\"required\":[\"do\"]}", 0, NULL, 0 },
     { "past_conversations", "Looks up what the people here and you, or another AI of this speaker, said to each other in the last 30 days, here or at another Echo of the home: the twenty that fit best. Only when the user comes back to something you do not see "
       "(\"what was that restaurant you told me about yesterday?\"). What it was then may have changed since.",
       "{\"type\":\"object\",\"properties\":{\"search\":{\"type\":\"string\",\"description\":\"A few words that were probably said, in the language it was said in, such as: restaurant dinner pizza. Leave out for the newest\"},"
@@ -660,6 +666,7 @@ static void run(const char *name, const struct json *j, int a, const char *place
     else if (!strcmp(name, "notify_on_motion")) sense_notify(j, a, b);
     else if (!strcmp(name, "remember")) remember(j, a, b);
     else if (!strcmp(name, "forget")) forget(j, a, b);
+    else if (!strcmp(name, "lists")) lists_tool(j, a, b);
     else if (!strcmp(name, "past_conversations")) past_tool(j, a, b);
     else if (!strcmp(name, "notice")) notice(j, a, b);
     else if (!strcmp(name, "calendar")) calendar_tool(j, a, l, b);

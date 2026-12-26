@@ -71,6 +71,7 @@ The AI chooses these by itself; just ask. They run on the Echo ([`direct_tools.c
 | Timers | "Set a pasta timer for nine minutes", "How long is left?" |
 | Reminders, once, daily, on weekdays or weekly | "Remind me at eight tomorrow to take the bins out" |
 | Routines: something the AI does by itself at a time | "Every weekday at seven, tell me the weather and play CBC Radio One" |
+| Lists: shopping, to-do, packing, any name | "Put milk and eggs on the shopping list", "What do we need?", "Take the milk off" |
 | Remembering, for good | "Remember that my sister is called Anna", "When I say good morning, tell me the weather and play the news" |
 | Your calendars, once [added](#connections) | "What's on Monday?", "When is the dentist?", "Remind me an hour before the dentist" |
 | Time and date | "What day is it?" |
@@ -93,12 +94,15 @@ connected services, and its answer is spoken. It costs what a question costs. Yo
 with ("Gemini, tell me the news"). A routine that could not run within 15 minutes, because the Echo was off or in use, is left out until its next time.
 If the AI cannot be reached, the Echo says so, and what it was about.
 
+**Lists** are on the Overview too, with a tick box for each thing; open the page on your phone in the shop. A list is there as long as something is on it, so there is none to set up. There is room for
+200 things on all of them together, and paired Echos have the same. The AI is told only which lists there are; what is on one it reads when you ask. ([`direct_lists.c`](../src/hassmic/direct_lists.c))
+
 **What it remembers** is kept on the Echo, survives a restart, and goes along with every question to whichever AI you ask, so do not tell it what no service should know. There is
 room for 40 things of 200 letters. The AI page lists them under **What the AIs remember**, to add and to forget; or say "forget my sister's name". Paired Echos remember
 the same: what you tell one, or have it forget, the others know a moment later, and one that was off once it is back. Of what is forgotten only a fingerprint stays, by which the others know what to
 forget. ([`direct_notes.c`](../src/hassmic/direct_notes.c))
 
-Memory and schedules are two things. What has a time (a timer, a reminder, a routine) runs by itself and is on the Overview; what is remembered only helps with an answer, and never does anything by
+Memory, lists and schedules are three things. What has a time (a timer, a reminder, a routine) runs by itself and is on the Overview; what is on a list waits there until it is taken off; what is remembered only helps with an answer, and never does anything by
 itself. So "remember to take the bins out tomorrow at eight" makes a reminder.
 
 **It also notices things by itself.** Five minutes after a conversation the AI you spoke with last gets what people said in it once more, their words only, and may keep a lasting fact: a name, a taste, where
@@ -349,7 +353,7 @@ If the speaking service fails there is no voice to say it: the ring shows an err
 - About once a day the Echo reads the newest suggested names, one small file ([`catalog.json`](../catalog.json)), from this project's
   repository on GitHub. Nothing about you or the Echo is sent. GitHub sees your internet address, as with any page you open there.
 - At OpenAI the connection for the voice is opened while the AI still thinks; no words go over it before there is an answer.
-- The words go to the AI that was named, with the time, your town and what you asked to be remembered. A question about the weather sends the town asked
+- The words go to the AI that was named, with the time, your town, the names of your lists and what you asked to be remembered; what is on a list, when you ask for it. A question about the weather sends the town asked
   for to Open-Meteo. The last twenty questions and answers of five minutes go along, whichever AI
   answered them, also those of a live conversation, and what its tools told it for them (about 30 kB of it at most, then the oldest are forgotten), also where
   no answer came of it.
@@ -417,5 +421,5 @@ before 2026-12-26 still asks the original project: update it once [from the PC](
 
 `tests/fake_direct.py` runs it on a PC against stand-ins of the services, the settings page included;
 `tests/fake_direct_ai.py` the ways to ask an AI; `tests/fake_direct_faults.py` what happens when something goes wrong in the middle of a question; `tests/fake_direct_models.py` the services' lists and the suggested names; `tests/fake_direct_speak.py` speaking and listening at OpenAI and Gemini, retired models and voices; `tests/fake_direct_radio.py` the radio; `tests/fake_direct_senses.py` the senses, the alarms and the phone alert; `tests/fake_direct_connect.py` the connections; `tests/fake_direct_serve.py` other programs;
-`tests/fake_direct_page.py` what the Overview shows and does; `tests/fake_direct_update.py` a new version from the settings page; `tests/fake_direct_memory.py` what it remembers; `tests/fake_direct_live.py` live conversations, against a stand-in of each
+`tests/fake_direct_page.py` what the Overview shows and does; `tests/fake_direct_update.py` a new version from the settings page; `tests/fake_direct_memory.py` what it remembers, and the lists; `tests/fake_direct_live.py` live conversations, against a stand-in of each
 provider.

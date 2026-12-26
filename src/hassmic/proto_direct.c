@@ -33,6 +33,7 @@
 #include "direct_serve.h"
 #include "direct_usage.h"
 #include "direct_calendar.h"
+#include "direct_lists.h"
 #include "direct_notes.h"
 #include "direct_past.h"
 #include "update.h"
@@ -859,7 +860,7 @@ static void use_tools(struct ai_said *s, enum tool_user who, const char *place, 
 static void told_first(struct buf *b)
 {
     static __thread char sys[4096]; char place[100];
-    puts_(b, always); puts_(b, "\n\n"); puts_(b, conf_str(0, "prompt", prompt, sys, sizeof sys)); puts_(b, "\n\n"); notes_tell(b); tools_now(b);
+    puts_(b, always); puts_(b, "\n\n"); puts_(b, conf_str(0, "prompt", prompt, sys, sizeof sys)); puts_(b, "\n\n"); notes_tell(b); lists_tell(b); tools_now(b);
     if (conf_str(0, "place", "", place, sizeof place)[0]) { puts_(b, " The speaker is in "); puts_(b, place); puts_(b, "."); }
 }
 
@@ -937,7 +938,7 @@ static void learn(void)
     if (route >= 0 && words.n && !words.bad) {
         question_end = limit_now() + patience(QUESTION_S);
         LOGT(LOG_REQUESTS, "direct: a conversation is over, %s looks for what is worth keeping\n", name);
-        puts_(&about, what); puts_(&about, "\n\n"); notes_tell(&about);
+        puts_(&about, what); puts_(&about, "\n\n"); notes_tell(&about); lists_tell(&about);
         a = (struct question){ .q = words.p, .who = FOR_LEARNING, .about = about.p, .did = &did };
         done = !about.bad && !with_names(THINK, route, think_as, &a);
         free(a.answer);
@@ -1875,7 +1876,7 @@ char *direct_status(void)
     puts_(&b, ",\"speech_services\":"); speech_services(&b);
     /* where the next request's speech goes, a service that is down now left out: as service_of() will choose */
     for (int i = 0; i < 2; i++) { int x; put_pair(&b, i ? "speaks" : "hears", any ? at_home(service_of(i, &x)) ? "home" : "cloud" : ""); }
-    puts_(&b, ",\"notes\":"); notes_put(&b); puts_(&b, notes_learning(-1) ? ",\"learns\":true,\"past\":" : ",\"learns\":false,\"past\":"); past_put(&b); puts_(&b, ",\"calendars\":"); calendars_put(&b); peers_fresh(1); puts_(&b, ",\"echos\":["); peers_names(&b); puts_(&b, "],\"update\":"); put_update(&b); puts_(&b, ",\"usage\":"); usage_put(&b); puts_(&b, ",\"timers\":"); tools_items(&b); status_wake(&b);
+    puts_(&b, ",\"notes\":"); notes_put(&b); puts_(&b, notes_learning(-1) ? ",\"learns\":true,\"past\":" : ",\"learns\":false,\"past\":"); past_put(&b); puts_(&b, ",\"lists\":"); lists_put(&b); puts_(&b, ",\"calendars\":"); calendars_put(&b); peers_fresh(1); puts_(&b, ",\"echos\":["); peers_names(&b); puts_(&b, "],\"update\":"); put_update(&b); puts_(&b, ",\"usage\":"); usage_put(&b); puts_(&b, ",\"timers\":"); tools_items(&b); status_wake(&b);
     puts_(&b, ",\"routes\":[");
     if (any) JSON_EACH(&conf, json_get(&conf, 0, "routes"), r) {
         int k = 0;

@@ -22,6 +22,7 @@ your own server (Ollama, LM Studio). No Alexa, no hub, and no PC once it is inst
 - **Senses.** Ask whether it is dark or something moves. It can tell you, and your phone, that it may have heard a smoke
   alarm or breaking glass; it does not replace a real one.
 - **A real conversation.** It remembers the last few questions, and you can interrupt it.
+- **Shopping and other lists.** "Put milk on the shopping list", then open the Echo's page on your phone in the shop.
 - **It knows your calendar.** "When is my dentist appointment?" Google, Outlook or iCloud, without a sign-in.
 - **It remembers for good** what you ask it to, and learns names and tastes from what you say. "What was that restaurant you told me about
   yesterday?" works too. It is kept on the Echo, and you can [switch it off](docs/direct.md#what-it-can-do).

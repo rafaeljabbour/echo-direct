@@ -20,8 +20,8 @@ What changed for people using the Echo, newest first. Details and measurements a
 
 ## 2026-12-26 — Checked with rubbish
 
-- **Everything that a service, a calendar, a radio station or another program can send to the Echo is now tried with millions of broken and hostile versions of it**, under a memory
-  checker, with every change and for an hour each night.
+- **Everything that a service, a calendar, a radio station or another program can send to the Echo is now tried in broken and hostile versions**, thought up by a fuzzer, under a
+  memory checker: five minutes with every change, an hour each night.
 - It found one memory fault, in the releases of today: when an AI looked for a list item of more than 200 letters, the Echo read up to 70 bytes too far. Nothing was
   written or sent anywhere. Fixed.
 - A calendar with an event that has repeated for a thousand years, or with thousands of rules, no longer keeps the Echo busy for minutes: past a limit the answer says that

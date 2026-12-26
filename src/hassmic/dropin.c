@@ -333,7 +333,7 @@ int dropin_call(const char *target, char *err, size_t errsz)
     if (r >= 0) { ev_push(-1, node, 1, r, 1); pthread_mutex_unlock(&dl); return -1; }
     fresh_call(id, node, ip, 1);
     ws_random(c.id, 8);
-    c.state = DROPIN_CALLING;
+    c.state = DROPIN_CALLING; last_result = -1;
     fprintf(stderr, "drop in: calling %s\n", node);
     ev_push(DROPIN_CALLING, node, 1, -1, 0);            /* the invite follows once the core knows (tell_core) */
     pthread_mutex_unlock(&dl);

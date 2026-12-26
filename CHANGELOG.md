@@ -2,6 +2,19 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-26 — One key, one form, and it says whether it works
+
+- **One OpenAI key does all three:** hearing you, thinking and speaking. Before, it had to be typed for each. A new AI needs a key
+  and nothing else: the usual model, a title and a name are filled in, and the rest is folded.
+- **A key belongs to its service.** A new one is used for everything that goes to the same address. Your keys stay; if you had two
+  different ones for the same service, the first AI's is used from now on.
+- **"Ready" means it worked.** Beside each AI, listening and speaking is how it did last: "Works", "Key refused", "Not tried yet".
+  Saving a new key, model or address tests it once, with one tiny request. After this update everything says "Not tried yet"
+  until you ask something or press **Test now**.
+- **Set up…** on the Overview opens the form itself. In every form, Enter saves, what is wrong is said beside the buttons, and Esc asks
+  before it drops what you typed.
+- The AI page no longer stays at "Reading…" when it was opened in a tab in the background.
+
 ## 2026-12-26 — Several Echos work together without Home Assistant
 
 In direct mode, with the Echos paired once by their volume buttons:

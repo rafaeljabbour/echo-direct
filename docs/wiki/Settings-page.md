@@ -111,6 +111,7 @@ Echo has its settings: the Screen page only on an Echo Show, Thread & Zigbee onl
 | Page | What is on it | Explained on |
 |---|---|---|
 | **Overview** | How the Echo is doing and what does not work and why (models missing, for instance). Quick controls: volume, mute, do not disturb, the wake sound. Your Echos, each with how it stands against this one. Every feature with its switch. | this page |
+| **AI** | Which AIs the Echo asks by itself, their keys, listening and speaking, and how each did last | [Direct mode](../direct.md#setting-it-up) |
 | **Voice** | The microphone, mute, the wake sound, how requests start and end, calls, the action button, timers, sounds | [Talking to your Echo](Talking-to-your-Echo.md), [Timers](Timers.md), [Sounds](Sounds.md), [Buttons](Buttons.md), [Drop In](Drop-In.md) |
 | **Wake word** | Which engine listens for the wake word, the language you speak, learning your voice, clips of false wakes | [Wake words](Wake-words.md) |
 | **Sound** | Volume, the equalizer, the speaker | [Music and volume](Music-and-volume.md) (also for **Speaker gain**) |
@@ -197,6 +198,7 @@ More ways to pick:
 
 What to expect:
 
+- AIs, their keys and connections (the **AI** page) are not copied. Set those up on each Echo.
 - A setting an Echo does not have shows a dash, and that Echo is left out of the row.
 - Copying a light ring animation takes the design it shows along, where the other Echo does not have it, and applies
   it there.

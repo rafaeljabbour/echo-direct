@@ -20,19 +20,28 @@ behind `struct proto`, [`core.h`](../src/hassmic/core.h)).
 Everything is on the **AI** page of the Echo's settings page, `http://<the Echo's address>:28931/#/ai`. What is needed
 every day comes first; the rest is folded, with its state beside the heading.
 
+**The quickest way: one key.** On the **Overview** press **Set up…**, put in an [OpenAI key](https://platform.openai.com/api-keys)
+and save. It is used for hearing you, thinking and speaking. The Echo tests each once and says **Ready**. With Claude or
+Gemini you also need a speech service: OpenAI, or [your own computer](helper.md).
+
 - **Who answers**: the one marked Default answers when no name is said. The others answer to their **names**, said at the start
   of a request ("Alexa, smart ...", "Alexa, ask smart ..."). A name may be several words, and an AI may have several.
-- **Service**: Claude, OpenAI, Gemini, or any server with an OpenAI-style API (Ollama, LM Studio, vLLM and others).
+- **Service**: OpenAI, Claude, Gemini, or any server with an OpenAI-style API (Ollama, LM Studio, vLLM and others). A new AI
+  gets the service's usual model, a title and a name; **Model and more** changes them.
 - **Listening** and **Speaking**: OpenAI, or a server with the same audio API.
+- **A key belongs to a service**, not to one AI: typed once, it is used for everything that goes to the same address. A new one
+  replaces it for all of them.
 - **Backup speech services** (folded): a second service for listening or speaking stands in by itself when the first one fails, for example OpenAI for
   when [your own computer](helper.md) is off. Without one, nothing goes anywhere else. "Alexa, use home speech" and
   "Alexa, use cloud speech" change which comes first, and **Ring colours** show which one is used.
 - **Your place**: the town, for the weather, and the time zone of the browser that saved last.
 - **Instructions for the AIs** (folded): what every AI is told before your question.
-- **Test** asks that one service and says what is wrong with it.
+- **How each one did last** is beside its name: "Works", "Key refused", "Not tried yet" and so on, from your questions and from
+  tests. After a change of its key, model or address, saving tests that service once with one tiny request; saving anything
+  else tests nothing. **Test** does it again.
 - **Switch to Home Assistant** (folded) changes the mode. The Echo's software starts again for it.
 
-The **Overview** shows whether the Echo is ready, who answers to which name, whether your speech is handled at home or in
+The **Overview** shows whether the Echo is ready ("Ready" only when the AI, listening and speaking each worked the last time), who answers to which name, whether your speech is handled at home or in
 the cloud now, the last trouble, and the timers and reminders that run, each with a Cancel button. The wake word is picked
 on the **Wake word** page. Settings that do nothing without Home Assistant are not shown in direct mode; the foot of
 **Features** lists them.
@@ -60,7 +69,7 @@ Timers and reminders survive a restart. One that came due while the Echo was off
 ## Live conversations
 
 With Gemini or OpenAI you can also just talk: back and forth, without the wake word, and you may interrupt. On the AI
-page, **Change** at that AI and switch on **Talk live**. It uses the AI's own key. **Test live** tries it.
+page, **Change** at that AI and switch on **Talk live**. It uses the same key as the AI. **Test live** tries it.
 
 | Say "Alexa, ..." | |
 |---|---|
@@ -247,7 +256,10 @@ If the speaking service fails there is no voice to say it: the ring shows an err
 ## Under the hood
 
 The page writes `/data/local/hassmic/state/direct.json`, read again for every request, and `state/connect` for the mode,
-which goes over `PROTO` in [`hassmic.conf`](wiki/Advanced.md#hassmicconf).
+which goes over `PROTO` in [`hassmic.conf`](wiki/Advanced.md#hassmicconf). Keys are in it by address (`keys`), and a connection's
+token with the connection. In files from before 2026-12-26 each entry had its own key: they are read as they are, and written the
+new way with the next save. `state/direct-tried` has how each service did last, found by a hash of what it was asked with, so
+the result of another key, model or address does not count.
 
 **Online updates** (from Home Assistant) work in Home Assistant mode only, and bring this project's releases. An Echo set up
 before 2026-12-26 still asks the original project: update it once [from the PC](../README.md#updating) first.

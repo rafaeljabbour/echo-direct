@@ -11,7 +11,7 @@ your own server (Ollama, LM Studio). No Alexa, no hub, and no PC once it is inst
 
 - **A name picks the AI.** "Alexa, ..." asks your usual one, "Alexa, smart ..." a stronger one, "Alexa, local ..." the
   one on your own computer. You choose the names and the models.
-- **Set up in the browser.** The Echo serves its own settings page: add an AI, paste its key, press Test.
+- **Set up in the browser.** The Echo serves its own settings page: paste one key, and it says whether it works.
 - **Keeps the good hardware.** Amazon's microphone processing and wake word engine stay, so it still hears you across
   the room and over its own music.
 - **Your voice can stay at home.** An old PC can turn speech into words, so no recording leaves the house.
@@ -99,7 +99,7 @@ and soldered, as [the list](docs/echo-dot-assist.md#supported-echos) says.
    touches the Echo until you type `yes`. Stop whenever you like and run it again to go on. To read it first:
    [install.sh](install.sh).
 2. When it is done, open the address it shows, `http://<the Echo's address>:28931/`, and press the Echo's action button to log in.
-3. On the **AI** page add an AI with its key, choose what listens and speaks, and press **Test**. Say "Alexa".
+3. Press **Set up…** and paste a key. One from OpenAI is all it takes; with Claude or Gemini add a speech service. At "Ready", say "Alexa".
 
 The AI services bill you for what you use. Set a spending limit with each.
 

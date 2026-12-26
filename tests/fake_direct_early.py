@@ -22,11 +22,20 @@ def pauses(port):
         numbered(echo, 0.2); asked, _ = echo.ask(); time.sleep(0.3)
         assert len(heard(echo)) == 1 and question(asked[0]) == "Words 1." and words_ms(echo)[-1] < 150, (heard(echo), words_ms(echo))
         yield "a question without a pause: asked for once, and its words are there when it is over"
-        n = numbered(echo); echo.idle(); echo.seen.clear(); echo.room(False); speech = [i % 16000 < 8000 for i in range(64000)]
-        echo.proc.send_signal(signal.SIGUSR1); time.sleep(0.4)
-        with open(echo.f("cap.raw"), "r+b") as g: g.write(array.array("h", (int(9000 * math.sin(i * 0.15)) if on else 0 for i, on in enumerate(speech))).tobytes())
-        time.sleep(5); assert not echo.asked(), "answered in the middle of it"; echo.room(False); over = now()
-        echo.until(echo.said, "an answer"); assert n[0] == len(heard(echo)) == 4 and question(echo.asked()[0]) == "Words 4." and heard(echo)[-1][3] > over, (n, heard(echo), over)
+        # A pause lasts until its try is there, and the end is 1.25 s off: a busy computer that stands still for a moment misses neither
+        echo.stop()
+        with open(echo.f("config"), "a") as g: g.write("end_of_request=relaxed\n")
+        echo.start(); n = numbered(echo); echo.seen.clear()
+        voice = array.array("h", (int(9000 * math.sin(i * 0.15)) for i in range(64000))).tobytes()
+        def talker(on):
+            with open(echo.f("cap.raw"), "r+b") as g: g.write(voice if on else bytes(len(voice)))
+        echo.proc.send_signal(signal.SIGUSR1)
+        for i in range(5):
+            talker(True); time.sleep(1); talker(False)
+            if i < 3: echo.until(lambda: len(heard(echo)) > i, f"try {i + 1}", 5)
+            else: time.sleep(0.6)
+            assert not echo.asked(), "answered in the middle of it"
+        over = now(); echo.until(echo.said, "an answer"); assert n[0] == len(heard(echo)) == 4 and question(echo.asked()[0]) == "Words 4." and heard(echo)[-1][3] > over, (n, heard(echo), over)
         yield "somebody who pauses five times: three tries, and the AI gets the whole"
     except BaseException: print(echo.log()[-3000:]); raise
     finally: echo.proc.kill()

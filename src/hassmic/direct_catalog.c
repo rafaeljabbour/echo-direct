@@ -53,7 +53,7 @@ static int put_job(struct buf *b, const struct json *j, int job)
     return 0;
 }
 /* The N bytes at S written anew into B, from what the built-in one has as well and nothing else: its version, its services, their jobs, and
- * for these names of plain characters.  0, or -1: something of that is missing or odd.  So the worst that a wrong file can do is to suggest
+ * for these names of plain characters.  0, or -1: something of that is odd.  So the worst that a wrong file can do is to suggest
  * a name that a service does not have */
 static int checked(const char *s, size_t n, struct buf *b)
 {
@@ -72,7 +72,8 @@ static int checked(const char *s, size_t n, struct buf *b)
             v = json_next(&own, jobs, w); json_str(&own, w, job, sizeof job);
             if (m++) puts_(b, ",");
             put_json(b, job); puts_(b, ":");
-            if (put_job(b, &j, json_get(&j, json_get(&j, its, service), job))) goto out;
+            int new = json_get(&j, json_get(&j, its, service), job);        /* (a job that it does not have stays as it is here) */
+            if (put_job(b, new < 0 ? &own : &j, new < 0 ? v : new)) goto out;
         }
         puts_(b, "}");
     }

@@ -49,13 +49,16 @@ def catalog(port):
         yield "asked for once a day, without a word about this Echo"
         def bad(change): c = copy.deepcopy(new); c["services"]["openai"]["think"]["model"] = "wrong-1"; change(c, c["services"]); return c
         def name(x): return bad(lambda c, s: s["openai"]["speak"].update(voice=x))
-        for what, body in {"another version": bad(lambda c, s: c.update(version=2)), "no version": bad(lambda c, s: c.pop("version")), "a service less": bad(lambda c, s: s.pop("gemini")), "a job less": bad(lambda c, s: s["openai"].pop("live")),
-                           "no model": bad(lambda c, s: s["anthropic"]["think"].pop("model")), "a list that is none": bad(lambda c, s: s["openai"]["think"].update(models="x")), "a long list": bad(lambda c, s: s["openai"]["think"].update(models=["x"] * 61)),
+        for what, body in {"another version": bad(lambda c, s: c.update(version=2)), "no version": bad(lambda c, s: c.pop("version")), "no model": bad(lambda c, s: s["anthropic"]["think"].pop("model")), "a list that is none": bad(lambda c, s: s["openai"]["think"].update(models="x")), "a long list": bad(lambda c, s: s["openai"]["think"].update(models=["x"] * 61)),
                            "a space": name("a b"), "markup": name("<b>"), "a line": name("a\nb"), "a query": name("a?b=c"), "a long name": name("x" * 64), "a number": name(5), "none": name(""), "a letter of another script": name("\u0430"),
                            "too much": json.dumps(bad(lambda c, s: None)).encode() + b" " * 65536, "cut off": json.dumps(new).encode()[:-1], "a page": b"<html>", "nothing": b"", "a list": []}.items():
             n = echo.log().count("cannot be used here"); echo.lists["/catalog.json"] = body; restart(); echo.until(lambda: echo.log().count("cannot be used here") > n, f"no to {what}"); assert thinks()["model"] == "tomorrow-1", what
         yield "a wrong one is left out whole, and the last good one stays, also after a restart"
-        echo.lists.clear(); restart(); assert thinks()["model"] == "tomorrow-1"; echo.stop(); echo.write("catalog.json", "{"); echo.start(); echo.again(); assert thinks()["model"] == usual
+        less = copy.deepcopy(new); less["services"].pop("gemini"); less["services"]["openai"].pop("live"); less["services"]["openai"]["think"]["model"] = "less-1"; echo.lists["/catalog.json"] = less; restart()
+        echo.until(lambda: thinks()["model"] == "less-1", "one with less in it"); d = echo.page(); live = {x["id"]: x["live"] for x in d["live_services"]}
+        assert live == {x: ours["services"][x]["live"] for x in live} and next(x["think"] for x in d["ai_services"] if x["id"] == "gemini") == ours["services"]["gemini"]["think"], d["live_services"]
+        yield "one that lacks a service or a job is used for the rest, and the Echo keeps its own names for that"
+        echo.lists.clear(); restart(); assert thinks()["model"] == "less-1"; echo.stop(); echo.write("catalog.json", "{"); echo.start(); echo.again(); assert thinks()["model"] == usual
         yield "none there: the last good one, and without that the one that is built in"
     except BaseException: print(echo.log()[-3000:]); raise
     finally: echo.proc.kill()

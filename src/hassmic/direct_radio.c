@@ -322,7 +322,7 @@ static size_t decode(struct player *p, int kind, unsigned *frames, unsigned *ch,
     if (!l) return at;
     if (at + l > p->n) return at;
     if (at + l + 1 < p->n && (p->in[at + l] != 0xff || (p->in[at + l + 1] & 0xf6) != 0xf0)) return at + 1;      /* (a sync in the middle of data) */
-    *frames = aac_stream_frame(p->aac, p->in + at, l, p->pcm, sizeof p->pcm / sizeof *p->pcm, ch, rate);
+    *frames = aac_stream_frame(p->aac, p->in + at, l, p->pcm, sizeof p->st / sizeof *p->st / 2, ch, rate);      /* (out() makes two channels of one) */
     return at + l;
 }
 

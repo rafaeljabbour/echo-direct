@@ -319,9 +319,9 @@ int peers_answer(const char *body, struct buf *out)
     if (arb_derive(LABEL, key)) return -1;
     char *text = opened(body, key, NULL, nonce);
     if (!text || json_parse(&j, text, strlen(text))) goto out;
-    long long off = (long long)time(NULL) - json_int(&j, json_get(&j, 0, "at"), 0);
+    long long now = time(NULL), at = json_int(&j, json_get(&j, 0, "at"), 0);
     json_str(&j, json_get(&j, 0, "to"), to, sizeof to); json_str(&j, json_get(&j, 0, "do"), what, sizeof what);
-    if (strcmp(to, core_node_name()) || off > SKEW_S || off < -SKEW_S) goto out;
+    if (strcmp(to, core_node_name()) || at < now - SKEW_S || at > now + SKEW_S) goto out;
     for (size_t i = 0; i < SAME; i++) if (!strcmp(what, same[i]->name)) s = same[i];
     if (!strcmp(what, "room")) { struct sums now = sums_now(); web_note(room, sizeof room); puts_(&a, "{\"room\":"); put_json(&a, room); for (size_t i = 0; i < SAME; i++) putf(&a, ",\"%s\":\"%s\"", same[i]->sum, now.of[i]); puts_(&a, "}"); }
     else if (s) { shared_take(s, &j, json_get(&j, 0, s->name)); putf(&a, "{\"%s\":", s->name); shared_give(s, &a, NULL, -1, 0); puts_(&a, "}"); }     /* (twice does no harm) */

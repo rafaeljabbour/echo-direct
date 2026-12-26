@@ -97,13 +97,16 @@ If the AI cannot be reached, the Echo says so, and what it was about.
 room for 40 things of 200 letters. The AI page lists them under **What the AIs remember**, to add and to forget; or say "forget my sister's name". **Copy…** under **Your other Echos** adds them to
 what those remember. ([`direct_notes.c`](../src/hassmic/direct_notes.c))
 
+Memory and schedules are two things. What has a time (a timer, a reminder, a routine) runs by itself and is on the Overview; what is remembered only helps with an answer, and never does anything by
+itself. So "remember to take the bins out tomorrow at eight" makes a reminder.
+
 **It also notices things by itself.** Five minutes after a conversation the AI you spoke with last gets what people said in it once more, their words only, and may keep a lasting fact: a name, a taste, where
 you live. When something changed ("we moved to Toronto"), the new fact takes the old one's place. It is told to leave out health, money, passwords and passing moods. The page marks what came this way
 **Noticed in a conversation**, twenty at most, and it never touches what you asked for yourself. This costs one more small question for each conversation, and it does not know who spoke:
 what a guest says of themselves can be kept too.
 
 **Past conversations** are kept on this Echo for 30 days, up to 600 questions with their answers. They do not go along with your questions: when you come back to something ("what was that restaurant you
-told me about yesterday?"), the AI looks it up, and gets what it finds. ([`direct_past.c`](../src/hassmic/direct_past.c))
+told me about yesterday?"), the AI looks it up, and gets the twenty questions and answers that fit best. ([`direct_past.c`](../src/hassmic/direct_past.c))
 
 Both are on, each with its own switch under **What the AIs remember**. Without the first, nothing new is noticed and what is there stays until you forget it. Without the second, nothing is kept and what was
 kept is deleted. With an AI at home, none of it leaves your home.

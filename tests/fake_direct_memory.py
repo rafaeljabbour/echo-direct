@@ -7,6 +7,7 @@ from fake_direct_faults import Echo, play, text, use
 
 told = lambda request: [json.loads(c["content"]) for m in request["messages"] if type(m["content"]) is list for c in m["content"] if c.get("type") == "tool_result"]
 tools = lambda request: [t["name"] for t in request["tools"]]
+keep = lambda *facts: use("notice", facts=[{"fact": f, "replaces": n} for f, n in facts])
 learns = lambda request: "notice" in tools(request)
 def about(request): s = request["system"]; return s if type(s) is str else "".join(x["text"] for x in s)
 def post(echo, body): echo.page(); st, _, out = echo.browser.call("POST", "/api/direct", body.encode()); return st, json.loads(out)
@@ -21,22 +22,21 @@ def noticed(port):
         assert echo.page()["learns"] is True and post(echo, "learn off")[1]["learns"] is False; echo.ask("I live in Vaughan."); time.sleep(8); assert not looks(), "it learns while that is off"
         assert post(echo, "learn on")[1]["learns"] is True and post(echo, "remember The user's sister is called Anna.")[0] == 200
         yield "on as it comes; switched off, nobody looks"
-        script[:] = [use("notice", fact="The user lives in Vaughan.", replaces=0), use("notice", fact="The user eats no fish.", replaces=0), text("done")]
+        script[:] = [keep(("The user lives in Vaughan.", 0), ("The user eats no fish.", 0)), text("done")]
         asked, _ = echo.ask("I live in Vaughan and I hate fish."); assert not learns(asked[0])
         first = echo.until(looks, "a look at what was said")[0]; assert first["messages"][-1]["content"] == "- I live in Vaughan and I hate fish.\n" and tools(first) == ["notice"] and "Anna" in about(first) and "Fine." not in json.dumps(first["messages"]), first
         echo.until(lambda: len(notes()) == 3, "both facts"); assert notes()[1:] == [(2, "The user lives in Vaughan.", True), (3, "The user eats no fish.", True)], notes()
-        time.sleep(7); assert len(looks()) == 3 and len(echo.said()) == 1, "looked twice, or said something of it"
+        time.sleep(7); assert len(looks()) == 2 and len(echo.said()) == 1, "looked twice, or said something of it"
         yield "a conversation is over: the AI sees the people's own words alone, and keeps two facts without a sound"
-        script[:] = [use("notice", fact="The user is called Bob.", replaces=1), use("notice", fact="The user lives in Toronto.", replaces=2), use("set_timer", seconds=60), text("done")]
-        asked, _ = echo.ask("Other, we moved to Toronto."); assert "Vaughan" in about(asked[0]) and "out of date" in about(asked[0]); echo.until(lambda: len(looks()) == 4, "the looks"); assert {s[1] for s in echo.seen if s[0] == "asked"} == {"other"}, "another AI was told than the one that was asked"
-        a = told(looks()[-1]); assert "asked for stays" in a[0]["error"] and a[1]["kept"] and "no such tool" in a[2]["error"] and not echo.page()["timers"], a
+        script[:] = [keep(("The user is called Bob.", 1), ("The user lives in Toronto.", 2)), use("set_timer", seconds=60), text("done")]
+        asked, _ = echo.ask("Other, we moved to Toronto."); assert "Vaughan" in about(asked[0]) and "out of date" in about(asked[0]); echo.until(lambda: len(looks()) == 3, "the looks"); assert {s[1] for s in echo.seen if s[0] == "asked"} == {"other"}, "another AI was told than the one that was asked"
+        a = told(looks()[-1]); assert "asked for stays" in a[0][0]["error"] and a[0][1]["kept"] and "no such tool" in a[1]["error"] and not echo.page()["timers"], a
         assert [x[1:] for x in notes()] == [("The user's sister is called Anna.", False), ("The user eats no fish.", True), ("The user lives in Toronto.", True)], notes()
         yield "a fact that changed takes the old one's place; what was asked for stays, and nothing else can be done"
         echo.again(); assert len(notes()) == 3 and notes()[1][2] and echo.page()["learns"] and post(echo, "remember the user eats no fish.")[0] == 200 and notes()[1][2] is False, notes()
         yield "kept over a restart; asked for as well, it is no longer only noticed"
-        script[:] = [x for i in range(24) for x in [use("notice", fact=f"Fact {i}.", replaces=0)]][:7]
         for lot in range(4):
-            script[:] = [use("notice", fact=f"Fact {lot}.{i}.", replaces=0) for i in range(6)]; echo.ask("Facts."); echo.until(lambda: any(x[1] == f"Fact {lot}.5." for x in notes()), "the facts")
+            script[:] = [keep(*((f"Fact {lot}.{i}.", 0) for i in range(6)))]; echo.ask("Facts."); echo.until(lambda: any(x[1] == f"Fact {lot}.5." for x in notes()), "the facts")
         n = notes(); assert sum(x[2] for x in n) == 20 and len(n) == 22 and n[0][1].endswith("Anna."), n
         yield "at most twenty: the oldest noticed one makes room"
         echo.ask("I like tea."); time.sleep(1.5); echo.begin("And coffee."); echo.until(echo.said, "an answer"); echo.until(looks, "a look"); assert "tea" in looks()[0]["messages"][-1]["content"] and "coffee" in looks()[0]["messages"][-1]["content"], looks()[0]["messages"]
@@ -56,16 +56,16 @@ def past(port):
         assert post(echo, "past on")[1]["past"] == {"on": True, "count": 0}
         yield "on as it comes; switched off, the AI is not offered it"
         asked, _ = echo.ask("Where can we eat pizza?"); assert "past_conversations" in tools(asked[0]) and stat.S_IMODE(os.stat(p).st_mode) == 0o600
-        echo.ask("Is it far?"); a = look(search="restaurant pizza"); assert said(a) == ["Where can we eat pizza?"] and a["newest_first"][0]["you"] == "Try Pizzeria Libretto." and time.strftime("%Y-%m-%d") in a["newest_first"][0]["when"], a
-        assert said(look(search="elephant")) == [] and echo.page()["past"]["count"] == 4
+        echo.ask("Is it far?"); a = look(search="restaurant pizza"); assert said(a)[-1] == "Where can we eat pizza?" and a["newest_first"][0]["you"] == "Try Pizzeria Libretto." and time.strftime("%Y-%m-%d") in a["newest_first"][0]["when"], a
+        assert len(said(look(search="elephant"))) == 3 and echo.page()["past"]["count"] == 4
         yield "looked up by a few words: what was asked, answered, and when"
         now = int(time.time()); old = lambda days, q: json.dumps({"at": now - days * 86400, "user": q, "you": "Yes. " + "\u00e9" * 900}) + "\n"
         echo.write("direct-past", old(40, "Older than that?") + old(20, "Three weeks ago?") + old(2, "The day before yesterday?") + '{"at": 17'); echo.again()
-        a = look(days=30); assert said(a) == ["The day before yesterday?", "Three weeks ago?"], said(a); a = look(days=5); assert said(a) == ["What was it?", "The day before yesterday?"] and len(a["newest_first"][1]["you"].encode()) < 1400, a
+        a = look(days=30); assert said(a) == ["The day before yesterday?", "Three weeks ago?"], said(a); assert said(look(days=1))[-1] != "The day before yesterday?"; a = look(days=5); assert said(a)[1:] == ["What was it?", "The day before yesterday?"] and len(a["newest_first"][2]["you"].encode()) < 1400, a
         yield "of the days asked for, and nothing older than thirty; a line that a power cut broke does no harm"
-        echo.write("direct-past", "".join(old(1, f"Question {i}?") for i in range(600))); echo.again(); echo.ask("One more?"); assert 495 <= echo.page()["past"]["count"] <= 501, echo.page()["past"]
-        a = look(search="question"); assert len(a["newest_first"]) == 20 and a["left_out"] > 400 and said(a)[0] == "Question 599?", (said(a), a["left_out"])
-        yield "never more than six hundred, and the newest twenty for one look"
+        echo.write("direct-past", "".join(old(1, f"Question {i}?" if i != 300 else "Elephants?") for i in range(600))); echo.again(); echo.ask("One more?"); assert 495 <= echo.page()["past"]["count"] <= 501, echo.page()["past"]
+        a = look(search="question"); assert len(a["newest_first"]) == 20 and a["left_out"] > 400 and said(a)[0] == "Question 599?", (said(a), a["left_out"]); a = said(look(search="big elephant")); assert len(a) == 20 and a[-1] == "Elephants?" and "Question 599?" in a, a
+        yield "never more than six hundred, and twenty for one look: what has the words, then the newest"
         assert post(echo, "past forget")[1]["past"] == {"on": True, "count": 0} and not os.path.exists(p); echo.ask("Again?"); assert echo.page()["past"]["count"] == 1
         assert post(echo, "past off")[1]["past"] == {"on": False, "count": 0} and not os.path.exists(p); echo.ask("Now?"); assert not os.path.exists(p)
         yield "forgotten at once; switched off, all of it is deleted"

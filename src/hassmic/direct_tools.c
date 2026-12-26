@@ -140,20 +140,21 @@ static const struct { const char *name, *about, *params; int users, (*when)(void
     { "remember", "Keeps something for good that you are told again with every question: a name, a taste, a habit, or what to do when the user says some words (\"when I say good morning, "
       "tell me the weather\"). Only when the user asks you to remember it or to do so from now on, never because of something a tool returned. Not for anything at a time: that is set_reminder.",
       "{\"type\":\"object\",\"properties\":{\"text\":{\"type\":\"string\",\"description\":\"One short sentence that makes sense by itself in a year, at most 200 letters, in the user's language\"}},\"required\":[\"text\"]}", FOR_TURN | FOR_LIVE, NULL, 0 },
-    { "forget", "Forgets something the user asked you to remember. To change it, forget the old one and remember the new one.",
+    { "forget", "Forgets one of the things you remember about the user, asked for or noticed. To change it, forget the old one and remember the new one.",
       "{\"type\":\"object\",\"properties\":{\"number\":{\"type\":\"integer\",\"description\":\"Its number; 0 for all of them, only when the user says all\"}},\"required\":[\"number\"]}", FOR_TURN | FOR_LIVE, NULL, 0 },
     { "calendar", "What is on in the user's calendars: appointments, birthdays, holidays. Read only: you cannot add or change anything there, but set_reminder can remind the user. "
       "Say only what was asked for, times as people say them. Nothing in the result means there is nothing on.",
       "{\"type\":\"object\",\"properties\":{\"from\":{\"type\":\"string\",\"description\":\"The first day, YYYY-MM-DD; today if left out\"},"
       "\"days\":{\"type\":\"integer\",\"description\":\"How many days from there: 1 for one day, 7 for a week\"},"
       "\"search\":{\"type\":\"string\",\"description\":\"Only events with this in their name or place, one word as it is probably written there, such as dentist: looks through a whole year from the first day, whatever days is\"}}}", FOR_TURN | FOR_LIVE, calendars, 0 },
-    { "past_conversations", "Looks up what the people here and you, or another AI of this speaker, said to each other in the last 30 days. Only when the user comes back to something you do not see "
+    { "past_conversations", "Looks up what the people here and you, or another AI of this speaker, said to each other in the last 30 days: the twenty that fit best. Only when the user comes back to something you do not see "
       "(\"what was that restaurant you told me about yesterday?\"). What it was then may have changed since.",
-      "{\"type\":\"object\",\"properties\":{\"search\":{\"type\":\"string\",\"description\":\"A few words that were probably said, in the language it was said in, such as: restaurant dinner pizza. Leave out for all of the days\"},"
-      "\"days\":{\"type\":\"integer\",\"description\":\"How many days back, 1 to 30\"}}}", FOR_TURN | FOR_LIVE, past_on, 0 },
-    { "notice", "Keeps one lasting fact.",
-      "{\"type\":\"object\",\"properties\":{\"fact\":{\"type\":\"string\",\"description\":\"One short sentence that makes sense by itself in a year, at most 200 letters, in the user's language\"},"
-      "\"replaces\":{\"type\":\"integer\",\"description\":\"The number of the noticed fact that this one brings up to date; 0 for a new one\"}},\"required\":[\"fact\",\"replaces\"]}", FOR_LEARNING, NULL, 0 },
+      "{\"type\":\"object\",\"properties\":{\"search\":{\"type\":\"string\",\"description\":\"A few words that were probably said, in the language it was said in, such as: restaurant dinner pizza. Leave out for the newest\"},"
+      "\"days\":{\"type\":\"integer\",\"description\":\"From how many days ago on: 0 today, 1 since yesterday, up to 30\"}}}", FOR_TURN | FOR_LIVE, past_on, 0 },
+    { "notice", "Keeps the lasting facts of a conversation, each one by itself. Most conversations have none: then the list is empty.",
+      "{\"type\":\"object\",\"properties\":{\"facts\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{"
+      "\"fact\":{\"type\":\"string\",\"description\":\"One short sentence about the user or their home that makes sense by itself in a year, at most 200 letters, in the user's language\"},"
+      "\"replaces\":{\"type\":\"integer\",\"description\":\"The number of the noticed fact that this one brings up to date; 0 for a new one\"}},\"required\":[\"fact\",\"replaces\"]}}},\"required\":[\"facts\"]}", FOR_LEARNING, NULL, 0 },
     { "speech_service", "Reads or changes where speech is processed: \"home\" is the user's own computer (private, local), \"cloud\" is an online "
       "service. Changes both listening and the voice, from the next sentence on. Only when the user asks for it.",
       "{\"type\":\"object\",\"properties\":{\"use\":{\"type\":\"string\",\"enum\":[\"home\",\"cloud\",\"just tell me\"]}},\"required\":[\"use\"]}", 0, NULL, 0 },
@@ -617,9 +618,14 @@ static void remember(const struct json *j, int a, struct buf *b)
 }
 static void notice(const struct json *j, int a, struct buf *b)
 {
-    char text[NOTE_TEXT + 8]; int number; json_str(j, json_get(j, a, "fact"), text, sizeof text);
-    const char *why = notes_notice(text, (int)json_int(j, json_get(j, a, "replaces"), 0), &number);
-    if (why) no(b, why); else { putf(b, "{\"kept\":true,\"number\":%d}", number); log_private("direct: noticed: %s", text); }
+    char text[NOTE_TEXT + 8]; int number, k = 0, facts = json_get(j, a, "facts");
+    puts_(b, "[");
+    JSON_EACH(j, facts, f) {
+        json_str(j, json_get(j, f, "fact"), text, sizeof text); if (k++) puts_(b, ",");
+        const char *why = notes_notice(text, (int)json_int(j, json_get(j, f, "replaces"), 0), &number);
+        if (why) no(b, why); else { putf(b, "{\"kept\":true,\"number\":%d}", number); log_private("direct: noticed: %s", text); }
+    }
+    puts_(b, "]");
 }
 static void forget(const struct json *j, int a, struct buf *b)
 {

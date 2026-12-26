@@ -96,6 +96,7 @@ void past_put(struct buf *b)
 
 /* ---------------------------------------------------------------- looked up */
 
+/* The words only sort: "restaurant" was perhaps never said where somebody asked for good pasta, and the AI sees that better than a search does */
 struct hit { long long at; int words, order; char *q, *a; };
 struct look { char word[8][40]; int words, n, all; long long from; struct hit hit[FOUND]; };
 static int better(const struct hit *x, const struct hit *y) { return x->words != y->words ? x->words > y->words : x->order > y->order; }
@@ -105,7 +106,6 @@ static void look_line(void *arg, const char *line, const struct json *j, long lo
     if (at < l->from) return;
     json_str(j, json_get(j, 0, "user"), q, sizeof q); json_str(j, json_get(j, 0, "you"), a, sizeof a);
     for (int i = 0; i < l->words; i++) h.words += strcasestr(q, l->word[i]) || strcasestr(a, l->word[i]);
-    if (l->words && !h.words) return;
     h.order = l->all++;
     int at_ = l->n < FOUND ? l->n : 0;      /* a free place, or that of the worst one */
     if (l->n == FOUND) { for (int i = 1; i < FOUND; i++) if (better(&l->hit[at_], &l->hit[i])) at_ = i; if (better(&l->hit[at_], &h)) return; free(l->hit[at_].q); free(l->hit[at_].a); } else l->n++;
@@ -117,7 +117,8 @@ void past_tool(const struct json *j, int args, struct buf *b)
     static const char gaps[] = " \t\n,.;:?!\"'"; struct look l = { .from = 0 }; char s[300], *save, when[60]; struct tm tm; long long days = json_int(j, json_get(j, args, "days"), DAYS);
     json_str(j, json_get(j, args, "search"), s, sizeof s);
     for (char *w = strtok_r(s, gaps, &save); w && l.words < 8; w = strtok_r(NULL, gaps, &save)) if (strlen(w) > 2) snprintf(l.word[l.words++], sizeof *l.word, "%s", w);
-    l.from = time(NULL) - (days < 1 ? 1 : days > DAYS ? DAYS : days) * 86400LL;
+    time_t now = time(NULL); localtime_r(&now, &tm); tm.tm_hour = tm.tm_min = tm.tm_sec = 0; tm.tm_isdst = -1;
+    tm.tm_mday -= days < 0 ? 0 : days > DAYS ? DAYS : (int)days; l.from = mktime(&tm);      /* 1: yesterday, from its midnight on */
     pthread_mutex_lock(&lock); lines(look_line, &l); pthread_mutex_unlock(&lock);
     qsort(l.hit, (size_t)l.n, sizeof *l.hit, newest_first);
     puts_(b, "{\"newest_first\":[");

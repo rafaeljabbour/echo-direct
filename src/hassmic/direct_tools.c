@@ -16,6 +16,7 @@
 #include "direct_calendar.h"
 #include "direct_mcp.h"
 #include "direct_lists.h"
+#include "direct_match.h"
 #include "direct_notes.h"
 #include "direct_past.h"
 #include "direct_peers.h"
@@ -279,10 +280,6 @@ static int fetch(const char *url, const struct limit *l, struct buf *out, struct
     int rc = http_run(&r, err, sizeof err);
     if (rc || r.status != 200 || !out->p || json_parse(j, out->p, out->n)) { fprintf(stderr, "direct: weather: %s (HTTP %d)\n", err, r.status); return -1; }
     return 0;
-}
-static void url_word(struct buf *b, const char *s)
-{
-    for (; *s; s++) if (isalnum((unsigned char)*s)) put(b, s, 1); else putf(b, "%%%02X", (unsigned char)*s);
 }
 static void get_weather(const struct json *a, int args, const char *home, const struct limit *l, struct buf *b)
 {

@@ -201,7 +201,14 @@ def room(way):
             yield "too little of it, or just enough for the first question: the test says so, whether the server does or not"
             how[0] = "refuse"; has[0] = full // 2; said = e.ask("Hello?")[1]; assert said.startswith("Ada ran out of room"), said
             yield "a question that it refuses for its length: why"
-            how[0] = "cut"; counts[0] = False; t = tried(); assert t["what"] == "none" and [short(r) for r in e.asked()] == [True, False], t
+            e.stop(); e.start(); has[0] = full + 700; long = "So it went on. " * 300; e.ask("Tell me a story.", way.say(long))
+            talks, said, _ = e.ask("Is it true?"); assert said == "Hello." and [len(t) for t in talks] == [3, 1] and talks[1] == [("user", "Is it true?")], (said, talks)
+            talks, said, _ = e.ask("Sure?"); assert said == "Hello." and talks == [[("user", "Is it true?"), ("assistant", "Hello."), ("user", "Sure?")]], (said, talks)
+            yield "a conversation that got too long goes on without its earlier turns, and the next question fits at once"
+            e.stop(); e.start(); e.ask("Tell me a story.", way.say(long[:1200])); talks, said, _ = e.ask("An egg timer.", way.use(("call_1", "set_timer", {"seconds": 600, "label": "egg " * 500})), way.say("It runs."))
+            assert said == "It runs." and [[x[0] for x in t if x[0] != "thought"] for t in talks[1:]] == [["user", "assistant", "user"] + (["assistant"] if way is not Responses else []) + ["used", "told"], ["user"] + (["assistant"] if way is not Responses else []) + ["used", "told"]], (said, talks)
+            yield "too long after a tool: what it told stays, and it is not used again"
+            os.remove(e.f("direct-timers.json")); how[0] = "cut"; counts[0] = False; t = tried(); assert t["what"] == "none" and [short(r) for r in e.asked()] == [True, False], t
             yield "a server that does not count is believed"
             has[0] = 10**6; counts[0] = True; e.script[:] = [way.use(("call_1", "set_timer", {"seconds": 600}))] * 3; t = tried(); assert t["what"] == "none" and len(e.asked()) == 3 and not os.path.exists(e.f("direct-timers.json")), t
             yield "a test does nothing, whatever the AI wants to do"

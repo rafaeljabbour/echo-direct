@@ -494,6 +494,9 @@ Ollama, with many models, [leaves out its beginning](https://github.com/ollama/o
 or tools. Tried with Ollama 0.40.26 and room for 2,048 tokens: questions of 2,300 and 3,500 tokens were both counted as 1,026. So the test first sends
 a question and a longer one, for a few words of an answer each, and the server has to count more tokens for the second. That needs no knowledge of the server or the model. A server that does not count is believed.
 
+A conversation that gets too long for a server that refuses goes on without its earlier turns: the question is asked once more alone. Only when it does not fit alone either, the Echo
+says that the AI ran out of room.
+
 ## When something fails
 
 The Echo says why, and the AI page keeps the last reason with the service's own words.

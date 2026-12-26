@@ -23,6 +23,8 @@ your own server (Ollama, LM Studio). No Alexa, no hub, and no PC once it is inst
 - **A real conversation.** It remembers the last few questions, and you can interrupt it.
 - **Or a live one**, with Gemini or ChatGPT: "Alexa, talk to Gemini", then speak back and forth
   [without the wake word](docs/direct.md#live-conversations).
+- **Several Echos work together.** Only the one that heard you best answers, and you can
+  [talk from one to another](docs/direct.md#several-echos).
 - **Says what is wrong**, aloud: no credit left, a key that is not accepted, a service that is down.
 - **Or all Home Assistant.** One button makes it a Home Assistant voice satellite instead.
 
@@ -38,6 +40,7 @@ your own server (Ollama, LM Studio). No Alexa, no hub, and no PC once it is inst
 | "set a timer for ten minutes", "remind me every weekday at eight to take out the bins" | on the Echo itself |
 | "play some jazz radio" | internet radio, no account |
 | "turn off the kitchen lights", "open Netflix on the TV" | through Home Assistant or another MCP server, if you connect one |
+| "drop in on the other Echo" | you talk to whoever is there |
 | "is it dark in here?", "tell me if something moves" | the Echo's own sensors |
 
 > [!IMPORTANT]
@@ -127,8 +130,10 @@ rest: [the original's help](docs/echo-dot-assist.md#when-something-is-wrong).
 - [x] Home Assistant and other MCP servers as tools: lights, TV, plugs
 - [x] A second speech service that stands in when the first is down, and [speech at home](docs/helper.md)
 - [x] Live conversations with Gemini and ChatGPT
+- [x] Several Echos: the closest one answers, and Drop In
 - [ ] The brain behind clear contracts, so that a new AI or tool is one file ([the design](docs/architecture.md#the-design))
-- [ ] Announcements on every Echo, and what is said on the Show's screen
+- [ ] Looking things up on the web
+- [ ] Announcements on every Echo, and touch buttons on the Show's screen
 - [ ] Routines ("good morning"), and a voice for each AI
 - [ ] Sign-in for services such as Google Calendar
 - [ ] Updates from the settings page in direct mode

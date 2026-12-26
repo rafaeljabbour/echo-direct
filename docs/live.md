@@ -155,16 +155,17 @@ The ten minutes above stay under all of them, so there is no code to resume a se
   lit for as long as it does. The microphone button cuts it.
 - What was said is in the log only as private words (the log setting of that name).
 
-## What is not tested
+## What is tested, and what is not
 
 The tests (`tests/fake_direct_live.py`) run hassmic on a PC against stand-ins of both providers, written from their
-documentation. Still to be seen on an Echo, with real keys:
+documentation. On 2026-12-25 it was tried on an Echo 2 in one home, with `gemini-live-1` and `gpt-realtime-2.1`, one short
+conversation each. Both took the tools as declared, neither AI stopped itself by its own voice, and interrupting, "stop" and
+the end after silence worked. Still open:
 
-- that the stand-ins behave as the providers do;
-- how well the echo is removed: whether the AI takes its own voice for the user's and stops itself, and how loudly one
-  has to talk over it (the caps above);
+- the echo in a louder room, at a higher volume and on other models, the Shows above all: how loudly one has to talk over
+  the AI (the caps above);
 - the delay from the last word to the answer, and the processor's load;
-- the voices and default models, and what a conversation costs. Gemini's tools are declared as `BLOCKING`, which its
+- the other voices, and what a conversation costs. Gemini's tools are declared as `BLOCKING`, which its
   documentation allows for its models that do not think at length: another model may refuse them.
 
 ## Later: Claude

@@ -1,7 +1,9 @@
 # Builds every model, runs the PC tests, and publishes the update bundles that online updates install (src/hassmic/update.c).
 #   push to main     prerelease  v<version>-beta  (the "beta" channel)
 #   push to release  release     v<version>       (the "release" channel)
-#   pull request     build and test only
+#   any other branch, pull request     build and test only
+# Work goes to a branch first and to main once that passed (tools/land.sh): main then only builds and publishes, since
+# the tests passed for this very commit (the version job's "tested").
 # A beta is skipped when no model's bundle holds anything new (scripts/content-id.sh): CI, test and doc changes.
 # The version is the commit's time in UTC, 2026.10.02.091530 (make version): nothing to bump, and a commit published
 # as beta and later as release has the same version, so an Echo on beta is not offered the same build again.
@@ -20,7 +22,7 @@ name: build
 
 on:
   push:
-    branches: [main, release]
+    branches: ['**']
   pull_request:
   workflow_dispatch:
     inputs:
@@ -36,7 +38,7 @@ permissions:
 
 concurrency:
   group: build-${{ github.ref }}${{ (inputs.repeat || github.event_name == 'schedule') && format('-hunt-{0}', github.run_id) || '' }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && github.ref != 'refs/heads/release' }}
 
 env:
   NDK_URL: https://dl.google.com/android/repository/android-ndk-r21e-linux-x86_64.zip
@@ -46,7 +48,11 @@ env:
 jobs:
   version:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read                     # whether this commit passed before
     outputs:
+      tested: ${{ steps.tested.outputs.tested }}
       version: ${{ steps.v.outputs.version }}
       tag: ${{ steps.v.outputs.tag }}
       prerelease: ${{ steps.v.outputs.prerelease }}
@@ -68,6 +74,17 @@ jobs:
           fi
           echo "version=$version tag=$tag prerelease=$prerelease publish=$publish"
           { echo "version=$version"; echo "tag=$tag"; echo "prerelease=$prerelease"; echo "publish=$publish"; } >> "$GITHUB_OUTPUT"
+      # A push whose commit has passed this workflow already, on the branch it was made on: its tests are not run again.
+      # Only pushes count: a hunt or a pull request's run tests something else.  No answer: tested here
+      - id: tested
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          n=0
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+              n=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/build.yml/runs?head_sha=$GITHUB_SHA&event=push&status=success" --jq .total_count) || n=0
+          fi
+          if [ "$n" -gt 0 ]; then echo "::notice::the tests passed for this commit already"; echo "tested=true" >> "$GITHUB_OUTPUT"; fi
 
   build:
     needs: version
@@ -262,6 +279,8 @@ jobs:
   # failures in 130 runs most were tests checking ahead of what they waited for, three were races of hassmic's own.
   # Now a test that fails fails (tests/run.py --strict), with its Echos' files kept (test-logs/<name>.files).
   prepare:
+    needs: version
+    if: needs.version.outputs.tested != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15                 # apt has hung for over 20 minutes: fail instead of waiting out the 6 h default
     steps:
@@ -449,7 +468,8 @@ jobs:
   # Echos, one of them the released build of a tag; and the end of a request heard on the Echo (tests/ha_real_end.py).  A job of its own: Home Assistant comes from PyPI with what its
   # integrations need (a venv of about 1 GB, made fresh: uv takes a minute), and releases do not wait for it.
   home-assistant:
-    if: ${{ !inputs.repeat && github.event_name != 'schedule' }}
+    needs: version
+    if: ${{ needs.version.outputs.tested != 'true' && !inputs.repeat && github.event_name != 'schedule' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -489,7 +509,7 @@ jobs:
 
   release:
     needs: [version, build, test, unit]
-    if: needs.version.outputs.publish == 'true'
+    if: ${{ !cancelled() && !failure() && needs.version.outputs.publish == 'true' }}     # (the tests may be skipped: tested)
     runs-on: ubuntu-latest
     environment: release                # the signing key; the environment admits main and release only
     permissions:
@@ -629,7 +649,7 @@ jobs:
   # its own: the one with the signing key gets no right to write issues, and a failure here fails no build.
   tell:
     needs: [version, release]
-    if: needs.version.outputs.prerelease == 'true' && needs.release.outputs.published == 'true' && !github.event.repository.fork
+    if: ${{ !cancelled() && !failure() && needs.version.outputs.prerelease == 'true' && needs.release.outputs.published == 'true' && !github.event.repository.fork }}
     runs-on: ubuntu-latest
     continue-on-error: true
     permissions:

@@ -45,8 +45,8 @@ _ci_same() {
     _u=$(curl -fsS --max-time 20 "https://api.github.com/repos/$UPDATE_REPO/actions/runs?head_sha=$1&event=push&status=success" 2>/dev/null |
         python3 -c '
 import json, sys
-runs = [r for r in json.load(sys.stdin)["workflow_runs"]
-        if r["path"] == ".github/workflows/build.yml" and r["conclusion"] == "success"]
+runs = [r for r in json.load(sys.stdin)["workflow_runs"] if r["head_branch"] in ("main", "release")      # (others publish nothing)
+        and r["path"] == ".github/workflows/build.yml" and r["conclusion"] == "success"]
 print(min(runs, key=lambda r: r["created_at"])["jobs_url"])' 2>/dev/null) || return 1
     # only where its step "Publish" was skipped: a commit that did publish was found different from that release.  A
     # release job skipped (its tag there already) has no steps: no answer

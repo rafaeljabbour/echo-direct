@@ -2,7 +2,8 @@
 """The ways to ask an AI (src/hassmic/ai_*.c), on build/hassmic-host against a stand-in of each: Claude's Messages, OpenAI's Responses, and
 Chat Completions, which the others have.  What the Echo does is the same in all of them, so the scenes are too.  Each has an Echo of its own,
 and they run at the same time: `fake_direct_ai.py [scene ...]`."""
-import json, os, sys, time
+import json, os, sys, threading, time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from fake_direct_faults import Echo, play
 
@@ -64,13 +65,20 @@ class Chat:
 
 
 class One(Echo):
-    """An Echo with one AI, asked over WAY.  script: what it answers next, then "Fine." """
+    """An Echo with one AI, asked over WAY.  script: what it answers next, then "Fine."  It holds the Echo to what the strictest service does: what it thought is good only behind
+    the same instructions, the same tools and the same conversation as it was thought behind.  broke: what was sent otherwise"""
+    brain = property(lambda self: self.held, lambda self, brain: setattr(self, "held", lambda service, j: self.strict(service, j) or brain(service, j)))
     def __init__(self, port, way, **route):
-        self.way, self.script = way, []
+        self.way, self.script, self.before, self.broke = way, [], None, []
         super().__init__(port, lambda service, j: self.script.pop(0) if self.script else way.say("Fine."), lambda at: [{"title": "Ada", "names": [], "key": "K-ada", "model": "m", **({} if way is Responses else {"url": at("ada")}), **way.route, **route}])
     def start(self): self.env["HASSMIC_OPENAI"] = self.at("openai"); super().start()
+    def strict(self, service, j):
+        now, was = {"instructions": self.way.about(j), "tools": j.get("tools", []), "conversation": list(self.way.talk(j))}, self.before; self.before = now
+        if was and any(t[0] == "thought" for t in now["conversation"]):
+            other = [k for k in now if (now[k][:len(was[k])] if k == "conversation" else now[k]) != was[k]]; self.broke += other
+            if other: return 400, {"error": {"type": "invalid_request_error", "message": "messages.1.content.0: Invalid `signature` in `thinking` block. The block is bound to a different conversation."}}
     def ask(self, words, *script):
-        self.script[:] = script; asked, said = super().ask(words); return [list(self.way.talk(r)) for r in asked], said, asked
+        self.script[:] = script; asked, said = super().ask(words); assert not self.broke, f"changed in the middle of a question: {self.broke}"; return [list(self.way.talk(r)) for r in asked], said, asked
 
 
 def scenes(way):
@@ -99,6 +107,29 @@ def scenes(way):
             assert all(x == all_ for t in whole for x in t), "what a tool told was cut"
             size = len(json.dumps(all_)); assert [len(t) for t in whole] == [min(i + 1, 32000 // size) for i in range(6)] and [x[0] for x in asked[5]] == ["user", "used", "told", "assistant"] * len(whole[5]) + ["user"], ([len(t) for t in whole], size)
             yield "what an answer was made from is kept whole, and when it gets too much the oldest is forgotten"
+        finally: e.stop()
+    def same(port):
+        """A connected service that goes away in the middle of a question"""
+        def on():
+            class Mcp(BaseHTTPRequestHandler):
+                def log_message(self, *a): pass
+                def do_POST(self):
+                    m = json.loads(self.rfile.read(int(self.headers["Content-Length"]))); out = json.dumps({"jsonrpc": "2.0", "id": m["id"], "result": {"resultType": "complete", "tools": [{"name": "light", "description": "The light.", "inputSchema": {"type": "object", "properties": {}}}]}}).encode()
+                    self.send_response(200); self.send_header("Content-Type", "application/json"); self.send_header("Content-Length", str(len(out))); self.end_headers(); self.wfile.write(out)
+            s = ThreadingHTTPServer(("127.0.0.1", 0), Mcp); threading.Thread(target=s.serve_forever, daemon=True).start(); return s
+        e = One(port, way); home = on(); lent = lambda r: "home__light" in way.tools(r); light = ("call_1", "home__light", {}); told = lambda t: [x[2] for x in t if x[0] == "told"]
+        def connect(s): e.conf["connections"] = [{"title": "Home", "url": f"http://127.0.0.1:{s.server_port}/mcp", "key": "T-home"}]; e.configure(); e.ask("Hello?"); e.until(lambda: e.page()["connections"][0]["up"], "its tools")
+        try:
+            connect(home); home.shutdown(); home.server_close()
+            talks, said, asked = e.ask("Light, please.", way.use(light), way.use(("call_2", *light[1:])), way.say("Home does not answer."))
+            assert said == "Home does not answer." and [lent(r) for r in asked] == [True] * 3 and ["does not answer at the moment" in x["error"] for x in told(talks[2])] == [True] * 2, (said, talks)
+            _, _, asked = e.ask("Hello?"); assert not lent(asked[0]) and '"Home" cannot be used at the moment' in way.about(asked[0]), way.about(asked[0])
+            yield "a service that goes away: the same tools to the end of the question, which say so; the next one is without them"
+            home = on(); connect(home); before = len(e.ask("Hello?")[0][0])
+            talks, said, asked = e.ask("An egg timer.", way.use(("call_1", "set_timer", {"seconds": 600, "label": "egg"})), (400, {"error": {"message": "No."}}), way.say("It runs."))
+            mine = talks[2][before + 1:]; assert said == "It runs." and [lent(r) for r in asked] == [True, True, False] and "connected other services" not in way.about(asked[2]), (said, [lent(r) for r in asked])
+            assert [x[0] for x in mine] == ["user", "used", "told"] and mine[1][2:] == ("set_timer", {"seconds": 600, "label": "egg"}) and len(e.read("direct-timers.json")) == 1, mine
+            yield "refused after a tool: once more from the start without the services' tools, told what is done already"
         finally: e.stop()
     def words(port):
         e = One(port, way)
@@ -156,7 +187,7 @@ def scenes(way):
             _, said, _ = e.ask("Tell me a story.", way.cut("")); assert said.startswith("Ada ran out of room"), said
             yield "cut before a word of it: why"
         finally: e.stop()
-    for s in (tools, words, effort, gone, cut): s.__name__ = f"{way.__name__.lower()}_{s.__name__}"; yield s
+    for s in (tools, same, words, effort, gone, cut): s.__name__ = f"{way.__name__.lower()}_{s.__name__}"; yield s
 
 
 def thoughts(port):
@@ -206,8 +237,8 @@ def room(way):
             talks, said, _ = e.ask("Sure?"); assert said == "Hello." and talks == [[("user", "Is it true?"), ("assistant", "Hello."), ("user", "Sure?")]], (said, talks)
             yield "a conversation that got too long goes on without its earlier turns, and the next question fits at once"
             e.stop(); e.start(); e.ask("Tell me a story.", way.say(long[:1200])); talks, said, _ = e.ask("An egg timer.", way.use(("call_1", "set_timer", {"seconds": 600, "label": "egg " * 500})), way.say("It runs."))
-            assert said == "It runs." and [[x[0] for x in t if x[0] != "thought"] for t in talks[1:]] == [["user", "assistant", "user"] + (["assistant"] if way is not Responses else []) + ["used", "told"], ["user"] + (["assistant"] if way is not Responses else []) + ["used", "told"]], (said, talks)
-            yield "too long after a tool: what it told stays, and it is not used again"
+            assert said == "It runs." and [[x[0] for x in t if x[0] != "thought"] for t in talks[1:]] == [["user", "assistant", "user"] + (["assistant"] if way is not Responses else []) + ["used", "told"], ["user", "used", "told"]], (said, talks)
+            yield "too long after a tool: what it told stays, and it is not used again, nor what was thought behind the earlier turns sent"
             os.remove(e.f("direct-timers.json")); how[0] = "cut"; counts[0] = False; t = tried(); assert t["what"] == "none" and [short(r) for r in e.asked()] == [True, False], t
             yield "a server that does not count is believed"
             has[0] = 10**6; counts[0] = True; e.script[:] = [way.use(("call_1", "set_timer", {"seconds": 600}))] * 3; t = tried(); assert t["what"] == "none" and len(e.asked()) == 3 and not os.path.exists(e.f("direct-timers.json")), t

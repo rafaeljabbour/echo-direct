@@ -13,9 +13,10 @@
 
 /* Why there is no conversation, or no longer one.  status: LIVE_CUT given up from here, LIVE_BUSY a call or another
  * conversation is on (said: which, to be said aloud), 0 not reached, else an HTTP status (a WebSocket's reason brought to
- * the nearest).  said: the provider's own words, or the body it refused with, whole enough to be read as JSON */
+ * the nearest).  said: the provider's own words, or the body it refused with, whole enough to be read as JSON.  lent: the
+ * connected services' tools had been offered to it */
 enum { LIVE_CUT = -1, LIVE_BUSY = -2 };
-struct live_fault { int status; char code[64], said[4096]; };
+struct live_fault { int status, lent; char code[64], said[4096]; };
 
 /* url: where the AI's requests go, whose host alone gets the key.  model, voice: "" the usual one.  name: as said and
  * shown.  about: the instructions.  lent: with the connected services' tools (mcp_list).  first: what the user said to

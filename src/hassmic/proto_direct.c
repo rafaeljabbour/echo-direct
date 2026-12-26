@@ -626,18 +626,32 @@ static enum trouble live_trouble(const struct live_fault *f)
 }
 static void live_over(const char *name, const struct live_fault *f);
 
+/* A live model that refused the connected services' tools, as they were then (note_lock): as think() does it */
+static char live_no_hands[120]; static unsigned live_no_hands_v;
+
 /* Connects to ROUTE's live service (TRY_: only that); FIRST or PCM is what the user said to begin with */
 static int live_with(int route, const char *first, const int16_t *pcm, size_t n, int try_, struct live_fault *f)
 {
     static const char more[] = " This is a live conversation: the user hears you while you speak and may interrupt you at any time. Take short turns, as people do when they talk. "
         "When the user says goodbye or wants to stop, say goodbye in a few words and use end_conversation. Use it as well after you started music or the radio, which cannot be heard "
         "during a conversation. What is clearly not said to you needs no answer.";
-    int l = json_get(&conf, route, "live"), rc; char service[20], url[256], key[400], model[100], voice[64], name[80], place[100]; struct buf about = { 0 };
-    told_first(&about); puts_(&about, more); if (!try_) mcp_about(&about, stopper);
+    int l = json_get(&conf, route, "live"), rc, without = 0; char service[20], url[256], key[400], model[100], voice[64], name[80], place[100], which[120]; struct buf about = { 0 };
+    told_first(&about); puts_(&about, more);
+    size_t bare = about.n; unsigned v = mcp_version();
     struct live_ask a = { .service = conf_str(l, "service", "", service, sizeof service), .url = service_url(&conf, route, url, sizeof url), .key = conf_str(route, "key", "", key, sizeof key),
         .model = conf_str(l, "model", "", model, sizeof model), .voice = conf_str(l, "voice", "", voice, sizeof voice), .name = conf_str(route, "title", "that AI", name, sizeof name),
-        .place = conf_str(0, "place", "", place, sizeof place), .about = about.p ? about.p : "", .first = first, .lent = !try_, .pcm = pcm, .n = n, .over = live_over };
-    rc = try_ ? live_try(&a, f) : live_talk(&a, stopper, f);
+        .place = conf_str(0, "place", "", place, sizeof place), .first = first, .pcm = pcm, .n = n, .over = live_over };
+    snprintf(which, sizeof which, "%s/%s", service, model);
+    pthread_mutex_lock(&note_lock); a.lent = strcmp(live_no_hands, which) || live_no_hands_v != v; pthread_mutex_unlock(&note_lock);
+    for (;;) {
+        if (a.lent) mcp_about(&about, stopper);
+        a.about = about.p ? about.p : "";
+        rc = try_ ? live_try(&a, f) : live_talk(&a, stopper, f);
+        if (!rc || !f->lent || live_trouble(f) != T_REFUSED) break;
+        fprintf(stderr, "direct: live: once more without the connected services' tools\n");     /* perhaps it was for one of theirs */
+        a.lent = 0; without = 1; about.p[about.n = bare] = 0;
+    }
+    if (!rc && without) { pthread_mutex_lock(&note_lock); snprintf(live_no_hands, sizeof live_no_hands, "%s", which); live_no_hands_v = v; pthread_mutex_unlock(&note_lock); }
     crypto_wipe(key, sizeof key); buf_free(&about);
     return rc;
 }
@@ -1063,7 +1077,9 @@ static void *try_thread(void *arg)
         t = voice_it(e, "Hello.", count, &bytes);
         if (!t && bytes < TTS_RATE / 10) t = T_ODD;
     } else if (!strncmp(what, "live-", 5)) {
-        struct live_fault f; int bad = live_with(e, NULL, NULL, 0, 1, &f);
+        struct live_fault f;
+        if (direct_running()) mcp_fresh(&conf);         /* with all that a conversation is given */
+        int bad = live_with(e, NULL, NULL, 0, 1, &f);
         t = bad ? live_trouble(&f) : T_NONE;
     } else {
         char *s = think(e, "Say hello in one short sentence.", 0, &t);

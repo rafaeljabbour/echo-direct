@@ -552,14 +552,15 @@ static int reach(const struct live_ask *a, struct live_fault *f)
     pthread_mutex_lock(&mu); s.wired = 1; int stop = s.stop; pthread_mutex_unlock(&mu);
     ws_timeout(&s.ws, SETUP_S);
     tools_list(&tools, s.sv->tools);
-    if (a->lent) mcp_list(&tools, s.sv->tools);
+    int lent = a->lent && mcp_list(&tools, s.sv->tools) > 0;
     if (!stop && !tools.bad) s.sv->hello(model, voice, a->about, tools.p);
     buf_free(&tools);
     for (long long until = tls_now_ms() + SETUP_S * 1000; !s.ready && !s.stop; ) {
         if (tls_now_ms() > until) return fault(f, 0, "it did not get ready in time");
-        if (message() && !s.stop) { closed(f); return -1; }
+        if (message() && !s.stop) { closed(f); f->lent = lent; return -1; }
     }
     if (s.failed) *f = s.fault;
+    f->lent = lent;
     ws_timeout(&s.ws, 0);
     return s.stop ? -1 : 0;
 }

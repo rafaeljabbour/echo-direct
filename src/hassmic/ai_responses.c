@@ -1,6 +1,7 @@
 /* OpenAI's Responses API.  Its models think while they have tools only here, and only here do they say which of their words
  * are for the user: over the older interface (ai_chat.c) both come as one text, and a question was heard twice */
 #include "ai.h"
+#include <string.h>
 #include "direct_wire.h"
 
 static void body(struct buf *b, const struct ai_ask *a)
@@ -9,6 +10,7 @@ static void body(struct buf *b, const struct ai_ask *a)
     puts_(b, ",\"store\":false");           /* (else it keeps every conversation for a month) */
     if (a->effort[0]) { puts_(b, ",\"reasoning\":{\"effort\":"); put_json(b, a->effort); puts_(b, "},\"include\":[\"reasoning.encrypted_content\"]"); }      /* its thoughts, to be given back */
     if (a->most) putf(b, ",\"max_output_tokens\":%d", a->most);
+    if (a->along) puts_(b, ",\"stream\":true");
     puts_(b, ",\"instructions\":"); put_json(b, a->about);
     if (a->tools->n) { puts_(b, ",\"tools\":["); put(b, a->tools->p, a->tools->n); puts_(b, a->last ? "],\"tool_choice\":\"none\"" : "]"); }
     puts_(b, ",\"input\":["); put(b, a->talk->p, a->talk->n); puts_(b, "]}");
@@ -34,6 +36,18 @@ static void read_(const struct json *j, struct ai_said *s)
     if (!s->n && !words(j, all, 0, s)) words(j, all, 1, s);
 }
 
+/* The whole comes once more at its end */
+static int part(const struct json *j, struct ai_part *p)
+{
+    char type[60]; int r = json_get(j, 0, "response"), item = json_get(j, 0, "item");
+    json_str(j, json_get(j, 0, "type"), type, sizeof type);
+    if (!strcmp(type, "response.output_item.added")) { p->kind = !json_streq(j, json_get(j, item, "phase"), "commentary"); p->sure = json_streq(j, json_get(j, item, "phase"), "final_answer"); }
+    else if (!strcmp(type, "response.output_text.delta") && p->kind) ai_put(&p->text, j, json_get(j, 0, "delta"));
+    else if (!strcmp(type, "response.completed") || !strcmp(type, "response.incomplete")) { wire_raw(&p->whole, j, r); p->done = 1; }
+    else if (!strcmp(type, "response.failed")) return json_get(j, r, "error") >= 0 ? json_get(j, r, "error") : 0;
+    return -1;
+}
+
 static void used(struct buf *talk, const struct ai_use *u, int n)
 {
     for (int i = 0; i < n; i++) {
@@ -50,4 +64,4 @@ static void told(struct buf *talk, const struct ai_use *u, int n)
 }
 
 const struct ai_way ai_responses = { .path = "/responses", .auth = OPENAI_AUTH, .headers = (const char *const[]){ "Content-Type: application/json", 0 },
-    .tools = TOOLS_OPENAI, .body = body, .read = read_, .used = used, .told = told };
+    .tools = TOOLS_OPENAI, .body = body, .read = read_, .part = part, .used = used, .told = told };

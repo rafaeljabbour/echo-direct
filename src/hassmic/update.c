@@ -269,7 +269,7 @@ static void set_failed(const char *what, const char *why)
 {
     pthread_mutex_lock(&ulock);
     snprintf(st.summary, sizeof st.summary, "%s: %.200s", what, why);     /* the reason may be cut, the summary not overflow */
-    st.in_progress = 0;
+    st.in_progress = 0; st.failed = 1;
     pthread_mutex_unlock(&ulock);
     fprintf(stderr, "update: %s: %s\n", what, why);
 }
@@ -310,7 +310,7 @@ static int look(int ch)
     /* Home Assistant takes 255 characters of summary; cut at a character, not inside one */
     size_t n = strlen(notes);
     if (n >= sizeof st.summary) { n = sizeof st.summary - 4; while (n && (notes[n] & 0xc0) == 0x80) n--; }
-    memcpy(st.summary, notes, n); st.summary[n] = 0;
+    memcpy(st.summary, notes, n); st.summary[n] = 0; st.failed = 0;
     if (n < strlen(notes)) strcat(st.summary, "...");
     pthread_mutex_unlock(&ulock);
     LOGT(LOG_NETWORK, "update: newest on %s is %s, this is %s\n", update_channels[ch], t, CURRENT);
@@ -368,7 +368,7 @@ static void *thread(void *arg)
         want_check = want_install = 0;
         next = time(NULL) + INTERVAL;
         if (ch == UPDATE_OFF) {                         /* nothing to offer: what runs is the newest there is */
-            snprintf(st.latest, sizeof st.latest, "%s", st.current); tag[0] = st.summary[0] = st.url[0] = 0;
+            snprintf(st.latest, sizeof st.latest, "%s", st.current); tag[0] = st.summary[0] = st.url[0] = 0; st.failed = 0;
         }
         pthread_mutex_unlock(&ulock);
         if (ch != UPDATE_OFF) { if (inst) install(ch); else look(ch); }
@@ -414,4 +414,9 @@ int update_probe(char *err, size_t cap)
 
 void update_check(void) { pthread_mutex_lock(&ulock); want_check = 1; pthread_cond_signal(&ucond); pthread_mutex_unlock(&ulock); }
 void update_install(void) { pthread_mutex_lock(&ulock); want_install = 1; pthread_cond_signal(&ucond); pthread_mutex_unlock(&ulock); }
+int update_newer(const struct update_state *s)
+{
+    size_t a = strcspn(s->latest, "+"), b = strcspn(s->current, "+");       /* (fixed width, so string order is time order; a build of one's own has its commit behind it) */
+    return a == b ? strncmp(s->latest, s->current, a) > 0 : strcmp(s->latest, s->current) != 0;
+}
 void update_get(struct update_state *s) { pthread_mutex_lock(&ulock); *s = st; pthread_mutex_unlock(&ulock); }

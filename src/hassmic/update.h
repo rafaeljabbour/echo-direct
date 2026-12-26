@@ -13,6 +13,7 @@ struct update_state {
     char current[64];               /* what runs: VERSION (commit time, UTC) if CI published it, else VERSION+BUILD */
     char latest[64];                /* newest on the channel; = current while off or not looked yet */
     char summary[256];              /* release notes (cut short), or why the last look or install failed */
+    int failed;                     /* ...it is the latter */
     char url[192];                  /* the release's page */
 };
 
@@ -21,6 +22,7 @@ int  update_channel(int ch);                /* UPDATE_*, or -1 to read; a new ch
 void update_check(void);                    /* look now */
 void update_install(void);                  /* download and install the newest on the channel, if it is not what runs */
 void update_get(struct update_state *s);
+int  update_newer(const struct update_state *s);  /* LATEST is newer than what runs, not only another one (after a beta, the last release) */
 int  update_probe(char *err, size_t cap);         /* reaches GitHub? 0, or -1 with why; blocks up to 15 s, no locks held */
 /* One GET through the same client (http.c) and sockets, for plugin_fetch.c (the plugin index, another Echo's revocation
  * list): update.c says how; "hassmic" as its User-Agent, no version; redirects to HTTPS only.  SECS: all the time it

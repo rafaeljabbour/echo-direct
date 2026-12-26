@@ -140,7 +140,7 @@ const dirHasKey = (e) => typeof e.own === 'string' || dirShare(e).length > 0;
 const dirReady = (s) => s.has_key || s.url;
 const dirTrying = () => dirUses().some((x) => [x.tried, x.live_tried].some((t) => t && t.what === 'trying'));
 
-const dirTake = (r) => { dir = r.json(); dirAt = Date.now(); dirPaint(); if (state && state.direct) renderTop(); dirNext(); };       // dirAt: what "in 40 s" in it counts from
+const dirTake = (r) => { dir = r.json(); dirAt = Date.now(); dirPaint(); if (state && state.direct) { renderTop(); paintStatus('online_updates'); } dirNext(); };       // dirAt: what "in 40 s" in it counts from
 async function dirPost(body) { dirTake(await echo.call('POST', '/api/direct', body)); }
 async function dirSave(conf, done) {
   const b = enc.encode(JSON.stringify(conf));
@@ -157,10 +157,10 @@ async function dirRefresh() {
 }
 function dirNext() {
   clearTimeout(dirPoll);
-  if (dirShown()) dirPoll = setTimeout(dirRefresh, !dir ? 2000 : dirTrying() ? 700 : curPage === 'overview' ? 5000 : 15000);
+  if (dirShown()) dirPoll = setTimeout(dirRefresh, !dir ? 2000 : dirTrying() || dir.update.busy ? 700 : curPage === 'ai' ? 15000 : 5000);
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && dirShown()) dirRefresh(); });
-const dirShown = () => curPage === 'ai' || (!!(state && state.direct) && (curPage === 'overview' || curPage === 'wake'));
+const dirShown = () => curPage === 'ai' || (!!(state && state.direct) && ['overview', 'wake', 'system'].includes(curPage));
 window.addEventListener('hashchange', () => setTimeout(() => { if (dirShown()) dirRefresh(); if (curPage === 'ai') for (const f of dirReadyFns) f(); }, 0));
 
 async function dirTry(...what) { try { for (const w of what) await dirPost(`test ${w}`); } catch (e) { toast(errText(e)); } }

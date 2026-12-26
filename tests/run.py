@@ -115,6 +115,7 @@ TESTS = [
     ("direct-radio", [PY, "tests/fake_direct_radio.py"]),
     ("direct-senses", [PY, "tests/fake_direct_senses.py"]),
     ("direct-page", [PY, "tests/fake_direct_page.py"]),
+    ("direct-update", [PY, "tests/fake_direct_update.py"]),
     ("direct-echos", [PY, "tests/fake_direct_echos.py"]),
     ("direct-serve", [PY, "tests/fake_direct_serve.py"]),
     ("direct-words", [PY, "tests/fake_direct_words.py"]),

@@ -380,12 +380,14 @@ Each service's own list (its address and form are in [`ai.c`](../src/hassmic/ai.
 one the service refuses, gives way to the one on the list whose name is most like the suggested one. For thinking it has to be called
 the same as the chosen one but for the version, else the suggested one is taken: another word in the name may stand for a dearer model.
 
-**Online updates** (from Home Assistant) work in Home Assistant mode only, and bring this project's releases. An Echo set up
+**Online updates** (settings page > **System**) bring this project's releases without a PC. Off, as it comes, the Echo never looks. On
+**Release** it looks every six hours for a finished version, on **Beta** for every one that is built, and the Overview offers it. Press **Install…**:
+the Echo downloads it from GitHub, checks this project's signature and starts again, in about a minute. A version that does not start is undone. An Echo set up
 before 2026-12-26 still asks the original project: update it once [from the PC](../README.md#updating) first.
 
 ## Tests
 
 `tests/fake_direct.py` runs it on a PC against stand-ins of the services, the settings page included;
 `tests/fake_direct_ai.py` the ways to ask an AI; `tests/fake_direct_faults.py` what happens when something goes wrong in the middle of a question; `tests/fake_direct_models.py` the services' lists and the suggested names; `tests/fake_direct_speak.py` speaking and listening at OpenAI and Gemini, retired models and voices; `tests/fake_direct_radio.py` the radio; `tests/fake_direct_senses.py` the senses, the alarms and the phone alert; `tests/fake_direct_connect.py` the connections; `tests/fake_direct_serve.py` other programs;
-`tests/fake_direct_page.py` what the Overview shows and does; `tests/fake_direct_live.py` live conversations, against a stand-in of each
+`tests/fake_direct_page.py` what the Overview shows and does; `tests/fake_direct_update.py` a new version from the settings page; `tests/fake_direct_live.py` live conversations, against a stand-in of each
 provider.

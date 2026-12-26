@@ -6,7 +6,6 @@
 const DIRECT_NEEDS_HA = {
   wake_events: null, request_text: null, whisper_detection: null, audio_jack: null, bluetooth_proxy: null, ring_rotation: null,
   bluetooth_announcements: null, bluetooth_announcement_language: null,      // Home Assistant's voice says them
-  online_updates: null,                                                     // update_start: proto_esphome.c
   bluetooth_speaker: () => !!settingValue('bluetooth_speaker'),             // finding one takes Home Assistant's switch; one paired before plays on
   bluetooth_speaker_delay: () => !!settingValue('bluetooth_speaker'), bluetooth_speaker_keep_awake: () => !!settingValue('bluetooth_speaker'),
   bluetooth_speaker_stay_connected: () => !!settingValue('bluetooth_speaker'),
@@ -27,7 +26,7 @@ const DIRECT_PAGES = {
   plugins: { intro: 'Optional programs by others that run on this Echo, each shut in by itself: another wake word engine, for instance. A plugin gets only what you accept when you install it, with the action button on the Echo.' },
   echos: { intro: 'Your Echos find each other on your Wi-Fi. Paired with their volume buttons, once, they work together: only the one that heard you best answers, and you can talk from one to another (Drop In).' },
   compare: { intro: 'Your Echos side by side. Click the value you want and it goes to the other Echos in that row. Nothing changes until you press Apply. AIs, their keys and connections are copied on the AI page, under Your other Echos.' },
-  system: { intro: 'This Echo\'s name and network, backups and troubleshooting. To update it, run the update command from the project\'s page on GitHub on the computer you set it up with.' },
+  system: { intro: 'This Echo\'s name and network, updates, backups and troubleshooting.' },
 };
 
 const DIRECT_SUB = {
@@ -77,6 +76,7 @@ const DIRECT_HELP = {
   bluetooth_speaker_stay_connected: 'Keeps the speaker connected when "Play on a Bluetooth speaker" is switched off, so switching it on again is quick.',
   ring_live: 'Lets the designer below show a design on the Echo\'s ring while you work on it, with "Show on the Echo". The Echo\'s own lights (listening, answering, timers, volume) always come first.',
   plugins: 'A plugin is a program its author keeps working: another wake word engine, for instance. It runs shut in by itself and gets only what you accept when you install it. Off: no plugin runs. While on and one is installed, the Echo asks the plugin index once a day which plugins were withdrawn.',
+  online_updates: 'Release: finished versions. Beta: every new one as soon as it is built. The Echo looks every six hours, at this project\'s page on GitHub, and says here and on the Overview when there is something new; nothing is installed until you press Install. Every version is checked to be genuine, and one that does not start is undone by itself. Off: it never looks.',
   kiosk_internet: 'Whether the Kiosk Satellite app may reach the internet, for its updates and for web pages it shows. On by default.',
   restart: 'Restarts the Echo, the same as pulling the plug and putting it back. It is gone for about a minute; nothing is forgotten.',
 };
@@ -89,6 +89,7 @@ function directWords(on) {
     directWas = { help: {}, sub: {}, pages: {}, layout: { ...LAYOUT } };
     for (const [k, help] of Object.entries(DIRECT_HELP)) if (HELP[k]) { directWas.help[k] = HELP[k]; HELP[k] = { ...HELP[k], help }; }
     HELP.speech_language.status = undefined;              // how Home Assistant's time zone was read
+    const found = HELP.online_updates.status; HELP.online_updates.status = () => found() || updStatus();
     for (const [k, t] of Object.entries(DIRECT_SUB)) { directWas.sub[k] = SUB[k]; SUB[k] = t; }
     for (const p of PAGES) if (DIRECT_PAGES[p.id]) { directWas.pages[p.id] = p.intro; p.intro = DIRECT_PAGES[p.id].intro; }
     LAYOUT.lights = LAYOUT.lights.map((c) => (c.includes('ring_live') ? ['Ring designs', ...c.slice(1)] : c));

@@ -2309,6 +2309,7 @@ static void respond_secret(int fd, struct req *r, const char *name, char *secret
  *                    "cancel <number>"   a timer, reminder or routine ("timers" of GET); 0: all
  *                    "remember <text>" | "forget <number>"   what the AIs are told with every question ("notes" of GET, direct_notes.c); 0: all
  *                    "calendar add <hex>"   {title, url}, sealed as "save" is; read before it is kept (direct_calendar.c) | "calendar remove <title>"
+ *                    "update look" | "update install"   the newest version on the channel "Online updates" (update.c): "update" of GET has how it goes
  *                    "disconnect"      the phones connected by Bluetooth let go (a2dp_leave)
  *                    "copy"            all that "save" sets goes to the other Echos of the network, sealed -> peers_give()
  *                    "wake <id>"       the wake word ("wake" of GET)
@@ -2347,6 +2348,10 @@ static void direct_api(int fd, struct req *r)
         if (!notes_forget(atoi(what))) snprintf(err, sizeof err, "it is forgotten already");
     } else if (post && !strncmp(r->body, "calendar remove ", 16)) {
         if (calendar_remove(r->body + 16)) snprintf(err, sizeof err, "it is gone already");
+    } else if (post && (!strcmp(r->body, "update look") || !strcmp(r->body, "update install"))) {
+        if (!direct_running() || update_channel(-1) == UPDATE_OFF) snprintf(err, sizeof err, "online updates are off");
+        else if (r->body[7] == 'l') update_check();
+        else { fprintf(stderr, "web: the newest version is to be installed\n"); update_install(); }
     } else if (post && !strcmp(r->body, "copy")) {
         char *s = direct_give();
         respond_sjson(fd, r, s ? 200 : 503, s ? s : "{\"error\":\"no memory\"}"); free(s); return;

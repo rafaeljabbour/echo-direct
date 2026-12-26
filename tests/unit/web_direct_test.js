@@ -12,10 +12,10 @@ const ctx = vm.createContext({
   console, Intl, setInterval: () => 0, clearTimeout: () => {}, setTimeout: (f, ms) => { timers.push(ms); return 0; },
   window: { addEventListener: () => {} }, document: { hidden: false, addEventListener: (n, f) => { listeners[n] = f; } },
   h: (tag, attrs, ...kids) => ({ tag, attrs, text: kids.flat(Infinity).filter((k) => k != null && k !== false).map((k) => (typeof k === 'object' ? k.text : String(k))).join('') }),
-  settingValue: () => undefined, toast: () => {}, errText: String, renderTop: () => {}, state: { direct: true }, curPage: 'overview',
+  settingValue: () => undefined, toast: () => {}, errText: String, renderTop: () => {}, paintStatus: () => {}, state: { direct: true }, curPage: 'overview',
   echo: { call: async (...a) => { calls.push(a); if (!answer) throw new Error('offline'); return { json: () => answer }; } },
 });
-vm.runInContext(`${read('direct.js')}\n${read('direct_home.js')}\ndirectHomePaint = directWakePaint = () => {};
+vm.runInContext(`${read('direct.js')}\n${read('direct_home.js')}\n${read('direct_update.js')}\ndirectHomePaint = directWakePaint = () => {};
   const have = (d) => { dir = d; }, look = (d) => { dir = d; const [cls, , title, text, act] = homeHow(); return { cls, title, text, act: act ? act.text : '' }; };`, ctx);
 const run = (code) => vm.runInContext(code, ctx), look = (d) => { ctx.d = d; return run('look(d)'); };
 
@@ -24,7 +24,7 @@ const ai = (tried, more) => ({ title: 'ChatGPT', api: 'openai', model: 'm', now:
 const SPEECH = [{ goes_to: OPENAI, listen: { model: 'hears-1' }, speak: { model: 'says-1', voice: 'one', voices: ['one', 'two'] } }, { goes_to: GEMINI, listen: { model: 'hears-2' }, speak: { model: 'says-2', voices: ['star'] } }, { goes_to: '', listen: { model: 'hears-0' }, speak: { model: 'says-0', voice: 'zero' } }];
 const THINK = [{ id: 'openai', goes_to: OPENAI, think: { model: 'thinks-1', models: ['thinks-1'] } }, { id: 'gemini', goes_to: GEMINI, think: { model: 'thinks-2' } }];
 const part = (tried, more) => ({ has_key: true, goes_to: OPENAI, tried, ...more });
-const all = (r, l, s, more) => ({ direct: true, routes: r ? [r] : [], listen: l, speak: s, trouble: null, speech_services: SPEECH, ai_services: THINK, live_services: [], echos: [], notes: [], calendars: [], wake: [], zone: 'UTC', ...more });
+const all = (r, l, s, more) => ({ direct: true, routes: r ? [r] : [], listen: l, speak: s, trouble: null, speech_services: SPEECH, ai_services: THINK, live_services: [], echos: [], notes: [], calendars: [], update: { channel: 'off' }, wake: [], zone: 'UTC', ...more });
 
 async function main() {
   // Overview says "Ready" only when all three worked

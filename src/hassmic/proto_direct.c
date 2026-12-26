@@ -34,6 +34,7 @@
 #include "direct_usage.h"
 #include "direct_calendar.h"
 #include "direct_notes.h"
+#include "update.h"
 #include "direct_sense.h"
 #include "direct_tools.h"
 #include "direct_wire.h"
@@ -1700,6 +1701,12 @@ void direct_place(char *out, size_t cap)
     if (!access(p, F_OK) && !conf_load()) conf_str(0, "place", "", out, cap);
     conf_free();
 }
+static void put_update(struct buf *b)
+{
+    struct update_state u; update_get(&u);
+    putf(b, "{\"newer\":%s,\"busy\":%s,\"percent\":%d,\"looked\":%s", update_newer(&u) ? "true" : "false", u.in_progress ? "true" : "false", (int)u.progress, u.url[0] ? "true" : "false");
+    put_pair(b, "channel", update_channels[update_channel(-1)]); put_pair(b, "latest", u.latest); put_pair(b, "url", u.url); put_pair(b, "failed", u.failed ? u.summary : ""); puts_(b, "}");
+}
 char *direct_status(void)
 {
     struct buf b = { 0 }; char p[300], v[4096]; int n = 0;
@@ -1725,7 +1732,7 @@ char *direct_status(void)
     puts_(&b, ",\"speech_services\":"); speech_services(&b);
     /* where the next request's speech goes, a service that is down now left out: as service_of() will choose */
     for (int i = 0; i < 2; i++) { int x; put_pair(&b, i ? "speaks" : "hears", any ? at_home(service_of(i, &x)) ? "home" : "cloud" : ""); }
-    puts_(&b, ",\"notes\":"); notes_put(&b); puts_(&b, ",\"calendars\":"); calendars_put(&b); peers_fresh(); puts_(&b, ",\"echos\":["); peers_names(&b); puts_(&b, "],\"usage\":"); usage_put(&b); puts_(&b, ",\"timers\":"); tools_items(&b); status_wake(&b);
+    puts_(&b, ",\"notes\":"); notes_put(&b); puts_(&b, ",\"calendars\":"); calendars_put(&b); peers_fresh(); puts_(&b, ",\"echos\":["); peers_names(&b); puts_(&b, "],\"update\":"); put_update(&b); puts_(&b, ",\"usage\":"); usage_put(&b); puts_(&b, ",\"timers\":"); tools_items(&b); status_wake(&b);
     puts_(&b, ",\"routes\":[");
     if (any) JSON_EACH(&conf, json_get(&conf, 0, "routes"), r) {
         int k = 0;
@@ -1784,6 +1791,7 @@ void direct_start(void)
     tools_start(&(struct tool_hooks){ due, speech_choice });
     sense_start();
     radio_begin();
+    update_start(NULL);
     pthread_mutex_lock(&core_lock);
     sntp_enabled(1);                        /* no Home Assistant gives the time, and certificates need it */
     core_link(1, 1);                        /* the way in main.c starts runs: there is always someone to ask */

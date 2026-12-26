@@ -52,6 +52,7 @@ function homeStatus() {
   return h('div', { class: 'card home-now' },
     h('div', { class: 'home-head ' + cls, role: 'status' }, h('span', { class: 'home-ic' }, icon(ic)), h('div', { class: 'grow' }, h('h3', {}, title), h('p', {}, text)), act || null),
     bad.map(([what, how, to], i) => h('div', { class: 'row info' }, h('div', { class: 'row-t' }, i ? h('div', { class: 'row-label' }, what) : null, h('p', { class: 'help' }, how)), to ? h('div', { class: 'ctl' }, typeof to === 'string' ? h('a', { class: 'home-go', href: to }, 'Look') : dirBtn('set up', 'Set up…', to, { class: 'primary' })) : null)),
+    updNew() ? row('Update', `Version ${dir.update.latest} is ready`, dir.update.busy ? `Installing: ${dir.update.percent} %` : updNotes(), dir.update.busy ? null : updBtn('update', 'Install…')) : null,
     r ? row('Who answers', r.title, own.length ? `When you say no name, or ${says(own)}` : 'When you say no name') : null,
     named.map((x) => row(null, x.title, `When you say ${says(x.names)} first`)),
     dir.hears && !bad.length ? row('Your speech is handled', both ? where[dir.hears] : `Hearing: ${where[dir.hears].toLowerCase()} · Speaking: ${where[dir.speaks].toLowerCase()}`,
@@ -133,14 +134,14 @@ function directHomePaint() {
   const asked = sum('questions'), talked = Math.round(sum('live_s') / 60);
   keepFocus(homeBox.tiles, () => homeBox.tiles.replaceChildren(...[
     tile('wifi', 'Wi-Fi', w && w.ssid ? w.ssid : 'Not known yet', (w && w.ip) || location.hostname, '#/system/wifi'),
-    tile('sliders', 'Software', state.device.version, 'hassmic, direct mode', '#/system'),
+    tile('sliders', 'Software', state.device.version, updNew() ? `Version ${dir.update.latest} is ready` : settingValue('online_updates') === 'off' ? 'It does not look for updates' : 'hassmic, direct mode', '#/system/online_updates'),
     used.length ? tile('talk', 'This month', [asked || !talked ? n(asked, 'question') : null, talked ? `${n(talked, 'minute')} live` : null].filter(Boolean).join(', '), used.length > 1 ? used.map((x) => `${x.name} ${[x.questions || null, x.live_s >= 30 ? `${Math.round(x.live_s / 60)} min` : null].filter(Boolean).join(' + ')}`).join(' · ') : used[0].name, '#/ai') : null,
     d.soc_temp !== null ? tile('thermo', 'Chip temperature', `${Math.round(d.soc_temp)} °C`, d.cpu !== null ? `Busy: ${d.cpu} %` : null) : d.cpu !== null ? tile('wave', 'Processor', `${d.cpu} %`, 'how busy it is') : null].filter(Boolean)));
   ovEchos.classList.toggle('hidden', !others.size);
   if (others.size) keepFocus(ovEchos, drawOvEchos);
   if (!dir) return;
   // drawn anew only when it says something else: nothing moves under the hand, and a screen reader is not told twice
-  const sig = JSON.stringify([dir.routes, dir.listen, dir.speak, dir.hears, dir.speaks, dir.wish, dir.place, dir.wake, dir.trouble && [dir.trouble.who, dir.trouble.what, dirAgo(dir.trouble.ago_s)],
+  const sig = JSON.stringify([dir.routes, dir.listen, dir.speak, dir.hears, dir.speaks, dir.wish, dir.place, dir.wake, dir.update, dir.trouble && [dir.trouble.who, dir.trouble.what, dirAgo(dir.trouble.ago_s)],
     dir.timers.map((t) => [t.number, t.text, Math.round((dirAt / 1000 + t.left_s) / 5)]), settingValue('mute'), state.clock && state.clock.warn]);
   if (sig === homeSig) return;
   homeSig = sig; homeAsked = false;

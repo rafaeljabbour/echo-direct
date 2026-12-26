@@ -114,13 +114,16 @@ To go back, run `DEVICE=<model> scripts/ota-push.sh <the Echo's address>` in you
 
 ## Updating
 
-On the PC you installed from:
+On the settings page, set **System** > **Online updates** to **Release**. From then on the Echo looks for new versions itself, and the
+Overview shows **Install…** when there is one. Nothing is installed until you press it.
+
+Or on the PC you installed from:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/rafaeljabbour/echo-direct/main/install.sh | bash -s -- update <the Echo's address>
 ```
 
-It goes over Wi-Fi, and an update that does not start is undone by itself. [More](docs/echo-dot-assist.md#updating).
+Either way it goes over Wi-Fi, your settings stay, and an update that does not start is undone by itself. [More](docs/echo-dot-assist.md#updating).
 
 ## When something is wrong
 
@@ -143,7 +146,6 @@ rest: [the original's help](docs/echo-dot-assist.md#when-something-is-wrong).
 - [x] Routines started by a phrase ("good morning")
 - [x] Your calendars, to read
 - [ ] Sign-in for services such as Gmail
-- [ ] Updates from the settings page in direct mode
 
 ## Help out
 

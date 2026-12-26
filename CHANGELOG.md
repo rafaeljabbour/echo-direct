@@ -2,6 +2,11 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-26 — Update without a PC
+
+- **The settings page now installs new versions.** Set **System** > **Online updates** to **Release**, and the Overview says when one is ready.
+  Nothing is installed until you press **Install…**.
+
 ## 2026-12-26 — Your calendar
 
 - **"What's on my calendar on Monday?", "When is my dentist appointment?"** Add a Google, Outlook or iCloud calendar under **AI** > **Connections** >

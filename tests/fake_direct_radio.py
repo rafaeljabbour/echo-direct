@@ -8,7 +8,7 @@ page's card with, for a minute."""
 import array, email.utils, json, math, os, signal, struct, subprocess, sys, tempfile, threading, time, urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from webclient import SLOW, Browser, req, wait_port
+from webclient import SLOW, Browser, microphone, req, wait_port
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PARTS = ("voice", "music", "trouble", "refused", "page", "podcast", "shows", "odd", "look"); ONLY = os.environ.get("ONLY", "")
@@ -171,7 +171,7 @@ class Echo:
         tab = b"CA\t+4339-07923\tAmerica/Toronto\tEastern\nDE\t+5230+01322\tEurope/Berlin\n"      # bionic's file, its country list alone
         with open(self.f("tzdata"), "wb") as f: f.write(b"tzdata2025a\0" + struct.pack(">III", 24, 24, 24) + tab)
         voice = array.array("h", (int(9000 * math.sin(i * 0.15) * (0.6 + 0.4 * math.sin(i * 0.002))) if i < 18000 else 0 for i in range(38000)))      # somebody speaks, 1.1 s, and so long not
-        with open(self.f("cap"), "wb") as f: f.write(voice.tobytes())
+        with open(self.f("cap"), "wb") as f: f.write(microphone(voice))
         open(self.f("other"), "w").close(); self.run()
 
     def run(self):

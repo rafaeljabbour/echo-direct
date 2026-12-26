@@ -5,7 +5,7 @@ service that is off, slow, or refuses the token, tools no AI would take, and wha
 import array, json, math, os, signal, subprocess, sys, tempfile, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from webclient import Browser, wait_port
+from webclient import Browser, microphone, wait_port
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PART = int(sys.argv[1]) if len(sys.argv) > 1 else 0        # its two halves run at the same time, each with an Echo of its own
@@ -123,7 +123,7 @@ def main():
             "routes": [{"title": "Haiku", "names": [], "api": "anthropic", "url": at("claude"), "key": "K-claude", "model": "m"}, {"title": "Scout", "names": ["scout"], "api": "openai", "url": at("gemini"), "key": "K-gemini", "model": "g"}]}
     for name, data in (("config", "even_volume=off\nwake_sound=off\n"), ("clock-from", "ha"), ("direct.json", json.dumps(conf))):
         with open(f(name), "w") as g: g.write(data)
-    with open(f("cap.raw"), "wb") as g: g.write(array.array("h", (int(9000 * math.sin(i * 0.15) * (0.6 + 0.4 * math.sin(i * 0.002))) if i < 24000 else 0 for i in range(64000))).tobytes())
+    with open(f("cap.raw"), "wb") as g: g.write(microphone(array.array("h", (int(9000 * math.sin(i * 0.15) * (0.6 + 0.4 * math.sin(i * 0.002))) if i < 24000 else 0 for i in range(64000)))))
     proc = subprocess.Popen([f"{ROOT}/build/hassmic-host", "-P", "direct", "-p", str(PORT), "-n", "Test Echo", "-B", "-W", str(WEB), "-z", "0"], stderr=open(f("log"), "a"), start_new_session=True,
                             env=dict(os.environ, HASSMIC_STATE=state, HASSMIC_PLAY=f("play.raw"), HASSMIC_CAP=f("cap.raw"), HASSMIC_CLOCK_FROM=f("clock-from")))
     try:

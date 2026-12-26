@@ -115,9 +115,14 @@ static void audio(const void *pcm, size_t len)
 {
     if (!mic_open) return;
     put(&mic, pcm, len);
-    size_t n = mic.n / 2;
-    if (by_word && n >= RATE * 3 / 2 && core_talker_heard() < 5) { mic.n = 0; submit(JOB_ANSWER); }     /* that word alone: a conversation, and nothing said yet */
-    else if (n >= (size_t)SILENCE_S * RATE && core_talker_heard() < HEARD_MIN) submit(JOB_SILENCE);
+    const size_t n = mic.n / 2, lead = LEAD_IN_MS * RATE / 1000, open = n > lead ? n - lead : 0;       /* open: how long the microphone is */
+    if (by_word && open >= RATE * 3 / 2 && core_talker_heard() < 5) { mic.n = 0; submit(JOB_ANSWER); }     /* that word alone: a conversation, and nothing said yet */
+    else if (open >= (size_t)SILENCE_S * RATE && core_talker_heard() < HEARD_MIN) {
+        /* A short command said under the wake sound ("Alexa, louder") is not counted as the talker's, as it may be that sound's echo: speech to text can tell */
+        const int under = core_talker_under(), maybe = core_talker_heard() + under >= HEARD_MIN;
+        if (maybe) LOGT(LOG_REQUESTS, "direct: nobody spoke but perhaps under the wake sound (%d ms): written down to see\n", under * 10);
+        submit(maybe ? JOB_ANSWER : JOB_SILENCE);
+    }
     else if (n >= (size_t)REQUEST_S * RATE || mic.bad) submit(JOB_ANSWER);
     else pausing();
 }
@@ -797,9 +802,10 @@ static void early_words(const int16_t *pcm, size_t n, int follow)
     if (!draft.t) ready_for(draft.text, follow);
 }
 
-/* Nothing was said in PCM after FROM, softly neither (the talker's frames, which end a pause, are the loud ones): its loudest tenth of a second is no
- * more than 4 dB above the quietest one of the whole.  What is digital silence tells nothing of the room: the Echo put it there itself (main.c LEAD_IN_MS,
- * ahead of every request, and its wake sound).  On 240 spoken sentences with a room's noise under them: 97 % of the early words still
+/* Nothing was said in PCM after FROM, where a pause had lasted for PAUSE, softly neither (the talker's frames, which end a pause, are the loud ones): its
+ * loudest tenth of a second is no more than 4 dB above the quietest one since the pause began.  Not of the whole: the gain goes up while somebody speaks lower than
+ * the wake word was said, and the room's noise with it (micgain.c; 6 dB lower: 25 of 77 early words were lost by that).  What is digital silence tells nothing of the
+ * room: the Echo put it there itself.  On 240 spoken sentences with a room's noise under them: 97 % of the early words still
  * count, and of the softer last words that came after them, 14 dB down, two in three are found */
 static int hushed(const int16_t *pcm, size_t from, size_t n)
 {
@@ -809,7 +815,7 @@ static int hushed(const int16_t *pcm, size_t from, size_t n)
         double p = 0; for (size_t i = k * STEP; i < (k + 1) * STEP; i++) p += (double)pcm[i] * pcm[i];
         step[k % TENTH] = p; if (k + 1 < TENTH) continue;
         int heard = 1; sum = 0; for (int i = 0; i < TENTH; i++) { sum += step[i]; heard &= step[i] > 0; }
-        if (heard && sum < low) low = sum;
+        if (heard && sum < low && (k + 1 - TENTH + PAUSE) * STEP >= from) low = sum;
         if ((k + 1 - TENTH) * STEP >= from && sum > high) high = sum;
     }
     return high <= 2.5 * (low + STEP * TENTH);       /* (one unit each: hardly more than digital silence) */
@@ -1482,7 +1488,7 @@ static int live_stopped(unsigned run, const int16_t *pcm, size_t n)
 static void answer(unsigned run, const int16_t *pcm, size_t n, int word, int known, int follow)
 {
     char text[WORDS_MAX], name[80], sorry[SORRY] = ""; const char *q; enum trouble t; int used, then;
-    question_end = limit_now() + patience(QUESTION_S);
+    pace.heard = pace.thought = limit_now(); question_end = pace.heard + patience(QUESTION_S);
     if (conf_load()) { failed(run); return; }
     if (word) JSON_EACH(&conf, json_get(&conf, 0, "routes"), r)
         if (conf_str(live_of(r), "wake", "", name, sizeof name)[0]) {
@@ -1524,7 +1530,6 @@ static void answer(unsigned run, const int16_t *pcm, size_t n, int word, int kno
     LOGT(LOG_REQUESTS, "direct: asking %s\n", name);
     speaker = route; early_open(); talks_to(name);
     struct buf did = { 0 }; struct telling w = { .run = run, .screen = 1 }; char *a = think(route, q, 1, &did, &w, &t);
-    if (a || told(&w)) usage_add(name, 1, 0);            /* also one that nobody waited for: it was asked */
     int on = mine(run);
     if (on) { noted(t, name); did_go((struct use){ "ai", route }, t, 0); }
     if (on && !a) {
@@ -1536,6 +1541,7 @@ static void answer(unsigned run, const int16_t *pcm, size_t n, int word, int kno
     if (a || some) id_of((struct use){ "ai", route }, asker);
     if (!tell_end(&w, a, on ? sorry : "", a && follow < ASKS, &heard) && on) failed(run);
     if (did.n || some || (on && a)) spoke(q, did.bad ? NULL : did.p, heard ? heard : "");
+    if (a || some) usage_add(name, 1, 0);   /* also one that nobody waited for: it was asked.  (Not before it is said: it is flash) */
     buf_free(&did); free(heard); free(a);
 }
 
@@ -1567,8 +1573,7 @@ static int carry_out(unsigned run, const char *words, int *aloud)
     snprintf(whole, sizeof whole, "(The user planned this earlier, and now is its time. Do it now and say what there is to say. Nobody can answer, so ask nothing.) %s", q);
     speaker = route; early_open();
     struct telling w = { .run = run }; char *a = think(route, whole, 1, &did, &w, &t);
-    const int some = told(&w); if (a || some) usage_add(name, 1, 0);
-    int on = mine(run), over = on || did.n || some;
+    const int some = told(&w); int on = mine(run), over = on || did.n || some;
     if (on) {
         noted(t, name); did_go((struct use){ "ai", route }, t, 0);
         if (!a) { size_t k = strlen(own_say(sorry, SORRY, failed_as(t, some), name, NULL)); sorry[k++] = ' '; own_say(sorry + k, sizeof sorry - k, OWN_PLANNED, q, NULL); }
@@ -1576,6 +1581,7 @@ static int carry_out(unsigned run, const char *words, int *aloud)
     char *heard = NULL;
     if (on || some) *aloud = tell_end(&w, a, on ? sorry : "", 0, &heard) || !mine(run) || (a && !*a);
     if (did.n || some || (on && a)) remember(q, did.bad ? NULL : did.p, heard ? heard : "");
+    if (a || some) usage_add(name, 1, 0);
     early_drop(); buf_free(&did); free(heard); free(a);
     return over;
 }
@@ -1648,7 +1654,7 @@ static void *worker(void *arg)
         pthread_mutex_unlock(&core_lock);
         long long late = limit_now() - pace.end; if (late > 1000) fprintf(stderr, "direct: slow: begun %lld ms after the end of the request, busy with %s until then\n", late, with);
         if (quiet) near.n = 0; else if (!follow) peers_heard(&near);
-        if (known && !hushed((const int16_t *)pcm.p, draft.n, pcm.n / 2)) known = 0;
+        if (known && !hushed((const int16_t *)pcm.p, draft.n, pcm.n / 2)) { known = 0; LOGT(LOG_REQUESTS, "direct: the words found out at the pause do not count: something was heard after it\n"); }
         if (what == JOB_ANSWER) { answer(run, (const int16_t *)pcm.p, pcm.n / 2, word, known, follow); early_drop(); speaker = 0; }
         buf_free(&pcm);
         pace.end = 0;

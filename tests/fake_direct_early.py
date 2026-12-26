@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """How soon direct mode answers, on build/hassmic-host: the words are found out at the first pause, while the microphone is still open
 (proto_direct.c early_words), and are the request's when nothing more was said."""
-import array, math, os, re, signal, sys, tempfile, time
+import array, math, os, re, signal, sys, tempfile, time, wave
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from esphome_common import tls_files
-from fake_direct_faults import Echo, now, play, text
+from fake_direct_faults import SPEECH, Echo, now, play, text
 from webclient import CHECKED
 
 heard = lambda echo: [s for s in list(echo.seen) if s[0] == "heard"]
@@ -43,7 +43,7 @@ def pauses(port):
 
 def talking(echo):
     """somebody begins, and goes on without a pause"""
-    echo.idle(); echo.seen.clear(); echo.seconds.clear(); began = now(); echo.proc.send_signal(signal.SIGUSR1); time.sleep(0.3); echo.write("cap.raw", array.array("h", (int(9000 * math.sin(i * 0.15)) for i in range(64000))).tobytes()); return began
+    echo.idle(); echo.seen.clear(); echo.seconds.clear(); began = now(); echo.proc.send_signal(signal.SIGUSR1); time.sleep(0.3); echo.sound(lambda i: 9000 * math.sin(i * 0.15)); return began
 
 
 def long(port):
@@ -51,7 +51,7 @@ def long(port):
     echo = Echo(port, lambda service, j: text("Fine."))
     try:
         talking(echo); time.sleep(20); assert not echo.seen, "cut while the user still speaks"
-        echo.write("cap.raw", bytes(128000)); echo.until(echo.said, "an answer"); assert 20 <= echo.seconds[-1] <= 24 and len(echo.asked()) == 1, echo.seconds
+        echo.room(False); echo.until(echo.said, "an answer"); assert 20 <= echo.seconds[-1] <= 24 and len(echo.asked()) == 1, echo.seconds
         yield "a request of twenty seconds: not cut, and the whole of it is written down"
     except BaseException: print(echo.log()[-3000:]); raise
     finally: echo.proc.kill()
@@ -122,7 +122,7 @@ def softly(port):
     echo = Echo(port, lambda service, j: text("Fine."))
     try:
         echo.room(False); echo.proc.send_signal(signal.SIGUSR1); time.sleep(0.4)
-        loud = lambda i: 146 if i < 24000 else 36 if 25280 <= i < 33280 else 0          # as people sound at the microphones; 12 dB less
+        loud = lambda i: 9000 if i < 24000 else 2250 if 25280 <= i < 33280 else 0          # 12 dB less
         echo.sound(lambda i: loud(i) * math.sin(i * 0.15))
         echo.until(echo.said, "an answer"); wav = heard(echo)[-1][2].partition(b"WAVE")[2].partition(b"data")[2][4:]; pcm = array.array("h", wav[:len(wav) // 320 * 320])
         level = [math.sqrt(sum(x * x for x in pcm[i:i + 160]) / 160) for i in range(0, len(pcm) - 159, 160)]; top = max(level); soft = sum(top / 8 < x < top / 2.5 for x in level)
@@ -131,4 +131,35 @@ def softly(port):
     finally: echo.proc.kill()
 
 
-if __name__ == "__main__": play([pauses, softly, long, interrupted, endless, slow, lines], 26740)
+def lower(port):
+    """A question said 8 dB lower than the last one (the gain starts from that talker), and what is written to flash"""
+    echo = Echo(port, lambda service, j: text("Fine.")); n = numbered(echo, 0.2); told = []
+    def say(peak):
+        before = n[0]; echo.idle(); echo.seen.clear(); echo.room(False); echo.proc.send_signal(signal.SIGUSR1); time.sleep(0.4)
+        echo.sound(lambda i: peak * math.sin(i * 0.15) * (0.75 + 0.25 * math.sin(i * 0.002)) if i < 24000 else 0); echo.until(echo.said, "an answer"); echo.room(False); time.sleep(0.5); return n[0] - before
+    def voice(h): told.append(os.path.exists(echo.f("direct-usage"))); h.send_response(200); h.send_header("Content-Length", str(len(SPEECH))); h.end_headers(); h.wfile.write(SPEECH)
+    try:
+        echo.voice = voice; say(24600); assert told == [False] and os.path.exists(echo.f("direct-usage")), told
+        yield "an answer is said before it is counted: flash may be slow"
+        assert say(9800) == 1 and words_ms(echo)[-1] < 150, (n, words_ms(echo)); yield "a question said lower than the last one: its early words count too"
+    except BaseException: print(echo.log()[-3000:]); raise
+    finally: echo.proc.kill()
+
+
+def under(port):
+    """A wake sound as long as Alexa's (0.65 s), and its echo as loud as the talker"""
+    earcons = tempfile.mkdtemp() + "/"
+    with wave.open(earcons + "ui_wakesound.wav", "wb") as w: w.setparams((1, 2, 48000, 0, "NONE", "")); w.writeframes(array.array("h", (int(6000 * math.sin(i * 0.1)) for i in range(31200))).tobytes())
+    echo = Echo(port, lambda service, j: text("Fine."), HASSMIC_EARCONS=earcons, HASSMIC_FAKE_ECHO="90:-45")
+    try:
+        echo.idle(); echo.write("config", "even_volume=off\nwake_sound=on\n"); echo.again(); echo.idle(); echo.proc.send_signal(signal.SIGUSR1)
+        echo.sound(lambda i: 9000 * math.sin(i * 0.15)); time.sleep(0.5); echo.room(False); echo.until(echo.said, "an answer"); assert len(heard(echo)) == 1
+        yield "a short command under the wake sound: answered"
+        echo.write("config", "even_volume=off\nwake_sound=off\n"); echo.again(); echo.idle(); echo.seen.clear(); began = now(); n = len(echo.log()); echo.proc.send_signal(signal.SIGUSR1)
+        echo.until(lambda: "listening -> idle" in echo.log()[n:], "the end"); assert 5.7 < now() - began < 7 and not echo.seen, (now() - began, echo.seen)
+        yield "nobody says anything: over after six seconds, and nothing is sent"
+    except BaseException: print(echo.log()[-3000:]); raise
+    finally: echo.proc.kill()
+
+
+if __name__ == "__main__": play([pauses, lower, under, softly, long, interrupted, endless, slow, lines], 26740)

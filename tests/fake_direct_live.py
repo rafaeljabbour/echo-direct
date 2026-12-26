@@ -6,7 +6,7 @@ to end, what is said when it fails, and that no key is logged."""
 import array, asyncio, base64, json, math, os, re, signal, subprocess, sys, tempfile, threading, time
 from aiohttp import WSMsgType, web
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from webclient import SLOW, Browser, wait_port
+from webclient import SLOW, Browser, microphone, wait_port
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WHICH = sys.argv[1] if len(sys.argv) > 1 else "gemini"
@@ -190,9 +190,9 @@ def main():
     write()
 
     def room(speech):                                       # the room from now on: a voice of 300 Hz, or nobody
-        with open(cap, "r+b" if os.path.exists(cap) else "wb") as g: g.write(b"".join(tone(300, 1, 16000) for _ in range(4)) if speech else bytes(128000))
+        with open(cap, "r+b" if os.path.exists(cap) else "wb") as g: g.write(microphone(b"".join(tone(300, 1, 16000) for _ in range(4)) if speech else bytes(128000)))
     def once():                                             # a second of voice, then a silent room: a request
-        with open(cap, "r+b" if os.path.exists(cap) else "wb") as g: g.write((tone(300, 1, 16000) + bytes(32000)) * 2)
+        with open(cap, "r+b" if os.path.exists(cap) else "wb") as g: g.write(microphone((tone(300, 1, 16000) + bytes(32000)) * 2))
     room(False)
     def run(**env):
         p = subprocess.Popen([f"{ROOT}/build/hassmic-host", "-P", "direct", "-p", str(PORT), "-n", "Test Echo", "-B", "-W", str(WEB), "-z", "0"],
@@ -356,7 +356,7 @@ def main():
         until(lambda: "trying" not in json.dumps(get()), "what that save tests")
         open(second, "w").close(); n, m = len(sessions), ended(); seen.clear(); word(); s = until(lambda: len(sessions) > n and sessions[-1], "a conversation by its wake word", 14)
         until(lambda: len(s.audio) > s.RATE * 5, "the request's sound"); assert not paths() and max(array.array("h", bytes(s.audio))) > 1000, paths(); proc.send_signal(signal.SIGUSR2); over(s, "the button", m)
-        n, m = len(sessions), ended(); t0 = time.time(); proc.send_signal(signal.SIGUSR1); s = until(lambda: len(sessions) > n and sessions[-1], "a conversation by its wake word alone"); assert time.time() - t0 < 4 and not paths()
+        n, m = len(sessions), ended(); t0 = time.time(); proc.send_signal(signal.SIGUSR1); s = until(lambda: len(sessions) > n and sessions[-1], "a conversation by its wake word alone"); assert 1.4 < time.time() - t0 < 4 and not paths()
         until(lambda: len(s.audio) > 6400, "the microphone"); s.tool(("set_timer", {"seconds": 3})); until(lambda: s.told(), "a timer"); proc.send_signal(signal.SIGUSR2); over(s, "the button", m)
         k = text().count("ringing)"); until(lambda: text().count("ringing)") > k, "the ring"); k = text().count("alarm: off (said stop)"); n = len(sessions); seen.clear(); said[0] = "Stop."; word(); until(lambda: text().count("alarm: off (said stop)") > k, "the ring's end", 12)
         time.sleep(0.7); assert len(sessions) == n and paths() == ["transcriptions"], paths(); os.unlink(second)

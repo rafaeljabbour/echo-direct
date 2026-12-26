@@ -16,7 +16,7 @@ os.environ["TZ"] = "Europe/Berlin"; time.tzset()
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import fake_direct_live as live, fake_direct_radio as radio
 from fake_direct_faults import BUSY, text, use
-from webclient import Browser, wait_port
+from webclient import Browser, microphone, wait_port
 from aiohttp import web
 
 ROOT = live.ROOT; PORT, ARB, HOUR, DAY = 26900, 26990, 3600, 86400
@@ -138,7 +138,7 @@ class Echo:
         with open(self.f(name), "w") as g: g.write(words)
     def room(self, speech):
         """a second of voice every two and a half, or a silent room"""
-        with open(self.cap, "r+b" if os.path.exists(self.cap) else "wb") as g: g.write(live.tone(300, 1, 16000) + bytes(48000) if speech else bytes(80000))
+        with open(self.cap, "r+b" if os.path.exists(self.cap) else "wb") as g: g.write(microphone(live.tone(300, 1, 16000) + bytes(48000) if speech else bytes(80000)))
     def start(self):
         self.proc = subprocess.Popen([os.environ.get("HASSMIC", f"{ROOT}/build/hassmic-host"), "-P", "direct", "-p", str(self.port), "-n", self.name, "-B", "-W", str(self.port + 1), "-z", "0", "-o", "0", "-a", str(ARB), "-i", str(self.port + 2)], env=self.env, stderr=open(self.log, "a"), start_new_session=True)
         wait_port(self.port, self.port + 1); self.state, self.rings = "idle", False

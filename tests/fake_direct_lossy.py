@@ -2,7 +2,7 @@
 """Direct mode in a network that loses what is sent, on build/hassmic-host: a connection over which nothing gets through any more, and a name that
 nobody answers for, cost a moment and not seconds, and a service that has a question and thinks is not asked again (http.c, struct http's race).
 It needs a name server of its own, and makes itself a network and a resolv.conf for it (unshare)."""
-import array, ctypes, datetime, math, os, re, signal, socket, struct, sys, tempfile, threading, time
+import ctypes, datetime, math, os, re, signal, socket, struct, sys, tempfile, threading, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from esphome_common import tls_files
 from fake_direct_faults import Echo, now, play, text
@@ -24,7 +24,7 @@ def paces(echo): return [[int(n) for n in m] for m in re.findall(r"the first sou
 def slow(echo): return [line for line in echo.log().splitlines() if "direct: slow:" in line and "/models" not in line]        # (of a question: the lists of models come at the start, with every other scene's)
 def speak(echo, seconds=0.8):
     """the wake word and a short question"""
-    echo.proc.send_signal(signal.SIGUSR1); echo.write("cap.raw", array.array("h", (int(9000 * math.sin(i * 0.15)) if i < 16000 * seconds else 0 for i in range(64000))).tobytes())
+    echo.proc.send_signal(signal.SIGUSR1); echo.sound(lambda i: 9000 * math.sin(i * 0.15) if i < 16000 * seconds else 0)
 def answered(echo, timeout=40): echo.until(echo.said, "an answer", timeout); time.sleep(0.3); return paces(echo)[-1]
 
 

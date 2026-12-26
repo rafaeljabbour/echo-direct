@@ -1111,10 +1111,8 @@ static void listening(int on) { listen_pipe = on; listening_apply(); }
  * "Alexa lights off" waited for the 15 s timeout (home-assistant/core#175735 has the same with ESPHome satellites:
  * 800 ms of silence cured it).  Some speech to text wants a lead-in too: Parakeet TDT v2 gave "" for two of that user's
  * requests, "The lights on." for the same audio with 50-300 ms of silence in front.  The button and follow-ups start
- * runs as cold, so all of them; not the wake word at the server, whose run streams all the time.  800 ms (the VAD's
+ * runs as cold, so all of them; not the wake word at the server, whose run streams all the time.  LEAD_IN_MS (the VAD's
  * 760 and a little), sent at once: nothing waits for it, and STT gets 0.8 s more to listen to */
-#define LEAD_IN_MS 800
-
 /* Lock held.  A request's copy for plugins (plugin.h; docs/plugins.md 3.6, 4.12): a plugin with request.audio gets the
  * blocks Home Assistant gets, byte for byte and in order, from where listening mode opens for a request to where the
  * microphone goes off.  req_open is that span: set where listening mode is set for a request (pipeline_start, and with
@@ -1804,6 +1802,7 @@ void core_mic_off(void) { atomic_store(&whisper_eou, 1); atomic_store(&streaming
 
 int core_talker_heard(void) { return mic_end.heard; }
 int core_talker_quiet(void) { return mic_end.quiet; }
+int core_talker_under(void) { return mic_end.under; }
 
 /* lock held, capture thread: the talker finished (micend.h).  As Home Assistant's own VAD end, from here */
 static void heard_end(void)

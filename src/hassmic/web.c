@@ -2284,7 +2284,8 @@ static void mass_api(int fd, struct req *r)
 }
 
 /* /api/direct  GET   direct mode's settings, never a key (only whether there is one), its last trouble, how each service did last
- *              POST  "save <hex>"      the settings as JSON, sealed (seal2: they hold keys) -> as GET; what it changed is tested
+ *              POST  "save <hex>"      the settings as JSON, sealed (seal2: they hold keys) -> as GET; what it changed is tested.
+ *                                      "rev" as GET gave it; 409: something else was saved since
  *                    "test <what>"     listen, speak, an AI's number, live-<its number> or connection-<number>, in the background: GET has the outcome
  *                    "speech home" | "speech cloud" | "speech saved"   which speech service comes first
  *                    "cancel <number>"   a timer or reminder ("timers" of GET); 0: all
@@ -2296,13 +2297,13 @@ static void mass_api(int fd, struct req *r)
  *                    "connect direct" | "connect ha"   how the Echo answers; it starts again.  All signed */
 static void direct_api(int fd, struct req *r)
 {
-    int post = !strcmp(r->method, "POST"); char err[300] = "", ej[640], o[700], what[20] = ""; uint8_t pub[32];
+    int post = !strcmp(r->method, "POST"), code = 400; char err[300] = "", ej[640], o[700], what[20] = ""; uint8_t pub[32];
     if (!signed_ok(r, post)) { respond_json(fd, 401, "{\"error\":\"not logged in\"}"); return; }
     if (post && !strncmp(r->body, "save ", 5)) {
         size_t cap = strlen(r->body + 5) / 2 + 1; char *t = calloc(1, cap); int n = -1;
         if (!t) { respond_sjson(fd, r, 503, "{\"error\":\"no memory\"}"); return; }
         if ((n = unhex_any((uint8_t *)t, cap - 1, r->body + 5)) < 0 || unhex(pub, r->pub, 32) || seal2(pub, r->ctr, NULL, "hassmic seal 2", (uint8_t *)t, (size_t)n)) snprintf(err, sizeof err, "bad request");
-        else direct_save(t, err, sizeof err);
+        else if (direct_save(t, err, sizeof err) == -2) code = 409;
         crypto_wipe(t, cap); free(t);
     } else if (post && sscanf(r->body, "test %19s", what) == 1) {
         if (direct_try(what)) snprintf(err, sizeof err, "there is nothing like that to test, or it is being tested");
@@ -2330,7 +2331,7 @@ static void direct_api(int fd, struct req *r)
         int rc = direct_wake(r->body + 5);
         if (rc) snprintf(err, sizeof err, rc == -2 ? "that word starts a live conversation: choose another one for that first" : "this Echo has no such wake word");
     } else if (post) snprintf(err, sizeof err, "bad request");
-    if (err[0]) { jesc(ej, sizeof ej, err); snprintf(o, sizeof o, "{\"error\":\"%s\"}", ej); respond_sjson(fd, r, 400, o); return; }
+    if (err[0]) { jesc(ej, sizeof ej, err); snprintf(o, sizeof o, "{\"error\":\"%s\"}", ej); respond_sjson(fd, r, code, o); return; }
     char *s = direct_status();
     if (!s) { respond_sjson(fd, r, 503, "{\"error\":\"no memory\"}"); return; }
     respond_sjson(fd, r, 200, s); free(s);

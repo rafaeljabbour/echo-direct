@@ -62,7 +62,7 @@ def page(proc, state, at):
     how = lambda d: {k: x["tried"] and x["tried"]["what"] for k, x in uses(d).items()}
     def save(conf):
         """...and the tests of what it changed done"""
-        out = post(lambda c: b"save " + b.seal2(c, json.dumps(conf).encode()).hex().encode())
+        out = post(lambda c: b"save " + b.seal2(c, json.dumps({"rev": get()["rev"], **conf}).encode()).hex().encode())
         until(lambda: "trying" not in how(get()).values(), "the tests after a save", 30); return out
     raw = b.call("GET", "/api/direct")[2].decode(); d = json.loads(raw)
     assert "K-" not in raw and d["direct"] is True and [r["has_key"] for r in d["routes"]] == [True, True, True, False] and d["listen"]["has_key"], raw
@@ -70,7 +70,7 @@ def page(proc, state, at):
     assert how(d) == {"0": "none", "1": "none", "2": "key", "3": "unreachable", "listen": "none", "speak": "key"}, how(d)       # as the questions before this went
     print("ok   page: everything but the keys, what went wrong last, and how each service did last, from the questions")
     before = saved()
-    keys = lambda: {k["url"]: k["key"] for k in saved()["keys"]}
+    keys = lambda: {k["url"]: k["key"] for k in saved()["keys"]}; same = lambda a: {k: v for k, v in a.items() if k != "rev"}
     conf = {"listen": {"url": at("stt"), "language": "en"}, "speak": {"url": at("tts"), "voice": "nova"},
             "routes": [{"title": "Scout", "names": ["scout", "my \"pal\""], "api": "openai", "url": at("gemini"), "model": "g"},
                        {"title": "Haiku", "names": [], "api": "anthropic", "url": at("claude") + "/", "model": "claude-haiku-5-5", "effort": "low"},
@@ -83,7 +83,7 @@ def page(proc, state, at):
     new = json.loads(json.dumps(conf)); new["routes"][2]["key"] = "K-new"; st, d = save(new); assert st == 200 and keys() == {**had, at("gemini"): "K-new"}, (st, d)
     new = json.loads(json.dumps(conf)); new["routes"][0]["url"] = new["routes"][2]["url"] = new["speak"]["url"] = "https://elsewhere.example/v1"; st, d = save(new)
     assert st == 200 and keys() == {at("claude"): "K-claude", at("stt"): "K-stt"} and [r["has_key"] for r in d["routes"]] == [False, True, False] and not d["speak"]["has_key"], (st, d)
-    new = json.loads(json.dumps(conf)); new["routes"][0]["key"], new["speak"]["key"] = "K-gemini", "K-tts"; assert save(new)[0] == 200 and keys() == had and saved() == s
+    new = json.loads(json.dumps(conf)); new["routes"][0]["key"], new["speak"]["key"] = "K-gemini", "K-tts"; assert save(new)[0] == 200 and keys() == had and same(saved()) == same(s); s = saved()
     print("ok   page: a key typed once is for all that goes to its service, goes to no other address, and is forgotten with the last that used it")
     def refused(change, words):
         c = json.loads(json.dumps(conf)); change(c); st, d = save(c)
@@ -121,6 +121,27 @@ def page(proc, state, at):
     print("ok   page: a save tries what it changed, once: a new key for all that uses it, a title or the town for nothing")
     text = open(os.path.join(state, "direct-tried")).read(); assert "K-" not in text and os.stat(os.path.join(state, "direct-tried")).st_mode & 0o777 == 0o600 and len(text.split()) % 2 == 0, text
     keyed = json.loads(json.dumps(conf)); keyed["routes"][0]["key"], keyed["routes"][1]["key"], keyed["speak"]["key"], keyed["listen"]["key"] = "K-gemini", "K-claude", "K-tts", "K-stt"; assert save(keyed)[0] == 200 and keys() == had
+    # two accounts at one service: the second AI's key is its own.  First as the older file has them, one in each entry
+    work, mine = ({"title": t, "names": [t.lower()], "api": "openai", "url": at("gemini"), "model": "m"} for t in ("Work", "Mine"))
+    with open(path, "w") as f: json.dump({"routes": [{**work, "key": "K-WORK-1234567"}, {**mine, "key": "K-MINE-1234567"}]}, f)
+    def used():                                                 # the key each of them sends, by its title
+        out = {}
+        for i, r in enumerate(get()["routes"]): tried(str(i)); out[r["title"]] = seen[0][2]["Authorization"][7:]
+        return out
+    two_keys = {"Work": "K-WORK-1234567", "Mine": "K-MINE-1234567"}; assert used() == two_keys, used()
+    entry = lambda r: {k: r[k] for k in ("title", "names", "api", "url", "model", "own") if k in r}
+    d = get(); assert "own" not in d["routes"][0] and d["routes"][1]["own"], d["routes"]; page_a = page_b = {"rev": d["rev"], "routes": [entry(r) for r in d["routes"]]}
+    st, d = save({**page_a, "routes": page_a["routes"][::-1]}); assert st == 200 and [r["title"] for r in d["routes"]] == ["Mine", "Work"] and used() == two_keys, (st, d, used())
+    now = saved(); st, d = save({**page_b, "place": "Bonn"}); assert st == 409 and "changed on another page" in d["error"] and saved() == now and used() == two_keys, (st, d)
+    st, d = save({"routes": page_b["routes"]}); assert st == 200 and used() == two_keys, (st, d)             # (nor by the place in the list, had nobody looked at "rev")
+    page_b = {"rev": d["rev"], "routes": [entry(r) for r in d["routes"]]}; more = {**work, "title": "Third", "names": ["third"], "key": "K-THIRD-123456", "own": True}
+    st, d = save({"routes": page_b["routes"] + [more]}); assert st == 200 and used() == {**two_keys, "Third": "K-THIRD-123456"} and "K-" not in json.dumps(d), d
+    now = saved(); st, _ = save({**page_b, "place": "Bonn"}); assert st == 409 and saved() == now and len(get()["routes"]) == 3, "the AI added on the other page: gone"
+    third = entry(get()["routes"][2]); st, d = save({"routes": page_b["routes"] + [{**third, "url": "https://elsewhere.example/v1"}]}); assert st == 400 and "typed again" in d["error"] and saved() == now, d
+    st, d = save({"routes": [{**page_b["routes"][0], "key": "K-NEW-12345678"}, page_b["routes"][1], {k: v for k, v in third.items() if k != "own"}]})
+    assert st == 200 and used() == {"Work": "K-NEW-12345678", "Mine": "K-MINE-1234567", "Third": "K-NEW-12345678"} and len(saved()["keys"]) == 2, used()
+    print("ok   page: two keys for one service stay with their AIs, however they are moved, and a page that is out of date changes nothing")
+    assert save(keyed)[0] == 200 and keys() == had
     clock = os.path.join(state, "clock-from")
     open(clock, "w").close(); seen.clear(); st, _ = post(b"test 0"); time.sleep(1); assert st == 200 and how(get())["0"] == "trying" and not seen, "asked before the clock was set"
     with open(clock, "w") as f: f.write("ha")

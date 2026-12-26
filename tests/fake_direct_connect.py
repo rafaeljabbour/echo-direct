@@ -129,7 +129,7 @@ def main():
     try:
         wait_port(PORT, WEB); time.sleep(0.3); b = Browser(WEB); assert b.login_with_button(proc), "no login"
         def post(body): st, _, out = b.call("POST", "/api/direct", body); return st, json.loads(out)
-        save = lambda c: post(lambda ctr: b"save " + b.seal2(ctr, json.dumps(c).encode()).hex().encode())
+        save = lambda c: post(lambda ctr: b"save " + b.seal2(ctr, json.dumps({"rev": json.loads(b.call("GET", "/api/direct")[2])["rev"], **c}).encode()).hex().encode())
         def get():
             out = b.call("GET", "/api/direct")[2].decode(); assert "T-" not in out, out
             return json.loads(out)["connections"]
@@ -161,6 +161,10 @@ def main():
             st, d = save({"connections": [old, new]}); assert st == 200 and [c["key"] for c in saved()["connections"]] == ["T-old-secret", "T-new-secret"]
             old["keep"], new["keep"] = "connection-0", "connection-1"; assert save({"connections": [new, old]})[0] == 200; new["keep"], old["keep"] = "connection-0", "connection-1"
             rest = conf; assert save(rest)[0] == 200 and saved()["connections"] == s["connections"]
+            page_ = json.loads(b.call("GET", "/api/direct")[2])["rev"]; assert save({"connections": [new]})[0] == 200; one = saved(); new["keep"] = "connection-1"
+            st, d = save({"rev": page_, "connections": [new, old]}); assert st == 409 and "changed on another page" in d["error"] and saved() == one, (st, d)
+            st, d = save({**conf, "rev": page_}); assert st == 409 and saved() == one, (st, d); new["keep"] = "connection-0"; assert save({"connections": [new, {**old, "key": "T-old-secret"}]})[0] == 200
+            print("ok   page: one that is out of date, of these or of the other settings, undoes nothing")
             print("ok   page: the token sealed, written for hassmic alone, never shown, never sent to a new address; the other settings and these leave each other alone")
 
             state_of["junk"] = BAD + [LIGHT]

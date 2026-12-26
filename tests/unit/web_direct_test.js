@@ -45,6 +45,14 @@ async function main() {
   ctx.d = all(ai(works), part(works), part(works, { url: HOME, goes_to: HOME, has_key: false })); run('have(d)');
   assert.equal(run("dirHasKey({ api: 'openai' })"), true); assert.equal(run("dirHasKey({ api: 'openai', url: 'https://elsewhere.example/v1' })"), false); assert.equal(run("dirHasKey({ api: 'anthropic' })"), false);
   assert.doesNotMatch(run('JSON.stringify(dirConfig(dir))'), /key|keep|tried/);
+  // a second AI at the same service with a key of its own: a save names it, wherever the AI is in the list, and what it began from
+  ctx.d = all(ai(works), part(works), part(works), { rev: 'r1' }); ctx.d.routes.push(ai(works, { title: 'Work', own: 'x7' })); run('have(d)');
+  assert.deepEqual(JSON.parse(run('JSON.stringify(dirConfig(dir))')).routes.map((r) => r.own), [undefined, 'x7']); assert.equal(run('dirConfig(dir).rev'), 'r1');
+  assert.equal(run('dirShare({}).length'), 3);
+  // a form's AI is found again in newer settings: moved, changed, gone
+  ctx.was = ctx.d.routes[1]; const now = (...routes) => { ctx.now = { routes }; return run('dirWhere(now, was)'); };
+  assert.equal(now({ ...ctx.was, tried: null }, ai(works)), 0); assert.equal(now(ai(works), { ...ctx.was, model: 'other' }), 1); assert.equal(now(ai(works)), -1);
+
   // every service has its usual model with it
   for (const id of ['openai', 'anthropic', 'gemini']) assert.ok(run(`DIR_SERVICE.${id}.models[0] && DIR_SERVICE.${id}.title`), id);
 

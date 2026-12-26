@@ -30,12 +30,14 @@ Gemini you also need a speech service: OpenAI, or [your own computer](helper.md)
   gets the service's usual model, a title and a name; **Model and more** changes them.
 - **Listening** and **Speaking**: OpenAI, or a server with the same audio API.
 - **A key belongs to a service**, not to one AI: typed once, it is used for everything that goes to the same address. A new one
-  replaces it for all of them.
+  replaces it for all of them. For a second account at the same service, tick **This key is only for this AI** under the key.
 - **Backup speech services** (folded): a second service for listening or speaking stands in by itself when the first one fails, for example OpenAI for
   when [your own computer](helper.md) is off. Without one, nothing goes anywhere else. "Alexa, use home speech" and
   "Alexa, use cloud speech" change which comes first, and **Ring colours** show which one is used.
 - **Your place**: the town, for the weather, and the time zone of the browser that saved last.
 - **Instructions for the AIs** (folded): what every AI is told before your question.
+- **Changed on another page meanwhile**: two open pages cannot undo each other. The one that is out of date is refused, and
+  **Load the current settings** brings the current ones while what you typed stays.
 - **How each one did last** is beside its name: "Works", "Key refused", "Not tried yet" and so on, from your questions and from
   tests. After a change of its key, model or address, saving tests that service once with one tiny request; saving anything
   else tests nothing. **Test** does it again.
@@ -256,8 +258,8 @@ If the speaking service fails there is no voice to say it: the ring shows an err
 ## Under the hood
 
 The page writes `/data/local/hassmic/state/direct.json`, read again for every request, and `state/connect` for the mode,
-which goes over `PROTO` in [`hassmic.conf`](wiki/Advanced.md#hassmicconf). Keys are in it by address (`keys`), and a connection's
-token with the connection. In files from before 2026-12-26 each entry had its own key: they are read as they are, and written the
+which goes over `PROTO` in [`hassmic.conf`](wiki/Advanced.md#hassmicconf). Keys are in it by address (`keys`), one that is
+only one entry's with a label both have (`own`), and a connection's token with the connection. `rev` changes with every save. In files from before 2026-12-26 each entry had its own key: they are read as they are, and written the
 new way with the next save. `state/direct-tried` has how each service did last, found by a hash of what it was asked with, so
 the result of another key, model or address does not count.
 

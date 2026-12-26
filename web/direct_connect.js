@@ -7,13 +7,13 @@ const connShown = new Set();                                // the addresses who
 let connDrawn = '', connBusy = null;
 
 const CONN_TROUBLE = { ...Object.fromEntries(Object.entries(DIR_TROUBLE).map(([k, t]) => [k, `It ${t[1]}`])), key: 'The token was not accepted', address: 'Nothing of this kind is at this address' };
-const connAll = () => (dir && dir.connections) || [];
+const connAll = (d = dir) => (d && d.connections) || [];
 const connSame = (a, b) => a.replace(/\/+$/, '') === b.replace(/\/+$/, '');
 const connIsHa = (url) => /\/api\/mcp(\/|$)/.test(url);
 // What the Echo does itself: Home Assistant's own way of it only confuses an AI.  Off at first, its switches are there
 const CONN_HA_OFF = ['intent__HassCancelAllTimers', 'HassCancelAllTimers', 'llm__GetDateTime', 'GetDateTime'];
 const connCount = (n) => `${n} tool${n === 1 ? '' : 's'}`;
-const connConfig = () => connAll().map((c, i) => ({ title: c.title, url: c.url, on: c.on, off: [...c.off], keep: `connection-${i}` }));
+const connConfig = (d = dir) => connAll(d).map((c, i) => ({ title: c.title, url: c.url, on: c.on, off: [...c.off], keep: `connection-${i}` }));
 
 const connCard = directCard({
   id: 'connect', title: 'Connections', order: 40, open: false,
@@ -36,10 +36,10 @@ const connCard = directCard({
 });
 
 function connRow(c, i) {
-  const given = c.tools.filter((t) => t.given).length, open = connShown.has(c.url);
+  const at = dir, given = c.tools.filter((t) => t.given).length, open = connShown.has(c.url);
   const is = c.busy ? 'Asking…' : !c.on ? 'Off' : c.up ? `Connected, ${connCount(given)} in use` : c.reads ? 'Not connected' : 'Not asked yet';
   const on = h('input', { type: 'checkbox', id: `conn-on-${i}`, role: 'switch', 'aria-label': `Use ${c.title}` });
-  on.checked = c.on; on.onchange = () => connChange((l) => { l[i].on = on.checked; }, `${c.title} ${on.checked ? 'on' : 'off'}`);
+  on.checked = c.on; on.onchange = () => connChange((l) => { l[i].on = on.checked; }, `${c.title} ${on.checked ? 'on' : 'off'}`, at);
   return [h('div', { class: 'row info' },
     h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, c.title), h('div', { class: 'row-val' }, is, h('span', { class: 'row-val-sub' }, c.url)), connResult(c)),
     h('div', { class: 'ctl btns' }, h('button', { id: `conn-test-${i}`, disabled: c.busy ? '' : null, onclick: () => connTest(i) }, 'Test'),
@@ -56,31 +56,32 @@ function connResult(c) {
   return h('p', { class: 'help dir-test bad', role: 'status' }, h('b', {}, CONN_TROUBLE[c.what] || c.what), c.said ? `: ${c.said}` : '', todo ? h('span', {}, h('br', {}), todo) : null);
 }
 function connTools(c, i) {
-  const over = c.on && c.tools.some((t) => !t.off && !t.given);
+  const at = dir, over = c.on && c.tools.some((t) => !t.off && !t.given);
   return [over ? h('div', { class: 'row info' }, h('p', { class: 'help' }, 'There are more tools than an AI is told of at once: every question gets slower and dearer with each. Switch off what you do not need, and others take its place.')) : null,
     ...c.tools.map((t, k) => {
       const s = h('input', { type: 'checkbox', id: `conn-tool-${i}-${k}`, role: 'switch', 'aria-label': `Allow ${t.name}` });
       s.checked = !t.off;
-      s.onchange = () => connChange((l) => { l[i].off = s.checked ? l[i].off.filter((x) => x !== t.name) : [...l[i].off, t.name]; }, `${t.name} ${s.checked ? 'on' : 'off'}`);
+      s.onchange = () => connChange((l) => { l[i].off = s.checked ? l[i].off.filter((x) => x !== t.name) : [...l[i].off, t.name]; }, `${t.name} ${s.checked ? 'on' : 'off'}`, at);
       return h('div', { class: 'row info conn-tool' }, h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, h('span', {}, t.name), c.on && !t.off && !t.given ? h('span', { class: 'badge' }, 'Left out') : null), t.about ? h('p', { class: 'help' }, t.about) : null),
         h('div', { class: 'ctl' }, h('label', { class: 'switch' }, s, h('span'))));
     })].filter(Boolean);
 }
 
-async function connSave(list, done) {
+async function connSave(list, done, at) {
   if (enc.encode(JSON.stringify(list)).length > 7800) throw new Error('that is more than the Echo takes: fewer tools switched off one by one');
-  await dirSave({ connections: list }, done);
+  await dirSave({ rev: at.rev, connections: list }, done);
   connCard.redraw();
 }
-async function connChange(fn, done) {
-  const l = connConfig(); fn(l);
-  try { await connSave(l, done); } catch (e) { toast(errText(e)); }
+async function connChange(fn, done, at = dir) {
+  const l = connConfig(at); fn(l);
+  try { await connSave(l, done, at); } catch (e) { dirSorry(e); }
   connCard.redraw();
 }
 // Its list of tools now; looked for until it is there (the Echo gives up after some seconds)
 async function connTest(i) {
   const url = connAll()[i].url;
-  try { await dirPost(`test connection-${i}`); connCard.redraw(); } catch (e) { toast(errText(e)); return; }
+  // (a new one, or one just changed, is being read already)
+  try { if (!connAll()[i].busy) await dirPost(`test connection-${i}`); connCard.redraw(); } catch (e) { toast(errText(e)); return; }
   clearTimeout(connBusy);
   const look = async () => {
     if (curPage !== 'ai') return;
@@ -95,23 +96,24 @@ async function connTest(i) {
 
 // I: the connection it changes, undefined for a new one.  ENTRY: () => { title, url } or words for what is wrong
 function connDialog(title, i, key, entry, done) {
-  const old = connAll()[i];
-  return dirForm(title, async () => {
+  const old = connAll()[i], began = dir, where = (at) => (old ? connAll(at).findIndex((c) => connSame(c.url, old.url)) : -1);
+  return dirForm(title, async (at) => {
     const e = entry(), k = key.value.trim();
     if (typeof e === 'string') return e;
     if (dirKeyBad(k)) { key.focus(); return dirKeyBad(k).replace('a key', 'a token').replace('no key', 'no token'); }
     const same = old && old.has_key && connSame(old.url, e.url);
     if (!k && connIsHa(e.url) && !same) { key.focus(); return old ? 'A new address needs its token again.' : 'It needs a token.'; }
-    if (connAll().some((c, n) => n !== i && connSame(c.url, e.url))) return 'This address is connected already.';
-    const l = connConfig(), c = { ...(old ? l[i] : { on: true, off: connIsHa(e.url) ? [...CONN_HA_OFF] : [] }), ...e };
+    const m = where(at);
+    if (connAll(at).some((c, n) => n !== m && connSame(c.url, e.url))) return 'This address is connected already.';
+    const l = connConfig(at), c = { ...(m >= 0 ? l[m] : { on: true, off: connIsHa(e.url) ? [...CONN_HA_OFF] : [] }), ...e };
     if (k || !same) delete c.keep;
     if (k) c.key = k;
-    if (old) l[i] = c; else l.push(c);
-    await connSave(l, `${c.title} saved`);
-    connTest(old ? i : l.length - 1);
+    if (m >= 0) l[m] = c; else l.push(c);
+    await connSave(l, `${c.title} saved`, at);
+    connTest(m >= 0 ? m : l.length - 1);
     return null;
-  }, old && { label: 'Remove…', do: async () => {
-    if (await ask({ title: `Remove ${old.title}?`, ok: 'Remove', danger: true, body: ['Its address and its token go from the Echo, and the AIs can no longer use it.'] })) connChange((l) => l.splice(i, 1), `${old.title} removed`);
+  }, (at) => { const c = connAll(at)[where(at)]; return old ? c && [c.title, c.url, c.on, c.off] : null; }, old && { label: 'Remove…', do: async () => {
+    if (await ask({ title: `Remove ${old.title}?`, ok: 'Remove', danger: true, body: ['Its address and its token go from the Echo, and the AIs can no longer use it.'] })) connChange((l) => l.splice(i, 1), `${old.title} removed`, began);
   } });
 }
 const connKeyInput = (old) => dirInput('conn-key', '', { type: 'password', placeholder: old && old.has_key ? 'Leave empty to keep the one the Echo has' : '' });

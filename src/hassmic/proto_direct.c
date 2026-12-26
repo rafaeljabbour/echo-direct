@@ -149,23 +149,46 @@ static int uses(const struct json *j, struct use *u)
 }
 
 /* A key belongs to a service, which is its address: all that goes there uses it, and it goes nowhere else.  J has them in
- * "keys"; until 2026-12-26 each entry had its own, and an entry that a save sends has one just typed: the first of them
- * then.  1, or 0 and "" */
+ * "keys".  An entry may have one of its own instead (a second account): that key has a label in "keys", "own", and the
+ * entry names it, wherever in the list it is.
+ * Until 2026-12-26 each entry had its key in itself: the first one for an address is the service's then, another its
+ * entry's own, whose label is its place among the uses of that file.  An entry that a save sends has a key just typed */
 static int take(const struct json *j, int obj, const char *key, int plain, char *out, size_t cap);
-static int key_at(const struct json *j, const char *url, char *out, size_t cap)
+static int key_for(const struct json *j, int obj, const char *url, char *out, size_t cap)
 {
-    char at[256]; struct use u[USES]; int n = uses(j, u);
-    JSON_EACH(j, json_get(j, 0, "keys"), k)
-        if (!strcmp(service_url(j, k, at, sizeof at), url) && !take(j, k, "key", 1, out, cap) && out[0]) return 1;
-    for (int i = 0; i < n; i++)
-        if (!strcmp(service_url(j, u[i].o, at, sizeof at), url) && !take(j, u[i].o, "key", 1, out, cap) && out[0]) return 1;
+    char at[256];
+    if (!strcmp(service_url(j, obj, at, sizeof at), url) && !take(j, obj, "key", 1, out, cap) && out[0]) return 1;
     out[0] = 0;
     return 0;
 }
+static int key_at(const struct json *j, const char *url, char *out, size_t cap)        /* the service's.  1, or 0 and "" */
+{
+    struct use u[USES]; int n = uses(j, u);
+    JSON_EACH(j, json_get(j, 0, "keys"), k) if (json_get(j, k, "own") < 0 && key_for(j, k, url, out, cap)) return 1;
+    for (int i = 0; i < n; i++) if (json_get(j, u[i].o, "own") < 0 && key_for(j, u[i].o, url, out, cap)) return 1;
+    out[0] = 0;
+    return 0;
+}
+static int own_key(const char *label, const char *url, char *out, size_t cap)          /* a saved one.  As key_at */
+{
+    struct use u[USES]; int n = uses(&conf, u), i = atoi(label);
+    JSON_EACH(&conf, json_get(&conf, 0, "keys"), k) if (json_streq(&conf, json_get(&conf, k, "own"), label)) return key_for(&conf, k, url, out, cap);
+    out[0] = 0;
+    return json_get(&conf, 0, "keys") < 0 && i >= 0 && i < n && key_for(&conf, u[i].o, url, out, cap);
+}
+static const char *own_label(int o, char *out, size_t cap)     /* of O's own key, "" where it uses the service's */
+{
+    char url[256], key[KEY_MAX], all[KEY_MAX]; struct use u[USES]; int n = uses(&conf, u), i = 0;
+    if (conf_str(o, "own", "", out, cap)[0] || !key_for(&conf, o, service_url(&conf, o, url, sizeof url), key, sizeof key)) return out;
+    key_at(&conf, url, all, sizeof all);
+    if (strcmp(key, all)) { while (i < n && u[i].o != o) i++; snprintf(out, cap, "%d", i); }
+    crypto_wipe(key, sizeof key); crypto_wipe(all, sizeof all);
+    return out;
+}
 static const char *service_key(int o, char *out, size_t cap)
 {
-    char url[256];
-    key_at(&conf, service_url(&conf, o, url, sizeof url), out, cap);
+    char url[256], own[20]; service_url(&conf, o, url, sizeof url);
+    if (own_label(o, own, sizeof own)[0]) own_key(own, url, out, cap); else key_at(&conf, url, out, cap);
     return out;
 }
 
@@ -1024,23 +1047,40 @@ static int entry(const char *what)
     return -1;
 }
 
-/* What all entries have, from J's OBJ into B: address and model.  Its KEY, if one was typed: into KEY, not into B.  0, or -1
- * and why in ERR */
-static int put_service(struct buf *b, const struct json *j, int obj, const char *who, char key[KEY_MAX], char *err, size_t cap)
+static int fresh_id(char id[17])            /* a word nothing had before: 0, or -1 */
 {
-    char url[256], model[100];
+    uint8_t r[8]; FILE *f = fopen("/dev/urandom", "rb"); int ok = f && fread(r, sizeof r, 1, f) == 1;
+    if (f) fclose(f);
+    for (int i = 0; ok && i < 8; i++) snprintf(id + 2 * i, 3, "%02x", r[i]);
+    return ok ? 0 : -1;
+}
+
+/* What all entries have, from J's OBJ into B: address and model.  A key typed for all that goes to its service is left to
+ * put_keys; one of its own ("own": true with a key just typed, else its label) goes into OWN (NULL: there is no such thing
+ * here), as "keys" has them.  0, or -1 and why in ERR */
+static int put_service(struct buf *b, const struct json *j, int obj, const char *who, struct buf *own, char *err, size_t cap)
+{
+    char url[256], model[100], key[KEY_MAX], label[20] = ""; int mine = json_get(j, obj, "own"), typed;
     if (take(j, obj, "url", 1, url, sizeof url) || (url[0] && strncmp(url, "http://", 7) && strncmp(url, "https://", 8)) || strpbrk(url, "@?#")) {
         snprintf(err, cap, "%s: the address must start with https:// or http://", who); return -1; }
     if (take(j, obj, "model", 1, model, sizeof model)) { snprintf(err, cap, "%s: that is not a model's name", who); return -1; }
     if (take(j, obj, "key", 1, key, KEY_MAX)) { snprintf(err, cap, "%s: that is not a key", who); return -1; }
     if (url[0]) put_pair(b, "url", url);
     if (model[0]) put_pair(b, "model", model);
+    if (!own || mine < 0) return 0;
+    service_url(j, obj, url, sizeof url); typed = key[0] != 0;
+    if (typed ? fresh_id(label) : take(j, obj, "own", 1, label, sizeof label) || !own_key(label, url, key, sizeof key)) {
+        snprintf(err, cap, "%s: its own key has to be typed again", who); return -1; }
+    put_pair(b, "own", label);
+    puts_(own, ",{\"url\":"); put_json(own, url); put_pair(own, "own", label); put_pair(own, "key", key); puts_(own, "}");
+    crypto_wipe(key, sizeof key);
     return 0;
 }
-/* The keys of all that J uses: the one it brings, else the one the Echo has for that address.  Others are forgotten */
-static void put_keys(struct buf *b, const struct json *j)
+/* The keys of all that J uses: the one it brings, else the one the Echo has for that address, and OWN.  Others are forgotten */
+static void put_keys(struct buf *b, const struct json *j, const struct buf *own)
 {
-    char url[256], had[256], key[KEY_MAX]; struct use u[USES]; int n = uses(j, u), k = 0;
+    char url[256], had[256], key[KEY_MAX]; struct use u[USES]; int n = 0, k = 0, all = uses(j, u);
+    for (int i = 0; i < all; i++) if (json_get(j, u[i].o, "own") < 0) u[n++] = u[i];
     puts_(b, ",\"keys\":[");
     for (int i = 0, old; i < n; i++) {
         service_url(j, u[i].o, url, sizeof url);
@@ -1048,6 +1088,8 @@ static void put_keys(struct buf *b, const struct json *j)
         if (old < i || (!key_at(j, url, key, sizeof key) && !key_at(&conf, url, key, sizeof key))) continue;
         puts_(b, k++ ? ",{\"url\":" : "{\"url\":"); put_json(b, url); put_pair(b, "key", key); puts_(b, "}");
     }
+    if (own->n) put(b, own->p + !k, own->n - !k);
+    b->bad |= own->bad;
     puts_(b, "]");
     crypto_wipe(key, sizeof key);
 }
@@ -1067,16 +1109,16 @@ static int put_live(struct buf *b, const struct json *j, int l, const char *who,
 }
 
 /* every route's names so far, to find one given twice */
-static int put_route(struct buf *b, const struct json *j, int r, char names[][64], int *nn, int *wakes, char *err, size_t cap)
+static int put_route(struct buf *b, const struct json *j, int r, struct buf *own, char names[][64], int *nn, int *wakes, char *err, size_t cap)
 {
-    char title[80], api[16], effort[16], key[KEY_MAX]; int k = 0;
+    char title[80], api[16], effort[16]; int k = 0;
     if (take(j, r, "title", 0, title, sizeof title) || !title[0]) { snprintf(err, cap, "every AI needs a title of at most 79 letters"); return -1; }
     if (take(j, r, "api", 1, api, sizeof api) || (strcmp(api, "anthropic") && strcmp(api, "openai"))) { snprintf(err, cap, "%s: unknown kind of service", title); return -1; }
     if (take(j, r, "effort", 1, effort, sizeof effort)) { snprintf(err, cap, "%s: unknown effort", title); return -1; }
     if (json_get(j, r, "model") < 0 || !j->t[json_get(j, r, "model")].end || json_streq(j, json_get(j, r, "model"), "")) { snprintf(err, cap, "%s: which model?", title); return -1; }
     puts_(b, "{\"title\":"); put_json(b, title); put_pair(b, "api", api);
     if (effort[0]) put_pair(b, "effort", effort);
-    if (put_service(b, j, r, title, key, err, cap)) return -1;
+    if (put_service(b, j, r, title, own, err, cap)) return -1;
     if (json_type(j, json_get(j, r, "live")) == J_OBJ && put_live(b, j, json_get(j, r, "live"), title, api, wakes, err, cap)) return -1;
     puts_(b, ",\"names\":[");
     JSON_EACH(j, json_get(j, r, "names"), t) {
@@ -1100,7 +1142,8 @@ static int put_connection(struct buf *b, const struct json *j, int o, char *err,
     if (take(j, o, "title", 0, title, sizeof title) || !title[0]) { snprintf(err, cap, "every connection needs a title of at most 63 letters"); return -1; }
     if (take(j, o, "url", 1, url, sizeof url) || !url[0]) { snprintf(err, cap, "%s: which address?", title); return -1; }
     puts_(b, "{\"title\":"); put_json(b, title); puts_(b, json_bool(j, json_get(j, o, "on"), 1) ? ",\"on\":true" : ",\"on\":false");
-    if (put_service(b, j, o, title, key, err, cap)) return -1;
+    if (put_service(b, j, o, title, NULL, err, cap)) return -1;
+    take(j, o, "key", 1, key, sizeof key);
     if (!key[0] && !take(j, o, "keep", 1, keep_, sizeof keep_) && !strncmp(keep_, "connection-", 11)) {
         int e = entry(keep_);
         if (e >= 0) conf_str(e, "key", "", key, sizeof key);
@@ -1168,20 +1211,24 @@ static void wake_apply(void)
 static void try_changed(use_id *old, int nold);
 int direct_save(const char *text, char *err, size_t cap)
 {
-    struct json j = { 0 }; struct buf b = { 0 }; struct use u[USES]; use_id old[USES]; int nold; char p[300], sys[4096], v[64], key[KEY_MAX]; int n = 0, nn = 0, wakes = 0, rc = -1; static char names[ROUTES_MAX * NAMES_MAX + 1][64];
+    struct json j = { 0 }; struct buf b = { 0 }, own = { 0 }; struct use u[USES]; use_id old[USES]; int nold; char p[300], sys[4096], v[64], rev[20], had[20]; int n = 0, nn = 0, wakes = 0, rc = -1; static char names[ROUTES_MAX * NAMES_MAX + 1][64];
     err[0] = 0;
     if (json_parse(&j, text, strlen(text)) || json_type(&j, 0) != J_OBJ) { json_free(&j); snprintf(err, cap, "not understood"); return -1; }
     pthread_mutex_lock(&save_lock);
     state_path(p, sizeof p, "direct.json");
-    if (!access(p, F_OK)) conf_load();      /* the keys that stay */
+    if (access(p, F_OK) || conf_load()) conf_free();       /* (it has the keys that stay) */
+    /* A save says all of it, so it must have begun with what is saved now: else it would undo what another page changed */
+    if (strcmp(conf_str(0, "rev", "", had, sizeof had), field(&j, 0, "rev", "", rev, sizeof rev))) {
+        snprintf(err, cap, "these settings were changed on another page meanwhile, so nothing was saved"); rc = -2; goto out; }
+    if (fresh_id(rev)) { snprintf(err, cap, "could not be saved: no random numbers"); goto out; }
     nold = uses(&conf, u);
     for (int i = 0; i < nold; i++) id_of(u[i], old[i]);
     static const char *const part[] = { "listen", "speak" }, *const who[] = { "Listening", "Speaking" }, *const extra[] = { "language", "voice" };
-    puts_(&b, "{\"version\":1");
+    puts_(&b, "{\"version\":1"); put_pair(&b, "rev", rev);
     if (json_get(&j, 0, "connections") >= 0 && json_get(&j, 0, "routes") < 0) {        /* these alone: all else stays as it is saved */
         for (int k = json_first(&conf, 0), o; k >= 0; k = json_next(&conf, 0, o)) {
             o = json_next(&conf, 0, k);
-            if (!json_streq(&conf, k, "version") && !json_streq(&conf, k, "connections")) { puts_(&b, ","); raw(&b, &conf, k); puts_(&b, ":"); raw(&b, &conf, o); }
+            if (!json_streq(&conf, k, "version") && !json_streq(&conf, k, "rev") && !json_streq(&conf, k, "connections")) { puts_(&b, ","); raw(&b, &conf, k); puts_(&b, ":"); raw(&b, &conf, o); }
         }
         n = json_len(&conf, json_get(&conf, 0, "routes"));
         if (put_connections(&b, &j, err, cap)) goto out;
@@ -1192,12 +1239,12 @@ int direct_save(const char *text, char *err, size_t cap)
         if (take(&j, o, extra[i], 1, v, sizeof v)) { snprintf(err, cap, "%s: that is not a %s", who[i], extra[i]); goto out; }
         puts_(&b, ",\""); puts_(&b, part[i]); puts_(&b, "\":{\"api\":\"openai\"");
         if (v[0]) put_pair(&b, extra[i], v);
-        if (put_service(&b, &j, o, who[i], key, err, cap)) goto out;
+        if (put_service(&b, &j, o, who[i], &own, err, cap)) goto out;
         if ((o = json_get(&j, o, "backup")) >= 0) {
             if (take(&j, o, extra[i], 1, v, sizeof v)) { snprintf(err, cap, "%s: that is not a %s", who[i], extra[i]); goto out; }
             puts_(&b, ",\"backup\":{\"api\":\"openai\"");
             if (v[0]) put_pair(&b, extra[i], v);
-            if (put_service(&b, &j, o, who[i], key, err, cap)) goto out;
+            if (put_service(&b, &j, o, who[i], &own, err, cap)) goto out;
             puts_(&b, "}");
         }
         puts_(&b, "}");
@@ -1223,10 +1270,10 @@ int direct_save(const char *text, char *err, size_t cap)
     JSON_EACH(&j, json_get(&j, 0, "routes"), r) {
         if (n == ROUTES_MAX) { snprintf(err, cap, "at most %d AIs", ROUTES_MAX); goto out; }
         if (n++) puts_(&b, ",");
-        if (put_route(&b, &j, r, names, &nn, &wakes, err, cap)) goto out;
+        if (put_route(&b, &j, r, &own, names, &nn, &wakes, err, cap)) goto out;
     }
     puts_(&b, "]");
-    put_keys(&b, &j);
+    put_keys(&b, &j, &own);
     if (put_connections(&b, &j, err, cap)) goto out;
 write:
     puts_(&b, "}\n");
@@ -1237,11 +1284,12 @@ write:
     if (!conf_load()) { try_changed(old, nold); zone_tell(); if (direct_running()) { mcp_fresh(&conf); wake_apply(); } }
     rc = 0;
 out:
-    conf_free(); crypto_wipe(key, sizeof key);
+    conf_free();
     pthread_mutex_unlock(&save_lock);
     json_free(&j);
     if (b.p) crypto_wipe(b.p, b.n);
-    buf_free(&b);
+    if (own.p) crypto_wipe(own.p, own.n);
+    buf_free(&b); buf_free(&own);
     return rc;
 }
 
@@ -1416,6 +1464,7 @@ static void status_service(struct buf *b, struct use u)
     crypto_wipe(v, sizeof v);
     for (size_t i = 0; i < sizeof f / sizeof *f; i++) if (conf_str(o, f[i], "", v, sizeof v)[0]) put_pair(b, f[i], v);
     put_pair(b, "goes_to", service_url(&conf, o, url, sizeof url));
+    if (own_label(o, v, sizeof v)[0]) put_pair(b, "own", v);
     status_tried(b, "tried", u);
 }
 char *direct_status(void)
@@ -1426,6 +1475,7 @@ char *direct_status(void)
     puts_(&b, "{\"direct\":"); puts_(&b, direct_running() ? "true" : "false");
     put_pair(&b, "usual_prompt", prompt);
     int any = conf.t != NULL;
+    put_pair(&b, "rev", any ? conf_str(0, "rev", "", v, sizeof v) : "");
     put_pair(&b, "prompt", any ? conf_str(0, "prompt", "", v, sizeof v) : "");
     put_pair(&b, "zone", any ? conf_str(0, "zone", "", v, sizeof v) : ""); put_pair(&b, "place", any ? conf_str(0, "place", "", v, sizeof v) : "");
     int ring = any ? json_get(&conf, 0, "ring") : -1;

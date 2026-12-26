@@ -8,7 +8,7 @@ int  direct_home_url(const char *url);       /* its host is in the home network,
 
 /* The settings page's.  They take their own locks and may be called in either mode; none holds core_lock */
 char *direct_status(void);                  /* everything but the keys, as JSON: to be freed; NULL: no memory */
-int  direct_save(const char *json, char *err, size_t cap);     /* 0, and what changed is tried as direct_try() does; or -1 and why */
+int  direct_save(const char *json, char *err, size_t cap);     /* 0, and what changed is tried as direct_try() does; or -1 and why; -2 (and why): its "rev" is not that of what is saved now */
 int  direct_try(const char *what);          /* "listen", "speak" (or either with "-backup"), a route's number, "live-" and that or "connection-" and its number, tried in the background: direct_status
                                                has the outcome.  -1: there is no such entry */
 int  direct_speech(const char *where);      /* "home", "cloud" or "saved": which speech service comes first.  0, or -1 */

@@ -57,7 +57,7 @@ class Echo {
       headers: { 'X-HM-Pub': hex(me.pub), 'X-HM-Ctr': ctr, 'X-HM-Mac': hex(mac) } });
     if (r.status === 401) throw new Error('login');
     const bytes = new Uint8Array(await r.arrayBuffer()), got = r.headers.get('X-HM-Mac');
-    if (!r.ok) { let m = `${r.status}`; try { m = JSON.parse(dec.decode(bytes)).error || m; } catch (e) { /* not JSON */ } throw new Error(m); }
+    if (!r.ok) { let m = `${r.status}`; try { m = JSON.parse(dec.decode(bytes)).error || m; } catch (e) { /* not JSON */ } throw Object.assign(new Error(m), { status: r.status }); }
     if (!got) throw new Error('old');
     if (got !== hex(blake2b(16, this.k, cat(enc.encode(`RESP\n${ctr}\n`), bytes)))) throw new Error('forged');
     return { bytes, ctr, text: () => dec.decode(bytes), json: () => JSON.parse(dec.decode(bytes)) };      // ctr: what an answer is sealed under (seal2)

@@ -6,8 +6,10 @@ What changed for people using the Echo, newest first. Details and measurements a
 
 - **One OpenAI key does all three:** hearing you, thinking and speaking. Before, it had to be typed for each. A new AI needs a key
   and nothing else: the usual model, a title and a name are filled in, and the rest is folded.
-- **A key belongs to its service.** A new one is used for everything that goes to the same address. Your keys stay; if you had two
-  different ones for the same service, the first AI's is used from now on.
+- **A key belongs to its service.** A new one is used for everything that goes to the same address. A second account at the same
+  service still works: tick **This key is only for this AI**. Your keys stay, also two different ones for one service.
+- **Two open settings pages no longer undo each other.** Before, a change on the phone could take back an AI just added on the PC, or
+  give two AIs each other's keys. Now the older page is refused, says so, and loads the current settings with what you typed still there.
 - **"Ready" means it worked.** Beside each AI, listening and speaking is how it did last: "Works", "Key refused", "Not tried yet".
   Saving a new key, model or address tests it once, with one tiny request. After this update everything says "Not tried yet"
   until you ask something or press **Test now**.

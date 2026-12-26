@@ -246,8 +246,8 @@ address, over plain `http://`, and there is nothing to set.
    address. Ways around it: Home Assistant on the same port inside and out plus a local DNS entry for just that name;
    or no external URL set in Home Assistant; or HTTPS done by a reverse proxy in front of Home Assistant, so Home
    Assistant itself serves plain `http://` and hands out its local address.
-2. **The certificate must check out.** The Echo checks it against the certificate authorities its firmware came
-   with, as a browser does. A self-signed certificate, or one that does not name the address Home Assistant gives
+2. **The certificate must check out.** The Echo checks it against the certificate authorities that Mozilla trusts,
+   as a browser does. A self-signed certificate, or one that does not name the address Home Assistant gives
    out, is refused: the reply stays silent, and the log says
    `the certificate of <name> does not check out: ...`.
 3. **The Echo's clock must be right**, or a valid certificate looks "not yet valid": see

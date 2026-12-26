@@ -9,11 +9,12 @@
  * owner's for updates or the plugin index (sources.c) can be the same.  And that BoringSSL is 2016's, fixed by no one
  * since.
  *
- * The certificates: the system's CA folder (/system/etc/security/cacerts: Android's, one PEM file a root, 136 on the
- * Dots, with ISRG Root X1, USERTrust, DigiCert Global G2 and Amazon's roots valid past 2031; the stock image's own
- * list, as BoringSSL had it), else the PC's bundle; HASSMIC_CA_FILE (tests) in place of all of them.  Read once, at
- * the first connection that checks, and kept (~300 kB): parsing them is the work, not the checks.  Read-only after
- * that, so any thread verifies against them.
+ * The certificates: Mozilla's list of roots, built in (src/third_party/cacert.pem, tools/cacert.py) and so as new as the
+ * program.  The Echo's own (/system/etc/security/cacerts) is as old as its Android and nobody updates it: it lacks Google's
+ * roots, and half of what Android 9 has Mozilla has dropped since.  It counts beside ours for a server at home only, whose
+ * owner may have put a root of their own there.  HASSMIC_CA_FILE (tests) in place of both.  Each list is read once, at the
+ * first connection that needs it, and kept (~130 kB, the Echo's ~320 kB).  Read-only after that, so any thread verifies
+ * against them.
  *
  * A server at home may show a certificate that somebody trusted on the settings page (trust.h): then that one counts for it,
  * byte for byte, and no other.  The handshake proves that the server has its key.  Everything else fails as ever.
@@ -93,39 +94,34 @@ static void psa_start(void) { psa_rc = psa_crypto_init(); }
 
 /* ---------------------------------------------------------------- the CAs */
 
-static pthread_mutex_t ca_lock = PTHREAD_MUTEX_INITIALIZER;
-static mbedtls_x509_crt cas;
-static int cas_loaded;                  /* ca_lock: 1 once some were read (then for good) */
-static long long cas_tried;             /* ca_lock: when the last try found none (tried again a minute later) */
-static char cas_from[160];
+#ifndef CA_FOLDER                       /* (the unit test has a folder of its own) */
+#define CA_FOLDER "/system/etc/security/cacerts"
+#endif
+extern const unsigned char ca_roots[];  /* build/cacert.c: the certificates (DER), one after the other */
+extern const unsigned ca_roots_len;
 
-/* The chain to check against, or NULL (none readable: said once a minute) */
-static mbedtls_x509_crt *ca_chain(void)
+/* The chain to check against, HOME: a server there.  NULL: none readable */
+static mbedtls_x509_crt *ca_chain(int home)
 {
-    static const char *const places[] = {
-        "/system/etc/security/cacerts",             /* the Echos (Android's folder) */
-        "/etc/ssl/certs/ca-certificates.crt",       /* the PC: Debian, Ubuntu, Arch */
-        "/etc/pki/tls/certs/ca-bundle.crt",         /* Fedora */
-        "/etc/ssl/cert.pem",                        /* Alpine, macOS */
-    };
-    mbedtls_x509_crt *r = NULL;
-    pthread_mutex_lock(&ca_lock);
-    if (cas_loaded) r = &cas;
-    else if (!cas_tried || tls_now_ms() - cas_tried >= 60000) {
-        const char *only = getenv("HASSMIC_CA_FILE");                   /* tests: their own CA, alone */
-        cas_tried = tls_now_ms(); if (!cas_tried) cas_tried = 1;
-        mbedtls_x509_crt_init(&cas);
-        for (size_t i = 0; i < (only ? 1 : sizeof places / sizeof *places) && !cas_loaded; i++) {
-            const char *p = only ? only : places[i]; struct stat st;
-            if (stat(p, &st)) continue;
-            /* (a positive answer counts the certificates left out, a negative one is a failure; what was read stays) */
-            int rc = S_ISDIR(st.st_mode) ? mbedtls_x509_crt_parse_path(&cas, p) : mbedtls_x509_crt_parse_file(&cas, p);
-            if (cas.raw.p) { cas_loaded = 1; snprintf(cas_from, sizeof cas_from, "%s%s", p, rc > 0 ? " (some left out)" : ""); }
-        }
-        if (cas_loaded) { r = &cas; fprintf(stderr, "tls: certificates from %s\n", cas_from); }
-        else { mbedtls_x509_crt_free(&cas); fprintf(stderr, "tls: no CA certificates readable%s%s: no server can be checked\n", only ? " in " : "", only ? only : ""); }
+    static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+    static mbedtls_x509_crt ours, echos; static int looked;             /* lock; zeros are an empty list */
+    const char *only = getenv("HASSMIC_CA_FILE"); struct stat st;
+    pthread_mutex_lock(&lock);
+    if (!ours.raw.p && only) {
+        if (stat(only, &st) || (S_ISDIR(st.st_mode) ? mbedtls_x509_crt_parse_path(&ours, only) : mbedtls_x509_crt_parse_file(&ours, only)) < 0)
+            fprintf(stderr, "tls: %s: not every certificate readable\n", only);
+    } else if (!ours.raw.p) {
+        const mbedtls_x509_crt *c = &ours; size_t at = 0;
+        /* (each says how long it is; the bytes stay where they are) */
+        while (at < ca_roots_len && !mbedtls_x509_crt_parse_der_nocopy(&ours, ca_roots + at, ca_roots_len - at)) { while (c->next) c = c->next; at += c->raw.len; }
+        if (at < ca_roots_len) fprintf(stderr, "tls: only a part of the root certificates could be read\n");
     }
-    pthread_mutex_unlock(&ca_lock);
+    if (home && !only && !looked && ours.raw.p) {
+        looked = 1; mbedtls_x509_crt_parse_path(&echos, CA_FOLDER);     /* (what can be read of it) */
+        if (echos.raw.p) { mbedtls_x509_crt *c = &echos; while (c->next) c = c->next; c->next = &ours; }
+    }
+    mbedtls_x509_crt *r = home && echos.raw.p ? &echos : ours.raw.p ? &ours : NULL;
+    pthread_mutex_unlock(&lock);
     return r;
 }
 
@@ -189,6 +185,13 @@ static int is_address(const char *h)
     return inet_pton(AF_INET, h, b) == 1 || inet_pton(AF_INET6, h, b) == 1;
 }
 
+/* FD leads to a computer in the home's network */
+static int stays_home(int fd)
+{
+    struct sockaddr_storage a = { 0 }; socklen_t l = sizeof a;
+    return !getpeername(fd, (struct sockaddr *)&a, &l) && strstr(net_addr_kind((struct sockaddr *)&a), "local");
+}
+
 /* HOST, reached over FD, is a server at home, by its name and by where that led: a public name that somebody made lead into the home is none */
 static int at_home(int fd, const char *host, char at[TRUST_AT])
 {
@@ -236,7 +239,7 @@ struct tls *tls_open(int fd, const char *host, int verify, long long deadline_ms
     struct trust seen = { 0 }; char pin[TRUST_PRINT] = ""; int home = verify && at_home(fd, host, seen.at), pinned = home && trust_pin(seen.at, pin);
     pthread_once(&psa_once, psa_start);
     if (psa_rc != PSA_SUCCESS) { snprintf(err, cap, "TLS: PSA crypto did not start (%d)", (int)psa_rc); return NULL; }
-    if (verify && !(ca = ca_chain())) { snprintf(err, cap, "TLS: no CA certificates to check %s against", host); return NULL; }
+    if (verify && !(ca = ca_chain(stays_home(fd)))) { snprintf(err, cap, "TLS: no CA certificates to check %s against", host); return NULL; }
     if (!(t = calloc(1, sizeof *t))) { snprintf(err, cap, "TLS: out of memory"); return NULL; }
     t->fd = fd;
     pthread_mutex_init(&t->m, NULL);

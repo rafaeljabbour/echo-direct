@@ -170,11 +170,12 @@ s13, s12, srsa13, srsa12 = serve(chains["ip"], "1.3"), serve(chains["ip"], "1.2"
 sname, sother, sold, sself = serve(chains["name"]), serve(chains["other"]), serve(chains["old"]), serve(chains["self"])
 sclient_ip, sclient_name = serve(chains["client_ip"]), serve(chains["client_name"])
 plain, plain2 = serve(), serve()
+os.environ["ECHO_CAS"] = "/nonexistent"
 out = os.path.join(d, "out")
 
 
-def run(*args, env_ca=True):
-    env = dict(os.environ)
+def run(*args, env_ca=True, **more):
+    env = dict(os.environ, **more)
     if env_ca: env["HASSMIC_CA_FILE"] = CA
     r = subprocess.run([BIN, "-o", out, *args], capture_output=True, text=True, env=env, timeout=60)
     line = [l for l in r.stdout.splitlines() if l.startswith("rc=")]
@@ -211,7 +212,12 @@ check(r["rc"] == -1 and "does not check out" in r["err"], f"a name's certificate
 r = run("-k", f"https://127.0.0.1:{sself}/big")
 check(ok(r, len(BIG)), f"self-signed with checks off: taken ({r['err']})")
 r = run(f"https://127.0.0.1:{s13}/", env_ca=False)
-check(r["rc"] == -1 and "does not check out" in r["err"], f"the system's CAs do not know the test CA ({r['err']})")
+check(r["rc"] == -1 and "does not check out" in r["err"], f"the roots built in do not know the test CA ({r['err']})")
+folder = os.path.join(d, "echo-cas"); os.mkdir(folder); pem(os.path.join(folder, "1.0"), ca)
+r = run(f"https://127.0.0.1:{s13}/", env_ca=False, ECHO_CAS=folder)
+check(ok(r), f"a root of the owner's own in the Echo's folder counts for a server at home ({r['err']})")
+r = run(f"https://127.0.0.1:{s13}/", env_ca=False, ECHO_CAS=folder, PEER="93.184.215.14")
+check(r["rc"] == -1 and "does not check out" in r["err"], f"... and not for a public one ({r['err']})")
 r = run(f"http://127.0.0.1:{s13}/", "-t", "5")
 check(r["rc"] == -1, f"plain HTTP to a TLS port: a failure, not a hang ({r['err']})")
 r = run(f"https://127.0.0.1:{plain}/", "-t", "5")

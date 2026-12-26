@@ -61,8 +61,14 @@ ws.c, tls.c      the connection        call.c    the microphone and the speaker 
 **The sound path is a call's.** call.c already has what a conversation needs: the microphone with the Echo's own sound
 taken out, a gate and a gain, a jitter buffer and the mixer's Voip stream, tuned on real Echos. A conversation is one
 more owner of a call (`CALL_TALK`), beside Drop In, a phone and a plugin, with all that follows: one at a time, music
-paused, the button and "stop" end it, muted microphones send silence. main.c only learns that owner's name, in the three
-places where it hands the button, an answer and a hang-up to whoever has the call.
+paused, the button and "stop" end it, muted microphones send silence. main.c only learns that owner's name, in the two
+places where it hands the button and a hang-up to whoever has the call.
+
+One thing differs from a call: call.c keeps an estimate of how loud the Echo's own sound comes back, and turns the
+microphone down unless somebody is clearly louder. Left free, that estimate takes whoever talks over the AI for echo, and
+they are never heard. In a conversation it has a cap (`TALK_CAP_DB`, `TALK_CAP_HFP_DB` in call.c). The values come from
+measurements made for calls, and are the first thing to check on an Echo: too low a cap and the AI interrupts itself,
+too high and it cannot be interrupted. `HASSMIC_DROPIN_TRACE` writes down what the gate does.
 
 **A provider is one file.** It fills in this (live.h) and is named in live.c's list:
 
@@ -106,7 +112,7 @@ While a conversation runs there are four threads: the reader of the connection, 
 and the owner, which feeds the speaker, watches the clock and cleans up. Between conversations there is none.
 
 One lock (`mu` in live.c) guards the conversation. Order: `core_lock`, or call.c's `tx_mu`, then `mu`; nothing is taken
-under `mu`, and nobody calls the core or call.c, or waits for the network, while holding it. So `live_stop()` may be called
+under `mu`, and nobody calls the core or call.c, or sends or reads, while holding it. So `live_stop()` may be called
 with any lock held: it leaves a mark and shuts the socket down, and the owner does the rest. A provider's own state (is an
 answer under way?) has a small lock in its file, a leaf as well.
 
@@ -138,9 +144,10 @@ documentation. Still to be seen on an Echo, with real keys:
 
 - that the stand-ins behave as the providers do;
 - how well the echo is removed: whether the AI takes its own voice for the user's and stops itself, and how loudly one
-  has to talk over it. call.c's gate was tuned for calls between people;
+  has to talk over it (the caps above);
 - the delay from the last word to the answer, and the processor's load;
-- the voices and default models, and what a conversation costs.
+- the voices and default models, and what a conversation costs. Gemini's tools are declared as `BLOCKING`, which its
+  documentation allows for its models that do not think at length: another model may refuse them.
 
 ## Later: Claude
 

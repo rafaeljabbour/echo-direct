@@ -16,6 +16,8 @@ Its source, and everything needed to build each model's programs from it
 https://github.com/rafaeljabbour/echo-direct, the release of the bundle's
 version (VERSION beside this file) under the tag v<version>. It is built on
 echo-dot-assist by Gamer92000 (https://github.com/Gamer92000/echo-dot-assist).
+Its Gemini Live client (src/hassmic/live_gemini.c) is after saferayar's, under
+the same licence (https://github.com/Gamer92000/echo-dot-assist/pull/439).
 
 Nothing of Amazon's is in the bundles: firmware, libraries and wake word models
 come from the Echo itself and stay Amazon's.

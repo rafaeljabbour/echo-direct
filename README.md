@@ -21,6 +21,8 @@ your own server (Ollama, LM Studio). No Alexa, no hub, and no PC once it is inst
 - **Senses.** Ask whether it is dark or something moves. It can tell you, and your phone, that it may have heard a smoke
   alarm or breaking glass; it does not replace a real one.
 - **A real conversation.** It remembers the last few questions, and you can interrupt it.
+- **Or a live one**, with Gemini or OpenAI: "Alexa, talk to Gemini", then speak back and forth without the wake word
+  ([new](docs/direct.md#live-conversations), not yet tried on an Echo).
 - **Says what is wrong**, aloud: no credit left, a key that is not accepted, a service that is down.
 - **Or all Home Assistant.** One button makes it a Home Assistant voice satellite instead.
 
@@ -32,6 +34,7 @@ your own server (Ollama, LM Studio). No Alexa, no hub, and no PC once it is inst
 |---|---|
 | "why is the sky blue?" | your usual AI answers, and you can go on without the wake word |
 | "smart, plan my weekend" | the AI you named "smart" answers |
+| "talk to Gemini" | a live conversation, until you say "stop" |
 | "set a timer for ten minutes", "remind me every weekday at eight to take out the bins" | on the Echo itself |
 | "play some jazz radio" | internet radio, no account |
 | "turn off the kitchen lights", "open Netflix on the TV" | through Home Assistant or another MCP server, if you connect one |
@@ -43,7 +46,9 @@ your own server (Ollama, LM Studio). No Alexa, no hub, and no PC once it is inst
 > is their work: the microphones, wake word, light ring, music, Bluetooth, settings page and installer. Echo Direct adds
 > direct mode and its AI page. Getting into the Echo at all is [R0rt1z2](https://github.com/R0rt1z2)'s work
 > ([amonet](https://github.com/R0rt1z2/amonet), [kamakiri](https://github.com/R0rt1z2/kamakiri),
-> [kaeru](https://github.com/R0rt1z2/kaeru) and the XDA threads). Without them none of this would run.
+> [kaeru](https://github.com/R0rt1z2/kaeru) and the XDA threads). Without them none of this would run. Live conversations
+> with Gemini build on [saferayar](https://github.com/saferayar)'s
+> [work for echo-dot-assist](https://github.com/Gamer92000/echo-dot-assist/pull/439).
 
 > [!WARNING]
 > **Early.** Direct mode runs on one Echo 2 so far, besides its tests on a PC. It gives up some of what the original

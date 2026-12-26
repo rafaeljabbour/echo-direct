@@ -57,6 +57,31 @@ The AI chooses these by itself; just ask. They run on the Echo ([`direct_tools.c
 
 Timers and reminders survive a restart. One that came due while the Echo was off is said late, up to twelve hours.
 
+## Live conversations
+
+With Gemini or OpenAI you can also just talk: back and forth, without the wake word, and you may interrupt. On the AI
+page, **Change** at that AI and switch on **Talk live**. It uses the AI's own key. **Test live** tries it.
+
+| Say "Alexa, ..." | |
+|---|---|
+| "talk to Gemini", "talk to Gemini about black holes" | by any of its names or its title |
+| "let's talk" | the first AI on the list that can |
+
+- **Always** makes every question to that AI the start of a conversation.
+- **A wake word of its own** leads straight into one, which is faster. It needs a second wake word on the Echo (**Wake
+  word** page), and one AI can have it.
+- The AI has the same tools as otherwise: timers, the weather, your connections.
+- **It ends** with "stop", the action button, a goodbye, 20 seconds of silence, or the wake word with a new question; after ten
+  minutes at the latest. It also ends when the AI starts the radio or music.
+- The volume is that of calls, if you use separate volumes. Reminders wait until the conversation is over, timers ring.
+- Claude has no such service. Asked for a conversation, it says so.
+
+**All that the Echo hears goes to that provider while a conversation runs**, not only what is meant for the AI, and it costs
+more than questions do. The ring is lit for as long as it lasts. What was said is not remembered for later questions.
+
+This is new, and tried only on a PC against stand-ins of the two services: not yet on an Echo with real keys. The design,
+and what is still open: [live.md](live.md).
+
 ## Radio
 
 The Echo finds stations by name, kind of music or place in [Radio Browser](https://www.radio-browser.info), a free
@@ -167,6 +192,8 @@ If the speaking service fails there is no voice to say it: the ring shows an err
   answered them. They are kept in memory only.
 - Sound detection runs on the Echo: its audio is not kept or sent anywhere. Which sounds it heard and when, and when
   something last moved, are kept in memory only, and go to the AI when somebody asks about the room.
+- In a [live conversation](#live-conversations) all the sound of the room goes to that AI's provider until it ends, with the time, your
+  town and what the tools return.
 - A search for a station sends its words, and a two-letter country, to Radio Browser, and then which station was started: it
   counts listeners that way. The station sees your internet address while it plays, as any website does. Many stations
   send over plain `http://`, so your provider can see which one. Favourites stay on the Echo.
@@ -192,4 +219,5 @@ before 2026-12-26 still asks the original project: update it once [from the PC](
 
 `tests/fake_direct.py` runs it on a PC against stand-ins of the services, the settings page included;
 `tests/fake_direct_radio.py` the radio; `tests/fake_direct_senses.py` the senses, the alarms and the phone alert; `tests/fake_direct_connect.py` the connections;
-`tests/fake_direct_page.py` what the Overview shows and does.
+`tests/fake_direct_page.py` what the Overview shows and does; `tests/fake_direct_live.py` live conversations, against a stand-in of each
+provider.

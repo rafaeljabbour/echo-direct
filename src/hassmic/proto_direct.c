@@ -32,6 +32,7 @@
 #include "direct_radio.h"
 #include "direct_serve.h"
 #include "direct_usage.h"
+#include "direct_calendar.h"
 #include "direct_notes.h"
 #include "direct_sense.h"
 #include "direct_tools.h"
@@ -1724,7 +1725,7 @@ char *direct_status(void)
     puts_(&b, ",\"speech_services\":"); speech_services(&b);
     /* where the next request's speech goes, a service that is down now left out: as service_of() will choose */
     for (int i = 0; i < 2; i++) { int x; put_pair(&b, i ? "speaks" : "hears", any ? at_home(service_of(i, &x)) ? "home" : "cloud" : ""); }
-    puts_(&b, ",\"notes\":"); notes_put(&b); peers_fresh(); puts_(&b, ",\"echos\":["); peers_names(&b); puts_(&b, "],\"usage\":"); usage_put(&b); puts_(&b, ",\"timers\":"); tools_items(&b); status_wake(&b);
+    puts_(&b, ",\"notes\":"); notes_put(&b); puts_(&b, ",\"calendars\":"); calendars_put(&b); peers_fresh(); puts_(&b, ",\"echos\":["); peers_names(&b); puts_(&b, "],\"usage\":"); usage_put(&b); puts_(&b, ",\"timers\":"); tools_items(&b); status_wake(&b);
     puts_(&b, ",\"routes\":[");
     if (any) JSON_EACH(&conf, json_get(&conf, 0, "routes"), r) {
         int k = 0;

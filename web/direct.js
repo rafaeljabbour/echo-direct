@@ -230,7 +230,7 @@ function dirForm(title, save, now = () => null, remove = null) {
     e.preventDefault(); if (go.disabled) return;
     say(''); go.disabled = true;
     try { const bad = await save(at); if (bad) say(bad); else m.dlg.close(); }
-    catch (err) { say(err.status === 409 ? [`${DIR_OLD} What you typed is still here. `, h('button', { type: 'button', class: 'dir-load', onclick: load }, 'Load the current settings')] : errText(err).replace(/^Error: /, '')); }
+    catch (err) { say(err.status === 409 ? [`${DIR_OLD} What you typed is still here. `, h('button', { type: 'button', class: 'dir-load', onclick: load }, 'Load the current settings')] : errText(err).replace(/^Error: /, '').replace(/^./, (c) => c.toUpperCase())); }
     go.disabled = false;
   };
   m.dlg.oncancel = async (e) => {                            // Esc
@@ -539,7 +539,7 @@ async function dirPromptForm() {
 
 // All of this page to the other Echos of the network, in place of what they have; the Echo sends it itself (direct_peers.c)
 async function dirCopyAll() {
-  if (!await ask({ title: `Copy to ${dir.echos.join(', ').replace(/, (?=[^,]*$)/, ' and ')}?`, ok: 'Copy', body: ['What is on this page here replaces what is there: the AIs with their keys, listening and speaking, the connections, the town and the instructions. What the AIs remember is added to theirs.', 'It goes straight from Echo to Echo, sealed.'] })) return;
+  if (!await ask({ title: `Copy to ${dir.echos.join(', ').replace(/, (?=[^,]*$)/, ' and ')}?`, ok: 'Copy', body: ['What is on this page here replaces what is there: the AIs with their keys, listening and speaking, the connections, the town and the instructions. The calendars and what the AIs remember are added to theirs.', 'It goes straight from Echo to Echo, sealed.'] })) return;
   try {
     const { copied_to: yes, not_copied_to: no } = await (await echo.call('POST', '/api/direct', 'copy')).json();
     toast([yes.length && `Copied to ${yes.join(', ')}`, ...no.map((x) => `${x.echo}: ${x.why}`)].filter(Boolean).join('. ') || 'There is no other Echo now');

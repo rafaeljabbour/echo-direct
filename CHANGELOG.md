@@ -2,6 +2,12 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-26 — Your calendar
+
+- **"What's on my calendar on Monday?", "When is my dentist appointment?"** Add a Google, Outlook or iCloud calendar under **AI** > **Connections** >
+  **Add a calendar…**, by its secret address: no sign-in, no app. The AIs can read it, not change it.
+- "Remind me an hour before the dentist" works too: the Echo sets a reminder of its own.
+
 ## 2026-12-26 — It remembers
 
 - **"Remember that my sister is called Anna."** Every AI knows it from then on, also after a restart. "Forget it" works too.

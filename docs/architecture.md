@@ -130,7 +130,8 @@ through it, as only text passes. **Not planned until somebody wants it;** the co
 | Touch buttons for lights and scenes | drawing in the body, contents from the brain | touch works; no screen of this kind yet |
 | Music on several Echos | nothing to build | Music Assistant groups |
 | Routines | brain | at a time, once or again and again: `direct_tools.c`; by a phrase: something remembered (`direct_notes.c`), which the AI acts on by itself; not yet by what the Echo senses |
-| Google Calendar, Gmail: connections that need a sign-in | brain | fixed tokens only |
+| Calendars, to read | brain | `direct_calendar.c`, by their secret address, and `ical.c`, which reads the format and knows nothing of the network |
+| Writing to a calendar, Gmail: connections that need a sign-in | brain | fixed tokens only |
 | The Echo's own MCP server | brain | `direct_serve.c`; which tools are for programs only, or not for them, is a column of the list in `direct_tools.c` |
 
 ### Routines

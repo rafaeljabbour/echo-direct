@@ -12,11 +12,17 @@ PORT, WEB = 26155, 26156
 SPEECH = array.array("h", (int(6000 * math.sin(i * 0.1)) for i in range(12000))).tobytes()     # 0.5 s at 24 kHz
 seen, said, delay, long_speech = [], [""], [0], [False]
 fail = {}                                                   # service: (status, body) it answers with instead
+calendar = [None]                                           # what a GET is answered; None: 404
 script = {}                                                 # service: answers it gives first, one a request
 
 
 class Cloud(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
+
+    def do_GET(self):
+        if not self.path.startswith("/cal/"): return self.send_error(501)
+        seen.append((*self.path[1:].partition("/")[::2], dict(self.headers), b"")); out = (calendar[0] or "gone").encode()
+        self.send_response(200 if calendar[0] else 404); self.send_header("Content-Length", str(len(out))); self.end_headers(); self.wfile.write(out)
 
     def do_POST(self):
         body = self.rfile.read(int(self.headers["Content-Length"]))
@@ -221,6 +227,16 @@ def tools(request, proc, log, state, conf, at):
     assert "(1) The user's sister is called Anna. (2) The user likes tea." in knows() and "none" in told("claude", "Forget.", "forget", {"number": 9})["error"]
     assert told("claude", "Forget my sister.", "forget", {"number": 1}) == {"forgotten": 1} and "Anna" not in knows() and "(2) The user likes tea." in knows()
     print("ok   tools: what the user wants remembered goes along with every question, to every AI, until it is forgotten")
+    ics = lambda t: time.strftime("%Y%m%dT%H%M%SZ", time.gmtime(t)); noon = time.mktime((*time.localtime(time.time() + 86400)[:3], 12, 0, 0, 0, 0, -1)); d1 = day(noon); asked = lambda: sum(s[0] == "cal" for s in seen)
+    a = told("claude", "What is on?", "calendar", {}); assert "events" not in a and a["trouble"][0]["calendar"] == "Family" and "404" in a["trouble"][0]["not_read"], a
+    calendar[0] = "BEGIN:VCALENDAR\r\n" + "".join(f"BEGIN:VEVENT\r\nUID:{n}\r\nSUMMARY:{w}\r\n{x}\r\nEND:VEVENT\r\n" for n, (w, x) in enumerate((
+        ("Dentist\\, Dr. No", f"LOCATION:Main St\r\nDTSTART:{ics(noon)}\r\nDTEND:{ics(noon + 1800)}"), ("Garbage day", f"DTSTART;VALUE=DATE:{d1.replace('-', '')}\r\nRRULE:FREQ=WEEKLY"), ("Old", "DTSTART:20200101T100000Z")))) + "END:VCALENDAR\r\n"
+    a = told("claude", "And tomorrow?", "calendar", {"from": d1, "days": 1}); long = time.strftime("%A ", time.localtime(noon)) + d1
+    assert a == {"events": [{"what": "Garbage day", "all_day": long}, {"what": "Dentist, Dr. No", "start": f"{long} 12:00", "end": "12:30", "where": "Main St"}]}, a
+    assert asked() == 1; a = told("gemini", "Scout, when is the dentist?", "calendar", {"search": "DENTIST", "days": 1}); assert [x["what"] for x in a["events"]] == ["Dentist, Dr. No"] and not asked(), "read again so soon"
+    a = told("claude", "The garbage?", "calendar", {"search": "garbage"}); assert len(a["events"]) == 40 and "first" in a["note"] and "YYYY" in told("claude", "Soon?", "calendar", {"from": "soon"})["error"] and "a year" in told("claude", "In 2040?", "calendar", {"from": "2040-01-01"})["error"], a
+    assert "/cal/" not in text() and "K-cal" not in text(), "a calendar's address in the log"
+    print("ok   tools: the user's calendar, read when it is asked for and then kept a while; one that is not there: the AI is told")
     a = told("claude", "Louder.", "set_volume", {"change": 7}); assert 0 < a["volume"] <= 100, a
     f = os.path.join(state, "direct-timers.json"); saved = json.load(open(f)); assert os.stat(f).st_mode & 0o777 == 0o600 and saved[0]["repeat"] == 1, saved
     print("ok   tools: a reminder by the OpenAI kind of API, listed, kept in state; what makes no sense is refused in words")
@@ -249,6 +265,7 @@ def main():
                        {"title": "the workstation", "names": ["local"], "url": "http://127.0.0.1:9", "model": "qwen"}]}
     with open(os.path.join(state, "direct.json"), "w") as f: json.dump(conf, f)
     with open(os.path.join(state, "clock-from"), "w") as f: f.write("ha")
+    with open(os.path.join(state, "direct-calendars"), "w") as f: f.write(f"Family\t{at('cal')}/K-cal.ics\n")
 
     def talk(speech):                                       # a second of voice every four, or a silent room
         voice = array.array("h", (int(9000 * math.sin(i * 0.15) * (0.6 + 0.4 * math.sin(i * 0.002))) if speech and i < 24000 else 0 for i in range(64000)))

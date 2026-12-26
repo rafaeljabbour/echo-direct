@@ -54,6 +54,7 @@
 #include "web.h"
 #include "core.h"
 #include "direct.h"
+#include "direct_calendar.h"
 #include "direct_notes.h"
 #include "direct_peers.h"
 #include "direct_radio.h"
@@ -2307,6 +2308,7 @@ static void respond_secret(int fd, struct req *r, const char *name, char *secret
  *                    "plan {...}"      a reminder or routine, as the AIs set one: "text", "at", "repeat", "carry_out" (direct_tools.c)
  *                    "cancel <number>"   a timer, reminder or routine ("timers" of GET); 0: all
  *                    "remember <text>" | "forget <number>"   what the AIs are told with every question ("notes" of GET, direct_notes.c); 0: all
+ *                    "calendar add <hex>"   {title, url}, sealed as "save" is; read before it is kept (direct_calendar.c) | "calendar remove <title>"
  *                    "disconnect"      the phones connected by Bluetooth let go (a2dp_leave)
  *                    "copy"            all that "save" sets goes to the other Echos of the network, sealed -> peers_give()
  *                    "wake <id>"       the wake word ("wake" of GET)
@@ -2319,10 +2321,12 @@ static void direct_api(int fd, struct req *r)
 {
     int post = !strcmp(r->method, "POST"), code = 400; char err[300] = "", ej[640], o[700], what[20] = ""; uint8_t pub[32];
     if (!signed_ok(r, post)) { respond_json(fd, 401, "{\"error\":\"not logged in\"}"); return; }
-    if (post && !strncmp(r->body, "save ", 5)) {
-        size_t cap = strlen(r->body + 5) / 2 + 1; char *t = calloc(1, cap); int n = -1;
+    int add = post && !strncmp(r->body, "calendar add ", 13);
+    if (add || (post && !strncmp(r->body, "save ", 5))) {
+        const char *sealed = r->body + (add ? 13 : 5); size_t cap = strlen(sealed) / 2 + 1; char *t = calloc(1, cap); int n = -1;
         if (!t) { respond_sjson(fd, r, 503, "{\"error\":\"no memory\"}"); return; }
-        if ((n = unhex_any((uint8_t *)t, cap - 1, r->body + 5)) < 0 || unhex(pub, r->pub, 32) || seal2(pub, r->ctr, NULL, "hassmic seal 2", (uint8_t *)t, (size_t)n)) snprintf(err, sizeof err, "bad request");
+        if ((n = unhex_any((uint8_t *)t, cap - 1, sealed)) < 0 || unhex(pub, r->pub, 32) || seal2(pub, r->ctr, NULL, "hassmic seal 2", (uint8_t *)t, (size_t)n)) snprintf(err, sizeof err, "bad request");
+        else if (add) calendar_add(t, err, sizeof err);
         else if (direct_save(t, err, sizeof err) == -2) code = 409;
         crypto_wipe(t, cap); free(t);
     } else if (post && sscanf(r->body, "test %19s", what) == 1) {
@@ -2341,6 +2345,8 @@ static void direct_api(int fd, struct req *r)
         if (why) snprintf(err, sizeof err, "%s", why);
     } else if (post && sscanf(r->body, "forget %9[0-9]", what) == 1) {
         if (!notes_forget(atoi(what))) snprintf(err, sizeof err, "it is forgotten already");
+    } else if (post && !strncmp(r->body, "calendar remove ", 16)) {
+        if (calendar_remove(r->body + 16)) snprintf(err, sizeof err, "it is gone already");
     } else if (post && !strcmp(r->body, "copy")) {
         char *s = direct_give();
         respond_sjson(fd, r, s ? 200 : 503, s ? s : "{\"error\":\"no memory\"}"); free(s); return;

@@ -8,7 +8,7 @@
  *
  *   {"to": node, "at": unix time, "do": "room"}               -> {"room": the note on its settings page, "" for none}
  *   {... "do": "say", "from": room or "", "text": ...}        -> {"said": true} or {"no": why not}
- *   {... "do": "take", "settings": direct.json, keys and all, "notes": notes_put()} -> {"taken": true} or {"no": why not} */
+ *   {... "do": "take", "settings": direct.json, keys and all, "notes": notes_put(), "calendars": calendars_give()} -> {"taken": true} or {"no": why not} */
 #include "direct_peers.h"
 #include <arpa/inet.h>
 #include <pthread.h>
@@ -20,6 +20,7 @@
 #include "arb.h"
 #include "core.h"
 #include "direct.h"
+#include "direct_calendar.h"
 #include "direct_notes.h"
 #include "direct_tools.h"
 #include "direct_wire.h"
@@ -187,7 +188,7 @@ void peers_say(const char *name, const char *text, const struct limit *l, struct
 }
 void peers_give(const char *settings, struct buf *b)
 {
-    struct buf q = { 0 }; puts_(&q, "\"do\":\"take\",\"notes\":"); notes_put(&q); puts_(&q, ",\"settings\":"); puts_(&q, settings);
+    struct buf q = { 0 }; puts_(&q, "\"do\":\"take\",\"notes\":"); notes_put(&q); puts_(&q, ",\"calendars\":"); calendars_give(&q); puts_(&q, ",\"settings\":"); puts_(&q, settings);
     tell(NULL, &q, NULL, "copied_to", b);
     if (q.p) crypto_wipe(q.p, q.n);
     buf_free(&q);
@@ -221,7 +222,7 @@ static int take_here(const struct json *j, char *no, size_t cap)
     rc = direct_take(s.p && !s.bad ? s.p : "", no, cap);
     if (s.p) crypto_wipe(s.p, s.n);
     buf_free(&s);
-    if (!rc) notes_take(j, json_get(j, 0, "notes"));
+    if (!rc) { notes_take(j, json_get(j, 0, "notes")); calendars_take(j, json_get(j, 0, "calendars")); }
     return rc;
 }
 int peers_answer(const char *body, struct buf *out)

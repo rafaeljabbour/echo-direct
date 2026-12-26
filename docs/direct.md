@@ -72,6 +72,7 @@ The AI chooses these by itself; just ask. They run on the Echo ([`direct_tools.c
 | Reminders, once, daily, on weekdays or weekly | "Remind me at eight tomorrow to take the bins out" |
 | Routines: something the AI does by itself at a time | "Every weekday at seven, tell me the weather and play CBC Radio One" |
 | Remembering, for good | "Remember that my sister is called Anna", "When I say good morning, tell me the weather and play the news" |
+| Your calendars, once [added](#connections) | "What's on Monday?", "When is the dentist?", "Remind me an hour before the dentist" |
 | Time and date | "What day is it?" |
 | Weather, from [Open-Meteo](https://open-meteo.com) | "Do I need an umbrella tonight?" |
 | Volume | "A bit louder" |
@@ -241,6 +242,16 @@ It needs no key: Exa offers search and reading [without one](https://exa.ai/docs
 it does not put a number on, and can end that. If it says you ask too often, make a key of your own at Exa (in December 2026 a free
 account had $10 of use a month) and put it in with **Change** as the token.
 
+**A calendar:** press **Add a calendar…** and paste its secret address. Google, Outlook and iCloud give one to each calendar, for other programs to read it;
+the window says where to find it. No sign-in is needed, and there is nothing to renew. The Echo reads the calendar itself ([`direct_calendar.c`](../src/hassmic/direct_calendar.c)),
+so it does not count among the four services.
+
+- The AIs can look, not write: such an address allows no more.
+- It is read when you ask, and again after ten minutes. How soon a change shows under that address is up to the service.
+- Repeating events, moved and cancelled ones, whole days and other time zones are understood; a year back and a year ahead can be asked about.
+- **Whoever has the address can read the calendar**, so the Echo keeps it like a key: sent sealed, never shown again, not in the log. If it got out, make a new one where you
+  found it (at Google: **Reset**), and the old one stops working.
+
 - **Test** reads the list of tools again. Each has a switch: one that is off is not told to the AIs, and cannot be used.
 - Every question carries the list, so fewer tools make quicker and cheaper answers. At most 40 tools or 24 kB of them are
   told, in the order of the page. Home Assistant's own timers and clock are off at first, as the Echo has both.
@@ -318,6 +329,8 @@ If the speaking service fails there is no voice to say it: the ring shows an err
   kept in memory only.
 - Sound detection runs on the Echo: its audio is not kept or sent anywhere. Which sounds it heard and when, and when
   something last moved, are kept in memory only, and go to the AI when somebody asks about the room.
+- When you ask about your calendar, the Echo fetches it from the service that keeps it, and the AI you asked gets the events of the days in question: name, place and time, not the
+  notes or the guests.
 - With other Echos paired, the names they gave themselves (model and the end of the hardware address) go to the AI with
   each question, for Drop In. A Drop In itself goes straight from Echo to Echo, encrypted.
 - In a [live conversation](#live-conversations) all the sound of the room goes to that AI's provider until it ends, with the time, your

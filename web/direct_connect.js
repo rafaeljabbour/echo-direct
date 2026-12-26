@@ -18,11 +18,12 @@ const connCount = (n) => `${n} tool${n === 1 ? '' : 's'}`;
 const connConfig = (d = dir) => connAll(d).map((c, i) => ({ title: c.title, url: c.url, on: c.on, off: [...c.off], keep: `connection-${i}` }));
 
 const connCard = directCard({
-  id: 'connect', title: 'Connections', order: 40, open: false, of: () => [dir.direct, dir.connections],
+  id: 'connect', title: 'Connections', order: 40, open: false, of: () => [dir.direct, dir.connections, dir.calendars],
   summary: () => {
     if (!dir) return '';
     const on = connAll().filter((c) => c.on), bad = on.filter((c) => c.reads && !c.up);
-    return bad.length ? `${bad.map((c) => c.title).join(', ')}: no answer` : on.length ? on.map((c) => c.title).join(', ') : 'None: lights, music and web search can be connected';
+    bad.push(...dir.calendars.filter((c) => c.said)); on.push(...dir.calendars);
+    return bad.length ? `${bad.map((c) => c.title).join(', ')}: no answer` : on.length ? on.map((c) => c.title).join(', ') : 'None: lights, music, web search and calendars can be connected';
   },
   render: (el) => {
     if (!dir) { el.append(h('div', { class: 'row info' }, h('p', { class: 'help' }, 'Reading…'))); return; }
@@ -30,10 +31,11 @@ const connCard = directCard({
     el.append(...[
       h('div', { class: 'row info' }, h('p', { class: 'help' }, 'The Echo stays the brain, a connected service lends it hands: with Home Assistant you can say “Turn off the lights in the kitchen”. ',
         'What such a service answers goes to the AI you asked, like your question does.', dir.direct ? '' : ' Used when the Echo answers directly.')),
-      ...all.flatMap(connRow),
-      all.length < 4 ? h('div', { class: 'card-foot' }, ha ? null : h('button', { class: all.length ? '' : 'primary', onclick: () => connHaForm() }, 'Connect Home Assistant…'),
-        all.some((c) => connSame(c.url, CONN_SEARCH)) ? null : h('button', { onclick: connSearch }, 'Add web search…'),
-        h('button', { onclick: () => connForm() }, 'Add another service…')) : null,
+      ...all.flatMap(connRow), ...dir.calendars.map(connCalendar),
+      h('div', { class: 'card-foot' }, ...(all.length < 4 ? [ha ? null : h('button', { class: all.length ? '' : 'primary', onclick: () => connHaForm() }, 'Connect Home Assistant…'),
+        all.some((c) => connSame(c.url, CONN_SEARCH)) ? null : h('button', { onclick: connSearch }, 'Add web search…')] : []),
+        dir.calendars.length < 8 ? dirBtn('calendar', 'Add a calendar…', connCalendarForm) : null,
+        all.length < 4 ? h('button', { onclick: () => connForm() }, 'Add another service…') : null),
     ].filter(Boolean));
   },
 });
@@ -162,6 +164,35 @@ function connForm(i) {
     dirField('conn-url', 'Address', url, 'Usually ending in /mcp. Plain http:// only for a server in your own network.'),
     dirField('conn-key', 'Token', key, 'If the service wants one. It is sent sealed, never shown again, and goes to this address only.'));
   title.focus();
+}
+
+// ---------------------------------------------------------------- calendars (direct_calendar.c): read by the Echo itself, from their secret address
+
+function connCalendar(c) {
+  return h('div', { class: 'row info' },
+    h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, c.title), h('div', { class: 'row-val' }, 'Calendar, read only', h('span', { class: 'row-val-sub' }, c.host)),
+      c.said ? h('p', { class: 'help dir-test bad', role: 'status' }, h('b', {}, 'Not read the last time'), `: ${c.said}`) : null),
+    h('div', { class: 'ctl btns' }, dirBtn(`calendar ${c.title}`, 'Remove…', async () => {
+      if (!await ask({ title: `Remove ${c.title}?`, ok: 'Remove', danger: true, body: ['Its address goes from the Echo, and the AIs can no longer look into it. The calendar itself stays as it is.'] })) return;
+      try { await dirPost(`calendar remove ${c.title}`); toast(`${c.title} removed`); } catch (e) { toast(errText(e)); dirRefresh(); }
+    }, { 'aria-label': `Remove ${c.title}` })));
+}
+function connCalendarForm() {
+  const title = dirInput('cal-title', dir.calendars.length ? '' : 'Calendar', { maxlength: '60' }), url = dirInput('cal-url', '', { type: 'password', placeholder: 'https://…/basic.ics' });
+  const step = (where, ...x) => h('li', {}, h('b', {}, where), ': ', ...x);
+  dirForm('Add a calendar', async () => {
+    const t = title.value.trim(), u = url.value.trim();
+    if (!t) { title.focus(); return 'Give it a title.'; }
+    if (!/^(https?|webcal):\/\/\S+$/i.test(u)) { url.focus(); return 'That is not an address: it starts with https://'; }
+    await dirPost((ctr) => `calendar add ${hex(seal2(echo.k, ctr, enc.encode(JSON.stringify({ title: t, url: u })), 'hassmic seal 2'))}`);
+    toast(`${t} added`); return null;
+  }).show(dirField('cal-title', 'Title', title, 'Whose or what it is. The AIs read it.'),
+    dirField('cal-url', 'Secret address', url, 'Whoever has it can read the calendar, so it is sent sealed and never shown again. The AIs can look into the calendar, not change it.'),
+    h('div', { class: 'field help' }, h('b', {}, 'Where to find it, on a computer'), h('ul', { class: 'conn-steps' },
+      step('Google', 'open calendar.google.com, then Settings, click the calendar on the left, Integrate calendar, and copy “Secret address in iCal format”. A school or company may have switched it off.'),
+      step('Outlook', 'open outlook.com, then Settings, Calendar, Shared calendars. Choose it under “Publish a calendar”, press Publish and copy the ICS link.'),
+      step('iCloud', 'open icloud.com/calendar, then the button beside the calendar’s name, switch on Public Calendar and press Copy.'))));
+  (title.value ? url : title).focus();
 }
 
 // ---------------------------------------------------------------- the other way round: programs that use the Echo (direct_serve.c)

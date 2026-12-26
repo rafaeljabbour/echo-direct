@@ -2,13 +2,22 @@
 """What the settings page shows of direct mode (GET and POST /api/direct in src/hassmic/web.c), on build/hassmic-host: the
 timers and reminders and their cancelling, the wake word, where speech goes now, the one flag the page decides by, and
 that Home Assistant mode keeps its own answers."""
-import gzip, json, os, re, subprocess, sys, tempfile, time
+import gzip, http.server, json, os, re, subprocess, sys, tempfile, threading, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from webclient import Browser, req, wait_port
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PORT, WEB, MUSIC = 26158, 26159, 26157
 HOME, CLOUD = "http://127.0.0.1:9/v1", "https://cloud.example/v1"       # (nothing here asks them anything)
+
+
+class Calendars(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def do_GET(self):
+        out = {"/S3cret.ics": b"BEGIN:VCALENDAR\r\nVERSION:2.0\r\nEND:VCALENDAR\r\n", "/page": b"<!doctype html><title>Calendar</title>"}.get(self.path)
+        if self.path == "/moved": self.send_response(302); self.send_header("Location", "/S3cret.ics")
+        else: self.send_response(200 if out else 404)
+        self.send_header("Content-Length", str(len(out or b""))); self.end_headers(); self.wfile.write(out or b"")
 
 
 def main():
@@ -82,10 +91,19 @@ def main():
         st, a = post("remember  Mein Hund hei\u00dft \"Rex\".".encode()); assert st == 200 and a["notes"] == [{"number": 1, "text": 'Mein Hund hei\u00dft "Rex".'}], a
         for bad in (b"remember ", b"remember " + b"x" * 201, b"forget 9", b"forget x"): st, a = post(bad); assert st == 400 and a["error"] and len(get()["notes"]) == 1, (bad, a)
         assert [x["number"] for x in post(b"remember Tea, not coffee.")[1]["notes"]] == [1, 2] and [x["number"] for x in post(b"forget 1")[1]["notes"]] == [2] and os.stat(f("direct-notes")).st_mode & 0o777 == 0o600
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Calendars); threading.Thread(target=server.serve_forever, daemon=True).start(); at_ = f"http://127.0.0.1:{server.server_port}"
+        add = lambda title, url, more=b"": post(lambda c: b"calendar add " + b.seal2(c, json.dumps({"title": title, "url": url}).encode() + more).hex().encode()); names = lambda: [x["title"] for x in get()["calendars"]]
+        st, a = add("Family", at_ + "/S3cret.ics"); assert st == 200 and a["calendars"] == [{"title": "Family", "host": "127.0.0.1", "said": ""}], a
+        for t, u, why in (("family", at_ + "/moved", "already"), ("", at_ + "/moved", "title"), ("x" * 61, at_ + "/moved", "title"), ("Page", at_ + "/page", "not a calendar"), ("Gone", at_ + "/gone", "404"), ("Off", "http://127.0.0.1:9/x", "reached"),
+                          ("Plain", "http://cal.example/x.ics", "https"), ("File", "file:///etc/passwd", "address"), ("Two", at_ + "/moved x", "address"), ("Who", "https://me:pw@cal.example/x", "address")):
+            st, a = add(t, u); assert st == 400 and why in a["error"] and names() == ["Family"], (t, a)
+        assert add("Bad", at_ + "/moved", b"}")[0] == post(b"calendar add 00")[0] == post(b"calendar remove Nobody")[0] == 400 and add("K\u00fcche \"2\"", at_ + "/moved")[0] == 200 and names() == ["Family", "K\u00fcche \"2\""]
+        assert os.stat(f("direct-calendars")).st_mode & 0o777 == 0o600 and "S3cret" in word("direct-calendars") and "S3cret" not in raw() + word("log")
+        assert [x["title"] for x in post("calendar remove K\u00fcche \"2\"".encode())[1]["calendars"]] == ["Family"]; print("ok   calendars: read before they are kept, their address never shown or logged; what is none is refused in words")
         month = time.strftime("%Y-%m"); assert get()["usage"] == [], "last month's, or before"
         write("direct-usage", f"{month}\n9 95 Two words\n4 0 Haiku\nnonsense\n"); proc.terminate(); proc.wait(5); proc = run("direct"); b = Browser(WEB, b.sk); assert b.login() == "approved"
         assert get()["usage"] == [{"name": "Two words", "questions": 9, "live_s": 95}, {"name": "Haiku", "questions": 4, "live_s": 0}], get()["usage"]
-        assert get()["notes"] == [{"number": 2, "text": "Tea, not coffee."}] and post(b"forget 0")[1]["notes"] == []; print("ok   what the AIs remember: added and forgotten here, kept over a restart")
+        assert get()["notes"] == [{"number": 2, "text": "Tea, not coffee."}] and post(b"forget 0")[1]["notes"] == [] and names() == ["Family"] and post(b"calendar remove Family")[1]["calendars"] == []; print("ok   what the AIs remember: added and forgotten here, kept over a restart")
         print("ok   how much each AI was used this month: kept over a restart, an earlier month's gone")
         proc.terminate(); proc.wait(5); proc = run("esphome"); b = Browser(WEB, b.sk); assert b.login() == "approved", "the browser forgotten"
         assert json.loads(b.call("GET", "/api/direct")[2])["routes"][0]["tried"]["what"] == "unreachable", "how it did last, forgotten in a restart"

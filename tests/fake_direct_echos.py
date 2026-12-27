@@ -109,6 +109,7 @@ def main():
         assert a.net()["network"] != b.net()["network"] and not a.net()["members"], a.net()
         ask("What now?", *both); until(lambda: a.asked("messages") and b.asked("messages"), "both answer")
         assert not any(b"drop_in" in x for x in a.asked("messages")), "Drop In offered with nobody to call"
+        about = lambda e: json.dumps(json.loads(e.asked("messages")[0])["system"], ensure_ascii=False); assert "note on this speaker" not in about(a), about(a)
         quiet(*both); print("ok   not paired: they see each other, both answer, and the AI is offered no Drop In")
         # ------------------------------------------------------------ paired as the page says: first the one that is to change its network
         first, then = (a, b) if a.net()["others"][0]["state"] == "older" else (b, a); keep = then.net()["network"]
@@ -116,6 +117,8 @@ def main():
         pair(first, then); together(a, b); assert a.net()["network"] == keep, a.net()
         n = ask("What now?", *both); until(lambda: b.asked("messages") and a.rounds() > n[a], "the better one answers"); quiet(*both)
         assert not a.asked() and f"duck: {b.node} answers" in a.text(), a.text()[-900:]
+        assert "The user's note on this speaker, the room it stands in or what else tells it from others: \\\"K\u00fcche\\\"." in about(b), about(b)
+        print("ok   the AI is told the note on its Echo, its room; without one nothing of it")
         print("ok   paired with the volume buttons: only the one that heard better answers, the other ducks")
         ask("And then?", a); until(lambda: a.asked("messages"), "the other one is asked next"); quiet(*both); m = json.loads(a.asked("messages")[0])["messages"]; assert ["What now?" in json.dumps(x) for x in m] == [True, False, True, False, False] and m[3]["role"] == "assistant", m           # (the first is its own, from before they were paired)
         ask("Only one heard this.", a); until(lambda: a.asked("messages"), "a question"); quiet(*both); ask("What was it?", b); until(lambda: b.asked("messages"), "a question"); quiet(*both); assert b"Only one" not in b.asked("messages")[0], b.asked("messages")
@@ -253,6 +256,7 @@ def main():
         # ------------------------------------------------------------ a live conversation
         ask("Talk to buddy.", a); s = until(lambda: sessions and len(sessions[-1].audio) > 6400 and sessions[-1], "a live conversation", 12); a.room(False)
         assert not any("drop_in" in t["name"] for t in s.setup()[1]), "Drop In offered in a call"
+        assert 'note on this speaker, the room it stands in or what else tells it from others: "Living room".' in s.setup()[0], s.setup()[0]
         before = b.dropin()["attempt"]; assert b.page.call("POST", "/api/dropin", a.node.encode())[0] == 200
         until(lambda: b.dropin()["attempt"] > before and b.dropin()["state"] == "idle", "the answer to the Drop In"); assert b.dropin()["result"] == "busy" and not s.over, b.dropin()
         ask("What now?", b); until(lambda: b.asked("messages"), "the other Echo answers its own wake word"); quiet(b); assert not s.over and not a.asked(), "the conversation did not go on"

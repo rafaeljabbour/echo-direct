@@ -2,6 +2,11 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-27 — "Turn off the light" can mean the light in this room
+
+- **The AI is told which room its Echo stands in**, also in a live conversation: the note under the Echo's name, such as "Kitchen". Until now it knew the town only. Press **Add a note** if there is none.
+- A note that is no room, such as "the black one", does no harm: the AI gets it as your note. How often the right lamp is meant was not measured yet.
+
 ## 2026-12-27 — "Speak slower"
 
 - **One speed for everything that is spoken:** answers, reminders, live conversations, podcasts and audiobooks, with every voice. Say "speak slower", "read faster", "one and a half times" or "normal speed",

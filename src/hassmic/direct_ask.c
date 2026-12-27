@@ -23,6 +23,7 @@
 #include "json.h"
 #include "logread.h"
 #include "speech.h"
+#include "web.h"
 #include "../third_party/monocypher.h"
 
 #define CLOUD_S 30                          /* the longest a cloud service has for one request, or a service that another one stands in for */
@@ -182,12 +183,14 @@ static void use_tools(struct ai_said *s, enum tool_user who, int lent, int home,
     *read = now;
 }
 
-/* What every AI is told before a question: what always holds, how to talk, what it was asked to remember, the time, the place */
+/* What every AI is told before a question: what always holds, how to talk, what it was asked to remember, the time, the place.  The room is the note on the
+ * settings page, and told as a note: it may say "the black one" */
 void told_first(struct buf *b)
 {
-    static __thread char sys[4096]; char place[100];
+    static __thread char sys[4096]; char place[100], room[96]; web_note(room, sizeof room);
     puts_(b, ask_always); puts_(b, "\n\n"); puts_(b, conf_str(0, "prompt", ask_prompt, sys, sizeof sys)); puts_(b, "\n\n"); notes_tell(b); lists_tell(b); plans_now(b);
     if (conf_str(0, "place", "", place, sizeof place)[0]) { puts_(b, " The speaker is in "); puts_(b, place); puts_(b, "."); }
+    if (room[0]) { puts_(b, " The user's note on this speaker, the room it stands in or what else tells it from others: "); put_json(b, room); puts_(b, "."); }
 }
 
 /* T, an answer that its AI could not write to the end: up to its last whole sentence or line, and that there is more */

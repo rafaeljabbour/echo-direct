@@ -6,7 +6,7 @@ to end, what is said when it fails, and that no key is logged."""
 import array, asyncio, base64, json, math, os, re, signal, subprocess, sys, tempfile, threading, time
 from aiohttp import WSMsgType, web
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from webclient import SLOW, Browser, microphone, wait_port
+from webclient import SLOW, Browser, cap_pos, microphone, wait_port
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WHICH = sys.argv[1] if len(sys.argv) > 1 else "gemini"
@@ -356,7 +356,10 @@ def main():
         until(lambda: "trying" not in json.dumps(get()), "what that save tests")
         open(second, "w").close(); n, m = len(sessions), ended(); seen.clear(); word(); s = until(lambda: len(sessions) > n and sessions[-1], "a conversation by its wake word", 14)
         until(lambda: len(s.audio) > s.RATE * 5, "the request's sound"); assert not paths() and max(array.array("h", bytes(s.audio))) > 1000, paths(); proc.send_signal(signal.SIGUSR2); over(s, "the button", m)
-        n, m = len(sessions), ended(); t0 = time.time(); proc.send_signal(signal.SIGUSR1); s = until(lambda: len(sessions) > n and sessions[-1], "a conversation by its wake word alone"); assert 1.4 < time.time() - t0 < 4 and not paths()
+        # 1.5 s of the microphone from the word's end, which SIGUSR1 puts 0.13 s back; read from the file 0.13 s at a time, hence 1.2 at the least.
+        # Not by the clock: a capture held up by a busy computer catches up, faster than real time
+        n, m = len(sessions), ended(); t0, at = time.time(), cap_pos(proc.pid, cap); proc.send_signal(signal.SIGUSR1); s = until(lambda: len(sessions) > n and sessions[-1], "a conversation by its wake word alone")
+        heard = (cap_pos(proc.pid, cap) - at) % os.path.getsize(cap) / 32000; assert heard >= 1.2 and time.time() - t0 < 4 and not paths(), (heard, time.time() - t0, paths())
         until(lambda: len(s.audio) > 6400, "the microphone"); s.tool(("set_timer", {"seconds": 3})); until(lambda: s.told(), "a timer"); proc.send_signal(signal.SIGUSR2); over(s, "the button", m)
         k = text().count("ringing)"); until(lambda: text().count("ringing)") > k, "the ring"); k = text().count("alarm: off (said stop)"); n = len(sessions); seen.clear(); said[0] = "Stop."; word(); until(lambda: text().count("alarm: off (said stop)") > k, "the ring's end", 12)
         time.sleep(0.7); assert len(sessions) == n and paths() == ["transcriptions"], paths(); os.unlink(second)

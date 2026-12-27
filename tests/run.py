@@ -282,7 +282,9 @@ def checkers(tmp):
     """for a build with GCC's checkers in it (make test-asan, test-tsan; no other build looks at these): where they
     write what they find"""
     to = f"log_path={tmp}/checker"
-    return {"ASAN_OPTIONS": f"{to}:detect_leaks=0:handle_sigill=1",
+    # (verify_asan_link_order: a test's own clock, LD_PRELOAD=build/fasttime.so, comes before the checker's library, which
+    # would not start then.  It still sees every call: the clock hands them on)
+    return {"ASAN_OPTIONS": f"{to}:detect_leaks=0:handle_sigill=1:verify_asan_link_order=0",
             "TSAN_OPTIONS": f"{to}:suppressions={ROOT}/tests/tsan.supp:history_size=4"}
 
 

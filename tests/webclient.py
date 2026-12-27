@@ -45,6 +45,7 @@ def wait_port(*ports, secs=20):
         while time.monotonic() < end:
             try: socket.create_connection(("127.0.0.1", p), 0.2).close(); break
             except OSError: time.sleep(0.05)
+        else: raise AssertionError(f"nothing listens on port {p} after {secs} s: hassmic did not start, or died")
 
 
 class Browser:

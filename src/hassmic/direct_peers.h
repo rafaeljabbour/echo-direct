@@ -18,8 +18,11 @@ void peers_say(const char *name, const char *text, const struct limit *l, struct
  * 3 (PEERS_SPEAK): a repeat as a rule (direct_repeat.h) */
 #define PEERS_SPEAK 3
 void peers_tool(const char *name, const char *tool, const struct json *j, int args, int speaks, int home, const struct limit *l, struct buf *b);
-/* The same at all others, at the same time as it was made here: into B a member ",<name>: what it tells" for each */
+/* The same at all others, all asked at the same time, for 4 s at most: into B a member ",<name>: what it tells" for each, {"error"} also for one that was there
+ * within a day and is not now */
 void peers_tool_all(const char *tool, const struct json *j, int args, int home, const struct limit *l, struct buf *b);
+int  peers_known(void);                     /* how many others there are, or were within a day */
+void peers_timers(struct buf *b);           /* what is set at each of them, for the settings page: [{"echo": its name, "timers": plans_items()}], or "why" there is no answer.  As long as peers_tool_all */
 /* The Echos that heard the last wake word too; what was asked with it, done and answered here goes to them: the next question may be theirs.  HOME: it was said to an
  * AI at home, and theirs in the cloud do not get it */
 #define PEERS 16

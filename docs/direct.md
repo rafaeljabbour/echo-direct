@@ -188,6 +188,7 @@ means that it worked. Pair a third one with any of them. An Echo Input has no vo
 |---|---|
 | "tell everyone that dinner is ready" | the others say it aloud, but for those in **Do not disturb** |
 | "set a timer for nine minutes in the kitchen", "turn the bedroom down", "play jazz in the kitchen" | it happens there |
+| "how long is left on the kitchen timer?" | any Echo knows what is set in every room, and the Overview shows it under the room's name. One that is off, or older, is said to be so |
 | "drop in on the kitchen" | you talk to whoever is there ([more](wiki/Drop-In.md)) |
 
 Keep them all on the same version. We have tried two, an Echo 2 and an Echo Show 8 (1st gen); three and four only as programs on a PC. More: [Several Echos](wiki/Several-Echos.md).

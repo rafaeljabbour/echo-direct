@@ -2,6 +2,12 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-27 — The kitchen timer, asked from the bedroom
+
+- **Every paired Echo knows what is set in the whole home.** "How long is left on the kitchen timer?" works in any room, and the Overview of each Echo shows the timers, alarms and reminders of the others under their
+  room's name, on the phone in the garden too. Nothing is copied: each still rings only where it was set. To change one from the page, open that Echo's page.
+- An Echo that is off, or on an older version, is said to be so instead of looking as if nothing were set there. All are asked at the same time, for four seconds at most; one that went off is named for a day.
+
 ## 2026-12-27 — "Turn off the light" can mean the light in this room
 
 - **The AI is told which room its Echo stands in**, also in a live conversation: the note under the Echo's name, such as "Kitchen". Until now it knew the town only. Press **Add a note** if there is none.

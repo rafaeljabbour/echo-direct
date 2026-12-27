@@ -150,18 +150,31 @@ function homePlan() {
     h('div', { class: 'field', role: 'group', 'aria-label': 'How often' }, h('label', { for: 'plan-how' }, 'How often'), how, weekly, says));
   paint(); kinds[0].focus();
 }
+// What is set at the other Echos: [{echo, timers} or {echo, why}], as of homeElseAt.  Asked apart from the rest, which must not wait for one that is off
+let homeElse = [], homeElseAt = 0, homeElseBusy = false;
+async function homeOthers() {
+  if (homeElseBusy || curPage !== 'overview' || document.hidden || !(dir.known || homeElse.length)) return;
+  homeElseBusy = true;
+  try { homeElse = (await echo.call('GET', '/api/direct-timers')).json(); homeElseAt = Date.now(); directHomePaint(); } catch (e) { console.error(e); }
+  homeElseBusy = false;
+}
+// A row for T, which an Echo told at the time AT, with BUTTONS
+function homeTimer(t, at, buttons) {
+  const signs = { timer: 'timer', alarm: 'alarm', reminder: 'bell', routine: 'refresh' }, clock = (x) => new Date(x).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const end = at + t.left_s * 1000, timer = t.kind === 'timer', name = t.text ? big(t.text) + (timer ? ' timer' : '') : big(t.kind);
+  const when = t.rings ? 'It rings now' : t.snoozed ? `Snoozed, rings again at ${clock(end)}` : timer ? `rings at ${clock(end)}` : homeWhen(end, t.repeat) + (t.with ? `, with ${t.with}` : '');
+  return h('div', { class: `row info home-timer${t.rings ? ' rings' : ''}`, 'data-end': String(end) }, h('span', { class: 'home-kind' }, icon(signs[t.kind])), h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, name),
+    h('div', { class: 'row-val' }, timer ? h('span', { class: 'home-left', 'data-end': String(end) }, homeLeft((end - Date.now()) / 1000)) : null, h('span', { class: 'row-val-sub' }, when))),
+    buttons ? h('div', { class: 'ctl btns' }, buttons) : null);
+}
 function homeTimers() {
   const doIt = async (body, done) => { try { await dirPost(body); toast(done); } catch (e) { toast(errText(e)); dirRefresh(); } };
-  const list = [...dir.timers].sort((a, b) => a.left_s - b.left_s), signs = { timer: 'timer', alarm: 'alarm', reminder: 'bell', routine: 'refresh' }, clock = (t) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-  return titled('Alarms, timers and reminders', ...list.map((t) => {
-    const end = dirAt + t.left_s * 1000, timer = t.kind === 'timer', name = t.text ? big(t.text) + (timer ? ' timer' : '') : big(t.kind);
-    const when = t.rings ? 'It rings now' : t.snoozed ? `Snoozed, rings again at ${clock(end)}` : timer ? `rings at ${clock(end)}` : homeWhen(end, t.repeat) + (t.with ? `, with ${t.with}` : '');
-    return h('div', { class: `row info home-timer${t.rings ? ' rings' : ''}`, 'data-end': String(end) }, h('span', { class: 'home-kind' }, icon(signs[t.kind])), h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, name),
-      h('div', { class: 'row-val' }, timer ? h('span', { class: 'home-left', 'data-end': String(end) }, homeLeft((end - Date.now()) / 1000)) : null, h('span', { class: 'row-val-sub' }, when))),
-      h('div', { class: 'ctl btns' }, t.rings ? [h('button', { class: 'small', 'data-k': 'snooze', onclick: () => doIt('ring snooze', 'It rings again in nine minutes') }, 'Snooze'), h('button', { class: 'small primary', 'data-k': 'stop', onclick: () => doIt('ring stop', 'Stopped') }, 'Stop')]
-        : [timer ? h('button', { class: 'small', 'data-k': `more ${t.number}`, 'aria-label': `Five minutes more for the timer ${t.text}`, onclick: () => doIt(`plan {"kind":"timer","number":${t.number},"add_seconds":300}`, 'Five minutes more') }, '+5 min') : null,
-          h('button', { class: 'small', 'data-k': `cancel ${t.number}`, 'aria-label': `Cancel the ${t.kind} ${t.text}`, onclick: () => doIt(`cancel ${t.number}`, `${big(t.kind)} cancelled`) }, 'Cancel')]));
-  }), list.length ? null : h('div', { class: 'row info' }, h('p', { class: 'help' }, `Nothing is planned. Say “${homeWake()}, wake me at seven”, “set a timer for ten minutes”, “remind me at eight tomorrow to take the bins out” or “every weekday at seven, tell me the weather and play the news”.`)),
+  const sorted = (x) => [...x].sort((a, b) => a.left_s - b.left_s), list = sorted(dir.timers), away = homeElse.filter((x) => x.why || x.timers.length);
+  return titled('Alarms, timers and reminders', ...list.map((t) => homeTimer(t, dirAt,
+    t.rings ? [h('button', { class: 'small', 'data-k': 'snooze', onclick: () => doIt('ring snooze', 'It rings again in nine minutes') }, 'Snooze'), h('button', { class: 'small primary', 'data-k': 'stop', onclick: () => doIt('ring stop', 'Stopped') }, 'Stop')]
+      : [t.kind === 'timer' ? h('button', { class: 'small', 'data-k': `more ${t.number}`, 'aria-label': `Five minutes more for the timer ${t.text}`, onclick: () => doIt(`plan {"kind":"timer","number":${t.number},"add_seconds":300}`, 'Five minutes more') }, '+5 min') : null,
+        h('button', { class: 'small', 'data-k': `cancel ${t.number}`, 'aria-label': `Cancel the ${t.kind} ${t.text}`, onclick: () => doIt(`cancel ${t.number}`, `${big(t.kind)} cancelled`) }, 'Cancel')])), list.length ? null : h('div', { class: 'row info' }, h('p', { class: 'help' }, `Nothing is planned${away.length ? ' here' : ''}. Say “${homeWake()}, wake me at seven”, “set a timer for ten minutes”, “remind me at eight tomorrow to take the bins out” or “every weekday at seven, tell me the weather and play the news”.`)),
+  away.map((x) => [h('div', { class: 'sub-head home-room' }, x.echo), x.why ? h('div', { class: 'row info' }, h('p', { class: 'help' }, `What is set there is not known: ${x.why}.`)) : sorted(x.timers).map((t) => homeTimer(t, homeElseAt))]),
   h('div', { class: 'card-foot' }, h('button', { class: 'small', 'data-k': 'plan', onclick: homePlan }, 'Plan something…'), list.length > 1 ? h('button', { class: 'small', 'data-k': 'cancel 0', onclick: async () => { if (await ask({ title: 'Cancel all of them?', ok: 'Cancel them all', danger: true, body: [`All ${list.length} of them are gone then, alarms and those that repeat too.`] })) doIt('cancel 0', 'All cancelled'); } }, 'Cancel all…') : null));
 }
 
@@ -208,9 +221,10 @@ function directHomePaint() {
   ovEchos.classList.toggle('hidden', !others.size);
   if (others.size) keepFocus(ovEchos, drawOvEchos);
   if (!dir) return;
+  const due = (list, at) => list.map((t) => [t.number, t.text, t.rings, t.snoozed, Math.round((at / 1000 + t.left_s) / 5)]);
   // drawn anew only when it says something else: nothing moves under the hand, and a screen reader is not told twice
   const sig = JSON.stringify([dir.routes, dir.listen, dir.speak, dir.hears, dir.speaks, dir.wish, dir.place, dir.wake, dir.update, dir.trouble && [dir.trouble.who, dir.trouble.what, dirAgo(dir.trouble.ago_s)],
-    dir.timers.map((t) => [t.number, t.text, t.rings, t.snoozed, Math.round((dirAt / 1000 + t.left_s) / 5)]), dir.lists, homeMonth(), settingValue('mute'), state.clock && state.clock.warn, searchAsks(), updAsks()]);
+    due(dir.timers, dirAt), homeElse.map((x) => [x.echo, x.why, x.timers && due(x.timers, homeElseAt)]), dir.lists, homeMonth(), settingValue('mute'), state.clock && state.clock.warn, searchAsks(), updAsks()]);
   if (sig === homeSig) return;
   homeSig = sig; homeAsked = false;
   for (const [box, draw] of [[homeBox.now, homeStatus], [homeBox.timers, homeTimers], [homeBox.lists, homeLists], [homeBox.say, () => (homeMissing().length ? '' : homeTry())]]) keepFocus(box, () => box.replaceChildren(draw()));

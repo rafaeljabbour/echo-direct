@@ -102,7 +102,7 @@ def scenes(way):
             yield "tools without end: the seventh time it has to answer"
             e.stop(); e.write("direct-timers.json", json.dumps([{"number": i + 1, "reminder": 1, "repeat": 0, "total": 0, "due": int(time.time()) + 9000 + i, "text": f"caf\u00e9 {i} " + "x" * 105} for i in range(40)])); e.start()
             told = lambda t: next(x[2] for x in t if x[0] == "told")
-            talks, _, _ = e.ask("What is coming?", way.use(("call_1", "list_timers", {})), way.say("A lot.")); all_ = told(talks[1]); assert len(all_["timers_and_reminders"]) == 40, all_
+            talks, _, _ = e.ask("What is coming?", way.use(("call_1", "list_timers", {})), way.say("A lot.")); all_ = told(talks[1]); assert len(all_["here"]["timers_and_reminders"]) == 40, all_
             asked = [e.ask(f"Question {i}?", way.use(("call_1", "list_timers", {})), way.say("Yes."))[0][0] for i in range(6)]; whole = [[x[2] for x in t if x[0] == "told"] for t in asked]
             assert all(x == all_ for t in whole for x in t), "what a tool told was cut"
             size = len(json.dumps(all_)); assert [len(t) for t in whole] == [min(i + 1, 32000 // size) for i in range(6)] and [x[0] for x in asked[5]] == ["user", "used", "told", "assistant"] * len(whole[5]) + ["user"], ([len(t) for t in whole], size)

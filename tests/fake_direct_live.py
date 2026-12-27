@@ -247,7 +247,7 @@ def main():
         print("ok   faster in the middle of it: as long as it should be, at its pitch" + (", and the service is told how much of its own sound was heard" if WHICH == "openai" else ""))
         # ------------------------------------------------------------ tools
         s.tool(("set_timer", {"seconds": 300, "label": "tea"}), ("list_timers", {})); r = until(lambda: len(s.told()) == 2 and s.told(), "the tools' answers")
-        assert r[0][0] == "f0" and r[0][2]["started"] and r[1][0] == "f1" and r[1][2]["timers_and_reminders"][0]["text"] == "tea", r
+        assert r[0][0] == "f0" and r[0][2]["started"] and r[1][0] == "f1" and r[1][2]["here"]["timers_and_reminders"][0]["text"] == "tea", r
         if WHICH == "openai":
             until(lambda: s.got[-1]["type"] == "response.create", "asked to go on"); s.begin(); s.send(type="response.done", response={"status": "completed", "output": [{"type": "function_call", "call_id": "f9", "name": "list_timers", "arguments": "{}"}]}); s.send(type="response.created", response={})
             until(lambda: len(s.told()) == 3, "the third tool"); time.sleep(0.3); n = len(s.got); s.busy = False; s.send(type="response.done", response={"status": "completed", "output": []}); until(lambda: len(s.got) > n and s.got[-1]["type"] == "response.create", "asked to go on, once the answer under way was over")

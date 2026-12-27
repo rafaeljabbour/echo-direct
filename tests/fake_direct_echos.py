@@ -143,9 +143,16 @@ def main():
         # ------------------------------------------------------------ a tool used there
         timers = lambda e: [(x["kind"], x["text"]) for x in json.loads(e.page.call("GET", "/api/direct")[2])["timers"]]
         d_ = use(a, "set_timer", echo="K\u00fcche", seconds=600, label="pasta"); assert "error" not in d_ and timers(b) == [("timer", "pasta")] and not timers(a), (d_, timers(a), timers(b))
-        assert names(tool(a, "set_timer")) == names(tool(a, "radio")) == names(tool(a, "list_timers")) == ["here", "K\u00fcche"] and tool(a, "set_timer")["input_schema"]["required"] == ["echo", "seconds"] and tool(a, "list_timers")["input_schema"]["required"] == ["echo"] and "Living room" in tool(a, "radio")["input_schema"]["properties"]["echo"]["description"] and "echo" not in tool(a, "get_weather")["input_schema"]["properties"], tool(a, "set_timer")
-        d_ = use(a, "list_timers", echo="K\u00fcche"); assert [x["text"] for x in d_["timers_and_reminders"]] == ["pasta"], d_
-        d_ = use(a, "list_timers", echo="here"); assert not d_["timers_and_reminders"], d_
+        assert names(tool(a, "set_timer")) == names(tool(a, "radio")) == names(tool(a, "cancel_timer")) == ["here", "K\u00fcche"] and tool(a, "set_timer")["input_schema"]["required"] == ["echo", "seconds"] and "echo" not in tool(a, "list_timers")["input_schema"]["properties"] and "Living room" in tool(a, "radio")["input_schema"]["properties"]["echo"]["description"] and "echo" not in tool(a, "get_weather")["input_schema"]["properties"], tool(a, "set_timer")
+        # those of the home, asked in any room, and on the page of any Echo; it rings where it was set only (below)
+        texts = lambda d: {k: [x["text"] for x in v["timers_and_reminders"]] for k, v in d.items() if "error" not in v}; at_others = lambda e: json.loads(e.page.call("GET", "/api/direct-timers")[2])
+        d_ = use(a, "list_timers"); assert texts(d_) == {"here": [], "K\u00fcche": ["pasta"]} and "min" in d_["K\u00fcche"]["timers_and_reminders"][0]["left"], d_
+        d_ = use(b, "list_timers"); assert texts(d_) == {"here": ["pasta"], "Living room": []}, d_
+        d_, = at_others(a); assert d_["echo"] == "K\u00fcche" and [(x["kind"], x["text"]) for x in d_["timers"]] == [("timer", "pasta")] and 500 < d_["timers"][0]["left_s"] <= 600, d_
+        assert at_others(b) == [{"echo": "Living room", "timers": []}] and [json.loads(e.page.call("GET", "/api/direct")[2])["known"] for e in both] == [1, 1], at_others(b)
+        for _ in range(40): at_others(a)                                                   # (a page asks again and again: that takes no place among what is taken once only)
+        assert use(a, "set_volume", echo="K\u00fcche", how="to", percent=33) == {"volume": 33}
+        print("ok   the home's timers: asked in the other room and on its page, by the room's name")
         d_ = use(a, "set_volume", echo="K\u00fcche", how="to", percent=33); assert d_ == {"volume": 33}, d_; d_ = use(a, "set_volume", how="up_by", percent=0); assert d_["volume"] != 33, d_
         d_ = use(a, "set_volume", echo="K\u00fcche"); assert "how is" in d_["error"], d_
         fast = lambda e: json.loads(e.page.call("GET", "/api/direct")[2])["speed"]; d_ = use(a, "set_speed", echo="K\u00fcche", how="slower"); assert d_ == {"speed_percent": 85} and (fast(a), fast(b)) == (100, 85), (d_, fast(a), fast(b))
@@ -209,7 +216,7 @@ def main():
         r = rounds(a, ("calendar", {}), ("lists", {"do": "add", "list": "shopping", "items": [KEPT]})); assert r[1]["added"] == [KEPT], r; until(lambda: KEPT in lists(b)[0]["items"], "the item at the other one", 5)
         r = rounds(b, ("lists", {"do": "read", "list": "shopping"}), far); assert r[0]["now_on_it"] == ["Milk", KEPT] and shut(r[1]), r
         r = rounds(a, ("calendar", {}), ("set_reminder", {"echo": "K\u00fcche", "text": KEPT, "at": soon})); assert r[1]["set"] and timers(b) == [("reminder", KEPT)], r
-        r = rounds(b, ("list_timers", {"echo": "here"}), far); assert shut(r[1]), r; r = rounds(a, ("list_timers", {"echo": "K\u00fcche"}), far); assert r[0]["timers_and_reminders"][0]["text"] == KEPT and shut(r[1]), r
+        r = rounds(b, ("list_timers", {}), far); assert shut(r[1]), r; r = rounds(a, ("list_timers", {}), far); assert r[0]["K\u00fcche"]["timers_and_reminders"][0]["text"] == KEPT and shut(r[1]), r
         until(lambda: notes(a) == notes(b) == ["Tea."], "one note, the user's", 5); page(a, b"forget 0"); page(a, b'list {"do":"clear","list":"shopping"}'); until(lambda: not lists(b) and not notes(b), "cleared for both", 5)
         assert use(a, "cancel_timer", echo="K\u00fcche", number=0, kind="reminder") == {"cancelled": 1}
         print("ok   kept after text from outside at one Echo: on the shared list, and as a reminder set at the other, it is text from outside to a question there, and from here")
@@ -217,6 +224,7 @@ def main():
         page(a, b"remember Tea."); until(lambda: notes(b) == ["Tea."], "a note for both", 5); b.stop(); b.env["HASSMIC_PEER_SPEAKS"] = "0"; b.start(ARB); together(a, b); at_ = time.strftime("%Y-%m-%dT%H:%M", time.localtime(time.time() + 7200))
         d_ = use(a, "set_reminder", echo="K\u00fcche", text="Vitamins", at=at_, repeat="FREQ=WEEKLY;INTERVAL=2;BYDAY=TH"); assert "older" in d_.get("error", "") and not timers(b), (d_, timers(b))
         assert use(a, "set_reminder", echo="K\u00fcche", text="Vitamins", at=at_)["set"] and use(a, "cancel_timer", echo="K\u00fcche", number=0, kind="reminder") == {"cancelled": 1}
+        assert texts(use(a, "list_timers")) == {"here": [], "K\u00fcche": []}         # (what it can always do is asked of it)
         page(a, b"forget 0"); page(a, b"remember Bruno is the dog."); until(lambda: "Bruno is the dog." in notes(b), "what it can be told", 5); time.sleep(1); assert notes(b) == ["Bruno is the dog.", "Tea."] and notes(a) == ["Bruno is the dog."], (notes(a), notes(b))
         b.stop(); del b.env["HASSMIC_PEER_SPEAKS"]; b.start(ARB); together(a, b); until(lambda: notes(a) == notes(b) == ["Bruno is the dog."], "the same once it is updated", 15); page(a, b"forget 0"); until(lambda: not notes(b), "forgotten at both", 5)
         print("ok   an Echo of an older version is not asked for what it would misunderstand: days to repeat on, and what is forgotten; updated, it has the same")
@@ -232,6 +240,7 @@ def main():
         print("ok   switched on with an old time and then told the right one: an Echo takes what another sends, and not what it was sent before")
         n = len(between); assert announce(a, "K\u00fcche")["said_at"] == ["K\u00fcche"]; once = [x for x, *_ in between[n:] if post(PORTS["echo-b"], x)[0] == 403]; assert once          # (what is taken once only, sent again)
         b.stop(); d_ = announce(a, "K\u00fcche"); assert d_["said_at"] == [] and d_["not_said_at"][0]["echo"] == "K\u00fcche" and d_["not_said_at"][0]["why"], d_
+        d_ = use(a, "list_timers"); assert d_["here"] == {"timers_and_reminders": []} and "not there" in d_["K\u00fcche"]["error"], d_; began = time.monotonic(); d_, = at_others(a); assert time.monotonic() - began < 6; assert d_["echo"] == "K\u00fcche" and "not there" in d_["why"] and "timers" not in d_, d_
         open(os.path.join(b.dir, "direct-timers.json"), "w").write(json.dumps([{"number": 1, "reminder": 3, "days": 127, "total": 0, "due": int(time.time()) + 3, "text": "work"}]))
         b.start(ARB); together(a, b); print("ok   one that is not there, or off: the AI is told")
         assert [post(PORTS["echo-b"], x)[0] for x in once] == [403] * len(once); print("ok   what one Echo sent another is not taken a second time, after a restart neither")

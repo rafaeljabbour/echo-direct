@@ -96,7 +96,8 @@ static const struct tool { const char *name, *about, *params; int users, (*when)
       "\"carry_out\":{\"type\":\"boolean\",\"description\":\"true when something has to be done or looked up at that time, such as the weather, the news, music or a device: "
       "you are then given text as a request, with your tools. Otherwise text is only read out\"},"
       AT REPEAT "},\"required\":[\"text\",\"at\"]}", 0, NULL, 1, .kept = plans_reminder, .lasts = a_routine },
-    { "list_timers", "All running timers and coming alarms, reminders and routines, with their numbers and the time left.", "{\"type\":\"object\",\"properties\":{}}", 0, NULL, 1, .tell = plans_list },
+    { "list_timers", "All running timers and coming alarms, reminders and routines in the home, with their numbers and the time left: those of this speaker, and by its name those of each other one. "
+      "An error at a name: that one could not be asked, so what is set there is not known; say so. To change or cancel one there, give its name as echo.", "{\"type\":\"object\",\"properties\":{}}", 0, NULL, 2, .tell = plans_list },
     { "change_timer", "Changes a timer, an alarm, a reminder or a routine that is set: more or less time, another time, another repeat, other words. For \"five more minutes\", \"no, make it eight\". "
       "What you leave out stays as it is: do not ask for it.",
       "{\"type\":\"object\",\"properties\":{\"kind\":{\"type\":\"string\",\"enum\":[\"timer\",\"alarm\",\"reminder\",\"routine\"]},"

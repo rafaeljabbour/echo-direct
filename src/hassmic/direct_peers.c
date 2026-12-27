@@ -7,6 +7,7 @@
  * for and when it was made, and one that has something done is taken once: a recording of it is worth nothing to anybody.
  *
  *   {"to": node, "at": unix time, "speaks": PEERS_SPEAK, "do": "room"} -> {"room": the note on its settings page, "" for none, "speaks", and shared_sum() of each thing they share}
+ *   {... "do": "timers"}                                     -> {"timers": plans_items()}, for the settings page
  *   {... "do": "notes", "notes": shared_give() of some}       -> {"notes": shared_give() of all}; the same with "lists"; without what is gone to one that does not speak 2
  *   {... "do": "say", "from": room or "", "text": ...}        -> {"said": true} or {"no": why not}
  *   {... "do": "tool", "name": ..., "args": {...}}            -> {"told": what the tool told, as JSON} or {"no": why not}; "home": true where an AI at home asks, as in a turn that was said to one
@@ -28,6 +29,7 @@
 #include "direct_lists.h"
 #include "direct_notes.h"
 #include "direct_phone.h"
+#include "direct_plans.h"
 #include "direct_talk.h"
 #include "direct_trust.h"
 #include "direct_tools.h"
@@ -38,6 +40,7 @@
 #include "../third_party/monocypher.h"
 
 #define FRESH_MS 60000
+#define KNOWN_MS (24 * 3600 * 1000LL)        /* one that is gone is still named so long: a timer there runs no longer than that */
 #define ASK_MS 4000
 #define TOOL_MS 12000                       /* (finding a radio station takes a while) */
 #define SKEW_S 90                           /* how far two clocks may be apart */
@@ -70,7 +73,7 @@ static char *opened(const char *s, const uint8_t key[32], const uint8_t *ad, uin
 
 /* ---------------------------------------------------------------- asking another */
 
-static const char OLDER[] = "its software is older and cannot do this yet";
+static const char ODD[] = "it gave no answer that makes sense", OLDER[] = "its software is older and cannot do this yet";
 static int speaks(void) { const char *t = getenv("HASSMIC_PEER_SPEAKS"); return t ? atoi(t) : PEERS_SPEAK; }      /* (tests: 0, as an Echo of before December 26, 2026, which says nothing of it) */
 static void put_speaks(struct buf *b) { if (speaks()) putf(b, "\"speaks\":%d,", speaks()); }
 static int its_speaks(const struct json *j) { return (int)json_int(j, json_get(j, 0, "speaks"), 0); }
@@ -88,7 +91,7 @@ static char *ask(const char *node, const struct buf *ask, int ms, const struct l
     if (body.n > WEB_PEER_MAX) *why = "it is too much to send";
     else if (!wire_post(&(struct post){ .base = at, .path = "/api/direct-peer", .auth = "", .key = "", .headers = (const char *const[]){ "Content-Type: text/plain", NULL }, .connect_s = 2,
                                    .total_s = limit_s(limit_end(l, ms)), .stop = l ? l->stop : NULL }, &body, &out, &f)) {
-        *why = "it gave no answer that makes sense";
+        *why = ODD;
         if (out.p && !out.bad && (text = opened(out.p, key, nonce, back)) && json_parse(j, text, strlen(text))) { free(text); text = NULL; }
     } else if (f.status == 404) *why = OLDER;
     else if (f.status == 403) *why = "it did not take the request; the clock of one of the two may be wrong";
@@ -105,13 +108,15 @@ static struct shared *const same[] = { &shared_notes, &shared_lists };
 struct sums { char of[SAME][SHARED_SUM]; };
 static struct sums sums_now(void) { struct sums s; memset(&s, 0, sizeof s); for (size_t i = 0; i < SAME; i++) shared_sum(same[i], s.of[i]); return s; }
 
-static struct peer { char node[64], room[96]; } rooms[PEERS]; static int nrooms, reading; static long long read_at; static struct sums had;      /* had: ours when they were compared, "" not with all of them */
+/* rooms: the NROOMS that were there when they were read last, and behind them those that went before, up to NKNOWN, with when they were there last */
+static struct peer { char node[64], room[96]; long long seen; } rooms[PEERS]; static int nrooms, nknown, reading; static long long read_at; static struct sums had;      /* had: ours when they were compared, "" not with all of them */
+static int among(const struct peer *p, int n, const char *node) { for (int i = 0; i < n; i++) if (!strcmp(p[i].node, node)) return 1; return 0; }
 
 static int members(struct peer *p)          /* those of the network heard from lately, without rooms */
 {
     char m[2048]; struct json j = { 0 }; int n = 0;
     arb_members_json(m, sizeof m);
-    if (!json_parse(&j, m, strlen(m))) JSON_EACH(&j, 0, k) if (n < PEERS && json_str(&j, json_get(&j, k, "node"), p[n].node, sizeof p[n].node)) p[n++].room[0] = 0;
+    if (!json_parse(&j, m, strlen(m))) JSON_EACH(&j, 0, k) if (n < PEERS && json_str(&j, json_get(&j, k, "node"), p[n].node, sizeof p[n].node)) { p[n].room[0] = 0; p[n++].seen = limit_now(); }
     json_free(&j);
     return n;
 }
@@ -137,6 +142,7 @@ static void *read_rooms(void *arg)
         for (int i = 0; i < n; i++) {
             struct json j = { 0 }; char *text = ask(p[i].node, &q, ASK_MS, NULL, &j, &why);
             if (text) json_str(&j, json_get(&j, 0, "room"), p[i].room, sizeof p[i].room);
+            else { pthread_mutex_lock(&lock); for (int k = 0; k < nknown; k++) if (!strcmp(rooms[k].node, p[i].node)) memcpy(p[i].room, rooms[k].room, sizeof p[i].room); pthread_mutex_unlock(&lock); }       /* (as it was called) */
             now = sums_now(); all &= text != NULL;
             for (size_t k = 0; text && k < SAME; k++) if (json_str(&j, json_get(&j, 0, same[k]->sum), its, sizeof its) && its[0] && strcmp(its, now.of[k])) share(same[k], p[i].node, its_speaks(&j) >= 2);
             json_free(&j); free(text);
@@ -145,7 +151,9 @@ static void *read_rooms(void *arg)
     } while (memcmp(&sum, &now, sizeof sum) && ++round < 4);
     buf_free(&q);
     pthread_mutex_lock(&lock);
-    memcpy(rooms, p, sizeof rooms); nrooms = n; reading = 0; read_at = limit_now(); if (all) had = sum; else memset(&had, 0, sizeof had);
+    nrooms = n;
+    for (int i = 0; i < nknown && n < PEERS; i++) if (!among(p, n, rooms[i].node) && limit_now() - rooms[i].seen < KNOWN_MS) p[n++] = rooms[i];
+    memcpy(rooms, p, sizeof *p * (size_t)n); nknown = n; reading = 0; read_at = limit_now(); if (all) had = sum; else memset(&had, 0, sizeof had);
     pthread_mutex_unlock(&lock);
     return NULL;
 }
@@ -154,18 +162,21 @@ void peers_fresh(int asked)
     struct peer p[PEERS]; pthread_t t; int n = members(p), fresh; struct sums sum = sums_now();
     pthread_mutex_lock(&lock);
     fresh = had.of[0][0] != 0;
+    for (int k = 0; k < nknown; k++) if (among(p, n, rooms[k].node)) rooms[k].seen = limit_now();
     if (n && !reading && (n != nrooms || (fresh && memcmp(&sum, &had, sizeof sum)) || ((asked || !fresh) && limit_now() - read_at > FRESH_MS)) && !pthread_create(&t, NULL, read_rooms, NULL)) { pthread_detach(t); reading = 1; }
     pthread_mutex_unlock(&lock);
 }
-/* The others there are now, each with what it is called in ROOM: its room, where it has one that no other has, else its node */
-static int named(struct peer *p)
+/* The others there are now, each with what it is called in ROOM: its room, where it has one that no other has, else its node.  GONE: behind them those that were
+ * there within a day, too; none of them takes the name of one that is there */
+static int named(struct peer *p, int gone)
 {
-    int n = members(p);
+    const int there = members(p); int n = there;
     pthread_mutex_lock(&lock);
+    for (int k = 0; gone && k < nknown && n < PEERS; k++) if (!among(p, n, rooms[k].node) && limit_now() - rooms[k].seen < KNOWN_MS) p[n++] = rooms[k];
     for (int i = 0; i < n; i++) {
         const char *room = ""; int same = 0;
-        for (int k = 0; k < nrooms; k++) if (!strcmp(rooms[k].node, p[i].node)) room = rooms[k].room;
-        for (int k = 0; k < nrooms; k++) same += !strcasecmp(rooms[k].room, room);
+        for (int k = 0; k < nknown; k++) if (!strcmp(rooms[k].node, p[i].node)) room = rooms[k].room;
+        for (int k = 0; k < nknown; k++) same += among(p, i < there ? there : n, rooms[k].node) && !strcasecmp(rooms[k].room, room);
         snprintf(p[i].room, sizeof p[i].room, "%s", room[0] && same == 1 ? room : p[i].node);
     }
     pthread_mutex_unlock(&lock);
@@ -173,51 +184,54 @@ static int named(struct peer *p)
 }
 int peers_names(struct buf *b)
 {
-    struct peer p[PEERS]; int n = named(p);
+    struct peer p[PEERS]; int n = named(p, 0);
     for (int i = 0; i < n; i++) { if (i) puts_(b, ","); put_json(b, p[i].room); }
     return n;
 }
 void peers_node(const char *name, char node[64])
 {
-    struct peer p[PEERS]; int n = named(p);
+    struct peer p[PEERS]; int n = named(p, 0);
     snprintf(node, 64, "%s", name);
     for (int i = 0; i < n; i++) if (!strcasecmp(p[i].room, name)) { memcpy(node, p[i].node, 64); return; }
 }
 
 /* ---------------------------------------------------------------- something done there */
 
-struct telling { struct peer to; const struct buf *q; const struct limit *l; pthread_t t; int on; char no[200]; };     /* no: "" it is done */
-static void *tell_one(void *arg)
+/* One Echo's answer.  no: why there is none, or why what was asked was not done, "" it was */
+struct answer { struct peer from; const struct buf *q; const struct limit *l; pthread_t t; int on; char *text, no[200]; struct json j; };
+static void *ask_one(void *arg)
 {
-    struct telling *s = arg; const char *why; struct json j = { 0 }; char *text = ask(s->to.node, s->q, ASK_MS, s->l, &j, &why);
-    if (!text) snprintf(s->no, sizeof s->no, "%s", why);
-    else json_str(&j, json_get(&j, 0, "no"), s->no, sizeof s->no);
-    json_free(&j); free(text);
+    struct answer *s = arg; const char *why; s->text = ask(s->from.node, s->q, ASK_MS, s->l, &s->j, &why);
+    if (!s->text) snprintf(s->no, sizeof s->no, "%s", why); else json_str(&s->j, json_get(&s->j, 0, "no"), s->no, sizeof s->no);
     return NULL;
 }
+/* The N of S asked for Q, all at the same time: it takes as long as the slowest of them, ASK_MS at most.  Then answers_free */
+static void ask_all(struct answer *s, int n, const struct buf *q, const struct limit *l)
+{
+    for (int i = 0; i < n; i++) { s[i].q = q; s[i].l = l; s[i].on = !pthread_create(&s[i].t, NULL, ask_one, &s[i]); if (!s[i].on) ask_one(&s[i]); }
+    for (int i = 0; i < n; i++) if (s[i].on) pthread_join(s[i].t, NULL);
+}
+static void answers_free(struct answer *s, int n) { for (int i = 0; i < n; i++) { json_free(&s[i].j); free(s[i].text); } }
 /* The Echo NAME, NULL: all others at the same time, asked for Q.  Into B, as JSON: where that is DONE and where not */
 static void tell(const char *name, const struct buf *q, const struct limit *l, const char *done, struct buf *b)
 {
-    struct telling s[PEERS]; struct peer p[PEERS]; char node[64] = ""; int n = named(p), k = 0;
+    struct answer s[PEERS]; struct peer p[PEERS]; char node[64] = ""; int n = named(p, 0), k = 0;
     if (name) peers_node(name, node);
-    for (int i = 0; i < n; i++) if (!name || !strcmp(p[i].node, node)) {
-        s[k] = (struct telling){ .to = p[i], .q = q, .l = l }; s[k].on = !pthread_create(&s[k].t, NULL, tell_one, &s[k]);
-        if (!s[k].on) tell_one(&s[k]);
-        k++;
-    }
-    for (int i = 0; i < k; i++) if (s[i].on) pthread_join(s[i].t, NULL);
+    for (int i = 0; i < n; i++) if (!name || !strcmp(p[i].node, node)) s[k++] = (struct answer){ .from = p[i] };
+    ask_all(s, k, q, l);
     for (int no = 0; no < 2; no++) {
         int c = 0; putf(b, no ? ",\"not_%s\":[" : "{\"%s\":[", done);
         for (int i = 0; i < k; i++) if (!s[i].no[0] == !no) {
             if (c++) puts_(b, ",");
             if (no) puts_(b, "{\"echo\":");
-            put_json(b, s[i].to.room);
+            put_json(b, s[i].from.room);
             if (no) { puts_(b, ",\"why\":"); put_json(b, s[i].no); puts_(b, "}"); }
         }
         puts_(b, "]");
     }
     if (!k) puts_(b, ",\"error\":\"there is no such Echo now\"");
     puts_(b, "}");
+    answers_free(s, k);
 }
 void peers_say(const char *name, const char *text, const struct limit *l, struct buf *b)
 {
@@ -225,24 +239,48 @@ void peers_say(const char *name, const char *text, const struct limit *l, struct
     puts_(&q, "\"do\":\"say\",\"from\":"); put_json(&q, room); puts_(&q, ",\"text\":"); put_json(&q, text);
     tell(name, &q, l, "said_at", b); buf_free(&q);
 }
+static void put_tool(struct buf *q, const char *tool, const struct json *j, int args, int home)
+{
+    puts_(q, "\"do\":\"tool\",\"name\":"); put_json(q, tool); puts_(q, ",\"args\":"); wire_raw(q, j, args); if (home) puts_(q, ",\"home\":true"); if (talk_outside()) puts_(q, ",\"outside\":true");
+}
+/* What a tool told there, in the answer R, into B; none: WHY */
+static void put_told(struct buf *b, const struct json *r, int told, const char *why)
+{
+    if (told >= 0) { wire_raw(b, r, told); talk_told(json_bool(r, json_get(r, 0, "outside"), 0)); }
+    else { puts_(b, "{\"error\":"); put_json(b, why); puts_(b, "}"); }
+}
 void peers_tool_all(const char *tool, const struct json *j, int args, int home, const struct limit *l, struct buf *b)
 {
-    struct peer p[PEERS]; int n = named(p);
-    for (int i = 0; i < n; i++) { puts_(b, ","); put_json(b, p[i].room); puts_(b, ":"); peers_tool(p[i].room, tool, j, args, 0, home, l, b); }
+    struct answer s[PEERS]; struct peer p[PEERS]; struct buf q = { 0 }; int n = named(p, 1);
+    put_tool(&q, tool, j, args, home);
+    for (int i = 0; i < n; i++) s[i] = (struct answer){ .from = p[i] };
+    ask_all(s, n, &q, l);
+    for (int i = 0; i < n; i++) { puts_(b, ","); put_json(b, p[i].room); puts_(b, ":"); put_told(b, &s[i].j, s[i].text ? json_get(&s[i].j, 0, "told") : -1, s[i].no[0] ? s[i].no : ODD); }
+    answers_free(s, n); buf_free(&q);
 }
 void peers_tool(const char *name, const char *tool, const struct json *j, int args, int needs, int home, const struct limit *l, struct buf *b)
 {
     char node[64], no[200], *text = NULL; const char *why = NULL; struct json r = { 0 }; struct buf q = { 0 }; peers_node(name, node);
     if (needs) { puts_(&q, "\"do\":\"room\""); if ((text = ask(node, &q, ASK_MS, l, &r, &why))) why = its_speaks(&r) < needs ? OLDER : NULL; json_free(&r); r = (struct json){ 0 }; free(text); text = NULL; q.n = 0; }
-    puts_(&q, "\"do\":\"tool\",\"name\":"); put_json(&q, tool); puts_(&q, ",\"args\":"); wire_raw(&q, j, args); if (home) puts_(&q, ",\"home\":true"); if (talk_outside()) puts_(&q, ",\"outside\":true");
-    if (!why) text = ask(node, &q, TOOL_MS, l, &r, &why);
-    int told = text ? json_get(&r, 0, "told") : -1;
-    if (told >= 0) { wire_raw(b, &r, told); talk_told(json_bool(&r, json_get(&r, 0, "outside"), 0)); }
-    else {
-        if (text && json_str(&r, json_get(&r, 0, "no"), no, sizeof no)) why = no;
-        puts_(b, "{\"error\":"); put_json(b, why); puts_(b, "}");
-    }
+    put_tool(&q, tool, j, args, home);
+    if (!why && (text = ask(node, &q, TOOL_MS, l, &r, &why)) && json_str(&r, json_get(&r, 0, "no"), no, sizeof no)) why = no;
+    put_told(b, &r, text ? json_get(&r, 0, "told") : -1, why);
     json_free(&r); free(text); buf_free(&q);
+}
+int peers_known(void) { struct peer p[PEERS]; return named(p, 1); }
+void peers_timers(struct buf *b)
+{
+    struct answer s[PEERS]; struct peer p[PEERS]; struct buf q = { 0 }; int n = named(p, 1);
+    puts_(&q, "\"do\":\"timers\""); puts_(b, "[");
+    for (int i = 0; i < n; i++) s[i] = (struct answer){ .from = p[i] };
+    ask_all(s, n, &q, NULL);
+    for (int i = 0; i < n; i++) {
+        int t = s[i].text ? json_get(&s[i].j, 0, "timers") : -1;
+        puts_(b, i ? ",{\"echo\":" : "{\"echo\":"); put_json(b, p[i].room);
+        if (t >= 0) { puts_(b, ",\"timers\":"); wire_raw(b, &s[i].j, t); } else { puts_(b, ",\"why\":"); put_json(b, s[i].no[0] ? s[i].no : ODD); }
+        puts_(b, "}");
+    }
+    puts_(b, "]"); answers_free(s, n); buf_free(&q);
 }
 struct turn { struct buf q; struct peers to; };
 static void *give_turn(void *arg)
@@ -305,11 +343,12 @@ static const char *say_here(const struct json *j)      /* NULL, or why not */
     json_str(j, json_get(j, 0, "from"), from, sizeof from);
     return tools_aloud(from[0] ? own_say(all, sizeof all, OWN_FROM_ROOM, from, text) : own_say(all, sizeof all, OWN_FROM_HOME, text, NULL));
 }
+static const char AT_HA[] = "it answers through Home Assistant";
 static const char *tool_here(const struct json *j, struct buf *b)      /* NULL, or why not */
 {
     struct limit l = { NULL, limit_now() + TOOL_MS - 1000 }; struct buf told = { 0 }; char name[40]; const char *no = NULL;
     json_str(j, json_get(j, 0, "name"), name, sizeof name);
-    if (!direct_running()) return "it answers through Home Assistant";
+    if (!direct_running()) return AT_HA;
     const int outside = tools_run_asked(name, j, json_get(j, 0, "args"), json_bool(j, json_get(j, 0, "home"), 0), json_bool(j, json_get(j, 0, "outside"), 0), &l, &told);
     if (outside < 0) no = OLDER;
     else { puts_(b, "{\"told\":"); puts_(b, told.p ? told.p : "{}"); puts_(b, outside ? ",\"outside\":true}" : "}"); b->bad |= told.bad; }
@@ -345,6 +384,7 @@ int peers_answer(const char *body, struct buf *out, int (*keep)(const char *json
     if (strcmp(to, core_node_name()) || at < now - SKEW_S || at > now + SKEW_S) goto out;
     for (size_t i = 0; i < SAME; i++) if (!strcmp(what, same[i]->name)) s = same[i];
     if (!strcmp(what, "room")) { struct sums now = sums_now(); web_note(room, sizeof room); puts_(&a, "{"); put_speaks(&a); puts_(&a, "\"room\":"); put_json(&a, room); for (size_t i = 0; i < SAME; i++) putf(&a, ",\"%s\":\"%s\"", same[i]->sum, now.of[i]); puts_(&a, "}"); }
+    else if (!strcmp(what, "timers")) { if (!direct_running()) no = AT_HA; else { puts_(&a, "{\"timers\":"); plans_items(&a); puts_(&a, "}"); } }      /* (as "room": asking twice does no harm, and a page asks often) */
     else if (s) { shared_take(s, &j, json_get(&j, 0, s->name)); putf(&a, "{\"%s\":", s->name); shared_give(s, &a, NULL, -1, its_speaks(&j) >= 2, 0); puts_(&a, "}"); }     /* (twice does no harm) */
     else if (!first_time(nonce, at, now)) goto out;
     else if (!strcmp(what, "say")) { if (!(no = say_here(&j))) puts_(&a, "{\"said\":true}"); }

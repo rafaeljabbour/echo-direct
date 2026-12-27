@@ -10,6 +10,7 @@ void direct_local_name(char *out, size_t cap);      /* the name by which the Ech
 /* The settings page's.  They take their own locks and may be called in either mode; none holds core_lock */
 char *direct_status(void);                  /* everything but the keys, as JSON: to be freed; NULL: no memory */
 char *direct_models(void);                  /* what the services list, by their address: {<address>: models_put()}, likewise */
+char *direct_timers(void);                  /* what is set at the other Echos (peers_timers), likewise; it asks them, for 4 s at most.  "known" of direct_status: how many there are */
 /* One request of the page, by its words (direct_page.c has them all).  What is sealed in ASK begins at direct_sealed(), 0: nothing is; OPENED is
  * that in clear, NULL: it could not be opened.  D is all 0 before, and still when it is done and the answer is direct_status() */
 struct direct_done {

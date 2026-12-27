@@ -2404,11 +2404,12 @@ static void direct_api(int fd, struct req *r)
     respond_sjson(fd, r, 200, s); free(s);
 }
 
-/* /api/direct-models   GET   the models that the services list (direct_models).  Signed */
-static void models_api(int fd, struct req *r)
+/* /api/direct-models   GET   the models that the services list (direct_models).  Signed
+ * /api/direct-timers   GET   what is set at the other Echos (direct_timers), likewise */
+static void direct_look(int fd, struct req *r, char *(*look)(void))
 {
     if (!signed_ok(r, 0)) { respond_json(fd, 401, "{\"error\":\"not logged in\"}"); return; }
-    char *s = direct_models();
+    char *s = look();
     respond_sjson(fd, r, s ? 200 : 503, s ? s : "{\"error\":\"no memory\"}"); free(s);
 }
 
@@ -4432,7 +4433,8 @@ static void handle(struct conn *c)
     else if (!strcmp(r.path, "/api/direct")) direct_api(fd, &r);
     else if (!strcmp(r.path, "/api/sense")) sense_api(fd, &r);
     else if (!strcmp(r.path, "/api/phone")) phone_api(fd, &r);
-    else if (!strcmp(r.path, "/api/direct-models")) models_api(fd, &r);
+    else if (!strcmp(r.path, "/api/direct-models")) direct_look(fd, &r, direct_models);
+    else if (!strcmp(r.path, "/api/direct-timers")) direct_look(fd, &r, direct_timers);
     else if (!strcmp(r.path, "/api/direct-radio")) station_api(fd, &r);
     else if (!strcmp(r.path, "/api/direct-peer")) peer_api(fd, &r);
     else if (!strncmp(r.path, "/api/timer-sound", 16)) timer_sound_api(fd, &r);

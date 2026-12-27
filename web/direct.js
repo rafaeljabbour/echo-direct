@@ -138,7 +138,7 @@ const dirHasKey = (e) => typeof e.own === 'string' || dirShare(e).length > 0;
 const dirReady = (s) => s.has_key || s.url;
 const dirTrying = () => dirUses().some((x) => [x.tried, x.live_tried].some((t) => t && t.what === 'trying'));
 
-const dirTake = (r) => { dir = r.json(); dirAt = Date.now(); dirPaint(); if (state && state.direct) { renderTop(); paintStatus('online_updates'); } dirNext(); };       // dirAt: what "in 40 s" in it counts from
+const dirTake = (r) => { dir = r.json(); dirAt = Date.now(); dirPaint(); if (state && state.direct) { renderTop(); paintStatus('online_updates'); } homeOthers(); dirNext(); };       // dirAt: what "in 40 s" in it counts from
 async function dirPost(body) { dirTake(await echo.call('POST', '/api/direct', body)); }
 async function dirSave(conf, done) {
   const b = enc.encode(JSON.stringify(conf));

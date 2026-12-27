@@ -147,7 +147,7 @@ char *direct_status(void)
     puts_(&b, ",\"services\":"); catalog_put(&b);
     /* where the next request's speech goes, a service that is down now left out: as service_of() will choose */
     for (int i = 0; i < 2; i++) { int x; put_pair(&b, i ? "speaks" : "hears", any ? at_home(service_of(i, &x)) ? "home" : "cloud" : ""); }
-    puts_(&b, ",\"notes\":"); notes_put(&b); puts_(&b, notes_learning(-1) ? ",\"learns\":true,\"past\":" : ",\"learns\":false,\"past\":"); past_put(&b); puts_(&b, ",\"lists\":"); lists_put(&b); puts_(&b, ",\"calendars\":"); calendars_put(&b); puts_(&b, ",\"certs\":"); certs_put(&b); peers_fresh(1); puts_(&b, ",\"echos\":["); peers_names(&b); puts_(&b, "],\"update\":"); put_update(&b); puts_(&b, ",\"usage\":"); usage_put(&b); puts_(&b, ",\"month\":"); usage_counts(&b, 1); puts_(&b, ",\"timers\":"); plans_items(&b); status_wake(&b);
+    puts_(&b, ",\"notes\":"); notes_put(&b); puts_(&b, notes_learning(-1) ? ",\"learns\":true,\"past\":" : ",\"learns\":false,\"past\":"); past_put(&b); puts_(&b, ",\"lists\":"); lists_put(&b); puts_(&b, ",\"calendars\":"); calendars_put(&b); puts_(&b, ",\"certs\":"); certs_put(&b); peers_fresh(1); puts_(&b, ",\"echos\":["); peers_names(&b); putf(&b, "],\"known\":%d,\"update\":", peers_known()); put_update(&b); puts_(&b, ",\"usage\":"); usage_put(&b); puts_(&b, ",\"month\":"); usage_counts(&b, 1); puts_(&b, ",\"timers\":"); plans_items(&b); status_wake(&b);
     puts_(&b, ",\"routes\":[");
     if (any) JSON_EACH(&conf, json_get(&conf, 0, "routes"), r) {
         int k = 0;
@@ -192,6 +192,13 @@ char *direct_models(void)
     }
     puts_(&b, "}");
     conf_free();
+    if (b.bad) { buf_free(&b); return NULL; }
+    return b.p;
+}
+
+char *direct_timers(void)
+{
+    struct buf b = { 0 }; peers_timers(&b);
     if (b.bad) { buf_free(&b); return NULL; }
     return b.p;
 }

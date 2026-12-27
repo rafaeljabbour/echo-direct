@@ -106,7 +106,7 @@ def snooze(port):
     try:
         at = time.strftime("%Y-%m-%dT%H:%M", time.localtime(time.time() + 7200)); a = say("Wake me.", "set_alarm", at=at, repeat=on("MO", "TH")); assert a["repeat"] == on("MO", "TH"), a
         assert time.localtime(e.left()[0]["due"]).tm_wday in (0, 3) and a["at"].endswith(at[-5:]), a
-        a = say("What is set?", "list_timers")["timers_and_reminders"]; assert [(x["kind"], x["repeat"]) for x in a] == [("alarm", on("MO", "TH"))], a
+        a = say("What is set?", "list_timers")["here"]["timers_and_reminders"]; assert [(x["kind"], x["repeat"]) for x in a] == [("alarm", on("MO", "TH"))], a
         assert "repeat is" in say("Wake me.", "set_alarm", at=at, repeat="someday")["error"] and "over already" in say("Wake me.", "set_alarm", at="2021-01-01T07:00")["error"] and len(e.left()) == 1
         assert say("Cancel all timers.", "cancel_timer", number=0, kind="timer")["error"] and len(e.left()) == 1 and say("Cancel my alarm.", "cancel_timer", number=0, kind="alarm") == {"cancelled": 1} and not e.left()
         yield "set, listed and cancelled by voice; to cancel all timers leaves the alarm"
@@ -163,7 +163,7 @@ def repeats(port):
     try:
         bins = "FREQ=WEEKLY;INTERVAL=2;BYDAY=" + wday(7200); a = say("The bins, every other week.", "set_reminder", text="bins", at=when(7200), repeat=bins); t, = e.left(); assert a["repeat"] == bins and a["at"].endswith(when(7200).replace("T", " ")), a
         # a version from before it knows DAYS alone: 0 is once
-        assert (t["rule"], t["days"]) == (bins, 0) and say("What is set?", "list_timers")["timers_and_reminders"][0]["repeat"] == e.page()["timers"][0]["repeat"] == bins, t
+        assert (t["rule"], t["days"]) == (bins, 0) and say("What is set?", "list_timers")["here"]["timers_and_reminders"][0]["repeat"] == e.page()["timers"][0]["repeat"] == bins, t
         for rule, why in (("FREQ=MINUTELY;INTERVAL=5", "30 minutes"), ("FREQ=DAILY;COUNT=3", "UNTIL"), ("FREQ=DAILY;UNTIL=20210101", "end is before"), ("FREQ=DAILY;" + "WKST=MO;" * 40, "too long")): assert why in say("Again and again.", "set_reminder", text="x", at=when(7200), repeat=rule)["error"], rule
         assert e.left() == [t]; e.stop(); e.start(); assert e.page()["timers"][0]["repeat"] == bins and e.left() == [t]
         yield "every other week: set, listed, on the page, there after a restart; every five minutes for ever is refused, and an old version has it come once"
@@ -310,7 +310,7 @@ def radio(port):
     e = Waker(port, "plays")
     try:
         at = time.strftime("%Y-%m-%dT%H:%M", time.localtime(time.time() + 7200)); a = e.say("Wake me with CBC.", "set_alarm", at=at, play="CBC Radio One"); assert a["set"] and a["wakes_with"] == "CBC Radio One", a
-        assert e.left()[0]["with"]["url"].endswith("/live") and e.say("What is set?", "list_timers")["timers_and_reminders"][0]["wakes_with"] == e.page()["timers"][0]["with"] == "CBC Radio One" and not e.station.played
+        assert e.left()[0]["with"]["url"].endswith("/live") and e.say("What is set?", "list_timers")["here"]["timers_and_reminders"][0]["wakes_with"] == e.page()["timers"][0]["with"] == "CBC Radio One" and not e.station.played
         a = e.say("Later.", "change_timer", kind="alarm", at=time.strftime("%Y-%m-%dT%H:%M", time.localtime(time.time() + 9000))); assert a["changed"] and e.left()[0]["with"]["name"] == "CBC Radio One", a
         a = e.say("Wake me with that.", "set_alarm", at=at, play="xyzzy"); assert a["set"] and "tone" in a["wakes_with"] and "no station" in a["why"] and len(e.left()) == 2 and "with" not in e.left()[1], a
         yield "found when it is set, its name told then, and kept when the time changes; one that is not there: an alarm all the same, and it says so"

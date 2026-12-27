@@ -105,7 +105,7 @@ int health_tidy(int route, int is)
 
 /* Listening and speaking each have a service and may have a second one ("backup"), which stands in when the first
  * fails.  Which comes first is as saved, or the one at home or in the cloud when somebody asked for that (state/speech) */
-static struct { char base[256]; time_t until; } down[4]; static int down_at;        /* note_lock.  The speech services that failed: until they answer again, and not before UNTIL */
+static struct { char base[256]; time_t until; } down[4]; static int down_next;        /* note_lock.  The speech services that failed: until they answer again, and not before UNTIL */
 int speech_wish(void)                /* 1 home, 0 cloud, -1 as saved */
 {
     char p[300], w[12] = ""; FILE *f; state_path(p, sizeof p, "speech");
@@ -117,21 +117,19 @@ int speech_wish_keep(const char *where)
     char p[300], w[16]; state_path(p, sizeof p, "speech"); snprintf(w, sizeof w, "%s\n", where);
     return statefile_write(p, 0644, w, strlen(w)) ? -1 : 0;
 }
+static int down_at(const char *u) { int i = 3; while (i >= 0 && strcmp(down[i].base, u)) i--; return i; }     /* U's place, -1; "": a free one.  note_lock */
 int is_down(int o)
 {
-    char u[256]; int is = 0; service_url(&conf, o, u, sizeof u);
-    pthread_mutex_lock(&note_lock);
-    for (int i = 0; i < 4; i++) is |= !strcmp(down[i].base, u);
-    pthread_mutex_unlock(&note_lock);
+    char u[256]; service_url(&conf, o, u, sizeof u);
+    pthread_mutex_lock(&note_lock); int is = down_at(u) >= 0; pthread_mutex_unlock(&note_lock);
     return is;
 }
 int health_mark(const char *u, int well, int s)        /* down for S seconds at least.  1: it was otherwise until now */
 {
-    int i = 0;
     pthread_mutex_lock(&note_lock);
-    while (i < 4 && strcmp(down[i].base, u)) i++;
-    int was = i == 4;
-    if (was && !well) { i = down_at++ % 4; snprintf(down[i].base, sizeof down[i].base, "%s", u); }
+    int i = down_at(u), was = i < 0;
+    if (was && !well) { if ((i = down_at("")) < 0) i = down_next++ % 4;
+        snprintf(down[i].base, sizeof down[i].base, "%s", u); }
     if (well && !was) down[i].base[0] = 0;
     if (!well) down[i].until = mono() + s;
     pthread_mutex_unlock(&note_lock);
@@ -157,10 +155,7 @@ int service_of(int part, int *then)
 }
 int health_rests(const char *u)
 {
-    int is = 0;
-    pthread_mutex_lock(&note_lock);
-    for (int i = 0; i < 4; i++) is |= !strcmp(down[i].base, u) && mono() < down[i].until;
-    pthread_mutex_unlock(&note_lock);
+    pthread_mutex_lock(&note_lock); int i = down_at(u), is = i >= 0 && mono() < down[i].until; pthread_mutex_unlock(&note_lock);
     return is;
 }
 static int speech_use(const char *where, char *out, size_t cap)

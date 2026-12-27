@@ -144,7 +144,8 @@ def main():
         assert echo.page()["rev"] == rev, "where it is already, nothing is written"
         yield "with its token it says that it has moved: its own connection alone, and the key stays; the token of the settings page moves nothing"
         st, a = connect(switch("code"), title="Laptop", port=PORT + 70, key="K-2"); two = a["result"]["token"]; assert echo.page()["programs"] == ["Work PC", "Laptop"] and list(theirs()) == ["Work PC", "Laptop"]
-        st, a = connect(switch("code"), **{**me, "key": "K-new"}); again = a["result"]["token"]; assert st == 200 and echo.page()["programs"] == ["Laptop", "Work PC"] and list(theirs()) == ["Work PC", "Laptop"], echo.page()["programs"]
+        n = echo.page()["joined"]; code = switch("code"); assert echo.page()["joined"] == n, "a code alone is no program"
+        st, a = connect(code, **{**me, "key": "K-new"}); again = a["result"]["token"]; assert st == 200 and echo.page()["joined"] == n + 1 and echo.page()["programs"] == ["Laptop", "Work PC"] and list(theirs()) == ["Work PC", "Laptop"], echo.page()["programs"]
         assert http_(body=hello, Authorization=f"Bearer {mine}")[0] == 401 and http_(body=hello, Authorization=f"Bearer {again}")[0] == 200, "connected again, the token before is worth nothing"
         for i in (3, 4): assert connect(switch("code"), title=f"PC {i}", port=PORT + 70, key="K")[0] == 200
         st, a = connect(switch("code"), title="PC 5", port=PORT + 70, key="K"); assert "at most 4" in a["error"]["message"] and len(echo.page()["programs"]) == 4 and len(theirs()) == 4, a

@@ -10,6 +10,7 @@ int  serve_answer(const struct served *q, struct buf *out);     /* the HTTP stat
 int  serve_switch(int on, char token[SERVE_TOKEN]);     /* on: with a new TOKEN, which nobody can read again, and the one before is worth nothing.  0, or -1: not written */
 int  serve_on(void);
 int  serve_code(char code[SERVE_TOKEN]);    /* a program connects itself with CODE (direct_serve.c "connect"): once, soon, and it switches this on.  0, or -1 */
-void serve_programs(struct buf *b);         /* the names of those that did, as a JSON array */
+void serve_programs(struct buf *b);         /* the names of those that did, as a JSON array, the newest last */
+int  serve_joined(void);                    /* how often one did since the start, the same one again too */
 int  serve_forget(const char *name);        /* that one's token is worth nothing and its connection is gone.  0, or -1: there is none */
 #endif

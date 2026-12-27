@@ -249,7 +249,7 @@ const agentRow = () => { const all = dir.programs || [], src = dir.update.source
 async function agentOn() {
   let code, m, n = /Mac|iPhone|iPad|Linux|X11/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent) ? 1 : 0;
   try { code = await dirSecret('serve code', 'code'); } catch (e) { toast(errText(e)); return; }
-  const had = JSON.stringify(dir.programs), lines = agentLines(dir.update.source, echoAt(), code), status = h('p', { class: 'help dir-test', role: 'status' }, 'Waiting for the computer…');
+  const had = dir.joined, lines = agentLines(dir.update.source, echoAt(), code), status = h('p', { class: 'help dir-test', role: 'status' }, 'Waiting for the computer…');
   const show = () => {                // one line at a time: that of the system this page is seen on, and the other one a click away
     if (m) m.dlg.close();
     m = dirCopy('Connect a coding agent', [lines[n]], 'Paste this line into a terminal on the computer where your coding agent runs. It shows what it adds to the agent’s settings and asks before it changes anything.');
@@ -259,7 +259,7 @@ async function agentOn() {
   show();
   while (m.dlg.open) {
     await new Promise((f) => setTimeout(f, 2000)); await dirRefresh();
-    if (JSON.stringify(dir.programs) === had) continue;
+    if (dir.joined === had) continue;            // (the same computer again counts too)
     const name = dir.programs[dir.programs.length - 1]; status.className = 'help dir-test ok'; status.replaceChildren(h('b', {}, `Connected: ${name}`)); toast(`${name} is connected`);
     status.scrollIntoView({ block: 'nearest' });
     return;

@@ -39,6 +39,7 @@
 #define EACH_LINE(all, l) for (char *s_, *l = strtok_r(all, "\n", &s_); l; l = strtok_r(NULL, "\n", &s_)) if (strlen(l) >= 64)
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;        /* the file while it is written anew, and the code */
 static char code[65]; static long long code_end;               /* the hash of what a program may connect itself with, until then */
+static int joined;                          /* how many did since the start: the page that shows the code waits for one more */
 
 static void hash_of(const char *token, char hex[65])
 {
@@ -95,6 +96,7 @@ void serve_programs(struct buf *b)
     EACH_LINE(all, l) if (*name_of(l)) { if (n++) puts_(b, ","); put_json(b, name_of(l)); }
     puts_(b, "]");
 }
+int serve_joined(void) { pthread_mutex_lock(&lock); int n = joined; pthread_mutex_unlock(&lock); return n; }
 int serve_code(char out[SERVE_TOKEN])
 {
     char unseen[SERVE_TOKEN];
@@ -165,6 +167,7 @@ static int join(const struct served *q, const char *by, const struct json *j, in
     if (by) return 0;
     fresh(token);
     if (keep(title, token)) { snprintf(why, cap, "the Echo could not save it"); return -1; }
+    pthread_mutex_lock(&lock); joined++; pthread_mutex_unlock(&lock);
     fprintf(stderr, "serve: the program \"%s\" connected itself, at %s\n", title, url);
     puts_(r, ",\"token\":"); put_json(r, token); crypto_wipe(token, sizeof token);
     return 0;

@@ -20,7 +20,6 @@
 #define SEARCH_MS 15000                     /* a streaming service may take its time */
 #define PLAYS_MS 8000                       /* from "play this" to the first sound */
 
-
 /* ---------------------------------------------------------------- the rooms */
 
 struct rooms { int n; struct mass_room r[ROOMS_MAX]; };
@@ -88,7 +87,6 @@ static int command(const char *what, struct buf *args, const struct limit *l, st
     return rc;
 }
 static struct buf arg(const char *name, const char *value) { struct buf a = { 0 }; puts_(&a, "{\""); puts_(&a, name); puts_(&a, "\":"); put_json(&a, value); return a; }
-static void also(struct buf *a, const char *name, const char *value) { puts_(a, ",\""); puts_(a, name); puts_(a, "\":"); put_json(a, value); }
 /* the queue that PLAYER plays from now: its own, or its group's */
 static void queue_of(const char *player, char *out, size_t cap, const struct limit *l)
 {
@@ -184,7 +182,7 @@ static void play(struct rooms *o, int at, const char *name, const char *artist, 
         if (n < 0) { char s[260]; snprintf(s, sizeof s, "Music Assistant could not search: %s", why); put_error(b, s); goto out; }
         any += n;
         for (int i = 0; i < n && i < 2; i++) {
-            struct buf a = arg("queue_id", queue); also(&a, "media", t[i].uri); puts_(&a, ",\"option\":\"replace\"}");
+            struct buf a = arg("queue_id", queue); put_pair(&a, "media", t[i].uri); puts_(&a, ",\"option\":\"replace\"}");
             int rc = a.bad ? -1 : mass_ask("player_queues/play_media", a.p, SEARCH_MS, l, NULL, why, sizeof why); buf_free(&a);
             if (limit_stopped(l)) { put_error(b, "it was stopped"); goto out; }
             if (rc) continue;
@@ -252,7 +250,7 @@ void music_tool(const struct json *j, int a, const struct limit *l, struct buf *
             puts_(b, "{\"done\":true");
         } else {
             char src[96]; queue_of(to, src, sizeof src, l);
-            q = arg("source_queue_id", src); also(&q, "target_queue_id", id); puts_(&q, ",\"auto_play\":true}");
+            q = arg("source_queue_id", src); put_pair(&q, "target_queue_id", id); puts_(&q, ",\"auto_play\":true}");
             if (command("player_queues/transfer", &q, l, b)) goto out;
             puts_(b, "{\"done\":true");
         }

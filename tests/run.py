@@ -205,8 +205,8 @@ def other_socket(kind, host, port, backlog=4):
 
 # What a test needs of its namespace that only the namespace's root may do, done here before the caller's uid comes
 # back: an address on lo to send from one that is not on a local network (plugins-sync: a member's word from outside
-# it, which plugin_fetch.c pf_message drops)
-LO_ADDRS = {"plugins-sync": "ip addr add 198.51.100.9/32 dev lo && ",
+# it, which plugin_fetch.c pf_message drops; direct-outside: a calendar there)
+LO_ADDRS = {"plugins-sync": "ip addr add 198.51.100.9/32 dev lo && ", "direct-outside": "ip addr add 198.51.100.9/32 dev lo && ",
             # PTP's ports, 319 and 320, for the caller's uid: root's launcher binds them on an Echo, here
             # plugrun-host does as the caller again (the sysctl is the namespace's own)
             "plugins-listen": "echo 319 > /proc/sys/net/ipv4/ip_unprivileged_port_start && "}

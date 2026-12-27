@@ -166,6 +166,7 @@ struct run {
     long long ticks[TICKS];             /* bytes per quarter second, ring */
     char *err; size_t cap;
     int why;                            /* what ended it: HTTP_FAILED, HTTP_CANCELLED */
+    int abroad;                         /* a server outside the home network was reached (away 2) */
     const char *host;                   /* the exchange's (for what is said) */
     int up;                             /* a connection is up: the low speed limit counts from then (libcurl's: during
                                            the transfer only), not over addresses tried and handshakes */
@@ -231,8 +232,11 @@ static const char *run_over(void *arg) { struct run *x = arg; return clocks(x) ?
 /* the first of LIST to connect, or -1 and each one's failure in TRIED */
 static int connect_first(struct run *x, const struct addrinfo *list, char *tried, size_t cap)
 {
-    return net_first(list, &(struct net_try){ .timeout_s = x->r->connect_s > 0 ? x->r->connect_s : 30, .lan = x->r->lan,
-                                              .skip = x->r->away ? not_home : NULL, .over = run_over, .arg = x }, tried, cap);
+    struct sockaddr_storage to; socklen_t n = sizeof to;
+    int fd = net_first(list, &(struct net_try){ .timeout_s = x->r->connect_s > 0 ? x->r->connect_s : 30, .lan = x->r->lan,
+                                                .skip = x->r->away == 1 || x->abroad ? not_home : NULL, .over = run_over, .arg = x }, tried, cap);
+    if (fd >= 0 && x->r->away == 2 && !getpeername(fd, (struct sockaddr *)&to, &n) && !in_home((struct sockaddr *)&to)) x->abroad = 1;
+    return fd;
 }
 
 /* AT: straight to this address, NULL: to those its name has */
@@ -374,7 +378,7 @@ static struct race *race_new(struct run *x, const struct url *u)       /* with t
     pthread_condattr_init(&a); pthread_condattr_setclock(&a, CLOCK_MONOTONIC);
     pthread_mutex_init(&g->m, NULL); pthread_cond_init(&g->c, &a); pthread_condattr_destroy(&a);
     g->refs = 1; g->fd = -1; g->u = *u; g->deadline = x->deadline;
-    g->r = (struct http){ .lan = x->r->lan, .verify = x->r->verify, .away = x->r->away, .connect_s = x->r->connect_s, .total_s = x->r->total_s, .stop = &g->stop };
+    g->r = (struct http){ .lan = x->r->lan, .verify = x->r->verify, .away = x->r->away == 2 ? x->abroad : x->r->away, .connect_s = x->r->connect_s, .total_s = x->r->total_s, .stop = &g->stop };
     if (race_more(g)) { race_let_go(g); return NULL; }
     return g;
 }

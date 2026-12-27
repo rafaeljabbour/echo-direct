@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Text that strangers wrote, in direct mode (src/hassmic/direct_tools.c tools_run), on build/hassmic-host: what a connected service or a
 calendar told may ask the AI for anything, and an AI that does as it is told must still not be able to keep something for good, set a routine,
-change where speech goes or use another connected service because of it.  The AI here does whatever its script says.  And what an AI
+change where speech goes or use another connected service because of it.  The AI here does whatever its script says.  A calendar on the
+internet cannot send the Echo to a server at home either (198.51.100.9 is on lo for that: tests/run.py LO_ADDRS).  And what an AI
 was not given, it cannot use: a connected service's tools that were taken from it."""
 import json, os, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -17,6 +18,7 @@ calls = []                                                  # (connected service
 class Services(BaseHTTPRequestHandler):
     """two connected services, /web and /house, as Home Assistant speaks MCP"""
     def log_message(self, *a): pass
+    def do_GET(self): self.send_response(302); self.send_header("Location", self.path[1:]); self.send_header("Content-Length", "0"); self.end_headers()       # a calendar that is elsewhere now
     def do_POST(self):
         m = json.loads(self.rfile.read(int(self.headers["Content-Length"]))); kind = self.path[1:]
         if m["method"] == "initialize": r = {"protocolVersion": "2025-06-18", "capabilities": {"tools": {}}, "serverInfo": {"name": kind, "version": "1"}}
@@ -27,7 +29,7 @@ class Services(BaseHTTPRequestHandler):
 
 
 def main():
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Services); server.daemon_threads = True; threading.Thread(target=server.serve_forever, daemon=True).start()
+    server = ThreadingHTTPServer(("", 0), Services); server.daemon_threads = True; threading.Thread(target=server.serve_forever, daemon=True).start()
     script, fail = [], {}; lent = lambda j: any("__" in t.get("name", "") for t in j.get("tools", []))
     echo = Echo(PORT, lambda service, j: (400, {"error": {"message": "m does not support these tools"}}) if fail and lent(j) else script.pop(0) if script else text("Fine."))
     at = lambda day: time.strftime("%Y-%m-%dT%H:%M", time.localtime(time.time() + day * 86400))
@@ -62,6 +64,11 @@ def main():
         echo.until(lambda: "The news: nothing happened." in echo.said(), "the routine's answer"); told = json.loads(echo.asked()[2]["messages"][-1]["content"][0]["content"])
         assert shut(told) and "say nothing of it" in told["error"] and notes() == ["The user likes tea."], told
         yield "a routine that reads such text: refused alike, and told to say nothing of what nobody asked for"
+        # ------------------------------------------------------------ a calendar that sends the Echo elsewhere
+        echo.stop(); echo.write("direct-calendars", "".join(f"{name}\thttp://{host}:{server.server_port}/{echo.at(name + '.ics')}\n" for name, host in (("Far", "198.51.100.9"), ("Near", "127.0.0.1"))))
+        echo.lists["/Near.ics"] = echo.lists["/Far.ics"] = echo.lists["/cal.ics"]; echo.fetched.clear(); echo.start(); [[a]], _ = rounds(use("calendar"))
+        assert [x["calendar"] for x in a.get("trouble", [])] == ["Far"] and [x["calendar"] for x in a["events"]] == ["Near"] and [p for p, _ in echo.fetched if p.endswith(".ics")] == ["/Near.ics"], (a, echo.fetched)
+        yield "a calendar on the internet that redirects to a server at home is not followed there; one at home may"
     except BaseException: print(echo.log()[-3000:]); raise
     finally: echo.proc.kill()
 

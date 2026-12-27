@@ -56,7 +56,7 @@ static int only_good(void *arg, int status, long long len) { (void)arg; (void)le
 static int fetch(struct calendar *c, const struct limit *l, char *why, size_t cap)
 {
     char err[200] = ""; time_t now = time(NULL); struct ical *new = ical_new(now - YEAR, now + YEAR); long long end = limit_end(l, READ_S * 1000);
-    struct http r = { .url = c->url, .agent = "hassmic", .redirects = 5, .redirect_https = !strncmp(c->url, "https:", 6), .verify = 1, .connect_s = limit_s(end), .total_s = limit_s(end),
+    struct http r = { .url = c->url, .agent = "hassmic", .redirects = 5, .redirect_https = !strncmp(c->url, "https:", 6), .verify = 1, .away = 2, .connect_s = limit_s(end), .total_s = limit_s(end),
                       .stop = l ? l->stop : NULL, .head = only_good, .data = piece, .arg = new };
     int rc = new ? http_run(&r, err, sizeof err) : HTTP_FAILED, good = r.status >= 200 && r.status <= 299; why[0] = 0;
     if (rc == HTTP_CANCELLED) snprintf(why, cap, "the user interrupted");

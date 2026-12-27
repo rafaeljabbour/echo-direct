@@ -24,7 +24,8 @@ struct http {
     int lan;                            /* 1: a plain socket(), which the egress lock keeps on the local network; 0:
                                            net_socket (any address) */
     int verify;                         /* 1: the certificate checked (tls.c) */
-    int away;                           /* 1: no address in the home network, a redirect's neither (an address strangers gave: a radio station's) */
+    int away;                           /* 1: no address in the home network, a redirect's neither (an address strangers gave: a radio station's);
+                                           2: none once a server outside it was reached (an address the user gave, which may be at home: its redirects) */
     /* A connection from an earlier request or from http_dial, NULL inside: none; used when it goes to URL's server and still stands.  Afterwards the one the answer
      * came over, when it can carry another request, else NULL inside.  A server may close a kept one at any moment, also as the request goes out: when
      * it ends without a byte of an answer, the request goes out once more over a new one.  So only for what may be asked twice */

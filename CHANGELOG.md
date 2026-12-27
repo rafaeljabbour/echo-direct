@@ -2,6 +2,11 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-26 — A calendar on the internet cannot send the Echo to a server at home
+
+- A calendar's address may lead on to another one, and the Echo follows. From a server on the internet it no longer follows to an address in your home network. A calendar that you keep at home is
+  read as before.
+
 ## 2026-12-26 — Other programs: no routines, lists, Bluetooth pairing or speech service
 
 - **A program that uses the Echo with its token can no longer set a routine or change one.** A routine asks one of your AIs later, with all its tools and nobody near, so the token was worth more than

@@ -173,7 +173,7 @@ def main():
         shown = subprocess.run(["setsid", "sh", "-c", line()], env=env, capture_output=True, text=True, timeout=60).stderr; assert "Nothing was changed." in shown and not os.path.exists(conf), shown
         yield "it shows what it would change and asks once: no, or nobody at the keyboard, changes nothing"
         used = code(); shown = pasted(f"curl -fsSL {src}/desk/connect.sh | sh -s -- {src} {HOME}:28931 {used}", "y\n"); c = json.load(open(conf))
-        assert shown.count("[y/N]") == 1 and f"Connected. The Echo's page shows it: {name}." in shown and "does not reach" not in shown and "Traceback" not in shown, shown
+        assert shown.count("[y/N]") == 1 and f"Connected. The Echo's page shows it: {name}." in shown and "has not reached" not in shown and "Traceback" not in shown, shown
         assert c["speaker"]["url"] == f"http://{HOME}:28931/mcp" and c["speaker"]["token"].startswith("echo_") and c["speaker"]["token"] != used and c["work"] is False and os.stat(conf).st_mode & 0o777 == 0o600, c
         assert "token" not in c and c["speaker"]["name"] == "test-echo.local" and c["port"] == DESK and not [x for x in (c["speaker"]["token"], c["hook_key"]) if x in shown.replace("/hook/claude/" + c["hook_key"], "")], shown
         s = json.load(open(at("claude", "settings.json"))); url = f"http://127.0.0.1:{DESK}/hook/claude/{c['hook_key']}"

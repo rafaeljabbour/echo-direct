@@ -165,6 +165,7 @@ static int join(const struct json *j, int params, struct buf *r, char *why, size
     if (programs(title) >= MCP_CONNS) { snprintf(why, cap, "at most %d programs: disconnect one on the settings page first", MCP_CONNS); return -1; }
     held_url(title, url);
     if (direct_connection(title, url, 1, why, cap)) return -1;
+    held_end(title);                        /* (one of that name from before waits no longer) */
     fresh(token);
     if (keep(title, token)) { snprintf(why, cap, "the Echo could not save it"); return -1; }
     pthread_mutex_lock(&lock); joined++; pthread_mutex_unlock(&lock);

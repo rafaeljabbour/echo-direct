@@ -23,8 +23,14 @@ def log(*words): print(f"{time.time() - T0:6.1f}s ", *words, flush=True)
 
 class Echo(http.server.BaseHTTPRequestHandler):
     """The Echo's door for programs (src/hassmic/direct_serve.c, direct_held.c), as far as the desk uses it"""
-    code, tokens, tools, asks, calls, said = None, {}, {}, {}, [], []       # tokens: whose each is.  tools: each program's, as it told them.  asks: what each is asked at its next wait.  calls: (who, method, what it sent)
-    LIST = {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
+    code, tokens, tools, asks, answers, calls, said = None, {}, {}, {}, {}, [], []      # tokens: whose each is.  tools: each program's, as it told them.  asks: what each is asked at its next wait.  answers: by the request's id.  calls: (who, method, what it sent)
+    LIST = {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}; lock = threading.Lock()
+    @staticmethod
+    def ask(who, method, params, timeout=20):
+        """METHOD asked of the program WHO, as the Echo does it for its AI: the result"""
+        n = "ask-" + secrets.token_hex(4)
+        with Echo.lock: Echo.asks.setdefault(who, []).append({"jsonrpc": "2.0", "id": n, "method": method, "params": params})
+        return until(lambda: Echo.answers.pop(n, None), f"the answer to {method}", timeout)
     def log_message(self, *a): pass
     def do_POST(self):
         j = json.loads(self.rfile.read(int(self.headers["Content-Length"]))); bearer = self.headers.get("Authorization", "")[7:]; method, p = j.get("method"), j.get("params") or {}
@@ -34,9 +40,11 @@ class Echo(http.server.BaseHTTPRequestHandler):
         elif who and method == "wait":                      # what is asked of it, or nothing after a while
             until = time.time() + 2
             while not Echo.asks.get(who) and time.time() < until: time.sleep(0.05)
-            r = {"requests": Echo.asks.pop(who, [])}
+            with Echo.lock: r = {"requests": Echo.asks.pop(who, [])}
         elif who and method == "notifications/tools/list_changed": Echo.asks[who] = [Echo.LIST]
-        elif who and method is None and "result" in j: Echo.tools[who] = sorted(t["name"] for t in j["result"]["tools"])       # its answer, as a request of its own
+        elif who and method is None and "result" in j:      # its answer, as a request of its own
+            if "tools" in j["result"]: Echo.tools[who] = sorted(t["name"] for t in j["result"]["tools"])
+            Echo.answers[j.get("id")] = j["result"]
         elif who and method == "disconnect": Echo.tokens.pop(bearer); r = {}
         elif who and method == "tools/call": Echo.said.append(p["arguments"]["message"]); log("THE ECHO SAYS:", repr(Echo.said[-1])); r = {"content": [{"type": "text", "text": "{\"said\":true}"}], "isError": False}
         if method not in (None, "wait"): Echo.calls.append((who, method, p))
@@ -110,10 +118,11 @@ def main(fetch_python):
         log("the line:", line()); shown = pasted(line(), "n\n", env); assert "Nothing was changed." in shown and not Echo.calls and not starts() and json.load(open(at("claude", "settings.json"))) == mine, shown
         yield "pasted, and answered with no: nothing is changed"
         shown = pasted(line(), "y\n", env); log("what the terminal showed:\n" + shown); c = json.load(open(conf)); s = json.load(open(at("claude", "settings.json")))
-        assert shown.count("[y/N]") == 1 and f"Connected. The Echo's page shows it: {name}." in shown and "does not reach" not in shown and "Traceback" not in shown, shown
+        assert shown.count("[y/N]") == 1 and f"Connected. The Echo's page shows it: {name}." in shown and "has not reached" not in shown and "Traceback" not in shown, shown
         assert ("no Python here" in shown) == fetch_python and c["speaker"]["token"] in Echo.tokens and Echo.calls[0] == (name, "connect", {"title": name}) and "token" not in c and "listen" not in c, Echo.calls
         assert s["model"] == "m" and s["hooks"]["Stop"][0]["hooks"][0]["url"] == f"http://127.0.0.1:{c['port']}/hook/claude/{c['hook_key']}" and json.load(open(at("claude", "settings.json.before-desk"))) == mine, s
         assert until(lambda: Echo.tools.get(name) == ["agents", "answer", "said"], "the Echo reading the desk's tools") and "Your coding agents can reach you here now." in Echo.said and desk({}) == {"read": True}
+        assert Echo.ask(name, "tools/call", {"name": "agents", "arguments": {}})["content"][0]["text"] == "No agent waits or works, and none finished lately."
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as u: u.connect(("192.0.2.1", 9)); out = u.getsockname()[0]      # (sends nothing: the address this computer has towards the world)
         lan = sorted(a for a in {out, *(i[4][0] for i in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET))} if not a.startswith("127.")); log("this computer's addresses in its networks:", len(lan))
         assert not socket.socket().connect_ex(("127.0.0.1", c["port"])) and all(socket.socket().connect_ex((a, c["port"])) for a in lan), "the desk listens for the network"

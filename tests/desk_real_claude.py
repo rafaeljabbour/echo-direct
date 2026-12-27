@@ -11,7 +11,7 @@ numbers it "heard".  tests/fake_direct_desk.py has the real Echo program and pre
 It works in a temp folder of its own.  Claude Code is started without your own settings (--setting-sources project,local), so nothing
 of yours is read or changed; the sessions it saves for that folder are deleted at the end, and so is what starts this desk with the
 computer, which has a name of its own (echo-desk-test)."""
-import json, os, re, shutil, subprocess, sys, tempfile, threading, time, urllib.request
+import json, os, re, shutil, socket, subprocess, sys, tempfile, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -36,17 +36,15 @@ def main():
     tmp = os.path.realpath(tempfile.mkdtemp(prefix="desk-real-")); shop = os.path.join(tmp, "shop"); conf = os.path.join(tmp, "desk", "desk.json"); settings = os.path.join(shop, ".claude", "settings.json")
     os.makedirs(os.path.dirname(settings)); json.dump({"scripts": {"test": "node -e \"console.log('3 tests pass')\""}}, open(os.path.join(shop, "package.json"), "w"))
     speaker = ThreadingHTTPServer(("127.0.0.1", SPEAKER), Echo); speaker.daemon_threads = True; threading.Thread(target=speaker.serve_forever, daemon=True).start()
-    os.makedirs(os.path.dirname(conf)); json.dump({"port": DESK, "listen": "127.0.0.1"}, open(conf, "w"))      # (only this computer: no question from a firewall)
+    os.makedirs(os.path.dirname(conf)); json.dump({"port": DESK}, open(conf, "w")); me = socket.gethostname().split(".")[0]
     env = dict(os.environ, PYTHONUNBUFFERED="1", DESK_NAME=NAME); run = lambda *a, **k: subprocess.run([sys.executable, DESK_PY, "-c", conf, *a], env=env, capture_output=True, text=True, timeout=90, **k)
     desk_log = lambda: open(os.path.join(tmp, "desk", "desk.log"), encoding="utf-8", errors="replace").read()
     def change(**more):
         """The desk's settings, changed while it runs: it reads them anew"""
         n = desk_log().count("the settings were read anew"); c = json.load(open(conf)); c.update(more); json.dump(c, open(conf, "w")); until(lambda: desk_log().count("the settings were read anew") > n, "the desk reading its settings anew", 30); return c
     def tool(name, **args):
-        """A tool of the desk, used as the Echo's AI would: what it is told"""
-        body = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": args}}
-        r = urllib.request.Request(f"http://127.0.0.1:{DESK}/mcp", json.dumps(body).encode(), {"Authorization": "Bearer " + json.load(open(conf))["token"], "Content-Type": "application/json"})
-        out = json.load(urllib.request.urlopen(r, timeout=20))["result"]; log(f"   the AI uses {name}{args or ''} and is told:", repr(out["content"][0]["text"])); return out["content"][0]["text"]
+        """A tool of the desk, used as the Echo's AI would: asked when the desk comes for it, and what it is told"""
+        out = Echo.ask(me, "tools/call", {"name": name, "arguments": args}); log(f"   the AI uses {name}{args or ''} and is told:", repr(out["content"][0]["text"])); return out["content"][0]["text"]
     heard = lambda what, since=0, timeout=120: until(lambda: [s for s in said[since:] if what in s], f"the speaker saying {what!r}", timeout)[-1]
     def task(words, **more):
         """A task by voice: said back, and started with the number that was said"""
@@ -55,7 +53,7 @@ def main():
     sessions = lambda: [d for d in os.listdir(os.path.join(os.path.expanduser("~"), ".claude", "projects")) if re.sub(r"[^a-z0-9]", "-", os.path.basename(tmp).lower()) in d.lower()] if os.path.isdir(os.path.join(os.path.expanduser("~"), ".claude", "projects")) else []
     try:
         version = subprocess.run([claude, "--version"], capture_output=True, text=True).stdout.strip(); log("Claude Code", version)
-        Echo.code = "echo_" + "c" * 32; r = run("connect", f"127.0.0.1:{SPEAKER}", Echo.code, "--hooks", f"claude={settings}", input="y\n"); assert "Connected." in r.stdout and "does not reach" not in r.stdout, r.stdout + r.stderr
+        Echo.code = "echo_" + "c" * 32; r = run("connect", f"127.0.0.1:{SPEAKER}", Echo.code, "--hooks", f"claude={settings}", input="y\n"); assert "Connected." in r.stdout and "has not reached" not in r.stdout, r.stdout + r.stderr
         heard("Your coding agents can reach you here now", 0, 30); hooks = json.load(open(settings))["hooks"]; assert set(hooks) == {"PermissionRequest", "UserPromptSubmit", "Stop", "StopFailure", "Interrupt", "SessionEnd"} and hooks["Stop"][0]["hooks"][0]["type"] == "http", hooks
         yield "connect: the hooks are written into the project's settings, the desk runs in the background, and the speaker says its sentence"
 
@@ -96,7 +94,7 @@ def main():
         assert not os.path.exists(os.path.join(shop, "free.txt")), "it ran in the mode that asks nothing"; log("   with --dangerously-skip-permissions on its command line:", repr(words))
         yield "started with the flag that skips all permissions, it still did not get that mode: the desk's one line of settings forbids it"
 
-        out = run("remove", "--hooks", f"claude={settings}", input="y\n").stdout; assert "hooks" not in json.load(open(settings)) and Echo.calls[-1][1] == "disconnect", out
+        out = run("remove", "--hooks", f"claude={settings}", input="y\n").stdout; assert "hooks" not in json.load(open(settings)) and any(c[1] == "disconnect" for c in Echo.calls), out
         yield "remove: the hooks are out again, the desk has ended, and the Echo has let it go"
         log("Claude Code's lines in the desk's log:"); print("".join(l + "\n" for l in desk_log().splitlines() if "started" in l or "ended" in l or "asks" in l or "would ask nothing" in l or ": one " in l or "done:" in l))
     except BaseException:

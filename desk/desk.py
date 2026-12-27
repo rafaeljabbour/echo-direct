@@ -482,8 +482,8 @@ def work(a):
 
 
 def mcp(m):
-    if not isinstance(m, dict) or "id" not in m or not isinstance(m.get("params") or {}, dict): return 202, None
-    method, p = m.get("method"), m.get("params") or {}
+    if not isinstance(m, dict) or "id" not in m: return 202, None
+    method, p = m.get("method"), m.get("params") if isinstance(m.get("params"), dict) else {}
     if method == "initialize": r = {"protocolVersion": "2025-06-18", "capabilities": {"tools": {}}, "serverInfo": {"name": "desk", "version": "1"}}
     elif method == "tools/list": r = {"tools": tools()}; state["read"] = True
     elif method == "tools/call": text, bad = call(p.get("name"), p.get("arguments") if isinstance(p.get("arguments"), dict) else {}); log(f"the speaker's AI used {p.get('name')}"); r = {"content": [{"type": "text", "text": text}], "isError": bad}

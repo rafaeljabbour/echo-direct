@@ -64,7 +64,7 @@ void held_wait(const char *name, unsigned turn, int (*gone)(void *arg), void *ar
         if (n || !gone || limit_now() >= end) { pthread_cond_broadcast(&changed); break; }
         nap(end);
     }
-    if (s && s->turn == turn) { s->waits = 0; s->seen = limit_now(); }
+    if (s && s->turn == turn) { s->waits = 0; s->seen = gone ? limit_now() : 0; }
     pthread_mutex_unlock(&lock);
 }
 

@@ -6,7 +6,7 @@ to end, what is said when it fails, and that no key is logged."""
 import array, asyncio, base64, json, math, os, re, signal, subprocess, sys, tempfile, threading, time
 from aiohttp import WSMsgType, web
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from webclient import SLOW, Browser, cap_pos, microphone, wait_port
+from webclient import SLOW, Browser, cap_pos, microphone, wait, wait_port
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WHICH = sys.argv[1] if len(sys.argv) > 1 else "gemini"
@@ -167,12 +167,7 @@ def serve():
 
 
 def until(pred, what, timeout=8):
-    t = time.time() + timeout
-    while time.time() < t:
-        r = pred()
-        if r: return r
-        time.sleep(0.02)
-    raise AssertionError(f"timeout: {what}; asked: {[s[0] for s in seen]}")
+    return wait(pred, what, timeout, lambda: f"asked: {[s[0] for s in seen]}")
 
 
 def main():

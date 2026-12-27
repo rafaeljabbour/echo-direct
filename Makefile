@@ -543,15 +543,19 @@ test-month: build/hassmic-host build/fasttime.so
 
 # Direct mode's tests (or T="<names>") against hassmic with GCC's checkers in it: memory and undefined behavior, or races
 # between threads (its shadow memory needs a fixed layout: setarch -R).  What a checker finds fails the test it was found in
-# (tests/run.py checkers); races that are known and not direct mode's: tests/tsan.supp.  make host-tests brings the usual build back
+# (tests/run.py checkers); SAN_ARGS: more for tests/run.py (--strict --shard 1/2); races that are known and not direct mode's: tests/tsan.supp.  make host-tests brings the usual build back
 T        ?= $$(.venv/bin/python tests/run.py -l | sed -n 's/^\(direct[^ ]*\).*/\1/p')
 SAN_JOBS ?= 6
+TEST_HASSMIC := build/hassmic-host build/hassmic-host-screen
+TEST_REST := $(filter-out $(TEST_HASSMIC),$(HOST_TESTS))
 test-asan:
-	$(MAKE) SAN=address,undefined build/hassmic-host build/hassmic-host-screen
-	HASSMIC_TEST_SLOW=2 .venv/bin/python tests/run.py -j $(SAN_JOBS) -t 900 $(T)
+	$(MAKE) $(TEST_REST)
+	$(MAKE) SAN=address,undefined $(TEST_HASSMIC)
+	HASSMIC_TEST_SLOW=2 .venv/bin/python tests/run.py -j $(SAN_JOBS) -t 900 $(SAN_ARGS) $(T)
 test-tsan:
-	$(MAKE) SAN=thread build/hassmic-host build/hassmic-host-screen
-	HASSMIC_TEST_SLOW=3 setarch $$(uname -m) -R .venv/bin/python tests/run.py -j $(SAN_JOBS) -t 900 $(T)
+	$(MAKE) $(TEST_REST)
+	$(MAKE) SAN=thread $(TEST_HASSMIC)
+	HASSMIC_TEST_SLOW=3 setarch $$(uname -m) -R .venv/bin/python tests/run.py -j $(SAN_JOBS) -t 900 $(SAN_ARGS) $(T)
 
 # Direct mode's own files for numbers cut short without a word, by the Echo's compiler: long and time_t have 32 bits there, and
 # a PC's build hides that.  Signs are left out (-Wsign-conversion): a warning at each sum of an int and a size_t, and none was a fault

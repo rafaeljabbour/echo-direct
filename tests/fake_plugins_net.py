@@ -370,10 +370,10 @@ async def main():
         # (a review of 7144548, 7: hassmic ended by SIGTERM tells its plugins STOP and waits for them, 2 s at most: the
         # stop callback's write lands; before, the launcher killed them as hassmic's socket closed)
         check(fp.until(lambda: (fp.plug(b, "testnet") or {}).get("state") == "running", 20), "(the forwarder runs)")
-        n0 = len(plog()); t0 = time.time()
-        proc.terminate(); proc.wait(10); took = time.time() - t0
-        stopped = os.path.join(plugdir, "storage", "stopped")
-        check(says("stop: kept (0, 0)", n0, 2) and os.path.exists(stopped) and os.path.getmtime(stopped) >= t0 - 0.01 and took < 3.5
+        stopped = os.path.join(plugdir, "storage", "stopped"); written = lambda: os.path.exists(stopped) and os.stat(stopped).st_mtime_ns
+        n0 = len(plog()); before = written(); t0 = time.monotonic()
+        proc.terminate(); proc.wait(10); took = time.monotonic() - t0
+        check(says("stop: kept (0, 0)", n0, 2) and written() and written() != before and took < 3.5
               and fp.logged(log, "plugins: hassmic ends: ", secs=1),
               f"SIGTERM: the plugin's stop callback ran and its STORE_PUT landed before hassmic ended ({took:.1f} s): {plog()[n0:][-3:]}")
         proc = fp.start(state, log, env={"HASSMIC_PLUGIN_STORE": "10:1000", "HASSMIC_PLUGIN_LINES": "400"}); wait_port(fp.PORT, fp.WEB)

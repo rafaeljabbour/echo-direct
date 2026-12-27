@@ -5,7 +5,7 @@ what was done for it stays known, and nobody claims to know what they cannot.  E
 import array, hashlib, json, math, os, re, signal, ssl, subprocess, sys, tempfile, threading, time, wave
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from webclient import SLOW, Browser, microphone, wait_port
+from webclient import SLOW, Browser, microphone, wait, wait_port
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SPEECH = array.array("h", (int(6000 * math.sin(i * 0.1)) for i in range(6000))).tobytes()      # 0.25 s at 24 kHz
@@ -70,12 +70,7 @@ class Echo:
         if self.browser: self.browser = Browser(self.port + 1, self.browser.sk); assert self.browser.login() == "approved", "the browser is not known any more"
 
     def until(self, pred, what, timeout=14):
-        t = now() + timeout
-        while now() < t:
-            r = pred()
-            if r: return r
-            time.sleep(0.02)
-        raise AssertionError(f"timeout: {what}; seen: {[s[:2] for s in self.seen]}")
+        return wait(pred, what, timeout, lambda: f"seen: {[s[:2] for s in self.seen]}")
     def room(self, speech):
         """a second of voice every four from now on, or nobody"""
         self.sound(lambda i: 9000 * math.sin(i * 0.15) * (0.6 + 0.4 * math.sin(i * 0.002)) if speech and i < 24000 else 0)
@@ -379,8 +374,8 @@ def routines(port):
         yield "one is set by voice, and is on the page"
         script[:] = [lambda: use("set_volume", how="to", percent=30)]; again(plan(2, "Tell me the weather."), plan(3600, "Good morning.", 2))
         echo.until(echo.said, "its answer"); a = echo.asked(); assert echo.said() == ["Sunny."] and len(a) == 2 and last(a[0]).endswith(" Tell me the weather.") and "get_weather" in [t["name"] for t in a[0]["tools"]] and used(a[1], "set_volume") == 1 and not any(s[0] == "heard" for s in echo.seen), echo.seen
-        time.sleep(1.5); assert len(echo.said()) == 1 and all(80000 < s < 90000 for s in left().values()) and len(left()) == 2, left()
-        yield "its time comes: the AI does it, once, and its answer is said; one that is an hour late waits for tomorrow"
+        time.sleep(1.5); assert len(echo.said()) == 1 and all(22 < s / 3600 + 0.1 < 25.1 for s in left().values()) and len(left()) == 2, left()
+        yield "its time comes: the AI does it, once, and its answer is said; one that is an hour late waits for tomorrow"      # (a day is 23 or 25 hours where the clocks change)
         asked, _ = echo.ask("And tomorrow?"); m = asked[0]["messages"]; assert m[0]["content"] == "Tell me the weather." and m[-2]["content"] == "Sunny.", m
         yield "the next question knows of it"
         script[:] = [lambda: BUSY]; again(plan(2, "Tell me the weather.", repeat=0)); echo.until(echo.said, "why not")

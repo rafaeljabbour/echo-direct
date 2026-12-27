@@ -427,11 +427,11 @@ The other way round, a program can use the Echo: Claude Code, for example, tells
 **Other programs** > **Switch on…** gives you the command for Claude Code, and the address and token for any other program that uses MCP
 servers.
 
-- **What it can have done:** say something (`say`), timers, alarms, reminders and routines, the radio and what else plays, the volume, the weather, announcements at your
+- **What it can have done:** say something (`say`), timers, alarms and reminders, the radio and what else plays, the volume, the weather, announcements at your
   other Echos, and what the senses notice. With **Do not disturb** on, nothing is said, and the program is told so.
 - **From an automation** it needs one request, and no program at all: [below](#from-an-automation).
-- **What it cannot:** hear the room. Drop In is not on offer, nor are your phone and the tools of the services under **Connections**. But a routine asks one of your
-  AIs, which has those.
+- **What it cannot:** hear the room. Drop In is not on offer, nor are your phone, your lists, Bluetooth pairing, where speech is processed and the tools of the services
+  under **Connections**. It can set no routine and change none: a routine asks one of your AIs, which has all of those.
 - **The token is the key to all of it.** It is shown once, and the Echo keeps only a hash of it. **New token…** ends the old one. It goes over your network
   unencrypted, like everything at an `http://` address, so do not open the port to the internet. Web pages in a browser are refused.
 

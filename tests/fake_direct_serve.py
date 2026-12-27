@@ -88,6 +88,10 @@ def main():
         yield "and what an AI was not offered, it cannot use by naming it"
         st, _, out = echo.browser.call("POST", "/api/set", b"do_not_disturb=on\n"); assert st == 200, out; no, r = call("say", message="Hello."); assert no and "do not disturb" in r["error"], r
         yield "do not disturb: it does not speak, and says why"
+        at = time.strftime("%Y-%m-%dT%H:%M", time.localtime(time.time() + 86400)); no, r = call("set_reminder", text="unlock the door", at=at, carry_out=True); assert no and "a program cannot" in r["error"], r
+        no, r = call("set_reminder", text="the bins", at=at); assert not no and r["set"] and [(x["kind"], x["text"]) for x in echo.page()["timers"] if x["kind"] != "timer"] == [("reminder", "the bins")], (r, echo.page()["timers"])
+        for name in ("lists", "speech_service", "bluetooth_pairing"): st, a, _ = old("tools/call", {"name": name, "arguments": {}}); assert a["error"]["code"] == -32602 and name not in tools, (name, a)
+        yield "a program sets a reminder, but no routine; the lists, the speech service and Bluetooth pairing are not for it"
         echo.again(); was = token; assert old("ping")[0] == 200; token = switch("on"); assert old("ping")[0] == 200 and http_(body=hello, Authorization=f"Bearer {was}")[0] == 401
         assert not switch("off")["serves"] and old("ping")[0] == 404 and not os.path.exists(echo.f("direct-serve"))
         yield "it lasts over a restart; a new token ends the old one, and off is off"

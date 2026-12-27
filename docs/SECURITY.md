@@ -991,6 +991,12 @@ What can still happen:
 - An AI service itself sees all you say to it and decides what its AI asks for. This limit does not help against the
   service, only against what the AI reads.
 
+**A program with the token** (`/mcp`, **Other programs**) gets fewer tools than an AI you speak to, and none that
+lasts: it can set no routine and change none, since a routine asks an AI that has every tool, later and with nobody
+near. It has no memory, lists, phone, Drop In, Bluetooth pairing, no say in where speech is processed and no tools of
+connected services. It can still speak in the room, play something, change the volume, and set and delete timers,
+alarms and reminders, a routine among what it deletes.
+
 ## Drop In
 
 A call opens the called Echo's microphone, at once by default. Only a member of the Echo network can ask for one (the

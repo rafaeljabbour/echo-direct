@@ -1,6 +1,6 @@
 # The first day
 
-From an Echo in a drawer to one that answers, without Home Assistant.
+From an Echo in a drawer to one that answers. You need no Home Assistant for it, and can [connect yours](direct.md#connections) later.
 
 [Install](#install) · [Give it an AI](#give-it-an-ai) · [Say something](#say-something) · [Make it yours](#make-it-yours) · [A second Echo](#a-second-echo) ·
 [Updates](#updates) · [New router, new password](#new-router-new-password) · [Going back](#going-back)

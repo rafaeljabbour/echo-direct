@@ -88,8 +88,12 @@ Just ask; the AI picks the tool.
 
 ### In your language
 
-The AIs answer in the language you ask in. For what the Echo says by itself, such as "your timer is done", set the **Language** under **Listening** on the AI page
-(two letters, such as `es`). Your usual AI translates those sentences once, for the price of three or four short questions.
+The AIs answer in the language you ask in. What the Echo says by itself, such as "your timer is done", is in your household's language: the Echo takes it from the
+browser that sets it up, and **What the Echo says by itself** under **Hearing and speaking** on the AI page shows and changes it. Your usual AI translates those sentences
+once, for the price of three or four short questions. The weather looks for towns in that language, so "Wien" is Vienna, and a Show's date follows it.
+
+It does not bind what the Echo hears: with no **Language** under **Listening**, everybody at home can ask in their own. An Echo that was set up before this
+existed keeps speaking as it did, unless the browser that saves next is in the language of the country the Echo is in; until then, choose it there.
 
 ### Lists
 
@@ -119,7 +123,7 @@ We have not tried this on phones here; it is from ntfy's documentation.
 
 "Alexa, wake me at seven", or **Plan something…** > **Wake me** on the Overview.
 
-- **It rings until you end it**: "Alexa, stop", the action button, or **Stop** on the Overview. After an hour it stops by itself.
+- **It rings until you end it**: "Alexa, stop", the action button, or **Stop** on the Overview. While it rings, "be quiet", "off" and what [your language](#in-your-language) says for them end it too, without the internet. After an hour it stops by itself.
 - **"Snooze"** is nine minutes, or as long as you say.
 - **It starts softly** and is at full volume after half a minute, at 60 at least, even when the Echo is turned down. To choose that volume: **Sound** > **Separate volumes**.
 - **It can wake you with the radio**: "wake me at seven with CBC Radio One". If nothing is heard of the station for ten seconds, the alarm sound rings instead.
@@ -212,7 +216,7 @@ It plays MP3, which most stations send, and AAC if the Echo's own software can. 
 - **"Play the news"** asks once which news podcast you want. To change it, say "from now on, the news is ...".
 - The Echo keeps your place in the last 20 shows. Another Echo does not know it. Where a service puts new advertisements into the file, it can be off by their length.
 - **"Read me Treasure Island"** reads a book from [LibriVox](https://librivox.org), one chapter after the other, and goes on where you stopped. These are books old enough to be free to all, read by
-  volunteers, most of them in English: not Kindle, not Audible.
+  volunteers, most of them in English: not Kindle, not Audible. Where a title is there in several languages, the one you ask in comes first, and the AI can tell you the others.
 - It plays MP3 only. Shows with pictures, and those only in one company's app, do not play.
 
 ## Speaking speed
@@ -411,7 +415,7 @@ The Echo says why, and the AI page keeps the reason. Or ask: "What is not workin
 | What the Echo says by itself, such as "your timer is done", without names | your usual AI, [to translate it](#in-your-language) | once for a language other than English |
 | The answer, and the names of timers, alarms and reminders | the service for speaking | when they are said |
 | **All the sound of the room** | the provider of a [live conversation](#live-conversations) | while it runs |
-| The town asked for | Open-Meteo | the weather |
+| The town asked for, and the two letters of your language | Open-Meteo | the weather |
 | Search words and the addresses of pages | Exa | web search |
 | Search words, your country, the station you start | Radio Browser. The station sees your internet address | radio |
 | Search words | Podcast Index, which says it deletes its logs after 90 days. The show's servers see your internet address and the episode | podcasts |

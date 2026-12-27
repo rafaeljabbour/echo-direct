@@ -2,6 +2,21 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-27 — The Echo knows what your household speaks
+
+- **Timers, reminders and errors in your language, without typing anything.** The Echo takes the language from the browser that sets it up, as it takes the time zone. **What the Echo says by itself**
+  under **Hearing and speaking** shows it and changes it. Until today these sentences were English unless a language code was typed under Listening, and that also bound what the Echo could hear.
+- **What it hears stays free.** Two languages in one home work: leave **Language** under **Listening** empty.
+- **An Echo that is set up already keeps its language.** It learns a new one by itself only when a browser in the language of the Echo's own country saves something, a German phone in Germany, and only if no
+  language was ever chosen. Otherwise choose it on the page.
+- **"Wien" is Vienna.** The weather looks for towns in your language, where "Wien", "Genf" and "Mailand" were places in the United States and Germany before. Degrees are those of your home: New York asked
+  from Vienna is in Celsius.
+- **A book in your language first.** "Lies mir Heidi vor" plays the German reading where there is one, and the AI can name the others.
+- **"Be quiet", "off", "Ruhe", "aus", "silencio" end a ring** at once and without the internet, only while something rings. In English they are built in; for another language your AI names them
+  once, with the other sentences.
+- A Show's date and the search for the end of the wake word follow the same language when **Language you speak** is Automatic.
+- Tried on pretend Echos and with pretend AIs only: how well each real AI translates the words that end a ring is not known yet.
+
 ## 2026-12-27 — Pick the wake word on the page, in your language
 
 - **Tap the word that wakes the Echo.** The Wake word page lists every word on the Echo with its language, such as "Alexa, German (Germany)" or "Computer, English (United States)". Amazon's model for your language hears you better than the US English one the Echo comes with; get it with **Download from Amazon**.

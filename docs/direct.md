@@ -136,7 +136,7 @@ Any other number is read back to you first. The Echo cannot see the phone's cont
 
 **This is no way to call for help.** It needs the phone nearby and charged, Bluetooth, the internet and an AI that understands you, and any of them can fail. In an emergency use a telephone.
 
-## Memory
+### Memory
 
 **What it remembers** goes along with every question, to whichever AI you ask: do not tell it what no service should know. See and delete it under **What the AIs remember** on the AI page, or
 say "forget my sister's name". There is room for 40 things, and paired Echos share them.

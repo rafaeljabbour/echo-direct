@@ -122,21 +122,21 @@ function homePlan() {
   // the first time: an alarm has a time of day alone, and the next one is meant
   const first = () => { if (kind !== 'alarm') return at.value.slice(0, 16); const d = new Date(), [hour, min] = time.value.split(':'); d.setHours(hour, min, 0, 0); if (d <= new Date()) d.setDate(d.getDate() + 1); return local(d); };
   // how it comes again: on the days that are pressed, or, for what has a date, as that date says
-  const how = h('select', { id: 'plan-how', class: 'plan-how', onchange: () => { if (how.value === 'other' && !days.size) days.add(WEEK[(new Date(first()).getDay() + 6) % 7]); paint(); } });
+  const how = h('select', { id: 'plan-how', class: 'plan-how', onchange: () => { if (['week', 'other'].includes(how.value) && !days.size) days.add(WEEK[(new Date(first()).getDay() + 6) % 7]); paint(); } });
   const rules = () => {
     const d = new Date(first()), n = Math.ceil(d.getDate() / 7), on = WEEK.filter((x) => days.has(x)).join(',');
-    return { week: on ? `FREQ=WEEKLY;BYDAY=${on}` : 'once', other: on ? `FREQ=WEEKLY;INTERVAL=2;BYDAY=${on}` : 'once', ...(kind === 'alarm' || isNaN(d) ? {} : { date: `FREQ=MONTHLY;BYMONTHDAY=${d.getDate()}`, nth: `FREQ=MONTHLY;BYDAY=${n > 4 ? -1 : n}${WEEK[(d.getDay() + 6) % 7]}`, year: `FREQ=YEARLY;BYMONTH=${d.getMonth() + 1};BYMONTHDAY=${d.getDate()}` }) };
+    return { once: 'once', week: on ? `FREQ=WEEKLY;BYDAY=${on}` : 'once', other: on ? `FREQ=WEEKLY;INTERVAL=2;BYDAY=${on}` : 'once', ...(kind === 'alarm' || isNaN(d) ? {} : { date: `FREQ=MONTHLY;BYMONTHDAY=${d.getDate()}`, nth: `FREQ=MONTHLY;BYDAY=${n > 4 ? -1 : n}${WEEK[(d.getDay() + 6) % 7]}`, year: `FREQ=YEARLY;BYMONTH=${d.getMonth() + 1};BYMONTHDAY=${d.getDate()}` }) };
   };
   const paint = () => {
-    const alarm = kind === 'alarm', all = rules(), was = all[how.value] ? how.value : 'week';
-    how.replaceChildren(...Object.entries(all).map(([k, rule]) => h('option', { value: k }, { week: 'Every week on', other: 'Every other week on' }[k] || homeRepeat(rule)))); how.value = was; weekly.classList.toggle('hidden', !['week', 'other'].includes(was));
+    const alarm = kind === 'alarm', all = rules(), was = all[how.value] ? how.value : 'once', pressed = ['week', 'other'].includes(was);
+    how.replaceChildren(...Object.entries(all).map(([k, rule]) => h('option', { value: k }, { once: 'Just once', week: 'Every week on', other: 'Every other week on' }[k] || homeRepeat(rule)))); how.value = was; weekly.classList.toggle('hidden', !pressed);
     kinds.forEach((b, i) => { const is = ['alarm', 'reminder', 'routine'][i] === kind; b.classList.toggle('on', is); b.setAttribute('aria-pressed', is); });
     week.forEach((b, i) => { const is = days.has(WEEK[i]); b.classList.toggle('on', is); b.setAttribute('aria-pressed', is); });
     text.classList.toggle('hidden', alarm); timeField.classList.toggle('hidden', !alarm); atField.classList.toggle('hidden', alarm);
     text.querySelector('label').textContent = kind === 'routine' ? 'What should it do?' : 'What should the Echo say?';
     what.placeholder = kind === 'routine' ? 'Tell me the weather and play CBC Radio One' : 'Take the bins out';
     const when = all[was] !== 'once' ? homeRepeat(all[was]) : alarm && time.value ? (first().slice(0, 10) === local(new Date()).slice(0, 10) ? 'Today' : 'Tomorrow') : 'Once';
-    says.textContent = ['week', 'other'].includes(was) ? `${when}.${alarm ? ' It rings until you say “stop” or press the button, for an hour at most.' : ''}` : '';
+    says.textContent = alarm ? `${when}. It rings until you say “stop” or press the button, for an hour at most.` : pressed ? `${when}.` : '';
   };
   time.oninput = at.oninput = paint;
   const f = dirForm('Plan something', async () => {

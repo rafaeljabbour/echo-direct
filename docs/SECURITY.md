@@ -1003,7 +1003,7 @@ together, both are done. A file from before the mark reads as unmarked, and an E
 What can still happen:
 
 - The text can make the AI **say** anything, send a text to your phone, set a timer, an alarm or a plain reminder for once, add
-  to a list or empty it, play something, or use more tools of the same connected service. A service that controls your home can so
+  to a list or empty it, play something, change the volume or the speaking speed (both stay until somebody changes them), or use more tools of the same connected service. A service that controls your home can so
   be made to switch something by what one of its own devices or entities is named.
 - The AI's own answer stays in the conversation for five minutes, as you heard it. A text that got the AI to say something aloud can so reach the next question in the AI's
   words. Marking the answer would close the tools for every follow-up to a web search or a lamp. Such a follow-up could also have a marked item said anew, and so
@@ -1022,6 +1022,15 @@ Not covered, because the user places them: what they ask to be remembered, lists
 texts to the phone, what an AI at home asks a connected service, and the speech services, which hear and say every question whichever AI answers. An Echo of an older version does not
 know the mark and treats what it is told as before.
 
+**What an AI is told without being asked, and what it can look up:** the note on the settings page (the room) goes to every AI with each question. The timers, alarms, reminders and routines of the whole home, with their
+names, can be asked for at each paired Echo, by its AIs and on its settings page. The last ten things an Echo said or rang for by itself are kept for a day, in memory only, and told when somebody asks: with both marks above,
+but for a timer's name, which every AI may get. **Forget all…** under **Past conversations** empties them, and with those switched off none are kept.
+
+**The time in direct mode** comes from the time server alone (pool.ntp.org, or the one named on the System page), as no Home Assistant gives it, and nothing proves who answers.
+Somebody on the way there can so set the Echo's clock: a certificate that has run out counts as valid again, which helps only who has its key, and a wrong clock can stop every secure connection.
+What paired Echos ask of each other does not hang on it alone: a request that has something done names the run of the Echo it is meant for and is taken once in that run. An Echo from before December 27, 2026
+names none, so its recorded requests could be sent again after a restart with the clock set back.
+
 **Whoever has the Echo has its keys.** In direct mode the Echo holds the keys of the AI and speech services, the
 tokens of the connected services, the calendars' secret addresses and the phone's address, in files that root can read.
 The device is rooted, and no software on it can keep them from somebody who has it in their hands. If an Echo is
@@ -1031,7 +1040,7 @@ addresses.
 **A program with the token** (`/mcp`, **Other programs**) gets fewer tools than an AI you speak to, and none that
 lasts: it can set no routine and change none, since a routine asks an AI that has every tool, later and with nobody
 near, and no alarm or reminder that comes again. It has no memory, lists, phone, Drop In, Bluetooth pairing, no say in where speech is processed and no tools of
-connected services. It can still speak in the room, play something, change the volume, and set and delete timers,
+connected services. It can still speak in the room, play something, change the volume and the speaking speed, and set and delete timers,
 alarms and reminders, a routine among what it deletes.
 
 ### Coding agents

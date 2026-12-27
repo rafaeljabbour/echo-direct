@@ -132,6 +132,7 @@ class Echo:
         self.env = dict(os.environ, HASSMIC_STATE=state, HASSMIC_CAP=self.cap, HASSMIC_PLAY="/dev/null", HASSMIC_VOIP="/dev/null", HASSMIC_RADIO_MUSIC="/dev/null", HASSMIC_CLOCK_FROM=self.f("clock-from"), HASSMIC_CA_FILE=ca, HASSMIC_MDNS_FILE=self.f("none"),
                         HASSMIC_ARB_ADDR="127.255.255.255", HASSMIC_ARB_RIVALS="0", HASSMIC_PEER_PORTS=f"echo-a={PORT + 1} echo-b={PORT + 11}", HASSMIC_RADIO_DIRECTORY=s.music, HASSMIC_PODCAST_DIRECTORY=f"{s.music}/podcasts?term=",
                         HASSMIC_TEST_SCORE=str(700 - slot), HASSMIC_LOG_TOPICS="all", MALLOC_ARENA_MAX="2",       # (as on an Echo; the PC's would keep half a MB more for each thread)
+                        GLIBC_TUNABLES="glibc.malloc.tcache_count=0",      # (or what is given back and a thread keeps for itself counts as in use: up to 180 kB more after a month, and nothing had grown)
                         LD_PRELOAD=os.environ.get("FASTTIME_SO", f"{ROOT}/build/fasttime.so"), FASTTIME=f"{clock.file}:{slot}")
     f = lambda self, name: os.path.join(self.dir, name)
     def write(self, name, words):

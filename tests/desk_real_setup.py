@@ -21,7 +21,7 @@ import functools, hashlib, hmac, http.server, json, os, re, secrets, shutil, soc
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); WINDOWS = os.name == "nt"
 sys.path.insert(0, os.path.join(ROOT, "desk"))
-from desk import proof, through
+from desk import computer, proof, through
 ECHO, DESK, SOURCE, MODEL, NAME = 27471, 27472, 27473, 27474, "echo-desk-test"
 T0 = time.time()
 def log(*words): print(f"{time.time() - T0:6.1f}s ", *words, flush=True)
@@ -149,7 +149,7 @@ def main(fetch_python):
     for d in ("bin", "claude", "shop"): os.makedirs(at(d))
     if WINDOWS: os.makedirs(own); json.dump({"port": DESK}, open(conf, "w")); open(at("bin", "claude.cmd"), "w").write("@exit /b 0\n")
     else: open(at("bin", "claude"), "w").write("#!/bin/sh\n"); os.chmod(at("bin", "claude"), 0o755)
-    claude = shutil.which("claude"); mine = {"model": "m"}; json.dump(mine, open(at("claude", "settings.json"), "w")); name = socket.gethostname().split(".")[0]
+    claude = shutil.which("claude"); mine = {"model": "m"}; json.dump(mine, open(at("claude", "settings.json"), "w")); name = computer()
     bare = [os.path.join(os.environ["SystemRoot"], "System32"), os.path.join(os.environ["SystemRoot"], "System32", "WindowsPowerShell", "v1.0")] if WINDOWS else [at("bare")]
     path = os.pathsep.join([at("bin")] + (bare if fetch_python else [os.environ["PATH"]]))
     if fetch_python and not WINDOWS:
@@ -201,7 +201,7 @@ def main(fetch_python):
         yield "it runs without a window or a terminal, and what starts it with the computer starts it: " + ("the Run key, with pythonw" if WINDOWS else "the user's systemd" if systemd else "autostart")
         assert c["program"]["source"] == f"http://127.0.0.1:{SOURCE}/r" and c["program"]["sha256"] == hashlib.sha256(open(os.path.join(own, "desk.py"), "rb").read()).hexdigest(), c["program"]
         c = json.load(open(conf)); c.update(quiet_s=0, settle_s=1); json.dump(c, open(conf, "w")); logged = lambda what: what in open(os.path.join(own, "desk.log"), encoding="utf-8").read()
-        Echo.offer = {"desk": released("2026.12.01.000001", but="raise SystemExit('no good')")}; until(lambda: logged("it does not work on this computer: no good"), "the broken desk being tried"); assert desk({}) == {"read": True}
+        Echo.offer = {"desk": released("2026.12.01.000001", but="raise SystemExit('no good')")}; until(lambda: logged("it does not work on this computer: no good"), "the broken desk being tried"); assert set(desk({})) == {"read"}      # (a newer one says "is", too)
         Echo.offer = {"desk": released("2026.12.01.000002")}; until(lambda: (desk({}) or {}).get("is") == "2026.12.01.000002" and desk({})["read"], "the newer desk at the Echo"); assert logged("and starts anew")
         assert sorted(f for f in os.listdir(own) if f.startswith("desk.py")) == ["desk.py", "desk.py.before"] and starts() == how and json.load(open(conf))["program"]["version"] == "2026.12.01.000002", os.listdir(own)
         if WINDOWS: assert shows() == ["pythonw.exe"], shows()

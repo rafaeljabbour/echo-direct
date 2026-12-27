@@ -1094,8 +1094,8 @@ both. The Echo never goes to the computer.
   The two share a key, in `desk.json`, that is never sent and is not in the agent's settings. The desk proves first that
   it has the key, and only then is it told what the agent asks. Its answer carries a sum that only the key gives, over a
   new random number of each side, the event and the answer. **On a computer that several people use**, another user's
-  program can still take the desk's port before the desk does. It learns nothing and can allow nothing: your agent asks
-  at your screen, as without the desk. A program that runs as you can read the key, as it can read all that is yours.
+  program can still take the desk's port before the desk does. It learns nothing and can allow nothing, and the desk takes another
+  port when it starts and writes that into `desk.json`. Until then your agent asks at your screen, as without the desk. A program that runs as you can read the key, as it can read all that is yours.
 - **A voice** can allow only a command on your own list, once, and start a task only in a project you named, each
   with a number that the Echo said aloud a moment before. That number is never given to an AI, so nothing an AI
   read can allow or start anything. Three wrong numbers end it for ten minutes. Whoever hears the number can say it.

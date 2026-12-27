@@ -16,7 +16,7 @@ import functools, hashlib, http.client, http.server, itertools, json, os, pty, r
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "desk"))
 import desk as desk_py
-from desk import proof, through
+from desk import computer, in_windows, proof, through
 from desk_real_setup import Files, released
 from fake_direct_faults import Echo, play, text, use
 
@@ -126,6 +126,7 @@ def main(part):
         with open(at("bin", name), "w") as f: f.write(AGENT)
         os.chmod(at("bin", name), 0o755)
     mine = {"model": "m", "hooks": {"Stop": [{"hooks": [{"type": "command", "command": "true"}]}]}}; json.dump(mine, open(at("claude", "settings.json"), "w"))
+    os.environ["WSL_DISTRO_NAME"] = "Ubuntu"; open(at("bin", "powershell.exe"), "w").write("#!/bin/sh\necho 99999999\n"); os.chmod(at("bin", "powershell.exe"), 0o755)      # (as inside WSL, where a computer has the name of its Windows and that of the Linux.  Run there, the desk asks this one, and nobody is at the keyboard)
     env = dict(os.environ, PATH=at("bin") + os.pathsep + os.environ["PATH"], PRETEND=at("pretend"), PRETEND_WROTE=WROTE, CLAUDE_CONFIG_DIR=at("claude"), CODEX_HOME=at("codex"), HOME=at("home"), PYTHONUNBUFFERED="1")
     for k in ("XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS"): env.pop(k, None)      # (no systemd of the user who runs the test: the desk is started as where there is none)
     run = lambda *a, **k: subprocess.run([sys.executable, DESK_PY, "-c", conf, *a], env=env, capture_output=True, text=True, timeout=30, **k)
@@ -200,7 +201,7 @@ def main(part):
         own({"stop": True}); echo.until(lambda: socket.socket().connect_ex(("127.0.0.1", DESK)), "the end of the desk in the background")
         c = json.load(open(conf)); c["speaker"].update(url=f"http://{HOME}:{RELAY}/mcp", name=""); json.dump(c, open(conf, "w")); up(); echo.until(there, "the desk at the Echo"); return used
     try:
-        page = echo.page(); assert not page["serves"] and page["programs"] == [] and page["update"]["source"] == src; name = socket.gethostname().split(".")[0]
+        page = echo.page(); assert not page["serves"] and page["programs"] == [] and page["update"]["source"] == src; name = computer()
         line = lambda: f"curl -fsSL {src}/desk/connect.sh | sh -s -- {src} {HOME}:{PORT + 1} {code()}"       # (web/direct_connect.js agentLines)
         if part == "first":
             # 1. The setup, as somebody does it on the first evening: the button on the Echo's page, and its one line in a terminal
@@ -222,7 +223,7 @@ def main(part):
             assert s["model"] == "m" and s["hooks"]["Stop"][0] == mine["hooks"]["Stop"][0] and [s["hooks"][e][-1]["hooks"][0]["args"] for e in EVENTS] == [args] * 7 and [e for e in EVENTS if "matcher" in s["hooks"][e][-1]] == ["PostToolUse"] and s["hooks"]["PostToolUse"][0]["matcher"] == "AskUserQuestion" and s["hooks"]["PermissionRequest"][0]["hooks"][0]["timeout"] > c["wait_s"], s
             assert json.load(open(at("claude", "settings.json.before-desk"))) == mine and '"PermissionRequest": {"hooks": [{"type": "command"' in shown
             x = json.load(open(at("codex", "hooks.json")))["hooks"]; assert set(x) == set(EVENTS) - {"StopFailure", "PostToolUse"} and x["Stop"][0]["hooks"][0]["command"].endswith(f'" -I "{DESK_PY}" -c "{conf}" hook codex') and "open /hooks" in shown, x
-            assert 'Now start your coding agent anew, then say: "Alexa, what are my agents doing?"' in shown and "The Echo speaks up by itself when an agent needs you or is done." in shown and "Tasks by voice for" not in shown, shown
+            assert 'Now start your coding agent anew, then say: "Alexa, what are my agents doing?"' in shown and f"The Echo speaks up by itself when an agent needs you or is done{', once you have been away from the keyboard for 60 seconds' if in_windows() else ''}." in shown and "Tasks by voice for" not in shown, shown
             page = echo.page(); [conn] = page["connections"]; assert page["serves"] and page["programs"] == [name] and (conn["title"], conn["url"], conn["has_key"], conn["up"]) == (name, f"held:{name}", False, True) and page["there"] == [name], page["connections"]
             assert heard("Your coding agents can reach you here now") and lent() == ["agents", "answer", "reply", "said"], lent()
             yield "yes: the hooks are written beside what was there, the desk has a key that it shares with the Echo and waits there, the Echo's page shows the computer and the Echo says a sentence; work by voice is off"

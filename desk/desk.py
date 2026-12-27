@@ -345,6 +345,29 @@ def say(message):
     return not why
 
 
+def in_windows():
+    """What Windows is asked with from inside WSL, or None.  (What starts with the computer has a PATH without it)"""
+    if sys.platform != "linux" or "microsoft" not in os.uname().release.lower(): return None
+    return shutil.which("powershell.exe") or next((p for p in ["/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe"] if os.path.exists(p)), None)
+
+
+UNTOUCHED = """$t = Add-Type -PassThru -Name Input -Namespace Desk -MemberDefinition '[DllImport("user32.dll")] public static extern bool GetLastInputInfo(int[] a); [DllImport("kernel32.dll")] public static extern uint GetTickCount();'
+[int[]]$a = 8, 0; if ($t::GetLastInputInfo($a)) { ([int64]$t::GetTickCount() - $a[1]) -band 4294967295 }"""      # milliseconds since a key or the mouse
+touched = {"last": None, "asked": None}; touching = threading.Lock()      # when somebody last touched them, as far as known, and when Windows was last asked
+
+
+def untouched(least):
+    """For how many seconds nobody touched the keyboard or mouse of the Windows around this WSL.  To ask takes half a second or more, so it is asked for as little as can be:
+    not while the last touch that is known is less than LEAST ago, nor twice within some seconds, and once for all who want to know at the same moment"""
+    with touching:
+        now = time.monotonic()
+        if (touched["last"] is None or now - touched["last"] >= least) and (touched["asked"] is None or now - touched["asked"] > 5):
+            touched.update(last=None, asked=now)            # (no answer: not known, for so long)
+            try: ms = int(subprocess.run([in_windows(), "-NoProfile", "-NonInteractive", "-Command", UNTOUCHED], stdin=subprocess.DEVNULL, capture_output=True, timeout=5).stdout); touched["last"] = time.monotonic() - ms / 1000
+            finally: touched["asked"] = time.monotonic()
+        return time.monotonic() - touched["last"]
+
+
 def away():
     """Nobody at the keyboard?  Only then the room is asked for an agent at the screen.  Where the computer cannot tell (Linux): always"""
     least = CONF["away_after_s"]
@@ -356,6 +379,7 @@ def away():
             last = Last(ctypes.sizeof(Last), 0); ctypes.windll.user32.GetLastInputInfo(ctypes.byref(last))
             return ((ctypes.windll.kernel32.GetTickCount() - last.tick) & 0xFFFFFFFF) / 1000 >= least
         if sys.platform == "darwin": return int(re.search(r'"HIDIdleTime" = (\d+)', subprocess.run(["ioreg", "-c", "IOHIDSystem"], capture_output=True, text=True, timeout=3).stdout).group(1)) / 1e9 >= least
+        if in_windows(): return untouched(least) >= least
     except Exception: pass
     return True
 
@@ -1182,11 +1206,21 @@ def anew():
     except OSError as e: log("the desk could not start anew:", e); os._exit(1)
 
 
+def door():
+    """The door for the agents.  Where something else has its port, such as a program inside WSL that Windows sees, too, it takes another one and writes that into the settings, where the hooks look each time"""
+    try: return Door(("127.0.0.1", CONF["port"]), Desk)
+    except OSError as e: why = e
+    if desk({}): sys.exit("desk: it runs already")
+    server = Door(("127.0.0.1", 0), Desk); log(f"port {CONF['port']} is taken ({why}), so it is {server.server_address[1]} from now on")
+    with changed(CONF["file"]) as conf: conf["port"] = server.server_address[1]
+    load(CONF["file"]); return server
+
+
 def serve():
     if "agents_key" not in CONF:                            # (of an older desk, whose key stood in the coding tool's settings and was sent to whoever had the port)
         with changed(CONF["file"]) as conf: conf.pop("hook_key", None); conf["agents_key"] = secrets.token_hex(16)
         load(CONF["file"])
-    server = state["server"] = Door(("127.0.0.1", CONF["port"]), Desk)
+    server = state["server"] = door()
     for work in server.serve_forever, settle, stay, hold, glance: threading.Thread(target=work, daemon=True).start()
     log(f"listening on 127.0.0.1:{CONF['port']}, for the agents of {', '.join(TOOLS)} on this computer only; work by voice: {', '.join(map(str, CONF['projects'])) if CONF['work'] and CONF['projects'] else 'off'}")
     return server
@@ -1321,6 +1355,11 @@ def desk(what, conf=None, timeout=3):
     except (OSError, ValueError, KeyError): return None
 
 
+def computer():
+    """What this computer is called at the Echo, which tells its programs apart by that.  A Linux inside Windows has the name of the Windows, and a desk of its own: it says which one it is, too"""
+    return " ".join(filter(None, [socket.gethostname().split(".")[0] or "Computer", os.environ.get("WSL_DISTRO_NAME")]))[:60]
+
+
 def tools_here(args):
     """The coding tools on this computer, each with its settings file"""
     return dict(h.split("=", 1) for h in args.hooks) or {t: TOOLS[t]["hooks"]() for t in TOOLS if shutil.which(TOOLS[t]["program"])}
@@ -1368,7 +1407,7 @@ def connect(args):
             try: s.bind(("127.0.0.1", conf["port"]))
             except OSError: s.bind(("127.0.0.1", 0))
             conf["port"] = s.getsockname()[1]
-    CONF.clear(); CONF.update(DEFAULTS, **conf, file=path); name = (socket.gethostname().split(".")[0] or "Computer")[:60]; log_to = os.path.join(os.path.dirname(path), "desk.log")
+    CONF.clear(); CONF.update(DEFAULTS, **conf, file=path); name = computer(); log_to = os.path.join(os.path.dirname(path), "desk.log")
     print(f"This connects the coding agents on this computer, {name}, with the Echo at {at.split(':')[0]}.\n")
     files = {tool: (file, planned(tool, file, True)) for tool, file in tools_here(args).items()}
     if not files: sys.exit("  I found none of " + ", ".join(t["name"] for t in TOOLS.values()) + " here. Install one, then press the button on the Echo's page again.")
@@ -1404,7 +1443,7 @@ def connect(args):
     try: said = not speaker("tools/call", {"name": "say", "arguments": {"message": "Your coding agents can reach you here now."}})["isError"]
     except (OSError, ValueError, KeyError): said = False
     said or print("  The Echo did not say its sentence: is do not disturb on?")
-    away_s = CONF["away_after_s"] if os.name == "nt" or sys.platform == "darwin" else None      # (away)
+    away_s = CONF["away_after_s"] if os.name == "nt" or sys.platform == "darwin" or in_windows() else None      # (away)
     print("".join(f"  {TOOLS[t]['then']}\n" for t in files if TOOLS[t]["then"]) + (edits(mine_[1]) + "\n" if mine_ else "")
           + f"\nNow start your coding agent anew, then say: \"Alexa, what are my agents doing?\"\nThe Echo speaks up by itself when an agent needs you or is done{'' if away_s is None else f', once you have been away from the keyboard for {away_s} seconds'}.\n"
           + f"\nTo hand over tasks by voice{', in another project' if mine_ else ''}:  {stem} work <a project's folder>\nTo take all of it off again:  {stem} remove")

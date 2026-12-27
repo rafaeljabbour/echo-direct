@@ -16,7 +16,8 @@ The Echo speaks up by itself once you have been away from the keyboard for a min
 mode](../direct.md) with an AI set up, where the computer can reach it.
 
 The line puts a small program, the desk, into `.echo-desk` in your home folder. It runs without a window and starts with
-the computer. It goes to the Echo by itself, so nothing has to be opened on the computer, and it works inside WSL too.
+the computer. It goes to the Echo by itself, so nothing has to be opened on the computer.
+**Agents on Windows and inside WSL?** Paste a line in each. The Echo's page shows both, the one in WSL with its Linux's name, such as "MyPC Ubuntu".
 `desk remove` in that folder takes all of it off again.
 
 **It updates itself.** When the Echo has a new version, the desk brings itself to the same one, once no agent has worked or
@@ -45,8 +46,8 @@ agent's settings it changes its own lines only, where a new version needs others
 | "Alexa, tell shop to also update the README" | While its agent works: it gets that [when it stops](#a-task-for-an-agent-that-works). |
 | "Alexa, stop the agent in shop" | It ends, with what it had started. |
 
-- **You are asked in the room only while you are away**: nobody touched the keyboard or mouse for a minute. On Linux the
-  desk cannot tell, and always asks.
+- **You are asked in the room only while you are away**: nobody touched the keyboard or mouse for a minute. Inside WSL the
+  desk asks Windows. On any other Linux it cannot tell, and always asks.
 - **Many agents at once keep the room quiet.** A project is a repository with its worktrees. You hear one question at a
   time, and "done" once for a project, when nothing has worked there for half a minute. An agent that only pauses for
   its subagents is not done. One that set itself a time, such as with `/loop`, is done for now: you hear that once, not each time it wakes.
@@ -197,6 +198,8 @@ A setting that is not in the file yet is added as a line of its own, for example
   **Disconnect** was pressed: press **Connect a coding agent…** and paste the new line.
 - **The Echo has a new address.** The desk finds it by its name, within some minutes. Where the computer cannot look
   up such names, as inside WSL, press **Connect a coding agent…** again and paste the new line.
+- **A computer with WSL is there twice, one of them away.** Inside WSL it was connected under the name of the Windows computer before 28 December 2026,
+  and now under its own. If agents on Windows are not connected, press **Disconnect** on the old name. If they were, and stopped being heard, paste a new line on Windows.
 - **The page says that the program on a computer is older**, or `desk say` is an "invalid choice". It was connected before
   28 December 2026, somebody changed its `desk.py` by hand, or the new version did not work there (`desk.log` says why).
   Press **Connect another…** and paste the line there once more.

@@ -15,7 +15,7 @@ import json, os, re, shutil, socket, subprocess, sys, tempfile, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from desk_real_setup import Echo, NAME, log
+from desk_real_setup import Echo, NAME, computer, log
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); DESK_PY = os.path.join(ROOT, "desk", "desk.py")
 SPEAKER, DESK = 27471, 27472
@@ -36,7 +36,7 @@ def main():
     tmp = os.path.realpath(tempfile.mkdtemp(prefix="desk-real-")); shop = os.path.join(tmp, "shop"); conf = os.path.join(tmp, "desk", "desk.json"); settings = os.path.join(shop, ".claude", "settings.json")
     os.makedirs(os.path.dirname(settings)); json.dump({"scripts": {"test": "node -e \"console.log('3 tests pass')\""}}, open(os.path.join(shop, "package.json"), "w"))
     speaker = ThreadingHTTPServer(("127.0.0.1", SPEAKER), Echo); speaker.daemon_threads = True; threading.Thread(target=speaker.serve_forever, daemon=True).start()
-    os.makedirs(os.path.dirname(conf)); json.dump({"port": DESK}, open(conf, "w")); me = socket.gethostname().split(".")[0]
+    os.makedirs(os.path.dirname(conf)); json.dump({"port": DESK}, open(conf, "w")); me = computer()
     env = dict(os.environ, PYTHONUNBUFFERED="1", DESK_NAME=NAME); run = lambda *a, **k: subprocess.run([sys.executable, DESK_PY, "-c", conf, *a], env=env, cwd=tmp, capture_output=True, text=True, timeout=90, **k)
     desk_log = lambda: open(os.path.join(tmp, "desk", "desk.log"), encoding="utf-8", errors="replace").read()
     def change(**more):

@@ -199,9 +199,40 @@ def one_that_comes_back_by_the_clock(r):
     r.begins("a", shop, prompt="check the build"); r.stops("a", shop); assert r.hears("shop") == "The agent in shop is done."
 
 
+def two_desks_on_one_computer(r):
+    """Windows and a Linux inside it: each has a name of its own at the Echo; a desk whose port is taken takes another one, which the hooks find in the settings; a second one of the same settings ends"""
+    d = r.desk; was = os.environ.pop("WSL_DISTRO_NAME", None); alone = d.computer(); os.environ["WSL_DISTRO_NAME"] = "Ubuntu-24.04"; inside = d.computer(); os.environ.pop("WSL_DISTRO_NAME"); os.environ.update({"WSL_DISTRO_NAME": was} if was else {}); assert alone == socket.gethostname().split(".")[0] and inside == alone + " Ubuntu-24.04"
+    other = socket.socket(); other.bind(("127.0.0.1", 0)); other.listen(8); port = other.getsockname()[1]; threading.Thread(target=lambda: [other.accept()[0].close() for _ in range(1)], daemon=True).start()
+    r.settings(port=port, agents_key="ab" * 16); d.stay = d.hold = lambda: None; server = d.serve(); conf = json.load(open(r.at("desk.json"))); assert conf["port"] == server.server_address[1] != port and d.CONF["port"] == conf["port"]
+    out = subprocess.run([sys.executable, "-I", d.ME, "-c", r.at("desk.json"), "hook", "claude"], input=json.dumps({"hook_event_name": "Stop", "session_id": "a", "cwd": r.folder("shop")}).encode(), capture_output=True, timeout=20).stdout; assert out.strip() == b"{}"; r.hears("The agent in shop is done.")
+    try: d.serve(); assert False, "two desks of the same settings"
+    except SystemExit as e: assert "runs already" in str(e)
+    assert json.load(open(r.at("desk.json")))["port"] == conf["port"]; server.shutdown(); server.server_close(); other.close()
+
+
+def the_keyboard_seen_from_inside_wsl(r):
+    """in WSL Windows is asked whether somebody is at the keyboard, once for all who want to know at once, and not again while somebody is known to be there; no answer: the room is asked"""
+    d = r.desk; r.settings(away_after_s=60); asked = []; idle = [5000]
+    class Pretend:
+        """subprocess, for the desk of this scene alone"""
+        DEVNULL = PIPE = None
+        def run(self, argv, **more):
+            asked.append(argv); time.sleep(0.3)
+            if idle[0] is None: raise subprocess.TimeoutExpired(argv, 5)
+            return subprocess.CompletedProcess(argv, 0, b"%d\r\n" % idle[0])
+    d.subprocess = Pretend(); d.in_windows = lambda: "powershell.exe"; d.os = type("Linux", (), {"name": "posix"}); d.sys = type("Linux", (), {"platform": "linux"})
+    def all_at_once(): got = []; ts = [threading.Thread(target=lambda: got.append(d.away())) for _ in range(8)]; [t.start() for t in ts]; [t.join() for t in ts]; return got
+    began = time.time(); assert all_at_once() == [False] * 8 and len(asked) == 1 and time.time() - began < 1 and "GetLastInputInfo" in asked[0][-1]
+    d.touched["asked"] -= 10; assert d.away() is False and len(asked) == 1      # (touched five seconds ago: that is all there is to know)
+    d.touched["last"] -= 100; idle[0] = 90000; assert all_at_once() == [True] * 8 and len(asked) == 2
+    d.touched["asked"] -= 10; idle[0] = 100; assert d.away() is False and len(asked) == 3
+    d.touched.update(last=d.touched["last"] - 100, asked=d.touched["asked"] - 10); idle[0] = None; assert all_at_once() == [True] * 8 and len(asked) == 4
+
+
 SCENES = [done_is_of_a_project, a_number_allows, a_task_starts_by_its_number, a_task_for_one_that_works, one_question_for_all_that_want_the_same, stopped_for_a_reason, what_did_it_say,
           a_task_goes_to_its_folder, a_name_that_becomes_two, each_folder_is_asked_for_alone, names, the_list_of_projects,
-          until_when, done_though_something_runs, one_that_comes_back_by_the_clock]
+          until_when, done_though_something_runs, one_that_comes_back_by_the_clock,
+          two_desks_on_one_computer, the_keyboard_seen_from_inside_wsl]
 
 
 def main():

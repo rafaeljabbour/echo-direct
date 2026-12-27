@@ -2,34 +2,15 @@
 # and checked by make unit-seam and CI: a change of this file is a change of what we depend on.
 
 [our files that all reach each other: may only get shorter]
-ai.c
-ai_along.c
 direct_calendar.c
-direct_catalog.c
-direct_lists.c
-direct_match.c
 direct_mcp.c
-direct_models.c
-direct_notes.c
-direct_own.c
-direct_past.c
 direct_peers.c
 direct_phone.c
-direct_plans.c
-direct_player.c
-direct_podcast.c
-direct_radio.c
 direct_sense.c
 direct_serve.c
-direct_shared.c
-direct_spoken.c
 direct_tools.c
-direct_trust.c
-direct_usage.c
-direct_wire.c
 live.c
 proto_direct.c
-speech.c
 
 [our files that call main.c: may only get shorter]
 direct_peers.c

@@ -26,5 +26,4 @@ int  tools_run_asked(const char *name, const struct json *j, int args, const str
 /* Adds what was asked of NAME and what it TOLD to what the AI did for an answer: items of a
  * JSON array, {name, args, told}, commas between.  An AI that sees its earlier answers without them takes them for guesses */
 void tools_did(struct buf *did, const char *name, const struct json *j, int args, const char *told);
-void text_of(const struct json *j, int t, char *out, size_t cap);      /* the string T as it is kept: on one line */
 #endif

@@ -257,9 +257,10 @@ def main(part):
             yield "somebody at the Echo's address who has not the key hands the desk a task: nothing runs, the desk says once that it is not the Echo and tries again later, and nothing secret came with its requests, nor a project's name, though an agent there has a question; an old answer of the Echo's given again, and one changed on the way, are dropped as well; the same task from the Echo is said back"
         elif part == "renews":
             its = lambda path: open(path, "rb").read(); first = its(os.path.join(ROOT, "desk", "desk.py")); log = lambda: open(at("desk.log")).read(); cli = lambda *a: subprocess.Popen([sys.executable, DESK_PY, "-c", conf, *a], env=env, cwd=at("shop"), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-            def updated(new): echo.env["HASSMIC_DESK"] = f"{new['version']} {new['sha256']}"; echo.again(); echo.until(there, "the desk, back at the Echo after its update", 20)
+            def belongs(new): echo.env["HASSMIC_DESK"] = f"{new['version']} {new['sha256']}"; echo.again()
+            def updated(new): belongs(new); echo.until(there, "the desk, back at the Echo after its update", 20)
             old = lambda: echo.page()["old"] == [name]; same = lambda: its(DESK_PY) == first and "is" not in own({}) and not os.path.exists(DESK_PY + ".new")
-            echo.page(); updated({"version": "2026.12.28.100000", "sha256": hashlib.sha256(first).hexdigest()}); connected()
+            echo.page(); belongs({"version": "2026.12.28.100000", "sha256": hashlib.sha256(first).hexdigest()}); connected()
             assert json.load(open(conf))["program"] == {"version": "2026.12.28.100000", "sha256": hashlib.sha256(first).hexdigest(), "source": f"http://{HOME}:{SOURCE}/r"} and not old() and not Files.fetched
             c = json.load(open(conf)); c.update(quiet_s=1, settle_s=1, wait_s=20); json.dump(c, open(conf, "w")); up(); echo.until(there, "the desk at the Echo")
             Relay.offer = released("2026.12.29.100000"); Relay.false = "stranger"; echo.until(lambda: len(Relay.got) >= 2, "the desk asking a stranger", 20); Relay.false = None; assert same() and not Files.fetched; echo.until(there, "the desk at the Echo", 20)

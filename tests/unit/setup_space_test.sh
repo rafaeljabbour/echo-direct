@@ -1,11 +1,11 @@
 #!/bin/bash
-# The installer in a folder with a space in its path, as under a Windows user "Anna Smith": install.sh and the guided
-# setup go through with the release build, which nothing has to be compiled for; a build here is refused, as make splits
+# The installer in a folder with a space and an apostrophe in its path, as under a Windows user "Anna O'Brien": install.sh
+# and the guided setup go through with the release build, which nothing has to be compiled for; a build here is refused, as make splits
 # paths at spaces.  The repository is a copy of this tree, GitHub and the release are stand-ins: no network, no Echo.
 cd "$(dirname "$0")/../.."; ROOT=$PWD; Q=$(mktemp -d); trap 'rm -rf "$Q"' EXIT; fail=0
 ok_() { if [ "$1" = 0 ]; then echo "ok   $2"; else echo "FAIL $2"; tail -15 $Q/out; fail=1; fi; }
 
-mkdir -p $Q/src $Q/bin $Q/rel "$Q/Anna Smith"
+mkdir -p $Q/src $Q/bin $Q/rel "$Q/Anna O'Brien"
 git ls-files -z -- .gitignore LICENSE NOTICE install.sh scripts devices keys tools wakealign src/third_party | xargs -0 cp --parents -t $Q/src
 ( cd $Q/src && git init -q && git add -A && git -c user.name=t -c user.email=t@t -c commit.gpgsign=false commit -qm x && git tag v1 )
 cat > $Q/bin/curl <<'EOF'
@@ -23,13 +23,13 @@ EOF
 printf '#!/bin/sh\nexit 1\n' > $Q/bin/adb
 for t in unzip sha256sum python3; do command -v $t > /dev/null || cp $Q/bin/adb $Q/bin/$t; done
 chmod +x $Q/bin/*
-export PATH=$Q/bin:$PATH HOME="$Q/Anna Smith" FAKE_RELEASE=$Q/rel FAKE_OFFLINE=
+export PATH=$Q/bin:$PATH HOME="$Q/Anna O'Brien" FAKE_RELEASE=$Q/rel FAKE_OFFLINE=
 unset ECHO_DIRECT_DIR DEVICE PREBUILT
 dir="$HOME/echo-direct"
 
 # setsid: no terminal to ask on, so nothing waits for a key
 ECHO_DIRECT_REPO=file://$Q/src setsid -w bash -s -- biscuit --dry-run < install.sh > $Q/out 2>&1
-ok_ $? "the installer and a dry run, into \"Anna Smith\""
+ok_ $? "the installer and a dry run, into \"Anna O'Brien\""
 grep -q "GitHub has a release build" $Q/out && grep -q "scripts/install-system.sh" $Q/out; ok_ $? "with the release build, to the last step"
 
 # a real run up to the question before anything touches the Echo: the progress file is written and read here.  "y" for
@@ -49,6 +49,14 @@ for f in hassmic runas plugrun otatool; do echo $f > $Q/bins/$f; done
       scripts/bundle.sh secrets/update.key "$(build_version)"' &&
   [ -s build/biscuit/hassmic.bundle.sig ] ) > $Q/out 2>&1
 ok_ $? "the release downloaded, verified and packed there"
+
+# the install step of a model whose install may ask for the power plug: its words go to the screen and into the log
+( cd "$dir" && . scripts/lib/setup.sh && LOG=$PWD/install.log INSTALL=boot DRY= TTY= &&
+  printf 'echo installing\n' > scripts/install-system.sh &&
+  prompt() { :; }; answer_ask() { :; }; fixed_ask() { :; }; live() { shift; "$@"; }; sleep() { :; }
+  waits=0; wait_adb() { [ $((waits++)) = 0 ]; }         # (stops at the wait after the install)
+  install_satellite ) > $Q/out 2>&1
+grep -qx installing "$dir/install.log"; ok_ $? "the install writes its log there"
 
 # no release build to be had: it would be built here
 ( cd "$dir" && FAKE_OFFLINE=1 setsid -w bash scripts/setup.sh biscuit --dry-run ) > $Q/out 2>&1

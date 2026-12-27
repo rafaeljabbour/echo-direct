@@ -195,7 +195,7 @@ step_root() {
     # the rooted boot image from the firmware's own (root adb, no verify, the policy patched for our services);
     # flashed in amonet's hacked fastboot, then the Echo boots Fire OS with root adb.  In the foreground: it may ask
     # for the power to be replugged
-    live "Flashing the rooted boot image (the Echo reboots)" bash -o pipefail -c "scripts/install-boot.sh --boot-only 2>&1 | tee -a '$LOG'" || return 1
+    live "Flashing the rooted boot image (the Echo reboots)" logged scripts/install-boot.sh --boot-only || return 1
     ok "root adb"
     # online with Amazon it would update itself, and an update can close the way in
     warn "Do not set the Echo up with the Alexa app or its touchscreen."

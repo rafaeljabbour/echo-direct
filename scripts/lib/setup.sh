@@ -93,6 +93,9 @@ live() {
 }
 # in_dir DIR CMD...: for task, CMD run from DIR
 in_dir() { cd "$1" && shift && "$@"; }
+# logged CMD...: for live, what CMD says also at the end of the log.  The log's path stays a variable: written into a
+# bash -c, an apostrophe in a folder's name (C:\Users\O'Brien) ended the quote
+logged() ( set -o pipefail; "$@" 2>&1 | tee -a "$LOG" )
 
 # waitfor "label[|done label]" CHECK [HINT [AFTER [TIMEOUT]]]: spinner until the shell command CHECK succeeds (tried
 # every 2 s).  HINT is shown once after AFTER seconds (default 60); with TIMEOUT seconds, gives up and returns 1.
@@ -1004,7 +1007,7 @@ install_satellite() {
     fixed_ask
     firmware_accept || return 1
     if [ "$INSTALL" = boot ]; then   # in the foreground: a new boot image may need the power replugged (install-boot.sh)
-        live "Installing (the Echo reboots)" bash -o pipefail -c "scripts/install-system.sh 2>&1 | tee -a '$LOG'" || return 1
+        live "Installing (the Echo reboots)" logged scripts/install-system.sh || return 1
     else task "Installing (the Echo reboots)" scripts/install-system.sh || return 1; fi
     [ -n "$DRY" ] || sleep 10
     wait_adb device || return 1

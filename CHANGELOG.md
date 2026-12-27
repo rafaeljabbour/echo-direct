@@ -2,6 +2,10 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-27 — Small things
+
+- **The setup works in a folder with an apostrophe in its name**, such as `C:\Users\O'Brien`. Until now it stopped at the step that writes its log while the Echo is flashed or installed.
+
 ## 2026-12-27 — You learn when a routine did not work
 
 - **A routine that could not be carried out is no longer dropped in silence.** The Echo was off at seven, or had neither its AI nor a voice? It says so once, as soon as it can: "I couldn't do all that you had planned for 07:00: ...". It does not do it late.

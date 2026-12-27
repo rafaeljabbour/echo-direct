@@ -52,16 +52,17 @@ static const char *const days[] = { "sun", "mon", "tue", "wed", "thu", "fri", "s
  * was due while the Echo was off; 0: always.  words: what is said, with the text (timed: its time) in its place; none: the text as it is.
  * called: what is said before it rings, of one that the user gave a name.  as: what the Echo's own is called when somebody asks what that was.  silent: without a voice it is not
  * rung for either.  late: what is said in the place of `words` SAID_LATE_S after its time or later, with that time.  keeps: without a voice it rings once and stays, and is said when
- * there is one again, until it is late_s old */
+ * there is one again, until it is late_s old.  label: its words are no sentence to say but what it is for, a word or two that the tools call "label" */
 enum { NO_RING, RINGS_ONCE, RINGS_ON };     /* once: main.c has it from then on.  On: it stays here until its ring was ended */
 #define SAID_LATE_S 300
+#define LABEL 60                            /* bytes of one */
 #define UNSAID_S 60                         /* no voice: the next try so much later, twice as long after each, a quarter of an hour at most */
-static const struct kind { const char *name; int rings, ring_s, on_s, late_s, timed; enum own words, called; const char *as; int silent; enum own late; int keeps; } kinds[] = {
-    [ITEM_TIMER] = { "timer", .rings = RINGS_ONCE, .late_s = 12 * 3600, .called = OWN_TIMER_DONE },
+static const struct kind { const char *name; int rings, ring_s, on_s, late_s, timed; enum own words, called; const char *as; int silent; enum own late; int keeps, label; } kinds[] = {
+    [ITEM_TIMER] = { "timer", .rings = RINGS_ONCE, .late_s = 12 * 3600, .called = OWN_TIMER_DONE, .label = 1 },
     [ITEM_REMINDER] = { "reminder", .late_s = 12 * 3600, .words = OWN_REMINDER, .late = OWN_REMINDER_LATE, .keeps = 1 },
     [ITEM_ROUTINE] = { "routine", .late_s = 15 * 60 },               /* what belongs to the morning is not done at noon */
     [ITEM_ALARM] = { "alarm", .rings = RINGS_ON, .ring_s = 10 * 60, .on_s = 3600, .late_s = 12 * 3600, .timed = 1,       /* later than that it wakes nobody in time any more; an hour as a clock radio (Sony's ICF-C1) */
-                     .words = OWN_ALARM_MISSED, .called = OWN_ALARM_NAME },
+                     .words = OWN_ALARM_MISSED, .called = OWN_ALARM_NAME, .label = 1 },
     [ITEM_ALERT] = { .words = OWN_TWICE, .as = "alert" },
     [ITEM_NOTE] = { .as = "note", .silent = 1 },
     [ITEM_ANNOUNCED] = { .as = "announcement", .silent = 1 },
@@ -373,7 +374,7 @@ void plans_timer(const struct json *j, int a, struct buf *b)
 {
     struct item t = { 0 }; long long s = json_int(j, json_get(j, a, "seconds"), 0);
     if (s < 1 || s > 86400) { put_error(b, "a timer is between 1 second and 24 hours; use a reminder for later"); return; }
-    t.total = (unsigned)s; t.due = time(NULL) + (time_t)s; text_of(j, json_get(j, a, "label"), t.text, 60); t.outside = talk_outside();
+    t.total = (unsigned)s; t.due = time(NULL) + (time_t)s; text_of(j, json_get(j, a, "label"), t.text, LABEL); t.outside = talk_outside();
     if (add(&t, b)) { putf(b, "{\"started\":true,\"number\":%d,\"rings_at\":", t.number); when(b, t.due); others(&t, b); }
 }
 /* The token of A's NAME, -1 for none: OpenAI's models send every argument there is, those they mean nothing by as null, "", 0 or [] */
@@ -419,8 +420,8 @@ static const char *time_of(const struct json *j, int a, struct item *t)
 static void set(const struct json *j, int a, enum item_kind kind, int home, const struct limit *l, struct buf *b)     /* all that has a time of day */
 {
     struct item t = { .kind = kind, .home = home, .outside = talk_outside() }; const char *why, *silent = NULL; char play[100];
-    text_of(j, json_get(j, a, kind == ITEM_ALARM ? "label" : "text"), t.text, kind == ITEM_ALARM ? 60 : sizeof t.text);
-    if (kind != ITEM_ALARM && !t.text[strspn(t.text, " ")]) { put_error(b, "what should be said?"); return; }
+    text_of(j, json_get(j, a, kinds[kind].label ? "label" : "text"), t.text, kinds[kind].label ? LABEL : sizeof t.text);
+    if (!kinds[kind].label && !t.text[strspn(t.text, " ")]) { put_error(b, "what should be said?"); return; }
     if (kind == ITEM_REMINDER && json_bool(j, json_get(j, a, "carry_out"), 0)) t.kind = ITEM_ROUTINE;
     if ((why = time_of(j, a, &t))) { put_error(b, why); return; }
     text_of(j, kind == ITEM_ALARM ? given(j, a, "play") : -1, play, sizeof play);
@@ -442,7 +443,7 @@ static const char *changed(const struct json *j, int a, struct item *t)
 {
     int s = given(j, a, "seconds"), more = given(j, a, "add_seconds"), text = given(j, a, "text"), at = given(j, a, "at") >= 0 || given(j, a, "repeat") >= 0;
     if (s < 0 && more < 0 && text < 0 && !at) return "what should change?";
-    if (text >= 0) text_of(j, text, t->text, t->kind == ITEM_TIMER || t->kind == ITEM_ALARM ? 60 : sizeof t->text);
+    if (text >= 0) text_of(j, text, t->text, kinds[t->kind].label ? LABEL : sizeof t->text);
     if (t->kind != ITEM_TIMER) return more >= 0 ? "only a timer has add_seconds: give at or seconds" : at || s >= 0 ? time_of(j, a, t) : NULL;
     if (at) return "a timer has no time of day: give seconds or add_seconds";
     time_t now = time(NULL); long long left = s >= 0 ? json_int(j, s, 0) : (long long)(t->due - now), by = more >= 0 ? json_int(j, more, 0) : 0;

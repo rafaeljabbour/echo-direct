@@ -590,7 +590,7 @@ static int colour_of(int home)
 static void colour(unsigned run, int home) { int c = colour_of(home); pthread_mutex_lock(&core_lock); if (run == gen) core_tint(c); pthread_mutex_unlock(&core_lock); }
 
 /* The tools' (direct_tools.c): what is used now, after a change to WHERE when given */
-static int speech_choice(const char *where, char *out, size_t cap)
+static int speech_set(const char *where, char *out, size_t cap)
 {
     char p[300], w[16];
     if (where) {
@@ -604,6 +604,16 @@ static int speech_choice(const char *where, char *out, size_t cap)
     int x, l = at_home(service_of(HEAR, &x)), s = at_home(service_of(SAY, &x));
     snprintf(out, cap, "listening: %s, speaking: %s", l ? "home" : "cloud", s ? "home" : "cloud");
     return 0;
+}
+/* The tool speech_service (tool_hooks), on whichever thread runs it: the worker has the settings of its question, a live conversation's
+ * thread and a program's have none, and without them every service looked like one in the cloud */
+static int speech_choice(const char *where, char *out, size_t cap)
+{
+    const int own = conf.t != NULL;
+    if (!own && conf_load()) { conf_free(); snprintf(out, cap, "the settings could not be read"); return -1; }
+    int rc = speech_set(where, out, cap);
+    if (!own) conf_free();
+    return rc;
 }
 
 /* The seconds a request to BASE may take */

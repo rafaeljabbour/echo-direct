@@ -82,6 +82,9 @@ def main():
         for name in ("drop_in", "end_conversation", "announce", "Door__unlock", "nothing"): st, a, _ = old("tools/call", {"name": name, "arguments": {}}); assert a["error"]["code"] == -32602, (name, a)
         assert "say" not in [t["name"] for t in echo.ask("Hello?")[0][0]["tools"]]
         yield "no Drop In, no tools of connected services; and the AIs are not offered what is for programs only"
+        no, r = call("speech_service", use="just tell me"); assert not no and r["speech"] == "listening: home, speaking: home", r
+        no, r = call("speech_service", use="home"); assert not no and open(echo.f("speech")).read() == "home\n", r
+        yield "where speech goes: a program is told what the settings say, and may ask for the services at home"
         st, _, out = echo.browser.call("POST", "/api/set", b"do_not_disturb=on\n"); assert st == 200, out; no, r = call("say", message="Hello."); assert no and "do not disturb" in r["error"], r
         yield "do not disturb: it does not speak, and says why"
         echo.again(); was = token; assert old("ping")[0] == 200; token = switch("on"); assert old("ping")[0] == 200 and http_(body=hello, Authorization=f"Bearer {was}")[0] == 401

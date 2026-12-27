@@ -426,6 +426,15 @@ void radio_tool(const struct json *j, int a, const struct limit *l, struct buf *
     if (set && !b->bad && !strncmp(b->p + from, "{\"error\"", 8)) duck_sleep(was);        /* nothing of it was started: what plays has the timer it had */
 }
 
+int radio_now(struct buf *b)
+{
+    struct player_now now; const struct tune *t = &now.tune; player_now(&now);
+    if (!now.on) return 0;
+    if (podcast_on(&now)) { puts_(b, "\"show\":"); put_json(b, t->by); puts_(b, ",\"episode\":"); put_json(b, t->name); }
+    else { puts_(b, station_on(&now) ? "\"song\":\"not known\",\"station\":" : "\"sound\":"); put_json(b, t->name); }
+    return 1;
+}
+
 /* ---------------------------------------------------------------- an alarm's */
 
 const char *radio_find(const char *words, const struct limit *l, struct tune *s)

@@ -11,6 +11,8 @@
 #include "direct_match.h"
 #include "direct_music.h"
 #include "direct_player.h"
+#include "direct_radio.h"
+#include "duck.h"
 #include "mass.h"
 
 #define ROOMS_MAX 128
@@ -214,6 +216,19 @@ static void what_plays(const struct rooms *o, struct buf *b)
     }
     puts_(b, "]}");
     free(own);
+}
+
+void music_now(int sounds, struct buf *b)
+{
+    puts_(b, "{");
+    if (!radio_now(b)) {
+        struct rooms *o = mass_up() ? malloc(sizeof *o) : NULL; int h = -1;
+        if (o) { look(o); h = here(o); }
+        puts_(b, "\"playing\":"); put_json(b, h >= 0 && state(o, h) == 1 ? o->r[h].playing : sounds ? "music from another device, which does not say its name" : "nothing");
+        free(o);
+    }
+    if (duck_sleep_left()) putf(b, ",\"stops_in_minutes\":%d", (duck_sleep_left() + 59) / 60);
+    puts_(b, "}");
 }
 
 void music_tool(const struct json *j, int a, const struct limit *l, struct buf *b)

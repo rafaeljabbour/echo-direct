@@ -139,7 +139,7 @@ def main():
         t = next(t for t in seen[0]["tools"] if t["name"] == "play_music"); is_(t["input_schema"]["properties"]["room"]["enum"], ["Kitchen", "Living Room", "Old Speaker"])
         assert [a["media"] for c, a in ma.cmds if c.endswith("play_media")] == ["library://album/2"], ma.cmds
         print("ok   an album by its name: the one of that name that can be played; Home Assistant's own search is not given beside it")
-        is_(tool(do="now"), {"here": "So What · Miles Davis", "playing": [{"what": "So What · Miles Davis", "rooms": ["Kitchen"]}]})
+        is_(tool("music", do="now"), {"playing": "So What · Miles Davis"}); is_(tool(do="now"), {"here": "So What · Miles Davis", "playing": [{"what": "So What · Miles Davis", "rooms": ["Kitchen"]}]})
         is_(tool(do="add_room", room="Living Room"), {"done": True, "rooms": ["Kitchen", "Living Room"]}); assert ("players/cmd/set_members", {"target_player": "pl1", "player_ids_to_add": ["pl2"]}) in ma.cmds, ma.cmds
         assert "did not let" in tool(do="add_room", room="Old Speaker")["error"]; is_(ma.lead, {"pl2": "pl1"})
         print("ok   heard in another room too; a speaker that is left out of the group is told of")
@@ -158,7 +158,7 @@ def main():
         is_(tool(do="play", room="Living Room"), {"goes_on": "So What · Miles Davis", "rooms": ["Living Room"]})
         print("ok   nothing of that name, nothing to go on with, no such room: said so, and what plays is left alone")
 
-        a = tool("radio", action="play", search="jazz", kind="genre"); assert a["station"] == "Jazz FM", a; is_(tool(do="now")["here"], "Jazz FM"); is_(tool(do="stop"), {"done": True}); assert "no radio plays" in tool("radio", action="stop")["error"]
+        a = tool("radio", action="play", search="jazz", kind="genre"); assert a["station"] == "Jazz FM", a; is_(tool(do="now")["here"], "Jazz FM"); is_(tool("music", do="now")["station"], "Jazz FM"); is_(tool(do="stop"), {"done": True}); assert "no radio plays" in tool("radio", action="stop")["error"]
         print("ok   the radio beside it: \"what is this\" and \"stop\" are of what plays here")
         now(site[0].cleanup()); until(lambda: b.state()["mass"]["state"] != "up", "it is gone"); tool("music", do="next"); assert "play_music" not in names() and "home__HassMediaSearchAndPlay" in names(), names()
         now(up()); until(lambda: b.state()["mass"]["state"] == "up" and b.state()["mass"]["self"], "it is back", 40); tool("music", do="next"); assert "play_music" in names()

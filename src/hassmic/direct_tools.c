@@ -130,8 +130,8 @@ static const struct tool { const char *name, *about, *params; int users, (*when)
       "\"language\":{\"type\":\"string\",\"description\":\"For a book: the language to hear it in, as an English word (German): the one the user names, else the one they speak to you\"},"
       "\"seconds\":{\"type\":\"integer\",\"description\":\"For seek: -30 goes back, 30 on, -99999 to the beginning. For play: -99999 begins a book again from its first chapter\"},"
       "\"minutes\":{\"type\":\"integer\",\"description\":\"For play and resume, only if the user says how long\"}},\"required\":[\"action\"]}", 0, NULL, 1, .ask = radio_tool },
-    { "music", "Controls what plays on this speaker, whether from a phone over Bluetooth, Music Assistant or the radio: pause, going on, and a sleep timer (stop_in). It cannot search for or start new music.",
-      "{\"type\":\"object\",\"properties\":{\"do\":{\"type\":\"string\",\"enum\":[\"pause\",\"play\",\"next\",\"previous\",\"stop_in\"]},"
+    { "music", "Controls what plays on this speaker, whether from a phone over Bluetooth, Music Assistant or the radio: what plays now, pause, going on, and a sleep timer (stop_in). It cannot search for or start new music.",
+      "{\"type\":\"object\",\"properties\":{\"do\":{\"type\":\"string\",\"enum\":[\"now\",\"pause\",\"play\",\"next\",\"previous\",\"stop_in\"]},"
       "\"minutes\":{\"type\":\"integer\",\"description\":\"For stop_in: from now; 0 plays on\"}},\"required\":[\"do\"]}", 0, NULL, 1, .run = music },
     { "play_music", "The user's own music service, Music Assistant: plays an artist, album, song, playlist or kind of music here or in another room, and says what plays. "
       "Say what plays in one short sentence, as the result gives it: with exactly_that false it is something else, so say that. Radio stations and podcasts: radio.",
@@ -273,12 +273,14 @@ static void set_volume(const struct json *j, int a, struct buf *b)
 static void music(const struct json *j, int a, struct buf *b)
 {
     char what[16]; json_str(j, json_get(j, a, "do"), what, sizeof what);
+    if (!strcmp(what, "now")) { music_now(core_music_playing(), b); return; }
     if (!strcmp(what, "stop_in")) {
         const long long m = json_int(j, json_get(j, a, "minutes"), -1);
         if (m < 0 || m > 1440) { put_error(b, "minutes: 1 to 1440, or 0 to play on"); return; }
         if (m && !core_music_playing()) { put_error(b, "nothing plays: start it first"); return; }
         duck_sleep((int)m * 60); putf(b, m ? "{\"stops_in_minutes\":%d}" : "{\"done\":true}", (int)m); return;
     }
+    if (strcmp(what, "pause") && strcmp(what, "play") && strcmp(what, "next") && strcmp(what, "previous")) { put_error(b, "do is now, pause, play, next, previous or stop_in"); return; }
     if (music_do(what)) puts_(b, "{\"done\":true}"); else put_error(b, "no music source is connected or playing");
 }
 static void bluetooth_pairing(struct buf *b)

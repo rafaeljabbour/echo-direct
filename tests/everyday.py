@@ -179,6 +179,7 @@ class Speaker(Echo):
         self.lists = self.outside = Outside()
         self.conf.update(place=PLACE, zone=ZONE, connections=[{"title": "Home Assistant", "url": self.home.at + "/mcp"}]); self.configure(); self.page()
         if "volume" in given: self.browser.set(volume=given["volume"])
+        if "sound" in given: assert self.browser.call("POST", "/api/direct-radio", b"sound " + given["sound"].encode())[0] == 200; self.until(lambda: self.page("/api/direct-radio")["state"] == "playing", "the sound")
         if "rings" in given: self.ringing(given["rings"])
 
     def start(self):

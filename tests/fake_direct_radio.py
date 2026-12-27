@@ -412,7 +412,7 @@ def podcast(e):
     print("ok   thirty seconds on, back, to the beginning; not past its end")
 
     a = e.tool("The episode before.", action="previous"); assert a["episode"].startswith("Episode 2999 ") and a["date"].startswith("Friday 2026-12-25"), a
-    a = e.tool("The next.", "music", do="next"); assert a == {"done": True}, a; until(lambda: parts[-1][0] == "the-daily-3000", "the newer one"); assert "no newer" in e.tool("Next.", action="next")["error"]
+    a = e.tool("The next.", "music", do="next"); assert a == {"done": True}, a; until(lambda: parts[-1][0] == "the-daily-3000", "the newer one"); a = e.tool("What's playing?", "music", do="now"); assert a["show"] == "The Daily" and a["episode"], a; assert "no newer" in e.tool("Next.", action="next")["error"]
     f = e.f("direct-podcasts.json"); e.tool("No more of it.", action="stop"); e.p.kill(); e.p.wait(5); s = json.load(open(f))
     h = 14695981039346656037
     for c in b"the-daily-2700": h = (h ^ c) * 1099511628211 % 2 ** 64
@@ -519,10 +519,11 @@ def sounds(e):
     assert "nothing plays" in e.tool("Stop in ten.", "music", do="stop_in", minutes=10)["error"]; d = get(); assert [s["id"] for s in d["sounds"]] == ["white", "pink", "brown", "rain", "sea"] and d["stops_in"] == 0, d
     assert do("sound sea") == 200 and do("sound whale") == 400 and do("sound") == 400; d = until(lambda: (lambda d: d if d["state"] == "playing" else None)(get()), "it plays"); assert d["sound"] == "sea" and d["station"] is None and d["podcast"] is None, d
     a = e.tool("Pink noise for an hour.", action="play", search="pink noise", kind="sound", minutes=60); assert a == {"sound": "pink noise", "stops_in_minutes": 60, "playing": True}, a; assert 3500 < get()["stops_in"] <= 3600, get()
+    a = e.tool("What's playing?", "music", do="now"); assert a == {"sound": "pink noise", "stops_in_minutes": 60}, a; assert "do is" in e.tool("What is this?", "music", do="what")["error"] and get()["state"] == "playing"
     assert "error" in e.tool("Whales for a minute.", action="play", search="whales", kind="sound", minutes=1); assert 3500 < get()["stops_in"], get(); assert do("stop") == 200 and get()["stops_in"] == 0
     print("ok   page: the sounds, one played; the time left; a stop ends the sleep timer too")
 
-    state_of["directory"] = True; a = e.tool("Smooth.", action="play", search="Smooth Jazz World"); assert a["playing"] is True, a; a = e.tool("Stop in a minute.", "music", do="stop_in", minutes=1); t = time.time(); assert a == {"stops_in_minutes": 1}, a
+    state_of["directory"] = True; assert e.tool("What's playing?", "music", do="now") == {"playing": "nothing"}; a = e.tool("Smooth.", action="play", search="Smooth Jazz World"); assert a["playing"] is True, a; a = e.tool("What's playing?", "music", do="now"); assert a == {"song": "not known", "station": "Smooth Jazz World"}, a; a = e.tool("Stop in a minute.", "music", do="stop_in", minutes=1); t = time.time(); assert a == {"stops_in_minutes": 1}, a
     time.sleep(8); loud = e.level(); assert loud > 1000, loud; a = e.tool("Next thing.", action="play", search="white noise", kind="sound"); assert a == {"sound": "white noise", "stops_in_minutes": 1, "playing": True}, a; until(lambda: not listening, "the station's end")
     until(lambda: time.time() > t + 32, "half the time", 40); loud = e.level(); until(lambda: time.time() > t + 49, "the last ten seconds", 20); low = e.level(); assert 0.05 * loud < low < 0.5 * loud, (loud, low)
     until(lambda: "sleep timer said" in e.text(), "its end", 16); assert 57 < time.time() - t < 63, time.time() - t; until(e.silent, "silence"); assert e.level() < 0.02 * loud, e.level()

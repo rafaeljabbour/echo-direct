@@ -5,7 +5,7 @@ import array, json, math, os, re, signal, struct, sys, tempfile, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from fake_direct_faults import ROOT, Echo, play, text, use
-from webclient import SLOW
+from webclient import SLOW, Browser
 
 WEEK = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"]; DAILY = "FREQ=DAILY"; on = lambda *days: "FREQ=WEEKLY;BYDAY=" + ",".join(days)        # how it comes again, as the AIs, the page and the file have it
 PEAK = 12000                                                # of the stand-in for stock's alarm tone, half a second long
@@ -452,6 +452,63 @@ def others(port):
     finally: e.proc.kill()
 
 
+class Quiet(Clock):
+    """A volume that was asked for until some time"""
+    def __init__(self, port, config=""):
+        self.script = []; super().__init__(port, lambda service, j: self.script.pop(0) if self.script else text("Fine."), config); self.stop(); self.main(40); self.start()
+    def shows(self): self.page(); return self.browser.state()
+    vol = lambda self: self.shows()["volume"]
+    def set(self, **what): self.page(); assert self.browser.set(**what)["applied"] == len(what), what
+    def until_then(self, to=1, **more):
+        """the AI has it at TO (0 to 10): what it was told, and how often it was asked"""
+        self.script[:] = [use("set_volume", how="to", amount=to, scale="0 to 10", **more)]; asked, words = self.ask("Quietly."); self.last = time.time()
+        return json.loads(asked[1]["messages"][-1]["content"][0]["content"]) if len(asked) > 1 else {}, len(asked), words
+    def kept(self): self.until(lambda: os.path.exists(self.f("volume.music")) and self.read("volume.music") == 10, "the volume on the flash (once a second)")
+    def killed(self): self.kept(); self.stop(signal.SIGKILL); self.start(); self.browser = Browser(self.port + 1, self.browser.sk); assert self.browser.login() == "approved", "the browser is not known any more"
+    def stays(self, at, seconds): time.sleep(max(0, self.last + seconds - time.time())); assert self.vol() == at, (self.vol(), at)
+    def back(self, at, seconds=14): self.until(lambda: self.vol() == at, f"the volume at {at}", seconds); assert not self.shows()["volume_until"], self.shows()["volume_until"]
+
+
+def until(port):
+    """A volume with an end: it goes back by itself, and never over somebody's own"""
+    e = Quiet(port)
+    try:
+        e.set(volume=80); assert e.until_then(seconds=11, answer="Quiet for a while.")[1:] == (1, "Quiet for a while."); assert 0 < e.shows()["volume_until"] - time.time() < 11 and e.vol() == 10, e.shows()["volume_until"]
+        e.killed(); assert e.vol() == 10 and not e.shows()["night"]["active"]; e.seen.clear(); e.back(80); assert not e.seen and e.until(lambda: not os.path.exists(e.f("night")), "its file gone") is not False
+        yield "back at its time, also after a restart, without a word and without the AI"
+        e.until_then(seconds=5); e.set(volume=30); assert not e.shows()["volume_until"]; e.stays(30, 7); assert not os.path.exists(e.f("night"))
+        yield "changed by somebody meanwhile: that stays"
+        e.until_then(seconds=5); e.until_then(); e.stays(10, 6); e.set(volume=80)
+        yield "asked for again without an end: for good"
+        told, n, _ = e.until_then(seconds=4); assert n == 2 and told["was"] == 8 and told["goes_back_at"], told; e.until_then(2, seconds=7); e.stays(20, 4); e.back(80)
+        yield "another volume and another end: back to what it was before the first"
+        told = e.until_then(at="2021-01-01T07:00")[0]; assert "over already" in told["error"] and e.vol() == 80, told
+        far = time.localtime(time.time() + 3 * 86400); told, n, _ = e.until_then(at=time.strftime("%Y-%m-%dT07:00", far), answer="Until then."); assert n == 2 and told["goes_back_at"].endswith(time.strftime("%Y-%m-%d 07:00", far)), told
+        yield "an end that is over: nothing is done; one days off: the AI is told which day that is"
+        assert e.vol() == 10 and e.main() == 80; e.kept(); e.plan((3, 1, "")); e.until(e.rings, "the ring"); time.sleep(1); assert e.main() == 80, e.main(); e.button(); e.until(e.ended, "its end"); assert e.vol() == 10
+        n = e.rings(); e.plan((0, 1, "")); e.until(lambda: e.rings() > n, "the timer"); time.sleep(1); assert e.main() == 80 and e.vol() == 10, (e.main(), e.vol()); e.button()
+        yield "an alarm and a timer ring as loud as without it"
+    except BaseException: print(e.log()[-3000:]); raise
+    finally: e.proc.kill()
+
+
+def nights(port):
+    """The same, and night mode"""
+    now = time.localtime(); clock = lambda hours: f"{(now.tm_hour + hours) % 24:02}:{now.tm_min:02}"
+    e = Quiet(port, f"night_mode=off\nnight_from={clock(-2)}\nnight_until={clock(2)}\n")
+    try:
+        e.until_then(seconds=7); e.set(night_mode="on"); assert e.shows()["night"]["active"]; e.stays(10, 5); e.back(20); e.set(night_mode="off"); e.back(40)
+        yield "a night that begins meanwhile: its volume after it, and the day's in the morning"
+        e.set(night_mode="on"); e.until_then(seconds=6); e.set(night_mode="off"); e.killed(); assert not e.shows()["night"]["active"]; e.stays(10, 4); e.back(40)
+        yield "a night that ends meanwhile: the day's after it"
+        e.until_then(seconds=60); e.set(volume=30); e.set(night_mode="on"); e.back(20); e.set(night_mode="off"); e.back(30)
+        yield "somebody changed it before the night: the night's as ever, and theirs in the morning"
+        e.set(night_mode="on"); e.until_then(seconds=4); e.set(volume=60); e.stays(60, 6); e.set(night_mode="off"); time.sleep(1.5); e.back(60)
+        yield "somebody changed it in the night: that stays, in the morning too"
+    except BaseException: print(e.log()[-3000:]); raise
+    finally: e.proc.kill()
+
+
 def stepped(port):
     """The Echo's clock is put right while a timer runs (tests/clockstep.c, as Home Assistant or a time server do)"""
     script = []; step = os.path.join(tempfile.mkdtemp(), "step"); off = [0]; open(step, "wb").write(struct.pack("q", 0))
@@ -470,4 +527,4 @@ def stepped(port):
     finally: e.proc.kill()
 
 
-if __name__ == "__main__": play([rings, quiet, named, snooze, change, repeats, missed, clocks, busy, talk, stepped, radio, nowhere, mute, hush, breaks, others, ring, skip, shown], 26800)
+if __name__ == "__main__": play([rings, quiet, named, snooze, change, repeats, missed, clocks, busy, talk, stepped, radio, nowhere, mute, hush, breaks, others, ring, skip, shown, until, nights], 26800)

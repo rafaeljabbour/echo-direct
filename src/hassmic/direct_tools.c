@@ -108,10 +108,13 @@ static const struct tool { const char *name, *about, *params; int users, (*when)
       "\"times\":{\"type\":\"string\",\"enum\":[\"all\",\"next\"],\"description\":\"next: only the next time, and it goes on after that\"}},\"required\":[\"number\",\"kind\",\"times\"]}", 0, NULL, 1, .run = plans_cancel_tool, .says = 1 },
     { "get_weather", "The weather, sunrise and sunset, and what time it is, here or in another town: now, by the hour for the next 48 hours, and by the day for a week from today.",
       "{\"type\":\"object\",\"properties\":{\"place\":{\"type\":\"string\",\"description\":\"A town or city. Leave out for the user's home\"}}}", 0, NULL, 0, .run = get_weather },
-    { "set_volume", "Changes how loud this speaker is. To mute it is 0, and to unmute the volume before, which the result and speaker_state give as was.",
+    { "set_volume", "Changes how loud this speaker is. To mute it is 0, and to unmute the volume before, which the result and speaker_state give as was. "
+      "With at or seconds only until then (\"speak quietly until seven\", \"be quiet for an hour\"): it goes back by itself, without a routine.",
       "{\"type\":\"object\",\"properties\":{\"how\":{\"type\":\"string\",\"enum\":[\"to\",\"up_by\",\"down_by\"]},"
       "\"amount\":{\"type\":\"number\",\"description\":\"The number as the user said it. For a bit louder or quieter: up_by or down_by 1\"},"
-      "\"scale\":{\"type\":\"string\",\"enum\":[\"0 to 10\",\"percent\"],\"description\":\"What that number is on. Speakers are commonly told 0 to 10; percent when the user says so, or for a number over 10\"}},"
+      "\"scale\":{\"type\":\"string\",\"enum\":[\"0 to 10\",\"percent\"],\"description\":\"What that number is on. Speakers are commonly told 0 to 10; percent when the user says so, or for a number over 10\"},"
+      "\"at\":{\"type\":\"string\",\"description\":\"Only if they say until when: that local date and time, YYYY-MM-DDTHH:MM\"},"
+      "\"seconds\":{\"type\":\"integer\",\"description\":\"In place of at, if they say for how long\"}},"
       "\"required\":[\"how\",\"amount\",\"scale\"]}", 0, NULL, 1, .run = set_volume, .says = 1 },
     { "set_speed", "Changes how fast this speaker talks, at its natural pitch: your voice, podcasts and audiobooks, all at one speed, until it is changed again. Music and radio stay as they are. "
       "Your next words are at the new speed already.",
@@ -269,23 +272,26 @@ void tools_start(const struct tool_hooks *h) { hook = *h; plans_start(&h->plans)
 
 /* Each volume is told on the scale the last one was asked in, with the one before it: "eight" is answered with eight, and "unmute" has a level to go back to */
 static int volume_was = -1, volume_tenths;        /* core_lock */
-static void volume_put(struct buf *b, int now, int was, int tenths)
+static void volume_put(struct buf *b, int now, int was, int tenths, time_t until)        /* until: settings_volume_end */
 {
     putf(b, "\"volume\":%g,\"scale\":\"%s\"", tenths ? now / 10.0 : now, tenths ? "0 to 10" : "percent");
     if (was >= 0) putf(b, ",\"was\":%g", tenths ? was / 10.0 : was);
+    if (until) { puts_(b, ",\"goes_back_at\":"); plans_when(b, until); }
 }
 static void set_volume(struct tool_call *c)
 {
     const struct json *const j = c->j; const int a = c->a; struct buf *const b = c->b; char how[12], scale[12]; double p = json_num(j, json_get(j, a, "amount"), -1); json_str(j, json_get(j, a, "how"), how, sizeof how); json_str(j, json_get(j, a, "scale"), scale, sizeof scale);
     const int tenths = p <= 10 && !strcmp(scale, "0 to 10"); if (tenths) p *= 10;
+    time_t until; int asked; const char *const why = plans_until(j, a, &until, &asked);
     int sign = !strcmp(how, "up_by") ? 1 : !strcmp(how, "down_by") ? -1 : 0;
     if (!(p >= 0 && p <= 100) || (!sign && strcmp(how, "to"))) { put_error(b, "how is to, up_by or down_by, and amount 0 to 100"); return; }
+    if (why) { put_error(b, why); return; }
     pthread_mutex_lock(&core_lock);
     const int was = core_volume(), v = (int)(p + 0.5), to = sign ? was + sign * v : v;
-    core_set_volume(to < 0 ? 0 : to > 100 ? 100 : to); const int now = core_volume(); if (now != was) volume_was = was;
-    volume_tenths = tenths;
+    const int stays = settings_volume_until(to < 0 ? 0 : to > 100 ? 100 : to, until), now = core_volume(); if (now != was) volume_was = was;
+    volume_tenths = tenths; until = settings_volume_end();
     pthread_mutex_unlock(&core_lock);
-    puts_(b, "{"); volume_put(b, now, was, tenths); puts_(b, "}"); c->as_asked = now == to;
+    puts_(b, "{"); volume_put(b, now, was, tenths, until); if (stays) puts_(b, ",\"note\":\"it does not go back by itself: this is the volume of a Bluetooth speaker\""); puts_(b, "}"); c->as_asked = now == to && asked && !stays;
 }
 static void music(struct tool_call *c)
 {
@@ -385,13 +391,13 @@ static void speech_service(struct tool_call *c)
 static void speaker_state(struct tool_call *c)
 {
     struct buf *const b = c->b; struct update_state u; char url[64]; update_get(&u); web_url(url, sizeof url);
-    pthread_mutex_lock(&core_lock); int muted = core_muted(), v = core_volume(), was = volume_was, tenths = volume_tenths, dnd = core_dnd(-1); pthread_mutex_unlock(&core_lock);
+    pthread_mutex_lock(&core_lock); int muted = core_muted(), v = core_volume(), was = volume_was, tenths = volume_tenths, dnd = core_dnd(-1); const time_t until = settings_volume_end(); pthread_mutex_unlock(&core_lock);
     puts_(b, "{\"address\":"); put_json(b, url[0] ? url : "not known");
     puts_(b, ",\"version\":"); put_json(b, VERSION); puts_(b, ",\"newer_version\":"); put_json(b, update_newer(&u) ? u.latest : u.url[0] ? "none" : "not looked yet");
     if (u.failed) { puts_(b, ",\"update_failed\":"); put_json(b, u.summary); }
     putf(b, ",\"microphone\":\"%s\",\"speed_percent\":%d,\"do_not_disturb\":\"%s\",\"night_mode\":\"%s\",\"phone\":\"%s\",", muted ? "off" : "on", speed_now(), dnd ? "on" : "off",
          settings_night_active() ? "on now" : "not now", phone_set() ? "set up" : "not set up");
-    volume_put(b, v, was, tenths); puts_(b, ","); hook.services(b); puts_(b, ",\"this_month\":"); usage_counts(b, 0); puts_(b, "}");
+    volume_put(b, v, was, tenths, until); puts_(b, ","); hook.services(b); puts_(b, ",\"this_month\":"); usage_counts(b, 0); puts_(b, "}");
 }
 
 static void run(const char *name, struct tool_call *c)
@@ -403,6 +409,8 @@ static void run(const char *name, struct tool_call *c)
 }
 /* The version of the exchange that the repeat R needs (direct_peers.h) */
 static int repeat_needs(const struct json *j, int r) { char s[4]; return json_type(j, r) == J_STR ? (json_str(j, r, s, sizeof s), s[0]) ? 3 : 0 : json_first(j, r) >= 0 ? 2 : 0; }
+/* A volume until some time.  (OpenAI's models send "" and 0 for what they mean nothing by) */
+static int has_end(const struct json *j, int a) { char s[4]; return json_int(j, json_get(j, a, "seconds"), 0) || (json_str(j, json_get(j, a, "at"), s, sizeof s) && s[0]); }
 /* The same, here or at the Echos it is meant for */
 static void run_where(const char *name, struct tool_call *c)
 {
@@ -418,7 +426,7 @@ static void run_where(const char *name, struct tool_call *c)
         buf_free(&here);
         return;
     }
-    if (echo[0] && strcmp(echo, HERE)) peers_tool(echo, name, json_streq(j, json_get(j, a, "times"), "next") ? 4 : repeat_needs(j, json_get(j, a, "repeat")), c);
+    if (echo[0] && strcmp(echo, HERE)) peers_tool(echo, name, t->run == set_volume && has_end(j, a) ? 5 : json_streq(j, json_get(j, a, "times"), "next") ? 4 : repeat_needs(j, json_get(j, a, "repeat")), c);
     else run(name, c);
 }
 void tools_read(struct outside *o, const char *name)

@@ -172,6 +172,7 @@ def main():
         print("ok   done as asked in the other room: the AI's words for it are said without asking it again; not where nobody answers")
         print("ok   the home's timers: asked in the other room and on its page, by the room's name")
         d_ = use(a, "set_volume", echo="K\u00fcche", how="to", amount=33, scale="percent"); assert d_["volume"] == 33, d_; d_ = use(a, "set_volume", how="up_by", amount=0, scale="percent"); assert d_["volume"] != 33, d_
+        loud = lambda e: e.page.state()["volume"]; mine = loud(a); d_ = use(a, "set_volume", echo="K\u00fcche", how="to", amount=10, scale="percent", seconds=4); assert d_["goes_back_at"] and loud(b) == 10 and loud(a) == mine, d_; until(lambda: loud(b) == 33, "it goes back there", 10)
         d_ = use(a, "set_volume", echo="K\u00fcche"); assert "how is" in d_["error"], d_
         fast = lambda e: json.loads(e.page.call("GET", "/api/direct")[2])["speed"]; d_ = use(a, "set_speed", echo="K\u00fcche", how="slower"); assert d_ == {"speed_percent": 85} and (fast(a), fast(b)) == (100, 85), (d_, fast(a), fast(b))
         d_ = use(a, "set_speed", echo="K\u00fcche", how="normal"); assert d_ == {"speed_percent": 100} == {"speed_percent": fast(b)}, d_
@@ -249,6 +250,7 @@ def main():
         d_ = use(a, "set_reminder", echo="K\u00fcche", text="Vitamins", at=at_, repeat="FREQ=WEEKLY;INTERVAL=2;BYDAY=TH"); assert "older" in d_.get("error", "") and not timers(b), (d_, timers(b))
         assert use(a, "set_reminder", echo="K\u00fcche", text="Pills", at=at_)["set"] and "older" in use(a, "cancel_timer", echo="K\u00fcche", number=0, kind="reminder", times="next")["error"] and len(timers(b)) == 1 and use(a, "cancel_timer", echo="K\u00fcche", number=0, kind="reminder") == {"cancelled": 1}
         assert use(a, "set_reminder", echo="K\u00fcche", text="Vitamins", at=at_)["set"] and use(a, "cancel_timer", echo="K\u00fcche", number=0, kind="reminder") == {"cancelled": 1}
+        assert "older" in use(a, "set_volume", echo="K\u00fcche", how="to", amount=20, scale="percent", seconds=60)["error"] and use(a, "set_volume", echo="K\u00fcche", how="to", amount=33, scale="percent", at="", seconds=0)["volume"] == 33
         assert texts(use(a, "list_timers")) == {"here": [], "K\u00fcche": []}         # (what it can always do is asked of it)
         page(a, b"forget 0"); page(a, b"remember Bruno is the dog."); until(lambda: "Bruno is the dog." in notes(b), "what it can be told", 5); time.sleep(1); assert notes(b) == ["Bruno is the dog.", "Tea."] and notes(a) == ["Bruno is the dog."], (notes(a), notes(b))
         b.stop(); del b.env["HASSMIC_PEER_SPEAKS"]; b.start(ARB); together(a, b); until(lambda: notes(a) == notes(b) == ["Bruno is the dog."], "the same once it is updated", 15); page(a, b"forget 0"); until(lambda: not notes(b), "forgotten at both", 5)

@@ -146,6 +146,8 @@ We have not tried this on phones here; it is from ntfy's documentation.
 **Features** > **Night mode**: softer answers, no wake sound, no Drop In and, if you like, a dimmer ring and screen, between two times. Timers and alarms ring as loud as by day.
 [More](wiki/Night-mode.md).
 
+For once: "speak quietly until seven", "be quiet for an hour". Then the volume goes back by itself, unless somebody changed it meanwhile. Timers and alarms ring as loud as before.
+
 ### Phone calls
 
 Switch on **Features** > **Phone calls over Bluetooth**, say "let my phone connect" and pick the Echo in the phone's Bluetooth settings (a phone paired before has to be paired again). Say "remember that Mum's number is …" once, then "call Mum": the phone dials, and you talk through the Echo until "hang up".

@@ -111,7 +111,6 @@ main.c core_ring_says
 main.c core_rings
 main.c core_run_source
 main.c core_set_state
-main.c core_set_volume
 main.c core_sound
 main.c core_sound_failed
 main.c core_speech_locale
@@ -160,6 +159,8 @@ sendspin.c sendspin_mdns
 sendspin.c sendspin_pairing_token
 settings.c settings_first_direct
 settings.c settings_night_active
+settings.c settings_volume_end
+settings.c settings_volume_until
 sntp.c sntp_enabled
 sound_none.c sound_model
 statefile.c statefile_write

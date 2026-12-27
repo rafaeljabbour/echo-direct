@@ -2,6 +2,14 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-27 — Quiet until seven
+
+- **"Speak quietly until seven", "be quiet for an hour", "mute until noon"**: the volume goes back to what it was by itself, without a word. Also for another Echo: "be quiet in the bedroom until eight".
+- **Whoever changes the volume meanwhile wins**, by button, voice, the settings page or Home Assistant. A restart changes nothing.
+- **Timers and alarms ring as loud as before.** The Overview says until when it is quiet.
+- Until now the AI had to plan a request for later: it set the volume back even after you had changed it, and said so aloud.
+- Tried on a PC with a pretend Echo, not on a real one yet. An Echo that plays on a Bluetooth speaker does not do it: there the volume is the speaker's, and the AI tells you.
+
 ## 2026-12-27 — A space in the folder's name is fine
 
 - **A Windows user called "Anna Smith" can install.** The installer refused any folder with a space in its path. It now stops only if you build the programs on your PC instead of taking the released ones.

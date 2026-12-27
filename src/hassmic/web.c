@@ -1550,10 +1550,11 @@ static void state_json(int fd, const struct req *r, const uint8_t me[32])
     n = app(o, n, cap, "{\"device\":");
     n += hello_json(o + n, cap - n, HELLO_IN);
     pthread_mutex_lock(&core_lock);
-    /* volume: the main one, for the page's Volume card to say what each kind of audio plays at now */
+    /* volume: the main one, for the page's Volume card to say what each kind of audio plays at now; volume_until: when
+     * it goes back by itself, 0 it does not */
     /* night: night mode's time now, and the Echo's clock it goes by (minutes since midnight, -1 not set yet) */
     /* log_left: seconds until the log's detail goes off again (settings.c, issue #363), -1 none on, -2 once the clock is set */
-    n = app(o, n, cap, ",\"direct\":%s,\"ha\":%s,\"volume\":%d,\"kiosk_app\":%s,\"log_left\":%ld,\"night\":{\"active\":%s,\"now\":%d},\"settings\":[", direct_running() ? "true" : "false", core_ha_linked() ? "true" : "false", core_volume(), kiosk_app() ? "true" : "false", settings_log_left(),
+    n = app(o, n, cap, ",\"direct\":%s,\"ha\":%s,\"volume\":%d,\"volume_until\":%lld,\"kiosk_app\":%s,\"log_left\":%ld,\"night\":{\"active\":%s,\"now\":%d},\"settings\":[", direct_running() ? "true" : "false", core_ha_linked() ? "true" : "false", core_volume(), (long long)settings_volume_end(), kiosk_app() ? "true" : "false", settings_log_left(),
             settings_night_active() ? "true" : "false", settings_night_minute());
     for (int i = 0, k = settings_count(); i < k && n < cap - 600; i++) {
         const struct setting *s = settings_at(i); const char *const *names; int nc = settings_choices(s, &names);

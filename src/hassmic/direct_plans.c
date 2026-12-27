@@ -439,6 +439,16 @@ static int time_asked(const struct json *j, int a, const struct item *t)
     local_time(t->due, &tm); strftime(is, sizeof is, "%Y-%m-%dT%H:%M", &tm); json_str(j, json_get(j, a, "at"), asked, sizeof asked);
     return !strncmp(asked, is, strlen(is));
 }
+const char *plans_until(const struct json *j, int a, time_t *until, int *asked)
+{
+    struct item t = { 0 }; const char *why; *until = 0; *asked = 1;
+    if (given(j, a, "at") < 0 && given(j, a, "seconds") < 0) return NULL;
+    if (!time_known()) return "the speaker does not know the time yet; try again in a minute";
+    if ((why = time_of(j, a, &t))) return why;
+    *until = t.due; *asked = time_asked(j, a, &t);
+    return NULL;
+}
+void plans_when(struct buf *b, time_t t) { when(b, t); }
 static void set(struct tool_call *c, enum item_kind kind)     /* all that has a time of day */
 {
     const struct json *const j = c->j; const int a = c->a; struct buf *const b = c->b; struct item t = { .kind = kind, .home = kind == ITEM_REMINDER && c->home, .outside = c->after }; const char *why, *silent = NULL; char play[100];

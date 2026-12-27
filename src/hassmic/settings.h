@@ -4,6 +4,7 @@
 #ifndef SETTINGS_H
 #define SETTINGS_H
 #include <stddef.h>
+#include <time.h>
 
 enum stype { S_BOOL, S_INT, S_CHOICE, S_TIME };         /* S_TIME: minutes since midnight, "22:00" as text */
 
@@ -74,6 +75,10 @@ int  settings_apply_text(const char *text, char *err, size_t errsz);
 void settings_night_tick(void);
 int  settings_night_active(void);
 int  settings_night_minute(void);       /* the Echo's local time, minutes since midnight, -1 while its clock is not set */
+/* The volume V as of now, until the time UNTIL: then it is what it was before, or the night's, unless somebody changed it meanwhile.  Finished timers ring by the volume
+ * from before, a restart changes nothing.  UNTIL 0: for good.  -1: it is V, but for good, as it is a Bluetooth speaker's.  core_lock held for both */
+int  settings_volume_until(int v, time_t until);
+time_t settings_volume_end(void);       /* when the volume goes back by itself; 0: it does not */
 void settings_night_day_volume(int v);  /* the volume by day moved while night mode has it lower */
 int  settings_night_volume(int *night, int *day);   /* state/night's, for the first look at the volume; no lock needed.  0, -1: none */
 #endif

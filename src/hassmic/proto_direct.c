@@ -238,10 +238,9 @@ static enum trouble hear(const int16_t *pcm, size_t n, char *text, size_t cap, i
     if (!t && (after = after_name(text, wake))) memmove(text, after, strlen(after) + 1);
     return t;
 }
-static int goes_on(void) { const char *t = getenv("HASSMIC_GOES_ON"); return t ? atoi(t) : GOES_ON; }      /* (a trial side by side: 0, no answer is begun at a pause) */
 static int listen_on(void)
 {
-    const int most = early_on == EARLY_ANSWER ? goes_on() : early_on == EARLY_OVER ? 0 : PAUSE_MAX;      /* and neither can an answer be noticed before run_sure() */
+    const int most = early_on == EARLY_ANSWER ? GOES_ON : early_on == EARLY_OVER ? 0 : PAUSE_MAX;      /* and neither can an answer be noticed before run_sure() */
     return core_talker_quiet() < most && early_good() && (early_on || early_wanted());
 }
 static void early_words(const int16_t *pcm, size_t n, int follow)
@@ -827,7 +826,7 @@ static void *worker(void *arg)
             pthread_mutex_unlock(&core_lock); early_words((const int16_t *)pcm.p, pcm.n / 2, follow); buf_free(&pcm);
             /* Nothing was said since, softly neither, and there is nothing that a "stop" would be for: the answer is begun, in case that was all */
             pthread_mutex_lock(&core_lock);
-            unsigned run = run_gen; int quiet = alone, on = goes_on() && draft.gen == run_gen && mic_open && early_good();
+            unsigned run = run_gen; int quiet = alone, on = draft.gen == run_gen && mic_open && early_good();
             const char *no = draft.t ? "its words were not found out" : core_may_stop() ? "there is something that a \"stop\" would be for" : NULL; if (on && !no) put(&pcm, mic.p, mic.n);
             pthread_mutex_unlock(&core_lock);
             char how[120] = "";

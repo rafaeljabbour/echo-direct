@@ -13,12 +13,13 @@ static const struct model_list
     list_claude = { .path = "/models?limit=1000", .auth = "x-api-key: %s", .headers = (const char *const[]){ CLAUDE_VERSION, 0 } },
     list_gemini = { .cut = GEMINI_CUT, .path = "/models?pageSize=1000", .before = "models/", .auth = GEMINI_AUTH, .headers = (const char *const[]){ 0 } };
 
-/* The services with a way, a list or habits of their own.  All others are a row at the end and an entry in catalog.json.  Low effort where the service knows it: Gemini 3.8 Flash answered in 1.9 s with it and in 3.2 s when left to itself (2026-12-26, medians).  Of others nobody
- * knows, and "none" there because OpenAI's models, reached over somebody else, take tools only so */
+/* The services with a way, a list or habits of their own.  All others are a row at the end and an entry in catalog.json, which also has the usual effort of each it knows: low
+ * where the service knows it, since Gemini 3.8 Flash answered in 1.9 s with it and in 3.2 s when left to itself (2026-12-26, medians).  Of others nobody knows, and "none" there
+ * because OpenAI's models, reached over somebody else, take tools only so */
 static const struct ai_service services[] = {
-    { "openai", "openai", &ai_responses, "low", "", &list_openai },
-    { "anthropic", "anthropic", &ai_messages, "low", "", &list_claude },
-    { "gemini", "openai", &ai_chat, "low", "", &list_gemini },
+    { "openai", "openai", &ai_responses, "", "", &list_openai },
+    { "anthropic", "anthropic", &ai_messages, "", "", &list_claude },
+    { "gemini", "openai", &ai_chat, "", "", &list_gemini },
     { NULL, "openai", &ai_chat, "", "none", &list_openai },          /* others that say they are as OpenAI are as it was first */
     { NULL, "anthropic", &ai_messages, "low", "", &list_claude },
 };

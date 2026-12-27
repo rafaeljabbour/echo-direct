@@ -163,7 +163,7 @@ def changed(path):
 #   lacks    the events of EVENTS that it does not have
 #   answer   allow, deny or the place of a choice, in its form; no decision: {} and the tool asks at its screen, as without us
 #   argv     its documented way without a screen: a new session, or one that goes on.  The task comes on standard input, never on the command line
-#   line     one line of what it prints then: the session, the mode, its last words, whether it failed, how often it was refused
+#   line     one line of what it prints then: the session, whether it would ask nothing ("unasked"), its last words, whether it failed, how often it was refused
 #   widest   why a task may not start as its settings are, or None
 
 STOPPED = {"rate_limit": "its limit is reached", "billing_error": "there is no credit left, or a problem with the billing", "authentication_failed": "it has to sign in again", "oauth_org_not_allowed": "it has to sign in again",
@@ -199,7 +199,7 @@ def hook_answer(decision, j):                               # never "always", ne
 
 def claude_line(j, run):
     """claude -p --output-format stream-json (code.claude.com/docs/en/headless)"""
-    if j.get("type") == "system" and j.get("subtype") == "init": run["session"], run["mode"] = j.get("session_id"), j.get("permissionMode")
+    if j.get("type") == "system" and j.get("subtype") == "init": run["session"], run["unasked"] = j.get("session_id"), j.get("permissionMode") == "bypassPermissions"
     if j.get("type") == "result": run["said"], run["error"], run["refused"] = j.get("result") or "", bool(j.get("is_error")), len(j.get("permission_denials") or [])
 
 
@@ -581,7 +581,7 @@ def follow(run):
         try: j = json.loads(line)
         except ValueError: continue
         if isinstance(j, dict): tool["line"](j, run)
-        if run.get("mode") == "bypassPermissions" and not run["error"]: log(f"{run['project']}: it would ask nothing, so it is ended"); run["error"] = True; halt(run)
+        if run.get("unasked") and not run["error"]: log(f"{run['project']}: it would ask nothing, so it is ended"); run["error"] = True; halt(run)
     code = run["proc"].wait(); project = run["project"]; bad = run["error"] or code != 0
     with lock:
         if runs.get(project) is run: del runs[project]

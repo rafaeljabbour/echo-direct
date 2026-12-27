@@ -95,17 +95,6 @@ def tv(port):
     finally: echo.proc.kill()
 
 
-def off(port):
-    """HASSMIC_GOES_ON=0, for a trial side by side: no answer is begun at a pause"""
-    echo = Echo(port, later(1.5, text("Fine.")), HASSMIC_GOES_ON="0")
-    try:
-        numbered(echo, 0.1); say(echo, 2); time.sleep(0.5); asked = [asked_for(a) for a in echo.asked()]
-        assert asked == ["Words 1."] and "begun at the pause" not in echo.log(), asked
-        yield "switched off for a trial: the pause ends the request, as before"
-    except BaseException: print(echo.log()[-3000:]); raise
-    finally: echo.proc.kill()
-
-
 def plain(port):
     """A question without a pause, and "turn on the light": as soon as without all this"""
     echo = Echo(port, later(0.5, text("Fine.")))
@@ -120,4 +109,4 @@ def plain(port):
     finally: echo.proc.kill()
 
 
-if __name__ == "__main__": play([goes_on, tool_once, first_sound, tv, plain, off], 26960)
+if __name__ == "__main__": play([goes_on, tool_once, first_sound, tv, plain], 26960)

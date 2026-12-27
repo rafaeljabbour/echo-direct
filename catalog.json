@@ -2,7 +2,7 @@
   "version": 1,
   "services": {
     "openai": {
-      "name": "OpenAI (ChatGPT)", "title": "ChatGPT", "names": "chatgpt, chat gpt", "api": "openai", "url": "https://api.openai.com/v1",
+      "name": "OpenAI (ChatGPT)", "title": "ChatGPT", "names": "chatgpt, chat gpt", "api": "openai", "url": "https://api.openai.com/v1", "effort": "low",
       "keys": "https://platform.openai.com/api-keys", "list": "https://platform.openai.com/docs/models",
       "note": "You pay OpenAI for what you use, apart from ChatGPT: set up billing there first. ChatGPT Pro and Business include credits for it, to be claimed once.",
       "think": { "model": "gpt-6-luna", "models": ["gpt-6-luna", "gpt-6.1-terra", "gpt-6.2-sol"] },
@@ -19,13 +19,13 @@
       }
     },
     "anthropic": {
-      "name": "Claude (Anthropic)", "title": "Claude", "names": "claude", "api": "anthropic", "url": "https://api.anthropic.com/v1",
+      "name": "Claude (Anthropic)", "title": "Claude", "names": "claude", "api": "anthropic", "url": "https://api.anthropic.com/v1", "effort": "low",
       "keys": "https://platform.claude.com/settings/keys", "list": "https://platform.claude.com/docs/en/about-claude/models/overview",
       "note": "You pay Anthropic for what you use, apart from Claude. Claude Max, Ultra and Team include credits for it, to be claimed once.",
       "think": { "model": "claude-haiku-5-5", "models": ["claude-haiku-5-5", "claude-sonnet-5-6", "claude-opus-5-6"] }
     },
     "gemini": {
-      "name": "Gemini (Google)", "title": "Gemini", "names": "gemini", "api": "openai", "url": "https://generativelanguage.googleapis.com/v1beta/openai",
+      "name": "Gemini (Google)", "title": "Gemini", "names": "gemini", "api": "openai", "url": "https://generativelanguage.googleapis.com/v1beta/openai", "effort": "low",
       "keys": "https://aistudio.google.com/apikey", "list": "https://ai.google.dev/gemini-api/docs/models", "free": true,
       "note": "Google has a free tier with a daily limit; what you say there may be used to improve its products. Its terms are for users of 18 or older.",
       "think": { "model": "gemini-helium", "models": ["gemini-helium", "gemini-3.5-flash-lite"] },

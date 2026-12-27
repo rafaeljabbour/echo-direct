@@ -110,7 +110,7 @@ it on purpose.
 |---|---|---|
 | **the worker** (`proto_direct.c`) | always | one request at a time, from the first word to the last sound; also what the Echo says by itself (reminders, routines, timers' names). The only thread that keeps the settings loaded |
 | the ear (`listening`, `direct_reply.c`) | one spoken answer | hears the stop word while the Echo speaks; joined before the worker goes on |
-| the request beside (`ai_along`) | one answer | asks a second AI at the same time; joined |
+| the request beside (`ai_along`) | one answer | reads the AI's answer while it is still being written, so that its first sentence can be spoken meanwhile; joined |
 | own words (`own_thread`) | minutes, detached | translates the Echo's own sentences; has a stop flag of its own |
 | kept sound (`kept_thread`) | four short sentences, detached | has the voice say what the Echo says when no voice can, after the translation; the same stop flag |
 | a page's Test (`try_thread`, `direct_try.c`) | one Test, detached | asks a service once, with settings it reads itself |

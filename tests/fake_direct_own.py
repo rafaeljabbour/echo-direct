@@ -143,7 +143,7 @@ class Weather(dict):
         import urllib.parse; u = urllib.parse.urlparse(path); q = dict(urllib.parse.parse_qsl(u.query))
         if path not in self: return default
         if u.path == "/weather/search": self.searched.append(q); return {"results": self.found.get((q["name"], q.get("language")), [])}
-        self.forecast.append(q); return {"current": {"temperature_2m": 3, "weather_code": 1}, "daily": {"time": [], "weather_code": [], "temperature_2m_max": [], "temperature_2m_min": []}}
+        self.forecast.append(q); return {"utc_offset_seconds": 32400, "current": {"temperature_2m": 3, "weather_code": 1}, "daily": {"time": [], "weather_code": [], "temperature_2m_max": [], "temperature_2m_min": []}}
 town = lambda name, country, cc, lat=48.2085: {"name": name, "country": country, "country_code": cc, "latitude": lat, "longitude": 16.3721}
 VIENNA, WIEN_US, NEW_YORK = town("Wien", "\u00d6sterreich", "AT"), town("Wien", "United States", "US", 39.6), town("New York", "Vereinigte Staaten", "US", 40.7)
 
@@ -165,6 +165,8 @@ def places(port):
         yield "the home town in the household's language: its Wien is in Austria"
         told, q = weather(place="New York"); assert told["place"] == "New York" and not imperial(q) and "temperature_unit" not in q, (told, q)
         yield "New York asked from Vienna: in degrees Celsius"
+        assert told["local_time"] in [time.strftime("%A %Y-%m-%d %H:%M", time.gmtime(time.time() + 32400 - s)) for s in (0, 5)], told
+        yield "and what time it is there, to the minute"
         home(place="Springfield", zone="America/Chicago"); told, q = weather(place="Wien"); assert told["country"] == "United States" and "language" not in w.searched[-1] and imperial(q), (told, w.searched[-1], q)
         home(place="Springfield", zone="America/Chicago", language="xx"); told, q = weather(place="Wien"); assert told["country"] == "\u00d6sterreich" and imperial(q), (told, q)
         yield "and Vienna asked from the United States: in Fahrenheit and miles"

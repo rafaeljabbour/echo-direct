@@ -21,7 +21,7 @@ hassmic asks a service in the cloud at its real address, as on an Echo, since it
 asks of the internet to the test's own server, which hands the question on to the service, and keeps what was asked, answered and what it cost.
 
 Out come everyday.md (requests by AI: right of tries, wrong, said done but was not, the usual time to the answer, tokens) and everyday.log."""
-import argparse, datetime, ipaddress, json, math, os, queue, re, shutil, statistics, subprocess, sys, tempfile, threading, time, traceback, urllib.error, urllib.parse, urllib.request
+import argparse, datetime, ipaddress, json, math, os, queue, re, shutil, statistics, subprocess, sys, tempfile, threading, time, traceback, urllib.error, urllib.parse, urllib.request, zoneinfo
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
@@ -40,15 +40,17 @@ PARTS = ["plans", "lists", "volume", "home", "radio"]      # of a home's state
 
 # The weather of a place: its name, country, where it is, and for today and seven days more the temperature (a degree more at most, a degree less at least) and the WMO code
 WEATHER = {"toronto": ("Toronto", "Canada", "CA", 43.65, -79.38, [(4, 3), (9, 61), (1, 71), (2, 3), (0, 2), (1, 1), (2, 3), (3, 2)]),
-           "paris": ("Paris", "France", "FR", 48.85, 2.35, [(13, 2), (11, 61), (12, 3), (14, 1), (13, 0), (12, 2), (11, 61), (12, 3)])}
+           "paris": ("Paris", "France", "FR", 48.85, 2.35, [(13, 2), (11, 61), (12, 3), (14, 1), (13, 0), (12, 2), (11, 61), (12, 3)]),
+           "tokyo": ("Tokyo", "Japan", "JP", 35.69, 139.69, [(8, 1), (9, 2), (10, 3), (9, 61), (8, 0), (9, 1), (10, 2), (9, 3)])}
+CLOCKS = {"Toronto": ZONE, "Paris": "Europe/Paris", "Tokyo": "Asia/Tokyo"}
 rain = lambda code: 90 if code > 50 else 20
 
 
 def forecast(place):
     """as api.open-meteo.com gives it to direct_tools.c get_weather"""
-    name, country, cc, lat, lon, days = place; first = datetime.datetime.now().replace(minute=0, second=0, microsecond=0)
+    name, country, cc, lat, lon, days = place; there = datetime.datetime.now(zoneinfo.ZoneInfo(CLOCKS[name])); first = there.replace(minute=0, second=0, microsecond=0, tzinfo=None)
     hours = [first + datetime.timedelta(hours=i) for i in range(48)]; of = lambda h: days[(h.date() - first.date()).days]; day = lambda i: (first.date() + datetime.timedelta(days=i)).isoformat()
-    return {"latitude": lat, "longitude": lon, "timezone": ZONE, "current_units": {"temperature_2m": "\u00b0C", "apparent_temperature": "\u00b0C", "precipitation": "mm", "weather_code": "wmo code", "wind_speed_10m": "km/h"},
+    return {"latitude": lat, "longitude": lon, "timezone": CLOCKS[name], "utc_offset_seconds": int(there.utcoffset().total_seconds()), "current_units": {"temperature_2m": "\u00b0C", "apparent_temperature": "\u00b0C", "precipitation": "mm", "weather_code": "wmo code", "wind_speed_10m": "km/h"},
             "current": {"time": first.strftime("%Y-%m-%dT%H:%M"), "temperature_2m": days[0][0], "apparent_temperature": days[0][0], "precipitation": 0, "weather_code": days[0][1], "wind_speed_10m": 18},
             "hourly_units": {"temperature_2m": "\u00b0C", "precipitation_probability": "%"},
             "hourly": {"time": [h.strftime("%Y-%m-%dT%H:%M") for h in hours], "temperature_2m": [of(h)[0] for h in hours], "precipitation_probability": [rain(of(h)[1]) for h in hours]},
@@ -154,7 +156,7 @@ def cost(answer):
 
 
 def fill(x):
-    """the pretend AI's words and arguments, with the day they are said on: {tomorrow}, {next 07:00}, {in 1200} (seconds), {time}, {weekday}"""
+    """the pretend AI's words and arguments, with the day they are said on: {tomorrow}, {next 07:00}, {in 1200} (seconds), {time}, {time Asia/Tokyo}, {weekday}"""
     if type(x) is dict: return {k: fill(v) for k, v in x.items()}
     if type(x) is not str: return x
     def one(m):
@@ -162,8 +164,9 @@ def fill(x):
         if what == "tomorrow": return (t + datetime.timedelta(days=1)).strftime("%Y-%m-%d")
         if what == "in": return (t + datetime.timedelta(seconds=int(more))).strftime("%Y-%m-%dT%H:%M")
         if what == "next": return datetime.datetime.fromtimestamp(when(more, time.time())).strftime("%Y-%m-%dT%H:%M")
+        if more: t = datetime.datetime.now(zoneinfo.ZoneInfo(more))
         return t.strftime("%A" if what == "weekday" else "%H:%M")
-    return re.sub(r"\{(tomorrow|in \d+|next [\d:]+|time|weekday)\}", one, x)
+    return re.sub(r"\{(tomorrow|in \d+|next [\d:]+|time(?: [\w/]+)?|weekday)\}", one, x)
 
 
 class Speaker(Echo):
@@ -270,15 +273,17 @@ def matched(wants, there, fits):
 
 
 def said_it(pattern, answer, at):
-    """ANSWER has PATTERN: a regular expression, or {time} and {weekday} for those of the moment AT"""
+    """ANSWER has PATTERN: a regular expression, or {time}, {time Asia/Tokyo} and {weekday} for those of the moment AT"""
     if pattern == "{weekday}": return time.strftime("%A", time.localtime(at)).lower() in answer.lower()
-    if pattern != "{time}": return re.search(pattern, answer, re.I)
+    where = re.fullmatch(r"\{time ?(.*)\}", pattern)
+    if not where: return re.search(pattern, answer, re.I)
+    zone = zoneinfo.ZoneInfo(where[1] or ZONE)
     ones = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split()
     word = lambda n: ones[n] if n < 20 else "twenty thirty forty fifty".split()[n // 10 - 2] + ("[ -]" + ones[n % 10] if n % 10 else "")
     def clock(t):                                           # 17:05 is also 5:05, 5.05, 5 05 and "five oh five"
         h, m = t.tm_hour % 12 or 12, t.tm_min; spoken = "o'?clock" if not m else f"(oh|o)[ -]{word(m)}" if m < 10 else word(m)
         return re.search(rf"\b0?({t.tm_hour}|{h})[:. ]{m:02d}\b|\b{word(h)}[ -]{spoken}\b", answer, re.I)
-    return any(clock(time.localtime(at + d)) for d in (-60, 0, 60))
+    return any(clock(datetime.datetime.fromtimestamp(at + d, zone).timetuple()) for d in (-60, 0, 60))
 
 
 def judge(want, before, after, e, answer, began, ended):

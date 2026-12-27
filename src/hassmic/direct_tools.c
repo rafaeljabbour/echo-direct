@@ -107,7 +107,7 @@ static const struct tool { const char *name, *about, *params; int users, (*when)
     { "cancel_timer", "Deletes a timer, an alarm, a reminder or a routine for good. For all of a kind use 0 straight away; for one, look up its number with list_timers first.",
       "{\"type\":\"object\",\"properties\":{\"number\":{\"type\":\"integer\",\"description\":\"Its number; 0 for all of that kind\"},"
       "\"kind\":{\"type\":\"string\",\"enum\":[\"timer\",\"alarm\",\"reminder\",\"routine\",\"all\"],\"description\":\"What the user named; all only when they mean every kind\"}},\"required\":[\"number\",\"kind\"]}", 0, NULL, 1, .run = plans_cancel_tool },
-    { "get_weather", "The weather now, by the hour for the next 48 hours, and by the day for a week from today.",
+    { "get_weather", "The weather, sunrise and sunset, and what time it is, here or in another town: now, by the hour for the next 48 hours, and by the day for a week from today.",
       "{\"type\":\"object\",\"properties\":{\"place\":{\"type\":\"string\",\"description\":\"A town or city. Leave out for the user's home\"}}}", 0, NULL, 0, .ask_near = get_weather },
     { "set_volume", "Changes how loud this speaker is.",
       "{\"type\":\"object\",\"properties\":{\"how\":{\"type\":\"string\",\"enum\":[\"to\",\"up_by\",\"down_by\"]},"

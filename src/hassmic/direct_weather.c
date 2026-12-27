@@ -104,6 +104,8 @@ void get_weather(const struct json *a, int args, const char *home, const struct 
               "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset");
     if (fetch(u.p, l, &o, &j)) { put_error(b, "the weather service cannot be reached"); goto out; }
     puts_(b, "{\"place\":"); put_json(b, p.name); puts_(b, ",\"country\":"); put_json(b, p.country);
+    const long long ahead = json_int(&j, json_get(&j, 0, "utc_offset_seconds"), 86400);     /* (the time in "current" is that of the weather, up to 15 minutes old) */
+    if (ahead > -86400 && ahead < 86400) { time_t t = time(NULL) + (time_t)ahead; struct tm tm; char s[60]; gmtime_r(&t, &tm); strftime(s, sizeof s, "%A %Y-%m-%d %H:%M", &tm); puts_(b, ",\"local_time\":"); put_json(b, s); }
     puts_(b, ",\"weather_code\":\"WMO code: 0 clear, 1-3 more and more clouds, 45-48 fog, 51-57 drizzle, 61-67 rain, 71-77 snow, 80-82 showers, 85-86 snow showers, 95-99 thunderstorm\",\"forecast\":");
     put(b, o.p, o.n); puts_(b, "}");
     weather_card(&j, p.name);

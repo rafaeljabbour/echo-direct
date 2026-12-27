@@ -3907,7 +3907,11 @@ static void *earcon_thread(void *arg)
         if (atomic_load(&alarm_on) || pv) {             /* timer finished: its sound, or a triple blip every 1.2 s, until the ring time */
             if (!pv && mono_ms() > atomic_load(&alarm_until)) {
                 pthread_mutex_lock(&core_lock);
-                if (mono_ms() > atomic_load(&alarm_until)) core_alarm_stop("rang out");     /* not a timer that just came */
+                if (mono_ms() > atomic_load(&alarm_until)) {        /* not a timer that just came */
+                    char names[256];
+                    if (proto->rang_out && core_timers_ringing(names, sizeof names)) proto->rang_out(names);
+                    core_alarm_stop("rang out");
+                }
                 pthread_mutex_unlock(&core_lock);
             } else if (!atomic_load(&busy)) {
                 int ts = atomic_load(&alarm_wakes) ? TIMER_SOUND_ALARM : atomic_load(&timer_sound); const short *pcm = beep; size_t n = N; unsigned rate = RATE;

@@ -72,7 +72,7 @@ function homeStatus() {
   const first = (w) => { const b = dir[w].backup; return !b ? dir[w] : dir.wish && dir[w].home !== (dir.wish === 'home') && b.home === (dir.wish === 'home') ? b : dir[w]; };
   const stands = ['listen', 'speak'].some((w) => dir[w].backup && (first(w).home ? 'home' : 'cloud') !== (w === 'listen' ? dir.hears : dir.speaks));
   return h('div', { class: 'card home-now' },
-    h('div', { class: 'home-head ' + cls, role: 'status' }, h('span', { class: 'home-ic' }, icon(ic)), h('div', { class: 'grow' }, h('h3', {}, title), h('p', {}, text)), act || null),
+    h('div', { class: 'home-head ' + cls, 'data-live': 'how', 'data-says': `${title}${title.endsWith('…') ? '' : '.'} ${text}` }, h('span', { class: 'home-ic' }, icon(ic)), h('div', { class: 'grow' }, h('h3', {}, title), h('p', {}, text)), act || null),
     bad.map(([what, how, to], i) => h('div', { class: 'row info' }, h('div', { class: 'row-t' }, i ? h('div', { class: 'row-label' }, what) : null, h('p', { class: 'help' }, how)), to ? h('div', { class: 'ctl' }, typeof to === 'string' ? h('a', { class: 'home-go', href: to }, 'Look') : dirBtn('set up', 'Set up…', to, { class: 'primary' })) : null)),
     updNew() ? row('Update', `Version ${dir.update.latest} is ready`, dir.update.busy ? `Installing: ${dir.update.percent} %` : [dir.update.failed ? [big(dir.update.failed), h('br', {})] : null, updNotes()], dir.update.busy ? null : updBtn('update', 'Install…', { class: 'primary' })) : null,
     named.length ? row('Others answer by name', dirAnd(named.map((x) => `“${x.names[0]}”`)), `Say it first: “${homeWake()}, ${named[0].names[0]}, …”`) : null,
@@ -171,7 +171,7 @@ function homeTimer(t, at, buttons) {
   const signs = { timer: 'timer', alarm: 'alarm', reminder: 'bell', routine: 'refresh' }, clock = (x) => new Date(x).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   const end = at + t.left_s * 1000, timer = t.kind === 'timer', name = t.text ? big(t.text) + (timer ? ' timer' : '') : big(t.kind);
   const when = t.rings ? 'It rings now' : t.snoozed ? `Snoozed, rings again at ${clock(end)}` : timer ? `rings at ${clock(end)}` : homeWhen(end, t.repeat) + (t.with ? `, with ${t.with}` : '');
-  return h('div', { class: `row info home-timer${t.rings ? ' rings' : ''}`, 'data-end': String(end) }, h('span', { class: 'home-kind' }, icon(signs[t.kind])), h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, name),
+  return h('div', { class: `row info home-timer${t.rings ? ' rings' : ''}`, 'data-end': String(end) }, h('span', { class: 'home-kind' }, icon(signs[t.kind])), h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, t.text && !timer ? h('span', { class: 'sr' }, `${big(t.kind)}: `) : null, name),
     h('div', { class: 'row-val' }, timer ? h('span', { class: 'home-left', 'data-end': String(end) }, homeLeft((end - Date.now()) / 1000)) : null, h('span', { class: 'row-val-sub' }, when))),
     buttons ? h('div', { class: 'ctl btns' }, buttons) : null);
 }
@@ -180,9 +180,9 @@ function homeTimers() {
   const sorted = (x) => [...x].sort((a, b) => a.left_s - b.left_s), list = sorted(dir.timers), away = homeElse.filter((x) => x.why || x.timers.length);
   return titled('Alarms, timers and reminders', ...list.map((t) => homeTimer(t, dirAt,
     t.rings ? [h('button', { class: 'small', 'data-k': 'snooze', onclick: () => doIt('ring snooze', 'It rings again in nine minutes') }, 'Snooze'), h('button', { class: 'small primary', 'data-k': 'stop', onclick: () => doIt('ring stop', 'Stopped') }, 'Stop')]
-      : [t.kind === 'timer' ? h('button', { class: 'small', 'data-k': `more ${t.number}`, 'aria-label': `Five minutes more for the timer ${t.text}`, onclick: () => doIt(`plan {"kind":"timer","number":${t.number},"add_seconds":300}`, 'Five minutes more') }, '+5 min') : null,
+      : [t.kind === 'timer' ? h('button', { class: 'small', 'data-k': `more ${t.number}`, 'aria-label': `+5 min for the timer ${t.text}`, onclick: () => doIt(`plan {"kind":"timer","number":${t.number},"add_seconds":300}`, 'Five minutes more') }, '+5 min') : null,
         h('button', { class: 'small', 'data-k': `cancel ${t.number}`, 'aria-label': `Cancel the ${t.kind} ${t.text}`, onclick: () => doIt(`cancel ${t.number}`, `${big(t.kind)} cancelled`) }, 'Cancel')])), list.length ? null : h('div', { class: 'row info' }, h('p', { class: 'help' }, `Nothing is planned${away.length ? ' here' : ''}. Say “${homeWake()}, wake me at seven”, “set a timer for ten minutes”, “remind me at eight tomorrow to take the bins out” or “every weekday at seven, tell me the weather and play the news”.`)),
-  away.map((x) => [h('div', { class: 'sub-head home-room' }, x.echo), x.why ? h('div', { class: 'row info' }, h('p', { class: 'help' }, `What is set there cannot be shown: ${x.why}.`)) : sorted(x.timers).map((t) => homeTimer(t, homeElseAt))]),
+  away.map((x) => [h('div', { ...HEAD, class: 'sub-head home-room', 'aria-level': '4' }, x.echo), x.why ? h('div', { class: 'row info' }, h('p', { class: 'help' }, `What is set there cannot be shown: ${x.why}.`)) : sorted(x.timers).map((t) => homeTimer(t, homeElseAt))]),
   h('div', { class: 'card-foot' }, h('button', { class: 'small', 'data-k': 'plan', onclick: homePlan }, 'Plan something…'), list.length > 1 ? h('button', { class: 'small', 'data-k': 'cancel 0', onclick: async () => { if (await ask({ title: 'Cancel all of them?', ok: 'Cancel them all', danger: true, body: [`All ${list.length} of them are gone then, alarms and those that repeat too.`] })) doIt('cancel 0', 'All cancelled'); } }, 'Cancel all…') : null));
 }
 
@@ -221,7 +221,7 @@ function directHomePaint() {
   const tile = (ic, name, value, sub, href) => h(href ? 'a' : 'div', { class: 'tile', href: href || null, 'data-k': name }, h('span', { class: 'tile-l' }, h('span', { class: 'tile-ic' }, icon(ic)), name), h('span', { class: 'tile-v' }, value), sub ? h('span', { class: 'tile-s' }, sub) : null);
   const w = state.wifi, d = state.diag, used = (dir && dir.usage) || [], sum = (k) => used.reduce((a, x) => a + x[k], 0), n = (v, what) => `${v.toLocaleString()} ${what}${v === 1 ? '' : 's'}`;
   const asked = sum('questions'), talked = Math.round(sum('live_s') / 60);
-  keepFocus(homeBox.tiles, () => homeBox.tiles.replaceChildren(...[
+  keepFocus(homeBox.tiles, () => swap(homeBox.tiles, ...[
     tile('wifi', 'Wi-Fi', w && w.ssid ? w.ssid : 'Not known yet', (w && w.ip) || location.hostname, '#/system/wifi'),
     tile('sliders', 'Software', state.device.version, updNew() ? `Version ${dir.update.latest} is ready` : settingValue('online_updates') === 'off' ? 'It does not look for new versions' : 'Looks for new versions by itself', '#/system/online_updates'),
     used.length ? tile('talk', 'This month', [asked || !talked ? n(asked, 'question') : null, talked ? `${n(talked, 'minute')} live` : null].filter(Boolean).join(', '), used.length > 1 ? used.map((x) => `${x.name} ${[x.questions || null, x.live_s >= 30 ? `${Math.round(x.live_s / 60)} min` : null].filter(Boolean).join(' + ')}`).join(' · ') : used[0].name) : null].filter(Boolean)));

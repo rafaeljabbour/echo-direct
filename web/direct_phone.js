@@ -14,7 +14,7 @@ const phoneCard = directCard({
       el.append(row('Texts from the Echo', 'Off', p(`“${w}, send me the shopping list.” “Send that address to my phone.” “Where is my phone?” It takes a minute and a free app, for iPhone and Android.`), dirBtn('phone set', 'Set up…', phoneForm, { class: 'primary' })));
       return;
     }
-    const busy = !!(phone.last && phone.last.busy), send = (key, text, what) => dirBtn(key, text, () => phonePost(what), { disabled: busy });
+    const busy = !!(phone.last && phone.last.busy), send = (key, text, what) => dirBtn(key, text, () => busy || phonePost(what), { 'aria-disabled': busy ? 'true' : null });
     el.append(row('Texts from the Echo', ['On', h('span', { class: 'row-val-sub' }, `through ${phone.goes_to.replace(/^https:\/\//, '')}`)], [p(`“${w}, send me the shopping list.” An alarm that the Echo hears comes here too.`), phoneLast()],
       phoneFailed() && certBtn('phone test', phone.goes_to) || send('phone test', 'Send a test', 'test'), dirBtn('phone set', 'Change…', phoneForm, { 'aria-label': 'Change your phone' })),
     row('Where is my phone?', 'The Echo makes it ring', [p(`Say “${w}, where is my phone?” A muted phone stays silent, unless you switch this on in the ntfy app’s settings:`),
@@ -29,7 +29,7 @@ const phoneFailed = () => !!phone.last && !phone.last.busy && !phone.last.ok;
 function phoneLast() {
   const l = phone.last;
   if (!l) return null;
-  return (phoneFailed() && certSays(phone.goes_to)) || h('p', { class: 'help dir-test ' + (l.busy ? '' : l.ok ? 'ok' : 'bad'), role: 'status' }, l.busy ? 'Sending…'
+  return (phoneFailed() && certSays(phone.goes_to)) || h('p', { class: 'help dir-test ' + (l.busy ? '' : l.ok ? 'ok' : 'bad'), 'data-live': 'phone', 'data-says': l.busy ? 'Sending' : l.ok ? 'Sent to your phone' : `Not sent: ${l.why}` }, l.busy ? 'Sending…'
     : l.ok ? [h('b', {}, `Sent ${dirAgo(l.ago_s)}.`), ' Nothing on your phone? Check that the name in the app is the same, and that the app may show notifications.'] : [h('b', {}, `Not sent ${dirAgo(l.ago_s)}`), `: ${l.why}.`]);
 }
 
@@ -43,7 +43,7 @@ function phoneName() {
 const phoneAddress = (address, token) => (token ? `${address}?auth=${btoa(`Bearer ${token}`).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')}` : address);
 
 function phoneForm() {
-  const name = phoneName(), box = h('pre', { class: 'dir-copy', tabindex: '0', 'aria-label': 'The name' }, name), pick = () => { box.focus(); getSelection().selectAllChildren(box); };
+  const name = phoneName(), box = h('pre', { class: 'dir-copy', tabindex: '0', role: 'textbox', 'aria-readonly': 'true', 'aria-label': 'The name' }, name), pick = () => { box.focus(); getSelection().selectAllChildren(box); };
   const url = dirInput('phone-url', '', { placeholder: `https://ntfy.example.com/${name}` }), token = dirInput('phone-token', '', { type: 'password' });
   const f = dirForm('Your phone', async () => {
     const u = url.value.trim(), k = token.value.trim();

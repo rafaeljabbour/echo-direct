@@ -26,15 +26,15 @@ const dirRadioCard = directCard({
     const s = dirRadioNow.search, now = dirRadioNow.station, typing = document.activeElement === dirRadioBox;
     el.append(...[
       h('div', { class: 'row info' }, h('p', { class: 'help' }, 'Say “play some jazz radio”, “play CBC Radio One”, “next station” or “stop the radio”. “Save this station” makes it a favorite. For podcasts: “play the latest Daily”, “back thirty seconds”, “go on where I was”.')),
-      dirRadioNow.stops_in ? h('div', { class: 'row info' }, h('p', { class: 'help', role: 'status' }, `Sleep timer: the music fades out in ${Math.ceil(dirRadioNow.stops_in / 60)} min.`)) : null,
+      dirRadioNow.stops_in ? h('div', { class: 'row info' }, h('p', { class: 'help' }, `Sleep timer: the music fades out in ${Math.ceil(dirRadioNow.stops_in / 60)} min.`)) : null,
       dirRadioNow.podcast && dirPodcastRow(dirRadioNow.podcast),
       now && dirRadioRow(now, dirRadioNow.state === 'failed' ? `Does not play: ${dirRadioNow.why}` : DIR_RADIO_STATE[dirRadioNow.state] || ''),
       ...dirRadioNow.favourites.filter((f) => !now || f.id !== now.id).map((f) => dirRadioRow(f, '')),
       dirSoundRow(),
-      h('form', { class: 'row info', onsubmit: (e) => { e.preventDefault(); const w = dirRadioBox.value.trim(); if (w) dirRadioPost(`search ${w}`); else dirRadioBox.focus(); } },
+      h('form', { class: 'row info', 'data-live': 'radio search', 'data-says': s.busy ? 'Searching' : s.why || `${plural(s.stations.length, 'station')} found`, onsubmit: (e) => { e.preventDefault(); if (s.busy) return; const w = dirRadioBox.value.trim(); if (w) dirRadioPost(`search ${w}`); else dirRadioBox.focus(); } },
         h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, h('label', { for: 'radio-words' }, 'Find a station')), h('div', { class: 'row-val' }, dirRadioBox), h('p', { class: 'help' }, 'A name, a kind of music or a town. The words go to the free directory radio-browser.info; a station sees your internet address while it plays.')),
-        h('div', { class: 'ctl btns' }, h('button', { type: 'submit', disabled: s.busy }, s.busy ? 'Searching…' : 'Search'))),
-      s.why && h('div', { class: 'row info' }, h('p', { class: 'help', role: 'status' }, s.why)),
+        h('div', { class: 'ctl btns' }, h('button', { type: 'submit', 'aria-disabled': s.busy ? 'true' : null }, s.busy ? 'Searching…' : 'Search'))),
+      s.why && h('div', { class: 'row info' }, h('p', { class: 'help' }, s.why)),
       ...s.stations.filter((f) => (!now || f.id !== now.id) && !dirRadioStar(f.id)).map((f) => dirRadioRow(f, '')),
     ].filter(Boolean));
     if (typing) queueMicrotask(() => dirRadioBox.focus());
@@ -65,7 +65,7 @@ function dirPodcastRow(p) {
 function dirRadioRow(s, state) {
   const on = dirRadioIs(s.id), star = dirRadioStar(s.id);
   const what = [state && state[0].toUpperCase() + state.slice(1), dirRadioLand(s.country), s.own && s.name].filter(Boolean).join(' · ');
-  return h('div', { class: 'row info' },
+  return h('div', { class: 'row info', ...(state ? { 'data-live': 'radio now', 'data-says': `${s.own || s.name}: ${state}` } : {}) },
     h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, s.own || s.name), what ? h('div', { class: 'row-val' }, what) : null),
     h('div', { class: 'ctl btns' },
       h('button', { onclick: () => dirRadioPost(on ? 'stop' : `play ${s.id}`), 'aria-label': `${on ? 'Stop' : 'Play'} ${s.own || s.name}` }, on ? 'Stop' : 'Play'),

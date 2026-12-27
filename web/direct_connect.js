@@ -47,9 +47,9 @@ function connRow(c, i) {
   const tools = c.tools.length ? h('button', { class: 'link', id: `conn-tools-${i}`, 'data-k': `conn tools ${i}`, 'aria-expanded': String(open), 'aria-label': `The tools of ${c.title}`, onclick: () => { if (open) connShown.delete(c.url); else connShown.add(c.url); connCard.redraw(); } }, open ? 'Hide the tools' : c.on ? `${connCount(given)} in use` : connCount(c.tools.length)) : null;
   const on = h('input', { type: 'checkbox', id: `conn-on-${i}`, role: 'switch', 'aria-label': `Use ${c.title}` });
   on.checked = c.on; on.onchange = () => connChange((l) => { l[i].on = on.checked; }, `${c.title} ${on.checked ? 'on' : 'off'}`, at);
-  return [h('div', { class: 'row info' },
+  return [h('div', { class: 'row info', ...(c.on ? dirTells(`conn ${c.url}`, c.title, how && { ...how, said: c.said }) : {}) },
     h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, h('span', {}, c.title), c.on ? dirBadge(how) : h('span', { class: 'badge' }, 'Off')), h('div', { class: 'row-val' }, h('span', { class: 'row-val-sub' }, connIsHeld(c.url) ? 'A program that connected itself' : c.url), tools), connResult(c)),
-    h('div', { class: 'ctl btns' }, dirUntrusted(how) && certBtn(`conn test ${i}`, c.url) || h('button', { id: `conn-test-${i}`, 'data-k': `conn test ${i}`, disabled: c.busy ? '' : null, 'aria-label': `Test ${c.title}`, onclick: () => connTest(i) }, 'Test'),
+    h('div', { class: 'ctl btns' }, dirUntrusted(how) && certBtn(`conn test ${i}`, c.url) || h('button', { id: `conn-test-${i}`, 'data-k': `conn test ${i}`, 'aria-disabled': c.busy ? 'true' : null, 'aria-label': `Test ${c.title}`, onclick: () => connTest(i) }, 'Test'),
       connIsHeld(c.url) ? null : h('button', { id: `conn-change-${i}`, 'data-k': `conn change ${i}`, 'aria-label': `Change ${c.title}`, onclick: () => (connIsHa(c.url) ? connHaForm : connForm)(i) }, 'Change…'), h('label', { class: 'switch' }, on, h('span'))))]
     .concat(open ? connTools(c, i) : []);
 }
@@ -60,7 +60,7 @@ function connResult(c) {
   const cert = dirUntrusted(c) && certSays(c.url); if (cert) return cert;
   const ha = connIsHa(c.url), todo = !ha ? '' : c.what === 'address' ? 'In Home Assistant, open Settings, System, AI and press Enable at Model Context Protocol.'
     : c.what === 'key' ? 'Make a new token in Home Assistant and put it in with Change.' : c.what === 'unreachable' ? 'Is Home Assistant on, and is this its address?' : '';
-  return h('p', { class: 'help dir-test bad', role: 'status' }, h('b', {}, CONN_TROUBLE[c.what] || c.what), c.said ? `: ${c.said}` : '', todo ? h('span', {}, h('br', {}), todo) : null);
+  return h('p', { class: 'help dir-test bad' }, h('b', {}, CONN_TROUBLE[c.what] || c.what), c.said ? `: ${c.said}` : '', todo ? h('span', {}, h('br', {}), todo) : null);
 }
 function connTools(c, i) {
   const at = dir, over = c.on && c.tools.some((t) => !t.off && !t.given);
@@ -106,9 +106,9 @@ function connDialog(title, i, key, entry, done) {
   return dirForm(title, async (at) => {
     const e = entry(), k = key.value.trim();
     if (typeof e === 'string') return e;
-    if (dirKeyBad(k)) { key.focus(); return dirKeyBad(k).replace('a key', 'a token').replace('no key', 'no token'); }
+    if (dirKeyBad(k)) return dirBad(key, dirKeyBad(k).replace('a key', 'a token').replace('no key', 'no token'));
     const same = old && old.has_key && connSame(old.url, e.url);
-    if (!k && connIsHa(e.url) && !same) { key.focus(); return old ? 'A new address needs its token again.' : 'It needs a token.'; }
+    if (!k && connIsHa(e.url) && !same) return dirBad(key, old ? 'A new address needs its token again.' : 'It needs a token.');
     const m = where(at);
     if (connAll(at).some((c, n) => n !== m && connSame(c.url, e.url))) return 'This address is connected already.';
     const l = connConfig(at), c = { ...(m >= 0 ? l[m] : { on: true, off: connIsHa(e.url) ? [...CONN_HA_OFF] : [] }), ...e };
@@ -152,10 +152,10 @@ function connHaUrl(text) {
 }
 function connHaForm(i) {
   const old = connAll()[i], url = dirInput('conn-url', old ? old.url.replace(/\/api\/mcp\/assist$/, '') : '', { placeholder: 'http://192.168.1.20:8123' }), key = connKeyInput(old);
-  const f = connDialog('Home Assistant', i, key, () => { const u = connHaUrl(url.value); if (!u) url.focus(); return u ? { title: old ? old.title : 'Home Assistant', url: u } : 'That is not an address. It looks like http://192.168.1.20:8123'; });
+  const f = connDialog('Home Assistant', i, key, () => { const u = connHaUrl(url.value); return u ? { title: old ? old.title : 'Home Assistant', url: u } : dirBad(url, 'That is not an address. It looks like http://192.168.1.20:8123'); });
   const li = (...x) => h('li', {}, ...x), b = (x) => h('b', {}, x);
   f.show(dirField('conn-url', 'Address', url, 'As you open Home Assistant in a browser at home.'),
-    h('div', { class: 'field' }, h('label', { for: 'conn-key' }, 'Token'), key, h('p', { class: 'help' }, 'A password made for the Echo alone. It is sent sealed, never shown again, and goes to this address only.')),
+    dirField('conn-key', 'Token', key, 'A password made for the Echo alone. It is sent sealed, never shown again, and goes to this address only.'),
     h('div', { class: 'field help' }, b('In Home Assistant'), h('ol', { class: 'conn-steps' },
       li('Switch on its door for AIs: ', b('Settings'), ', ', b('System'), ', ', b('AI'), ', and press ', b('Enable'), ' at Model Context Protocol. Older versions: ', b('Settings'), ', ', b('Devices & services'), ', ', b('Add integration'), ', Model Context Protocol Server.'),
       li('Make the token: click your name at the bottom left, then ', b('Security'), ', and at the end of the page ', b('Create token'), '. Copy it at once: it is shown only this time. A user of its own, without administrator rights, is the safest.'),
@@ -166,8 +166,8 @@ function connForm(i) {
   const old = connAll()[i], title = dirInput('conn-title', old ? old.title : '', { maxlength: '60' }), url = dirInput('conn-url', old ? old.url : '', { placeholder: 'http://192.168.1.20:8000/mcp' }), key = connKeyInput(old);
   const f = connDialog(old ? `Change ${old.title}` : 'Add a service', i, key, () => {
     const t = title.value.trim(), u = url.value.trim();
-    if (!t) { title.focus(); return 'Give it a title.'; }
-    if (dirUrlBad(u)) { url.focus(); return dirUrlBad(u); }
+    if (!t) return dirBad(title, 'Give it a title.');
+    if (dirUrlBad(u)) return dirBad(url, dirUrlBad(u));
     return { title: t, url: u };
   });
   f.show(h('p', { class: 'help' }, 'Any service with an MCP server that is reached by an address (Streamable HTTP). Its tools can do what the service lets them: connect only ones you trust.'),
@@ -183,7 +183,7 @@ function connCalendar(c) {
   const look = c.said ? certBtn(`cert ${c.title}`, c.goes_to) : null;
   return h('div', { class: `row info${look ? '' : ' beside'}` },
     h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, c.title), h('div', { class: 'row-val' }, 'Calendar, read only', h('span', { class: 'row-val-sub' }, c.host)),
-      c.said ? certSays(c.goes_to) || h('p', { class: 'help dir-test bad', role: 'status' }, h('b', {}, 'Not read the last time'), `: ${c.said}`) : null),
+      c.said ? certSays(c.goes_to) || h('p', { class: 'help dir-test bad' }, h('b', {}, 'Not read the last time'), `: ${c.said}`) : null),
     h('div', { class: 'ctl btns' }, look, dirBtn(`calendar ${c.title}`, 'Remove…', async () => {
       if (!await ask({ title: `Remove ${c.title}?`, ok: 'Remove', danger: true, body: ['Its address goes from the Echo, and the AIs can no longer look into it. The calendar itself stays as it is.'] })) return;
       try { await dirPost(`calendar remove ${c.title}`); toast(`${c.title} removed`); } catch (e) { toast(errText(e)); dirRefresh(); }
@@ -194,8 +194,8 @@ function connCalendarForm() {
   const step = (where, ...x) => h('li', {}, h('b', {}, where), ': ', ...x);
   const f = dirForm('Add a calendar', async () => {
     const t = title.value.trim(), u = url.value.trim();
-    if (!t) { title.focus(); return 'Give it a title.'; }
-    if (!/^(https?|webcal):\/\/\S+$/i.test(u)) { url.focus(); return 'That is not an address: it starts with https://'; }
+    if (!t) return dirBad(title, 'Give it a title.');
+    if (!/^(https?|webcal):\/\/\S+$/i.test(u)) return dirBad(url, 'That is not an address: it starts with https://');
     try { await dirPost((ctr) => `calendar add ${hex(seal2(echo.k, ctr, enc.encode(JSON.stringify({ title: t, url: u })), 'hassmic seal 2'))}`); } catch (e) {
       await dirRefresh(); const c = certOf(u.replace(/^webcal:/i, 'https:')); if (!c) throw e;
       return ['The Echo cannot check the certificate of this server. ', h('button', { type: 'button', class: 'dir-load', onclick: async () => { if (await certLook(c)) url.form.requestSubmit(); } }, 'Look at it…')];

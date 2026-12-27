@@ -12,7 +12,7 @@ const ctx = vm.createContext({
   console, Intl, URL, crypto, btoa, Uint8Array, navigator: { language: 'de-AT', languages: ['de-AT', 'de', 'en-US', 'en'] }, setInterval: () => 0, clearTimeout: () => {}, setTimeout: (f, ms) => { timers.push(ms); return 0; },
   window: { addEventListener: () => {} }, document: { hidden: false, addEventListener: (n, f) => { listeners[n] = f; } },
   h: (tag, attrs, ...kids) => ({ tag, attrs, kids: kids.flat(Infinity), text: kids.flat(Infinity).filter((k) => k != null && k !== false).map((k) => (typeof k === 'object' ? k.text : String(k))).join('') }),
-  titled: (title, ...rows) => ({ tag: 'div', attrs: {}, kids: rows.flat(Infinity), text: title }), settingValue: (n) => values[n], toast: () => {}, errText: String, icon: () => null, directHomePaint: () => {}, store: (k, v) => (v === undefined ? kept[k] : void (kept[k] = v)), renderTop: () => {}, paintStatus: () => {}, state: { direct: true }, curPage: 'overview',
+  titled: (title, ...rows) => ({ tag: 'div', attrs: {}, kids: rows.flat(Infinity), text: title }), HEAD: {}, helped: () => {}, settingValue: (n) => values[n], toast: () => {}, errText: String, icon: () => null, directHomePaint: () => {}, store: (k, v) => (v === undefined ? kept[k] : void (kept[k] = v)), renderTop: () => {}, paintStatus: () => {}, state: { direct: true }, curPage: 'overview',
   echo: { call: async (...a) => { calls.push(a); if (!answer) throw new Error('offline'); return { json: () => answer }; } },
 });
 vm.runInContext(`${read('direct.js')}\n${read('direct_cert.js')}\n${read('direct_home.js')}\n${read('direct_update.js')}\n${read('direct_lists.js')}\n${read('direct_phone.js')}\n${read('direct_connect.js')}\ndirectHomePaint = () => {};
@@ -39,6 +39,14 @@ async function main() {
   const refused = look(all(ai(works), part(is('key')), part(null)));
   assert.equal(refused.cls, 'bad'); assert.match(refused.text, /^The service that hears you did not accept its key\./); assert.equal(refused.act, 'Change…');
   assert.equal(look(all(ai(is('unreachable')), part(works), part(works))).act, 'Test again');
+  // what is said when a test ended (app.js keepFocus says a [data-live] that changed): who, how, what to do, and not how long it took, or each question would be told
+  const told = (code) => run(code).attrs['data-says'];
+  look(all(ai(is('key')), part({ what: 'none', ms: 300, said: '' }, { now: { model: 'm' } }), part(is('unreachable')))); assert.equal(told('dirAiRow(dir.routes[0], 0)'), 'ChatGPT: Key refused. Put in a new key with Change. It said: its words');
+  assert.equal(told("dirSpeechRow('listen')"), 'Listening: Works'); assert.match(told('homeStatus().kids[0]'), /^Not working\. ChatGPT did not accept its key\./);
+  look(all(ai({ what: 'trying' }), part(null), part(null))); assert.equal(told('homeStatus().kids[0]'), 'Trying it… A short test of each service, once.');
+  // a field is read with its help
+  const field = run("(() => { const el = { setAttribute(k, v) { this[k] = v; } }; const f = dirField('x', 'X', el, 'One.', null, 'Two.'); return { about: el['aria-describedby'], ids: f.kids.slice(2).map((p) => p.id) }; })()");
+  assert.deepEqual([field.about, [...field.ids]], ['x-help-0 x-help-1', ['x-help-0', 'x-help-1']]);
   // the speed: a step of the Echo's, or by voice something between two of them; saved as the step it was moved to
   const speedRow = (speed) => { ctx.d = { speed, speeds: [50, 85, 100, 130, 250] }; run("have(d)"); run(`row = null; { const plain = h; h = (tag, a, ...k) => Object.assign(plain(tag, a, ...k), a, { style: { setProperty() {} }, setAttribute(n, v) { this[n] = v; } }); row = dirSpeedRow(); h = plain; }`);
     const [r, out] = ctx.row.kids[1].kids[0].kids; return { r, says: out.textContent, spoken: r['aria-valuetext'] }; };

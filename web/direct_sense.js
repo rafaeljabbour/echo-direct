@@ -15,6 +15,7 @@ const senseCard = directCard({
     const on = [sense.wifi_motion.on || sense.ultrasound_motion.on ? 'motion' : '', sense.sound.on ? 'sounds' : '', sense.temperature.on ? 'temperature' : ''].filter(Boolean);
     return on.length ? `On: ${on.join(', ')}` : 'Off';
   },
+  steady: true,
   render: (el) => {
     if (!sense) { el.append(h('div', { class: 'row info' }, h('p', { class: 'help' }, 'Reading…'))); return; }
     el.append(...[

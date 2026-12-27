@@ -11,7 +11,7 @@ const certPrint = (hex) => h('pre', { class: 'cert-print' }, hex.toUpperCase().m
 // For the row of what is at URL: what is wrong with its certificate, and the button that goes on from there (named K); null when nothing is
 function certSays(url) {
   const c = certOf(url);
-  return c ? h('p', { class: 'help', role: 'status' }, c.good ? 'It has a new certificate, from a public authority.' : c.pin ? 'It shows another certificate than the one you trusted, so nothing was sent to it.'
+  return c ? h('p', { class: 'help' }, c.good ? 'It has a new certificate, from a public authority.' : c.pin ? 'It shows another certificate than the one you trusted, so nothing was sent to it.'
     : c.known ? 'Its certificate does not fit this address, or has run out.' : 'It shows a certificate of its own, as servers at home mostly do.') : null;
 }
 function certBtn(k, url) {

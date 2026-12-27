@@ -110,10 +110,10 @@ def snooze(port):
         assert "repeat is" in say("Wake me.", "set_alarm", at=at, repeat="someday")["error"] and "over already" in say("Wake me.", "set_alarm", at="2021-01-01T07:00")["error"] and len(e.left()) == 1
         assert say("Cancel all timers.", "cancel_timer", number=0, kind="timer")["error"] and len(e.left()) == 1 and say("Cancel my alarm.", "cancel_timer", number=0, kind="alarm") == {"cancelled": 1} and not e.left()
         yield "set, listed and cancelled by voice; to cancel all timers leaves the alarm"
-        e.page(); assert "no alarm" in say("Snooze.", "ringing", do="snooze")["here"]["error"]         # (the browser is let in now: while it rings, the press ends the ring)
+        e.page(); assert "nothing rings" in say("Snooze.", "ringing", do="snooze")["here"]["error"]         # (the browser is let in now: while it rings, the press ends the ring)
         due = int(time.time()) + 1; e.plan((3, 1, "work", {"days": 127, "due": due})); e.until(e.rings, "the ring"); say("Snooze.", "ringing", do="snooze")
         t = e.left()[0]; assert 520 < t["snoozed"] - time.time() <= 540 and t["due"] == due and e.log().count("volume:") >= 2, t
-        assert "no alarm" in say("Snooze.", "ringing", do="snooze")["here"]["error"] and e.left()[0] == t; time.sleep(0.5); assert e.rings() == 1
+        assert "nothing rings" in say("Snooze.", "ringing", do="snooze")["here"]["error"] and e.left()[0] == t; time.sleep(0.5); assert e.rings() == 1
         yield "snooze: nine minutes, once, also where any request ends a timer's ring"
         t["snoozed"] = int(time.time()) + 1; e.stop(); e.write("direct-timers.json", json.dumps([t])); e.start(); e.until(lambda: e.rings() == 2, "it rings again")
         a = e.page()["timers"][0]; assert a["rings"] and a["kind"] == "alarm" and a["repeat"] == DAILY, a
@@ -148,9 +148,35 @@ def change(port):
         say("Every day after all, and call it run.", "change_timer", kind="alarm", repeat=DAILY, text="run"); t, = e.left(); assert left(t) < 86400 and t["text"] == "run", t
         assert "seconds" in say("Longer.", "change_timer", kind="alarm", add_seconds=60)["error"] and "over already" in say("Once, in 2021.", "change_timer", kind="alarm", at="2021-01-01T07:00", repeat="once")["error"] and e.left() == [t]
         yield "an alarm: its time, its days, its words; the first of the new days, and what was not named stays"
-        due = int(time.time()) + 1; t["due"] = due; e.stop(); e.write("direct-timers.json", json.dumps([t])); e.start(); e.until(e.rings, "the ring"); n = e.rings(); say("In two hours.", "change_timer", kind="alarm", at=hour(2)); e.until(lambda: not e.page()["timers"][0]["rings"], "the ring's end")
-        t, = e.left(); assert 1.9 < left(t) / 3600 <= 2 and not t["began"], t; time.sleep(0.6); assert e.rings() == n
+        due = int(time.time()) + 1; t["due"] = due; e.stop(); e.write("direct-timers.json", json.dumps([t])); e.start(); e.until(e.rings, "the ring"); n = e.rings(); a = say("In two hours.", "change_timer", kind="alarm", at=hour(2)); e.until(lambda: not e.page()["timers"][0]["rings"], "the ring's end")
+        t, = e.left(); assert 1.9 < (t["snoozed"] - time.time()) / 3600 <= 2 and not t["began"] and t["due"] == due and a["only_this_ring"], (a, t); time.sleep(0.6); assert e.rings() == n
         yield "one that rings right now stops, and rings at its new time"
+    except BaseException: print(e.log()[-3000:]); raise
+    finally: e.proc.kill()
+
+
+def ring(port):
+    """What is said while something rings is said of that ring: what comes again stays as it was set"""
+    script = []; e = Clock(port, lambda service, j: script.pop(0) if script else text("Fine."), config="timer_ring=60\n")
+    def say(words, name, **args): script[:] = [use(name, **args)]; e.ask(words); return json.loads(e.asked()[1]["messages"][-1]["content"][0]["content"])
+    def ringing(*more): e.plan((3, 0, "work", {"days": 127, "minute": 420}), *more); e.until(lambda: "rings (" in e.log()[at:], "the ring")
+    kept = lambda t: (t["days"], t["minute"]) == (127, 420); at = 0; soon = lambda: e.left()[0]["snoozed"] - time.time(); clock = lambda s: time.strftime("%Y-%m-%dT%H:%M", time.localtime(time.time() + s)); silent = lambda: e.until(lambda: not any(t["rings"] for t in e.page()["timers"]), "silence")
+    try:
+        e.page()
+        for args, least, most in (({"seconds": 300}, 290, 300), ({"add_seconds": 300}, 290, 300), ({"at": clock(600)}, 500, 600)):
+            ringing(); due = e.left()[0]["due"]; a = say("Five more minutes.", "change_timer", kind="alarm", **args); t, = e.left(); assert kept(t) and t["due"] == due and least - 5 < soon() <= most and a["only_this_ring"] and a["comes_again"].endswith("07:00"), (args, a, t); silent(); at = len(e.log())
+        a = say("Ten, rather.", "change_timer", kind="alarm", seconds=600); t, = e.left(); assert kept(t) and t["due"] == due and 590 < soon() <= 600, (a, t); assert "24 hours" in say("On Friday week.", "change_timer", kind="alarm", at=clock(10 * 86400))["error"] and e.left() == [t]
+        yield "five more minutes, however the AI asks for it: this ring is later, and tomorrow's time is the old one"
+        a = say("Forget it.", "cancel_timer", number=0, kind="alarm"); t, = e.left(); assert a["stopped"] and a["still_set"][0]["comes_again"].endswith("07:00") and kept(t) and not t["snoozed"] and t["due"] > time.time(), (a, t)
+        for args in ({"number": 0, "kind": "alarm"}, {"number": 1, "kind": "alarm"}, {"number": 0, "kind": "all"}):
+            at = len(e.log()); ringing((3, 9000, "bus")); a = say("Turn off the alarm.", "cancel_timer", **args); t, other = e.left(); assert "stopped" in a and kept(t) and t["due"] > time.time() and not t["began"] and other["text"] == "bus", (args, a, e.left()); silent()
+        assert say("Delete them all.", "cancel_timer", number=0, kind="alarm") == {"cancelled": 2} and not e.left()
+        yield "turned off by the tool that deletes: the ring ends and the alarm stays, and so does every other; asked for once it is silent, they are gone"
+        at = len(e.log()); e.plan((3, 0, "once")); e.until(lambda: "once rings" in e.log()[at:], "the ring"); a = say("Turn off the alarm.", "cancel_timer", number=0, kind="alarm"); assert a["stopped"] and "still_set" not in a and not e.left(), a
+        for name, args in (("change_timer", {"kind": "timer", "add_seconds": 300}), ("ringing", {"do": "snooze", "minutes": 5})):
+            at = len(e.log()); e.plan((0, 1, "pasta")); e.until(lambda: "pasta rings" in e.log()[at:], "the ring"); assert not e.left() and e.page()["timers"][0]["rings"]; at = len(e.log())
+            a = say("Five more minutes.", name, **args); t, = e.left(); assert (t["text"], t["total"]) == ("pasta", 300) and 290 < t["due"] - time.time() <= 300, (a, t); silent()
+        yield "a timer that rings runs again for so long, by its name"
     except BaseException: print(e.log()[-3000:]); raise
     finally: e.proc.kill()
 
@@ -404,4 +430,4 @@ def stepped(port):
     finally: e.proc.kill()
 
 
-if __name__ == "__main__": play([rings, quiet, named, snooze, change, repeats, missed, clocks, busy, talk, stepped, radio, nowhere, mute, hush, breaks, others], 26800)
+if __name__ == "__main__": play([rings, quiet, named, snooze, change, repeats, missed, clocks, busy, talk, stepped, radio, nowhere, mute, hush, breaks, others, ring], 26800)

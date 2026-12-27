@@ -29,6 +29,6 @@ void plans_items(struct buf *b);                    /* all that has a time, as a
 int  plans_page(const char *args, char *err, size_t cap);       /* the settings page sets one: ARGS as an AI gives them to set_reminder, with "alarm": true to set_alarm, with "number" to change_timer.  -1: why not */
 int  plans_cancel(int number);                      /* 0: all of them.  How many went */
 #define PLANS_SNOOZE_MIN 9                          /* as clock radios have it since the 1950s */
-int  plans_ring(int minutes, time_t *then);         /* all that rings here stops; MINUTES: the alarms ring again so much later, THEN.  How many there were */
+int  plans_ring(int minutes, time_t *then);         /* all that rings here stops; MINUTES: it rings again so much later, THEN.  How many there were */
 void plans_now(struct buf *b);                      /* "It is Friday, 25 December 2026, 15:12 (EST)." */
 #endif

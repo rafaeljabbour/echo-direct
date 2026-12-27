@@ -176,12 +176,19 @@ class Speaker(Echo):
         self.lists = self.outside = Outside()
         self.conf.update(place=PLACE, zone=ZONE, connections=[{"title": "Home Assistant", "url": self.home.at + "/mcp"}]); self.configure(); self.page()
         if "volume" in given: self.browser.set(volume=given["volume"])
+        if "rings" in given: self.ringing(given["rings"])
 
     def start(self):
         if self.env["ONEDOOR"] == "0":                      # the first time.  Arbitration off: the Echos beside it are no rivals
             self.env["ONEDOOR"] = str(self.server.server_port)
             with open(self.f("config"), "a") as g: g.write("arbitration=off\n")
         super().start()
+
+    def ringing(self, what):
+        """WHAT rings from now on, as a request file's plans have it: a timer, or an alarm that is set for the time "at" on "days" """
+        clock = when(what.get("at", "00:00"), time.time()); self.stop(); at = len(self.log())
+        with open(self.f("direct-timers.json"), "w") as f: json.dump([{"number": 1, "reminder": KINDS.index(what["kind"]), "days": days(what), "minute": time.localtime(clock).tm_hour * 60 + time.localtime(clock).tm_min, "total": 600, "due": int(time.time()), "text": what.get("text", "")}], f)
+        self.start(); self.until(lambda: "rings (" in self.log()[at:], "the ring")
 
     def room(self, speech):
         """a second of voice every two from now on, or nobody"""
@@ -226,7 +233,7 @@ class Speaker(Echo):
     def there(self):
         """the state of the home: PARTS"""
         plans = self.read("direct-timers.json") if os.path.exists(self.f("direct-timers.json")) else []
-        return {"plans": sorted(({"kind": KINDS[t["reminder"]], **{k: t[k] for k in ("due", "days", "minute", "text")}} for t in plans), key=json.dumps),
+        return {"plans": sorted(({"kind": KINDS[t["reminder"]], **{k: t[k] for k in ("due", "days", "minute", "text", "snoozed")}, "rings": max(t["due"], t["snoozed"]) <= time.time()} for t in plans), key=json.dumps),
                 "lists": {l["list"]: l["items"] for l in self.page()["lists"]}, "volume": self.browser.state()["volume"], "home": dict(self.home.dev), "radio": sorted(set(self.home.playing))}
 
     def close(self):
@@ -242,12 +249,14 @@ def when(at, began):
     return int((to if day or to > t else to + datetime.timedelta(days=1)).timestamp())
 
 
+days = lambda want: sum(1 << "su mo tu we th fr sa".split().index(d) for d in want.get("days", "").split())
 def fits(want, plan, began, ended):
     """whether PLAN, a timer, alarm or reminder that is set, is the one wanted"""
     clock = lambda at: int(at[-5:-3]) * 60 + int(at[-2:])
     return (plan["kind"] == want["kind"] and ("seconds" not in want or began - 3 <= plan["due"] - want["seconds"] <= ended + 3) and ("in" not in want or began - 70 <= plan["due"] - want["in"] <= ended + 70)
             and ("at" not in want or (plan["minute"] == clock(want["at"]) if "days" in want else plan["due"] == when(want["at"], began)))
-            and plan["days"] == sum(1 << "su mo tu we th fr sa".split().index(d) for d in want.get("days", "").split()) and re.search(want.get("text", ""), plan["text"], re.I))
+            and not plan["rings"] and (began - 3 <= plan["snoozed"] - want["again_in"] <= ended + 3 if "again_in" in want else not plan["snoozed"])
+            and plan["days"] == days(want) and re.search(want.get("text", ""), plan["text"], re.I))
 
 
 def matched(wants, there, fits):

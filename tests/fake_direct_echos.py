@@ -255,7 +255,7 @@ def main():
         # ------------------------------------------------------------ an alarm rings where it was set
         until(lambda: "alarm: work rings" in b.text(), "the alarm"); d_ = use(a, "ringing", do="snooze"); assert "error" in d_["here"] and "rings_again_at" in d_["K\u00fcche"] and "work rings" not in a.text(), d_
         assert "error" in use(a, "ringing", do="stop")["K\u00fcche"]; at_ = time.strftime("%Y-%m-%dT%H:%M", time.localtime(time.time() + 7200)); assert use(a, "set_alarm", echo="K\u00fcche", at=at_, repeat="FREQ=WEEKLY;BYDAY=SA,SU")["repeat"] == "FREQ=WEEKLY;BYDAY=SA,SU"
-        assert timers(b) == [("alarm", "work"), ("alarm", "")] and not timers(a) and use(a, "cancel_timer", echo="K\u00fcche", number=0, kind="alarm") == {"cancelled": 2}; print("ok   an alarm rings at the Echo it was set at; snoozed, set and cancelled from the other")
+        assert timers(b) == [("alarm", "work"), ("alarm", "")] and not timers(a) and use(a, "cancel_timer", echo="K\u00fcche", number=0, kind="alarm")["still_set"][0]["text"] == "work" and use(a, "cancel_timer", echo="K\u00fcche", number=0, kind="alarm") == {"cancelled": 2}; print("ok   an alarm rings at the Echo it was set at; snoozed, set and cancelled from the other")
         # ------------------------------------------------------------ Drop In
         def connected(): return a.dropin()["state"] == b.dropin()["state"] == "connected"
         def over(): return a.dropin()["state"] == b.dropin()["state"] == "idle"

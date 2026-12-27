@@ -32,6 +32,7 @@
 #include "direct_peers.h"
 #include "direct_phone.h"
 #include "direct_radio.h"
+#include "direct_reply.h"
 #include "direct_run.h"
 #include "mass.h"
 #include "direct_serve.h"
@@ -66,7 +67,6 @@
 #define WORDS_MAX 4096                      /* bytes of its words: a minute, also in a script of three bytes a letter */
 #define SILENCE_S 6                         /* nobody spoken by then: the turn ends, and nothing is uploaded */
 #define HEARD_MIN 30                        /* 10 ms frames of the talker that make a request (as micend.c's) */
-#define ALOUD_S 600                         /* of one answer.  An AI may write for an hour, and a voice in an empty room costs money: a story for the evening is shorter */
 #define QUESTION_S 180                      /* the longest a question takes, from the end of its words to its answer's: a slow computer at home may need minutes */
 #define CLOUD_S 30                          /* the longest a cloud service has for one request, or a service that another one stands in for */
 #define SPEECH_S 64                         /* the longest a voice at home stays silent (http.h's longest LOW_S) */
@@ -85,9 +85,9 @@ enum { JOB_NONE, JOB_ANSWER, JOB_SILENCE };
 static pthread_cond_t wake_worker;          /* by CLOCK_MONOTONIC: the time of day may be put back meanwhile (direct_start) */
 static int job;
 static int look;                            /* a request began: look_ahead */
-static unsigned gen;
+unsigned gen;
 static int early_at, early_n, early_on;     /* the talker's frames at the pause whose words are wanted, 0 none; how many in this request; 1: the worker is at it */
-static volatile int stop_run;               /* the worker's request under way ends within 250 ms (http.h).  By stop_set and stop_is */
+volatile int stop_run;               /* the worker's request under way ends within 250 ms (http.h).  By stop_set and stop_is */
 static volatile int own_stop;               /* the translation under way ends (own_thread) */
 static struct buf mic;                      /* the request so far, REQUEST_S at most */
 static int mic_open;
@@ -135,11 +135,11 @@ static void end(void) { if (mic_open) submit(JOB_ANSWER); }
 
 /* ---------------------------------------------------------------- asking a server */
 
-static __thread long long question_end;    /* the worker's question must be answered by then (limit_now's clock); 0: none runs, a request has its own time */
+__thread long long question_end;    /* the worker's question must be answered by then (limit_now's clock); 0: none runs, a request has its own time */
 
 __thread const volatile int *stopper = &stop_run;       /* ends this thread's request (a test has none) */
 
-static __thread int hurry;                  /* another service stands by: this one gets two seconds to pick up */
+__thread int hurry;                  /* another service stands by: this one gets two seconds to pick up */
 
 /* ---------------------------------------------------------------- how each service did last */
 
@@ -179,7 +179,7 @@ static int colour_of(int home)
     char c[16]; unsigned v; conf_str(json_get(&conf, 0, "ring"), home ? "home" : "cloud", "", c, sizeof c);
     return c[0] == '#' && sscanf(c + 1, "%6x", &v) == 1 ? (int)v : -1;
 }
-static void colour(unsigned run, int home) { int c = colour_of(home); pthread_mutex_lock(&core_lock); if (run == gen) core_tint(c); pthread_mutex_unlock(&core_lock); }
+void colour(unsigned run, int home) { int c = colour_of(home); pthread_mutex_lock(&core_lock); if (run == gen) core_tint(c); pthread_mutex_unlock(&core_lock); }
 
 /* The seconds a request to BASE may take */
 static int time_for(const char *base)
@@ -364,7 +364,7 @@ static int hushed(const int16_t *pcm, size_t from, size_t n)
 }
 
 /* How long the parts of an answer took, for the log.  The worker's; end 0: nobody waits */
-static struct { long long end, heard, thought; } pace;
+struct pace pace;
 
 /* A question of somebody here (no routine), kept in all three memories */
 static struct peers near, live_near;        /* the Echos that heard this conversation's wake word as well: the worker's, and those of the live one */
@@ -415,13 +415,6 @@ static void cut_short(struct buf *t)
     if (line && (size_t)(line - t->p) > n) n = (size_t)(line - t->p);
     t->p[t->n = n] = 0; char more[OWN_MAX]; puts_(t, "\n\n"); puts_(t, own_say(more, sizeof more, OWN_MORE, NULL, NULL));
 }
-
-/* Something said, perhaps while it is still being written: "the reply", below.  The worker's */
-struct telling;
-enum tell { GROWS, SURE, BROKEN, ALL };     /* what is given is: the beginning, and a tool may be used after it; the beginning of the answer; all that came of it; the whole */
-static int tell(struct telling *w, const char *written, enum tell how);        /* what of WRITTEN may be said now and was not yet.  1: nothing more of it will be said */
-static void tell_anew(struct telling *w);   /* what comes next is another text */
-static int told(const struct telling *w), spent(const struct telling *w);   /* something of it was said; nothing more of it will be */
 
 /* As ask(), for an answer that is said while it is written.  CERTAIN: the AI can use no tool.  A service has as long as always until its first word, and then
  * goes on as long as it writes.  Out of patience with the voice, or enough said: T_NONE, and OUT is empty */
@@ -605,50 +598,6 @@ static void own_begin(void)                 /* the worker's, now and then */
 
 /* ---------------------------------------------------------------- the reply */
 
-/* What is being said.  heard: the bytes of its sound that were played, which `listening` follows; cut: the wake word, the button or "stop" ended it */
-struct speech { unsigned gen; int began, odd; char half; int more; atomic_size_t sent; atomic_int all; size_t heard; int cut; };
-
-static int speech_data(void *arg, const void *d, size_t n)
-{
-    struct speech *s = arg; const char *p = d;
-    if (!s->began) {
-        pthread_mutex_lock(&core_lock);
-        if (s->gen == gen) { core_tts_begin(SPEECH_RATE, 1, 0); s->began = 1; }
-        pthread_mutex_unlock(&core_lock);
-        if (pace.end) LOGT(LOG_REQUESTS, "direct: the first sound %lld ms after the request: its words %lld, the answer %lld, the voice %lld\n",
-                           limit_now() - pace.end, pace.heard - pace.end, pace.thought - pace.heard, limit_now() - pace.thought);
-        pace.end = 0;
-        if (!s->began) return 1;
-    }
-    if (core_tts_flushing()) return 1;      /* the wake word or the button cut it */
-    if (s->more) LOGT(LOG_REQUESTS, "direct: the next piece of it comes with %zu ms still to play\n", core_tts_queued() / (SPEECH_RATE * 2 / 1000));
-    s->more = 0; atomic_fetch_add(&s->sent, n);
-    if (s->odd && n) { char w[2] = { s->half, *p++ }; n--; s->odd = 0; core_tts_data(w, 2); }     /* a sample over two pieces */
-    if (n & 1) { s->half = p[n - 1]; s->odd = 1; n--; }
-    if (n) core_tts_data(p, n);
-    /* half a minute ahead at most: the server waits meanwhile */
-    while (core_tts_queued() > 30 * SPEECH_RATE * 2 && !stop_is(&stop_run) && !core_tts_flushing()) nanosleep(&(struct timespec){ 0, 50000000 }, NULL);
-    return 0;
-}
-
-/* Beside the worker, which waits for a service or the speaker: how far the speaker is, and an end from outside ends the request as well.  Until all of
- * it is played.  (The end is only pushed after that: with it the mark of the cut is gone) */
-static void *listening(void *arg)
-{
-    struct speech *s = arg;
-    for (int on = 1; on; ) {
-        int all = atomic_load(&s->all); size_t sent = atomic_load(&s->sent), left = core_tts_queued();
-        pthread_mutex_lock(&core_lock);
-        s->cut = s->gen != gen || (atomic_load(&s->sent) && core_tts_flushing());
-        if (s->cut && s->gen == gen) stop_set(&stop_run, 1);
-        pthread_mutex_unlock(&core_lock);
-        if (!s->cut && sent > left && sent - left > s->heard) s->heard = sent - left;
-        on = !s->cut && !(all && !left);
-        if (on) nanosleep(&(struct timespec){ 0, 20000000 }, NULL);
-    }
-    return NULL;
-}
-
 /* The voice's connection that was opened for the answer while the AI thinks, and for which entry.  The worker's */
 static __thread struct { void *line; int o; } early;
 struct speaking { char base[256], key[KEY_MAX]; struct speech_ask a; };
@@ -682,136 +631,6 @@ enum trouble voice_it(int o, const char *text, int (*data)(void *, const void *,
 {
     return with_names(SAY, o, voice_as, &(struct to_say){ text, data, arg });
 }
-
-/* TEXT ends in a question, in any script (the Greek mark is a semicolon), whatever quote or bracket closes after it */
-static int asks(const char *text)
-{
-    static const char *const mark[] = { "?", "\uff1f", "\u061f", ";", "\u037e" };
-    static const char *const after[] = { " ", "\n", "\r", "\t", "\"", "'", ")", "]", "*", "_", "!", "\u00a0", "\u00bb", "\u200f", "\u2019", "\u201c", "\u201d", "\u203a", "\u3000", "\u300d", "\u300f", "\uff01", "\uff09" };
-    size_t n = strlen(text);
-#define ENDS(w) (n >= strlen(w) && !memcmp(text + n - strlen(w), w, strlen(w)))
-    for (size_t i = 0; i < sizeof after / sizeof *after; i++) if (ENDS(after[i])) { n -= strlen(after[i]); i = (size_t)-1; }
-    for (size_t i = 0; i < sizeof mark / sizeof *mark; i++) if (ENDS(mark[i])) return 1;
-#undef ENDS
-    return 0;
-}
-/* One piece of TEXT with O's service: its bytes in *N.  One that takes less at once than its kind does says so, and is asked again with half of it */
-static struct { char base[256]; size_t most; } takes_less;      /* the worker's: the service that said so last, and how many bytes it takes.  (Another one gets its texts whole) */
-static enum trouble say_piece(int o, const char *text, struct speech *s, size_t *n)
-{
-    size_t most = speech_of(o)->most; enum trouble t; const size_t before = atomic_load(&s->sent); char base[256]; service_url(&conf, o, base, sizeof base);
-    if (!strcmp(base, takes_less.base) && takes_less.most < most) most = takes_less.most;
-    for (;;) {
-        *n = spoken_piece(text, most); s->odd = 0;
-        char *piece = strndup(text, *n); if (!piece) { snprintf(said, sizeof said, "no memory"); return T_DOWN; }
-        t = voice_it(o, piece, speech_data, s); free(piece);
-        if (t != T_REFUSED || atomic_load(&s->sent) > before || *n < 200 || !(fault_wants(said) & WANTS_SHORTER)) break;
-        snprintf(takes_less.base, sizeof takes_less.base, "%s", base); takes_less.most = most = *n / 2;
-        fprintf(stderr, "direct: text to speech: too long, once more with %zu bytes\n", most);
-    }
-    if (t != T_CUT) went(SAY, o, t);
-    return t;
-}
-/* Where in the text and in its sound a piece ended */
-struct mark { size_t text, sound; };
-/* What the user has heard of TEXT after HEARD bytes of its sound: its bytes.  N MARKS.  How long the piece that is not all there yet will be, the ones before it tell */
-static size_t heard_of(const char *text, const struct mark *mark, size_t n, size_t heard, double pace)
-{
-    struct mark was = { 0, 0 };
-    for (size_t i = 0; i < n; was = mark[i++]) {
-        if (heard >= mark[i].sound) continue;
-        return spoken_words(text, was.text + (size_t)((double)(mark[i].text - was.text) * (double)(heard - was.sound) / (double)(mark[i].sound - was.sound)));
-    }
-    return spoken_words(text, was.text + (size_t)((double)(heard - was.sound) * pace));
-}
-/* s: what the voice gave of it.  o, then: who speaks, and who else could.  over: nothing more of it will be said: the voice failed (T), it is LEFT there after ten
- * minutes, or somebody cut it.  words: all that went to the voice, the first BEFORE bytes of it were of an earlier text; marks: where a piece of it ended.  at: how far
- * the text that is written now, as it is spoken, was given to the voice */
-struct telling {
-    unsigned run; int screen, on, over, left, asks, hears, o, then; enum trouble t; pthread_t ear;
-    struct speech s; struct buf words, marks; size_t before, at;
-};
-static double pace_text = 15.0 / (SPEECH_RATE * 2);      /* bytes of text for a byte of sound, as it was last.  The worker's */
-#define FIRST_LEAST 60                      /* bytes, four seconds of English: the least that is said of an answer that is not all there.  What plays has to bridge the wait for the next piece */
-#define ASIDE_LEAST 200                     /* the same while a tool may still be used.  What an AI says before it uses one is a sentence or two ("Let me look at your
-                                             * calendar"), and that is not the answer; what goes on for longer is */
-#define SOON_S 10                           /* so much is left to play: what is written until then can wait, in a larger piece */
-static int told(const struct telling *w) { return w->on; }
-static int spent(const struct telling *w) { return w->over; }
-static void tell_anew(struct telling *w) { w->before = w->words.n; w->at = 0; }
-
-/* The next piece of TEXT.  It is asked for as soon as the one before is there and half a minute of it at most is still to play (speech_data), so none is
- * paid for that nobody waits for, and what plays bridges the wait */
-static void tell_piece(struct telling *w, const char *text)
-{
-    size_t before = atomic_load(&w->s.sent), n = 0; const int gap = !w->at || strchr(" \n", text[w->at - 1]);
-    if (!w->on) {
-        w->on = 1; w->s.gen = w->run; w->o = service_of(SAY, &w->then); pace.thought = limit_now();
-        w->hears = !pthread_create(&w->ear, NULL, listening, &w->s);
-        if (!at_home(w->o)) colour(w->run, 0);
-    }
-    question_end = 0;                       /* also why there is no answer is to be heard */
-    w->left = before / (SPEECH_RATE * 2 / 1000) >= (size_t)patience(ALOUD_S);
-    char more[OWN_MAX]; const char *now = w->left ? own_say(more, sizeof more, OWN_MORE, NULL, NULL) : text + w->at;
-    w->s.more = w->words.n > 0;
-    hurry = w->then >= 0; w->t = say_piece(w->o, now, &w->s, &n); hurry = 0;
-    if (w->t && w->t != T_CUT && atomic_load(&w->s.sent) == before && w->then >= 0) {
-        fprintf(stderr, "direct: speaking: the other service instead\n");
-        colour(w->run, at_home(w->then)); w->o = w->then; w->then = -1;
-        w->t = say_piece(w->o, now, &w->s, &n);
-    }
-    if (!w->left) { if (w->words.n && gap) puts_(&w->words, " "); put(&w->words, now, n); w->at += n; }
-    size_t sent = atomic_load(&w->s.sent);
-    if ((w->over = w->t || w->left) || sent == before) return;
-    put(&w->marks, &(struct mark){ w->words.n, sent }, sizeof(struct mark)); if (n > 30) pace_text = (double)n / (double)(sent - before);
-}
-static int tell(struct telling *w, const char *written, enum tell how)
-{
-    struct buf plain = { 0 }; size_t end; const int part = how == GROWS || how == SURE;
-    if (w->over) return 1;
-    if (part && w->on && core_tts_queued() > SOON_S * SPEECH_RATE * 2 && strlen(written) < w->at + speech_of(w->o)->most) return 0;
-    if (how == ALL) spoken(&plain, written); else end = spoken_so_far(&plain, written);
-    const char *text = plain.n && !plain.bad ? plain.p : how == ALL && !w->at ? written : "";       /* (nothing but a picture: the voice has a word for it) */
-    if (how == ALL) { end = strlen(text); w->asks = asks(text); } else if (*text) plain.p[end] = 0; else end = 0;
-    if (w->screen && (how == ALL || end > w->at)) { pthread_mutex_lock(&core_lock); if (w->run == gen) screen_words(SCREEN_WORDS_REPLY, written); pthread_mutex_unlock(&core_lock); }
-    if (!part || w->on || end >= (how == SURE ? FIRST_LEAST : ASIDE_LEAST))
-        for (int more = 1; more && !w->over && w->at < end; more = !part) {
-            w->at += strspn(text + w->at, " \n");
-            if (w->at < end) tell_piece(w, text);
-        }
-    buf_free(&plain);
-    return w->over;
-}
-/* The end of it: A is the whole of what was written last, NULL: nothing came of it, and SORRY is said instead.  1: something was spoken, and the run ends with the
- * playback.  LISTEN: when it ends in a question the user is heard without the wake word.  *HEARD, when given: what the user heard of it, "" nothing; to be freed,
- * NULL: no memory */
-static int tell_end(struct telling *w, const char *a, const char *sorry, int listen, char **heard)
-{
-    const char *written = a ? a : sorry; struct speech *s = &w->s;
-    if (!a) tell_anew(w);
-    tell(w, written, ALL);
-    if (w->t) noted(w->t, "Speaking");
-    if (listen && !w->over && s->began && w->asks) {      /* (as Home Assistant's continue_conversation) */
-        pthread_mutex_lock(&core_lock); if (w->run == gen && !core_tts_flushing()) core_restart_after(); pthread_mutex_unlock(&core_lock);
-    }
-    atomic_store(&s->all, 1); if (w->hears) pthread_join(w->ear, NULL);
-    if (heard) {
-        struct buf b = { 0 };
-        if (!w->over && !s->cut) { if (w->before) { put(&b, w->words.p, w->before); if (written[0]) puts_(&b, " "); } puts_(&b, written); }
-        else if (w->words.n && !w->words.bad && !w->marks.bad) {
-            const struct mark *m = (const struct mark *)(const void *)w->marks.p; const size_t k = w->marks.n / sizeof *m, end = k ? m[k - 1].sound : 0;
-            if (w->left && s->heard > end) s->heard = end;      /* (what plays then is that there is more) */
-            put(&b, w->words.p, heard_of(w->words.p, m, k, s->heard, pace_text)); if (w->left && !w->t && !s->cut) { char more[OWN_MAX]; puts_(&b, " "); puts_(&b, own_say(more, sizeof more, OWN_MORE, NULL, NULL)); }
-        }
-        *heard = b.bad ? NULL : b.p ? b.p : strdup("");
-    }
-    if (s->began) core_tts_end();           /* also for one cut short: main.c waits for it before the next run */
-    buf_free(&w->words); buf_free(&w->marks);
-    return s->began;
-}
-static int speak(unsigned run, const char *words) { struct telling w = { .run = run }; return tell_end(&w, words, "", 0, NULL); }
-/* the same as the answer to a request, whose words go to the Show's screen too */
-static int reply(unsigned run, const char *text) { struct telling w = { .run = run, .screen = 1 }; return tell_end(&w, text, "", 0, NULL); }
 
 /* ---------------------------------------------------------------- a live conversation (live.c, docs/live.md) */
 

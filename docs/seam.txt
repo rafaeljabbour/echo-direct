@@ -5,6 +5,7 @@
 direct_mcp.c
 direct_page.c
 direct_peers.c
+direct_reply.c
 direct_serve.c
 direct_tools.c
 live.c
@@ -14,6 +15,7 @@ proto_direct.c
 direct_peers.c
 direct_plans.c
 direct_player.c
+direct_reply.c
 direct_sense.c
 direct_tools.c
 live.c

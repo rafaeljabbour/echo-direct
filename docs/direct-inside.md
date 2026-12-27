@@ -88,6 +88,14 @@ languages order their words otherwise. No translation is shipped: [`direct_own.c
 have the same tone. What comes back is not trusted: a sentence with a place lost or made up, a `%`, bytes that are no UTF-8 or far too many of them stays in English, alone. A translation is kept
 with the English it was made from, so a changed sentence is translated anew. To add one, add a line to the list; a new kind of place is explained to the AI in `own_task()`.
 
+**Without a voice.** With one key for everything, the service that speaks is the one that failed, and the sentence that says why cannot be spoken. So four sentences without a place in them
+(`ALONE_*`) are said once by the household's voice while it works, and their sound is kept: [`direct_kept.c`](../src/hassmic/direct_kept.c), Opus in `state/direct-kept-<which>`, about 4 kB a second, 30 seconds
+at most each. It is handed a voice as a function and sixteen bytes that tell that voice from another, and knows no service. Where no voice says any of a reply, `tell_end()` plays the one for the
+voice's own trouble, the only one known for sure just then: not reached, no credit or a limit, the key refused, and one for all else. It goes through the same code as a voice's sound, so its speed, a cut and the Show's words
+are those of any reply. Each file has what it was made by: another voice, service, language or wording makes it anew, in the background, once the Echo has rested for two minutes (`kept_thread`, `proto_direct.c`; a request ends it),
+and the old one is said until then. A failure waits an hour, then twice as long each time. Nothing is said in the place of what nobody asked for (`unasked`): a reminder then rings, stays in
+`state/direct-timers.json` as `unsaid`, and is tried again until a voice says it or twelve hours are over.
+
 ## Models and services
 
 **No name of a model or a voice and no address of a service is in the code** (`make unit-catalog` looks). They are in
@@ -163,7 +171,8 @@ With **Check HTTPS certificates** off, media and Music Assistant take any certif
 | `tests/fake_direct_call.py` | "call Mum": which numbers the connected phone is told to dial, and when none |
 | `tests/fake_direct_own.py` | what the Echo says by itself in another language: its translation, a bad one, and none |
 | `tests/fake_direct_alarm.py` | alarms and timers, and what says its name before it rings |
-| `tests/fake_direct_faults.py` | what happens when something goes wrong in the middle of a question, and servers with a certificate of their own |
+| `tests/fake_direct_faults.py` | what happens when something goes wrong in the middle of a question, servers with a certificate of their own, and what is said when no service answers (`mute`) |
+| `tests/unit/direct_kept_test.c` | the sentences that are kept as sound: made once for a voice, and a file that is cut or garbled |
 | `tests/fake_direct_lossy.py` | a network that loses what is sent |
 | `tests/fake_direct_models.py` | the services' lists and the suggested names |
 | `tests/fake_direct_speak.py` | speaking and listening at OpenAI and Gemini, retired models and voices |

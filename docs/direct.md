@@ -83,7 +83,7 @@ Just ask; the AI picks the tool.
 | [Other Echos](#several-echos), once paired | "tell everyone that dinner is ready", "drop in on the kitchen" |
 | The Echo itself | "a bit louder", "what is not working?", "what is your address?" |
 
-- **Timers, alarms and reminders** survive a restart. A reminder that came due while the Echo was off is said late, up to twelve hours. A timer or an alarm with a name says it: "Your pasta timer is done".
+- **Timers, alarms and reminders** survive a restart. A reminder that came due while the Echo was off, or while no voice could say it, is said late and with its time, up to twelve hours: "Your reminder from 15:10: ...". Without a voice it rings first. A timer or an alarm with a name says it: "Your pasta timer is done".
 - **Repeats:** on days of the week, every other week, on a day of the month ("the 31st" is the last day of a shorter month), on the first Monday or the last Friday, every year, or every few hours, with an end if you name one. The least is 30 minutes. **Plan something…** on the Overview sets all of these but the hours and the end: say those.
 - **A routine** is a request kept for later: say it, or press **Plan something…** on the Overview. It is carried out by itself, whatever was just spoken of, and each time costs what a question costs. One that you set through an [AI at home](#an-ai-at-home) is carried out by an AI at home. If the Echo cannot run it within 15 minutes, it is left out until its next time.
 - **When the answer is a question**, just answer: no wake word. To switch that off, add "Never end with a question" to the **Instructions**.
@@ -401,7 +401,8 @@ The Echo says why, and the AI page keeps the reason. Or ask: "What is not workin
 | "... ran out of room before it had an answer" | ask something shorter, or [give your server more room](#a-server-of-your-own-needs-room) |
 | "There is more, but I stop here. Ask me to go on." | say "go on" |
 | "I don't know what time it is yet" | wait a moment. If it stays so, the Echo cannot reach a time server |
-| two falling notes, no voice | the speaking service failed: the page has the reason |
+| "My AI service has no credit left...", "...doesn't accept its key", "I can't reach my AI services", "I can't answer right now" | the service that speaks failed too, so the Echo says why with sound that it kept from its voice. The page names the service |
+| two falling notes, no voice | the speaking service failed, and its voice never worked on this Echo: the page has the reason |
 
 - **It cuts you off while you think?** **Voice** > **End of request heard on the Echo**: **Relaxed** waits 1.25 seconds, **Take your time** 2.5, in place of 0.7. Every answer comes that much later.
 - **"I started on that, but couldn't finish"**: something was done already. Do not repeat it; the next question knows what.
@@ -417,6 +418,7 @@ The Echo says why, and the AI page keeps the reason. Or ask: "What is not workin
 | Your own words of a conversation, once more | the AI you spoke with last | after the conversation; [can be switched off](#memory) |
 | What the Echo says by itself, such as "your timer is done", without names | your usual AI, [to translate it](#in-your-language) | once for a language other than English |
 | The answer, and the names of timers, alarms and reminders | the service for speaking | when they are said |
+| Four sentences of the Echo's own, without names: why it cannot answer | the service for speaking. Their sound stays on the Echo | once for a voice and a language, while nobody talks |
 | **All the sound of the room** | the provider of a [live conversation](#live-conversations) | while it runs |
 | The town asked for, and the two letters of your language | Open-Meteo | the weather |
 | Search words and the addresses of pages | Exa | web search |

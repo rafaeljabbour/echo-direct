@@ -2,6 +2,18 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-27 — The Echo says why, also on its worst day
+
+- **No credit, a refused key or no internet no longer leave two notes and silence.** With one key for everything, the voice is the service that failed, so the sentence that says why could not be spoken.
+  Now the Echo says it all the same: "My AI service has no credit left, or has reached its spending limit. Please check its billing page." It has one for a key that is refused, one for services it cannot reach,
+  and one that sends you to the settings page for anything else.
+- **In your voice and your language.** Your voice says these four sentences once, by itself, while everything works and nobody talks, and the Echo keeps the sound: about 100 kB. A new voice or language says them again.
+  That is the whole cost, a few short sentences. An Echo whose voice has never worked still gives the two notes.
+- **A reached spending limit is called that.** OpenAI's newer errors for a limit on a key, a project or an organization were told as "getting too many requests, try again in a minute".
+- **A reminder keeps its words.** Without a voice it rang like a timer and was gone. Now it rings once and is said when the voice is back, with its time: "Your reminder from 15:10: take your pills", up to twelve hours later.
+  A reminder that the Echo was off for says its time too.
+- Tried on pretend Echos with stand-in services. OpenAI's real wording for a reached limit, and how the kept sentences sound in each real voice, are not tried yet.
+
 ## 2026-12-27 — "In one minute" is one minute
 
 - **"Remind me in twenty minutes" is counted by the Echo**, to the second. Before, the AI had to work out the time of day, and one made 11:32 of "in one minute" at 11:28. Alarms and routines count the same way, and a reminder in half a minute, refused until now, works.

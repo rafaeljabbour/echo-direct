@@ -96,6 +96,7 @@ One request passes through these. Each header says in a line or two what its fil
 | `direct_health.c` | what is known of each service: how it did last, which comes first, what it is called now | `tried_lock` and `note_lock`, each held for one small step; `state/direct-tried` |
 | `direct_conf.c` | what the settings say, and whether this start is in direct mode | this thread's copy of `direct.json` (`conf`): no lock, never shared |
 | `direct_fault.c` | why there was no answer, and what a refusal's words are about (`fault_wants`) | one table; the service's own words in the thread-local `fault_said` |
+| `direct_kept.c` | what is said when no voice can: four of the Echo's sentences as sound, made by a voice that is handed to it | what each file was made by: its own lock; `state/direct-kept-*` |
 | `direct_page.c` | all that the settings page asks, each a row of one table, and the status | nothing |
 | `direct_save.c` | the save: from the page, another Echo, or a program that connects itself (`direct_serve.c`) | `save_lock` |
 | `direct_try.c` | the Tests of the services, asked for or after a save | their queue (`tried_lock`) and thread |
@@ -112,6 +113,7 @@ it on purpose.
 | the ear (`listening`, `direct_reply.c`) | one spoken answer | hears the stop word while the Echo speaks; joined before the worker goes on |
 | the request beside (`ai_along`) | one answer | asks a second AI at the same time; joined |
 | own words (`own_thread`) | minutes, detached | translates the Echo's own sentences; has a stop flag of its own |
+| kept sound (`kept_thread`) | four short sentences, detached | has the voice say what the Echo says when no voice can, after the translation; the same stop flag |
 | a page's Test (`try_thread`, `direct_try.c`) | one Test, detached | asks a service once, with settings it reads itself |
 | timers (`watch`, `direct_plans.c`) | always | looks five times a second what is due; makes a timer's name ahead in a thread of its own |
 | live: reader, sender, hands, owner (`live.c`) | one conversation | the hands run the tools, so a tool runs there and not on the worker |

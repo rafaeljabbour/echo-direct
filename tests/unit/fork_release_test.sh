@@ -16,6 +16,10 @@ repo() { make -s -n build/hassmic-host 2>&1 | grep -o "DREPO='\"[^\"]*\"'" | hea
 loaded() { bash -c '. scripts/lib/device.sh; release_load; echo "$UPDATE_REPO $RELEASE_PUB"' 2>&1; }
 
 [ "$(repo)" = "$UP" ] && [ "$(loaded)" = "$UP keys/release.pub" ]; ok_ $? "no fork.conf: this project's repository and key ($(repo))"
+# the guides send people to this project's code and releases: those that came from the original named its own, and
+# who followed the Echo Dot 4's, the Echo 4's or the Echo Dot 5's installed that project, with its updates
+! grep -nE 'git clone [^ ]*/echo-dot-assist|/echo-dot-assist/releases|cd \.\./echo-dot-assist' "$ROOT"/README.md "$ROOT"/docs/WINDOWS.md "$ROOT"/devices/*/README.md
+ok_ $? "the guides take this project's code and releases, not the original's"
 env -u RELEASE_PUBLIC_KEY GITHUB_REPOSITORY=me/fork sh scripts/fork-release.sh ci > /dev/null && [ ! -e secrets ]
 ok_ $? "ci without the variable: nothing written"
 ! RELEASE_PUBLIC_KEY=Zm9v GITHUB_REPOSITORY=me/fork sh scripts/fork-release.sh ci > /dev/null 2>&1; ok_ $? "ci: a variable that is no key fails the job"

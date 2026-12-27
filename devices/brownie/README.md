@@ -92,7 +92,7 @@ on the Dot, in the form gamer-firebreak bakes into the system image while it mak
 release, beta or not:
 
 ```sh
-curl -fsS "https://api.github.com/repos/Gamer92000/echo-dot-assist/releases?per_page=1" |
+curl -fsS "https://api.github.com/repos/rafaeljabbour/echo-direct/releases?per_page=1" |
 python3 -c 'import json, sys; a = [a for a in json.load(sys.stdin)[0]["assets"] if a["name"] == "hassmic-brownie-overlay.zip"]
 sys.exit("the newest release carries no layer yet: see the releases page") if not a else print(a[0]["browser_download_url"])' |
 xargs curl -LO
@@ -198,7 +198,7 @@ signed with the release key. A bundle of your own, signed with your `secrets/upd
 `secrets/update.pub` in it:
 
 ```sh
-cd ../echo-dot-assist
+cd ../echo-direct
 [ -f secrets/update.pub ] || python3 scripts/otatool.py keygen secrets/update.key secrets/update.pub
 DEVICE=brownie STUBS=1 make all
 DEVICE=brownie scripts/bundle.sh secrets/update.key "$(DEVICE=brownie make -s version)"
@@ -378,5 +378,5 @@ Dot with both slots broken answers on the pads again: keep the wires on.
 
 [gamer-firebreak]: https://github.com/Gamer92000/gamer-firebreak
 [firebreak-guide]: https://github.com/Gamer92000/gamer-firebreak/blob/main/docs/brownie.md
-[releases]: https://github.com/Gamer92000/echo-dot-assist/releases
+[releases]: https://github.com/rafaeljabbour/echo-direct/releases
 [twrp_device_amazon_brownie]: https://github.com/Gamer92000/twrp_device_amazon_brownie

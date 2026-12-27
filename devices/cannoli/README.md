@@ -83,7 +83,7 @@ system image while it makes it. Without it the Dot comes up as rooted stock with
 port on it. Take it from the newest release, beta or not:
 
 ```sh
-curl -fsS "https://api.github.com/repos/Gamer92000/echo-dot-assist/releases?per_page=1" |
+curl -fsS "https://api.github.com/repos/rafaeljabbour/echo-direct/releases?per_page=1" |
 python3 -c 'import json, sys; a = [a for a in json.load(sys.stdin)[0]["assets"] if a["name"] == "hassmic-cannoli-overlay.zip"]
 sys.exit("the newest release carries no layer yet: see the releases page") if not a else print(a[0]["browser_download_url"])' |
 xargs curl -LO
@@ -204,7 +204,7 @@ own, built and signed here as `scripts/port-bundle.sh` does with your `secrets/u
 a layer with your `secrets/update.pub` in it, with nothing to name:
 
 ```sh
-cd ../echo-dot-assist
+cd ../echo-direct
 [ -f secrets/update.pub ] || python3 scripts/otatool.py keygen secrets/update.key secrets/update.pub
 scripts/overlay.py pack build/cannoli/hassmic.bundle hassmic-cannoli-mine.zip
 ```
@@ -359,7 +359,7 @@ bundle. The pinned OTA is the one [FTVDB's 8349 record][firmware] names
 
 [gamer-firebreak]: https://github.com/Gamer92000/gamer-firebreak
 [firebreak-guide]: https://github.com/Gamer92000/gamer-firebreak/blob/main/docs/cannoli.md
-[releases]: https://github.com/Gamer92000/echo-dot-assist/releases
+[releases]: https://github.com/rafaeljabbour/echo-direct/releases
 [i216]: https://github.com/Gamer92000/echo-dot-assist/issues/216
 [firmware]: https://ftvdb.com/echo/firmware/com.amazon.cannoli.android.os/0bf96b3cd8fca30fdd12f61208e44d76-13323246980-fire-os-6-5-7-5-ns6575-8349-2026-10-27/
 [twrp_device_amazon_cannoli]: https://github.com/Gamer92000/twrp_device_amazon_cannoli

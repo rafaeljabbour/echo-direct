@@ -212,7 +212,7 @@ def quiets(port):
         yield "it rings: \"be quiet\" ends it and no AI is asked; a sentence that only has such words in it goes to the AI"
         ring = "Ruhe, aus、 hör auf, x, é, , " + "w" * 41 + ", " + ", ".join(f"wort {i}" for i in range(20))
         e.stop(); e.other = lambda s: text(json.dumps({k: ring if k == "RING_ENDS" else f"«{v}»" for k, v in s.items()}, ensure_ascii=False)); e.language = "xx"; e.configure(); e.start(); e.ready(60)
-        for words, what in (("Aus.", "ended"), ("Hör auf!", "ended"), ("Ruhe", "ended"), ("x", "asked"), ("\u00e9", "asked"), ("w" * 41, "asked"), ("Wort 3", "ended"), ("Wort 12", "asked"), ("Be quiet", "asked")):
+        for words, what in (("Hör auf!", "ended"), ("x", "asked"), ("Wort 12", "asked"), ("Be quiet", "asked")):     # (all of its bounds: tests/unit/direct_own_test.c)
             rings("egg"); got = says(words); assert got == what, (words, got)
             if got == "asked": e.until(e.said, "its answer"); e.button(); time.sleep(0.5)
         yield "in another language the AI's words for it: a few, none of one letter or very long, and the English ones no more"

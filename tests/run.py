@@ -182,7 +182,7 @@ DURATIONS = {
     "direct-ai": 80, "zigbee": 79, "wifi-roam": 78, "direct-along": 77, "ma-api": 76, "screen-9": 75,
     "direct-faults": 74, "direct-speak": 73, "ota-port": 68, "direct-alarm": 71, "plugins-fetch": 63,
     "zigbee-rejoin": 63, "direct-early": 62, "esphome": 61, "plugins-community": 61, "screen-words": 58,
-    "sources": 58, "dropin": 56, "direct-own": 55, "remote-retry": 55, "wifi-join": 55, "arb-duck": 54,
+    "sources": 58, "dropin": 56, "direct-own": 75, "remote-retry": 55, "wifi-join": 55, "arb-duck": 54,
     "direct-connect": 52, "direct-senses": 52, "esphome-features": 52, "direct-radio": 80, "direct-music": 60, "month": 50,
     "arb-ringstop": 49, "plugins-race": 46, "plugins-music": 45, "direct-phone": 43, "ring-live": 40, "wakealign": 40, "web-conns": 25,
     "bt-reconnect": 38, "log-detail": 36, "stop-word": 35, "hfp": 34, "bt-chime": 32, "esphome-timers": 32,

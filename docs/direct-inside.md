@@ -37,6 +37,8 @@ which goes over `PROTO` in [`hassmic.conf`](wiki/Advanced.md#hassmicconf). Keys 
 only one entry's with a label both have (`own`), and a connection's token with the connection. `rev` changes with every save. In files from before 2026-12-26 each entry had its own key: they are read as they are, and written the
 new way with the next save. `state/direct-tried` has how each service did last, found by a hash of what it was asked with, so
 the result of another key, model or address does not count. Beside it is the model and voice the service took in the place of the ones that are set.
+A save with `"partial": true` changes only what is in it; an empty one clears. An older page and another Echo send all there is without that word, and what they leave out is cleared. A new plain field of an AI,
+of listening or of speaking is a name in `conf_fields` (`direct_conf.c`) and a row in its form on the page; `direct-page` finds it in the code and saves, reads back and clears it.
 `state/direct-usage` has this month's questions and seconds of live talk for each AI, counts only, and begins anew with the next month. How well questions were answered is in it too,
 in lines that begin with a word: how many were asked, got no answer and had to wait for the worker; how long the first word took after the user's last, in six classes; and what failed, by part and
 kind; and where that wait usually goes (`took`): the pause until the request counts as over, the words, the AI's first sentence and the voice's first sound, which together are the whole of it, each with
@@ -113,7 +115,7 @@ and the old one is said until then. A failure waits an hour, then twice as long 
 [`catalog.json`](../catalog.json), with all else there is to know of a service, and many services are nothing more than an entry there
 ([Add a service](add-a-service.md)). Any other model works by its name alone. To suggest a new model, change that file: Echos in direct mode
 read it from the default branch within a day (a fork's Echos from the fork, as its updates). `HASSMIC_CATALOG` is another address for tests.
-Only what this version has as well is taken from it: the same `version`, services and jobs, and names of plain characters. Addresses, links and notes stay this version's. If anything of
+Only what this version has as well is taken from it: the same `version`, services and jobs, and names of plain characters. Addresses, links, notes and how a service is told names stay this version's. If anything of
 that is missing or odd, all of it is left out, and the last good one stays (`state/catalog.json`, else the built-in one). So the worst a
 wrong file can do is to suggest a name that a service does not have. Raise `version` only for a form that older Echos would misread; they
 then keep the names they have.

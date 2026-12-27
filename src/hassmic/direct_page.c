@@ -3,7 +3,7 @@
  *
  * POST /api/direct, a word or two and what they are about:
  *   "save <hex>"      the settings as JSON, sealed (they hold keys); what it changed is tested.  "rev" as GET gave it; 409: something
- *                     else was saved since
+ *                     else was saved since.  With "partial": true what is not in it stays; else it is cleared, but for the connections
  *   "test <what>"     listen, speak, an AI's number, live-<its number> or connection-<number>, in the background: GET has the outcome; calendar-<number>, before the answer
  *   "speech home" | "speech cloud" | "speech saved"   which speech service comes first
  *   "speed <percent>"   how fast all that is spoken is heard (direct_speed.c): one of "speeds" of GET
@@ -110,11 +110,10 @@ static void status_now(struct buf *b, const char *key, struct use u)
 
 static void status_service(struct buf *b, struct use u)
 {
-    int o = u.o;
-    static const char *const f[] = { "title", "api", "url", "model", "effort", "language", "voice" }; char v[KEY_MAX], url[256];
+    int o = u.o; char v[KEY_MAX], url[256];
     puts_(b, "{\"has_key\":"); puts_(b, service_key(o, v, sizeof v)[0] ? "true" : "false");
     crypto_wipe(v, sizeof v);
-    for (size_t i = 0; i < sizeof f / sizeof *f; i++) if (conf_str(o, f[i], "", v, sizeof v)[0]) put_pair(b, f[i], v);
+    for (int i = 0; conf_fields[i]; i++) if (conf_str(o, conf_fields[i], "", v, sizeof v)[0]) put_pair(b, conf_fields[i], v);
     put_pair(b, "goes_to", service_url(&conf, o, url, sizeof url));
     if (own_label(o, v, sizeof v)[0]) put_pair(b, "own", v);
     status_now(b, "now", u);
@@ -140,8 +139,7 @@ void direct_status(struct buf *to)
     put_pair(&b, "rev", any ? conf_str(0, "rev", "", v, sizeof v) : "");
     put_pair(&b, "prompt", any ? conf_str(0, "prompt", "", v, sizeof v) : "");
     put_pair(&b, "zone", any ? conf_str(0, "zone", "", v, sizeof v) : ""); put_pair(&b, "place", any ? conf_str(0, "place", "", v, sizeof v) : ""); put_pair(&b, "language", any ? conf_str(0, "language", "", v, sizeof v) : "");
-    int ring = any ? json_get(&conf, 0, "ring") : -1;
-    puts_(&b, ",\"ring\":"); if (ring < 0) puts_(&b, "null"); else { puts_(&b, "{\"v\":1"); put_pair(&b, "home", conf_str(ring, "home", "", v, sizeof v)); put_pair(&b, "cloud", conf_str(ring, "cloud", "", v, sizeof v)); puts_(&b, "}"); }
+    puts_(&b, ",\"ring\":"); wire_raw(&b, &conf, json_get(&conf, 0, "ring"));
     pthread_mutex_lock(&core_lock); int stuck = own_now.tries > 0; pthread_mutex_unlock(&core_lock);
     puts_(&b, ",\"own\":"); own_put(&b, stuck);
     puts_(&b, ",\"serves\":"); puts_(&b, serve_on() ? "true" : "false"); puts_(&b, ",\"programs\":"); serve_programs(&b, SERVE_ALL); puts_(&b, ",\"there\":"); serve_programs(&b, SERVE_THERE); puts_(&b, ",\"old\":"); serve_programs(&b, SERVE_OLD); putf(&b, ",\"joined\":%d", serve_joined());

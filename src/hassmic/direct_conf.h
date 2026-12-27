@@ -22,6 +22,10 @@ int  part_of(const char *as);
 int  conf_uses(const struct json *j, struct use *u);     /* J's, into U[USES]: how many */
 
 extern __thread struct json conf; extern __thread char *conf_text;      /* the settings as this thread read them last, and their text; conf.t NULL: none */
+/* What an entry for an AI, listening or speaking has in plain words: a new one is named here, and saved, shown on the page and part of what is tried (use_id_of) by that.
+ * The first FIELDS_KNOWN have rules of their own in the save and in use_id_of */
+#define FIELDS_KNOWN 3
+extern const char *const conf_fields[];         /* NULL at its end */
 void direct_runs(void);                     /* this start is in direct mode: direct_running() (direct.h) says so from now on */
 int  conf_load(void);                       /* reads them anew: 0, or -1 and none (said in the log) */
 void conf_free(void);

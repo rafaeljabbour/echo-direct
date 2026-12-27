@@ -2,7 +2,7 @@
 """What the settings page shows of direct mode (src/hassmic/direct_page.c), on build/hassmic-host: the
 timers and reminders and their cancelling, the wake word, where speech goes now, the one flag the page decides by, and
 that Home Assistant mode keeps its own answers."""
-import gzip, http.server, json, os, re, subprocess, sys, tempfile, threading, time
+import glob, gzip, http.server, json, os, re, shutil, subprocess, sys, tempfile, threading, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from webclient import Browser, req, wait_port
 
@@ -18,6 +18,72 @@ class Calendars(http.server.BaseHTTPRequestHandler):
         if self.path == "/moved": self.send_response(302); self.send_header("Location", "/S3cret.ics")
         else: self.send_response(200 if out else 404)
         self.send_header("Content-Length", str(len(out or b""))); self.end_headers(); self.wfile.write(out or b"")
+
+
+# Every setting that the AI page's save has, with a value.  every_setting() finds in the code what the Echo reads, and says which one is missing here
+AT = "http://127.0.0.1:9"
+SETTINGS = {
+    "zone": "Europe/Berlin", "language": "de", "place": "K\u00f6ln, Germany", "prompt": "Be \"kind\".", "ring": {"home": "#00ff40", "cloud": "#0050ff"},
+    "listen": {"api": "openai", "url": f"{AT}/a", "model": "hears", "language": "de", "backup": {"api": "openai", "url": f"{AT}/b", "model": "hears2", "language": "fr"}},
+    "speak": {"api": "openai", "url": f"{AT}/c", "model": "says", "voice": "ada", "backup": {"api": "openai", "url": f"{AT}/d", "model": "says2", "voice": "ben"}},
+    "routes": [{"title": "One", "names": ["one", "uno"], "api": "openai", "url": f"{AT}/e", "model": "m", "effort": "low", "voices": {f"{AT}/c": "cleo"},
+                "live": {"on": True, "always": True, "service": "openai", "model": "talks", "voice": "dan", "wake": "a_word"}},
+               {"title": "Two", "names": [], "api": "openai", "url": f"{AT}/f", "model": "m", "own": True, "key": "K-own"}],
+    "connections": [{"title": "House", "on": False, "url": f"{AT}/g", "off": ["x"]}]}
+# What web/direct.js sends when nothing was changed on the page, which knows the settings only from the Echo's answer
+SENDS = """const x = require('vm').createContext({ navigator: { language: 'de-DE' }, Intl, window: { addEventListener() {} }, document: { addEventListener() {} }, d: JSON.parse(require('fs').readFileSync(0)) });
+process.stdout.write(require('vm').runInContext(require('fs').readFileSync(process.argv[1]) + ';JSON.stringify(dirConfig(d))', x));"""
+
+
+def every_setting(b, state, get):
+    """saved, shown, sent back by the page with something else, and still there; and each one cleared"""
+    if not shutil.which("node"): assert not os.environ.get("CI"), "node missing"; print("skip every setting: node missing"); return
+    code = "".join(open(p).read() for p in glob.glob(f"{ROOT}/src/hassmic/*.c")); keys = lambda x: set(x) | {k for v in x.values() for k in keys(v)} if type(x) is dict else {k for v in x for k in keys(v)} if type(x) is list else set()
+    reads = set(re.findall(r'(?:\b(?:conf_str|live_flag)\(|json_get\(&conf, |conf_take\(&?j, )[^;"]*?"(\w+)"', code)); assert len(reads) > 20, reads
+    assert reads - keys(SETTINGS) == {"rev", "browser", "keep"}, f"SETTINGS above has no value for {reads - keys(SETTINGS)}"         # (these three are no settings)
+    f = lambda n: open(os.path.join(state, n)).read(); ids = lambda: {x.split()[0] for x in f("direct-tried").splitlines()}
+    def page(): p = subprocess.run(["node", "-e", SENDS, f"{ROOT}/web/direct.js"], input=json.dumps(get()), capture_output=True, text=True, env={**os.environ, "TZ": SETTINGS["zone"]}); assert not p.returncode, p.stderr; return json.loads(p.stdout)
+    def save(c):
+        st, _, out = b.call("POST", "/api/direct", lambda n: b"save " + b.seal2(n, json.dumps(c).encode()).hex().encode()); assert st == 200, (c, out)
+        for _ in range(200):
+            if '"trying"' not in json.dumps(get()): break
+            time.sleep(0.05)
+        return json.loads(f("direct.json"))
+    same = lambda c: {k: v for k, v in c.items() if k != "rev"}
+    def lost(a, b, at=""):                                    # what of A is not in B
+        if type(a) is dict and type(b) is dict: return [x for k in a for x in lost(a[k], b.get(k), f"{at}.{k}")]
+        if type(a) is list and type(b) is list and len(a) == len(b): return [x for i in range(len(a)) for x in lost(a[i], b[i], f"{at}.{i}")]
+        return [] if a == b else [f"{at}: {a!r} is {b!r}"]
+    want = json.loads(json.dumps(SETTINGS)); del want["routes"][1]["own"], want["routes"][1]["key"]
+    s = save({"rev": get()["rev"], **SETTINGS}); assert not lost(want, s) and s["routes"][1]["own"] and {k["key"] for k in s["keys"]} == {"K-own"}, lost(want, s)
+    # each one alone is given another value, then none (""), by a page that knows it from GET.  All the others stay
+    def change(path, value, tried=False):
+        c, new, at, had = page(), json.loads(f("direct.json")), path[-1], ids()
+        for whole in c, new:
+            x = whole
+            for k in path[:-1]: x = x[k]
+            if value != "": x[at] = value
+            elif x is not c: del x[at]
+            else: c[at] = None if at == "ring" else ""         # (what is the Echo's own the page sends empty)
+        s = save(c); assert same(s) == same(new), (path, value, lost(same(new), same(s)) + lost(same(s), same(new))); assert not tried or ids() - had, f"{path}: the service has not been tried with another one"
+    entries = [("listen",), ("speak",), ("listen", "backup"), ("speak", "backup"), ("routes", 0), ("routes", 0, "live")]
+    for path in entries:
+        e = SETTINGS
+        for k in path: e = e[k]
+        for k, v in e.items():
+            if type(v) is not str or k in ("api", "service"): continue
+            change((*path, k), v + "2", k not in ("title", "wake"))
+            if k not in ("title", "url") and (k != "model" or path != ("routes", 0)): change((*path, k), "")
+    change(("place",), "Bern"); change(("prompt",), "Be brief."); change(("ring",), {"v": 1, "home": "#112233"}); change(("language",), "fr"); change(("routes", 0, "names"), ["eins"])
+    for path in ("routes", 0, "live"), ("routes", 0, "voices"), ("listen", "backup"), ("speak", "backup"), ("place",), ("prompt",), ("ring",): change(path, "")
+    print("ok   every setting that the code reads: saved, shown, still there when the page saves something else, and cleared")
+    # a page that does not know a setting keeps it, and an older one has all of it, so what it leaves out is cleared
+    new = {**json.loads(json.dumps(SETTINGS)), "later": {"x": [1]}}; new["routes"].pop(); open(os.path.join(state, "direct.json"), "w").write(json.dumps(new))
+    c = page(); old = {k: v for k, v in c.items() if k != "partial"}; own = ("place", "prompt", "ring"); assert c["partial"] and all(k in c for k in own), c
+    s = save({k: v for k, v in c.items() if k not in own}); assert not lost(new, s), lost(new, s)
+    s = save({k: v for k, v in {**old, "rev": s["rev"]}.items() if k != "place"}); assert "place" not in s and "later" not in s and not lost({k: v for k, v in new.items() if k not in ("place", "later")}, s), s
+    s = save({"rev": s["rev"], "partial": True, "place": "Bern"}); assert s["place"] == "Bern" and not lost({k: v for k, v in new.items() if k not in ("place", "later")}, s), s
+    print("ok   a page that does not know a setting keeps it; an older one still clears what it leaves out")
 
 
 def main():
@@ -128,7 +194,8 @@ def main():
         s = b.state(); d = json.loads(b.call("GET", "/api/direct")[2]); assert s["direct"] is False and d["direct"] is False, (s["direct"], d["direct"])
         assert post(b"pairing")[0] == 404, "the token in Home Assistant mode"
         print("ok   Home Assistant mode: the flag is off, and the token is Home Assistant's to hand over")
-        text = word("log"); assert not any(k in text for k in ("K-stt", "K-tts", "K-claude")), "a key in the log"
+        proc.terminate(); proc.wait(5); proc = run("direct"); b = Browser(WEB, b.sk); assert b.login() == "approved"; every_setting(b, state, get)
+        text = word("log"); assert not any(k in text for k in ("K-stt", "K-tts", "K-claude", "K-own")), "a key in the log"
         print("PASS")
     except BaseException:
         print("".join(open(log).readlines()[-30:]), file=sys.stderr); raise

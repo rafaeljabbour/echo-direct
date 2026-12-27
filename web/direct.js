@@ -33,8 +33,8 @@ let dir = null, dirLists = {}, dirNamesAsked = false, dirAt = 0, dirSig = '', di
 //   await phoneNow.post((ctr) => `save ${hex(seal2(echo.k, ctr, enc.encode(JSON.stringify(o)), 'hassmic seal 2'))}`);
 // Read once from outside render (when the file loads there is no login yet: echo is null), so from render or from
 //   directReady(fn): fn runs whenever the AI page is opened, logged in.  Its place for the first GET, then redraw()
-// `dir` is the last answer of GET /api/direct (null before the first).  Do not put settings into its POST "save": that writes
-// direct.json whole from what direct.js knows, and would drop yours.  The ordinary settings (settings.c) are
+// `dir` is the last answer of GET /api/direct (null before the first).  Do not put settings into its POST "save": the
+// Echo takes from that only what direct_save.c knows.  The ordinary settings (settings.c) are
 // settingValue('name') and set('name', value), and settingRow(state.settings.find((s) => s.name === 'name')) is their row.
 //
 // Rows, as this page has them:
@@ -130,21 +130,15 @@ function dirPickService(job, onchange) {
   return h('select', { id: 'dir-service', onchange }, few.map(option), more.length > 0 && h('optgroup', { label: 'More services' }, more.map(option)), option('other'));
 }
 
-// An entry as a save sends it: how it did last and what the Echo found out itself are not in it
-function dirEntry(e) {
-  const o = {}; for (const f of ['title', 'api', 'url', 'model', 'effort', 'language', 'voice', 'own']) if (e[f]) o[f] = e[f];
-  if (e.names) o.names = [...e.names]; if (e.live) o.live = { ...e.live }; if (e.voices) o.voices = { ...e.voices }; if (e.backup) o.backup = dirEntry(e.backup);
-  return o;
-}
+// An entry as a save sends it: as it came, without how it did last and what the Echo found out itself
+function dirEntry({ has_key, goes_to, home, now, tried, live_now, live_tried, backup, ...e }) { return backup ? { ...e, backup: dirEntry(backup) } : e; }
 // Where the AI R is in D, which may be newer than R: as it was, or changed but with its title.  -1: it is gone
 const dirWhere = (d, r) => { const was = JSON.stringify(dirEntry(r)), i = d.routes.findIndex((x) => JSON.stringify(dirEntry(x)) === was); return i >= 0 ? i : d.routes.findIndex((x) => x.title === r.title); };
-// The Echo's settings as a save sends them, without the keys: it has those
+// The Echo's settings as a save sends them, without the keys: it has those.  What is not in it stays as it is ("partial"), and what is empty is cleared
 function dirConfig(d) {
-  const o = { rev: d.rev, listen: dirEntry(d.listen), speak: dirEntry(d.speak), routes: d.routes.map(dirEntry) };
-  for (const f of ['prompt', 'place']) if (d[f]) o[f] = d[f];
+  const o = { rev: d.rev, partial: true, prompt: d.prompt, place: d.place, ring: d.ring && { ...d.ring }, listen: dirEntry(d.listen), speak: dirEntry(d.speak), routes: d.routes.map(dirEntry) };
   o.zone = Intl.DateTimeFormat().resolvedOptions().timeZone || d.zone;       // the Echo has nobody else to ask
   if (!d.language) o.browser = navigator.language;        // nor for what the household speaks: the Echo keeps it once (direct_save.c household), and Hearing and speaking shows it
-  if (d.ring) o.ring = { home: d.ring.home, cloud: d.ring.cloud };
   return o;
 }
 const dirUses = () => [...dir.routes, ...['listen', 'speak'].flatMap((w) => [dir[w], dir[w].backup])].filter(Boolean);
@@ -609,11 +603,11 @@ function dirRingRow() {
   return h('div', { class: 'row info' },
     h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, 'Show where your speech goes'), h('p', { class: 'help' }, 'While the Echo thinks and speaks, its ring has one color for home and one for the cloud.')),
     h('div', { class: 'ctl btns' }, on ? [one('home', 'Home'), one('cloud', 'Cloud')] : null,
-      dirBtn('ring', on ? 'Usual ring' : 'Use colors', () => dirChange((c) => { if (on) delete c.ring; else c.ring = { home: '#00ff40', cloud: '#0050ff' }; }, 'Saved', at))));
+      dirBtn('ring', on ? 'Usual ring' : 'Use colors', () => dirChange((c) => { c.ring = on ? null : { home: '#00ff40', cloud: '#0050ff' }; }, 'Saved', at))));
 }
 function dirPlaceForm() {
   const box = dirInput('dir-place', dir.place, { maxlength: '90', placeholder: 'Toronto, Canada' });
-  const f = dirForm('Where the Echo is', async (at) => { const c = dirConfig(at), v = box.value.trim(); if (v) c.place = v; else delete c.place; await dirSave(c, 'Saved'); return null; }, (at) => at.place);
+  const f = dirForm('Where the Echo is', async (at) => { const c = dirConfig(at), v = box.value.trim(); c.place = v; await dirSave(c, 'Saved'); return null; }, (at) => at.place);
   f.show(dirField('dir-place', 'Town', box, 'For the weather, and told to the AIs with every question. The town goes to open-meteo.com when somebody asks for the weather. Empty: they ask you.'));
   box.focus();
 }
@@ -622,7 +616,7 @@ async function dirPromptForm() {
   box.value = dir.prompt || dir.usual_prompt;
   const f = dirForm('Instructions', async (at) => {
     const c = dirConfig(at), v = box.value.replace(/\s+/g, ' ').trim();
-    if (v && v !== dir.usual_prompt) c.prompt = v; else delete c.prompt;
+    c.prompt = v !== dir.usual_prompt ? v : '';
     await dirSave(c, 'Instructions saved');
     return null;
   }, (at) => at.prompt || at.usual_prompt);

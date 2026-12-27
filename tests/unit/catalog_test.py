@@ -10,6 +10,7 @@ def bare(text): return CODE.sub(lambda m: m[1] or re.sub(r"[^\n]", "", m[0]), te
 
 
 FACTS = {"name": str, "title": str, "names": str, "api": str, "url": str, "keys": str, "list": str, "note": str, "free": bool, "effort": str, "more": bool}
+JOB, NAMES = {"model", "models", "voice", "voices"}, {"names", "names_most", "names_bytes"}
 def whole(services):
     """What the page and the Echo count on (docs/add-a-service.md)"""
     for id, s in services.items():
@@ -17,6 +18,8 @@ def whole(services):
         jobs = {k for k, v in s.items() if isinstance(v, dict)}; assert jobs and jobs <= {"think", "listen", "speak", "live"}, (id, jobs)
         for k in s.keys() - jobs: assert type(s[k]) is FACTS.get(k), f"{id}: what is {k}?"
         for j in jobs: assert not s[j].get("voices") or s[j].get("voice", s[j]["voices"][0]) in s[j]["voices"], f"{id}: its usual voice is not one of its voices"
+        for j in jobs: assert s[j].keys() <= JOB | (NAMES if j == "listen" else set()), f"{id}: what is {s[j].keys() - JOB}?"
+        told = s.get("listen", {}); assert not told.keys() & NAMES or (type(told.get("names")) is str and all(type(told.get(k, 1)) is int and told.get(k, 1) > 0 for k in NAMES - {"names"}) and "names_most" in told), f"{id}: how it is told names"
         if id == "other": continue
         assert all(s.get(k, "").startswith("https://") for k in ("url", "keys", "list")) and not s["url"].endswith("/"), f"{id}: an address and its links"
         if "think" in jobs: assert s.get("api") in ("openai", "anthropic") and s.get("title") and "names" in s, f"{id}: what a new AI of it is called"

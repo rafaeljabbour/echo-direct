@@ -204,7 +204,7 @@ void services_tell(struct buf *b)
             char who[80], what[120], why[OWN_MAX]; use_id id; int part = part_of(u[i].as), speech = part == HEAR || part == SAY; use_id_of(u[i], id);
             pthread_mutex_lock(&tried_lock); int k = tried_at(id); enum trouble t = k < 0 ? T_NONE : tried[k].what; pthread_mutex_unlock(&tried_lock);
             if (l != (k < 0 ? 2 : t ? 1 : 0)) continue;
-            if (speech) snprintf(who, sizeof who, "%s", at_home(u[i].o) ? "home" : speech_of(u[i].o)->id); else conf_str(u[i].o, "title", "that AI", who, sizeof who);
+            if (speech) speech_name(u[i].o, who); else conf_str(u[i].o, "title", "that AI", who, sizeof who);
             snprintf(what, sizeof what, "%s: %s%s", who, does[part], speech && u[i].o != json_get(&conf, 0, part_names[part]) ? ", backup" : "");
             puts_(b, some++ ? "," : ""); if (l == 1) { puts_(b, "["); put_json(b, what); puts_(b, ","); put_json(b, own_say(why, sizeof why, part == HEAR ? troubles[t].hears : troubles[t].say, who, NULL)); puts_(b, "]"); } else put_json(b, what);
         }

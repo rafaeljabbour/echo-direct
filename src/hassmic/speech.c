@@ -1,4 +1,5 @@
 #include "speech.h"
+#include <stdlib.h>
 #include <string.h>
 #include "direct_catalog.h"
 
@@ -12,7 +13,7 @@ extern const struct model_list speech_elevenlabs_list;
  * elevenlabs: 5000 characters with its shortest model (elevenlabs.io/docs/overview/models);
  * other: 4096 characters at /audio/speech, as OpenAI has it.  One that takes less says so (direct_reply.c, say_piece)
  *
- * names: how it is told the names that may be said (direct_known.h), read 2026-12-27 at
+ * How each is told the names that may be said (direct_known.h) is in its entry in catalog.json ("names", docs/add-a-service.md), read 2026-12-27 at
  * openai: "keywords", no number given (developers.openai.com/api/docs/guides/speech-to-text); only gpt-transcribe has them, and an older model is asked without (direct_ask.c);
  * gemini: 1000 (ai.google.dev/gemini-api/docs/transcription, and api/generate-content for the name in generateContent);
  * elevenlabs: 1000, for a fifth to a quarter of the price more, and over 100 each request costs as 20 seconds do (elevenlabs.io/docs/api-reference/speech-to-text/convert);
@@ -20,13 +21,10 @@ extern const struct model_list speech_elevenlabs_list;
  * groq, together: Whisper has no list, but is told a text that came before, of 224 tokens (console.groq.com/docs/speech-to-text, docs.together.ai/docs/speech-to-text): 400 bytes.
  * Not a server that we do not know: what it makes of such a text, nobody can tell */
 static const struct speech_service services[] = {
-    { "openai", speech_http_hear, { "languages[]", "language" }, { "keywords[]", 100, 0 }, &speech_realtime, 2000, NULL },
-    { "gemini", speech_gemini_hear, { "languageCodes", NULL }, { "customVocabulary", 100, 0 }, &speech_gemini, 6000, NULL },
-    { "elevenlabs", speech_elevenlabs_hear, { "language_code", NULL }, { "keyterms", 100, 0 }, &speech_elevenlabs, 4000, &speech_elevenlabs_list },
-    { "mistral", speech_http_hear, { "language", "languages[]" }, { "context_bias", 100, 0 }, &speech_http, 4000, NULL },
-    { "groq", speech_http_hear, { "language", "languages[]" }, { "prompt", 100, 400 }, &speech_http, 4000, NULL },
-    { "together", speech_http_hear, { "language", "languages[]" }, { "prompt", 100, 400 }, &speech_http, 4000, NULL },
-    { NULL, speech_http_hear, { "language", "languages[]" }, { NULL, 0, 0 }, &speech_http, 4000, NULL },       /* the last: whatever has OpenAI's older audio API */
+    { "openai", speech_http_hear, { "languages[]", "language" }, &speech_realtime, 2000, NULL },
+    { "gemini", speech_gemini_hear, { "languageCodes", NULL }, &speech_gemini, 6000, NULL },
+    { "elevenlabs", speech_elevenlabs_hear, { "language_code", NULL }, &speech_elevenlabs, 4000, &speech_elevenlabs_list },
+    { NULL, speech_http_hear, { "language", "languages[]" }, &speech_http, 4000, NULL },       /* the last: whatever has OpenAI's older audio API */
 };
 
 const struct speech_service *speech_at(const char *base)
@@ -34,6 +32,14 @@ const struct speech_service *speech_at(const char *base)
     size_t i = 0; char id[20]; catalog_at(NULL, base, NULL, id);
     while (services[i].id && strcmp(services[i].id, id)) i++;
     return &services[i];
+}
+
+struct speech_names speech_names_at(const char *base)
+{
+    struct speech_names n; char id[20], v[12]; catalog_at(NULL, base, "listen", id);
+    catalog_name(id, "listen", "names", n.as, sizeof n.as);
+    n.most = atoi(catalog_name(id, "listen", "names_most", v, sizeof v)); n.bytes = (size_t)atoi(catalog_name(id, "listen", "names_bytes", v, sizeof v));
+    return n;
 }
 
 static void le(struct buf *b, uint32_t v, int bytes) { while (bytes--) { char c = (char)(v & 255); put(b, &c, 1); v >>= 8; } }

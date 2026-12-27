@@ -79,7 +79,6 @@ void talk_went_on(const char *was, const char *now)
     pthread_mutex_unlock(&turn_lock);
     free(a);
 }
-void direct_turn(const char *q, const char *did, const char *a, int home) { talk_remember(q, did, a, home); }
 void talk_forget(void) { pthread_mutex_lock(&turn_lock); forget(turns); pthread_mutex_unlock(&turn_lock); }     /* all turns */
 
 /* DID (tools_did), what was done for turn I, added to TALK, whichever AI did it */

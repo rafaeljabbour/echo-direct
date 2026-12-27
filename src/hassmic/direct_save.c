@@ -40,12 +40,12 @@ static int fresh_id(char id[17])            /* a word nothing had before: 0, or 
     return ok ? 0 : -1;
 }
 
-/* What all entries have, from J's OBJ into B: address and model.  A key typed for all that goes to its service is left to
+/* What all entries have, from J's OBJ into B: address, model and the plain fields.  A key typed for all that goes to its service is left to
  * put_keys; one of its own ("own": true with a key just typed, else its label) goes into OWN (NULL: there is no such thing
  * here), as "keys" has them.  0, or -1 and why in ERR */
 static int put_service(struct buf *b, const struct json *j, int obj, const char *who, struct buf *own, char *err, size_t cap)
 {
-    char url[256], model[100], key[KEY_MAX], label[20] = ""; int mine = json_get(j, obj, "own"), typed, rc = -1;
+    char url[256], model[100], v[64], key[KEY_MAX], label[20] = ""; int mine = json_get(j, obj, "own"), typed, rc = -1;
     if (conf_take(j, obj, "url", 1, url, sizeof url) || (url[0] && strncmp(url, "http://", 7) && strncmp(url, "https://", 8)) || strpbrk(url, "@?#")) {
         snprintf(err, cap, "%s: the address must start with https:// or http://", who); return -1; }
     if (!strncmp(url, "http://", 7) && !direct_home_url(url)) {     /* (as a calendar's and the phone's: direct_calendar.c, direct_phone.c) */
@@ -54,6 +54,10 @@ static int put_service(struct buf *b, const struct json *j, int obj, const char 
     if (conf_take(j, obj, "key", 1, key, KEY_MAX)) { snprintf(err, cap, "%s: that is not a key", who); goto out; }
     if (url[0]) put_pair(b, "url", url);
     if (model[0]) put_pair(b, "model", model);
+    for (int i = FIELDS_KNOWN; own && conf_fields[i]; i++) {
+        if (conf_take(j, obj, conf_fields[i], 1, v, sizeof v)) { snprintf(err, cap, "%s: unknown %s", who, conf_fields[i]); goto out; }
+        if (v[0]) put_pair(b, conf_fields[i], v);
+    }
     if (!own || mine < 0) { rc = 0; goto out; }
     service_url(j, obj, url, sizeof url); typed = key[0] != 0;
     if (typed ? fresh_id(label) : conf_take(j, obj, "own", 1, label, sizeof label) || (!own_key(j, label, url, key, sizeof key) && !own_key(&conf, label, url, key, sizeof key))) {
@@ -114,13 +118,11 @@ static int put_voices(struct buf *b, const struct json *j, int o, const char *wh
 /* every route's names so far, to find one given twice */
 static int put_route(struct buf *b, const struct json *j, int r, struct buf *own, char names[][64], int *nn, int *wakes, char *err, size_t cap)
 {
-    char title[80], api[16], effort[16]; int k = 0;
+    char title[80], api[16]; int k = 0;
     if (conf_take(j, r, "title", 0, title, sizeof title) || !title[0]) { snprintf(err, cap, "every AI needs a title of at most 79 letters"); return -1; }
     if (conf_take(j, r, "api", 1, api, sizeof api) || strcmp(ai_api(api), api)) { snprintf(err, cap, "%s: unknown kind of service", title); return -1; }
-    if (conf_take(j, r, "effort", 1, effort, sizeof effort)) { snprintf(err, cap, "%s: unknown effort", title); return -1; }
     if (json_get(j, r, "model") < 0 || !j->t[json_get(j, r, "model")].end || json_streq(j, json_get(j, r, "model"), "")) { snprintf(err, cap, "%s: which model?", title); return -1; }
-    puts_(b, "{\"title\":"); put_json(b, title); put_pair(b, "api", api);
-    if (effort[0]) put_pair(b, "effort", effort);
+    puts_(b, "{\"title\":"); put_json(b, title);
     if (put_service(b, j, r, title, own, err, cap)) return -1;
     if (json_type(j, json_get(j, r, "live")) == J_OBJ && put_live(b, j, json_get(j, r, "live"), title, api, wakes, err, cap)) return -1;
     if (put_voices(b, j, json_get(j, r, "voices"), title, err, cap)) return -1;
@@ -169,11 +171,11 @@ static int put_connection(struct buf *b, const struct json *j, int o, char *err,
     return 0;
 }
 
-/* J's connections into B; where it has none ("connections" missing: the other settings were changed) the saved ones stay */
+/* J's connections into B */
 static int put_connections(struct buf *b, const struct json *j, char *err, size_t cap)
 {
-    int new = json_get(j, 0, "connections"), old = json_get(&conf, 0, "connections"), n = 0;
-    if (new < 0) { if (old >= 0) { puts_(b, ",\"connections\":"); wire_raw(b, &conf, old); } return 0; }
+    int new = json_get(j, 0, "connections"), n = 0;
+    if (new < 0) return 0;
     puts_(b, ",\"connections\":[");
     JSON_EACH(j, new, o) {
         if (n == MCP_CONNS) { snprintf(err, cap, "at most %d connections", MCP_CONNS); return -1; }
@@ -208,6 +210,18 @@ static int household(const struct json *j, int first, const char *zone, char lan
 
 #define ZONE_SET "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789/_+-"
 static int colour_ok(const char *c) { return !c[0] || (c[0] == '#' && strlen(c) == 7 && strspn(c + 1, "0123456789abcdefABCDEF") == 6); }
+/* What J does not have stays as it is saved, whatever it is, and goes into B.  The speech services and the keys come and stay with the AIs, and the
+ * language is household()'s.  PART 0: J is all that there is, but for the connections */
+static void put_kept(struct buf *b, const struct json *j, int part)
+{
+    char k[24];
+    for (int m = json_first(&conf, 0), o; m >= 0; m = json_next(&conf, 0, o)) {
+        o = json_next(&conf, 0, m); json_str(&conf, m, k, sizeof k);
+        const char *with = !strcmp(k, "listen") || !strcmp(k, "speak") || !strcmp(k, "keys") ? "routes" : k;
+        if (json_get(j, 0, with) >= 0 || (!part && strcmp(k, "connections")) || !strcmp(k, "version") || !strcmp(k, "rev") || !strcmp(k, "language")) continue;
+        puts_(b, ","); wire_raw(b, &conf, m); puts_(b, ":"); wire_raw(b, &conf, o);
+    }
+}
 static int save(const char *text, int theirs, char *err, size_t cap)       /* THEIRS: another Echo's, not begun from what is saved here */
 {
     struct json j = { 0 }; struct buf b = { 0 }, own = { 0 }; struct use u[USES]; use_id old[USES]; int nold; char p[300], sys[4096], v[64], rev[20], had[20], lang[20]; int n = 0, nn = 0, wakes = 0, rc = -1; static char names[ROUTES_MAX * NAMES_MAX + 1][64];
@@ -221,32 +235,10 @@ static int save(const char *text, int theirs, char *err, size_t cap)       /* TH
     if (fresh_id(rev)) { snprintf(err, cap, "could not be saved: no random numbers"); goto out; }
     nold = conf_uses(&conf, u);
     for (int i = 0; i < nold; i++) use_id_of(u[i], old[i]);
-    static const char *const who[] = { "Listening", "Speaking" }, *const extra[] = { "language", "voice" };
-    puts_(&b, "{\"version\":1"); put_pair(&b, "rev", rev);
-    if (json_get(&j, 0, "connections") >= 0 && json_get(&j, 0, "routes") < 0) {        /* these alone: all else stays as it is saved */
-        for (int k = json_first(&conf, 0), o; k >= 0; k = json_next(&conf, 0, o)) {
-            o = json_next(&conf, 0, k);
-            if (!json_streq(&conf, k, "version") && !json_streq(&conf, k, "rev") && !json_streq(&conf, k, "connections")) { puts_(&b, ","); wire_raw(&b, &conf, k); puts_(&b, ":"); wire_raw(&b, &conf, o); }
-        }
-        n = json_len(&conf, json_get(&conf, 0, "routes"));
-        if (put_connections(&b, &j, err, cap)) goto out;
-        goto write;
-    }
-    for (int i = 0; i < 2; i++) {
-        int o = json_get(&j, 0, part_names[i]);
-        if (conf_take(&j, o, extra[i], 1, v, sizeof v)) { snprintf(err, cap, "%s: that is not a %s", who[i], extra[i]); goto out; }
-        puts_(&b, ",\""); puts_(&b, part_names[i]); puts_(&b, "\":{\"api\":\"openai\"");
-        if (v[0]) put_pair(&b, extra[i], v);
-        if (put_service(&b, &j, o, who[i], &own, err, cap)) goto out;
-        if ((o = json_get(&j, o, "backup")) >= 0) {
-            if (conf_take(&j, o, extra[i], 1, v, sizeof v)) { snprintf(err, cap, "%s: that is not a %s", who[i], extra[i]); goto out; }
-            puts_(&b, ",\"backup\":{\"api\":\"openai\"");
-            if (v[0]) put_pair(&b, extra[i], v);
-            if (put_service(&b, &j, o, who[i], &own, err, cap)) goto out;
-            puts_(&b, "}");
-        }
-        puts_(&b, "}");
-    }
+    static const char *const who[] = { "Listening", "Speaking" };
+    /* An older page leaves out what it clears, and so does another Echo: only who says "partial" means that the rest stays.  Connections alone are that anyway */
+    const int routes = json_get(&j, 0, "routes"), part = json_bool(&j, json_get(&j, 0, "partial"), 0) || (json_get(&j, 0, "connections") >= 0 && routes < 0);
+    puts_(&b, "{\"version\":1"); put_pair(&b, "rev", rev); put_kept(&b, &j, part);
     if (conf_take(&j, 0, "zone", 1, v, sizeof v) || strspn(v, ZONE_SET) != strlen(v)) { snprintf(err, cap, "that is not a time zone"); goto out; }
     if (v[0]) put_pair(&b, "zone", v);
     if (household(&j, first, v, lang)) { snprintf(err, cap, "that is not a language: two letters, such as de or pt-BR"); goto out; }
@@ -266,16 +258,25 @@ static int save(const char *text, int theirs, char *err, size_t cap)       /* TH
         if (strlen(sys) >= sizeof sys - 4) { snprintf(err, cap, "the instructions are too long"); goto out; }
         if (sys[0]) put_pair(&b, "prompt", sys);
     }
-    puts_(&b, ",\"routes\":[");
-    JSON_EACH(&j, json_get(&j, 0, "routes"), r) {
-        if (n == ROUTES_MAX) { snprintf(err, cap, "at most %d AIs", ROUTES_MAX); goto out; }
-        if (n++) puts_(&b, ",");
-        if (put_route(&b, &j, r, &own, names, &nn, &wakes, err, cap)) goto out;
+    if (part && routes < 0) n = json_len(&conf, json_get(&conf, 0, "routes"));
+    else {
+        for (int i = 0; i < 2; i++) {
+            const int o = json_get(&j, 0, part_names[i]), second = json_get(&j, o, "backup");
+            puts_(&b, i ? ",\"speak\":{\"v\":1" : ",\"listen\":{\"v\":1");
+            if (put_service(&b, &j, o, who[i], &own, err, cap)) goto out;
+            if (second >= 0) { puts_(&b, ",\"backup\":{\"v\":1"); if (put_service(&b, &j, second, who[i], &own, err, cap)) goto out; puts_(&b, "}"); }
+            puts_(&b, "}");
+        }
+        puts_(&b, ",\"routes\":[");
+        JSON_EACH(&j, routes, r) {
+            if (n == ROUTES_MAX) { snprintf(err, cap, "at most %d AIs", ROUTES_MAX); goto out; }
+            if (n++) puts_(&b, ",");
+            if (put_route(&b, &j, r, &own, names, &nn, &wakes, err, cap)) goto out;
+        }
+        puts_(&b, "]");
+        put_keys(&b, &j, &own);
     }
-    puts_(&b, "]");
-    put_keys(&b, &j, &own);
     if (put_connections(&b, &j, err, cap)) goto out;
-write:
     puts_(&b, "}\n");
     if (b.bad) { snprintf(err, cap, "out of memory"); goto out; }
     if (statefile_write(p, 0600, b.p, b.n)) { snprintf(err, cap, "could not be saved: %s", strerror(errno)); goto out; }

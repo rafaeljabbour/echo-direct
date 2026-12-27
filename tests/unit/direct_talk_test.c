@@ -41,7 +41,7 @@ int main(void)
     /* a turn is one once something was said or done, and neither side of it is empty */
     talk_remember("What?", NULL, "", 0); talk_remember("What?", "", "", 0); CHECK(!turns && !all()[0]);
     talk_remember("", NULL, "Hello.", 0); CHECK(turns == 1 && !strcmp(turn[0].q, "(not understood)") && !turn[0].did[0]);
-    direct_turn("Lights on", "{\"name\":\"light\",\"args\":{\"on\":true},\"told\":\"done\"}", "", 0); CHECK(turns == 2 && !strcmp(turn[1].a, "(interrupted before anything was said)"));
+    talk_remember("Lights on", "{\"name\":\"light\",\"args\":{\"on\":true},\"told\":\"done\"}", "", 0); CHECK(turns == 2 && !strcmp(turn[1].a, "(interrupted before anything was said)"));
     CHECK(strstr(all(), "[{\"user\":\"(not understood)\",\"you\":\"Hello.\"},{\"user\":\"Lights on\",\"you\":\"(interrupted before anything was said)\",\"your_tools\":[{\"name\":\"light\",\"args\":{\"on\":true},\"told\":\"done\"}]}]"));
 
     /* for an AI: its turns with what it did where it takes tools, then the question and what was done for it already */

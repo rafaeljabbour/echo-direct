@@ -46,8 +46,8 @@ char *ask_think(int route, const char *q, enum tool_user who, struct buf *did, s
 enum trouble transcribe(int o, const int16_t *pcm, size_t n, char *text, size_t cap);      /* what O's service hears in N samples */
 enum trouble ask_hear(const int16_t *pcm, size_t n, char *text, size_t cap, int *used);        /* the request's words from the first service that has them; *USED the one that did */
 extern long long home_ms;                   /* what the one at home needed last.  The worker's */
-extern __thread struct hear_took { long ms; const char *by; } hear_took;      /* this thread's last words: how long they took from the recording to its text, and whose service gave them */
-const char *speech_name(int o);             /* the service of an entry for listening or speaking, as the month's numbers name it: no address */
+extern __thread struct hear_took { long ms; char by[20]; } hear_took;      /* this thread's last words: how long they took from the recording to its text, and whose service gave them */
+const char *speech_name(int o, char out[20]);        /* the service of an entry for listening or speaking, as the month's numbers name it: no address */
 
 enum trouble ask_voice(int o, const char *text, int (*data)(void *, const void *, size_t), void *arg);      /* TEXT in O's voice, as sound to DATA */
 void early_open(void);                      /* the voice's connection is opened for the answer while the AI thinks.  The worker's */

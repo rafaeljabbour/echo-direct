@@ -18,7 +18,8 @@ behind `struct proto`, [`core.h`](../src/hassmic/core.h)).
 
 | | |
 |---|---|
-| The tools | [`direct_tools.c`](../src/hassmic/direct_tools.c) |
+| The tools: the list, and the small ones | [`direct_tools.c`](../src/hassmic/direct_tools.c) |
+| The weather | [`direct_weather.c`](../src/hassmic/direct_weather.c) |
 | What has a time: timers, alarms, reminders, routines | [`direct_plans.c`](../src/hassmic/direct_plans.c), [`direct_repeat.c`](../src/hassmic/direct_repeat.c) (how it comes again: a part of the calendars' RRULE) |
 | Lists, memory, past conversations | [`direct_lists.c`](../src/hassmic/direct_lists.c), [`direct_notes.c`](../src/hassmic/direct_notes.c), [`direct_past.c`](../src/hassmic/direct_past.c) |
 | Texts to the phone | [`direct_phone.c`](../src/hassmic/direct_phone.c) |

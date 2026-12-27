@@ -20,7 +20,7 @@ your own server. No Alexa, no hub, and no PC once it is installed.**
 - **It does the everyday things too**: alarms, timers, reminders, lists, the weather, radio, podcasts.
 - **It answers and is quiet.** No ads, no "by the way", and with several Echos only the nearest one answers.
 - **It works with your home**, through Home Assistant or any MCP server.
-- **It no longer talks to Amazon.** Your voice goes out only after the wake word or the button. [What leaves the Echo](docs/direct.md#what-leaves-the-echo).
+- **It no longer talks to Amazon.** Your voice goes out only when you say the wake word or press the button. [What leaves the Echo](docs/direct.md#what-leaves-the-echo).
 
 ## Supported Echos
 

@@ -359,7 +359,7 @@ out:
 static void set_volume(const struct json *j, int a, struct buf *b)
 {
     char how[12], scale[12]; long long p = json_int(j, json_get(j, a, "amount"), -1); json_str(j, json_get(j, a, "how"), how, sizeof how); json_str(j, json_get(j, a, "scale"), scale, sizeof scale);
-    if (p <= 10 && !strcmp(scale, "0 to 10")) p *= 10;
+    if (p >= 0 && p <= 10 && !strcmp(scale, "0 to 10")) p *= 10;
     int sign = !strcmp(how, "up_by") ? 1 : !strcmp(how, "down_by") ? -1 : 0;
     if (p < 0 || p > 100 || (!sign && strcmp(how, "to"))) { put_error(b, "how is to, up_by or down_by, and amount 0 to 100"); return; }
     pthread_mutex_lock(&core_lock);

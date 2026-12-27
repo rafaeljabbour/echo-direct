@@ -250,6 +250,13 @@ async function main() {
   answer = { ...ctx.d, programs: [] }; ctx.ask = async (q) => { assert.equal(q.title, 'Disconnect Work PC?'); return true; }; calls.length = 0;
   await find(agents(['Work PC'], SRC), 'button')[0].attrs.onclick(); assert.equal(calls[0][2], 'serve forget Work PC'); answer = null;
 
+  // once the computer is connected, the window with the line says what to do next
+  let then = ''; const was = { dirCopy: ctx.dirCopy, dirSecret: ctx.dirSecret, dirRefresh: ctx.dirRefresh, setTimeout: ctx.setTimeout };
+  agents(['Work PC'], SRC); ctx.dir_ = ctx.d; Object.assign(ctx, { setTimeout: (f) => f(), dirSecret: async () => 'echo_c0de', dirRefresh: async () => { ctx.dir_.joined = 1; },
+    dirCopy: () => ({ dlg: { open: true }, body: { append: (status) => Object.assign(status, { scrollIntoView: () => {}, replaceChildren: (...k) => { then = k.map((x) => x.text || x).join(''); } }) } }) });
+  ctx.location = { hostname: '192.168.1.50' }; await run('agentOn()'); Object.assign(ctx, was);
+  assert.match(then, /^Connected: Work PC\. Now start your coding agent there anew, then say: “Alexa, what are my agents doing\?”/);
+
   // the first answer is asked for in a hidden window too, again soon when it failed, and anew when the window is looked at
   run('dir = null'); ctx.document.hidden = true; calls.length = timers.length = 0;
   const error = console.error; console.error = () => {}; await run('dirRefresh()'); console.error = error;

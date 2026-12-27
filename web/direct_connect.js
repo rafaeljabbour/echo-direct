@@ -249,6 +249,7 @@ const agentRow = () => { const all = dir.programs || [], here = all.filter((n) =
       src ? null : ' This Echo runs a version that is not published, so it has no line to connect one.')),
   h('div', { class: 'ctl btns' }, all.map((name) => dirBtn(`agent off ${name}`, all.length > 1 ? `Disconnect ${name}…` : 'Disconnect…', () => agentOff(name), { 'aria-label': `Disconnect ${name}` })),
     src ? dirBtn('agent on', all.length ? 'Connect another…' : 'Connect a coding agent…', agentOn) : null)); };
+const agentNext = 'Now start your coding agent there anew, then say: “Alexa, what are my agents doing?” The Echo speaks up by itself once you have been away from the computer for a minute.';
 async function agentOn() {
   let code, m, n = /Mac|iPhone|iPad|Linux|X11/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent) ? 1 : 0;
   try { code = await dirSecret('serve code', 'code'); } catch (e) { toast(errText(e)); return; }
@@ -263,7 +264,7 @@ async function agentOn() {
   while (m.dlg.open) {
     await new Promise((f) => setTimeout(f, 2000)); await dirRefresh();
     if (dir.joined === had) continue;            // (the same computer again counts too)
-    const name = dir.programs[dir.programs.length - 1]; status.className = 'help dir-test ok'; status.replaceChildren(h('b', {}, `Connected: ${name}`)); toast(`${name} is connected`);
+    const name = dir.programs[dir.programs.length - 1]; status.className = 'help dir-test ok'; status.replaceChildren(h('b', {}, `Connected: ${name}. `), agentNext); toast(`${name} is connected`);
     status.scrollIntoView({ block: 'nearest' });
     return;
   }

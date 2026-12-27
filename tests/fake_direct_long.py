@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A long answer in direct mode is said to its end (direct_reply.c reply_speak, direct_spoken.c), on build/hassmic-host against stand-ins of the three kinds
+"""A long answer in direct mode is said to its end (direct_reply.c, direct_spoken.c), on build/hassmic-host against stand-ins of the three kinds
 of speech services: in pieces that end with a sentence, without a silence between them, cut at once by the button, and only what was heard counts as said.
 Each scene has an Echo of its own, and they run at the same time: `fake_direct_long.py [scene ...]`."""
 import asyncio, json, os, re, sys, threading, time, wave

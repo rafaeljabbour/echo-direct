@@ -8,7 +8,7 @@ The desk goes to the speaker, never the speaker to the desk: it waits there for 
 listens for nobody but itself, and no firewall is in the way.
 
 The Echo's page gives one line to paste (AI > Coding agents).  It fetches this file and runs `connect`, which shows what it adds to your
-coding tool's settings, asks once, and does the rest: the desk gets a token of the Echo's, and runs without a window
+coding tool's settings, asks once, and does the rest: the desk and the Echo share a key from then on, and the desk runs without a window
 and starts with the computer.  After that, with `desk` in ~/.echo-desk:
 
     desk work DIR   lets a voice hand tasks to the agent of that project (off until then); "work off" ends it
@@ -22,11 +22,14 @@ user's own short list (voice_may_allow), matched against the whole command.  A t
 first, and the agent then runs with the user's own permission settings: desk passes nothing that widens them, and forbids the mode that
 asks nothing.  What an agent wrote never goes to the speaker's AI: the speaker reads a sentence or two of it aloud itself.
 
+The desk does what the speaker's answers say, so each answer has to prove that the speaker sent it: `post`.  The key for that is made of
+the code in the pasted line and is never sent; whoever stands at the speaker's address in another network gets nothing to use.
+
 Many agents work at once.  So the room hears of a project, which is a repository with its worktrees, and not of each agent: one question
 at a time, and "done" once, when nothing has worked there for a short while.
 
 Python 3.8 or later, nothing to install.  docs/wiki/Coding-agents.md"""
-import argparse, http.client, json, os, re, secrets, select, shutil, signal, socket, subprocess, sys, threading, time, urllib.error, urllib.request
+import argparse, hashlib, hmac, http.client, json, os, re, secrets, select, shutil, signal, socket, subprocess, sys, threading, time, urllib.error, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HOME = os.path.join(os.path.expanduser("~"), ".echo-desk")
@@ -41,6 +44,7 @@ waiting, finished, runs, sessions, heard = {}, {}, {}, {}, {}      # waiting: by
 working, rested, at_screen, asked = {}, {}, set(), []                # working: the sessions that work or pause, by (project, session): when each was last heard of, and where it writes.  rested: by project, who finished
                                                                     # since "done" was said there, and when the project was last heard of.  at_screen: (project, session, agent) that the room was told of, and
                                                                     # that wait at a screen.  asked: the questions for the room, the one that is said and those behind it
+counting = threading.Lock(); echo = {"start": "-", "count": 0}       # what goes with each request to the Echo: post
 room = threading.Lock()                                             # one question in the room at a time
 state = {"wrong": 0, "locked": 0, "last": None, "nobody": 0, "told": None}      # wrong numbers in a row; until when a voice may allow nothing; whose words were kept last; when a question last went unanswered; the tools the Echo was told of
 
@@ -146,18 +150,41 @@ def program(tool):
 
 # ---------------------------------------------------------------- the room
 
-def post(body, token=None, timeout=8, url=None):
-    """BODY to the Echo's door for programs: what it answers, None for nothing.  OSError: it was not reached.  ValueError: it says no, and why"""
-    s = CONF["speaker"]
-    try:
-        with urllib.request.urlopen(urllib.request.Request(url or s["url"], json.dumps(body).encode(), {"Authorization": "Bearer " + (token or s["token"]), "Content-Type": "application/json"}), timeout=timeout) as r: return json.loads(r.read() or b"null")
-    except urllib.error.HTTPError as e: raise ValueError({401: "it does not take this token", 404: "its Other programs is switched off"}.get(e.code, f"it answers {e.code}"))
-    except http.client.HTTPException as e: raise OSError(f"it hung up ({e})")
+def proof(key, *parts):
+    """Who knows KEY made this of PARTS: the same sum as the Echo's (src/hassmic/direct_serve.c), 32 hex digits"""
+    return hashlib.blake2b(b"\n".join(p if isinstance(p, bytes) else str(p).encode() for p in parts), key=key, digest_size=16).hexdigest()
 
 
-def speaker(method, params, token=None, timeout=8, url=None):
+def key_of(code): return hashlib.blake2b(code.encode(), digest_size=32).digest()      # what the Echo keeps of the code on its page
+
+
+def post(body, key=None, timeout=8, url=None, nonce=None):
+    """BODY to the Echo's door for programs: what it answers, None for nothing.  OSError: the Echo was not reached, or what answered did not
+    prove that it is the Echo, and then nothing of it is used.  ValueError: the Echo says no, and why.
+
+    Nothing secret is sent.  With each request go the Echo's own word of this run of it and a count, so that nobody can send it a second time
+    (an Echo that knows other ones says which, and is asked again), and a nonce of ours, which its answer has to be made with"""
+    s = CONF["speaker"]; key = key or bytes.fromhex(s.get("key") or ""); data = json.dumps(body).encode()
+    if not key: raise OSError("this computer is not connected: paste a line from the Echo's page, AI > Coding agents")
+    for more in 2, 1, 0:
+        with counting: echo["count"] += 1; start, count = echo["start"], echo["count"]
+        nonce = nonce if nonce and more == 2 else secrets.token_hex(16); head = {"Authorization": f"Echo {start} {count} {nonce} {proof(key, 'hassmic program ask 1', start, count, nonce, data)}", "Content-Type": "application/json"}
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url or s["url"], data, head), timeout=timeout) as r: status, got, sign = r.status, r.read(), r.headers.get("Echo-Proof")
+        except urllib.error.HTTPError as e: status, got, sign = e.code, e.read(), e.headers.get("Echo-Proof")
+        except http.client.HTTPException as e: raise OSError(f"it hung up ({e})")
+        if not hmac.compare_digest(str(sign), proof(key, "hassmic program answer 1", nonce, status, got)):
+            raise OSError({401: "it does not know this computer, or what answers there is not the Echo", 404: "its Other programs is switched off, or what answers there is not the Echo"}.get(status, "what answers there is not the Echo"))
+        if status != 409 or not more: break
+        new = json.loads(got)
+        with counting: echo.update(start=str(new["start"]), count=max(echo["count"], int(new["count"])))
+    if status >= 300: raise ValueError(f"it answers {status}")
+    return json.loads(got or b"null")
+
+
+def speaker(method, params, key=None, timeout=8, url=None, nonce=None):
     """One request there, and its result"""
-    j = post({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}, token, timeout, url)
+    j = post({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}, key, timeout, url, nonce)
     if not isinstance(j, dict) or "result" not in j: raise ValueError(str((j.get("error") or {}).get("message") if isinstance(j, dict) else j))
     return j["result"]
 
@@ -550,7 +577,7 @@ def reply(m):
 
 
 def moved():
-    """The Echo has another address?  It is looked for by its name in the network, and the one of that name that takes our token is it"""
+    """The Echo has another address?  It is looked for by its name in the network, and the one of that name that proves to know our key is it"""
     s = CONF["speaker"]; old = re.sub(r"^\w+://|[:/].*$", "", s["url"])
     try:
         if not s.get("name"): return
@@ -562,20 +589,19 @@ def moved():
 
 def hold():
     """The desk waits at the Echo for what its AI asks, half a minute at a time, again and again: a long poll, as of anything that sits behind a firewall.
-    An Echo that is not reached is tried again later and later, a minute apart at last, and looked for by its name; one that says no, every ten minutes"""
+    An Echo that is not reached, or something else at its address, is tried again later and later, a minute apart at last, and looked for by its name"""
     failed, apart = 0, None
     while True:
         began = time.time(); asked = None
         try:
-            if not CONF["speaker"]["token"]: raise ValueError("it is not connected yet")
             tell(); asked = speaker("wait", {}, timeout=WAIT_S + 15)["requests"]
             if apart != "": log("the desk waits at the Echo for what its AI asks")
             failed, apart = 0, ""
         except (OSError, ValueError, KeyError, TypeError) as e:
-            failed += 1; no = not isinstance(e, OSError)
-            if apart != str(e): apart = str(e); log("the Echo is not reached:", "its software is older than this desk. Update the Echo, then connect again with a line from its page" if "Method not found" in apart else e)
-            if not no and failed % 10 == 3: moved()
-            time.sleep(600 if no and CONF["speaker"]["token"] else min(60, 2 ** min(failed, 6))); continue
+            failed += 1
+            if apart != str(e): apart = str(e); log("the Echo is not reached:", e)
+            if failed % 10 == 3: moved()
+            time.sleep(min(60, 2 ** min(failed, 6))); continue
         for m in asked[:8] if isinstance(asked, list) else []: threading.Thread(target=reply, args=(m,), daemon=True).start()
         if not asked: time.sleep(max(0, 1 - (time.time() - began)))      # (an Echo that answers at once is not asked all the time)
 
@@ -698,7 +724,7 @@ def connect(args):
     at, code = (args.what + ["", ""])[:2]; at = re.sub(r"^\w+://|/.*$", "", at); at = at if ":" in at else at + ":28931"
     if not code: sys.exit("desk: connect takes the Echo's address and the code from its page (AI > Coding agents)")
     path = args.config; old = json.load(open(path, encoding="utf-8")) if os.path.exists(path) else {}
-    conf = {"port": DEFAULTS["port"], "hook_key": secrets.token_hex(16), **old, "speaker": {"url": f"http://{at}/mcp", "token": ""}}
+    conf = {"port": DEFAULTS["port"], "hook_key": secrets.token_hex(16), **old, "speaker": {"url": f"http://{at}/mcp"}}
     for k in ("token", "from", "listen"): conf.pop(k, None)      # (of a desk before 2026-12-28, to which the Echo came)
     for k in ("wait_s", "away_after_s", "voice_may_allow", "read_back", "work", "projects"): conf.setdefault(k, DEFAULTS[k])      # (what somebody may want to change is there to be seen)
     if not old:                                             # its port for the agents here, or another where something else has that one
@@ -712,10 +738,12 @@ def connect(args):
     if not files: sys.exit("  I found none of " + ", ".join(t["name"] for t in TOOLS.values()) + " here. Install one, then press the button on the Echo's page again.")
     print(f"  A small program, the desk, runs without a window and starts with the computer. It lies in {os.path.dirname(path)}")
     if not yes("\nGo on? [y/N] "): sys.exit("\nNothing was changed.")
-    try: told = speaker("connect", {"title": name}, code); conf["speaker"].update(token=told["token"], name=str(told.get("name") or ""))
+    try:                                                    # the key: made of the code and of what this request alone has, here and at the Echo.  It is not sent
+        mine = secrets.token_hex(16); told = speaker("connect", {"title": name}, key_of(code), nonce=mine)
+        conf["speaker"].update(key=hashlib.blake2b(b"hassmic program key 1\n" + mine.encode(), key=key_of(code), digest_size=32).hexdigest(), name=str(told.get("name") or ""))
     except (OSError, ValueError, KeyError) as e:
-        if "\"key\"" in str(e): e = "its software is older than this desk. Update the Echo on its page, then press the button there again"
-        sys.exit(f"The Echo did not take it: {e}.\nNothing was changed. The line works once, for ten minutes: press the button on the Echo's page again.")
+        sys.exit(f"The Echo did not take it: {e}.\nNothing was changed. The line works once, for ten minutes: press the button on the Echo's page again."
+                 "\nIf it does so again, the Echo's software is older than this line: update it on its page.")
     if old: desk({"stop": True}, old.get("port"), old.get("hook_key"))      # the one that ran here before
     until = time.time() + 5
     while old and desk({}, old.get("port"), old.get("hook_key")) and time.time() < until: time.sleep(0.2)

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """How soon direct mode answers, on build/hassmic-host: the words are found out at the first pause, while the microphone is still open
 (proto_direct.c early_words), and are the request's when nothing more was said."""
-import array, math, os, re, signal, sys, tempfile, time, wave
+import array, math, os, random, re, signal, sys, tempfile, time, wave
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from esphome_common import tls_files
 from fake_direct_faults import SPEECH, Echo, now, play, text
@@ -176,6 +176,19 @@ def softly(port):
     finally: echo.proc.kill()
 
 
+def breath(port):
+    """A quiet room, and in the pause something 9 dB over it that is 27 dB under the talker: no word"""
+    echo = Echo(port, lambda service, j: text("Fine.")); n = numbered(echo, 0.2); dice = random.Random(2)
+    try:
+        echo.stop(); echo.write("config", "even_volume=off\nwake_sound=off\nlog_requests=on\n"); echo.start()
+        echo.room(False); echo.proc.send_signal(signal.SIGUSR1); time.sleep(0.4)
+        with open(echo.f("cap.raw"), "r+b") as g: g.write(array.array("h", (round((146 * math.sin(i * 0.15) if i < 24000 else 0) + dice.gauss(0, 4.5 if 30400 <= i < 33600 else 1.6)) for i in range(64000))).tobytes())
+        echo.until(echo.said, "an answer"); assert n[0] == 1 and words_ms(echo)[-1] < 150 and "do not count" not in echo.log(), (n, words_ms(echo), echo.log()[-600:])
+        yield "a breath in a quiet room, far under the talker: the early words count"
+    except BaseException: print(echo.log()[-3000:]); raise
+    finally: echo.proc.kill()
+
+
 def lower(port):
     """A question said 8 dB lower than the last one (the gain starts from that talker), and what is written to flash"""
     echo = Echo(port, lambda service, j: text("Fine.")); n = numbered(echo, 0.2); told = []
@@ -225,4 +238,4 @@ def straight_on(port):
     finally: echo.proc.kill()
 
 
-if __name__ == "__main__": play([pauses, patient, on_the_way, lower, under, straight_on, softly, long, interrupted, endless, slow, lines], 26740)
+if __name__ == "__main__": play([pauses, patient, on_the_way, lower, under, straight_on, softly, breath, long, interrupted, endless, slow, lines], 26740)

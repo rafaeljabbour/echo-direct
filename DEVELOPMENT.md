@@ -372,6 +372,10 @@ what a run measured), or a shard runs long. The longest test bounds a shard (plu
 about seven minutes from the push. A failed shard uploads `test-logs-<K>` (the logs and each failed test's temporary
 files, `<name>.files/`).
 
+**The same answers as before.** `tests/direct_answers.py <hassmic-host before> <hassmic-host after>` asks two builds every kind of request of
+the settings page's AI part, good and bad, with and without a session, and compares status codes, answers, log and files (15 seconds). For a
+change that only moves code; a new kind of request goes into its list.
+
 **Checkers.** Direct mode reads what services, calendars, radio stations, tool servers and other Echos send, so its
 tests also run with GCC's checkers in hassmic: `make test-asan` (memory, undefined behavior; CI's job `checkers`, with every
 push) and `make test-tsan` (races; `nightly.yml`, as it is slow enough that a test may fail by the clock alone). A test fails

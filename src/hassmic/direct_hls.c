@@ -219,9 +219,10 @@ static int say(char *why, size_t cap, const char *what, int status)
     if (status && status != 200) snprintf(why, cap, "%s (HTTP %d)", what, status); else snprintf(why, cap, "%s", what);
     return HLS_DROPPED;
 }
+/* (HEARD: it played, now or before it was connected again, so one piece of another kind is no reason to give it up) */
 static int run(struct hls *h, long long *next, char *why, size_t cap)
 {
-    struct list *l = &h->l; int missed = 0, lost = 0, levels = 0, heard = 0, status = 0; long long moved = limit_now();
+    struct list *l = &h->l; int missed = 0, lost = 0, levels = 0, heard = *next >= 0, status = 0; long long moved = limit_now();
     for (;;) {
         const long long asked = limit_now();
         list_begin(l, *next);

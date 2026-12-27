@@ -6,6 +6,7 @@ What changed for people using the Echo, newest first. Details and measurements a
 
 - **The setup works in a folder with an apostrophe in its name**, such as `C:\Users\O'Brien`. Until now it stopped at the step that writes its log while the Echo is flashed or installed.
 - **"Keep reminding me about that" works for a reminder that is set already.** Until now only a new one could be said again until it is done. Another Echo needs this version for it, and says so.
+- **Bluetooth advertising that the chip once refused is tried again, also weeks later.** A time was counted in 32 bits on the Echo and came out wrong after 25 days.
 
 ## 2026-12-27 — You learn when a routine did not work
 

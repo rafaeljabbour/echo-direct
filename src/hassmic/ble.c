@@ -132,13 +132,12 @@ static int cc_op, cc_status;                                    /* last Command 
 static unsigned char cc_ret[72];                                /* its return parameters after the status */
 static struct ble_adv batch[BLE_BATCH]; static int nbatch; static struct timespec batch_t0;
 
-static long ms_since(const struct timespec *t)
-{
-    struct timespec now; clock_gettime(CLOCK_MONOTONIC, &now);
-    return (now.tv_sec - t->tv_sec) * 1000 + (now.tv_nsec - t->tv_nsec) / 1000000;
-}
 static void now(struct timespec *t) { clock_gettime(CLOCK_MONOTONIC, t); }
 static long long mono_ms(void) { struct timespec t; now(&t); return (long long)t.tv_sec * 1000 + t.tv_nsec / 1000000; }
+static long long ms_since(const struct timespec *t)     /* (not counted in long: 32 bits on the Echo, 25 days of ms) */
+{
+    return mono_ms() - ((long long)t->tv_sec * 1000 + t->tv_nsec / 1000000);
+}
 static unsigned u16(const unsigned char *p) { return p[0] | p[1] << 8; }
 static void put16(unsigned char *p, unsigned v) { p[0] = v; p[1] = v >> 8; }
 

@@ -6,6 +6,7 @@ struct json;
 struct buf { char *p; size_t n, cap; int bad; };
 void put(struct buf *b, const void *d, size_t n);
 void puts_(struct buf *b, const char *s);
+void put_pair(struct buf *b, const char *key, const char *v);     /* ,"KEY":"V" */
 void put_json(struct buf *b, const char *s);        /* as a JSON string, quotes included */
 void putf(struct buf *b, const char *fmt, ...) __attribute__((format(printf, 2, 3)));      /* at most 500 bytes */
 void buf_free(struct buf *b);

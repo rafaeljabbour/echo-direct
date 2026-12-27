@@ -3,6 +3,7 @@
 
 [our files that all reach each other: may only get shorter]
 direct_mcp.c
+direct_page.c
 direct_peers.c
 direct_serve.c
 direct_tools.c

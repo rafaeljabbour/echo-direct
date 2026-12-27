@@ -77,3 +77,5 @@ const char *field(const struct json *j, int obj, const char *key, const char *de
     if (obj < 0 || !json_str(j, json_get(j, obj, key), out, cap) || !out[0]) snprintf(out, cap, "%s", def);
     return out;
 }
+
+void put_pair(struct buf *b, const char *key, const char *v) { puts_(b, ",\""); puts_(b, key); puts_(b, "\":"); put_json(b, v); }

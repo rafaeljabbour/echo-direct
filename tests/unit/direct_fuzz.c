@@ -351,7 +351,7 @@ static void k_post(int which, char *arg)    /* ARG: a body, as web.c hands it on
     char err[300], p[300]; struct buf b = { 0 };
     switch (which) {
     case 0: case 1:
-        if (!save(arg, 1, err, sizeof err)) {
+        if (!direct_take(arg, err, sizeof err)) {
             state_path(p, sizeof p, "direct.json"); FILE *f = fopen(p, "r"); char t[4096]; size_t n;
             while (f && (n = fread(t, 1, sizeof t, f))) put(&b, t, n);
             if (f) fclose(f);

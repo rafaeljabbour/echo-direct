@@ -387,9 +387,12 @@ static void own_begin(void)                 /* the worker's, now and then */
 /* ---------------------------------------------------------------- what it says when no voice can (direct_kept.c) */
 
 /* The household's voice says a few of the Echo's sentences once, while it works and nobody talks, and their sound is kept.  That costs a few short sentences for each
- * voice, language or wording, never more: one that could not be made or kept is tried again later and later.  A request ends it, as it ends the translation */
+ * voice, language or wording, never more: one that could not be made or kept is tried again later and later.  A request ends it, as it ends the translation; so it
+ * begins only when the Echo has rested for a while, not between two questions of a conversation, where a sentence would be paid for and thrown away */
 #define KEPT_AGAIN_S 3600                   /* after a failure; twice as long after each, up to a day and a half */
 #define KEPT_LOOK_S 60                      /* nothing to make: looked at again then */
+#define KEPT_REST_S 120                     /* the worker had nothing to do for so long */
+static long long worked;                    /* the worker's: when it was last done with something */
 struct whole { struct buf *pcm; size_t most; };     /* a voice's sound, all of it, MOST bytes at most */
 static int whole_data(void *arg, const void *d, size_t n) { const struct whole *w = arg; put(w->pcm, d, n); return w->pcm->bad || w->pcm->n > w->most; }
 static struct { int busy, tries; long long next; } kept_now;       /* core_lock */
@@ -422,7 +425,7 @@ static void kept_begin(void)                /* the worker's, now and then */
 {
     pthread_t t; use_id by; const int words = own_look();
     pthread_mutex_lock(&core_lock);
-    int go = !kept_now.busy && !own_now.busy && !(words && !own_now.tries) && limit_now() >= kept_now.next && at_rest();       /* (the translation first: its sentences are the ones to say) */
+    int go = !kept_now.busy && !own_now.busy && !(words && !own_now.tries) && limit_now() >= kept_now.next && limit_now() - worked >= patience(KEPT_REST_S) && at_rest();       /* (the translation first: its sentences are the ones to say) */
     pthread_mutex_unlock(&core_lock);
     if (!go || !clock_synced()) return;
     const int some = !conf_load() && kept_by(by) && kept_wants(by);
@@ -743,7 +746,7 @@ static void *worker(void *arg)
 {
     (void)arg; const char *with = "";       /* what it did last */
     for (;;) {
-        peers_fresh(0);
+        peers_fresh(0); worked = limit_now();
         pthread_mutex_lock(&core_lock);
         int done = 0;                       /* with a conversation */
         while (!job && !look && !early_wanted() && !(waits && at_rest()) && !(at_rest() && (done = talk_over()))) {

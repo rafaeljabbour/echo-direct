@@ -9,6 +9,7 @@ from webclient import SLOW, Browser, microphone, wait, wait_port
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SPEECH = array.array("h", (int(6000 * math.sin(i * 0.1)) for i in range(6000))).tobytes()      # 0.25 s at 24 kHz
+ALONE = dict(re.findall(r'^OWN\(ALONE_(\w+), "(.*)"\)$', open(f"{ROOT}/src/hassmic/direct_own_words.h").read(), re.M))      # what the voice says once the Echo has rested, to nobody: its sound is kept (direct_kept.c)
 text = lambda words: {"content": [{"type": "text", "text": words}], "stop_reason": "end_turn"}
 use = lambda name, **args: {"content": [{"type": "tool_use", "id": "t1", "name": name, "input": args}], "stop_reason": "tool_use"}
 BUSY = (529, {"error": {"type": "overloaded_error", "message": "Overloaded"}})
@@ -78,7 +79,7 @@ class Echo:
         """what is said from now on, four seconds over and over: AT(sample)"""
         with open(self.f("cap.raw"), "r+b") as g: g.write(microphone(array.array("h", (int(at(i)) for i in range(64000)))))
     asked = lambda self: [s[2] for s in list(self.seen) if s[0] == "asked"]
-    said = lambda self: [s[2]["input"] for s in list(self.seen) if s[0] == "said"]
+    said = lambda self: [s[2]["input"] for s in list(self.seen) if s[0] == "said" and s[2]["input"] not in ALONE.values()]
     def begin(self, words="Do it."):
         """the wake word and WORDS, until the Echo has understood them"""
         self.idle(); self.seen.clear(); self.words = words; self.room(True); self.proc.send_signal(signal.SIGUSR1)
@@ -556,10 +557,10 @@ def pitch(pcm):
 
 def mute(port):
     """One key for everything, and it stops working: the voice is gone too, and the Echo says why all the same"""
-    says = {"reach": ("Sorry, I can't reach my AI services", 300), "credit": ("My AI service has no credit left", 500), "key": ("My AI service doesn't accept its key", 700), "other": ("Sorry, I can't answer right now", 900)}
+    says = {k.lower(): (w, 300 + 200 * i) for i, (k, w) in enumerate(ALONE.items())}; assert sorted(says) == ["credit", "key", "other", "reach"], says
     echo = Echo(port, lambda service, j: text("Fine."), HASSMIC_DIRECT_PATIENCE="10"); bought = []
     def voice(h):
-        which = next((k for k, (w, _) in says.items() if h.asked["input"].startswith(w)), None); out = tone(says[which][1], 1.5) if which else SPEECH
+        which = next((k for k, (w, _) in says.items() if h.asked["input"] == w), None); out = tone(says[which][1], 1.5) if which else SPEECH
         if which: bought.append(which)
         h.send_response(200); h.send_header("Content-Length", str(len(out))); h.end_headers(); h.wfile.write(out)
     echo.voice = voice

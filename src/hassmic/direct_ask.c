@@ -174,7 +174,7 @@ static void use_tools(struct ai_said *s, enum tool_user who, int lent, struct ou
     const struct limit l = { stopper, question_end - patience(CLOUD_S) };       /* the AI has yet to say what came of it */
     for (int i = 0; i < s->n; i++) {
         struct ai_use *u = &s->use[i]; struct buf told = { 0 }; struct json args = { 0 }; const char *a = u->args[0] ? u->args : "{}";
-        if (stop_is(&stop_run)) puts_(&told, "{\"error\":\"the user interrupted\"}");
+        if (stop_is(stopper)) puts_(&told, "{\"error\":\"the user interrupted\"}");
         else if (json_parse(&args, a, strlen(a)) || json_type(&args, 0) != J_OBJ) puts_(&told, "{\"error\":\"the arguments were not valid JSON\"}");
         else { if (tools_run(u->name, who, lent, read, &args, 0, place, &l, &told)) tools_read(&now, u->name); tools_did(did, u->name, &args, 0, told.p); }
         s->own.bad |= told.bad; u->told = told.p; json_free(&args);

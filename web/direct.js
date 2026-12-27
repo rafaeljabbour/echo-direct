@@ -1,7 +1,7 @@
 // Direct mode (proto_direct.c, docs/direct.md): which AIs the Echo talks to by itself and by which names, the services
 // that turn speech into words and back, and whether the Echo answers this way or through Home Assistant.  Everything
-// comes from GET /api/direct, which says of a key only whether there is one.  A change sends all of it (POST "save"),
-// sealed, with the "rev" it began from: the Echo refuses (409) one that would undo what another page saved since.  A key belongs
+// comes from GET /api/direct, which says of a key only whether there is one.  A change sends all of it (POST "save"; the
+// Connections card sends the connections alone), sealed, with the "rev" it began from: the Echo refuses (409) one that would undo what another page saved since.  A key belongs
 // to a service (its address), or to one entry alone ("own": its label), and is sent only when it was typed.  The Echo tests what
 // a save changed, and says of each service how it did last ("tried"), in a test or in a question.
 
@@ -27,8 +27,8 @@ let dir = null, dirLists = {}, dirNamesAsked = false, dirAt = 0, dirSig = '', di
 //   (window.directCards = window.directCards || []).push({ ...the same }); then CARD.redraw() is there too.
 //
 // Reading and saving.  A card has its own path, a row of `rows` in direct_page.c, answered only to who is logged in:
-//   const senseNow = directReads('/api/sense', (s) => { sense = s; senseCard.redraw(); }, () => 15000);      GET when the AI page opens, and every 15 s (below)
-//   await senseNow.post('motion on');      text or bytes, signed; throws an Error with the Echo's own words ("error")
+//   const phoneNow = directReads('/api/phone', (p) => { phone = p; phoneCard.redraw(); }, () => 15000);      GET when the AI page opens, and every 15 s (below)
+//   await phoneNow.post('rings on');       text or bytes, signed, where the row takes a POST; throws an Error with the Echo's own words ("error")
 //   secrets are sealed, for unseal2 in web.c (seal2, "hassmic seal 2"), and never come back, only whether there is one:
 //   await phoneNow.post((ctr) => `save ${hex(seal2(echo.k, ctr, enc.encode(JSON.stringify(o)), 'hassmic seal 2'))}`);
 // Read once from outside render (when the file loads there is no login yet: echo is null), so from render or from
@@ -44,8 +44,7 @@ let dir = null, dirLists = {}, dirNamesAsked = false, dirAt = 0, dirSig = '', di
 // Beside them: dirForm(title, save, now) with dirField and dirInput (a dialog), ask({ title, ok, body, danger }) (yes or no),
 // toast(text), errText(e), icon(name).  Text goes in as text (h does that): never html with something from outside.
 //
-// web/direct_*.js needs no other wiring: the Makefile embeds every such file there is, and index.html already loads
-// direct_phone.js, direct_sense.js, direct_connect.js and direct_radio.js (one that is not there yet is a 404, nothing more).
+// The Makefile embeds every web/direct_*.js there is; a new one needs only its <script> line in index.html.
 const dirCards = [], dirOpen = new Map(), dirReadyFns = [];
 function directCard(card) {
   card.redraw = () => { if (typeof dirCardPaint === 'function') dirCardPaint(card); };

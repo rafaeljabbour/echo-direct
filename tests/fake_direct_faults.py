@@ -120,7 +120,7 @@ def done(port):
         echo.brain = lambda service, j: text("Fine."); asked, _ = echo.ask("What is running?")
         assert used(asked[0], "set_timer") == 2 and timers() == ["egg", "tea"] and "Too late" not in str(asked), asked[0]["messages"]
         yield "the button after a tool: the next question knows of it too"
-        echo.brain = lambda service, j: text("Six times louder.") if j.get("tool_choice") == {"type": "none"} else use("set_volume", how="up_by", percent=1)
+        echo.brain = lambda service, j: text("Six times louder.") if j.get("tool_choice") == {"type": "none"} else use("set_volume", how="up_by", amount=1, scale="percent")
         asked, words = echo.ask("Louder and louder."); assert len(asked) == 7 and words == "Six times louder." and asked[-1]["tools"], (len(asked), words)
         yield "an AI that uses tools without end: it has to answer after six times, and does"
     except BaseException: print(echo.log()[-3000:]); raise
@@ -372,7 +372,7 @@ def routines(port):
         at = time.strftime("%Y-%m-%dT%H:%M", time.localtime(time.time() + 7200)); script[:] = [lambda: use("set_reminder", text="Tell me the weather.", at=at, repeat="daily", carry_out=True)]
         echo.ask("Every day at this time, tell me the weather."); t = echo.page()["timers"]; assert [(x["kind"], x["repeat"], x["text"]) for x in t] == [("routine", "FREQ=DAILY", "Tell me the weather.")], t
         yield "one is set by voice, and is on the page"
-        script[:] = [lambda: use("set_volume", how="to", percent=30)]; again(plan(2, "Tell me the weather."), plan(3600, "Good morning.", 2))
+        script[:] = [lambda: use("set_volume", how="to", amount=30, scale="percent")]; again(plan(2, "Tell me the weather."), plan(3600, "Good morning.", 2))
         echo.until(echo.said, "its answer"); a = echo.asked(); assert echo.said() == ["Sunny."] and len(a) == 2 and last(a[0]).endswith(" Tell me the weather.") and "get_weather" in [t["name"] for t in a[0]["tools"]] and used(a[1], "set_volume") == 1 and not any(s[0] == "heard" for s in echo.seen), echo.seen
         time.sleep(1.5); assert len(echo.said()) == 1 and all(22 < s / 3600 + 0.1 < 25.1 for s in left().values()) and len(left()) == 2, left()
         yield "its time comes: the AI does it, once, and its answer is said; one that is an hour late waits for tomorrow"      # (a day is 23 or 25 hours where the clocks change)

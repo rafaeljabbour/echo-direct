@@ -97,7 +97,7 @@ def scenes(way):
             assert t[1][3] == {"seconds": 600, "label": "egg"} and t[1][1] == t[3][1] != t[2][1] and t[5] == ("assistant", "Only the egg."), t
             yield "the next question: what was done and said before"
             e.stop(); os.remove(e.f("direct-timers.json")); e.start()
-            talks, said, asked = e.ask("On and on.", *[way.use(("call_1", "set_volume", {"how": "up_by", "percent": 1}))] * 6, way.say("Enough."))
+            talks, said, asked = e.ask("On and on.", *[way.use(("call_1", "set_volume", {"how": "up_by", "amount": 1, "scale": "percent"}))] * 6, way.say("Enough."))
             assert said == "Enough." and [way.last(r) for r in asked] == [False] * 6 + [True] and way.tools(asked[6]), (said, len(asked))
             yield "tools without end: the seventh time it has to answer"
             e.stop(); e.write("direct-timers.json", json.dumps([{"number": i + 1, "reminder": 1, "repeat": 0, "total": 0, "due": int(time.time()) + 9000 + i, "text": f"caf\u00e9 {i} " + "x" * 105} for i in range(40)])); e.start()
@@ -168,7 +168,7 @@ def scenes(way):
             got = ask(); assert got == (["sun-6-large"], "Fine."), got; again(); got = ask(); assert got == (["sun-6-large"], "Fine."), got
             r = tried(); assert r["model"] == "sun-4-large" and r["now"] == {"model": "sun-6-large"} and r["tried"]["what"] == "none", r
             yield "a model that is gone: its successor answers, is asked at once the next time, and the page has both"
-            got = ask(way.use(("call_1", "set_volume", {"how": "up_by", "percent": 1})), (404, {"error": {"message": "model: gone", "code": "model_not_found"}})); assert got[0] == ["sun-6-large"] * 2 and got[1].startswith("I started on that"), got
+            got = ask(way.use(("call_1", "set_volume", {"how": "up_by", "amount": 1, "scale": "percent"})), (404, {"error": {"message": "model: gone", "code": "model_not_found"}})); assert got[0] == ["sun-6-large"] * 2 and got[1].startswith("I started on that"), got
             yield "gone in the middle of an answer: what was done is not done again"
             e.conf["routes"][0]["model"] = "moon-1-large"; has.append(THINKS); e.configure(); models, said = ask()
             assert (models, said) == ((["moon-1-large", THINKS], "Fine.") if own else (["moon-1-large"], "Ada doesn't know the model I ask it for. Please check it on my settings page.")), (models, said)

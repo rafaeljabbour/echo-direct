@@ -114,7 +114,9 @@ static const struct tool { const char *name, *about, *params; int users, (*when)
       "{\"type\":\"object\",\"properties\":{\"place\":{\"type\":\"string\",\"description\":\"A town or city. Leave out for the user's home\"}}}", 0, NULL, 0, .ask_near = get_weather },
     { "set_volume", "Changes how loud this speaker is.",
       "{\"type\":\"object\",\"properties\":{\"how\":{\"type\":\"string\",\"enum\":[\"to\",\"up_by\",\"down_by\"]},"
-      "\"percent\":{\"type\":\"integer\",\"description\":\"0 to 100. For a bit louder or quieter: up_by or down_by 10\"}},\"required\":[\"how\",\"percent\"]}", 0, NULL, 1, .run = set_volume },
+      "\"amount\":{\"type\":\"integer\",\"description\":\"The number as the user said it. For a bit louder or quieter: up_by or down_by 1\"},"
+      "\"scale\":{\"type\":\"string\",\"enum\":[\"0 to 10\",\"percent\"],\"description\":\"What that number is on. Speakers are commonly told 0 to 10; percent when the user says so, or for a number over 10\"}},"
+      "\"required\":[\"how\",\"amount\",\"scale\"]}", 0, NULL, 1, .run = set_volume },
     { "set_speed", "Changes how fast this speaker talks, at its natural pitch: your voice, podcasts and audiobooks, all at one speed, until it is changed again. Music and radio stay as they are. "
       "Your next words are at the new speed already.",
       "{\"type\":\"object\",\"properties\":{\"how\":{\"type\":\"string\",\"enum\":[\"slower\",\"faster\",\"normal\",\"to\"],\"description\":\"slower, faster: a step each time\"},"
@@ -356,9 +358,10 @@ out:
 
 static void set_volume(const struct json *j, int a, struct buf *b)
 {
-    char how[12]; long long p = json_int(j, json_get(j, a, "percent"), -1); json_str(j, json_get(j, a, "how"), how, sizeof how);
+    char how[12], scale[12]; long long p = json_int(j, json_get(j, a, "amount"), -1); json_str(j, json_get(j, a, "how"), how, sizeof how); json_str(j, json_get(j, a, "scale"), scale, sizeof scale);
+    if (p <= 10 && !strcmp(scale, "0 to 10")) p *= 10;
     int sign = !strcmp(how, "up_by") ? 1 : !strcmp(how, "down_by") ? -1 : 0;
-    if (p < 0 || p > 100 || (!sign && strcmp(how, "to"))) { put_error(b, "how is to, up_by or down_by, and percent 0 to 100"); return; }
+    if (p < 0 || p > 100 || (!sign && strcmp(how, "to"))) { put_error(b, "how is to, up_by or down_by, and amount 0 to 100"); return; }
     pthread_mutex_lock(&core_lock);
     long long v = sign ? core_volume() + sign * p : p;
     core_set_volume(v < 0 ? 0 : v > 100 ? 100 : (int)v); int now = core_volume();

@@ -250,7 +250,7 @@ class Month:
     def lists(self): self.tool("lists", do="add", list="shopping", items=[f"Item {self.rng.randrange(70)}"]); self.tool("lists", do="clear" if self.rng.random() < 0.2 else "show", list="shopping")
     def memory(self): self.tool("remember", text=f"Fact {self.rng.randrange(60)}, asked for."); self.tool("forget", number=self.rng.randrange(1, 30))
     def small(self):
-        for name, args in self.rng.sample([("list_timers", {}), ("set_volume", {"how": "to", "percent": self.rng.randrange(20, 60)}), ("calendar", {}), ("past_conversations", {"search": "tea"}), ("nonsense", {}), ("cancel_timer", {"number": 999})], 2): self.tool(name, **args)
+        for name, args in self.rng.sample([("list_timers", {}), ("set_volume", {"how": "to", "amount": self.rng.randrange(20, 60), "scale": "percent"}), ("calendar", {}), ("past_conversations", {"search": "tea"}), ("nonsense", {}), ("cancel_timer", {"number": 999})], 2): self.tool(name, **args)
         self.ask("Buddy, the lamp.", use("house__lamp"), use("room_sense"))
     def button(self):
         """the button while it thinks, or speaks"""

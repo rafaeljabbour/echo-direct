@@ -234,7 +234,9 @@ def tools(request, proc, log, state, conf, at):
     a = told("claude", "The garbage?", "calendar", {"search": "garbage"}); assert len(a["events"]) == 40 and "first" in a["note"] and "YYYY" in told("claude", "Soon?", "calendar", {"from": "soon"})["error"] and "a year" in told("claude", "In 2040?", "calendar", {"from": "2040-01-01"})["error"], a
     assert "/cal/" not in text() and "K-cal" not in text(), "a calendar's address in the log"
     print("ok   tools: the user's calendar, read when it is asked for and then kept a while; one that is not there: the AI is told")
-    a = told("claude", "Louder.", "set_volume", {"how": "up_by", "percent": 7}); assert 0 < a["volume"] <= 100, a
+    a = told("claude", "Louder.", "set_volume", {"how": "up_by", "amount": 7, "scale": "percent"}); assert 0 < a["volume"] <= 100, a
+    assert told("claude", "Volume two.", "set_volume", {"how": "to", "amount": 2, "scale": "0 to 10"}) == {"volume": 20} and told("claude", "A bit louder.", "set_volume", {"how": "up_by", "amount": 1, "scale": "0 to 10"}) == {"volume": 30}
+    assert "how is" in told("claude", "Volume.", "set_volume", {"how": "to"})["error"]
     f = os.path.join(state, "direct-timers.json"); saved = json.load(open(f)); assert os.stat(f).st_mode & 0o777 == 0o600 and saved[0]["days"] == 127, saved
     print("ok   tools: a reminder by the OpenAI kind of API, listed, kept in state; what makes no sense is refused in words")
     fail["gemini-tools"] = "Function tools conflict with 'reasoning_effort'"; request("Scout, hello.", "gemini", 2); fail.pop("gemini-tools")

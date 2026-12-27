@@ -27,7 +27,7 @@ static int words(const struct json *j, int all, int commentary, struct ai_said *
 static void read_(const struct json *j, struct ai_said *s)
 {
     int all = json_get(j, 0, "output");
-    s->cut = json_streq(j, json_get(j, json_get(j, 0, "incomplete_details"), "reason"), "max_output_tokens");
+    s->cut = json_streq(j, json_get(j, json_get(j, 0, "incomplete_details"), "reason"), "max_output_tokens"); s->ended = json_streq(j, json_get(j, 0, "status"), "completed");
     s->read = json_int(j, json_get(j, json_get(j, 0, "usage"), "input_tokens"), 0);
     JSON_EACH(j, all, k) {
         ai_comma(&s->own); wire_raw(&s->own, j, k);

@@ -52,7 +52,7 @@ static void say(struct ai_said *s, const struct json *j, int t)
 static void read_(const struct json *j, struct ai_said *s)
 {
     int one = json_first(j, json_get(j, 0, "choices")), its = json_get(j, one, "message"), uses = json_get(j, its, "tool_calls");
-    s->cut = json_streq(j, json_get(j, one, "finish_reason"), "length");
+    s->cut = json_streq(j, json_get(j, one, "finish_reason"), "length"); s->ended = json_streq(j, json_get(j, one, "finish_reason"), "stop");
     s->read = json_int(j, json_get(j, json_get(j, 0, "usage"), "prompt_tokens"), 0);
     if (json_len(j, uses) <= 0) {
         int c = json_get(j, its, "content"); say(s, j, c);

@@ -199,6 +199,9 @@
            ["Play BBC Radio 4.", ["radio", {"action": "play", "search": "BBC Radio 4", "kind": "name"}], "BBC Radio 4 is playing."]],
  "want": {"radio": "BBC Radio 4"}},
 
+{"id": "never-mind", "group": "plain questions",
+ "turns": [["Never mind.", ""]],
+ "want": {"says": "^.{0,30}$"}},
 {"id": "know-capital", "group": "plain questions",
  "turns": [["What's the capital of Australia?", "Canberra."]],
  "want": {"says": "canberra"}},

@@ -299,6 +299,7 @@ enum trouble ask_think_as(int route, const struct names *names, void *arg)
             else if (s.text.n && s.cut) { cut_short(&s.text); if (!s.text.bad) { answer = s.text.p; s.text = (struct buf){ 0 }; } }
             else if (s.cut) { why = T_ROOM; fprintf(stderr, "direct: %s: at its limit before the answer began\n", model); }       /* (thinking counts) */
             else if (s.text.n && !s.text.bad) { answer = s.text.p; s.text = (struct buf){ 0 }; }
+            else if (s.ended && !s.n && !s.text.bad) { answer = strdup(""); fprintf(stderr, "direct: %s: it had nothing to say\n", model); }      /* (to "never mind": no fault) */
             if (!more && !answer) fprintf(stderr, "direct: %s: an answer without text\n", model);
         }
         json_free(&j); buf_free(&b); buf_free(&out); ai_free(&s);

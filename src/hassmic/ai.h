@@ -12,9 +12,9 @@
 /* A tool the AI uses.  args: a JSON object as text.  told: what came of it, NULL: not run yet */
 struct ai_use { char *id, *name, *args, *told; };
 /* What came of a request.  text: to be said, empty while it uses tools.  own: its turn as it wrote it, for the conversation.  refused: it
- * will not answer this one.  cut: it had to stop before its end, at a limit.  read: the tokens it says the request had, 0: it does not say.
+ * will not answer this one.  cut: it had to stop before its end, at a limit.  ended: it says that it came to its end by itself; without text it had nothing to say.  read: the tokens it says the request had, 0: it does not say.
  * mixed: what it thought stood before the answer without a beginning of its own, and only its end told them apart */
-struct ai_said { int refused, cut, mixed, n; long long read; struct ai_use *use; struct buf text, own; };
+struct ai_said { int refused, cut, ended, mixed, n; long long read; struct ai_use *use; struct buf text, own; };
 void ai_free(struct ai_said *s);
 /* one more use; 0, or -1: no memory */
 int  ai_add(struct ai_said *s, char *id, char *name, char *args, char *told);      /* takes the four, which are malloc's, also when it fails.  id and args may be missing (NULL), told: not run yet */

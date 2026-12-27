@@ -99,6 +99,10 @@ def scenes(way):
             yield "it counts as one question"
             for words in ("Fine.", "It is four. That is all.", "Yes \u2013 \"both\"!\nReally."): assert e.whole("Hm?", way.say(words)) == [words.replace("\n", " ")], e.said()
             yield "a short answer is said in one piece"
+            nothing = {Messages: {"content": [], "stop_reason": "end_turn"}, Responses: {"status": "completed", "output": [Responses.think]}, Chat: {"choices": [{"finish_reason": "stop", "message": {"role": "assistant", "content": None}}]}}[way]
+            assert e.whole("Never mind.", nothing) == [] and not e.page()["trouble"] and e.whole("Louder, and say nothing.", way.use(("call_1", "set_volume", {"how": "up_by", "amount": 1, "scale": "0 to 10"})), nothing) == [], e.said()
+            talk = e.ask("Still there?")[0][0]; assert "Never mind." not in str(talk) and "set_volume" in str(talk), talk
+            yield "nothing to say: nothing is said, and nothing is wrong"
             e.seen.clear(); e.browser.call("POST", "/api/direct", b"test 0"); e.until(e.asked, "the test"); e.until(lambda: e.page()["routes"][0]["tried"]["what"] == "none", "its result"); assert not e.asked()[0].get("stream")
             yield "the page's test asks as always"
         except BaseException: print(e.log()[-3000:]); raise
@@ -186,8 +190,8 @@ def odd(port):
         yield "it refuses in the middle: what was said stays, and nothing more of it"
         said = e.whole("Tell me.", {**Messages.say(text + " And th"), "stop_reason": "max_tokens"}); assert " ".join(said) == text + " There is more, but I stop here. Ask me to go on.", said
         yield "it ends at its limit: the whole sentences that came, each once, and that there is more"
-        said = e.whole("Nothing.", Messages.say("")); assert said == ["I didn't understand the answer from Ada."], said
-        yield "no words at all"
+        said = e.whole("Nothing.", {"content": [], "stop_reason": "pause_turn"}); assert said == ["I didn't understand the answer from Ada."], said
+        yield "no words at all, and it does not say that this was its end"
         def voice(h): give(h, b"{}", 500) if len(e.said()) > 1 else give(h, tone(5))
         e.voice = voice; pen = Pen(Messages, Messages.say(story(60)), rate=60); n = e.ends(); e.begin("A story.", pen); e.until(lambda: pen.gone, "the end of the request"); e.quiet(n); e.voice = None; assert len(e.said()) == 2 and e.page()["trouble"]["who"] == "Speaking", e.said()
         talk = [*Messages.talk(e.ask("And?") and e.asked()[0])]; heard = talk[-2][1]; assert story(60).startswith(heard) and 50 < len(heard) < 330, heard

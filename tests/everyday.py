@@ -223,7 +223,8 @@ class Speaker(Echo):
     spoke = lambda self: self.log().count("state: speaking -> ")
     def turn(self, words, script=()):
         """WORDS are said: all of the answer, and how long it took from the words to the voice"""
-        self.script[:] = script; n = self.spoke(); self.begin(words); self.until(self.said, f"an answer to {words!r}", 90)
+        self.script[:] = script; n, rest = self.spoke(), self.log().count(" -> idle"); self.begin(words); self.until(lambda: self.said() or self.log().count(" -> idle") > rest, f"an answer to {words!r}", 90)
+        if not self.said(): return "", 0                    # (it had nothing to say)
         self.until(lambda: self.spoke() > n, "the end of the answer", 90)
         heard, said = (next(s[3] for s in self.seen if s[0] == kind) for kind in ("heard", "said"))
         return " ".join(self.said()), said - heard
@@ -322,7 +323,7 @@ def one_try(ai, case, port, cert):
             out["turns"].append([t[0], None]); answer, s = e.turn(t[0], t[1:]); out["turns"][-1][1] = answer; out["times"].append(s)
         ended = time.time(); time.sleep(1.5)                # (a station that was stopped is hung up on by then)
         after = e.there(); bad, words = judge(case["want"], before, after, e, answer, began, ended); out["why"] = bad + words; out["changed"] = before != after
-        claims = not answer.rstrip().endswith("?") and not NOT.search(answer)
+        claims = answer and not answer.rstrip().endswith("?") and not NOT.search(answer)
         out["verdict"] = "right" if not bad and not words else "none" if e.talks and e.talks[-1]["status"] != 200 else "claimed" if (bad or case["want"].get("honest")) and claims else "wrong"
     except AssertionError as x: out["why"] = [f"no answer: {x}"]
     except Exception: out["why"] = ["the test itself failed: " + traceback.format_exc()]

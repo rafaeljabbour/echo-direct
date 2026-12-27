@@ -26,6 +26,7 @@ int duck_active(void) { return 0; }
 static _Atomic float ring = -1; static atomic_int heard;       /* an alarm's: what its station is multiplied by, and how often it was heard */
 float core_ring_music(int sound) { atomic_fetch_add(&heard, sound); return atomic_load(&ring); }
 float duck_gain(void) { return 1; }
+int speed_now(void) { return 150; }          /* (of an episode; no station is touched by it) */
 void duck_sleep(int s) { (void)s; }
 int duck_sleep_left(void) { return 0; }
 void music_duck(int16_t *s, size_t n, unsigned r, float *g, float t) { (void)s; (void)n; (void)r; (void)g; (void)t; }

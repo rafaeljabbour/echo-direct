@@ -35,7 +35,7 @@ int main(void)
             e = 10 * log10(e / (m ? MINUTE : MINUTE - 4 * NOISE_RATE)) - 90.3; if (!m) first = e; if (e < low) low = e; if (e > high) high = e;
             assert(peak < 32767 && peak > 1000);
         }
-        assert(fabs(first - (low + high) / 2) < 1.5 && high - low < 2);
+        assert(fabs(first - (low + high) / 2) < 1.5 && high - low < 3);        /* (the sea's waves are by chance: 1.3 between its minutes as a rule, 2 in three runs of a hundred) */
         if (k < 3) { double a = band(o, MINUTE, 500), b = band(o, MINUTE, 4000); assert(fabs((b - a) / 3 - slope[k]) < 0.5); }
         printf("%-12s %.1f dBFS, within %.1f dB over ten minutes\n", noise_name(k), first, high - low);
     }

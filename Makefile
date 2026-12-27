@@ -782,7 +782,7 @@ unit-spkgain:
 # internet radio's inside (direct_radio.c, direct_player.c) with stand-ins for the network and the core: rubbish from a station, calls
 unit-direct_radio:
 	@mkdir -p build
-	cc -O1 -g -Wall -Wextra -Wno-missing-braces -DBUF_GUARD -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc/hassmic -Isrc/include tests/unit/direct_radio_test.c src/hassmic/direct_hls.c src/hassmic/direct_buf.c src/hassmic/direct_podcast.c src/hassmic/direct_noise.c src/hassmic/direct_match.c src/hassmic/json.c -lm -lpthread -o build/direct_radio_test && build/direct_radio_test
+	cc -O1 -g -Wall -Wextra -Wno-missing-braces -DBUF_GUARD -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc/hassmic -Isrc/include tests/unit/direct_radio_test.c src/hassmic/direct_hls.c src/hassmic/direct_buf.c src/hassmic/direct_podcast.c src/hassmic/direct_noise.c src/hassmic/direct_match.c src/hassmic/direct_stretch.c src/hassmic/json.c -lm -lpthread -o build/direct_radio_test && build/direct_radio_test
 # stations in HLS (direct_hls.c): lists, files, a station that goes on over its faults, rubbish
 unit-direct_hls:
 	@mkdir -p build

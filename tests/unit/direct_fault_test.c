@@ -48,6 +48,8 @@ static const struct { int status; const char *body; enum trouble t; const char *
     { 529, "{\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"}}", T_DOWN, "Overloaded" },
     /* Gemini: 400 for a wrong key, 429 for a used up quota, a number as its code, and an array around it where the answer was to come in pieces */
     { 400, "{\"error\":{\"code\":400,\"message\":\"API key not valid. Please pass a valid API key.\",\"status\":\"INVALID_ARGUMENT\"}}", T_KEY, "API key not valid. Please pass a valid API key." },
+    { 400, "{\"error\":{\"code\":400,\"message\":\"Please pass a valid API key.\",\"status\":\"INVALID_ARGUMENT\"}}", T_KEY, "Please pass a valid API key." },      /* (what was given does not even look like one) */
+    { 429, "{\"error\":{\"message\":\"Too many requests for this API key\"}}", T_BUSY, "Too many requests for this API key" },
     { 429, "[{\"error\":{\"code\":429,\"message\":\"You exceeded your current quota, please check your plan and billing details.\",\"status\":\"RESOURCE_EXHAUSTED\"}}]", T_CREDIT,
       "You exceeded your current quota, please check your plan and billing details." },
     { 429, "{\"error\":{\"code\":429,\"message\":\"Resource has been exhausted (e.g. check quota).\",\"status\":\"RESOURCE_EXHAUSTED\"}}", T_BUSY, "Resource has been exhausted (e.g. check quota)." },

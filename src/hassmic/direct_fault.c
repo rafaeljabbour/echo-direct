@@ -34,7 +34,7 @@ static enum trouble trouble_from(int status, const char *code)
 {
     if (status == 402 || !strcmp(code, "insufficient_quota") || !strcmp(code, "billing_hard_limit_reached") || strcasestr(fault_said, "credit balance") ||
         strcasestr(fault_said, "usage limits") || strcasestr(fault_said, "exceeded your current quota") || (status == 429 && strcasestr(fault_said, "billing"))) return T_CREDIT;
-    if (status == 401 || status == 403 || !strcmp(code, "invalid_api_key") || strcasestr(fault_said, "api key not valid") || strcasestr(fault_said, "invalid api key") || strcasestr(fault_said, "incorrect api key")) return T_KEY;
+    if (status == 401 || status == 403 || !strcmp(code, "invalid_api_key") || (status != 429 && strcasestr(fault_said, "api key"))) return T_KEY;
     if (status == 429 || strstr(code, "rate_limit")) return T_BUSY;
     /* longer than the model takes: llama.cpp, Ollama, LM Studio, vLLM, OpenAI; Claude; Gemini (their words, read 2026-12) */
     if (strcasestr(fault_said, "context length") || strcasestr(fault_said, "context size") || strcasestr(fault_said, "context window") || strcasestr(fault_said, "prompt is too long") || strcasestr(fault_said, "input token count")) return T_ROOM;

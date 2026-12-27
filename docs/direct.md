@@ -131,6 +131,7 @@ We have not tried this on phones here; it is from ntfy's documentation.
 - **It starts softly** and is at full volume after half a minute, at 60 at least, even when the Echo is turned down. To choose that volume: **Sound** > **Separate volumes**.
 - **It can wake you with the radio**: "wake me at seven with CBC Radio One". If nothing is heard of the station for ten seconds, the alarm sound rings instead.
 - **It rings without the internet too**, and in Do not disturb.
+- **An Echo Show's clock shows the next one**: a bell and its time under the date, with the day if it is more than a day off. After "no alarm tomorrow" it is the one that rings after that. The clock is [**Clock when idle**](wiki/Echo-Show.md#clock-when-idle).
 
 > [!IMPORTANT]
 > **A power cut can stop it.** After one, the Echo needs the internet once to know the time. Until then no alarm rings. For a flight, set a second alarm.

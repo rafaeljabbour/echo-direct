@@ -14,6 +14,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <zlib.h>
 
 static int W = 960, H = 470, BAND = 10;
@@ -298,6 +299,13 @@ int main(int argc, char **argv)
     line("ck 1 1"); run(61000); png("clock");
     line("mute 1"); run(61000); png("clock_mute"); line("mute 0");
     line("h12 1"); run(61000); png("clock_12h"); line("h12 0");
+    /* the next alarm (al): soon, days off, with the words at the bottom and in 12-hour form */
+    { struct tm tm; time_t t = time(NULL) + 86400; localtime_r(&t, &tm); tm.tm_hour = 6; tm.tm_min = 30; tm.tm_sec = 0; t = mktime(&tm); if (t - time(NULL) > 86400) t -= 86400;
+      line("al %lld", (long long)t); run(100); png("clock_alarm");
+      line("lg de"); line("al %lld", (long long)t + 3 * 86400); run(100); png("clock_alarm_day"); line("lg -");
+      line("h12 1"); line("al %lld", (long long)t + 3 * 86400 + 6 * 3600); run(100); png("clock_alarm_12h"); line("h12 0"); line("al %lld", (long long)t);
+      line("dnd 1"); run(61000); png("clock_alarm_dnd"); line("dnd 0");
+      music_data(); run(61000); png("clock_alarm_music"); line("mx"); line("al 0"); run(61000); }
     line("lg ro"); run(61000); png("clock_ro"); line("lg -");        /* the date in the language spoken (lang.c) */
     line("p+ active-start 0"); run(400); png("clock_listening"); line("p- active-start");
     line("ck 0 5"); run(500);

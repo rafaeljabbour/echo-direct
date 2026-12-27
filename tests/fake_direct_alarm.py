@@ -199,6 +199,28 @@ def skip(port):
     finally: e.proc.kill()
 
 
+def shown(port):
+    """The line under the clock of an Echo with a screen (screen_alarm): which alarm it is told of; its screen's program is fake_screen.py's"""
+    tmp = tempfile.mkdtemp() + "/"; os.environ["HASSMIC"] = f"{ROOT}/build/hassmic-host-screen"; os.mkfifo(tmp + "fifo")
+    with open(tmp + "ui.sh", "w") as f: f.write(f"#!/bin/sh\nexec {sys.executable} {ROOT}/tests/fake_screen.py --ui {tmp}\n")
+    os.chmod(tmp + "ui.sh", 0o755); script = []
+    e = Clock(port, lambda service, j: script.pop(0) if script else text("Fine."), HASSMIC_SCREEN=tmp + "ui.sh", FAKE_UI_LOG=tmp + "log", FAKE_UI_FIFO=tmp + "fifo", HASSMIC_SCREEN_READY_MS="5000")
+    told = lambda: [int(x) for x in re.findall(rb"al (\d+)\n", open(tmp + "log", "rb").read().split(b"#start")[-1])]      # (the light band's bytes may come right before a line)
+    def say(words, name, **args): script[:] = [use(name, **args)]; e.ask(words)
+    def tells(at, what): e.until(lambda: told()[-1:] == [at], what)
+    try:
+        e.plan((0, 600, "tea"), (1, 700, "bins")); e.until(lambda: b"ck " in open(tmp + "log", "rb").read().split(b"#start")[-1], "the screen's program"); time.sleep(1); assert not told(), told()
+        yield "a timer and a reminder are no alarm: nothing is told"
+        e.plan((3, 9000, "late"), (3, 7200, "work", {"days": 127})); late, work = (t["due"] for t in e.left()); tells(work, "the earlier of two")
+        yield "of two alarms the one that rings first"
+        say("Not tomorrow.", "cancel_timer", number=2, kind="alarm", times="next"); tells(late, "the one that really rings next"); say("Cancel the late one.", "cancel_timer", number=1, kind="alarm"); again, = (t["due"] for t in e.left()); assert again > late; tells(again, "the day after")
+        yield "a next time that is left out is not shown: the one that really rings"
+        say("No alarm.", "cancel_timer", number=0, kind="alarm"); tells(0, "none")
+        yield "the last one is cancelled: the line goes"
+    except BaseException: print(told(), e.log()[-3000:]); raise
+    finally: e.proc.kill()
+
+
 def repeats(port):
     """Every other week, on a date, every few hours (direct_repeat.h; which days those are: tests/unit/direct_repeat_test.c)"""
     script = []; e = Clock(port, lambda service, j: script.pop(0) if script else text("Fine."))
@@ -448,4 +470,4 @@ def stepped(port):
     finally: e.proc.kill()
 
 
-if __name__ == "__main__": play([rings, quiet, named, snooze, change, repeats, missed, clocks, busy, talk, stepped, radio, nowhere, mute, hush, breaks, others, ring, skip], 26800)
+if __name__ == "__main__": play([rings, quiet, named, snooze, change, repeats, missed, clocks, busy, talk, stepped, radio, nowhere, mute, hush, breaks, others, ring, skip, shown], 26800)

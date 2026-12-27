@@ -72,6 +72,9 @@ int  screen_keep_on(void);
 int  screen_clock(int set);
 int  screen_sleep_min(int set);
 int  screen_saver(void);
+/* When the next alarm rings (Unix time), 0 none: a small line under the clock's date.  Whoever keeps alarms says it, as
+ * often as they like; never told, there is no line.  Any thread */
+void screen_alarm(long long at);
 /* Wi-Fi motion for the screen (wifimotion.c, the feature on): screen_motion_keep, "Motion keeps the screen on": while it
  * moves the timeout above does not run out (ring_band.c tells PowerManager of activity, the UI holds back the clock),
  * so idle is that long without motion (plus the sensor's own 30 s); screen_motion_wake, "Motion wakes the screen": a

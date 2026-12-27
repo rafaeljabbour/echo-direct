@@ -120,6 +120,7 @@ static int clock_big, sleep_min = 5;                            /* (lock) */
  * ends the clock */
 static int motion_keep, motion_wake, moving;                    /* (lock) */
 static unsigned mo_gen, mo_sent;
+static long long alarm_at, alarm_sent;                          /* (lock) the next alarm ("al"), 0 none */
 static atomic_int ui_front;                                     /* the UI's "front": its face in front, the timeout the UI's */
 static atomic_int slept;                                        /* the UI's "slept": the drawer put the screen out (screen.h) */
 static atomic_int ui_keep;                                      /* the UI's "keep": its Party tab shows the guests' QR code, */
@@ -337,6 +338,13 @@ int screen_clock(int set) { return setting(&clock_big, set, 0, 1); }
 int screen_sleep_min(int set) { return setting(&sleep_min, set, 0, 120); }
 int screen_motion_keep(int set) { return setting(&motion_keep, set, 0, 1); }
 int screen_motion_wake(int set) { return setting(&motion_wake, set, 0, 1); }
+
+void screen_alarm(long long at)
+{
+    pthread_mutex_lock(&lock);
+    if (at != alarm_at) { alarm_at = at; kick(); }
+    pthread_mutex_unlock(&lock);
+}
 
 int screen_slept(void) { return atomic_load(&slept) && !atomic_load(&gave_up); }
 
@@ -880,7 +888,7 @@ static void *writer(void *arg)
             band = want; up_at = mono_ms(); fails++; again++;
             pthread_mutex_lock(&lock);                          /* all of it again */
             for (int i = 0; i < npats; i++) { pats[i].told = pats[i].came = 0; pats[i].sent = pats[i].on ? pats[i].gen - 1 : pats[i].gen; }
-            tz_sent = lang_sent = meta_sent = prog_sent = ctl_sent = art_sent = gone_sent = band_sent = 0; home_told = 0;
+            tz_sent = lang_sent = meta_sent = prog_sent = ctl_sent = art_sent = gone_sent = band_sent = 0; home_told = 0; alarm_sent = 0;
             words_sent = words_gen - 1; wo_sent = wo_gen - 1; mo_sent = mo_gen - 1;
             atomic_store(&hide_req, 0); nhidden = -1;             /* (a new UI shows them) */
             atomic_store(&slept, 0); atomic_store(&ui_keep, 0);   /* (the UI that said so is gone: it cannot unsay it) */
@@ -940,6 +948,7 @@ static void *writer(void *arg)
         }
         if (wo_sent != wo_gen) { put(&o, "wo %d %d %d", words_on, timers_show, words_hold); put(&o, "ck %d %d", clock_big, sleep_min); mo_sent = mo_gen - 1; wo_sent = wo_gen; }
         if (mo_sent != mo_gen) { put(&o, "mo %d %d %d", moving, motion_keep, motion_wake); mo_sent = mo_gen; }
+        if (alarm_sent != alarm_at) { put(&o, "al %lld", alarm_at); alarm_sent = alarm_at; }
         if (words_sent != words_gen) {                          /* (in this order: the UI takes ws as the end of a change) */
             put_words(&o, now); words_sent = words_gen; at_sent = 0;
         }

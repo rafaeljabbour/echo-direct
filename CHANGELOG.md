@@ -2,6 +2,11 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-27 — The next alarm on the Show's clock
+
+- **A small bell and "06:30" under the date** of the clock that an Echo Show shows when idle, with the day if the alarm is more than a day off. No alarm, no line. After "no alarm tomorrow" it shows the one that really rings next.
+- Tried on a PC with the Echo's own drawing code, not on a real Show yet.
+
 ## 2026-12-27 — Before you start
 
 - **What you do by hand, and what the installer does**, [in order](docs/start.md#what-happens-in-this-order), before the first command.

@@ -187,6 +187,7 @@ struct scene {
      * anything else happens (mo_skip, cleared by scene_active: a touch, the drawer, a request...) */
     int moving, mo_keep, mo_skip;
     int slept;                          /* the drawer's Screen off put the screen out, not on since ("slept", scene_screen) */
+    long long alarm_at;                 /* "al": when the next alarm rings (Unix time), 0 none: a line of the clock (face.c) */
     char lang[8];                       /* "lg": the language spoken at home, for the date (lang.c); "" English */
     char name[64], timers[256], peer[64], home[96], act[64], web[96];
     /* music as Sendspin tells it (scene.h: mt, mp, mc, art) */
@@ -275,7 +276,7 @@ void fmt_time(char *out, size_t n, long long ms);
 /* widgets.c */
 enum { IC_PLAY, IC_PAUSE, IC_NEXT, IC_PREV, IC_SHUFFLE, IC_REPEAT, IC_REPEAT1, IC_NOTE, IC_QUEUE, IC_LIBRARY, IC_SEARCH,
        IC_SPEAKER, IC_SPEAKERS, IC_HOME, IC_MOON, IC_POWER, IC_BACK, IC_CLOSE, IC_PLUS, IC_CHECK, IC_RADIO, IC_MIC,
-       IC_PERSON, IC_ALBUM, IC_LIST, IC_BACKSPACE, IC_SHIFT, IC_FACE, IC_MORE, IC_GROUP, IC_DISC, IC_QR };
+       IC_PERSON, IC_ALBUM, IC_LIST, IC_BACKSPACE, IC_SHIFT, IC_FACE, IC_MORE, IC_GROUP, IC_DISC, IC_QR, IC_BELL };
 void icon(struct scene *s, int id, int which, float cx, float cy, float r, uint32_t col, uint32_t bg);   /* id .. id + 7 */
 /* id .. id + 9 (its icon from id + 1); round_button id .. id + 8 */
 void button(struct scene *s, int id, float x0, float y0, float x1, float y1, const char *label, int ic, uint32_t bg, uint32_t fg, int act, int arg);

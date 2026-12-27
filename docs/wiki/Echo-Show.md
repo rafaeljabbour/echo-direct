@@ -142,6 +142,8 @@ speak](Wake-words.md#the-language-you-speak)).
 - **When it comes**: after **Screen › When idle › Screen sleeps after** (5 minutes by default, up to 120; 0: never),
   or after 1 minute with the microphone off or in Do not disturb (the clock then says so on a line under it). Until
   then the face shows as always. Timers on the screen keep it on, whatever this says.
+- **The next alarm** stands under the date, a bell and its time, with the day if it is more than a day off. Only
+  [without Home Assistant](../direct.md#alarms), which has no alarms to tell of.
 - **The time** is in Home Assistant's time zone, 12-hour where the face's clock is.
 - **What brings the face back**: a touch on the clock (that touch does nothing else), and anything the Echo does: a
   request, a ringing timer (with its **Stop**), a Drop In, the volume, music starting.

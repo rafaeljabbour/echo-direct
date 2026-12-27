@@ -152,6 +152,7 @@ net.c net_home_name
 plugin_store.c ps_utf8_char
 plugin_store.c ps_utf8_mend
 resample.c music_duck
+screen.c screen_alarm
 screen.c screen_card
 screen.c screen_words
 screen.c screen_words_at

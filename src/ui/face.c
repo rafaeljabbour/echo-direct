@@ -140,9 +140,9 @@ static uint32_t hue(float h)
     }
 }
 
-static void clock_text(struct scene *s, char *out, size_t n)
+static void clock_text(struct scene *s, time_t t, char *out, size_t n)
 {
-    time_t t = time(NULL); struct tm tm; localtime_r(&t, &tm);
+    struct tm tm; localtime_r(&t, &tm);
     if (s->h12) snprintf(out, n, "%d:%02d", tm.tm_hour % 12 ? tm.tm_hour % 12 : 12, tm.tm_min);
     else snprintf(out, n, "%02d:%02d", tm.tm_hour, tm.tm_min);
 }
@@ -287,23 +287,37 @@ static void miniplayer(struct scene *s)
     }
 }
 
-/* the time as large as the screen takes it, the date under it, and at the bottom what plays or why it is quiet */
+/* "al": the next alarm, a bell and its time as this clock writes times; the day before it when that is more than a day off */
+static void next_alarm(struct scene *s, time_t now, float y, float px)
+{
+    char at[16], day[32], b[64]; time_t t = (time_t)s->alarm_at; struct tm tm; localtime_r(&t, &tm);
+    clock_text(s, t, at, sizeof at);
+    if (t - now > 86400) snprintf(b, sizeof b, "%s %s", ui_day_short(day, sizeof day, tm.tm_wday, s->lang), at);
+    else snprintf(b, sizeof b, "%s", at);
+    float bell = 0.8f * px, gap = 0.3f * px, x = (s->w - bell - gap - (float)text_measure(s, b, px, 0)) / 2;
+    icon(s, ID_FACE + 42, IC_BELL, x + bell / 2, y + px / 2, bell / 2, DIM, BG);
+    text(s, ID_FACE + 50, b, px, 0, s->w, x + bell + gap, y, 0, DIM, 255);
+}
+
+/* the time as large as the screen takes it, the date under it, then the next alarm, and at the bottom what plays or why it is quiet */
 static void big_clock(struct scene *s, int m)
 {
     float w = s->w, h = s->h; char clk[16], day[64];
     time_t t = time(NULL); struct tm tm; localtime_r(&t, &tm);
-    clock_text(s, clk, sizeof clk);
+    clock_text(s, t, clk, sizeof clk);
     ui_date(day, sizeof day, &tm, s->lang);
     /* 0.56 of the height fits the Shows' 960 x 454; a narrower screen takes it smaller.  Measured on "88:88" so the
      * digits keep one size all day (a tabular look without a tabular font).  With the music's bar at the bottom
-     * (0.79 of the height down) the clock is a little smaller and higher, or the date touched it */
-    int player = m == M_IDLE && s->music && (s->title[0] || s->mstate);
-    float px = (player ? 0.48f : 0.56f) * h, fit = (float)text_measure(s, "88:88", px, 0);
+     * (0.79 of the height down) the clock is a little smaller and higher, or the date touched it; so it is with an
+     * alarm's line and words at the bottom, and higher still, for that line has to fit in between */
+    int player = m == M_IDLE && s->music && (s->title[0] || s->mstate), alarm = s->alarm_at > t, small = player || (alarm && m != M_IDLE);
+    float px = (small ? 0.48f : 0.56f) * h, fit = (float)text_measure(s, "88:88", px, 0);
     if (fit > 0.92f * w) px *= 0.92f * w / fit;
     const struct ui_text *mask = text_mask(s, clk, px, 0, w);
-    float th = mask ? (float)mask->h : px, cy = (player ? 0.34f : 0.40f) * h;
+    float th = mask ? (float)mask->h : px, cy = (small ? alarm ? 0.31f : 0.34f : 0.40f) * h;
     text(s, ID_FACE + 40, clk, px, 0, w, w / 2, cy - th / 2, 1, FG, 255);
     text(s, ID_FACE + 41, day, 0.085f * h, 0, 0.9f * w, w / 2, cy + th / 2 + 0.03f * h, 1, DIM, 255);
+    if (alarm) next_alarm(s, t, cy + th / 2 + 0.137f * h, 0.07f * h);
     if (m == M_MUTE) text(s, ID_FACE + 10, "Microphone off", U(30), 0, 0.8f * w, w / 2, 0.87f * h - U(15), 1, RED, 255);
     else if (m == M_DND) text(s, ID_FACE + 10, "Do not disturb", U(30), 0, 0.8f * w, w / 2, 0.87f * h - U(15), 1, gfx_scale(VIOLET, 0.8f), 255);
     else if (player) miniplayer(s);
@@ -323,7 +337,7 @@ int face_view(struct scene *s, float dt)
     if (clock_mode(s, m)) { big_clock(s, m); return 0; }      /* nothing moves: redrawn at the minute (scene.c) */
     moving = eyes(s, m, dt);
     caption(s, m, &used);
-    clock_text(s, clk, sizeof clk);
+    clock_text(s, time(NULL), clk, sizeof clk);
     if (!used && s->music && (s->title[0] || s->mstate)) miniplayer(s), used = 1;
     if (used) text(s, ID_FACE + 20, clk, U(33), 0, s->w, s->w - U(28), U(14), 2, DIM, 255);
     else text(s, ID_FACE + 20, clk, U(47), 0, s->w, s->w / 2.0f, 0.83f * s->h, 1, DIM, 255);

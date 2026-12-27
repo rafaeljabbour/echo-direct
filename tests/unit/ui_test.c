@@ -282,6 +282,17 @@ int main(int argc, char **argv)
     msg("ck 1 1"); run(500); assert(!S->saver_on);
     run(30000); assert(!S->saver_on);                           /* half the timeout: still the face */
     run(31000); assert(S->saver_on); ppm("clock", inc);
+    /* the next alarm (al) under the date, as the clock writes times, with its day when it is more than a day off; gone
+     * with its time, and none told: no line */
+    {   time_t t = time(NULL), at = t + 7200; struct tm tm; char b[40]; char *h12 = "%d:%02d";
+        assert(S->n[S->cur] == 3);                              /* the ground, the time, the date: as without alarms */
+        snprintf(b, sizeof b, "al %lld", (long long)at); msg(b); run(300); assert(S->saver_on); ppm("clock_alarm", inc);
+        localtime_r(&at, &tm); snprintf(b, sizeof b, " %02d:%02d", tm.tm_hour, tm.tm_min); assert(drawn_text(b + 1) && !drawn_text(b));
+        msg("h12 1"); run(300); snprintf(b, sizeof b, h12, tm.tm_hour % 12 ? tm.tm_hour % 12 : 12, tm.tm_min); assert(drawn_text(b)); msg("h12 0");
+        at = t + 3 * 86400; snprintf(b, sizeof b, "al %lld", (long long)at); msg("lg de"); msg(b); run(300);
+        char d[16]; localtime_r(&at, &tm); snprintf(b, sizeof b, "%s %02d:%02d", ui_day_short(d, sizeof d, tm.tm_wday, "de"), tm.tm_hour, tm.tm_min); assert(drawn_text(b)); msg("lg -");
+        snprintf(b, sizeof b, "al %lld", (long long)t - 1); msg(b); run(300); assert(S->n[S->cur] == 3);
+        msg("al 0"); run(300); assert(S->n[S->cur] == 3 && S->saver_on); }
     f0 = frames; run(20000);
     printf("clock: %d frames in 20 s\n", frames - f0);
     assert(frames - f0 <= 2);                                   /* a minute's turn at most, not a blink every few s */

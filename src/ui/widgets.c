@@ -131,6 +131,14 @@ void icon(struct scene *s, int id, int which, float cx, float cy, float r, uint3
         arc(s, id + 1, cx, cy - 0.12f * r, 0.55f * r, t, 0.1f, PI - 0.1f, col, 255);
         rrect(s, id + 2, cx - t / 2, cy + 0.42f * r, cx + t / 2, cy + 0.85f * r, t / 2, col, 255);
         break;
+    case IC_BELL: {                                             /* its dome, its side, its rim, the clapper */
+        float b[] = { cx - 0.5f * r, cy - 0.3f * r, cx + 0.5f * r, cy - 0.3f * r, cx + 0.66f * r, cy + 0.45f * r, cx - 0.66f * r, cy + 0.45f * r };
+        rrect(s, id, cx - 0.5f * r, cy - 0.8f * r, cx + 0.5f * r, cy + 0.2f * r, 0.5f * r, col, 255);
+        poly(s, id + 1, b, 4, col, 255);
+        rrect(s, id + 2, cx - 0.82f * r, cy + 0.36f * r, cx + 0.82f * r, cy + 0.54f * r, 0.09f * r, col, 255);
+        rrect(s, id + 3, cx - 0.2f * r, cy + 0.64f * r, cx + 0.2f * r, cy + 0.88f * r, 0.12f * r, col, 255);
+        rrect(s, id + 4, cx - 0.1f * r, cy - 0.98f * r, cx + 0.1f * r, cy - 0.7f * r, 0.1f * r, col, 255);
+    } break;
     case IC_PERSON:
         rrect(s, id, cx - 0.36f * r, cy - 0.85f * r, cx + 0.36f * r, cy - 0.13f * r, 0.36f * r, col, 255);
         rrect(s, id + 1, cx - 0.75f * r, cy + 0.05f * r, cx + 0.75f * r, cy + 1.2f * r, 0.6f * r, col, 255);

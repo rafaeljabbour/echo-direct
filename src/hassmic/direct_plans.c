@@ -24,6 +24,7 @@
 #include "direct_repeat.h"
 #include "direct_talk.h"
 #include "direct_state.h"
+#include "screen.h"
 #include "statefile.h"
 
 /* ---------------------------------------------------------------- the time */
@@ -260,6 +261,8 @@ static void *watch(void *arg)
             if (late) fprintf(stderr, "direct: a %s was due long ago: let go\n", k->name);
         }
         if (changed) save();
+        time_t next = 0; for (int i = 0; i < nitems; i++) if (items[i].kind == ITEM_ALARM && at(&items[i]) > now && (!next || at(&items[i]) < next)) next = at(&items[i]);
+        screen_alarm(next);
         if (waits) hook.due();
         pthread_mutex_unlock(&items_lock);
         usleep(200000);

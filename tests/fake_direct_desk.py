@@ -457,7 +457,11 @@ desk.json.dump = lambda o, f, **k: (note(f), j(o, f, **k)); shutil._USE_CP_SENDF
             assert "The agent in mill works." in said and "The agent in farm is open and has nothing to do." in said and "The agent in pause works." in said and "gone" not in said and set(card) == {"mill", "farm", "pause"}, (said, card)
             yield "the list wins over what the hooks told long ago: answered at the screen, stopped there, or its window closed; and the hooks know that one which rests goes on by itself"
             its("hangs"); t = time.time(); said, card = now(); assert time.time() - t < 4 and "The agent in farm waits at the screen for a permission, since" in said, (time.time() - t, said)
-            echo.until(lambda: not [p for p in os.listdir("/proc") if p.isdigit() and os.path.exists(f"/proc/{p}/environ") and b"sleep\x0030" in open(f"/proc/{p}/cmdline", "rb").read() and at("pretend").encode() in open(f"/proc/{p}/environ", "rb").read()], "the end of the list that hung, with what it had started", 5)
+            def hangs(p):
+                """The program P is the list that hung, or what it started.  (One that ends meanwhile is not, nor one of another test beside this one, which cannot be read)"""
+                try: return b"sleep\x0030" in open(f"/proc/{p}/cmdline", "rb").read() and at("pretend").encode() in open(f"/proc/{p}/environ", "rb").read()
+                except OSError: return False
+            echo.until(lambda: not [p for p in os.listdir("/proc") if p.isdigit() and hangs(p)], "the end of the list that hung, with what it had started", 5)
             for bad in ("5", "{}", '[{"pid": 5}]', "[1]"): open(listing, "w").write(bad); assert "The agent in farm waits at the screen" in now()[0]
             yield "a list that does not come, or that nobody can read: the answer comes in time all the same, from the hooks, and nothing goes on running"
             about = lambda: (lambda n: (Relay.asks.append({"jsonrpc": "2.0", "id": n, "method": "tools/list"}), echo.until(lambda: Relay.answers.pop(n, None), "the desk's tools"))[1]["result"]["tools"][0])(f"test-{next(ids)}")

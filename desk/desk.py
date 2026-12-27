@@ -545,7 +545,7 @@ def answered_there(w):
     state = (listed(at["tool"]) or {}).get(w["agent"][1], (None, None))[1]
     if state == STATES[0]: at["waited"] = True
     elif state and at["waited"]: w["left"] = True; log(f"{w['project']}: answered at the screen")
-    if now - wrote > 2: at["wrote"] = wrote                 # (its list may be a moment behind)
+    if state and now - wrote > 2: at["wrote"] = wrote       # (its list may be a moment behind, or did not come: it is read again)
     at["next"] = time.time() + 2
 
 

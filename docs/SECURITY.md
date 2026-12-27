@@ -1036,22 +1036,33 @@ alarms and reminders, a routine among what it deletes.
 
 ### Coding agents
 
-**AI** > **Coding agents** connects a computer both ways: it gets a token as above, and the Echo's AIs get its tools,
+**AI** > **Coding agents** connects a computer both ways: it uses the Echo's tools as above, and the Echo's AIs get its tools,
 as with a service under **Connections** ([Coding agents](wiki/Coding-agents.md)). The computer goes to the Echo for
 both. The Echo never goes to the computer.
 
 - **The code.** The button makes one of 128 random bits, for a browser that is logged in only. It works once and for
   ten minutes, a new one ends the one before, and the Echo keeps its hash, in memory. Somebody in your network
-  without it gets nothing, and it cannot be guessed. A web page in a browser cannot use it or the tokens: the
-  Echo refuses every request that a page sends there.
+  without it gets nothing, and it cannot be guessed. It reaches the page sealed for your browser and the computer by
+  your hand, and is never sent from there: the computer proves that it has it. A web page in a browser cannot use
+  it: the Echo refuses every request that a page sends there.
 - **The line.** It fetches the program from GitHub over HTTPS, from the very commit the Echo's software was built
   from, so nobody can swap it later. Where the computer has no Python, it fetches one with uv, whose release is
   checked against a checksum that the same commit holds. It shows what it would change, and changes nothing
   without your yes at the keyboard.
-- **The token.** Each computer has its own, and **Disconnect** ends that one alone, at once. The computer keeps it in
-  `.echo-desk/desk.json`, readable for you only. Like the page's token it crosses your network unencrypted. It goes
-  to the Echo's address alone, and should that address change, to the device that answers to the Echo's name in
-  your network.
+- **The key.** The computer does what the Echo's answers say, and that can be a task for a coding agent. So each
+  answer has to prove that the Echo sent it. The computer and the Echo share a key, which both make of the code and
+  which is never sent. Every request carries a sum that only the key gives, over what is sent, a count and a random
+  value; the Echo's answer carries one over that random value and what it answers. A laptop in another network,
+  where something else has the Echo's address or name, sends nothing that can be used, takes no answer, says so
+  once in its log and tries again later. A request or answer that somebody recorded is worth nothing a second time,
+  also after the Echo restarted, and one that was changed or cut is dropped.
+- **What that does not hide.** The traffic is not encrypted: somebody in your network can read what is asked and
+  answered, a task or the name of a project, as with the page's token. They cannot change it or add to it.
+- **Where the key is.** On the computer in `.echo-desk/desk.json`, readable for you only, and on the Echo in a file
+  that root can read. Each computer has its own, and **Disconnect** ends that one alone, at once. Whoever reads
+  either file can be that computer to the Echo and the Echo to that computer.
+- **Other programs with a token** (Home Assistant, a script) are as before: the token goes with each request, and
+  they do nothing the Echo tells them.
 - **No open port.** The program on the computer listens for the computer itself only, for the coding agent's
   messages. It waits at the Echo for what an AI asks of it. Each computer holds one place there, a wait ends after
   half a minute, and what is not answered within some seconds is given up, so a computer cannot hold the Echo up.

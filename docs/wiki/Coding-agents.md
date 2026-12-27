@@ -62,6 +62,9 @@ A voice has no name on it: a guest, a child or the television can say "allow". S
   waits at your screen, and the Echo says only "a command" or "a file", never their words.
 - **It may hand a task** to a project you named. The task is said back first, and starts only with the number.
 - **It may hear a sentence or two** of what an agent wrote, without code, paths, or what looks like a key.
+- **Only your Echo can ask the computer for anything.** The two share a key from the moment you paste the line. It
+  is never sent, and the computer drops every answer that does not prove it. On a laptop in another network nothing
+  happens, and at home it is there again within a minute.
 - **Whoever hears the number can say it.** Keep your permission settings narrow, and switch tasks by voice off when you
   have guests.
 
@@ -84,8 +87,8 @@ How it is protected, and what leaves the house: [Security](../SECURITY.md#coding
 - **The Echo says nothing when an agent waits.** You touched the keyboard in the last minute, the Echo is on
   **Do not disturb**, or the coding agent was started before you connected it.
 - **The page says "Off or away now".** The computer is off, asleep or in another network. Back again, it is there
-  within a minute, by itself. If it stays away though it is on, it was connected before 28 December 2026: press
-  **Connect a coding agent…** and paste the new line.
+  within a minute, by itself. If it stays away though it is on, it was connected before 28 December 2026, or
+  **Disconnect** was pressed: press **Connect a coding agent…** and paste the new line.
 - **The Echo has a new address.** The desk finds it by its name, within some minutes. Where the computer cannot look
   up such names, as inside WSL, press **Connect a coding agent…** again and paste the new line.
 - **"Done" is not said.** One agent of the project still counts as working: one that set itself a time to go on never

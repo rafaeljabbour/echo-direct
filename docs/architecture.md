@@ -159,7 +159,8 @@ only the Echo holds the token. What is missing is signing in, for services witho
 
 **A service that cannot be reached, but reaches the Echo** (built, `direct_held.c`): a program on a computer behind a firewall, such as
 the desk of the coding agents. It waits at `/mcp` for what is asked of it, and answers with a request of its own. It is a transport
-behind `direct_mcp.c`: its connection has an address that begins with `held:`, and nothing else knows.
+behind `direct_mcp.c`: its connection has an address that begins with `held:`, and nothing else knows. Such a program does what the
+Echo's answers say, so it sends no token: both sides prove a shared key with every request and answer (`direct_serve.c`).
 
 **In: other programs use the Echo** (built, `direct_serve.c`). The Echo offers its own tools at `/mcp`: say something, set a timer, play,
 announce. Claude Code, T3 Code or a script can use it. Off until switched on, with a token of its own, because

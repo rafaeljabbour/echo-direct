@@ -26,7 +26,7 @@ static void expire(void) { if (turns && mono() - turn_at > patience(FORGET_S) / 
 /* DID as the conversation keeps it: without what a tool told that strangers wrote (tools_did's "outside").  Such text is for the question that read it, in which
  * the tools take care (direct_tools.c tools_run); no later question, with every tool open again, finds it here.  That the tool was used stays, or the AI takes its
  * own answer for made up, and it can use it again.  To be freed; NULL: no memory, or not what tools_did writes */
-#define GONE "(what it told was text from outside, kept for that question only: use the tool again if you need it)"
+#define GONE "{\\\"gone\\\":\\\"what it told was text from outside, kept for that question only: use the tool again if you need it\\\"}"      /* (JSON, as all that a tool tells; inside a JSON string here) */
 static char *did_kept(const char *did)
 {
     struct buf all = { 0 }, kept = { 0 }; struct json j = { 0 };

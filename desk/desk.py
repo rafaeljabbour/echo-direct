@@ -118,9 +118,16 @@ def load(path):
     for k in [k for k in CONF if k not in new]: del CONF[k]
 
 
+def private(path):
+    """PATH anew, to be written: nobody else can read it, from its first moment"""
+    try: os.remove(path)
+    except FileNotFoundError: pass
+    return open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8")
+
+
 def save(conf, path):
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(os.open(path + ".new", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f: json.dump(conf, f, indent=2); f.write("\n")
+    with private(path + ".new") as f: json.dump(conf, f, indent=2); f.write("\n")
     until = time.time() + 5
     while True:
         try: return os.replace(path + ".new", path)
@@ -133,7 +140,7 @@ def save(conf, path):
 def changed(path):
     """The settings as they are now, to be changed: written when that is done, unless it went wrong.  One at a time, whichever program it is, so nobody's change is
     lost: the system itself lets go of the lock when its holder ends"""
-    with open(path + ".lock", "a") as f:
+    with open(os.open(path + ".lock", os.O_RDWR | os.O_CREAT, 0o600), "r+") as f:      # (who can open it can hold it)
         if os.name == "nt":
             import msvcrt
             while True:
@@ -251,7 +258,7 @@ TOOLS = {
               "edits": lambda folder: 'sandbox_mode = "workspace-write" in ' + os.path.join(os.environ.get("CODEX_HOME") or os.path.expanduser("~/.codex"), "config.toml"),
               "argv": lambda session: ["exec", "--json"] + (["resume", session] if session else []) + ["-"],
               "hooks": lambda: os.path.join(os.environ.get("CODEX_HOME") or os.path.expanduser("~/.codex"), "hooks.json"),
-              "handler": lambda seconds: {"type": "command", "command": f'"{console()}" "{ME}" -c "{CONF["file"]}" hook codex', "timeout": seconds},
+              "handler": lambda seconds: {"type": "command", "command": f'"{console()}" -I "{ME}" -c "{CONF["file"]}" hook codex', "timeout": seconds},
               "ours": lambda h: re.search(r'desk\.py" -c ".*" hook codex$', str(h.get("command", ""))), "lacks": ("StopFailure", "PostToolUse"), "then": "Codex runs a new hook only once you trust it: open /hooks there."},
 }
 EVENTS = {"PermissionRequest": lambda: CONF["wait_s"] + 30, "PostToolUse": lambda: 5, "UserPromptSubmit": lambda: 5, "Stop": lambda: 10, "StopFailure": lambda: 5, "Interrupt": lambda: 3, "SessionEnd": lambda: 3}      # (seconds the tool waits for us)
@@ -1061,9 +1068,9 @@ def planned(tool, path, on):
 
 def write(path, new):
     there = os.path.exists(path); to = os.path.realpath(path)      # (a link stays one: some keep their settings elsewhere)
-    if there: shutil.copy(path, path + ".before-desk")
+    if there: private(path + ".before-desk").close(); shutil.copy(path, path + ".before-desk")      # (its rights come with it, once it is full)
     os.makedirs(os.path.dirname(to), exist_ok=True)
-    with open(to + ".new", "w", encoding="utf-8") as f: json.dump(new, f, indent=2); f.write("\n")
+    with private(to + ".new") as f: json.dump(new, f, indent=2); f.write("\n")
     if there: shutil.copymode(to, to + ".new")
     os.replace(to + ".new", to)
 

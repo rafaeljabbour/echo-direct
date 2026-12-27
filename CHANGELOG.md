@@ -17,6 +17,8 @@ What changed for people using the Echo, newest first. Details and measurements a
 - **"Forget all" and "Past conversations" switched off also end the conversation that is going on.** Its last half hour still went along with the next question.
 - **A text from outside cannot set a volume until some time**: it would have stood above night mode.
 - Since reminders can repeat until they are done, **their words go to your phone, too**, if "Tell me when nobody stops an alarm or a timer" is switched on: with ntfy.sh, that is its server.
+- **The program on your computer:** nobody else who uses that computer can hold up `desk work off` or read a coding tool's settings while they are written, and a project's own files are never run by Codex's hook.
+  Codex takes that hook for a new one: trust it once more under `/hooks`.
 
 ## 2026-12-27 — Start a conversation in any language
 

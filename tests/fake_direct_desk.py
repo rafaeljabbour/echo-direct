@@ -218,7 +218,7 @@ def main(part):
             s = json.load(open(at("claude", "settings.json"))); args = ["-I", DESK_PY, "-c", conf, "hook", "claude"]
             assert s["model"] == "m" and s["hooks"]["Stop"][0] == mine["hooks"]["Stop"][0] and [s["hooks"][e][-1]["hooks"][0]["args"] for e in EVENTS] == [args] * 7 and [e for e in EVENTS if "matcher" in s["hooks"][e][-1]] == ["PostToolUse"] and s["hooks"]["PostToolUse"][0]["matcher"] == "AskUserQuestion" and s["hooks"]["PermissionRequest"][0]["hooks"][0]["timeout"] > c["wait_s"], s
             assert json.load(open(at("claude", "settings.json.before-desk"))) == mine and '"PermissionRequest": {"hooks": [{"type": "command"' in shown
-            x = json.load(open(at("codex", "hooks.json")))["hooks"]; assert set(x) == set(EVENTS) - {"StopFailure", "PostToolUse"} and x["Stop"][0]["hooks"][0]["command"].endswith(f'"{DESK_PY}" -c "{conf}" hook codex') and "open /hooks" in shown, x
+            x = json.load(open(at("codex", "hooks.json")))["hooks"]; assert set(x) == set(EVENTS) - {"StopFailure", "PostToolUse"} and x["Stop"][0]["hooks"][0]["command"].endswith(f'" -I "{DESK_PY}" -c "{conf}" hook codex') and "open /hooks" in shown, x
             assert 'Now start your coding agent anew, then say: "Alexa, what are my agents doing?"' in shown and "The Echo speaks up by itself when an agent needs you or is done." in shown and "Tasks by voice for" not in shown, shown
             page = echo.page(); [conn] = page["connections"]; assert page["serves"] and page["programs"] == [name] and (conn["title"], conn["url"], conn["has_key"], conn["up"]) == (name, f"held:{name}", False, True) and page["there"] == [name], page["connections"]
             assert heard("Your coding agents can reach you here now") and lent() == ["agents", "answer", "reply", "said"], lent()
@@ -336,6 +336,12 @@ def main(part):
             for p in [cli("work", at(f"many-{i}")) for i in range(12)]: p.communicate(timeout=30); assert not p.returncode
             c = json.load(open(conf)); assert sorted(c["projects"]) == sorted(f"many-{i}" for i in range(12)) and c["work"] and c["agents_key"], c["projects"]
             yield "twelve that change the desk's settings at the same moment: nobody's change is lost"
+            if os.name != "nt":                             # (Windows has other rights: a user's folder is that user's)
+                f = at("claude", "private.json"); open(f, "w").write('{"env": {"KEY": "k"}}'); os.chmod(f, 0o600); open(f + ".before-desk", "w").close(); rights = lambda p: os.stat(p).st_mode & 0o777
+                look = """import os, shutil, sys; sys.path.insert(0, sys.argv[1]); import desk; j, c, seen = desk.json.dump, shutil.copyfileobj, []; note = lambda f: seen.append(os.fstat(f.fileno()).st_mode & 0o777)
+desk.json.dump = lambda o, f, **k: (note(f), j(o, f, **k)); shutil._USE_CP_SENDFILE = shutil._USE_CP_COPY_FILE_RANGE = False; shutil.copyfileobj = lambda a, b, *k: (note(b), c(a, b, *k)); desk.write(sys.argv[2], {}); print(seen)"""
+                r = subprocess.run([sys.executable, "-c", look, os.path.dirname(DESK_PY), f], capture_output=True, text=True); assert r.stdout == f"{[0o600] * 2}\n" and rights(f) == rights(f + ".before-desk") == 0o600 and rights(conf + ".lock") == 0o600, (r, rights(conf + ".lock"))
+            yield "nobody else on the computer can read a tool's settings while they are written, nor hold the lock of the desk's own"
         elif part == "words":
             os.mkdir(at("blog", ".git")); connected("y\n\n", at("blog")); c = json.load(open(conf)); assert "Tasks by voice for blog? [y/N]" in connected.shown and c["work"] is False and c["projects"] == {}, (connected.shown, c)
             yield "the line is pasted in a project: tasks by voice are offered for it, and just Enter is no"

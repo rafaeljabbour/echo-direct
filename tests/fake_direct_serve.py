@@ -186,7 +186,11 @@ def main():
         st, a, _ = http_(body={"jsonrpc": "2.0", "id": 7, "method": "connect", "params": me}, **let_in()); assert "connects a program, not a token" in a["error"]["message"], a
         a = http_(body={"jsonrpc": "2.0", "id": 9, "method": "wait"}, **let_in())[1]; assert a["error"]["code"] == -32602 and "connected itself" in a["error"]["message"] and http_(body={"jsonrpc": "2.0", "id": 1, "result": {}}, **let_in())[0] == 202, a
         yield "a program from before, which sent a token, and whoever sends the code as one, is told to connect again; and the token of the settings page connects and waits for nothing"
-        t = time.time(); got = []; many = [threading.Thread(target=lambda: got.append(wait(me_)), daemon=True) for _ in range(12)]; [x.start() for x in many]; time.sleep(1); assert echo.page()["serves"] and old("ping")[0] == 200
+        def once(got):          # (the page has eight connections: of twelve in one instant some may be sent away, as any browser's, and come again)
+            for _ in range(50):
+                try: got.append(wait(me_)); return
+                except OSError: time.sleep(0.1)
+        t = time.time(); got = []; many = [threading.Thread(target=once, args=(got,), daemon=True) for _ in range(12)]; [x.start() for x in many]; time.sleep(1); assert echo.page()["serves"] and old("ping")[0] == 200
         [x.join(20) for x in many]; assert len(got) == 12 and all(a["result"] == {"requests": []} for a in got) and time.time() - t < 16 and echo.page()["there"] == ["Work PC"], (time.time() - t, echo.page()["there"], got)
         yield "a program that waits twelve times at once holds one place: each wait ends the one before, and the page and the other programs are answered meanwhile"
         work.on = False; echo.until(lambda: echo.page()["there"] == [], "the Echo seeing that the program is away", 12); c = tried(); assert not c["up"] and "not connected to the Echo" in c["said"], c

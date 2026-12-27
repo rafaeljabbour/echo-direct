@@ -541,7 +541,7 @@ static int words_go(unsigned run, const char *text)
     screen_words(SCREEN_WORDS_HEARD, text);
     return 1;
 }
-/* The pause ends the request as it would have without the answer (listen_on), so never sooner */
+/* The pause ends the request as it would have without the answer (listen_on), so never sooner.  This is the last look at what was said since it was begun */
 int run_sure(void)
 {
     if (unsure.is <= 0) return !unsure.is;
@@ -551,8 +551,9 @@ int run_sure(void)
         struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); if ((t.tv_nsec += 20000000) >= 1000000000) { t.tv_nsec -= 1000000000; t.tv_sec++; }
         pthread_cond_timedwait(&wake_worker, &core_lock, &t);
     }
-    int go = unsure.run == run_gen && job == JOB_ANSWER && early_good();
+    char how[120]; int go = unsure.run == run_gen && job == JOB_ANSWER && early_good();
     early_on = 0;
+    if (go && !hushed((const int16_t *)mic.p, draft.n, mic.n / 2, how)) go = 0;      /* a last word said softly since: the worker takes the request, and finds its words out anew */
     if (go) { job = JOB_NONE; run_pace.last = last_word; buf_free(&mic); core_mic_off(); if (core_state() == LISTENING) core_set_state(THINKING); go = words_go(unsure.run, unsure.words); }      /* (as the worker takes a request) */
     if (!go && unsure.run == run_gen) stop_set(&stop_run, 1);      /* (what is under way for it ends: the AI, the voice) */
     pthread_mutex_unlock(&core_lock);

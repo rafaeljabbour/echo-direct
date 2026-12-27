@@ -256,7 +256,7 @@ int tell_more(struct telling *w, const char *written, enum tell how)
 static void tell_kept(struct telling *w)
 {
     struct buf pcm = { 0 }; char words[OWN_MAX]; struct speech *s = &w->s;
-    if (!w->t || w->t == T_CUT || s->began || w->unasked || kept_get(w->t, &pcm, words, sizeof words)) return;
+    if (!w->t || w->t == T_CUT || s->began || w->unasked || !run_sure() || kept_get(w->t, &pcm, words, sizeof words)) return;
     fprintf(stderr, "direct: speaking: no voice (%s): said by the sound that was kept for it\n", troubles[w->t].id);
     pthread_mutex_lock(&core_lock); if (w->screen && w->run == run_gen) screen_words(SCREEN_WORDS_REPLY, words); pthread_mutex_unlock(&core_lock);
     w->kept = 1; s->odd = 0; run_pace.end = 0; stretch_begin(&bent, SPEECH_RATE, 1);       /* (nobody's voice took that long) */

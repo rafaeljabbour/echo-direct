@@ -172,7 +172,7 @@ RETRY_MAX = 4           # more failing at once than load makes (at most 2 a run 
 # CI's runners, 2026-12-26; build/test-logs/times.json has every run's, to bring these up to date.  One missing counts as
 # DEFAULT_SECS
 DURATIONS = {
-    "direct": 231, "plugins-request": 217, "improv": 210, "plugins": 201, "direct-desk": 132, "plugins-sync": 148, "direct-memory": 140,
+    "direct": 231, "plugins-request": 217, "improv": 210, "plugins": 201, "direct-desk": 48, "plugins-sync": 148, "direct-memory": 140,
     "web": 137, "direct-echos": 144, "direct-live-openai": 126, "direct-live-gemini": 120, "wifi": 98,
     "plugins-selftest": 97, "plugins-net": 96, "screen": 96, "zigbee-z2m": 87, "plugins-call": 82, "arb-window": 80,
     "direct-ai": 80, "zigbee": 79, "wifi-roam": 78, "direct-along": 77, "ma-api": 76, "screen-9": 75,
@@ -188,7 +188,7 @@ DURATIONS = {
     "esphome-buttons": 17, "time": 17, "update": 17, "arb-afe": 16, "direct-alarm-0006": 16, "direct-alarm-0059": 16,
     "direct-alarm-2230": 16, "direct-alarm-2330": 16, "night": 16, "plugins-button": 16, "direct-lossy": 15,
     "plugins-ha": 14, "timer-sound": 13, "plugins-listen": 12, "talk-duplex": 12, "volumes": 12, "direct-models": 11,
-    "radio": 25, "arb-join": 10, "arb-ring": 10, "davs": 10, "direct-words": 10, "clock-step": 9, "direct-serve": 54, "direct-outside": 32, "direct-home": 45,
+    "radio": 25, "arb-join": 10, "arb-ring": 10, "davs": 10, "direct-words": 10, "clock-step": 9, "direct-serve": 51, "direct-outside": 32, "direct-home": 45,
     "remote-bargein": 7, "bt-proxy": 6, "direct-update": 6, "ring-designs": 6, "ring-live-acs": 6, "ring": 5,
     "wyoming": 4, "artifacts": 2, "remote-followup": 2, "direct-page": 1, "mww-migrate": 1, "otatool": 1, "overlay": 1
 }

@@ -264,40 +264,40 @@ static int tell(const char *name, const struct buf *q, const struct limit *l, co
     answers_free(s, k);
     return k && !missed;
 }
-static void put_from(struct buf *q, int home) { if (home) puts_(q, ",\"home\":true"); if (talk_outside()) puts_(q, ",\"outside\":true"); }      /* whose words they are: direct_talk.h */
-void peers_say(const char *name, const char *text, int home, const struct limit *l, struct buf *b)
+static void put_from(struct buf *q, const struct tool_call *c) { if (c->home) puts_(q, ",\"home\":true"); if (talk_outside()) puts_(q, ",\"outside\":true"); }      /* whose words they are: direct_talk.h */
+void peers_say(const char *name, const char *text, struct tool_call *c)
 {
     char room[96]; struct buf q = { 0 }; web_note(room, sizeof room);
-    puts_(&q, "\"do\":\"say\",\"from\":"); put_json(&q, room); puts_(&q, ",\"text\":"); put_json(&q, text); put_from(&q, home);
-    if (tell(name, &q, l, "said_at", b)) put_as_asked(b);
+    puts_(&q, "\"do\":\"say\",\"from\":"); put_json(&q, room); puts_(&q, ",\"text\":"); put_json(&q, text); put_from(&q, c);
+    if (tell(name, &q, c->l, "said_at", c->b)) put_as_asked(c->b);
     buf_free(&q);
 }
-static void put_tool(struct buf *q, const char *tool, const struct json *j, int args, int home)
+static void put_tool(struct buf *q, const char *tool, const struct tool_call *c)
 {
-    puts_(q, "\"do\":\"tool\",\"name\":"); put_json(q, tool); puts_(q, ",\"args\":"); wire_raw(q, j, args); put_from(q, home);
+    puts_(q, "\"do\":\"tool\",\"name\":"); put_json(q, tool); puts_(q, ",\"args\":"); wire_raw(q, c->j, c->a); put_from(q, c);
 }
-/* What a tool told there, in the answer R, into B; none: WHY */
-static void put_told(struct buf *b, const struct json *r, int told, const char *why)
+/* What a tool told there, in the answer R, into C's B; none: WHY */
+static void put_told(struct tool_call *c, const struct json *r, int told, const char *why)
 {
-    if (told >= 0) { wire_raw(b, r, told); talk_told(json_bool(r, json_get(r, 0, "outside"), 0)); }
-    else put_error(b, why);
+    if (told >= 0) { wire_raw(c->b, r, told); talk_told(json_bool(r, json_get(r, 0, "outside"), 0)); }
+    else put_error(c->b, why);
 }
-void peers_tool_all(const char *tool, const struct json *j, int args, int home, const struct limit *l, struct buf *b)
+void peers_tool_all(const char *tool, struct tool_call *c)
 {
     struct answer s[PEERS]; struct peer p[PEERS]; struct buf q = { 0 }; int n = named(p, 1);
-    put_tool(&q, tool, j, args, home);
+    put_tool(&q, tool, c);
     for (int i = 0; i < n; i++) s[i] = (struct answer){ .from = p[i] };
-    ask_all(s, n, &q, l);
-    for (int i = 0; i < n; i++) { puts_(b, ","); put_json(b, p[i].room); puts_(b, ":"); put_told(b, &s[i].j, s[i].text ? json_get(&s[i].j, 0, "told") : -1, s[i].no[0] ? s[i].no : ODD); }
+    ask_all(s, n, &q, c->l);
+    for (int i = 0; i < n; i++) { puts_(c->b, ","); put_json(c->b, p[i].room); puts_(c->b, ":"); put_told(c, &s[i].j, s[i].text ? json_get(&s[i].j, 0, "told") : -1, s[i].no[0] ? s[i].no : ODD); }
     answers_free(s, n); buf_free(&q);
 }
-void peers_tool(const char *name, const char *tool, const struct json *j, int args, int needs, int home, const struct limit *l, struct buf *b)
+void peers_tool(const char *name, const char *tool, int needs, struct tool_call *c)
 {
     char node[64], no[200], *text = NULL; const char *why = NULL; struct json r = { 0 }; struct buf q = { 0 }; peers_node(name, node);
-    if (needs) { puts_(&q, "\"do\":\"room\""); if ((text = ask(node, &q, ASK_MS, l, &r, &why))) why = its_speaks(&r) < needs ? OLDER : NULL; json_free(&r); r = (struct json){ 0 }; free(text); text = NULL; q.n = 0; }
-    put_tool(&q, tool, j, args, home);
-    if (!why && (text = ask(node, &q, TOOL_MS, l, &r, &why)) && json_str(&r, json_get(&r, 0, "no"), no, sizeof no)) why = no;
-    put_told(b, &r, text ? json_get(&r, 0, "told") : -1, why);
+    if (needs) { puts_(&q, "\"do\":\"room\""); if ((text = ask(node, &q, ASK_MS, c->l, &r, &why))) why = its_speaks(&r) < needs ? OLDER : NULL; json_free(&r); r = (struct json){ 0 }; free(text); text = NULL; q.n = 0; }
+    put_tool(&q, tool, c);
+    if (!why && (text = ask(node, &q, TOOL_MS, c->l, &r, &why)) && json_str(&r, json_get(&r, 0, "no"), no, sizeof no)) why = no;
+    put_told(c, &r, text ? json_get(&r, 0, "told") : -1, why);
     json_free(&r); free(text); buf_free(&q);
 }
 int peers_known(void) { struct peer p[PEERS]; return named(p, 1); }
@@ -386,7 +386,7 @@ static const char *tool_here(const struct json *j, struct buf *b)      /* NULL, 
     struct limit l = { NULL, limit_now() + TOOL_MS - 1000 }; struct buf told = { 0 }; char name[40]; const char *no = NULL;
     json_str(j, json_get(j, 0, "name"), name, sizeof name);
     if (!direct_running()) return AT_HA;
-    const int outside = tools_run_asked(name, j, json_get(j, 0, "args"), json_bool(j, json_get(j, 0, "home"), 0), json_bool(j, json_get(j, 0, "outside"), 0), &l, &told);
+    const int outside = tools_run_asked(name, json_bool(j, json_get(j, 0, "outside"), 0), &(struct tool_call){ .j = j, .a = json_get(j, 0, "args"), .home = json_bool(j, json_get(j, 0, "home"), 0), .place = "", .l = &l, .b = &told });
     if (outside < 0) no = OLDER;
     else { puts_(b, "{\"told\":"); puts_(b, told.p ? told.p : "{}"); puts_(b, outside ? ",\"outside\":true}" : "}"); b->bad |= told.bad; }
     buf_free(&told);

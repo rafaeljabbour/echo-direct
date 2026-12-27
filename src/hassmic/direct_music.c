@@ -231,9 +231,9 @@ void music_now(int sounds, struct buf *b)
     puts_(b, "}");
 }
 
-void music_tool(const struct json *j, int a, const struct limit *l, struct buf *b)
+void music_tool(struct tool_call *c)
 {
-    char act[16], name[150], artist[100], kind[12], room[96], from[96], id[96], to[96]; int at, of, i;
+    const struct json *const j = c->j; const int a = c->a; const struct limit *const l = c->l; struct buf *const b = c->b; char act[16], name[150], artist[100], kind[12], room[96], from[96], id[96], to[96]; int at, of, i;
     json_str(j, json_get(j, a, "do"), act, sizeof act); json_str(j, json_get(j, a, "search"), name, sizeof name); json_str(j, json_get(j, a, "artist"), artist, sizeof artist);
     json_str(j, json_get(j, a, "kind"), kind, sizeof kind); json_str(j, json_get(j, a, "room"), room, sizeof room); json_str(j, json_get(j, a, "from"), from, sizeof from);
     if (!mass_up()) { put_error(b, "Music Assistant is not connected at the moment"); return; }

@@ -382,9 +382,9 @@ static int add(struct item *t, struct buf *b)
     return ok;
 }
 
-void plans_timer(const struct json *j, int a, struct buf *b)
+void plans_timer(struct tool_call *c)
 {
-    struct item t = { 0 }; long long s = json_int(j, json_get(j, a, "seconds"), 0);
+    const struct json *const j = c->j; const int a = c->a; struct buf *const b = c->b; struct item t = { 0 }; long long s = json_int(j, json_get(j, a, "seconds"), 0);
     if (s < 1 || s > 86400) { put_error(b, "a timer is between 1 second and 24 hours; use a reminder for later"); return; }
     t.total = (unsigned)s; t.due = time(NULL) + (time_t)s; text_of(j, json_get(j, a, "label"), t.text, LABEL); t.outside = talk_outside();
     if (add(&t, b)) { putf(b, "{\"started\":true,\"number\":%d,\"rings_at\":", t.number); when(b, t.due); others(&t, 1, b); }
@@ -439,26 +439,26 @@ static int time_asked(const struct json *j, int a, const struct item *t)
     local_time(t->due, &tm); strftime(is, sizeof is, "%Y-%m-%dT%H:%M", &tm); json_str(j, json_get(j, a, "at"), asked, sizeof asked);
     return !strncmp(asked, is, strlen(is));
 }
-static void set(const struct json *j, int a, enum item_kind kind, int home, const struct limit *l, struct buf *b)     /* all that has a time of day */
+static void set(struct tool_call *c, enum item_kind kind)     /* all that has a time of day */
 {
-    struct item t = { .kind = kind, .home = home, .outside = talk_outside() }; const char *why, *silent = NULL; char play[100];
+    const struct json *const j = c->j; const int a = c->a; struct buf *const b = c->b; struct item t = { .kind = kind, .home = kind == ITEM_REMINDER && c->home, .outside = talk_outside() }; const char *why, *silent = NULL; char play[100];
     text_of(j, json_get(j, a, kinds[kind].label ? "label" : "text"), t.text, kinds[kind].label ? LABEL : sizeof t.text);
     if (!kinds[kind].label && !t.text[strspn(t.text, " ")]) { put_error(b, "what should be said?"); return; }
     if (kind == ITEM_REMINDER && json_bool(j, json_get(j, a, "carry_out"), 0)) t.kind = ITEM_ROUTINE;
     if ((why = time_of(j, a, &t))) { put_error(b, why); return; }
     text_of(j, kind == ITEM_ALARM ? given(j, a, "play") : -1, play, sizeof play);
-    if (play[0] && (silent = radio_find(play, l, &t.with))) memset(&t.with, 0, sizeof t.with);      /* (an alarm all the same) */
+    if (play[0] && (silent = radio_find(play, c->l, &t.with))) memset(&t.with, 0, sizeof t.with);      /* (an alarm all the same) */
     if (!add(&t, b)) return;
     putf(b, "{\"set\":true,\"number\":%d,\"repeat\":", t.number); again(b, &t.again); puts_(b, ",\"at\":"); when(b, t.due);
     if (t.with.id[0]) { puts_(b, ",\"wakes_with\":"); put_json(b, t.with.name); }
     if (silent) { puts_(b, ",\"wakes_with\":\"the alarm tone, not the radio\",\"why\":"); put_json(b, silent); }
     others(&t, !play[0] && time_asked(j, a, &t), b);
 }
-void plans_reminder(const struct json *j, int a, int home, struct buf *b) { set(j, a, ITEM_REMINDER, home, NULL, b); }
-void plans_alarm(const struct json *j, int a, const struct limit *l, struct buf *b) { set(j, a, ITEM_ALARM, 0, l, b); }
-void plans_list(struct buf *b)
+void plans_reminder(struct tool_call *c) { set(c, ITEM_REMINDER); }
+void plans_alarm(struct tool_call *c) { set(c, ITEM_ALARM); }
+void plans_list(struct tool_call *c)
 {
-    pthread_mutex_lock(&items_lock); puts_(b, "{\"timers_and_reminders\":"); list_put(b, NULL, 0); puts_(b, "}"); pthread_mutex_unlock(&items_lock);
+    pthread_mutex_lock(&items_lock); puts_(c->b, "{\"timers_and_reminders\":"); list_put(c->b, NULL, 0); puts_(c->b, "}"); pthread_mutex_unlock(&items_lock);
 }
 /* What A gives of T's time and words is taken over: of one in its ring only that ring's time, unless A has a new repeat.  NULL, or why not */
 static const char *changed(const struct json *j, int a, struct item *t)
@@ -480,9 +480,9 @@ static const char *changed(const struct json *j, int a, struct item *t)
     t->total = (unsigned)(s >= 0 || t->rings ? left + by : (long long)t->total + by > left + by ? (long long)t->total + by : left + by); t->due = now + (time_t)(left + by);
     return NULL;
 }
-void plans_change(const struct json *j, int a, int home, struct buf *b)
+void plans_change(struct tool_call *c)
 {
-    char kind[12]; int number = (int)json_int(j, json_get(j, a, "number"), 0), fits = 0, i = -1; const char *why;
+    const struct json *const j = c->j; const int a = c->a; struct buf *const b = c->b; char kind[12]; int number = (int)json_int(j, json_get(j, a, "number"), 0), fits = 0, i = -1; const char *why;
     json_str(j, json_get(j, a, "kind"), kind, sizeof kind);
     pthread_mutex_lock(&items_lock);
     for (int k = 0; k < nitems; k++) if (own(&items[k]) && !strcmp(kind, kinds[items[k].kind].name) && (!number || items[k].number == number)) { fits++; i = k; }
@@ -492,7 +492,7 @@ void plans_change(const struct json *j, int a, int home, struct buf *b)
         struct item t = items[i], old = t;
         if ((why = changed(j, a, &t))) put_error(b, why);
         else {
-            char id[24]; item_id(&t, id); t.rings = t.unsaid = t.tries = 0; t.began = t.later = 0; if (given(j, a, "text") >= 0) { t.home = home; t.outside = talk_outside(); } items[i] = t;
+            char id[24]; item_id(&t, id); t.rings = t.unsaid = t.tries = 0; t.began = t.later = 0; if (given(j, a, "text") >= 0) { t.home = c->home; t.outside = talk_outside(); } items[i] = t;
             if (save()) { items[i] = old; put_error(b, "it could not be saved"); }
             else {
                 if (old.rings) { pthread_mutex_lock(&core_lock); core_timer_cancelled(id); pthread_mutex_unlock(&core_lock); }
@@ -509,11 +509,11 @@ void plans_change(const struct json *j, int a, int home, struct buf *b)
 }
 int plans_page(const char *args, char *err, size_t cap)
 {
-    struct json j = { 0 }, r = { 0 }; struct buf b = { 0 }; int rc = -1;
+    struct json j = { 0 }, r = { 0 }; struct buf b = { 0 }; struct tool_call c = { .j = &j, .b = &b }; int rc = -1;
     snprintf(err, cap, "bad request");
     if (!json_parse(&j, args, strlen(args)) && json_type(&j, 0) == J_OBJ) {
-        if (json_get(&j, 0, "number") >= 0) plans_change(&j, 0, 0, &b);
-        else set(&j, 0, json_bool(&j, json_get(&j, 0, "alarm"), 0) ? ITEM_ALARM : ITEM_REMINDER, 0, NULL, &b);
+        if (json_get(&j, 0, "number") >= 0) plans_change(&c);
+        else set(&c, json_bool(&j, json_get(&j, 0, "alarm"), 0) ? ITEM_ALARM : ITEM_REMINDER);
         if (!b.bad && !json_parse(&r, b.p, b.n)) { int e = json_get(&r, 0, "error"); if (e < 0) { err[0] = 0; rc = 0; } else json_str(&r, e, err, cap); }
     }
     json_free(&j); json_free(&r); buf_free(&b);
@@ -546,9 +546,9 @@ int plans_ring(int minutes, time_t *again_at)
     pthread_mutex_unlock(&items_lock);
     return n;
 }
-void plans_ringing(const struct json *j, int a, struct buf *b)
+void plans_ringing(struct tool_call *c)
 {
-    int stop = json_streq(j, json_get(j, a, "do"), "stop"); long long m = stop ? 0 : json_int(j, json_get(j, a, "minutes"), PLANS_SNOOZE_MIN); time_t then = 0;
+    const struct json *const j = c->j; const int a = c->a; struct buf *const b = c->b; int stop = json_streq(j, json_get(j, a, "do"), "stop"); long long m = stop ? 0 : json_int(j, json_get(j, a, "minutes"), PLANS_SNOOZE_MIN); time_t then = 0;
     if ((!stop && !json_streq(j, json_get(j, a, "do"), "snooze")) || m < 0 || m > 120 || (!stop && !m)) { put_error(b, "do is stop or snooze, and minutes 1 to 120"); return; }
     if (!plans_ring((int)m, &then)) put_error(b, "nothing rings now"); else if (stop) puts_(b, "{\"stopped\":true}"); else { puts_(b, "{\"rings_again_at\":"); when(b, then); puts_(b, "}"); }
     put_as_asked(b);
@@ -570,9 +570,9 @@ void plans_items(struct buf *b)
 }
 /* What is in its ring is meant alone, and only that ring ends: "turn off the alarm" is said to a ring, and what is deleted by mistake wakes nobody tomorrow.  "times":
  * "next": the same for what is silent, whose next time is left out */
-void plans_cancel_tool(const struct json *j, int a, struct buf *b)
+void plans_cancel_tool(struct tool_call *c)
 {
-    char kind[12], *of; int gone = 0, stay = 0, ring = 0; const int next = json_streq(j, json_get(j, a, "times"), "next"), n = (int)json_int(j, json_get(j, a, "number"), -1); time_t now = time(NULL); struct buf once = { 0 };
+    const struct json *const j = c->j; const int a = c->a; struct buf *const b = c->b; char kind[12], *of; int gone = 0, stay = 0, ring = 0; const int next = json_streq(j, json_get(j, a, "times"), "next"), n = (int)json_int(j, json_get(j, a, "number"), -1); time_t now = time(NULL); struct buf once = { 0 };
     json_str(j, json_get(j, a, "kind"), kind, sizeof kind); of = kind[0] && strcmp(kind, "all") ? kind : NULL;
     pthread_mutex_lock(&items_lock);
     for (int i = 0; i < nitems; i++) ring |= called(&items[i], n, of) && in_its_ring(&items[i]);

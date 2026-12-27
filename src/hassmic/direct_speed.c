@@ -36,9 +36,9 @@ void speed_put(struct buf *b)
     for (int i = 0; i < STEPS; i++) putf(b, i ? ",%d" : "[%d", steps[i]);
     puts_(b, "]");
 }
-void speed_tool(const struct json *j, int a, struct buf *b)
+void speed_tool(struct tool_call *c)
 {
-    char how[12]; const int was = speed_now(); int v = 100; json_str(j, json_get(j, a, "how"), how, sizeof how);
+    const struct json *const j = c->j; const int a = c->a; struct buf *const b = c->b; char how[12]; const int was = speed_now(); int v = 100; json_str(j, json_get(j, a, "how"), how, sizeof how);
     if (!strcmp(how, "slower")) { v = STRETCH_MIN; for (int i = 0; i < STEPS; i++) if (steps[i] < was) v = steps[i]; }
     else if (!strcmp(how, "faster")) { v = STRETCH_MAX; for (int i = STEPS; i--; ) if (steps[i] > was) v = steps[i]; }
     else if (!strcmp(how, "to")) { const long long p = json_int(j, json_get(j, a, "percent"), 0); v = p > 0 && p <= STRETCH_MAX ? (int)p : 0; }

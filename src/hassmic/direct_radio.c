@@ -386,9 +386,9 @@ static int known(const char *words, int any, struct tune *s)
 static const char no_favourite[] = "there is no favourite station yet: ask which station or kind of music to play", no_directory[] = "the directory of radio stations cannot be reached",
     no_station[] = "no station was found that this speaker can play; try the station's name alone, or a kind of music";
 
-static void act_on(const struct json *j, int a, const struct limit *l, struct buf *b)
+static void act_on(struct tool_call *c)
 {
-    char act[16], words[100], kind[12], cc[4], in[24], why[160] = ""; struct tune s, *all; struct player_now now; int n;
+    const struct json *const j = c->j; const int a = c->a; const struct limit *const l = c->l; struct buf *const b = c->b; char act[16], words[100], kind[12], cc[4], in[24], why[160] = ""; struct tune s, *all; struct player_now now; int n;
     memset(&s, 0, sizeof s);
     json_str(j, json_get(j, a, "action"), act, sizeof act); json_str(j, json_get(j, a, "search"), words, sizeof words); one_line(words);
     json_str(j, json_get(j, a, "kind"), kind, sizeof kind); json_str(j, json_get(j, a, "country"), cc, sizeof cc); json_str(j, json_get(j, a, "language"), in, sizeof in);
@@ -425,11 +425,11 @@ static void act_on(const struct json *j, int a, const struct limit *l, struct bu
     } else put_error(b, "action is play, stop, next, previous, resume, seek or keep");
 }
 
-void radio_tool(const struct json *j, int a, const struct limit *l, struct buf *b)
+void radio_tool(struct tool_call *c)
 {
-    const long long minutes = json_int(j, json_get(j, a, "minutes"), 0); const int was = duck_sleep_left(), set = minutes > 0 && minutes <= 1440; const size_t from = b->n;
+    const struct json *const j = c->j; const int a = c->a; struct buf *const b = c->b; const long long minutes = json_int(j, json_get(j, a, "minutes"), 0); const int was = duck_sleep_left(), set = minutes > 0 && minutes <= 1440; const size_t from = b->n;
     if (set) duck_sleep((int)minutes * 60);         /* "for an hour" */
-    act_on(j, a, l, b);
+    act_on(c);
     if (set && !b->bad && !strncmp(b->p + from, "{\"error\"", 8)) duck_sleep(was);        /* nothing of it was started: what plays has the timer it had */
 }
 

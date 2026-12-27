@@ -142,10 +142,10 @@ static void look_line(void *arg, const char *line, const struct json *j, long lo
     h.q = strdup(q); h.a = strdup(a); l->hit[at_] = h;
 }
 static int newest_first(const void *x, const void *y) { return ((const struct hit *)y)->order - ((const struct hit *)x)->order; }
-void past_tool(const struct json *j, int args, int home, struct buf *b)
+void past_tool(struct tool_call *c)
 {
-    static const char gaps[] = " \t\n,.;:?!\"'"; struct look l = { .home = home }; char s[300], *save, when[60]; struct tm tm; long long days = json_int(j, json_get(j, args, "days"), DAYS);
-    json_str(j, json_get(j, args, "search"), s, sizeof s);
+    const struct json *const j = c->j; const int a = c->a; struct buf *const b = c->b; static const char gaps[] = " \t\n,.;:?!\"'"; struct look l = { .home = c->home }; char s[300], *save, when[60]; struct tm tm; long long days = json_int(j, json_get(j, a, "days"), DAYS);
+    json_str(j, json_get(j, a, "search"), s, sizeof s);
     for (char *w = strtok_r(s, gaps, &save); w && l.words < 8; w = strtok_r(NULL, gaps, &save)) if (strlen(w) > 2) snprintf(l.word[l.words++], sizeof *l.word, "%s", w);
     time_t now = time(NULL); local_time(now, &tm); tm.tm_hour = tm.tm_min = tm.tm_sec = 0; tm.tm_isdst = -1;
     tm.tm_mday -= days < 0 ? 0 : days > DAYS ? DAYS : (int)days; l.from = mktime(&tm);      /* 1: yesterday, from its midnight on */
@@ -157,5 +157,5 @@ void past_tool(const struct json *j, int args, int home, struct buf *b)
         putf(b, "%s{\"when\":\"%s\",\"user\":", i ? "," : "", when); put_json(b, l.hit[i].q ? l.hit[i].q : ""); puts_(b, ",\"you\":"); put_json(b, l.hit[i].a ? l.hit[i].a : ""); puts_(b, "}");
         talk_told(l.hit[i].outside); free(l.hit[i].q); free(l.hit[i].a);
     }
-    putf(b, "],\"left_out\":%d", l.all - l.n); put_asides(b, home); puts_(b, "}");
+    putf(b, "],\"left_out\":%d", l.all - l.n); put_asides(b, c->home); puts_(b, "}");
 }

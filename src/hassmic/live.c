@@ -137,13 +137,13 @@ static void leave(int bye, long long ms)    /* mu held */
     s.leaving = 1; s.bye |= bye;
     pthread_cond_broadcast(&moved);
 }
-void live_goodbye(struct buf *out)
+void live_goodbye(struct tool_call *c)
 {
     pthread_mutex_lock(&mu);
     int on = s.phase == TALK;
     if (on) leave(1, QUIET_MS);
     pthread_mutex_unlock(&mu);
-    puts_(out, on ? "{\"ending\":true}" : "{\"error\":\"there is no live conversation\"}");
+    puts_(c->b, on ? "{\"ending\":true}" : "{\"error\":\"there is no live conversation\"}");
 }
 
 const char *live_named(const char *service)
@@ -455,7 +455,7 @@ static int run_tool(const struct job *j, const struct outside *read, const struc
     else {
         /* the conversation may end while it runs, and what was said and done is kept at once then (keep) */
         long at = did(j, &a, "{\"error\":\"the conversation ended meanwhile: it may have been done or not\"}", -1, read->any ? ASKED_AFTER : 0);
-        outside = tools_run(j->name, FOR_LIVE, s.lent, s.home, read, &a, 0, s.place, l, out);
+        outside = tools_run(j->name, FOR_LIVE, s.lent, read, &(struct tool_call){ .j = &a, .home = s.home, .place = s.place, .l = l, .b = out });
         did(j, &a, out->p, at, outside);
     }
     if (out->bad || !out->n) { buf_free(out); puts_(out, "{\"error\":\"no memory\"}"); }

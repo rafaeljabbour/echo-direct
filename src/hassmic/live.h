@@ -36,7 +36,7 @@ int  live_try(const struct live_ask *a, struct fault *f);      /* connects, and 
 int  live_stop(const char *why);
 void live_cancel(void);                 /* one that is still connecting */
 int  live_on(void);
-void live_goodbye(struct buf *out);     /* the tool end_conversation: what is being said is said to its end */
+tool_fn live_goodbye;                   /* the tool end_conversation: what is being said is said to its end */
 
 const char *live_named(const char *service);    /* what people call SERVICE, a word or more with commas between; NULL: there is no such service */
 int  live_fits(const char *service, const char *api);   /* there is SERVICE, and an AI that speaks API (ai.h) can talk through it */

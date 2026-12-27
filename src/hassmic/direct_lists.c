@@ -99,9 +99,9 @@ static void card_all(struct screen_card *c)        /* all of them: which list a 
 }
 
 static void words(struct buf *b, const char *name, struct buf *w, int c) { if (c) { puts_(b, ",\""); puts_(b, name); puts_(b, "\":"); puts_(b, w->p ? w->p : "["); puts_(b, "]"); b->bad |= w->bad; } buf_free(w); }
-void lists_tool(const struct json *j, int a, struct buf *b)
+void lists_tool(struct tool_call *c)
 {
-    struct screen_card card = { .day = NO_DAY, .stays = 30 };
+    const struct json *const j = c->j; const int a = c->a; struct buf *const b = c->b; struct screen_card card = { .day = NO_DAY, .stays = 30 };
     struct shared *s = &shared_lists; char what[12], list[ENTRY_TEXT + 1] = "", raw[ENTRY_TEXT + 8], text[2 * ENTRY_TEXT + 80]; int items = json_get(j, a, "items"), old, some = 0;
     json_str(j, json_get(j, a, "do"), what, sizeof what); json_str(j, json_get(j, a, "list"), raw, sizeof raw); shared_text(raw, list);
     for (char *c = list; *c; c++) if (*c == ':') *c = ' ';
@@ -151,7 +151,7 @@ void lists_page(const char *args, char *err, size_t cap)
     snprintf(err, cap, "bad request");
     if (json_parse(&j, args, strlen(args)) || json_type(&j, 0) != J_OBJ) goto out;
     if (json_streq(&j, json_get(&j, 0, "do"), "remove")) { take_off(&j, json_get(&j, 0, "marks"), err, cap); goto out; }
-    lists_tool(&j, 0, &b);
+    lists_tool(&(struct tool_call){ .j = &j, .b = &b });
     if (b.bad || json_parse(&r, b.p, b.n) || json_str(&r, json_get(&r, 0, "error"), err, cap)) goto out;
     err[0] = 0; int full = json_get(&r, 0, "no_room_for");
     if (full < 0) goto out;

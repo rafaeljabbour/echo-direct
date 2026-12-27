@@ -1,0 +1,15 @@
+/* One use of a tool of direct mode: what every tool is given.  Its row in direct_tools.c says who may have it */
+#ifndef DIRECT_CALL_H
+#define DIRECT_CALL_H
+#include "direct_buf.h"
+#include "direct_limit.h"
+#include "json.h"
+struct tool_call {
+    const struct json *j; int a;            /* its arguments: the token A of J */
+    int home;                               /* the AI that asks is at home (direct_talk.h talk_may) */
+    const char *place;                      /* where the Echo is, "" unknown */
+    const struct limit *l;                  /* the question's */
+    struct buf *b;                          /* what came of it goes in here, as JSON */
+};
+typedef void tool_fn(struct tool_call *c);
+#endif

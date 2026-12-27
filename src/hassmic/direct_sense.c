@@ -150,9 +150,9 @@ static void room_motion(struct buf *b, int w, int muted)
     else if (any) putf(b, "{\"state\":\"nothing moves\",\"last_moved\":\"%s\"}", ago(now - last, t));
     else putf(b, "{\"state\":\"nothing moves\",\"last_moved\":\"not since it began to watch, %s\"}", ago(now - since, t));
 }
-void sense_room(struct buf *b)
+void sense_room(struct tool_call *c)
 {
-    float lux = core_lux(), c; int dbm = wifirssi_read(); char t[40]; time_t now = mono();
+    struct buf *const b = c->b; float lux = core_lux(), warm; int dbm = wifirssi_read(); char t[40]; time_t now = mono();
     pthread_mutex_lock(&core_lock); int muted = core_muted(); pthread_mutex_unlock(&core_lock);
     puts_(b, "{\"light\":");
     if (isnan(lux)) puts_(b, "{\"state\":\"no light sensor answers\"}"); else putf(b, "{\"lux\":%.0f,\"looks\":\"%s\"}", (double)lux, light_word(lux));
@@ -172,8 +172,8 @@ void sense_room(struct buf *b)
     puts_(b, ",\"temperature\":");
     if (!ambtemp_present()) puts_(b, ABSENT);
     else if (!ambtemp_enable(-1)) switched_off(b, "Temperature", "");
-    else if (isnan(c = ambtemp_celsius())) puts_(b, "{\"state\":\"switched on, but it has no reading yet\"}");
-    else putf(b, "{\"celsius\":%.1f}", (double)c);
+    else if (isnan(warm = ambtemp_celsius())) puts_(b, "{\"state\":\"switched on, but it has no reading yet\"}");
+    else putf(b, "{\"celsius\":%.1f}", (double)warm);
     puts_(b, ",\"wifi_signal\":");
     if (dbm == WIFIRSSI_UNKNOWN) puts_(b, "{\"state\":\"unknown\"}"); else putf(b, "{\"dbm\":%d,\"is\":\"%s\"}", dbm, wifi_word(dbm));
     puts_(b, "}");
@@ -181,9 +181,9 @@ void sense_room(struct buf *b)
 
 /* Once, for the next movement that begins: the one who asks still moves, so the watch starts a little later.  Kept in
  * memory only: a restart ends it, and the AI is told so */
-void sense_notify(const struct json *j, int a, struct buf *b)
+void sense_notify(struct tool_call *c)
 {
-    long long h = json_int(j, json_get(j, a, "hours"), 8), after = json_int(j, json_get(j, a, "after_minutes"), 2);
+    const struct json *const j = c->j; const int a = c->a; struct buf *const b = c->b; long long h = json_int(j, json_get(j, a, "hours"), 8), after = json_int(j, json_get(j, a, "after_minutes"), 2);
     int on = 0, ready = 0;
     for (int w = 0; w < WAYS; w++) if (way_there(w) && way_on(w)) { on = 1; ready |= way_now(w) >= 0; }
     if (h == 0) { pthread_mutex_lock(&mu); int was = notify.until > mono(); notify.until = 0; pthread_mutex_unlock(&mu); puts_(b, was ? "{\"stopped\":true}" : "{\"stopped\":true,\"note\":\"it was not watching\"}"); return; }

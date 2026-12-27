@@ -2,9 +2,7 @@
 #ifndef DIRECT_PHONE_H
 #define DIRECT_PHONE_H
 #include <stddef.h>
-#include "direct_buf.h"
-#include "direct_limit.h"
-#include "json.h"
+#include "direct_call.h"
 
 /* title, link (what a tap opens), priority (ntfy's words): NULL or "" the usual */
 struct phone_text { const char *text, *title, *link, *priority; };
@@ -19,8 +17,7 @@ int  phone_rings(int want);                 /* the switch for it, 0 or 1.  -1: n
 
 /* The AIs' tools (direct_tools.c): one while there is a phone, the other while there is none */
 int  phone_unset(void);
-void phone_tool(const struct json *j, int args, const struct limit *l, struct buf *b);
-void phone_setup_tool(struct buf *b);
+tool_fn phone_tool, phone_setup_tool;
 
 /* The settings page's (direct_page.c /api/phone) */
 void phone_status(struct buf *b);           /* whether there is one, its server, how the last text did; never the address */

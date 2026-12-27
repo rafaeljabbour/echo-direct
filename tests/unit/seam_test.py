@@ -56,7 +56,10 @@ with tempfile.TemporaryDirectory() as seam.ROOT:
     code, said = run(more)
     assert code == 1 and "proto_direct.c calls their core_mute() in main.c" in said and "tools/seam.py --write" in said, said
     assert run(more, "--write")[0] == 0 and run(more)[0] == 0
-    code, said = run({"proto_direct.c": BODY["proto_direct.c"]})
+    code, said = run({"proto_direct.c": more["proto_direct.c"] + "void tells(void) { core_tell(); }\n", "core.h": BODY["core.h"] + "typedef void core_fn(void);\ncore_fn core_hush, core_tell;\n",
+                      "main.c": BODY["main.c"] + "void core_tell(void) { }\nvoid core_hush(void) { }\n"})
+    assert code == 1 and "proto_direct.c calls their core_tell() in main.c" in said and "core_hush" not in said, said
+    code, said = run({f: BODY[f] for f in ("proto_direct.c", "core.h", "main.c")})
     assert code == 1 and "ours no longer call their core_mute()" in said, said
     assert run({}, "--write")[0] == 0
 

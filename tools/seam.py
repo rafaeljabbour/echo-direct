@@ -39,6 +39,7 @@ FUNCTION = re.compile(r"^(?!typedef\b|else\b|return\b)([A-Za-z_][\w \t*]*?[ \t*]
                       r"\s*(?:__attribute__\s*\(\(.*?\)\)\s*)?([{;,])", re.M)
 NAME = re.compile(r"(?<![\w.])(?<!->)(?<!struct )([A-Za-z_]\w*)\b")
 BEFORE_BRACKET = re.compile(NAME.pattern + r"[ \t]*\(")       # in a header: a function, not a member or an argument of that name
+BY_TYPE = re.compile(r"^\w+_fn ([\w, ]+);", re.M)             # and those that a type declares: tool_fn a, b;
 
 
 def read(src):
@@ -53,7 +54,7 @@ def read(src):
         text = QUOTED.sub(lambda m: " " if m.group()[0] == "/" else '""', text)
         found = [(m.group(2), "static" in m.group(1).split(), m.group(3) == "{") for m in FUNCTION.finditer(text)]
         own[f] = {n for n, _, here in found if here}
-        named[f] = set(BEFORE_BRACKET.findall(text)) if f.endswith(".h") else {n for n, _, _ in found}
+        named[f] = set(BEFORE_BRACKET.findall(text)) | set(NAME.findall(" ".join(BY_TYPE.findall(text)))) if f.endswith(".h") else {n for n, _, _ in found}
         names[f] = set(NAME.findall(FUNCTION.sub(lambda m: m.group(3), text)))
         for n, static, here in found:
             if here and (not static or f.endswith(".h")):

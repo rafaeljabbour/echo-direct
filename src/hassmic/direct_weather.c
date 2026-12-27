@@ -68,22 +68,22 @@ static int place_known(const char *asked, struct town *p)
 }
 static void place_keep(const struct town *p) { pthread_mutex_lock(&places_lock); places[places_next] = *p; places_next = (places_next + 1) % PLACES; pthread_mutex_unlock(&places_lock); }
 
-void get_weather(const struct json *a, int args, const char *home, const struct limit *l, struct buf *b)
+void get_weather(struct tool_call *c)
 {
-    char place[120], cc[3], town[4], in[20] = "", *comma; struct buf u = { 0 }, o = { 0 }; struct json j = { 0 }; struct town p;
-    text_of(a, json_get(a, args, "place"), place, sizeof place);
-    if (!place[0]) snprintf(place, sizeof place, "%s", home);
+    struct buf *const b = c->b; char place[120], cc[3], town[4], in[20] = "", *comma; struct buf u = { 0 }, o = { 0 }; struct json j = { 0 }; struct town p;
+    text_of(c->j, json_get(c->j, c->a, "place"), place, sizeof place);
+    if (!place[0]) snprintf(place, sizeof place, "%s", c->place);
     if (!place[0]) { put_error(b, "the speaker does not know where it is: say that its town can be saved on the AI page, then ask which town is meant"); return; }
     /* asked in the household's language: its "Wien" is Vienna, and without one a Wien in the United States.  The search takes two letters */
     own_language(in); in[strcspn(in, "-")] = 0;
     if (strlen(in) != 2 || !isalpha((unsigned char)in[0]) || !isalpha((unsigned char)in[1])) in[0] = 0;
-    for (char *c = in; *c; c++) *c = (char)tolower((unsigned char)*c);
+    for (char *s = in; *s; s++) *s = (char)tolower((unsigned char)*s);
     memset(&p, 0, sizeof p); snprintf(p.asked, sizeof p.asked, "%s %s", in, place);
     if (!place_known(p.asked, &p)) {
         if ((comma = strchr(place, ','))) *comma = 0;       /* "Toronto, Canada": the search knows the town alone */
         putf(&u, "%s/search?count=5&name=", weather_at(0)); url_word(&u, place);
         if (in[0]) putf(&u, "&language=%s", in);
-        if (fetch(u.p, l, &o, &j)) { put_error(b, "the weather service cannot be reached"); goto out; }
+        if (fetch(u.p, c->l, &o, &j)) { put_error(b, "the weather service cannot be reached"); goto out; }
         int all = json_get(&j, 0, "results"), hit = json_first(&j, all);
         if (hit < 0) { put_error(b, "no such place was found"); goto out; }
         if (comma) {
@@ -102,7 +102,7 @@ void get_weather(const struct json *a, int args, const char *home, const struct 
     putf(&u, "%s/forecast?latitude=%.4f&longitude=%.4f&timezone=auto&forecast_days=8%s", weather_at(1), p.lat, p.lon, us ? "&temperature_unit=fahrenheit&wind_speed_unit=mph" : "");
     puts_(&u, "&current=temperature_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m&hourly=temperature_2m,precipitation_probability&forecast_hours=48"
               "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset");
-    if (fetch(u.p, l, &o, &j)) { put_error(b, "the weather service cannot be reached"); goto out; }
+    if (fetch(u.p, c->l, &o, &j)) { put_error(b, "the weather service cannot be reached"); goto out; }
     puts_(b, "{\"place\":"); put_json(b, p.name); puts_(b, ",\"country\":"); put_json(b, p.country);
     const long long ahead = json_int(&j, json_get(&j, 0, "utc_offset_seconds"), 86400);     /* (the time in "current" is that of the weather, up to 15 minutes old) */
     if (ahead > -86400 && ahead < 86400) { time_t t = time(NULL) + (time_t)ahead; struct tm tm; char s[60]; gmtime_r(&t, &tm); strftime(s, sizeof s, "%A %Y-%m-%d %H:%M", &tm); puts_(b, ",\"local_time\":"); put_json(b, s); }

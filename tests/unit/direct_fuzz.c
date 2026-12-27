@@ -328,7 +328,7 @@ static void k_calendar(int which, char *arg)        /* ARG: the tool's arguments
     char why[300]; struct json a = { 0 }; struct buf b = { 0 }; const struct limit s = soon(); (void)which;
     calendar_add("{\"title\":\"Home\",\"url\":\"webcal://calendar.example/a.ics\"}", why, sizeof why);
     if (json_parse(&a, arg, strlen(arg)) || json_type(&a, 0) != J_OBJ) { json_free(&a); json_parse(&a, "{\"days\":60}", 11); }
-    calendar_tool(&a, 0, &s, &b); is_json("the calendar", &b, "", "");
+    calendar_tool(&(struct tool_call){ .j = &a, .l = &s, .b = &b }); is_json("the calendar", &b, "", "");
     calendars_put(&b); is_json("the calendars", &b, "", "");
     json_free(&a); calendar_remove("Home");
 }
@@ -347,7 +347,8 @@ static void k_tool(int which, char *arg)    /* ARG: a tool's name, a new line, i
     if (!args) return;
     *args++ = 0;
     if (!json_parse(&a, args, strlen(args)) && json_type(&a, 0) == J_OBJ) {
-        if (which % 2) tools_run_asked(arg, &a, 0, which & 4, which & 2, &s, &b); else tools_run(arg, FOR_TURN | FOR_LIVE | FOR_PROGRAM | FOR_LEARNING, 1, which & 4, which & 2 ? &(struct outside){ 1, "" } : NULL, &a, 0, "Springfield", &s, &b);
+        struct tool_call c = { .j = &a, .home = which & 4, .place = "Springfield", .l = &s, .b = &b };
+        if (which % 2) tools_run_asked(arg, which & 2, &c); else tools_run(arg, FOR_TURN | FOR_LIVE | FOR_PROGRAM | FOR_LEARNING, 1, which & 2 ? &(struct outside){ 1, "" } : NULL, &c);
         tools_did(&did, arg, &a, 0, b.p, which & 3);
         if (b.p) is_json("a tool", &b, "", "");
         is_json("tools_did", &did, "[", "]");
@@ -400,16 +401,16 @@ static void k_peer_asks(int which, char *arg)
 }
 static void k_peer_answers(int which, char *arg)
 {
-    struct buf b = { 0 }; const struct limit s = soon(); struct json a = { 0 }; struct peers near;
+    struct buf b = { 0 }; const struct limit s = soon(); struct json a = { 0 }; struct peers near; struct tool_call c = { .j = &a, .home = which & 1, .l = &s, .b = &b };
     sealed = 1;
     if (json_parse(&a, arg, strlen(arg)) || json_type(&a, 0) != J_OBJ) { json_free(&a); json_parse(&a, "{}", 2); }
     if (which % 3 == 0) { peers_fresh(1); settle(); peers_names(&b); is_json("the rooms", &b, "[", "]"); }
     else if (which % 3 == 1) {
-        if (which > 5) { puts_(&b, "{\"here\":{}"); peers_tool_all("list_timers", &a, 0, 0, &s, &b); puts_(&b, "}"); }
-        else peers_tool("echo-a", "list_timers", &a, 0, which > 2 ? PEERS_SPEAK : 0, which & 1, &s, &b);
+        if (which > 5) { puts_(&b, "{\"here\":{}"); peers_tool_all("list_timers", &c); puts_(&b, "}"); }
+        else peers_tool("echo-a", "list_timers", which > 2 ? PEERS_SPEAK : 0, &c);
         is_json("a tool there", &b, "", "");
     }
-    else { peers_say(NULL, "Dinner is ready", which & 1, &s, &b); is_json("who was told", &b, "", ""); peers_heard(&near); peers_turn(&(struct peers){ 1, { "echo-a" } }, "Who?", "{}", "Me", which & 1); }
+    else { peers_say(NULL, "Dinner is ready", &c); is_json("who was told", &b, "", ""); peers_heard(&near); peers_turn(&(struct peers){ 1, { "echo-a" } }, "Who?", "{}", "Me", which & 1); }
     settle(); json_free(&a); sealed = 0;
 }
 static void k_json(int which, char *arg) { (void)which; (void)arg; }        /* (NULs are part of it: LLVMFuzzerTestOneInput) */

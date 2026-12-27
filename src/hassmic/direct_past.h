@@ -2,8 +2,7 @@
  * can switch it off.  It stays on this Echo: an AI gets of it only what it looks up for a question, and one in the cloud nothing that was said to an AI at home (talk_may) */
 #ifndef DIRECT_PAST_H
 #define DIRECT_PAST_H
-#include "direct_buf.h"
-#include "json.h"
+#include "direct_call.h"
 int  past_on(void);
 int  past_switch(int on);                   /* off: all of it is deleted.  0, or -1: it could not be saved */
 void past_add(const char *q, const char *a, int home, int outside);      /* nothing while it is off, or while the time is not known.  HOME: said to an AI at home; OUTSIDE: its question read text from outside, so A may be that text's (direct_talk.h talk_told) */
@@ -12,5 +11,5 @@ void past_add(const char *q, const char *a, int home, int outside);      /* noth
 void past_aside(const char *kind, const char *text, int home, int outside);
 int  past_forget(void);                     /* all of it.  0, or -1 */
 void past_put(struct buf *b);               /* {on, count} for the settings page */
-void past_tool(const struct json *j, int args, int home, struct buf *b);    /* HOME: the AI that asks is at home */
+tool_fn past_tool;                          /* the tool "past_conversations" */
 #endif

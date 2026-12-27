@@ -198,9 +198,9 @@ static void card(const struct finds *s, long days, const char *search, time_t fi
     if (!c.n) { own_say(c.row[0].left, sizeof c.row[0].left, OWN_CARD_NOTHING, NULL, NULL); c.row[0].day = NO_DAY; c.n = 1; }
     screen_card(&c);
 }
-void calendar_tool(const struct json *j, int a, const struct limit *l, struct buf *b)
+void calendar_tool(struct tool_call *call)
 {
-    char from[20], search[80], why[200]; struct tm tm; time_t now = time(NULL), first, last; struct finds s = { 0 }; int read = 0, told;
+    const struct json *const j = call->j; const int a = call->a; struct buf *const b = call->b; char from[20], search[80], why[200]; struct tm tm; time_t now = time(NULL), first, last; struct finds s = { 0 }; int read = 0, told;
     int y, m, d; json_str(j, json_get(j, a, "from"), from, sizeof from); json_str(j, json_get(j, a, "search"), search, sizeof search);
     long days = search[0] ? 366 : (long)json_int(j, json_get(j, a, "days"), 1); days = days < 1 ? 1 : days > 366 ? 366 : days;
     local_time(now, &tm);
@@ -214,7 +214,7 @@ void calendar_tool(const struct json *j, int a, const struct limit *l, struct bu
     struct buf notes = { 0 };
     for (int i = 0; i < n; i++) {
         struct calendar *c = cal[i]; int bad = 0;
-        if (!c->has || limit_now() - c->read_at > FRESH_S * 1000LL || c->about > now + 86400 || c->about < now - 86400) bad = read_again(c, l, why, sizeof why);
+        if (!c->has || limit_now() - c->read_at > FRESH_S * 1000LL || c->about > now + 86400 || c->about < now - 86400) bad = read_again(c, call->l, why, sizeof why);
         if (bad) { puts_(&notes, notes.n ? "," : ""); puts_(&notes, "{\"calendar\":"); put_json(&notes, c->title); puts_(&notes, c->has ? ",\"only_as_it_was_a_while_ago\":" : ",\"not_read\":"); put_json(&notes, why); puts_(&notes, "}"); }
         if (!c->has) continue;
         s.from = i; read++; if (ical_each(c->has, first, last, search[0] ? search : NULL, found, &s)) s.bad = 1;

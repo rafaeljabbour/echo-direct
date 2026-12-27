@@ -125,9 +125,9 @@ static void link_of(const char *s, char out[LINK])
     for (; *s && n + 4 < LINK; s++) if ((unsigned char)*s > 0x20 && (unsigned char)*s < 0x7f) out[n++] = *s; else n += (size_t)snprintf(out + n, 4, "%%%02X", (unsigned char)*s);
     out[*s ? 0 : n] = 0;
 }
-void phone_tool(const struct json *j, int a, const struct limit *l, struct buf *b)
+void phone_tool(struct tool_call *c)
 {
-    char what[12], ring[OWN_MAX], text[TEXT + 8], title[TITLE + 8], raw[LINK], link[LINK] = "", why[300], told[340]; int rings, rc;
+    const struct json *const j = c->j; const int a = c->a; struct buf *const b = c->b; char what[12], ring[OWN_MAX], text[TEXT + 8], title[TITLE + 8], raw[LINK], link[LINK] = "", why[300], told[340]; int rings, rc;
     json_str(j, json_get(j, a, "do"), what, sizeof what); json_lines(j, json_get(j, a, "text"), text, sizeof text);
     json_str(j, json_get(j, a, "title"), title, sizeof title); json_str(j, json_get(j, a, "link"), raw, sizeof raw);
     rings = !strcmp(what, "ring");
@@ -138,14 +138,14 @@ void phone_tool(const struct json *j, int a, const struct limit *l, struct buf *
         if (strlen(title) > TITLE) { put_error(b, "not sent: the title is too long, a few words are enough"); return; }
         if (raw[0]) { link_of(raw, link); if (!link[0]) { put_error(b, "not sent: link is one whole web address that starts with https://"); return; } }
     }
-    rc = phone_send(rings ? &(struct phone_text){ .text = own_say(ring, sizeof ring, OWN_PHONE_RING, NULL, NULL), .priority = "urgent" } : &(struct phone_text){ .text = text, .title = title, .link = link }, l, why, sizeof why);
+    rc = phone_send(rings ? &(struct phone_text){ .text = own_say(ring, sizeof ring, OWN_PHONE_RING, NULL, NULL), .priority = "urgent" } : &(struct phone_text){ .text = text, .title = title, .link = link }, c->l, why, sizeof why);
     if (rc) { snprintf(told, sizeof told, "%s%s", strncmp(why, "no answer", 9) ? "not sent: " : "", why); put_error(b, told); }
     else puts_(b, rings ? "{\"sent\":true,\"note\":\"It rings as soon as the phone gets it. A muted phone stays silent, unless that was allowed in the settings of its ntfy app.\"}" : "{\"sent\":true}");
     if (!rc && !rings) put_as_asked(b);
 }
-void phone_setup_tool(struct buf *b)
+void phone_setup_tool(struct tool_call *c)
 {
-    puts_(b, "{\"error\":\"nothing was sent: no phone is set up\",\"to_set_it_up\":\"On the speaker's settings page: AI, then Your phone, then Set up. It takes a minute and the free app ntfy, for iPhone and Android\"}");
+    puts_(c->b, "{\"error\":\"nothing was sent: no phone is set up\",\"to_set_it_up\":\"On the speaker's settings page: AI, then Your phone, then Set up. It takes a minute and the free app ntfy, for iPhone and Android\"}");
 }
 
 /* ---------------------------------------------------------------- the settings page */

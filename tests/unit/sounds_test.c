@@ -79,6 +79,19 @@ int main(int argc, char **argv)
     check(!sound_own_delete(SND_WAKE) && !sound_own_ms(SND_WAKE) && sound_get(SND_WAKE, &pcm, &n, &rate) && rate == 16000 && pcm[0] == 1000,
           "deleted: stock's again");
     check(!sound_own_delete(SND_BT_ON) && !sound_present(SND_BT_ON) && !sound_get(SND_BT_ON, &pcm, &n, &rate), "deleted where stock's has none: none again");
+
+    /* the two that are made here: there without a file, short, soft, and one's own in their place */
+    check(sound_by_id("failed") == SND_FAILED && sound_by_id("thinking") == SND_THINKING && sound_stock_present(SND_FAILED) && sound_stock_present(SND_THINKING), "failed, thinking: there on every firmware");
+    int peak[2] = { 0, 0 }, ends[2]; size_t len[2];
+    for (int k = 0; k < 2; k++) {
+        if (!sound_get(k ? SND_THINKING : SND_FAILED, &pcm, &n, &rate) || rate != 48000) { check(0, "failed, thinking: made"); return 1; }
+        for (size_t i = 0; i < n; i++) if (abs(pcm[i]) > peak[k]) peak[k] = abs(pcm[i]);
+        len[k] = n; ends[k] = abs(pcm[0]) + abs(pcm[n - 1]);
+    }
+    printf("     failed %zu ms, peak %d; thinking %zu ms, peak %d\n", len[0] / 48, peak[0], len[1] / 48, peak[1]);
+    check(len[0] < 24000 && len[1] < 19200 && peak[0] < 7000 && peak[1] < 2000 && ends[0] < 30 && ends[1] < 30, "half a second at most, no louder than the wake sound's blip, no click at either end");
+    check(!sound_own_save(SND_FAILED, w, sizeof w, err, sizeof err) && sound_get(SND_FAILED, &pcm, &n, &rate) && pcm[0] == 555 && !sound_own_delete(SND_FAILED)
+          && sound_get(SND_FAILED, &pcm, &n, &rate) && n == len[0], "failed: one's own in its place, and back");
     return fails ? 1 : 0;
 }
 #else

@@ -178,7 +178,7 @@ speech detector helps as well: a kettle or a door as loud as your voice does not
 a stock Echo. No error.
 
 **When Home Assistant is not there** (it restarts, or the connection to the Echo is lost), the wake word and the
-action button show a short error animation and start nothing. The log says
+action button show a short error animation with a [falling tone](Sounds.md#which-sounds-the-echo-plays) and start nothing. The log says
 `wake word: no Home Assistant link, nothing started` (or `button: ...` for the action button). There is no error
 animation while the Echo is muted, nor before it was set up (the orange setup spinner shows then).
 

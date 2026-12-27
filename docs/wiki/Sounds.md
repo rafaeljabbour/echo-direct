@@ -24,6 +24,10 @@ The timer's sound is on [Timers](Timers.md), and how loud the sounds play (the s
   starts, the ring shows it, but no sound plays.
 - **The wake sound** is Alexa's own where the firmware has it. The Echo Show 8 (1st generation) has none and plays a
   short blip of this project's instead, or one of your own.
+- **Something failed** (a falling tone, on) and **Still thinking** (a soft one, off) are this project's own. The first
+  plays when a request failed and nothing can say so, for example when the connection is what failed. The second is for
+  an Echo whose ring you do not see: it plays when an answer takes longer than 5 seconds, then every 15 seconds, and
+  stops at once when the answer comes or you speak. Neither plays in Do not disturb.
 - **On the Echo Show 8 (1st and 2nd generation), the Echo Show 5 (2nd generation) and the Echo Input**, a sound
   that comes after a quiet moment starts 0.35 seconds late: their speaker takes that long to switch on, and swallowed
   the start of the sound. The Echo Show 5 (1st generation) loses nothing and plays it at once.
@@ -38,7 +42,7 @@ sound still plays there.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="img/settings/card-voice--sounds-dark.png">
-  <img alt="The Sounds card on the Voice page: a tile per sound in groups Voice (wake sound, action button), Microphone (off, on), Volume, Bluetooth (connected, disconnected), Identify, and Drop In (Drop In, call connected, call ended, incoming call, outgoing call). Each tile has a play area, Upload, and for most a switch; All off at the top." src="img/settings/card-voice--sounds-light.png">
+  <img alt="The Sounds card on the Voice page: a tile per sound in groups Voice (wake sound, action button, something failed, still thinking), Microphone (off, on), Volume, Bluetooth (connected, disconnected), Identify, and Drop In (Drop In, call connected, call ended, incoming call, outgoing call). Each tile has a play area, Upload, and for most a switch; All off at the top." src="img/settings/card-voice--sounds-light.png">
 </picture>
 
 **The sounds you can replace:**
@@ -48,6 +52,7 @@ sound still plays there.
 | Wake sound | 2 seconds | yes |
 | Action button | 2 seconds | yes |
 | Microphone off, Microphone on | 5 seconds | yes |
+| Something failed, Still thinking | 2 seconds | yes |
 | Volume keys | 2 seconds | yes |
 | Bluetooth connected, Bluetooth disconnected | 5 seconds | yes |
 | Identify | 5 seconds | no |
@@ -69,7 +74,7 @@ other side hears almost nothing from this room meanwhile.
 
 The bin on the tile deletes yours, and Alexa's plays again.
 
-**The switches:** the wake sound, action button, microphone, volume and Bluetooth sounds each have one, and
+**The switches:** all but Identify and Drop In's have one, and
 **All off** sets them all together. A switch silences that sound and keeps your choice: switched on again, it plays
 yours or Alexa's as before. Identify and Drop In have none: Identify only plays when you ask for it, and Drop In's
 sounds tell the room that a microphone is open.

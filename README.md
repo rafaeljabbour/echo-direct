@@ -15,6 +15,7 @@ your own server. No Alexa, no hub, and no PC once it is installed.**
 
 - **A name picks the AI.** "Alexa, ..." asks your usual one, "Alexa, smart ..." a stronger one.
 - **One key is enough.** Paste it on the page that the Echo serves itself.
+- **It answers in the language you ask in.** Its own sentences, such as "your timer is done", are in your household's language.
 - **It hears you across the room**, over its own music, and you can interrupt it. Amazon's microphone processing and wake word engine stay.
 - **It does the everyday things too**: alarms, timers, reminders, lists, the weather, radio, podcasts.
 - **It answers and is quiet.** No ads, no "by the way", and with several Echos only the nearest one answers.

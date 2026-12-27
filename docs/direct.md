@@ -561,6 +561,8 @@ Beside the answer there is a card with what the Echo found: the weather, a list 
 what was taken off is struck through. The card comes from the Echo, not from the AI, so it shows the same figures the AI was given. It stays a little
 longer than the words and goes with your next request.
 
+What the Echo says by itself is there too: a reminder's words, and what a routine found.
+
 Your first save on the AI page switches this on. **Speech on screen** and **Timers on screen** on the settings page switch it off, the cards with the words. An
 Echo that was set up before keeps what it has.
 

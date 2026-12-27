@@ -197,6 +197,4 @@ int tell_end(struct telling *w, const char *a, const char *sorry, int listen, ch
     buf_free(&w->words); buf_free(&w->marks);
     return s->began;
 }
-int speak(unsigned run, const char *words) { struct telling w = { .run = run }; return tell_end(&w, words, "", 0, NULL); }
-/* the same as the answer to a request, whose words go to the Show's screen too */
 int reply(unsigned run, const char *text) { struct telling w = { .run = run, .screen = 1 }; return tell_end(&w, text, "", 0, NULL); }

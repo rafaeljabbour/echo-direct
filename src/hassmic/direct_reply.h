@@ -32,6 +32,5 @@ int  told(const struct telling *w), spent(const struct telling *w);     /* somet
  * spoken, and the run ends with the playback.  LISTEN: when it ends in a question the user is heard without the wake word.
  * *HEARD, when given: what the user heard of it, "" nothing; to be freed, NULL: no memory */
 int  tell_end(struct telling *w, const char *a, const char *sorry, int listen, char **heard);
-int  speak(unsigned run, const char *words);        /* WORDS, all at once, in the run RUN.  1: something was spoken */
-int  reply(unsigned run, const char *text);         /* the same as the answer to a request, whose words go to the Show's screen too */
+int  reply(unsigned run, const char *text);         /* TEXT, all at once, in the run RUN, and on the Show's screen.  1: something was spoken */
 #endif

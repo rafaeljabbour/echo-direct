@@ -62,6 +62,15 @@ def main():
         e.page.set(screen_text="off"); until(lambda: wo() == "wo 0 0 8", "off"); save(); time.sleep(1); assert wo() == "wo 0 0 8", "a save switched it on again"
         os.remove(os.path.join(e.dir, "direct.json")); save(); until(lambda: wo() == "wo 1 1 8", "on with the first setup")
         assert {"screen_text=on", "screen_timers=on"} <= set(open(os.path.join(e.dir, "config")).read().split())
+        # ------------------------------------------------------------ what the Echo says by itself
+        def due(kind, text, shows):
+            os.killpg(e.proc.pid, signal.SIGTERM); e.proc.wait(); os.remove(f("ui.log"))
+            open(os.path.join(e.dir, "direct-timers.json"), "w").write(json.dumps([{"number": 1, "reminder": kind, "total": 0, "due": int(time.time()) + 3, "text": text}])); e.start(0, "hassmic-host-screen")
+            until(lambda: re.search(shows, told()), "it is on the screen", 20); at = re.search(shows, told()); until(lambda: re.search(r"^ws \d", told()[at.end():], re.M), "it is over", 20); return told()[:at.start()], told()[at.end():]
+        before, after = due(1, "take out the garbage", r"wr [^\n]*take out the garbage"); assert "wr \n" not in after, "its words went when the voice began"
+        lists(do="read", list="shopping"); before, after = due(2, "Read me the shopping list.", r"wr Claude here\.\n")
+        assert "cd 12 11 30 7\tShopping\t" in before and none not in after, "its card went when the voice began"
+        print("ok   a reminder's words, a routine's answer and its card are on the screen while the Echo says them")
         print("ok   set up for the first time: words and timers on the screen; an Echo that is set up keeps what it has")
         print("PASS")
     except BaseException: print("".join(e.text().splitlines(True)[-60:])); raise

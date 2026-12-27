@@ -539,7 +539,7 @@ static int carry_out(unsigned run, const char *words, int *aloud)
     LOGT(LOG_REQUESTS, "direct: a routine, asking %s\n", name);
     snprintf(whole, sizeof whole, "(The user planned this earlier, and now is its time. Do it now and say what there is to say. Nobody can answer, so ask nothing.) %s", q);
     speaker = route; early_open();
-    struct telling w = { .run = run }; char *a = think(route, whole, 1, &did, &w, &t);
+    struct telling w = { .run = run, .screen = 1 }; char *a = think(route, whole, 1, &did, &w, &t);
     const int some = told(&w); int on = mine(run), over = on || did.n || some;
     if (on) {
         noted(t, name); did_go((struct use){ "ai", route }, t, 0);
@@ -578,13 +578,13 @@ static void remind(void)
     char words[900]; enum item_kind kind; int n = plans_next(words, sizeof words, &kind);
     pthread_mutex_lock(&core_lock);
     unsigned run = gen; int go = n && at_rest();
-    if (go) { stop_set(&stop_run, 0); own_words = 1; }
+    if (go) { stop_set(&stop_run, 0); own_words = 1; screen_words(SCREEN_WORDS_RUN, NULL); }
     pthread_mutex_unlock(&core_lock);
     if (!go) return;
     int none = conf_load();
     int aloud = 1;
     if (!none && kind == ITEM_ROUTINE) { if (carry_out(run, words, &aloud)) plans_said(n, aloud); return; }
-    aloud = !none && speak(run, words);
+    aloud = !none && reply(run, words);
     if (aloud || mine(run)) plans_said(n, aloud);       /* else a request came first: after it */
 }
 
@@ -612,7 +612,7 @@ static void *worker(void *arg)
         }
         if (!job && done) { stop_set(&stop_run, 0); with = "learning"; pthread_mutex_unlock(&core_lock); learn(); continue; }
         if (!job) { waits = 0; with = "what it says by itself"; pthread_mutex_unlock(&core_lock); remind(); speaker = 0;
-            pthread_mutex_lock(&core_lock); own_words = 0; pthread_mutex_unlock(&core_lock); continue; }
+            pthread_mutex_lock(&core_lock); own_words = 0; if (at_rest()) screen_words(SCREEN_WORDS_IDLE, NULL); pthread_mutex_unlock(&core_lock); continue; }
         int what = job, quiet = alone, known = draft.gen == gen && draft.at && draft.at == core_talker_heard() && draft.t != T_CUT; unsigned run = gen;
         job = JOB_NONE; stop_set(&stop_run, 0); pace.end = ended;
         struct buf pcm = mic; memset(&mic, 0, sizeof mic);      /* the next request may begin meanwhile */

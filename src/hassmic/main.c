@@ -545,8 +545,9 @@ void core_set_state(enum state s)
      * "ready-timer-short" once on FOCUS_ENTERED_BACKGROUND, then the pipeline's own patterns cover "ready-timer" */
     if (state == IDLE && atomic_load(&alarm_on)) led("-s", "ready-timer-short");
     led_for(state, s);
-    /* the words on the screen (screen.c): a request from idle takes the last one's away, idle lets them fade */
-    if (state == IDLE) screen_words(SCREEN_WORDS_RUN, NULL);
+    /* the words on the screen (screen.c): a request from idle takes the last one's away (what the Echo says by itself comes with
+     * its own, proto_direct.c remind), idle lets them fade */
+    if (state == IDLE && s != SPEAKING) screen_words(SCREEN_WORDS_RUN, NULL);
     else if (s == IDLE) screen_words(SCREEN_WORDS_IDLE, NULL);
     state = s; state_since = mono_ms();
     atomic_store(&busy, s != IDLE);

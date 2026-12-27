@@ -2,6 +2,18 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-27 — "Five more minutes" is only today
+
+- **"Five more minutes" and "turn off the alarm" are about the ring you hear.** Said while your weekday alarm rang, they could move it for good, or delete it: tomorrow nobody woke you.
+  Now only this ring is later or over, and the Echo says when the alarm comes again. A timer that rings can have five more minutes too.
+- **"No alarm tomorrow" leaves out one time**, and the alarm goes on after that. It could only be deleted before.
+- **"What's playing?"** has an answer for radio, podcasts, audiobooks and sleep sounds. It names the station, not the song.
+- **"When does the sun set?" and "what time is it in Tokyo?"** are looked up with the weather.
+- **"Unmute" goes back to the volume before**, and "volume eight" is confirmed as eight, not as eighty percent.
+- **"Take the milk off" with two kinds of milk on the list** gets told which two there are. Before, the Echo said that there was no milk.
+- **"Never mind" may get no answer.** When the AI had nothing to say, the Echo spoke of a fault.
+- Tried on pretend Echos with stand-in AIs. Whether the real ones choose the right tool for these sentences is not measured yet.
+
 ## 2026-12-27 — The settings page without eyes, without a mouse
 
 - **You can set the Echo up with a screen reader.** What comes of what you do is said once: "Claude saved", "Gemini: Key refused. Put in a new key with Change." Before, most of it was never said, while the volume could be read out every 15 seconds.

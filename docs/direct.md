@@ -63,7 +63,7 @@ Just ask; the AI picks the tool.
 | | Say "Alexa, ..." |
 |---|---|
 | Timers | "set a pasta timer for nine minutes", "how long is left?", "five more minutes" |
-| [Alarms](#alarms) | "wake me at 6:30 on weekdays", "snooze", "cancel my alarm" |
+| [Alarms](#alarms) | "wake me at 6:30 on weekdays", "snooze", "no alarm tomorrow", "cancel my alarm" |
 | Reminders | "remind me every other Tuesday to take the bins out", "every 90 minutes until six, remind me to take my pill" |
 | Routines | "every weekday at seven, tell me the weather and play CBC Radio One" |
 | [Lists](#lists) | "put milk and eggs on the shopping list", "what do we need?" |
@@ -71,9 +71,9 @@ Just ask; the AI picks the tool.
 | [Phone calls](#phone-calls), with a phone connected for them | "call Mum", "hang up" |
 | [Memory](#memory) | "remember that my sister is called Anna" |
 | Your calendar, once [added](#connections) | "what's on Monday?", "remind me an hour before the dentist" |
-| Weather, from [Open-Meteo](https://open-meteo.com) | "do I need an umbrella tonight?" |
+| Weather, from [Open-Meteo](https://open-meteo.com) | "do I need an umbrella tonight?", "when does the sun set?", "what time is it in Tokyo?" |
 | The web, once [added](#connections) | "who won the match last night?" |
-| [Radio](#radio) and [podcasts](#podcasts) | "play some jazz radio", "play the latest Daily", "play the news", "read me Treasure Island" |
+| [Radio](#radio) and [podcasts](#podcasts) | "play some jazz radio", "play the latest Daily", "play the news", "read me Treasure Island", "what's playing?" |
 | [Speaking speed](#speaking-speed) | "speak slower", "read faster", "normal speed" |
 | [Sleep sounds](#sleep-sounds-and-the-sleep-timer) | "play rain for an hour", "stop in 30 minutes" |
 | [Your music](#music-assistant), with Music Assistant | "play Kind of Blue in the kitchen", "what is this?" |
@@ -127,7 +127,7 @@ We have not tried this on phones here; it is from ntfy's documentation.
 "Alexa, wake me at seven", or **Plan something…** > **Wake me** on the Overview.
 
 - **It rings until you end it**: "Alexa, stop", the action button, or **Stop** on the Overview. While it rings, "be quiet", "off" and what [your language](#in-your-language) says for them end it too, without the internet. After an hour it stops by itself.
-- **"Snooze"** is nine minutes, or as long as you say.
+- **"Snooze"** is nine minutes, or as long as you say. Snoozed or turned off, an alarm that repeats comes again at its own time.
 - **It starts softly** and is at full volume after half a minute, at 60 at least, even when the Echo is turned down. To choose that volume: **Sound** > **Separate volumes**.
 - **It can wake you with the radio**: "wake me at seven with CBC Radio One". If nothing is heard of the station for ten seconds, the alarm sound rings instead.
 - **It rings without the internet too**, and in Do not disturb.

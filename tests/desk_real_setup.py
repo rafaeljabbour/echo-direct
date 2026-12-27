@@ -4,14 +4,14 @@ stands; what starts the desk with the computer; `desk work` while it runs; `desk
 
 Real: the line, through the system's own shell; the download, from this checkout, which stands here in GitHub's place; what starts programs
 with the computer (Windows: the Run key; Linux: the user's systemd, or autostart); the desk in the background.  Pretend: the Echo, a few
-lines here (the code, the tokens, "say", and it reads the desk's tools as the Echo does), and the coding tool, of which the setup needs only
+lines here (the code, the tokens, "say", and it has the desk's tools told when the desk comes for what is asked, as the Echo does), and the coding tool, of which the setup needs only
 its name on PATH.  tests/fake_direct_desk.py has the real Echo program.
 
     python tests/desk_real_setup.py                  Windows or Linux (macOS: written, never tried)
     python tests/desk_real_setup.py --fetch-python   the same on a PATH without Python: uv and a Python come from GitHub (about 60 MB)
 
 Nothing of yours is changed.  The coding tool's settings are in a temp folder, and what starts the desk has a name of its own (echo-desk-test),
-taken out at the end.  On Windows the home folder is a temp folder too, and the desk listens on this computer only, so no firewall asks.  On
+taken out at the end.  On Windows the home folder is a temp folder too.  On
 Linux it is your own, because the user's systemd reads its units there: ~/.echo-desk must not exist yet, and is deleted at the end."""
 import functools, http.server, json, os, re, secrets, shutil, socket, subprocess, sys, tempfile, threading, time, urllib.request
 
@@ -22,28 +22,27 @@ def log(*words): print(f"{time.time() - T0:6.1f}s ", *words, flush=True)
 
 
 class Echo(http.server.BaseHTTPRequestHandler):
-    """The Echo's door for programs (src/hassmic/direct_serve.c), as far as the desk uses it"""
-    code, tokens, at, calls, said = None, {}, {}, [], []     # tokens: whose each is.  at: each program's port and key.  calls: (who, method, what it sent)
+    """The Echo's door for programs (src/hassmic/direct_serve.c, direct_held.c), as far as the desk uses it"""
+    code, tokens, tools, asks, calls, said = None, {}, {}, {}, [], []       # tokens: whose each is.  tools: each program's, as it told them.  asks: what each is asked at its next wait.  calls: (who, method, what it sent)
+    LIST = {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
     def log_message(self, *a): pass
     def do_POST(self):
         j = json.loads(self.rfile.read(int(self.headers["Content-Length"]))); bearer = self.headers.get("Authorization", "")[7:]; method, p = j.get("method"), j.get("params") or {}
         who = Echo.tokens.get(bearer); r = None
         if bearer == Echo.code and method == "connect":
-            Echo.code = None; who = p["title"]; token = "echo_" + secrets.token_hex(16); Echo.tokens = {t: n for t, n in Echo.tokens.items() if n != who}; Echo.tokens[token] = who
-            Echo.at[who] = [p["port"], p["key"]]; r = {"url": f"http://127.0.0.1:{p['port']}/mcp", "token": token}
-        elif who and method == "connect": Echo.at[who][0] = p["port"]; r = {"url": f"http://127.0.0.1:{p['port']}/mcp"}
-        elif who and method == "disconnect": Echo.tokens.pop(bearer); Echo.at.pop(who); r = {}
+            Echo.code = None; who = p["title"]; token = "echo_" + secrets.token_hex(16); Echo.tokens = {t: n for t, n in Echo.tokens.items() if n != who}; Echo.tokens[token] = who; Echo.asks[who] = [Echo.LIST]; r = {"token": token, "name": ""}
+        elif who and method == "wait":                      # what is asked of it, or nothing after a while
+            until = time.time() + 2
+            while not Echo.asks.get(who) and time.time() < until: time.sleep(0.05)
+            r = {"requests": Echo.asks.pop(who, [])}
+        elif who and method == "notifications/tools/list_changed": Echo.asks[who] = [Echo.LIST]
+        elif who and method is None and "result" in j: Echo.tools[who] = sorted(t["name"] for t in j["result"]["tools"])       # its answer, as a request of its own
+        elif who and method == "disconnect": Echo.tokens.pop(bearer); r = {}
         elif who and method == "tools/call": Echo.said.append(p["arguments"]["message"]); log("THE ECHO SAYS:", repr(Echo.said[-1])); r = {"content": [{"type": "text", "text": "{\"said\":true}"}], "isError": False}
-        Echo.calls.append((who, method, {k: v for k, v in p.items() if k != "key"}))
-        out = json.dumps({"jsonrpc": "2.0", "id": j.get("id"), "result": r}).encode() if r is not None else b"{}"
-        self.send_response(200 if r is not None else 401); self.send_header("Content-Length", str(len(out))); self.end_headers(); self.wfile.write(out)
-        if method == "connect" and r: threading.Thread(target=Echo.read, args=(who,), daemon=True).start()
-    @staticmethod
-    def read(who):
-        """A connection's tools, read as the Echo does it (direct_mcp.c)"""
-        port, key = Echo.at[who][:2]; r = urllib.request.Request(f"http://127.0.0.1:{port}/mcp", b'{"jsonrpc":"2.0","id":1,"method":"tools/list"}', {"Authorization": "Bearer " + key, "Content-Type": "application/json"})
-        try: Echo.at[who][2:] = [sorted(t["name"] for t in json.load(urllib.request.urlopen(r, timeout=5))["result"]["tools"])]
-        except OSError: pass
+        if method not in (None, "wait"): Echo.calls.append((who, method, p))
+        out = json.dumps({"jsonrpc": "2.0", "id": j.get("id"), "result": r}).encode() if r is not None else b""
+        try: self.send_response(200 if r is not None else 202 if who else 401); self.send_header("Content-Length", str(len(out))); self.end_headers(); self.wfile.write(out)
+        except OSError: pass                                # (the desk ended while it waited)
 
 
 class Files(http.server.SimpleHTTPRequestHandler):
@@ -80,7 +79,7 @@ def main(fetch_python):
     tmp = os.path.realpath(tempfile.mkdtemp(prefix="desk-setup-")); at = lambda *p: os.path.join(tmp, *p); home = at("home") if WINDOWS else os.path.expanduser("~"); own = os.path.join(home, ".echo-desk"); conf = os.path.join(own, "desk.json")
     assert not os.path.exists(own), f"{own} is there already: this test does not touch a desk that is set up"
     for d in ("bin", "claude", "shop"): os.makedirs(at(d))
-    if WINDOWS: os.makedirs(own); json.dump({"port": DESK, "listen": "127.0.0.1"}, open(conf, "w")); open(at("bin", "claude.cmd"), "w").write("@exit /b 0\n")
+    if WINDOWS: os.makedirs(own); json.dump({"port": DESK}, open(conf, "w")); open(at("bin", "claude.cmd"), "w").write("@exit /b 0\n")
     else: open(at("bin", "claude"), "w").write("#!/bin/sh\n"); os.chmod(at("bin", "claude"), 0o755)
     mine = {"model": "m"}; json.dump(mine, open(at("claude", "settings.json"), "w")); name = socket.gethostname().split(".")[0]
     bare = [os.path.join(os.environ["SystemRoot"], "System32"), os.path.join(os.environ["SystemRoot"], "System32", "WindowsPowerShell", "v1.0")] if WINDOWS else [at("bare")]
@@ -112,10 +111,13 @@ def main(fetch_python):
         yield "pasted, and answered with no: nothing is changed"
         shown = pasted(line(), "y\n", env); log("what the terminal showed:\n" + shown); c = json.load(open(conf)); s = json.load(open(at("claude", "settings.json")))
         assert shown.count("[y/N]") == 1 and f"Connected. The Echo's page shows it: {name}." in shown and "does not reach" not in shown and "Traceback" not in shown, shown
-        assert ("no Python here" in shown) == fetch_python and c["speaker"]["token"] in Echo.tokens and Echo.calls[0] == (name, "connect", {"title": name, "port": c["port"]}) and Echo.at[name][1] == c["token"], Echo.calls
+        assert ("no Python here" in shown) == fetch_python and c["speaker"]["token"] in Echo.tokens and Echo.calls[0] == (name, "connect", {"title": name}) and "token" not in c and "listen" not in c, Echo.calls
         assert s["model"] == "m" and s["hooks"]["Stop"][0]["hooks"][0]["url"] == f"http://127.0.0.1:{c['port']}/hook/claude/{c['hook_key']}" and json.load(open(at("claude", "settings.json.before-desk"))) == mine, s
-        assert until(lambda: Echo.at[name][2:] == [["agents", "answer", "said"]], "the Echo reading the desk's tools") and "Your coding agents can reach you here now." in Echo.said and desk({}) == {"read": True}
-        yield "pasted, and answered with yes: the desk is fetched, the hooks are written, the Echo has it as a connection and says so" + (", with a Python that was fetched for it" if fetch_python else "")
+        assert until(lambda: Echo.tools.get(name) == ["agents", "answer", "said"], "the Echo reading the desk's tools") and "Your coding agents can reach you here now." in Echo.said and desk({}) == {"read": True}
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as u: u.connect(("192.0.2.1", 9)); out = u.getsockname()[0]      # (sends nothing: the address this computer has towards the world)
+        lan = sorted(a for a in {out, *(i[4][0] for i in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET))} if not a.startswith("127.")); log("this computer's addresses in its networks:", len(lan))
+        assert not socket.socket().connect_ex(("127.0.0.1", c["port"])) and all(socket.socket().connect_ex((a, c["port"])) for a in lan), "the desk listens for the network"
+        yield "pasted, and answered with yes: the desk is fetched, the hooks are written, the desk goes to the Echo, which has its tools and says so; the desk listens for this computer alone" + (", with a Python that was fetched for it" if fetch_python else "")
         how = starts(); log("what starts it with the computer:", how); assert how and "desk.py" in how and how.rstrip('"').endswith("run") and os.path.join(own, "desk.py") in how, how
         if fetch_python: assert os.path.join(own, "python") in how, how
         if WINDOWS:
@@ -126,13 +128,13 @@ def main(fetch_python):
             st = lambda *a: subprocess.run(["systemctl", "--user", *a, NAME], capture_output=True, text=True).stdout.strip()
             assert (st("is-enabled"), st("is-active")) == ("enabled", "active"), (st("is-enabled"), st("is-active")); st("restart"); until(lambda: desk({}), "the desk, started again by systemd")
         else: desk({"stop": True}); until(lambda: desk({}) is None, "the desk's end"); subprocess.Popen(how, shell=True, start_new_session=True); until(lambda: desk({}), "the desk, started as the desktop starts it")
-        assert "listening on" in open(os.path.join(own, "desk.log")).read() and (not WINDOWS or "from 127.0.0.1" in open(os.path.join(own, "desk.log")).read())
+        assert "listening on 127.0.0.1:" in open(os.path.join(own, "desk.log")).read()
         yield "it runs without a window or a terminal, and what starts it with the computer starts it: " + ("the Run key, with pythonw" if WINDOWS else "the user's systemd" if systemd else "autostart")
         n = len(Echo.calls); out = subprocess.run([launcher, "work", at("shop")], capture_output=True, text=True, env=env, timeout=60).stdout; assert "Work by voice is on" in out, out
-        until(lambda: Echo.at[name][2:] == [["agents", "answer", "said", "stop", "work"]], "the Echo reading the desk's tools anew", 30); assert Echo.calls[n:] == [(name, "connect", {"port": c["port"]})], Echo.calls[n:]
+        until(lambda: Echo.tools.get(name) == ["agents", "answer", "said", "stop", "work"], "the Echo reading the desk's tools anew", 30); assert (name, "notifications/tools/list_changed", {}) in Echo.calls[n:], Echo.calls[n:]
         yield "a project for work by voice, added while it runs: the desk reads its settings anew and has the Echo read its tools again"
         r = subprocess.run([launcher, "remove"], input="y\n", capture_output=True, text=True, env=env, timeout=60); out = r.stdout + r.stderr; assert out.count("[y/N]") == 1 and "Done." in out, out
-        assert json.load(open(at("claude", "settings.json"))) == mine and starts() is None and Echo.calls[-1][:2] == (name, "disconnect") and not Echo.tokens and until(lambda: desk({}) is None, "the desk's end")
+        assert json.load(open(at("claude", "settings.json"))) == mine and starts() is None and (name, "disconnect", {}) in Echo.calls and not Echo.tokens and until(lambda: desk({}) is None, "the desk's end")
         yield "remove: asked once; the hooks are out, the desk has ended and starts no more, and the Echo has let it go"
     finally:
         desk({"stop": True})

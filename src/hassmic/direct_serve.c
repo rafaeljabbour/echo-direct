@@ -169,7 +169,7 @@ static int join(const struct json *j, int params, struct buf *r, char *why, size
     if (keep(title, token)) { snprintf(why, cap, "the Echo could not save it"); return -1; }
     pthread_mutex_lock(&lock); joined++; pthread_mutex_unlock(&lock);
     fprintf(stderr, "serve: the program \"%s\" connected itself\n", title);
-    snprintf(name, sizeof name, "%s.local", core_node_name());
+    direct_local_name(name, sizeof name);
     puts_(r, "\"token\":"); put_json(r, token); puts_(r, ",\"name\":"); put_json(r, name); crypto_wipe(token, sizeof token);
     return 0;
 }

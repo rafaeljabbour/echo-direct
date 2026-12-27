@@ -5,6 +5,7 @@
 void direct_start(void);                    /* this start is in direct mode: its worker */
 int  direct_running(void);
 void direct_place(char *out, size_t cap);   /* the town that was saved, "" for none */
+void direct_local_name(char *out, size_t cap);      /* the name by which the Echo is found in its network, "kitchen.local" */
 
 /* The settings page's.  They take their own locks and may be called in either mode; none holds core_lock */
 char *direct_status(void);                  /* everything but the keys, as JSON: to be freed; NULL: no memory */

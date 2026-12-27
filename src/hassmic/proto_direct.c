@@ -759,6 +759,7 @@ static int arb_send(const char *node, const char *network, const char *key) { (v
 
 /* The settings page, for a browser that looks, and the player for Music Assistant.  The group's name is the node, as in
  * proto_esphome.c: main.sh makes it the host name (avahi_start), so the page is at http://<node>.local too */
+void direct_local_name(char *out, size_t cap) { snprintf(out, cap, "%s.local", core_node_name()); }
 static void print_mdns(void)
 {
     char ss[512] = "";

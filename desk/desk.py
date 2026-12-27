@@ -574,7 +574,7 @@ def hold():
         except (OSError, ValueError, KeyError, TypeError) as e:
             failed += 1; no = not isinstance(e, OSError)
             if apart != str(e): apart = str(e); log("the Echo is not reached:", "its software is older than this desk. Update the Echo, then connect again with a line from its page" if "Method not found" in apart else e)
-            if not no and failed % 30 == 3: moved()
+            if not no and failed % 10 == 3: moved()
             time.sleep(600 if no and CONF["speaker"]["token"] else min(60, 2 ** min(failed, 6))); continue
         for m in asked[:8] if isinstance(asked, list) else []: threading.Thread(target=reply, args=(m,), daemon=True).start()
         if not asked: time.sleep(max(0, 1 - (time.time() - began)))      # (an Echo that answers at once is not asked all the time)

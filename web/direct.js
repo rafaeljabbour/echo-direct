@@ -91,7 +91,7 @@ const DIR_SERVICE = {
   anthropic: { name: 'Claude (Anthropic)', title: 'Claude', names: 'claude', api: 'anthropic', url: '', keys: 'https://platform.claude.com/settings/keys', list: 'https://platform.claude.com/docs/en/about-claude/models/overview',
     note: 'You pay Anthropic for what you use, apart from a Claude subscription.' },
   gemini: { name: 'Gemini (Google)', title: 'Gemini', names: 'gemini', api: 'openai', url: 'https://generativelanguage.googleapis.com/v1beta/openai', keys: 'https://aistudio.google.com/apikey', list: 'https://ai.google.dev/gemini-api/docs/models',
-    free: true, note: 'Google has a free tier with a daily limit; what you say there may be used to improve its products.' },
+    free: true, note: 'Google has a free tier with a daily limit; what you say there may be used to improve its products. Its terms are for users of 18 or older.' },
   other: { name: 'Your own server, or another service', title: '', names: '', api: 'openai', url: null },
 };
 // How a service did: in a word, what it did, what to do about it

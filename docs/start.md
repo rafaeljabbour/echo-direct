@@ -47,6 +47,8 @@ To go back to the original, run `DEVICE=<model> scripts/ota-push.sh <the Echo's 
 | Claude | by use, [apart from a Claude subscription](https://support.claude.com/en/articles/9876003) | a speech service: OpenAI, Gemini or [your own computer](helper.md) |
 | Your own server | nothing | the same |
 
+Google's terms are for users of [18 or older](https://ai.google.dev/gemini-api/terms), and not for an app that children are likely to use. [The other services](direct.md#setting-it-up).
+
 Where you pay, a question costs [about half a cent](direct.md#what-a-question-costs). Set a spending limit at the service. [More](direct.md#setting-it-up).
 
 ## Say something

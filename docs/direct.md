@@ -29,6 +29,10 @@ says **Ready**. OpenAI and Claude bill for what you use, apart from a ChatGPT or
 **Without paying:** Google has a free tier for Gemini. It ends at a number of requests a day (for listening 300, on 2026-12-26), and Google
 may use what is sent there [to improve its products](https://ai.google.dev/gemini-api/docs/pricing). With billing switched on at Google it does not.
 
+**How old one has to be:** Google wants users of its API to be [18 or older](https://ai.google.dev/gemini-api/terms), and no use in a service that is meant for people under 18 or that they are likely to use.
+OpenAI wants [a parent's consent](https://openai.com/policies/services-agreement/) for minors, [more safeguards](https://developers.openai.com/api/docs/guides/safety-checks/under-18-api-guidance) in what serves them, and no personal data of children under 13.
+Anthropic has [guidelines for organizations that serve minors](https://support.claude.com/en/articles/9307344). (Read on 2026-12-26.) An AI on a server of your own has no such terms but its model's.
+
 - **Who answers**: the first one answers when no name is said; to choose another, tick **Answers when you say no name** under its **Change**. The others answer to their **names**, said at the start
   of a request ("Alexa, smart ...", "Alexa, ask smart ..."). A name may be several words, and an AI may have several.
 - **Service**: OpenAI, Claude, Gemini, or any server with an OpenAI-style API (Ollama, LM Studio, vLLM and others). A new AI

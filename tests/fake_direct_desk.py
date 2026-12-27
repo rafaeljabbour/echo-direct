@@ -9,7 +9,8 @@ agents: AGENT below stands in for `claude` and for `codex`, found on PATH as the
 they print, and sends their hook messages.  tests/desk_real_claude.py does the same with Claude Code itself.
 
 Five scenes side by side, each with an Echo, a desk and a home of its own: the first evening and what the connection lives through, somebody
-else at the Echo's address, an agent that says and asks something of its own accord, a newer desk that belongs to a newer Echo, and the room with its agents."""
+else at the Echo's address, an agent that says and asks something of its own accord, the coding tool's own question window with what an agent stopped for,
+a newer desk that belongs to a newer Echo, and the room with its agents."""
 import functools, hashlib, http.client, http.server, itertools, json, os, pty, re, select, shutil, signal, socket, subprocess, sys, tempfile, threading, time, urllib.error, urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "desk"))
@@ -165,7 +166,7 @@ def main(part):
         tool("work", project=project, task=task, **more); q = heard(f"agent in {project}, I understood: {task}"); return q, tool("answer", decision="allow", number=int(re.search(r"start (\d+)", q).group(1)))[0]
     allow = lambda q: tool("answer", decision="allow", number=int(re.search(r"allow (\d+)", q).group(1)))[0]
     dones = lambda: re.findall(r"The (?:\d+ )?agents? in (\w+) (?:is|are) done\.", " ".join(echo.said()))
-    ALLOW = {"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": {"behavior": "allow"}}}; EVENTS = ("PermissionRequest", "UserPromptSubmit", "Stop", "StopFailure", "Interrupt", "SessionEnd")
+    ALLOW = {"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": {"behavior": "allow"}}}; EVENTS = ("PermissionRequest", "PostToolUse", "UserPromptSubmit", "Stop", "StopFailure", "Interrupt", "SessionEnd")
     def hook(event, answers, cwd="/home/dev/shop", session="abc123", key=None, origin=None, **more):
         """What Claude Code posts to an HTTP hook (code.claude.com/docs/en/hooks, PermissionRequest input and Stop input), and what it gets back"""
         body = {"session_id": session, "transcript_path": "/home/dev/.claude/projects/shop/abc123.jsonl", "cwd": cwd, "permission_mode": "default", "hook_event_name": event, **more}
@@ -208,9 +209,9 @@ def main(part):
             assert c["speaker"]["url"] == f"http://{HOME}:{PORT + 1}/mcp" and len(bytes.fromhex(c["speaker"]["key"])) == 32 and set(c["speaker"]) == {"url", "key", "name"} and c["work"] is False and os.stat(conf).st_mode & 0o777 == 0o600, c
             assert "token" not in c and c["speaker"]["name"] == "test-echo.local" and c["port"] == DESK and not [x for x in (c["speaker"]["key"], c["hook_key"]) if x in shown.replace("/hook/claude/" + c["hook_key"], "")], shown
             s = json.load(open(at("claude", "settings.json"))); url = f"http://127.0.0.1:{DESK}/hook/claude/{c['hook_key']}"
-            assert s["model"] == "m" and s["hooks"]["Stop"][0] == mine["hooks"]["Stop"][0] and [s["hooks"][e][-1]["hooks"][0]["url"] for e in EVENTS] == [url] * 6 and s["hooks"]["PermissionRequest"][0]["hooks"][0]["timeout"] > c["wait_s"], s
+            assert s["model"] == "m" and s["hooks"]["Stop"][0] == mine["hooks"]["Stop"][0] and [s["hooks"][e][-1]["hooks"][0]["url"] for e in EVENTS] == [url] * 7 and [e for e in EVENTS if "matcher" in s["hooks"][e][-1]] == ["PostToolUse"] and s["hooks"]["PostToolUse"][0]["matcher"] == "AskUserQuestion" and s["hooks"]["PermissionRequest"][0]["hooks"][0]["timeout"] > c["wait_s"], s
             assert json.load(open(at("claude", "settings.json.before-desk"))) == mine and '"PermissionRequest": {"hooks": [{"type": "http"' in shown
-            x = json.load(open(at("codex", "hooks.json")))["hooks"]; assert set(x) == set(EVENTS) - {"StopFailure"} and x["Stop"][0]["hooks"][0]["command"].endswith(f'"{DESK_PY}" -c "{conf}" hook codex') and "open /hooks" in shown, x
+            x = json.load(open(at("codex", "hooks.json")))["hooks"]; assert set(x) == set(EVENTS) - {"StopFailure", "PostToolUse"} and x["Stop"][0]["hooks"][0]["command"].endswith(f'"{DESK_PY}" -c "{conf}" hook codex') and "open /hooks" in shown, x
             page = echo.page(); [conn] = page["connections"]; assert page["serves"] and page["programs"] == [name] and (conn["title"], conn["url"], conn["has_key"], conn["up"]) == (name, f"held:{name}", False, True) and page["there"] == [name], page["connections"]
             assert heard("Your coding agents can reach you here now") and lent() == ["agents", "answer", "reply", "said"], lent()
             yield "yes: the hooks are written beside what was there, the desk has a key that it shares with the Echo and waits there, the Echo's page shows the computer and the Echo says a sentence; work by voice is off"
@@ -317,6 +318,46 @@ def main(part):
             st, _, out = echo.browser.call("POST", "/api/set", b"do_not_disturb=on\n"); assert st == 200; echo.idle(); echo.seen.clear()
             r = came(cli("say", "Hello there")); assert r[0] == 4 and "do not disturb" in r[2] and came(cli("ask", "Are you there?"))[0] == 4 and not echo.said(), r
             yield "do not disturb: nothing is said, and the agent is told"
+        elif part == "window":
+            connected(); echo.idle(); echo.seen.clear(); set_ = lambda **more: (lambda c: (c.update(more), json.dump(c, open(conf, "w")), up(), echo.until(there, "the desk at the Echo")))(json.load(open(conf)))
+            def window(answers, *questions, tool_name="AskUserQuestion", **more):
+                """The question window of Claude Code, as its PermissionRequest hook tells of it (tried with the real one: tests/desk_real_setup.py)"""
+                return hook("PermissionRequest", answers, tool_name=tool_name, tool_input={"questions": [{"question": q, "header": "Pick", "options": [{"label": o, "description": f"About {o}"} for o in os_], "multiSelect": multi} for q, os_, multi in questions]}, **more)
+            DB = ("Which database shall I use?", ["Postgres", "SQLite (Recommended)"], False); chose = lambda a: a[0]["hookSpecificOutput"]["decision"]["updatedInput"]["answers"]
+            def take(n, choice): return int(re.search(rf"For {re.escape(choice)}(?:, say)?: take (\d+)", n).group(1))
+            # as it comes: a voice chooses nothing, and the room hears what it is
+            a = []; t = time.time(); window(a, DB).join(10); q = heard("The agent in shop"); assert a == [{}] and time.time() - t < 3 and q == "The agent in shop asks you something. That waits at your screen.", (a, q)
+            window(a, DB, session="s2").join(5); [tells("PostToolUse", x, "/home/dev/shop", tool_name="AskUserQuestion") for x in ("abc123", "s2")]; quiet(); assert len(echo.said()) == 1, echo.said()
+            window(a, tool_name="ExitPlanMode").join(5); echo.until(lambda: len(echo.said()) == 2, "the plan, told of after the question was answered at the screen"); assert echo.said()[1] == q and a == [{}] * 3 and "database" not in json.dumps(echo.seen, default=str)
+            yield "the coding tool's own question window: \"asks you something\", once while it waits, and it stays the screen's; not a word of it is said"
+            set_(voice_may_choose=True, wait_s=20, silent_s=6); echo.seen.clear(); a = []; h = window(a, DB); q = heard("The agent in shop asks"); one, two = take(q, "Postgres"), take(q, "SQLite (Recommended)")
+            assert q == f"The agent in shop asks: Which database shall I use? For Postgres, say: take {one}. For SQLite (Recommended): take {two}." and one != two, q
+            b = []; h2 = window(b, ("Blue or red?", ["Blue", "Red"], False), cwd="/home/dev/blog", session="b1"); said, bad = tool("reply", words="SQLite"); assert bad and "ask the user for the number" in said and not a, said
+            said = tool("agents")[0]; assert "with a number for each choice" in said and said.count("The agent in shop") == 1 and "database" not in said and str(two) not in said, said
+            assert tool("answer", decision="allow", number=next(n for n in range(10, 100) if n not in (one, two)))[1] and not a and not [s for s in echo.said() if "Blue" in s]
+            said = ask(f"Allow {two}."); h.join(5); assert chose(a) == {DB[0]: "SQLite (Recommended)"} and a[0]["hookSpecificOutput"]["decision"]["updatedInput"]["questions"][0]["options"][0]["description"] == "About Postgres" and said.startswith("The agent in shop gets that choice"), (a, said)
+            assert heard("gets the answer") == "The agent in shop gets the answer: SQLite (Recommended)." and "SQLite" not in json.dumps(echo.asked()) + open(at("desk.log")).read() and str(one) not in open(at("desk.log")).read()
+            yield "where the user lets a voice choose: the question is asked with a number for each choice, words without one choose nothing, the choice is said back by the Echo itself, and its AI gets none of it"
+            q = heard("The agent in blog asks"); tells("PostToolUse", "b1", "/home/dev/blog", tool_name="AskUserQuestion"); h2.join(3); assert not h2.is_alive() and b == [{}], b
+            said, bad = tool("answer", decision="allow", number=take(q, "Blue")); assert bad and "Nothing waits" in said, said
+            quiet(); echo.seen.clear(); c = []; h = window(c, DB); heard("The agent in shop asks: Which database shall I use?"); assert "left to the screen" in tool("answer", decision="deny")[0]; h.join(5); assert c == [{}], c
+            yield "answered at the screen first: the room's question is over at once, though the tool does not hang up, and its number is worth nothing; \"deny\" leaves a question to the screen"
+            quiet(); echo.seen.clear(); a = []; many = ["Login", "Search"]
+            for i, qs in enumerate(([DB, ("Which color?", ["Blue", "Red"], False)], [("Which parts?", many, True)], [("Is " + "x " * 80 + "right?", many, False)], [(f"Is {SECRET} the key?", many, False)], [("Which one?", ["src/a/b.py", "src/a/c.py"], False)], [("Run `rm -rf x`?", many, False)], [("Only one?", ["Yes"], False)])):
+                window(a, *qs, cwd=f"/home/dev/p{i}", session=f"p{i}").join(5); heard(f"The agent in p{i} asks you something. That waits at your screen.")
+            assert a == [{}] * 7 and not [s for s in echo.said() if "asks:" in s or "take" in s] and SECRET not in json.dumps(echo.seen, default=str), echo.said()
+            yield "several questions, several answers, one too long, one with a key, code or paths, and one without a choice: the screen's, and said to be there"
+            quiet(); echo.seen.clear(); fails = lambda s, why, d="/home/dev/mill": tells("StopFailure", s, d, error=why, last_assistant_message=f"API Error {SECRET}")
+            for s in ("m1", "m2", "m3"): tells("UserPromptSubmit", s, "/home/dev/mill"); fails(s, "rate_limit")
+            assert heard("The agent in mill") == "The agent in mill stopped: its limit is reached."; assert "The agent in mill stopped, its limit is reached, at" in tool("agents")[0]
+            tells("UserPromptSubmit", "m1", "/home/dev/mill"); fails("m1", "rate_limit"); quiet(); assert len(echo.said()) == 1, echo.said()
+            fails("f1", "something_new", "/home/dev/forge"); assert heard("The agent in forge") == "The agent in forge stopped: there was an error."
+            time.sleep(6); fails("m1", "authentication_failed"); assert heard("sign in") == "The agent in mill stopped: it has to sign in again." and SECRET not in json.dumps(echo.seen, default=str)
+            yield "an agent that stopped for a reason of its own: said once for a project with why, not for each agent nor each try, and again when nothing stopped there for long"
+            set_(settle_s=1); done = lambda d, words: tells("Stop", d, f"/home/dev/{d}", last_assistant_message=words); echo.seen.clear(); done("d1", WROTE); assert heard("in d1") == "The agent in d1 is done."
+            set_(say_what_was_done=True)
+            for d, words, says in (("d2", WROTE, " I fixed the failing test: parse_date in a file read the month first."), ("d3", f"The key is {SECRET}. It works.", ""), ("d4", "word " * 40 + ".", ""), ("d5", "", "")): done(d, words); assert heard(f"in {d}") == f"The agent in {d} is done.{says}", echo.said()
+            yield "with say_what_was_done, the first sentence goes after \"is done\" where it is short and fit to be said; without it, as before"
         else:
             connected()
 
@@ -444,12 +485,13 @@ def main(part):
         subprocess.run(["pkill", "-f", DESK_PY])            # (the one in the background, should the test have ended before it did)
 
 
-SCENES = ("first", "stranger", "words", "renews", "room")
+SCENES = ("first", "stranger", "words", "window", "renews", "room")
 def first(port): yield from main("first")
 def stranger(port): yield from main("stranger")
 def words(port): yield from main("words")
+def window(port): yield from main("window")
 def renews(port): yield from main("renews")
 def room(port): yield from main("room")
 
 
-if __name__ == "__main__": play([first, stranger, words, renews, room], 0)
+if __name__ == "__main__": play([first, stranger, words, window, renews, room], 0)

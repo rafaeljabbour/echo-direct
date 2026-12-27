@@ -26,6 +26,8 @@ asked for ten minutes. It never goes back to an older version, and it leaves you
 | *"The agent in shop wants to run npm test. Say: allow 47, or deny."* | An agent waits for you. The number is new each time. |
 | "Alexa, allow 47" or "Alexa, deny" | It runs, this once. Or it does not, and the agent is told so. |
 | *"The agent in shop wants to change a file. That waits at your screen."* | A voice may not allow this one. |
+| *"The agent in shop asks you something. That waits at your screen."* | Its question window is open, or its plan waits. A voice can answer some of them, [if you let it](#its-question-window). |
+| *"The agent in shop stopped: its limit is reached."* | It did not finish. You hear why, once for a project. |
 | *"The agent in shop is done."* | Nothing works in that project any more. |
 | *"The agent in shop asks: Postgres or SQLite? Say: answer shop, and then your answer."* | The agent asked [by itself](#an-agent-that-speaks-by-itself). |
 | "Alexa, answer shop: SQLite" | The agent gets your words and goes on. |
@@ -68,6 +70,21 @@ Your coding agent may ask before it runs them. To allow just these in Claude Cod
 `"Bash(~/.echo-desk/desk say *)"` and `"Bash(~/.echo-desk/desk ask *)"` to `permissions.allow` in its settings (on Windows with
 `desk.sh`, and for PowerShell `"PowerShell(~/.echo-desk/desk.cmd ask *)"`).
 
+## Its question window
+
+Claude Code asks with a window of its own, and it needs no skill for that. To answer it by voice, set `"voice_may_choose": true`
+in [desk.json](#settings). Then the Echo says:
+
+*"The agent in shop asks: Which database? For Postgres, say: take 21. For SQLite: take 92."*
+
+- Say "Alexa, take 92". The Echo says which choice the agent gets, and the window closes.
+- **The window stays open at the screen meanwhile**, and whoever answers first wins. "Alexa, deny" leaves it to the screen.
+- **Only the choices**, not words of your own. The Echo reads their names, not what is written under them.
+- One question with two to four choices, short and without code. Several questions at once, several answers to one, and
+  a plan stay at the screen.
+
+It is off at first because the agent takes the answer for yours: see [What a voice may do](#what-a-voice-may-do).
+
 ## Tasks by voice
 
 This is off until you name a project, on the computer:
@@ -93,6 +110,9 @@ A voice has no name on it: a guest, a child or the television can say "allow". S
 - **It may hand a task** to a project you named. The task is said back first, and starts only with the number.
 - **It may answer an agent's question**, in words. They reach the agent marked as said by somebody in the room, and
   allow nothing: what waits for a number still waits for it.
+- **It may choose in the question window only if you switch that on.** The agent does not know that a voice chose, and a
+  choice can be "yes, delete it". It takes the number of that choice, so the television or an AI cannot guess it, but a
+  guest who hears it can say it.
 - **It may hear a sentence or two** of what an agent wrote, without code, paths, or what looks like a key.
 - **Only your Echo can ask the computer for anything.** The two share a key from the moment you paste the line. It
   is never sent, and the computer drops every answer that does not prove it. On a laptop in another network nothing
@@ -109,11 +129,15 @@ How it is protected, and what leaves the house: [Security](../SECURITY.md#coding
 | Setting | Default | What it does |
 |---|---|---|
 | `voice_may_allow` | tests, builds, `git status`, `git diff`, `git log` | What a voice may allow: patterns, each for a whole command. |
+| `voice_may_choose` | `false` | Whether a voice may answer Claude Code's [question window](#its-question-window). |
 | `away_after_s` | 60 | Seconds without keyboard or mouse before the room is asked. `null`: always. |
 | `wait_s` | 90 | How long an answer is waited for. After that it is left to the screen, or to the agent that asked. |
 | `settle_s` | 30 | Seconds without work in a project before "done" is said. |
 | `read_back` | `true` | Whether the Echo reads aloud what an agent wrote. |
 | `quiet_s` | 600 | Seconds without anything from an agent before the desk updates itself. |
+| `say_what_was_done` | `false` | Whether the agent's first sentence follows "is done", where it is short and without code. Everybody in the room hears it. |
+
+A setting that is not in the file yet is added as a line of its own, for example `"voice_may_choose": true,`.
 
 ## When something goes wrong
 
@@ -127,6 +151,8 @@ How it is protected, and what leaves the house: [Security](../SECURITY.md#coding
 - **The page says that the program on a computer is older**, or `desk say` is an "invalid choice". It was connected before
   28 December 2026, somebody changed its `desk.py` by hand, or the new version did not work there (`desk.log` says why).
   Press **Connect another…** and paste the line there once more.
+- **The question window is answered, and the Echo still asks.** The desk was connected before the update that knows the
+  window: press **Connect another…** and paste the new line.
 - **"Done" is not said.** One agent of the project still counts as working: one that set itself a time to go on never
   is done, and one that was ended hard counts for half an hour.
 - **The Echo says that the number is wrong.** Say it again as you heard it. After the third wrong one, answer at your
@@ -136,6 +162,7 @@ How it is protected, and what leaves the house: [Security](../SECURITY.md#coding
 
 ## Which coding agents
 
-Claude Code works: tried with the real one on Windows. Codex is built from its documentation and not run yet; it wants
-you to trust the new hooks once, under `/hooks`. The setup is tried on Windows, Linux and inside WSL, and written but
-not tried on macOS.
+Claude Code works: tried with the real one on Windows. Its question window also works where an app such as T3 Code shows
+it: tried in the way such apps start Claude Code, not in T3 Code itself. Codex is built from its documentation and not
+run yet; it wants you to trust the new hooks once, under `/hooks`, and does not tell the desk of its own questions. The
+setup is tried on Windows, Linux and inside WSL, and written but not tried on macOS.

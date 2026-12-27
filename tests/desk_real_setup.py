@@ -7,6 +7,10 @@ with the computer (Windows: the Run key; Linux: the user's systemd, or autostart
 lines here (the code, the keys and their proofs, "say", and it has the desk's tools told when the desk comes for what is asked, as the Echo does), and the coding tool, of which the setup needs only
 its name on PATH.  tests/fake_direct_desk.py has the real Echo program.
 
+Where Claude Code is installed, its own question window too, with the hooks that the setup wrote: the real program with an empty profile, no
+login, and a few lines here in the place of its AI (Model), so it costs nothing.  It is started as an app starts it (T3 Code, the Agent SDK),
+without a screen: this test is the app that shows the window.
+
     python tests/desk_real_setup.py                  Windows or Linux (macOS: written, never tried)
     python tests/desk_real_setup.py --fetch-python   the same on a PATH without Python: uv and a Python come from GitHub (about 60 MB)
 
@@ -16,7 +20,7 @@ Linux it is your own, because the user's systemd reads its units there: ~/.echo-
 import functools, hashlib, hmac, http.server, json, os, re, secrets, shutil, socket, subprocess, sys, tempfile, threading, time, urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); WINDOWS = os.name == "nt"
-ECHO, DESK, SOURCE, NAME = 27471, 27472, 27473, "echo-desk-test"
+ECHO, DESK, SOURCE, MODEL, NAME = 27471, 27472, 27473, 27474, "echo-desk-test"
 T0 = time.time()
 def log(*words): print(f"{time.time() - T0:6.1f}s ", *words, flush=True)
 
@@ -63,6 +67,36 @@ class Echo(http.server.BaseHTTPRequestHandler):
             if key: self.send_header("Echo-Proof", proof(key, "hassmic program answer 1", nonce, status, out))
             self.end_headers(); self.wfile.write(out)
         except OSError: pass                                # (the desk ended while it waited)
+
+
+class Model(http.server.BaseHTTPRequestHandler):
+    """In the place of Claude Code's AI (the Messages API, streamed): it asks QUESTIONS in the question window, or answers with FAILS.  What came back: got"""
+    questions, fails, got = [], None, []
+    def log_message(self, *a): pass
+    def do_POST(self):
+        j = json.loads(self.rfile.read(int(self.headers["Content-Length"]))); last = j["messages"][-1]["content"]; back = [c["content"] for c in last if c.get("type") == "tool_result"] if isinstance(last, list) else []
+        if back: Model.got.append(back[0])
+        asks = not back and "AskUserQuestion" in [t.get("name") for t in j.get("tools", [])]; status, kind = 200, "text/event-stream"
+        block, delta = ({"type": "tool_use", "id": "toolu_1", "name": "AskUserQuestion", "input": {}}, {"type": "input_json_delta", "partial_json": json.dumps({"questions": Model.questions})}) if asks else ({"type": "text", "text": ""}, {"type": "text_delta", "text": "All good."})
+        message = {"id": "msg_1", "type": "message", "role": "assistant", "model": j.get("model"), "content": [], "stop_reason": None, "stop_sequence": None, "usage": {"input_tokens": 1, "output_tokens": 1}}
+        out = "".join(f"event: {e['type']}\ndata: {json.dumps(e)}\n\n" for e in ({"type": "message_start", "message": message}, {"type": "content_block_start", "index": 0, "content_block": block}, {"type": "content_block_delta", "index": 0, "delta": delta},
+                      {"type": "content_block_stop", "index": 0}, {"type": "message_delta", "delta": {"stop_reason": "tool_use" if asks else "end_turn", "stop_sequence": None}, "usage": {"output_tokens": 1}}, {"type": "message_stop"}))
+        if Model.fails: (status, error), kind = Model.fails, "application/json"; out = json.dumps({"type": "error", "error": {"type": error, "message": "No."}})
+        self.send_response(status); self.send_header("Content-Type", kind); self.send_header("Content-Length", str(len(out.encode()))); self.end_headers(); self.wfile.write(out.encode())
+
+
+class App:
+    """Claude Code as an app starts it: its question comes to the app (asked), which answers it or is told that somebody else did (withdrawn)"""
+    def __init__(self, claude, cwd, env):
+        self.asked, self.withdrawn, self.ended = [], [], []
+        self.p = subprocess.Popen([claude, "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--permission-prompt-tool", "stdio", "--model", "claude-sonnet-5-6"], cwd=cwd, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, encoding="utf-8")
+        threading.Thread(target=self.read, daemon=True).start(); self.send(type="control_request", request_id="1", request={"subtype": "initialize", "hooks": None}); self.send(type="user", message={"role": "user", "content": "Go on."}, parent_tool_use_id=None, session_id="")
+    def send(self, **j): self.p.stdin.write(json.dumps(j) + "\n"); self.p.stdin.flush()
+    def read(self):
+        for line in self.p.stdout:
+            j = json.loads(line); {"control_request": self.asked, "control_cancel_request": self.withdrawn, "result": self.ended}.get(j.get("type"), []).append(j)
+    def answer(self, answers): q = self.asked[0]; self.send(type="control_response", response={"subtype": "success", "request_id": q["request_id"], "response": {"behavior": "allow", "updatedInput": {**q["request"]["input"], "answers": answers}}})
+    def end(self): self.p.stdin.close(); self.p.wait(20)
 
 
 class Files(http.server.SimpleHTTPRequestHandler):
@@ -115,13 +149,13 @@ def main(fetch_python):
     for d in ("bin", "claude", "shop"): os.makedirs(at(d))
     if WINDOWS: os.makedirs(own); json.dump({"port": DESK}, open(conf, "w")); open(at("bin", "claude.cmd"), "w").write("@exit /b 0\n")
     else: open(at("bin", "claude"), "w").write("#!/bin/sh\n"); os.chmod(at("bin", "claude"), 0o755)
-    mine = {"model": "m"}; json.dump(mine, open(at("claude", "settings.json"), "w")); name = socket.gethostname().split(".")[0]
+    claude = shutil.which("claude"); mine = {"model": "m"}; json.dump(mine, open(at("claude", "settings.json"), "w")); name = socket.gethostname().split(".")[0]
     bare = [os.path.join(os.environ["SystemRoot"], "System32"), os.path.join(os.environ["SystemRoot"], "System32", "WindowsPowerShell", "v1.0")] if WINDOWS else [at("bare")]
     path = os.pathsep.join([at("bin")] + (bare if fetch_python else [os.environ["PATH"]]))
     if fetch_python and not WINDOWS:
         os.mkdir(at("bare")); [os.symlink(shutil.which(d), at("bare", d)) for d in ("curl", "sh", "uname", "mkdir", "chmod", "mv", "rm", "cut", "tar", "sha256sum", "gzip", "systemctl")]
     env = dict(os.environ, PATH=path, CLAUDE_CONFIG_DIR=at("claude"), CODEX_HOME=at("codex"), DESK_NAME=NAME, UV_CACHE_DIR=at("uv-cache"), **({"USERPROFILE": home} if WINDOWS else {}))
-    for port, handler in ((ECHO, Echo), (SOURCE, functools.partial(Files, directory=ROOT))):
+    for port, handler in ((ECHO, Echo), (SOURCE, functools.partial(Files, directory=ROOT)), (MODEL, Model)):
         s = http.server.ThreadingHTTPServer(("127.0.0.1", port), handler); s.daemon_threads = True; threading.Thread(target=s.serve_forever, daemon=True).start()
     src = f"http://127.0.0.1:{SOURCE}/r/0123abc"; launcher = os.path.join(own, "desk.cmd" if WINDOWS else "desk")
     def line():                                             # (web/direct_connect.js agentLines)
@@ -180,6 +214,22 @@ def main(fetch_python):
         if os.path.exists(shell[0]) or not WINDOWS:
             r = subprocess.run([*shell, "-c", f"'{launcher.replace('.cmd', '.sh').replace(os.sep, '/')}' say 'It is 100% done & dusted, for \"the café\"'"], cwd=at("shop"), capture_output=True, text=True, env=env, timeout=60); assert r.returncode == 0 and Echo.said[-1] == 'The agent in shop says: It is 100% done & dusted, for "the café".', (r, Echo.said)
         yield "a project for work by voice, added while it runs: the desk reads its settings anew and has the Echo read its tools again; and an agent's own shell says something with the desk"
+        if claude and not fetch_python:
+            log("Claude Code", subprocess.run([claude, "--version"], capture_output=True, text=True).stdout.strip()); c = json.load(open(conf)); c.update(voice_may_choose=True, settle_s=2); json.dump(c, open(conf, "w")); time.sleep(4)
+            own_env = {**{k: v for k, v in env.items() if not re.match(r"(?i)claude|anthropic", k)}, "CLAUDE_CONFIG_DIR": at("claude"), "ANTHROPIC_BASE_URL": f"http://127.0.0.1:{MODEL}", "ANTHROPIC_AUTH_TOKEN": "pretend", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1", "DISABLE_AUTOUPDATER": "1", "CLAUDE_CODE_MAX_RETRIES": "0"}
+            question = lambda q, *o: {"question": q, "header": "Pick", "options": [{"label": x, "description": f"About {x}"} for x in o], "multiSelect": False}; asks = lambda n: until(lambda: [x for x in Echo.said[n:] if "asks" in x], "the question in the room")[0]
+            Model.questions = [question("Which database?", "Postgres", "SQLite")]; n = len(Echo.said); app = App(claude, at("shop"), own_env); q = asks(n); assert q.startswith("The agent in shop asks: Which database? For Postgres, say: take ") and until(lambda: app.asked, "the window"), q
+            number = int(re.search(r"For SQLite: take (\d+)", q).group(1)); told = Echo.ask(name, "tools/call", {"name": "answer", "arguments": {"decision": "allow", "number": number}})["content"][0]["text"]; assert "gets that choice" in told and "SQLite" not in told, told
+            until(lambda: app.ended, "Claude Code's end"); app.end(); assert '"Which database?"="SQLite"' in Model.got[-1] and app.withdrawn[0]["request_id"] == app.asked[0]["request_id"] and "The agent in shop gets the answer: SQLite." in Echo.said, (Model.got, app.withdrawn, Echo.said)
+            yield "Claude Code's own question window, open meanwhile: a voice chooses with a number, the window is withdrawn, and Claude Code has the answer"
+            n = len(Echo.said); app = App(claude, at("shop"), own_env); q = asks(n); until(lambda: app.asked, "the window"); app.answer({"Which database?": "Postgres"}); until(lambda: app.ended, "Claude Code's end"); time.sleep(1)
+            r = Echo.ask(name, "tools/call", {"name": "answer", "arguments": {"decision": "allow", "number": int(re.search(r"take (\d+)", q).group(1))}}); app.end(); assert r["isError"] and "Nothing waits" in r["content"][0]["text"] and '"Which database?"="Postgres"' in Model.got[-1], (r, Model.got)
+            yield "answered in the window first: that counts, the room's question is over and its numbers are worth nothing"
+            Model.questions *= 2; Model.questions[1] = question("Which color?", "Blue", "Red"); n = len(Echo.said); app = App(claude, at("shop"), own_env); assert asks(n) == "The agent in shop asks you something. That waits at your screen."
+            until(lambda: app.asked, "the window"); app.answer({"Which database?": "Postgres", "Which color?": "Red"}); until(lambda: app.ended, "Claude Code's end"); app.end(); assert '"Which color?"="Red"' in Model.got[-1], Model.got
+            Model.fails = 429, "rate_limit_error"; app = App(claude, at("shop"), own_env); until(lambda: "The agent in shop stopped: its limit is reached." in Echo.said, "why it stopped"); app.end()
+            yield "two questions at once stay in the window, and the room hears that it is asked something; and an agent whose limit is reached is said to have stopped, with why"
+        elif not claude: log("Claude Code is not installed: its question window was not tried")
         r = subprocess.run([launcher, "remove"], input="y\n", capture_output=True, text=True, env=env, timeout=60); out = r.stdout + r.stderr; assert out.count("[y/N]") == 1 and "Done." in out, out
         assert json.load(open(at("claude", "settings.json"))) == mine and starts() is None and (name, "disconnect", {}) in Echo.calls and not Echo.keys and until(lambda: desk({}) is None, "the desk's end")
         yield "remove: asked once; the hooks are out, the desk has ended and starts no more, and the Echo has let it go"

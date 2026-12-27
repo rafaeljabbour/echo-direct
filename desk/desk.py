@@ -25,8 +25,9 @@ A voice has no name on it.  So nothing is allowed and no task starts without the
 it is made anew each time and no AI is ever given it, so neither a text that an AI read nor a TV in the next room has it.  What a voice may allow is the
 user's own short list (voice_may_allow), matched against the whole command.  A task goes only to a project the user listed, said back
 first, and the agent then runs with the user's own permission settings: desk passes nothing that widens them, and forbids the mode that
-asks nothing.  What an agent wrote never goes to the speaker's AI: the speaker reads a sentence or two of it aloud itself.  The answer to an
-agent's question needs no number, for it is words to that agent and nothing else: it never touches what waits to be allowed or started (reply_to).
+asks nothing.  What an agent wrote never goes to the speaker's AI: the speaker reads a sentence or two of it aloud itself.  The answer to
+`desk ask` needs no number, for it is words to that agent and nothing else: it never touches what waits to be allowed or started (reply_to).
+A choice in the coding tool's own question window does need one: the agent takes it for its user's own (asks, voice_may_choose).
 
 The desk does what the speaker's answers say, so each answer has to prove that the speaker sent it: `post`.  The key for that is made of
 the code in the pasted line and is never sent; whoever stands at the speaker's address in another network gets nothing to use.
@@ -43,13 +44,15 @@ WAIT_S = 30                                                 # how long the Echo 
 NAME = os.environ.get("DESK_NAME", "echo-desk")             # what starts it with the computer is called so (the tests have a name of their own)
 QUIET = {"creationflags": 0x08000000} if os.name == "nt" else {}      # CREATE_NO_WINDOW: the desk has no window, and what it starts opens none
 DEFAULTS = {"port": 28940, "wait_s": 90, "lock_s": 600, "away_after_s": 60, "settle_s": 30, "silent_s": 1800, "quiet_s": 600, "work": False, "projects": {}, "read_back": True, "tools": {},
+            "voice_may_choose": False, "say_what_was_done": False,
             "voice_may_allow": ["npm test", "npm run (test|lint|build)", "pytest", "make( test| check)?", "cargo (test|build|check)", "git (status|diff|log)"]}
 CONF = {}
 lock = threading.Lock()
 waiting, finished, runs, sessions, heard = {}, {}, {}, {}, {}      # waiting: by the number of each.  finished: how each project's agent ended last, the newest last.  runs, sessions, heard: by project
 working, rested, at_screen, asked = {}, {}, set(), []                # working: the sessions that work or pause, by (project, session): when each was last heard of, and where it writes.  rested: by project, who finished
-                                                                    # since "done" was said there, and when the project was last heard of.  at_screen: (project, session, agent) that the room was told of, and
+                                                                    # since "done" was said there, with what is said of it, and when the project was last heard of.  at_screen: (project, session, agent) that the room was told of, and
                                                                     # that wait at a screen.  asked: the questions for the room, the one that is said and those behind it
+stopped = {}                                                # by project: when an agent there last stopped for a reason that is not its user's, and why, until that is said
 counting = threading.Lock(); echo = {"start": "-", "count": 0}       # what goes with each request to the Echo: post
 room = threading.Lock()                                             # one question in the room at a time
 state = {"wrong": 0, "locked": 0, "last": None, "nobody": 0, "told": None, "question": None, "doing": 0, "lately": 0, "server": None, "renews": True, "tried": None, "later": 0, "apart": 300}      # wrong numbers in a row; until when a voice may allow nothing; whose words were kept last; when a question last went unanswered; the tools the Echo was told of; the agent's question that the room has now; doing, lately: under_way; server: the door for the agents; renews, tried, later, apart: renew
@@ -86,13 +89,19 @@ def save(conf, path):
 #   name     as people call it, for setup's own words
 #   program  what is started for a task; "tools": {"<tool>": {"command": [...]}} in desk.json names another
 #   hooks    its settings file with the hooks, and the handler that sends an event to the desk
-#   read     its hook message as ("asks", kind, command), ("works",), ("pauses",): its turn is over and it goes on by itself, ("done", its last words),
-#            ("ends",): it works no longer and did not finish, or None; the rest is read the same way for all (cwd, session_id, agent_id, transcript_path)
+#   read     its hook message as ("asks", kind, command, and for a "question" the one with its choices, or None when it is no such one), ("works",),
+#            ("pauses",): its turn is over and it goes on by itself, ("done", its last words), ("ends", and why when its user did not end it): it works
+#            no longer and did not finish, or None; the rest is read the same way for all (cwd, session_id, agent_id, transcript_path)
+#   only     an event of EVENTS that is wanted for one of its tools alone
 #   lacks    the events of EVENTS that it does not have
-#   answer   allow or deny in its form; no decision: {} and the tool asks at its screen, as without us
+#   answer   allow, deny or the place of a choice, in its form; no decision: {} and the tool asks at its screen, as without us
 #   argv     its documented way without a screen: a new session, or one that goes on.  The task comes on standard input, never on the command line
 #   line     one line of what it prints then: the session, the mode, its last words, whether it failed, how often it was refused
 #   widest   why a task may not start as its settings are, or None
+
+STOPPED = {"rate_limit": "its limit is reached", "billing_error": "there is no credit left, or a problem with the billing", "authentication_failed": "it has to sign in again", "oauth_org_not_allowed": "it has to sign in again",
+           "account_on_hold": "its account is on hold", "cloud_credential_error": "it has to sign in again", "server_error": "its AI service has a fault", "model_not_found": "its AI model was not found"}      # StopFailure's "error"
+
 
 def hook_read(j):
     """Claude Code's hooks (code.claude.com/docs/en/hooks) and Codex's (developers.openai.com/codex/hooks): the same names and fields"""
@@ -100,15 +109,24 @@ def hook_read(j):
     if event == "UserPromptSubmit": return ("works",)
     if event == "Stop":                                     # "paused waiting for background work to wake it back up" (Stop input, Claude Code): a subagent or a command in the background, a time that is set
         return ("pauses",) if j.get("background_tasks") or j.get("session_crons") else ("done", j.get("last_assistant_message") or "")
-    if event in ("Interrupt", "StopFailure", "SessionEnd"): return ("ends",)
+    if event == "StopFailure": return "ends", STOPPED.get(str(j.get("error")), "there was an error")
+    if event in ("Interrupt", "SessionEnd"): return ("ends",)
+    tool, given = j.get("tool_name"), j.get("tool_input") if isinstance(j.get("tool_input"), dict) else {}
+    if event == "PostToolUse" and tool == "AskUserQuestion": return ("works",)      # its question is answered, wherever
     if event != "PermissionRequest": return None
-    tool, given = j.get("tool_name"), j.get("tool_input")
+    if tool in ("AskUserQuestion", "ExitPlanMode"):
+        try: [q] = given["questions"]; one = not q.get("multiSelect") and (str(q["question"]), [str(o["label"]) for o in q["options"]])
+        except (KeyError, TypeError, ValueError, AttributeError): one = None      # (several questions, or a plan)
+        return "asks", "question", "", one or None
     kind = "command" if tool in ("Bash", "PowerShell") else "edit" if tool in ("Edit", "Write", "NotebookEdit", "apply_patch") else "other"
-    return "asks", kind, str(given.get("command") or "") if kind == "command" and isinstance(given, dict) else ""
+    return "asks", kind, str(given.get("command") or "") if kind == "command" else "", None
 
 
-def hook_answer(decision):                                  # never "always", never another mode: updatedPermissions is not ours to write
-    if not decision: return {}
+def hook_answer(decision, j):                               # never "always", never another mode: updatedPermissions is not ours to write
+    if decision is None: return {}
+    if isinstance(decision, int):                           # a choice: the tool's input as it was, and the answer by the question's text
+        given = j["tool_input"]; q = given["questions"][0]
+        return {"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": {"behavior": "allow", "updatedInput": {**given, "answers": {q["question"]: q["options"][decision]["label"]}}}}}
     return {"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": {"behavior": decision, **({"message": "Denied by voice, in the room."} if decision == "deny" else {})}}}
 
 
@@ -143,14 +161,14 @@ TOOLS = {
     "claude": {"name": "Claude Code", "program": "claude", "read": hook_read, "answer": hook_answer, "argv": claude_argv, "line": claude_line, "widest": lambda: None,
                "hooks": lambda: os.path.join(os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude"), "settings.json"),
                "handler": lambda seconds: {"type": "http", "url": f"http://127.0.0.1:{CONF['port']}/hook/claude/{CONF['hook_key']}", "timeout": seconds},
-               "ours": lambda h: re.match(r"http://127\.0\.0\.1:\d+/hook/claude/", str(h.get("url", ""))), "then": ""},
+               "ours": lambda h: re.match(r"http://127\.0\.0\.1:\d+/hook/claude/", str(h.get("url", ""))), "only": {"PostToolUse": "AskUserQuestion"}, "then": ""},
     "codex": {"name": "Codex", "program": "codex", "read": hook_read, "answer": hook_answer, "line": codex_line, "widest": codex_widest,
               "argv": lambda session: ["exec", "--json"] + (["resume", session] if session else []) + ["-"],
               "hooks": lambda: os.path.join(os.environ.get("CODEX_HOME") or os.path.expanduser("~/.codex"), "hooks.json"),
               "handler": lambda seconds: {"type": "command", "command": f'"{sys.executable}" "{os.path.abspath(__file__)}" -c "{CONF["file"]}" hook codex', "timeout": seconds},
-              "ours": lambda h: str(h.get("command", "")).endswith(" hook codex"), "lacks": ("StopFailure",), "then": "Codex runs a new hook only once you trust it: open /hooks there."},
+              "ours": lambda h: str(h.get("command", "")).endswith(" hook codex"), "lacks": ("StopFailure", "PostToolUse"), "then": "Codex runs a new hook only once you trust it: open /hooks there."},
 }
-EVENTS = {"PermissionRequest": lambda: CONF["wait_s"] + 30, "UserPromptSubmit": lambda: 5, "Stop": lambda: 10, "StopFailure": lambda: 5, "Interrupt": lambda: 3, "SessionEnd": lambda: 3}      # (seconds the tool waits for us)
+EVENTS = {"PermissionRequest": lambda: CONF["wait_s"] + 30, "PostToolUse": lambda: 5, "UserPromptSubmit": lambda: 5, "Stop": lambda: 10, "StopFailure": lambda: 5, "Interrupt": lambda: 3, "SessionEnd": lambda: 3}      # (seconds the tool waits for us)
 
 
 def program(tool):
@@ -249,9 +267,21 @@ def for_the_ear(written, room=220):
     return " ".join(kept) + (" There is more on your screen." if kept and more else "")
 
 
+def in_short(written):
+    """The first sentence of what an agent WROTE, to go after "is done": when somebody wants that, and it is short and fit to be said.  Else nothing"""
+    first = CONF["say_what_was_done"] and own_words([for_the_ear(re.split(r"(?<=[.!?])\s+|\n+", written.strip())[0])])[0]
+    return " " + first[0] if first else ""
+
+
 def keep(project, written):
     """What the agent in PROJECT wrote last, as it may be said; the text itself is not kept, and never logged"""
     if CONF["read_back"]: heard[project] = for_the_ear(written); state["last"] = project
+
+
+def keep_asked(project, words, instead=None):
+    """What an agent asks or says aloud, so that "what did it say?" says it again; INSTEAD of that, if nothing came after it"""
+    with lock:
+        if CONF["read_back"] and instead in (None, heard.get(project)): heard[project] = words; state["last"] = project
 
 
 def plain(folder): return str(folder).replace("\\", "/").rstrip("/").casefold()
@@ -292,63 +322,73 @@ def under_way(lately=True):
 
 def busy():
     """Something is under way here that would be lost if the desk started anew, or was a short while ago: "what did it say?" may still come"""
-    with lock: return bool(state["doing"] or state["question"] or waiting or asked or runs or working or rested) or time.time() - state["lately"] < CONF["quiet_s"]
+    with lock: return bool(state["doing"] or state["question"] or waiting or asked or runs or working or rested or any(x["why"] for x in stopped.values())) or time.time() - state["lately"] < CONF["quiet_s"]
 
 
 def locked(): return time.time() < state["locked"]
 
 
-def gone(sock):
-    """The one who asked hung up: answered at the screen, or stopped"""
+def gone(sock, w={}):
+    """The one who asked waits no more.  It hung up: stopped, or its question was closed at the screen.  Or it told that it goes on (W, "left"):
+    Claude Code does not hang up when its user answers at the screen (tried, 2.1.358)"""
+    if w.get("left"): return True
     try: return bool(select.select([sock], [], [], 0)[0]) and sock.recv(1, socket.MSG_PEEK) == b""
     except OSError: return True
 
 
-def number_for(w):
+def numbers_for(w, many=1):
+    """A new number for W to be said aloud, or as MANY as it has choices"""
     with lock:
-        n = next(n for n in iter(lambda: 10 + secrets.randbelow(90), None) if n not in waiting); waiting[n] = w
-    return n
+        w["numbers"] = secrets.SystemRandom().sample([n for n in range(10, 100) if n not in waiting], many); waiting.update(dict.fromkeys(w["numbers"], w))
+    return w["numbers"]
 
 
 def answered(w, words, sock):
     """(room held) The room hears WORDS, and W waits for its answer.  False: it could not be said"""
     if not say(words): return False
-    while not w["answered"].wait(0.5) and time.time() < w["until"] and not gone(sock): pass
-    if not w["answered"].is_set() and not gone(sock):
+    while not w["answered"].wait(0.5) and time.time() < w["until"] and not gone(sock, w): pass
+    if not w["answered"].is_set() and not gone(sock, w):
         with lock: state["nobody"] = time.time()
     return True
 
 
-def asks(project, kind, command, by_voice_only, sock, who):
-    """An agent wants something.  "allow", "deny", or None: nobody answered in the room, and the tool does what it does without us.
+def asks(project, kind, command, question, by_voice_only, sock, who):
+    """An agent wants something.  "allow", "deny", the place of a choice, or None: nobody answered in the room, and the tool does what it does without us.
+    QUESTION, with its choices, is what the tool's own window asks.  The agent takes a choice for its user's own, so a voice makes one only where the user
+    let it (voice_may_choose), and with a number as for all else; what cannot be said whole, choices and all, is the screen's.
     BY_VOICE_ONLY: it was started by voice and has no screen, so what a voice may not allow is refused by the tool itself, quietly.
     The room hears one question at a time, the same one of several agents of a project once, and none after one that nobody answered"""
     command = command.strip(); by_voice = kind == "command" and not locked() and any(re.fullmatch(p, command) for p in CONF["voice_may_allow"])
-    wants = f"run {command}" if by_voice else {"command": "run a command", "edit": "change a file"}.get(kind, "use a tool")      # only what is on the list is said word for word
+    wants = "wants to " + (f"run {command}" if by_voice else {"command": "run a command", "edit": "change a file"}.get(kind, "use a tool"))      # only what is on the list is said word for word
+    if kind == "question":
+        wants = "asks you something"; texts = own_words([question[0], *question[1]])[0] if question and CONF["voice_may_choose"] and not by_voice_only and not locked() else None
+        by_voice = bool(texts) and 2 <= len(texts[1:]) == len({t.casefold() for t in texts[1:]}) <= 4
     log(f"asks: {project}, {kind}, a voice may {'allow' if by_voice else 'not allow'} it")
     with lock: at_screen.discard(who)                       # (what it waited for before is answered: it asks anew)
     if not by_voice_only and not away(): return None
     if not by_voice:
         with lock: first = not by_voice_only and not any(x[0] == project for x in at_screen); by_voice_only or at_screen.add(who)
-        if first: say(f"The agent in {project} wants to {wants}. That waits at your screen.")      # once: while that waits, the others of the project add nothing to it
+        if first: say(f"The agent in {project} {wants}. That waits at your screen.")      # once: while that waits, the others of the project add nothing to it
         return None
     with lock:
-        w = next((x for x in asked if (x["project"], x["wants"]) == (project, wants)), None); mine = not w
-        if mine: w = {"kind": "asks", "project": project, "who": who[:2], "wants": wants, "since": time.time(), "until": time.time() + CONF["wait_s"], "answered": threading.Event(), "decision": None}; asked.append(w)
+        w = next((x for x in asked if (x["project"], x["wants"], x["question"]) == (project, wants, question)), None); mine = not w
+        if mine: w = {"kind": "asks", "project": project, "who": who[:2], "agent": who, "wants": wants, "question": question, "since": time.time(), "until": time.time() + CONF["wait_s"], "answered": threading.Event(), "decision": None}; asked.append(w)
     if not mine:                                            # the same question waits already: its answer is this one's too
         while not w["answered"].wait(0.5) and not gone(sock): pass
         return w["decision"]
-    number = None
     try:
         with room:
-            if time.time() < w["until"] - CONF["wait_s"] / 3 and state["nobody"] < w["since"] and not locked() and not gone(sock):      # (nobody answered the one before: nobody is there)
-                number = number_for(w)
-                if answered(w, f"The agent in {project} wants to {wants}. Say: allow {number}, or deny.", sock) and not w["answered"].is_set() and not gone(sock) and not by_voice_only:
+            if time.time() < w["until"] - CONF["wait_s"] / 3 and state["nobody"] < w["since"] and not locked() and not gone(sock, w):      # (nobody answered the one before: nobody is there)
+                if question: words = texts[0] + "".join(f" For {t}{'' if i else ', say'}: take {n}." for i, (t, n) in enumerate(zip(texts[1:], numbers_for(w, len(texts) - 1)))); keep_asked(project, words)
+                else: words = f"Say: allow {numbers_for(w)[0]}, or deny."
+                if answered(w, f"The agent in {project} {'asks:' if question else wants + '.'} {words}", sock) and not w["answered"].is_set() and not gone(sock, w) and not by_voice_only:
                     with lock: at_screen.add(who)
+                if question: keep_asked(project, " ".join(texts), words)      # (its numbers are worth nothing now)
+                if isinstance(w["decision"], int) and not gone(sock, w): say(f"The agent in {project} gets the answer: {texts[1:][w['decision']]}.")
     finally:
-        with lock: waiting.pop(number, None); asked.remove(w)
+        with lock: [waiting.pop(n) for n, x in list(waiting.items()) if x is w]; asked.remove(w)
         w["answered"].set()
-    log(f"answer for {project}: {w['decision'] or 'none, left to the screen'}")
+    log(f"answer for {project}: {'none, left to the screen' if w['decision'] is None else 'a choice' if question else w['decision']}")
     return w["decision"]
 
 
@@ -376,8 +416,7 @@ def by_itself(j, sock):
     if not away(): return "at the screen", "Not said: your user is at the computer. Write it there."
     not_said = "not said", "Not said: the Echo is off, cannot be reached, or is on do not disturb. Write it on the screen."
     words = texts[0] + (f" {', '.join(texts[1:-1])}{' or ' if texts[2:] else ''}{texts[-1]}?" if texts[1:] else "")
-    if CONF["read_back"]:                                   # "what did it say?" says it again
-        with lock: heard[project] = words; state["last"] = project
+    keep_asked(project, words)
     if not question: return ("done", "The Echo says it.") if say(f"The agent in {project} says: {words}") else not_said
     now = time.time(); w = {"kind": "question", "project": project, "since": now, "until": now + j["wait"], "answered": threading.Event(), "words": None}
     not_asked = "no answer", "Not asked: another question was in the room, and nobody answered it in time. Go on without it if you can, or ask on the screen."
@@ -399,7 +438,7 @@ def reply_to(a):
     words = "".join(c if c.isprintable() else " " for c in str(a.get("words") or "")); words = " ".join(words.split())[:300]; letters = lambda s: re.sub(r"[\W_]", "", str(s)).casefold()
     with lock:
         w = state["question"]
-        if not w or w["answered"].is_set(): return "No agent waits for an answer in words. It may have gone on, or ask on the screen.", True
+        if not w or w["answered"].is_set(): return "No agent waits for an answer in words. " + ("One waits for a choice: ask the user for the number they heard, and use answer with allow." if any(x.get("question") for x in waiting.values()) else "It may have gone on, or ask on the screen."), True
         if a.get("project") and letters(a["project"]) != letters(w["project"]): return f"The agent that waits for an answer is the one in {w['project']}. Ask the user whether it is meant.", True
         if not words: return "There are no words in it. Ask the user for the answer.", True
         w["words"] = words; w["answered"].set()
@@ -416,9 +455,12 @@ def told(project, tool, session, cwd, what, writes):
     """What a session at a screen told of itself: it works, pauses, is done, or ended.  (lock held)"""
     kind = what[0]; busy = kind not in ("done", "ends"); own = CONF["projects"].get(project)
     if kind != "asks": log(f"{project}: one {kind}"); [at_screen.discard(x) for x in list(at_screen) if x[:2] == (project, session)]
-    if busy: working[project, session] = {"at": time.time(), "writes": writes}; rested.get(project, {"who": set()})["who"].discard(session)
+    if busy: working[project, session] = {"at": time.time(), "writes": writes}; rested.get(project, {"who": {}})["who"].pop(session, None)
     else: working.pop((project, session), None)
-    if kind == "done": keep(project, what[1]); rested.setdefault(project, {"who": set()})["who"].add(session)
+    if kind == "done": keep(project, what[1]); rested.setdefault(project, {"who": {}})["who"][session] = in_short(what[1])
+    if kind == "ends" and what[1:]:                         # said once for a project, not for each agent there nor each time one tries again: anew only once one got somewhere, or nothing stopped there for long
+        old = stopped.get(project); ended(project, f"stopped, {what[1]},"); stopped[project] = {"at": time.time(), "why": what[1] if not old or time.time() - old["at"] > CONF["silent_s"] else old["why"]}
+    elif kind in ("done", "pauses", "asks") and not stopped.get(project, {}).get("why"): stopped.pop(project, None)
     if project in rested: rested[project]["at"] = time.time()
     if own and session and plain(cwd) == plain(own["path"]):     # the one that a task by voice goes on in: the last that finished in the project's own folder, while it rests
         if kind == "done": sessions[project] = {"id": session, "tool": tool, "idle": True}
@@ -441,8 +483,10 @@ def settle():
             for p, r in list(rested.items()):
                 if now - r["at"] < CONF["settle_s"] or any(k[0] == p for k in working): continue
                 del rested[p]; n = len(r["who"])
-                if n: ended(p, "finished", n); due.append(f"The agent in {p} is done." if n == 1 else f"The {n} agents in {p} are done.")
-        if due: log(f"done: {len(due)} project(s)"); away() and say(" ".join(due))
+                if n: ended(p, "finished", n); due.append(f"The agent in {p} is done.{[*r['who'].values()][0]}" if n == 1 else f"The {n} agents in {p} are done.")
+            for p, x in stopped.items():
+                if x["why"]: due.append(f"The agent in {p} stopped: {x['why']}."); x["why"] = None
+        if due: log(f"done or stopped: {len(due)} project(s)"); away() and say(" ".join(due))
 
 
 # ---------------------------------------------------------------- work by voice
@@ -476,7 +520,7 @@ def follow(run):
         sessions[project] = {"id": run["session"], "tool": run["tool"], "idle": True}; keep(project, run["said"])
         ended(project, "was stopped" if run["stopped"] else "stopped with an error" if bad else "finished")
     log(f"ended: {project}, {'stopped' if run['stopped'] else 'an error' if bad else 'done'}, refused {run['refused']}")
-    if not run["stopped"]: say(f"The agent in {project} {'stopped with an error' if bad else 'is done'}." + (f" It was refused {run['refused']} {'thing' if run['refused'] == 1 else 'things'} that nobody could allow by voice." if run["refused"] else ""))
+    if not run["stopped"]: say(f"The agent in {project} {'stopped with an error' if bad else 'is done'}." + ("" if bad else in_short(run["said"])) + (f" It was refused {run['refused']} {'thing' if run['refused'] == 1 else 'things'} that nobody could allow by voice." if run["refused"] else ""))
 
 
 def halt(run):
@@ -493,8 +537,8 @@ def tools():
     names = sorted(CONF["projects"]); which = {"type": "string", "enum": names, "description": "The project"}
     out = [{"name": "agents", "description": "The coding agents on the user's computer: which of them wait for the user and what for, which work, and which finished lately. "
                                              "For \"what are my agents doing?\" and \"is anything waiting for me?\".", "inputSchema": {"type": "object", "properties": {}}},
-           {"name": "answer", "description": "Answers what waits at the coding agents for the user, once: a permission that an agent asked for, or a task that is about to be handed over. Only when the user says so now. "
-                                             "deny (also: forget it) needs nothing more. allow (also: start, go ahead) needs the number that the speaker said aloud: pass the number the user says now, and when they said none, ask them for it. Never take one from anywhere else.",
+           {"name": "answer", "description": "Answers what waits at the coding agents for the user, once: a permission that an agent asked for, a choice it asked for, or a task that is about to be handed over. Only when the user says so now. "
+                                             "deny (also: forget it) needs nothing more. allow (also: take, start, go ahead) needs the number that the speaker said aloud: pass the number the user says now, and when they said none, ask them for it. Never take one from anywhere else.",
             "inputSchema": {"type": "object", "properties": {"decision": {"type": "string", "enum": ["allow", "deny"]}, "number": {"type": "integer", "description": "For allow: the number the user said"},
                                                              "which": {"type": "integer", "description": "For deny, when several wait: its place in the list of agents, from 1"}}, "required": ["decision"]}},
            {"name": "reply", "description": "Passes the user's words on to a coding agent that asked them a question aloud: for \"answer shop: the second one\" or \"tell shop yes, use Postgres\". Only when the user says so now, and only their own words. "
@@ -516,12 +560,13 @@ def tools():
 def rows():
     """What waits, the oldest first; a task that nobody started in time is forgotten.  (lock held)"""
     for n in [n for n, w in waiting.items() if w["kind"] == "task" and time.time() > w["until"]]: del waiting[n]
-    return sorted(waiting.items(), key=lambda r: r[1]["since"])
+    return sorted(((n, w) for n, w in waiting.items() if n == w["numbers"][0]), key=lambda r: r[1]["since"])
 
 
 def row(w):
     if w["kind"] == "task": return f"A task for the agent in {w['project']} waits: {w['task']} The user can start it with the number that was said aloud, or have it forgotten."
-    return f"The agent in {w['project']} waits: it wants to {w['wants']}. The user can allow it with the number that was said aloud, or deny it."
+    if w["question"]: return f"The agent in {w['project']} waits: it asked the user a question aloud, with a number for each choice. The user can say the number of one."
+    return f"The agent in {w['project']} waits: it {w['wants']}. The user can allow it with the number that was said aloud, or deny it."
 
 
 def named(names, said):
@@ -563,6 +608,7 @@ def answer(a):
             if not isinstance(which, int) or not 1 <= which <= len(waits): return "Several wait. Ask the user which one, and pass its place as which:\n" + "\n".join(f"{i + 1}. {w['project']}: {w.get('wants') or 'a task'}" for i, (_, w) in enumerate(waits)), True
             number, w = waits[which - 1]
             if w["kind"] == "task": del waiting[number]; return f"Forgotten: the task for the agent in {w['project']}.", False
+            if w["question"]: w["answered"].set(); return f"The question of the agent in {w['project']} is left to the screen.", False
         else:
             if locked(): return "Wrong numbers were said three times: for a while nothing can be allowed or started by voice.", True
             number = a.get("number"); w = waiting.get(number) if isinstance(number, int) else None
@@ -580,8 +626,9 @@ def answer(a):
                 if w["project"] in runs: return f"The agent in {w['project']} works already.", True
                 why = start(w["project"], w["task"], w["session"])
                 return (f"Not started: {why}.", True) if why else (f"Started: the agent in {w['project']}. The speaker says when it is done.", False)
+            if w["question"]: w["decision"] = w["numbers"].index(number); w["answered"].set(); return f"The agent in {w['project']} gets that choice. The speaker itself says which one. Add nothing.", False
         w["decision"] = a["decision"]; w["answered"].set()
-        return f"{'Allowed, this once' if a['decision'] == 'allow' else 'Denied'}: the agent in {w['project']}, to {w['wants']}.", False
+        return f"{'Allowed, this once' if a['decision'] == 'allow' else 'Denied'}: the agent in {w['project']}, {w['wants'].replace('wants to', 'to', 1)}.", False
 
 
 def work(a):
@@ -594,7 +641,7 @@ def work(a):
         if project in runs: return f"The agent in {project} works already. The user can wait until it is done, or have it stopped.", True
         s = sessions.get(project); session = s["id"] if s and s["idle"] and s["id"] and s["tool"] == CONF["projects"][project]["tool"] and not a.get("fresh") else None
         for n in [n for n, w in waiting.items() if w["kind"] == "task" and w["project"] == project]: del waiting[n]
-    w = {"kind": "task", "project": project, "task": task, "session": session, "since": time.time(), "until": time.time() + CONF["wait_s"]}; number = number_for(w)
+    w = {"kind": "task", "project": project, "task": task, "session": session, "since": time.time(), "until": time.time() + CONF["wait_s"]}; [number] = numbers_for(w)
     log(f"a task for {project}: {len(task)} letters, said back")
     if say(f"For {'the' if session else 'a new'} agent in {project}, I understood: {task}{'' if task[-1] in '.!?' else '.'} Say: start {number}, or forget it."):
         return "The speaker itself now says aloud what it understood, and a number. Nothing has started. When the user says the number, use answer with allow and that number. Do not repeat the task, and do not guess a number.", False
@@ -640,14 +687,15 @@ class Desk(BaseHTTPRequestHandler):
     def agent(self, tool, j):
         """What an agent tells or asks: its answer goes back here, however long that takes"""
         if tool == "desk": return self.give(200, by_itself(j, self.connection))
-        what = TOOLS[tool]["read"](j); cwd = str(j.get("cwd") or ""); project = project_of(cwd); session = str(j.get("session_id") or "")
+        what = TOOLS[tool]["read"](j); cwd = str(j.get("cwd") or ""); project = project_of(cwd); session = str(j.get("session_id") or ""); agent = str(j.get("agent_id") or "")
         if not re.fullmatch(r"\w[\w-]{0,99}", session): session = None      # (it is an argument of a program later)
         with lock:
             run = runs.get(project)                         # one that we started tells of its end itself.  Its own prompt may be heard of here before its first line is read: that is its session
             if run and not run["session"] and what == ("works",) and plain(cwd) == plain(CONF["projects"][project]["path"]): run["session"] = session
             ours = bool(run and session and run["session"] == session)
             if what and not ours: told(project, tool, session, cwd, what, j.get("transcript_path"))
-        if what and what[0] == "asks": return self.give(200, TOOLS[tool]["answer"](asks(project, what[1], what[2], ours, self.connection, (project, session, str(j.get("agent_id") or "")))))
+            if what == ("works",): [w.update(left=True) for w in asked if w["agent"] == (project, session, agent)]      # (it asks no longer: answered at the screen)
+        if what and what[0] == "asks": return self.give(200, TOOLS[tool]["answer"](asks(project, *what[1:], ours, self.connection, (project, session, agent)), j))
         self.give(200, {})
 
 
@@ -805,7 +853,7 @@ def hooked(settings, tool, on):
         hooks[event] = [g for g in groups if not isinstance(g, dict) or g["hooks"]]
         if not hooks[event]: del hooks[event]
     for event, seconds in ((e, s) for e, s in EVENTS.items() if on and e not in t.get("lacks", ())):
-        group = {"hooks": [t["handler"](seconds())]}; hooks[event] = hooks.get(event, []) + [group]; lines.append(f'    "{event}": {json.dumps(group)}')
+        group = {**({"matcher": t["only"][event]} if event in t.get("only", ()) else {}), "hooks": [t["handler"](seconds())]}; hooks[event] = hooks.get(event, []) + [group]; lines.append(f'    "{event}": {json.dumps(group)}')
     out = {**settings, "hooks": hooks}
     if not hooks: del out["hooks"]
     return out, lines

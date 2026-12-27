@@ -2,6 +2,15 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-27 — Claude Code's own questions reach the room
+
+- **"The agent in shop asks you something."** When Claude Code opened its question window, the Echo said that it "wants to use a tool".
+- **You can answer that window by voice**, if you switch it on: *"The agent in shop asks: Which database? For Postgres, say: take 21. For SQLite: take 92."* Say "Alexa, take 92", and the window at the screen closes with that answer.
+  It stays open meanwhile, and whoever is first wins. It is **off at first**, since the agent takes such an answer for your own: [voice_may_choose](docs/wiki/Coding-agents.md#its-question-window).
+- **An agent that stops says why.** *"The agent in shop stopped: its limit is reached."* Before, there was silence. Once for a project, not for each agent or each new try.
+- **"Done", and with what**, if you want that: `say_what_was_done` adds the agent's first sentence, where it is short and has no code or key in it. Off at first.
+- Press **Connect another…** once more after the update. Tried with the real Claude Code and a pretend Echo, not yet aloud.
+
 ## 2026-12-27 — The program on your computer updates itself
 
 - **After an update of the Echo, the desk on your computer follows by itself.** That is the small program that connects your coding agents. There is nothing to press or paste.

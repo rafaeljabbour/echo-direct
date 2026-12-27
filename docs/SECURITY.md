@@ -1095,10 +1095,17 @@ both. The Echo never goes to the computer.
   They cannot allow a command, start a task or change a setting: the desk keeps them apart from what waits for a
   number. An AI that something it read talked into it could pass on words of its own while a question stands. What
   an agent makes of words is up to it, so its own permission settings are the limit, as they are for all it reads.
+- **Claude Code's own question window** is another matter: it has no mark for who answered, and the agent takes the
+  answer as its user's own choice. That can be "yes, delete it", and where your settings ask for nothing else it may be
+  the only thing that is asked. So a voice cannot answer it until you set `voice_may_choose`. Then it picks one of the
+  choices that Claude Code gave, never words of its own, and with a number: each choice has one, new each time, said
+  aloud and given to no AI. A television, or an AI that something it read talked into it, does not have it, and
+  three wrong ones end it as above. The Echo says aloud which choice was made. **A guest who hears the numbers can
+  choose**, and the agent will not know.
 - **No program opens the microphone.** After its question the Echo does not listen by itself: you say the wake word.
 - **What leaves the house** goes the Echo's usual ways: to the AI you chose, the names of your projects, a command
   from your list that an agent wants to run, and a task you gave; to the service that speaks, the sentences the
-  Echo says, among them a sentence or two of what an agent wrote, or has said or asked by itself. Your answer goes the way of all you say. Never code, file names or other commands, and to
+  Echo says, among them a sentence or two of what an agent wrote, or has said or asked by itself, and with `voice_may_choose` a question of its window with the choices. Your answer goes the way of all you say. Never code, file names or other commands, and to
   the AI nothing that an agent wrote.
 
 ## Drop In

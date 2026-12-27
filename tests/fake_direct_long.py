@@ -82,6 +82,9 @@ def small(port):
         echo.voice = voice; echo.ask("A short one."); echo.until(lambda: " ".join(took) == answer, "all of it"); assert all(p[-1] == "." for p in took) and len(took) < 8, took
         took.clear(); echo.idle(); echo.ask("Again."); echo.until(lambda: " ".join(took) == answer, "all of it"); assert len(echo.said()) == len(took), "it was refused again"
         yield "it says so, once, and gets less"
+        echo.conf["speak"]["url"] = echo.at("other"); echo.configure(); echo.voice = lambda h: give(h, tone(0.1)); echo.idle(); echo.ask("Once more.")
+        time.sleep(1); assert echo.said() == [answer], [len(p) for p in echo.said()]
+        yield "another service, set in its place, gets its texts whole"
     except BaseException: print(took, echo.log()[-3000:]); raise
     finally: echo.proc.kill()
 

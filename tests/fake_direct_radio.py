@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Internet radio and podcasts in direct mode (src/hassmic/direct_radio.c, direct_podcast.c) on build/hassmic-host against a stand-in of the directory
-(Radio Browser, Podcast Index), of the stations and of the shows: a station found and played, stopped, ducked under a request and heard again, a drop
+(Radio Browser, Podcast Index, LibriVox), of the stations and of the shows: a station found and played, stopped, ducked under a request and heard again, a drop
 and the way back, a dead station and what plays instead, what cannot be played, other music, the page's side; a podcast
-found, its newest episode, its place over a question, a stop and a restart, back and forward, older and newer, its end; sounds to sleep by, made on the Echo, and the sleep timer.
-Its parts run side by side, an Echo each; ONLY=voice, music, trouble, refused, page, podcast, shows, odd or sounds: that one, ONLY=look: an Echo to look at the
+found, its newest episode, its place over a question, a stop and a restart, back and forward, older and newer, its end; a book from its first chapter on; sounds to sleep by, made on the Echo, and the sleep timer.
+Its parts run side by side, an Echo each; ONLY=voice, music, trouble, refused, page, podcast, shows, odd, book, chapters, bedtime or sounds: that one, ONLY=look: an Echo to look at the
 page's card with, for a minute."""
 import array, email.utils, json, math, os, select, signal, struct, subprocess, sys, tempfile, threading, time, urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -11,7 +11,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from webclient import Browser, microphone, req, wait, wait_port
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PARTS = ("voice", "music", "trouble", "refused", "page", "podcast", "shows", "odd", "sounds", "look"); ONLY = os.environ.get("ONLY", "")
+PARTS = ("voice", "music", "trouble", "refused", "page", "podcast", "shows", "odd", "book", "chapters", "bedtime", "sounds", "look"); ONLY = os.environ.get("ONLY", "")
 PORT = 26240 + 2 * PARTS.index(ONLY or "look"); WEB = PORT + 1
 SPEECH = array.array("h", (int(6000 * math.sin(i * 0.1)) for i in range(24000))).tobytes()     # 1 s at 24 kHz
 MP3 = open(f"{ROOT}/testdata/sine440_24k.mp3", "rb").read()                 # 1 s
@@ -23,7 +23,17 @@ FILE = b"ID3\4\0\0" + bytes([0, 300000 >> 14, 300000 >> 7 & 127, 300000 & 127]) 
 TAG = len(FILE) - 120 * len(MP3); parts, sent = [], {}      # which bytes of which file were asked for; how much of a feed went out
 DAY = 1798286400                                            # 2026-12-26 12:00 UTC
 SHOWS = [("The Daily Breadcast", "Someone"), ("The Daily", "The New York Times"), ("The Daily", "A Copy"), ("99 Percent", "A Shop"), ("99% Invisible", "Roman Mars"), ("The 99% Invisible Breakdown", "99% Invisible"),
-         ("Old First", "Archive"), ("Video Only", "TV"), ("Video Only: the sound", "TV"), ("Video Alone", "TV 2"), ("Shaky Show", "Bad Host"), ("No Parts", "Old Host"), ("Quick News", "Radio 1"), ("Odd &amp; Broken", "X"), ("Lost Feed", "X")]
+         ("Old First", "Archive"), ("Video Only", "TV"), ("Video Only: the sound", "TV"), ("Video Alone", "TV 2"), ("Shaky Show", "Bad Host"), ("No Parts", "Old Host"), ("Quick News", "Radio 1"), ("Odd &amp; Broken", "X"), ("Lost Feed", "X"), ("True Story", "Radio 2")]
+BOOKS = [("Treasure Island", "English", "Robert Louis", "Stevenson"), ("Treasure Island (version 2)", "English", "Robert Louis", "Stevenson"), ("Treasure Island: A Play in 4 Acts", "English", "Jules Eckert", "Goodman"),
+         ("Verwandlung", "German", "Franz", "Kafka"), ("Short Tales", "English", "Various", "")]       # (as LibriVox has them: without the article)
+
+
+def serial(name, at):
+    """The feed of a book, its first chapter first and no dates, as LibriVox writes it; of a serial show, the newest first"""
+    slug = name.lower().replace(" ", "-").replace("(", "").replace(")", "").replace(":", ""); n = {"Short Tales": 26}.get(name, 30); dated = name == "True Story"
+    def one(i): return (f"<item><title><![CDATA[{'Part' if dated else 'Chapter'} {i} ]]></title><itunes:episode><![CDATA[{i}]]></itunes:episode>" + (f"<pubDate>{email.utils.formatdate(DAY - (n - i) * 86400)}</pubDate>" if dated else "") +
+                        f'<enclosure url="{at}/t/{slug}-{i}.mp3?a=1&amp;b=2" length="0" type="audio/mpeg" /><itunes:duration>\n    <![CDATA[00:02:00]]>\n  </itunes:duration></item>').encode()
+    return [f"<?xml version='1.0'?><rss><channel><title><![CDATA[{name}]]></title><itunes:type>serial</itunes:type>".encode()] + [one(i) for i in (range(n, 0, -1) if dated else range(1, n + 1))] + [b"</channel></rss>"]
 
 
 def feed(name, at):
@@ -93,12 +103,17 @@ class Web(BaseHTTPRequestHandler):
             words = q["term"].lower().replace("%", "").split()
             hit = [s for s in SHOWS if all(w in (s[0] + " " + s[1]).lower().replace("%", "").replace(":", "").split() for w in words)]
             return self.answer(200, json.dumps({"results": [{"collectionName": n, "artistName": a, "feedUrl": f"{at}/feed/{urllib.parse.quote(n)}" + ("?copy" if a == "A Copy" else "")} for n, a in hit]}).encode())
+        if u.path == "/books":                              # what begins so, without a book's article; 404 for none
+            asked.append((u.path, q, dict(self.headers))); assert q["title"][0] == "^", q
+            if not state_of["directory"]: return self.answer(503, b"busy")
+            hit = [b for b in BOOKS if b[0].lower().startswith(q["title"][1:].lower())]
+            return self.answer(200 if hit else 404, json.dumps({"books": [{"title": t, "language": l, "url_rss": f"{at}/feed/{urllib.parse.quote(t)}", "authors": [{"id": "1", "first_name": a, "last_name": z}]} for t, l, a, z in hit]} if hit else {"error": "Audiobooks could not be found"}).encode())
         if u.path.startswith("/feed/"):
             name = urllib.parse.unquote(u.path[6:]); sent[name] = 0
             if name == "Lost Feed" or state_of.get("feeds") == "gone": return self.answer(404, b"")
             self.send_response(200); self.end_headers(); held = state_of.get("feeds") == "held"
             try:
-                for piece in feed(name, at):
+                for piece in serial(name, at) if name == "True Story" or name in [b[0] for b in BOOKS] else feed(name, at):
                     if held and sent[name] > 1 << 20:       # the rest only if the Echo does not hang up (what is sent and never read lies in the kernel, up to megabytes of it)
                         if select.select([self.connection], [], [], 8)[0]: return
                         held = False
@@ -120,7 +135,7 @@ class Web(BaseHTTPRequestHandler):
         self.stream(u.path[6:])
 
     def episode(self, name):
-        rng = self.headers.get("Range"); a = int(rng[6:].split("-")[0]) if rng else 0; parts.append((name, a)); out = FILE[:TAG + 3 * len(MP3)] if name.startswith("quick") else FILE
+        rng = self.headers.get("Range"); a = int(rng[6:].split("-")[0]) if rng else 0; parts.append((name, a)); out = FILE[:TAG + 3 * len(MP3)] if name.startswith("quick") else FILE[:TAG + state_of.get("chapter", 120) * len(MP3)] if name.startswith(("treasure", "true", "short-t")) else FILE
         if a >= len(out): return self.answer(416, b"")
         if name.startswith("no-parts"): a = 0
         self.send_response(206 if rng and not name.startswith("no-parts") else 200); self.send_header("Content-Type", "application/octet-stream"); self.send_header("Content-Length", str(len(out) - a)); self.end_headers()
@@ -175,7 +190,7 @@ class Echo:
 
     def run(self):
         env = dict(os.environ, HASSMIC_STATE=self.dir, HASSMIC_PLAY=self.f("play"), HASSMIC_CAP=self.f("cap"), HASSMIC_CLOCK_FROM=self.f("clock-from"), HASSMIC_RADIO_MUSIC=self.f("radio"),
-                   HASSMIC_RADIO_DIRECTORY=f"http://127.0.0.1:9,{self.at}", HASSMIC_RADIO_BACKOFF_MS="60", HASSMIC_PODCAST_DIRECTORY=f"{self.at}/podcasts?term=", HASSMIC_FAKE_SOURCE=self.f("other"), HASSMIC_TZDATA=self.f("tzdata"), HASSMIC_LOG_TOPICS="all")
+                   HASSMIC_RADIO_DIRECTORY=f"http://127.0.0.1:9,{self.at}", HASSMIC_RADIO_BACKOFF_MS="60", HASSMIC_PODCAST_DIRECTORY=f"{self.at}/podcasts?term=", HASSMIC_BOOK_DIRECTORY=f"{self.at}/books?title=%5E", HASSMIC_FAKE_SOURCE=self.f("other"), HASSMIC_TZDATA=self.f("tzdata"), HASSMIC_LOG_TOPICS="all")
         self.p = subprocess.Popen([f"{ROOT}/build/hassmic-host", "-P", "direct", "-p", str(PORT), "-n", "Test Echo", "-B", "-W", str(WEB), "-z", "0"], env=env, stderr=open(self.f("log"), "a"), start_new_session=True)
         wait_port(PORT, secs=20); time.sleep(0.3)
 
@@ -379,6 +394,47 @@ def odd(e):
     assert do("go"); until(lambda: get()["state"] == "playing", "it goes on"); assert do("seek 9999", 400) and do("seek", 200) and do("go", 400); print("ok   page: what plays, back and forward, pause and going on")
 
 
+def book(e):
+    a = e.tool("Play True Story.", action="play", kind="podcast", search="True Story"); assert a["podcast"] == "True Story" and a["episode"] == "Part 1" and a["playing"] is True, a
+    a = e.tool("Read me Treasure Island.", action="play", kind="book", search="The Treasure Island by Robert Louis Stevenson")
+    assert a == {"book": "Treasure Island", "by": "Robert Louis Stevenson", "episode": "Chapter 1", "length": "2:00", "language": "English", "playing": True,
+                 "also_found": [{"search": "Treasure Island (version 2)", "language": "English"}]}, a
+    assert [q["title"] for p, q, h in asked if p == "/books"][-1] == "^Treasure Island", asked; e.grows(); assert parts[-1] == ("treasure-island-1", 0), parts
+    print("ok   a serial show and a book begin at the beginning; found with its article and its author; other readings told")
+
+    a = e.tool("Next chapter.", action="next"); assert a["episode"] == "Chapter 2" and a["book"] == "Treasure Island", a; time.sleep(1.5); a = e.tool("Forty on.", action="seek", seconds=40); assert 40 < secs(a["goes_on_at"]) < 50, a; time.sleep(1.5)
+    a = e.tool("No more of it.", action="stop"); assert a == {"stopped": True}, a; k = until(lambda: [x for x in kept(e) if x["ms"] > 40000], "its place kept")[0]; assert k["episode"] == "Chapter 2" and k["serial"] and k["kind"] == "book", k
+    e.p.kill(); e.p.wait(5); e.run(); asked.clear(); a = e.tool("Go on with my book.", action="resume", kind="book", search="my book"); assert a["episode"] == "Chapter 2" and 0 <= secs(a["goes_on_at"]) - k["ms"] // 1000 <= 1 and not asked, (a, k); time.sleep(1.2)
+    a = e.tool("The chapter before.", action="previous"); assert a["episode"] == "Chapter 1", a; assert "first" in e.tool("The one before.", action="previous")["error"]
+    a = e.tool("The chapter after.", action="next"); assert a["episode"] == "Chapter 2", a; time.sleep(1.2); e.tool("No more of it.", action="stop"); a = e.tool("Read me Treasure Island.", action="play", kind="book", search="Treasure Island"); assert a["episode"] == "Chapter 2" and secs(a["goes_on_at"]) >= 1, a
+    a = e.tool("Another reader.", action="play", kind="book", search="Treasure Island (version 2)"); assert a["book"] == "Treasure Island (version 2)" and a["episode"] == "Chapter 1", a
+    a = e.tool("From the first chapter.", action="play", kind="book", search="Treasure Island", seconds=-99999); assert a["book"] == "Treasure Island" and a["episode"] == "Chapter 1" and "goes_on_at" not in a, a
+    print("ok   stopped in chapter 2, the power cut, \"go on with my book\"; the chapter before and after; another reader; from the beginning again")
+
+    a = e.tool("Lies mir die Verwandlung vor.", action="play", kind="book", search="Die Verwandlung Kafka"); assert a["book"] == "Verwandlung" and a["language"] == "German" and "also_found" not in a and "note" not in a, a
+    assert "no free audiobook" in e.tool("Try.", action="play", kind="book", search="The Hunger Games")["error"]; state_of["directory"] = False; a = e.tool("Try.", action="play", kind="book", search="Dracula"); state_of["directory"] = True; assert "directory of books cannot be reached" in a["error"], a
+    state_of["feeds"] = "gone"; e.p.kill(); e.p.wait(5); e.run(); a = e.tool("Go on.", action="resume", kind="book"); state_of["feeds"] = ""; assert a["book"] == "Verwandlung" and a["playing"] is True, a
+    print("ok   another language; a book that is not there, no directory; a feed that is gone: the chapter goes on")
+
+
+def chapters(e):
+    state_of["chapter"] = 3; a = e.tool("Read me Treasure Island.", action="play", kind="book", search="Treasure Island"); assert a["episode"] == "Chapter 1", a
+    until(lambda: kept(e)[0]["episode"] == "Chapter 3" and not kept(e)[0]["ended"], "its end begins the next, and that one's the one after", 20); assert [p[0] for p in parts] == [f"treasure-island-{i}" for i in (1, 2, 3)], parts
+    e.tool("Pause it.", "music", do="pause"); assert e.silent(); time.sleep(4); assert e.silent() and len(parts) <= 4, parts
+    print("ok   the end of a chapter begins the next one; stopped, none begins")
+
+    state_of["chapter"] = 1; parts.clear(); a = e.tool("Read me Short Tales.", action="play", kind="book", search="Short Tales", minutes=1); t = time.time(); assert a["episode"] == "Chapter 1" and a["stops_in_minutes"] == 1, a
+    until(lambda: kept(e)[0]["episode"] == "Chapter 26" and kept(e)[0]["ended"], "all 26, more than are read of a feed at once", 58); assert [p[0] for p in parts] == [f"short-tales-{i}" for i in range(1, 27)] and time.time() - t < 58, parts
+    assert e.silent(); a = e.tool("Go on.", action="resume"); assert "last" in a["error"], a; a = e.tool("Read me Short Tales.", action="play", kind="book", search="Short Tales"); assert a["episode"] == "Chapter 1", a
+    print("ok   a book to its end, and from its beginning after it")
+
+
+def bedtime(e):
+    state_of["chapter"] = 7; parts.clear(); a = e.tool("Read me Treasure Island for a minute.", action="play", kind="book", search="Treasure Island", seconds=-99999, minutes=1); t = time.time(); assert a["stops_in_minutes"] == 1, a
+    until(lambda: "sleep timer said" in e.text(), "the sleep timer's end", 70); assert 55 < time.time() - t < 66; until(e.silent, "silence"); n = len(parts); time.sleep(8); assert e.silent() and len(parts) == n > 4, parts
+    print("ok   the sleep timer ends it, whichever chapter it is in")
+
+
 def sounds(e):
     asked.clear(); state_of["directory"] = False; a = e.tool("Play rain.", action="play", search="rain sounds", kind="sound"); assert a == {"sound": "rain", "playing": True}, a
     until(lambda: e.level() > 700, "it comes up"); e.grows(); a = e.tool("Another one.", action="next"); assert a == {"sound": "sea", "playing": True}, a; assert not asked and not listening, asked
@@ -418,7 +474,7 @@ def main():
                 if e.text().count("login waits") > e.text().count("login approved"): e.p.send_signal(signal.SIGUSR2)
                 time.sleep(0.5)
             return
-        {"voice": voice, "music": music, "trouble": trouble, "refused": refused, "page": page, "podcast": podcast, "shows": shows, "odd": odd, "sounds": sounds}[ONLY](e)
+        {"voice": voice, "music": music, "trouble": trouble, "refused": refused, "page": page, "podcast": podcast, "shows": shows, "odd": odd, "book": book, "chapters": chapters, "bedtime": bedtime, "sounds": sounds}[ONLY](e)
         text = e.text(); assert not any(k in text for k in ("K-stt", "K-tts", "K-claude")), "a key in the log"
     except BaseException:
         print("".join(open(e.f("log")).readlines()[-50:]), file=sys.stderr); raise

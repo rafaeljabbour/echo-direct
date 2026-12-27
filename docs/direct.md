@@ -66,7 +66,7 @@ Just ask; the AI picks the tool.
 | Your calendar, once [added](#connections) | "what's on Monday?", "remind me an hour before the dentist" |
 | Weather, from [Open-Meteo](https://open-meteo.com) | "do I need an umbrella tonight?" |
 | The web, once [added](#connections) | "who won the match last night?" |
-| [Radio](#radio) and [podcasts](#podcasts) | "play some jazz radio", "play the latest Daily", "play the news" |
+| [Radio](#radio) and [podcasts](#podcasts) | "play some jazz radio", "play the latest Daily", "play the news", "read me Treasure Island" |
 | [Sleep sounds](#sleep-sounds-and-the-sleep-timer) | "play rain for an hour", "stop in 30 minutes" |
 | [Your music](#music-assistant), with Music Assistant | "play Kind of Blue in the kitchen", "what is this?" |
 | Your home, with [Home Assistant](#connections) | "turn off the kitchen lights" |
@@ -194,6 +194,8 @@ It plays MP3, which most stations send, and AAC if the Echo's own software can. 
 
 - **"Play the news"** asks once which news podcast you want. To change it, say "from now on, the news is ...".
 - The Echo keeps your place in the last 20 shows. Another Echo does not know it. Where a service puts new advertisements into the file, it can be off by their length.
+- **"Read me Treasure Island"** reads a book from [LibriVox](https://librivox.org), one chapter after the other, and goes on where you stopped. These are books old enough to be free to all, read by
+  volunteers, most of them in English: not Kindle, not Audible.
 - It plays MP3 only. Shows with pictures, and those only in one company's app, do not play.
 
 ## Sleep sounds and the sleep timer
@@ -387,6 +389,7 @@ The Echo says why, and the AI page keeps the reason. Or ask: "What is not workin
 | Search words and the addresses of pages | Exa | web search |
 | Search words, your country, the station you start | Radio Browser. The station sees your internet address | radio |
 | Search words | Podcast Index, which says it deletes its logs after 90 days. The show's servers see your internet address and the episode | podcasts |
+| The title asked for | LibriVox. The Internet Archive, which has its recordings, sees your internet address and the chapter | books |
 | The words you ask for | your Music Assistant, and the services you use in it | music by name |
 | What the AI asks a connected service for | that service | when it uses it |
 | Texts to your phone | the ntfy server, which can read them and keeps them for a while (ntfy.sh: twelve hours). So can whoever knows the address | when one is sent |

@@ -465,7 +465,12 @@ static void *player(void *arg)
         if (played && of->left) of->left(&st, played == 2);
         pthread_mutex_lock(&R.lock);
         if (R.gen != gen || !R.want) { pthread_mutex_unlock(&R.lock); if (p) out_close(p); continue; }
-        if (played == 2) { R.want = 0; R.state = PLAYER_OFF; memset(&R.list[R.at].at, 0, sizeof R.list[R.at].at); pthread_cond_broadcast(&R.cond); pthread_mutex_unlock(&R.lock); usleep(150000); continue; }        /* (the last of it is in the speaker's queue) */
+        if (played == 2) {
+            memset(&R.list[R.at].at, 0, sizeof R.list[R.at].at);
+            if (st.goes_on && step(1)) memset(&R.list[R.at].at, 0, sizeof R.list[R.at].at); else { R.want = 0; R.state = PLAYER_OFF; }
+            pthread_cond_broadcast(&R.cond); pthread_mutex_unlock(&R.lock); usleep(150000); if (p) out_close(p);       /* (the last of it is in the speaker's queue) */
+            continue;
+        }
         /* one that never played: the next that was found, unless it was asked for by itself */
         if (!played && of->live && ++R.tries < TRY_MAX && R.tries < R.n) { R.at = (R.at + R.dir + R.n) % R.n; pthread_mutex_unlock(&R.lock); log_why("it does not play, the next one", why, st.url); continue; }
         R.want = 0; R.state = PLAYER_FAILED; snprintf(R.why, sizeof R.why, "%s", why); R.paused_at = played ? now_ms() : 0;        /* (the button tries again) */
@@ -527,6 +532,15 @@ void player_start(const struct tune_source *of, const struct tune *s, int n, int
     memcpy(R.list, s, sizeof *s * (size_t)n); R.of = of; R.n = n; R.at = at; R.dir = 1; R.tries = 0; R.after_call = 0; R.paused_at = 0;
     R.want = 1; R.gen++; R.state = PLAYER_TUNING; R.why[0] = 0; pthread_cond_broadcast(&R.cond);
     pthread_mutex_unlock(&R.lock);
+}
+int player_more(const struct tune_source *of, const struct tune *s, int n, const char *id)
+{
+    int at = 0; while (at < n && strcmp(s[at].id, id)) at++;
+    pthread_mutex_lock(&R.lock);
+    int ok = at < n && R.n && R.of == of && !strcmp(R.list[R.at].id, id) && !strcmp(R.list[R.at].by, s[at].by);
+    if (ok) { struct place p = R.list[R.at].at; memcpy(R.list, s, sizeof *s * (size_t)n); R.n = n; R.at = at; R.list[at].at = p; }
+    pthread_mutex_unlock(&R.lock);
+    return ok;
 }
 int player_settled(int ms, const struct limit *l, struct tune *s, char *why, size_t cap)
 {

@@ -104,16 +104,16 @@ static const struct tool { const char *name, *about, *params; int users, (*when)
     { "set_volume", "Changes how loud this speaker is.",
       "{\"type\":\"object\",\"properties\":{\"how\":{\"type\":\"string\",\"enum\":[\"to\",\"up_by\",\"down_by\"]},"
       "\"percent\":{\"type\":\"integer\",\"description\":\"0 to 100. For a bit louder or quieter: up_by or down_by 10\"}},\"required\":[\"how\",\"percent\"]}", 0, NULL, 1, .run = set_volume },
-    { "radio", "Internet radio, podcasts and sounds to sleep by on this speaker, by itself: finds a station by its name, a kind of music or a place, or a podcast by its name, and plays it. It has no single songs "
-      "or albums. Say what plays in one short sentence, as the result gives it. \"play\" without search goes on with the last station. "
+    { "radio", "Internet radio, podcasts, audiobooks and sounds to sleep by on this speaker, by itself: finds a station by its name, a kind of music or a place, or a podcast or a book by its name, and plays it. It has no single songs "
+      "or albums. The books are old enough to be free to all, read by volunteers; a chapter's end begins the next. Say what plays in one short sentence, as the result gives it. \"play\" without search goes on with the last station. "
       "For \"the news\", play the news podcast you remember as the user's. If you remember none, name one or two that come hourly where they live, ask which, and remember it.",
-      "{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\",\"enum\":[\"play\",\"stop\",\"next\",\"previous\",\"keep\",\"resume\",\"seek\"],\"description\":\"play: of a podcast its newest episode; resume: a podcast where the user stopped; "
-      "next, previous: another station of the last search, or the podcast's newer or older episode; seek: within an episode; keep: the station that plays becomes a favourite\"},"
+      "{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\",\"enum\":[\"play\",\"stop\",\"next\",\"previous\",\"keep\",\"resume\",\"seek\"],\"description\":\"play: of a podcast its newest episode, of a book where the user stopped, else its first chapter; resume: a podcast or book where the user stopped; "
+      "next, previous: another station of the last search, the podcast's newer or older episode, or the book's chapter after or before; seek: within an episode or chapter; keep: the station that plays becomes a favourite\"},"
       "\"search\":{\"type\":\"string\",\"description\":\"For play. Only the station's name (CBC Radio One Toronto), one kind of music or theme (jazz, classic rock, news), a town, favourite, "
-      "a podcast and who makes it (The Daily New York Times), or a sound: white noise, pink noise, brown noise, rain, sea\"},"
-      "\"kind\":{\"type\":\"string\",\"enum\":[\"name\",\"genre\",\"place\",\"podcast\",\"sound\"],\"description\":\"What search is\"},"
+      "a podcast and who makes it (The Daily New York Times), a book's full title and who wrote it (Treasure Island Robert Louis Stevenson), or a sound: white noise, pink noise, brown noise, rain, sea\"},"
+      "\"kind\":{\"type\":\"string\",\"enum\":[\"name\",\"genre\",\"place\",\"podcast\",\"book\",\"sound\"],\"description\":\"What search is\"},"
       "\"country\":{\"type\":\"string\",\"description\":\"Two letter code, only if the user names a country\"},"
-      "\"seconds\":{\"type\":\"integer\",\"description\":\"For seek: -30 goes back, 30 on, -99999 to the beginning\"},"
+      "\"seconds\":{\"type\":\"integer\",\"description\":\"For seek: -30 goes back, 30 on, -99999 to the beginning. For play: -99999 begins a book again from its first chapter\"},"
       "\"minutes\":{\"type\":\"integer\",\"description\":\"For play and resume, only if the user says how long\"}},\"required\":[\"action\"]}", 0, NULL, 1, .ask = radio_tool },
     { "music", "Controls what plays on this speaker, whether from a phone over Bluetooth, Music Assistant or the radio: pause, going on, and a sleep timer (stop_in). It cannot search for or start new music.",
       "{\"type\":\"object\",\"properties\":{\"do\":{\"type\":\"string\",\"enum\":[\"pause\",\"play\",\"next\",\"previous\",\"stop_in\"]},"

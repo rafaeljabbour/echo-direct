@@ -12,6 +12,7 @@ struct tune {
     char id[40], name[120], url[1000];
     char own[60], cc[3], codec[8]; int kbps;                /* a station's; own: a favourite's name by its owner */
     char by[120]; long long date; int secs; struct place at;    /* an episode's: its show, how long it says it is, and where it goes on */
+    int goes_on;                                            /* a file's: its end begins the next one in the list */
 };
 
 /* Who a list is from */
@@ -29,6 +30,7 @@ struct player_now { const struct tune_source *of; int state, on, has; struct tun
 int  player_begin(void);                    /* its thread, asleep; -1: there is no player */
 int  player_ready(void);
 void player_start(const struct tune_source *of, const struct tune *t, int n, int at);
+int  player_more(const struct tune_source *of, const struct tune *t, int n, const char *id);     /* another list around the one that it is at, ID, which plays on; 0: it is at another by now */
 int  music_do(const char *what);            /* "pause", "play", "next" or "previous" to whatever plays here, the player or not; 0: nothing took it */
 int  player_stop(void);                     /* 1: it was on */
 int  player_skip(int dir);                  /* the next one in the list, 0: there is none */

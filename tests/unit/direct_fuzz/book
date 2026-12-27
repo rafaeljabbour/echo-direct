@@ -1,0 +1,13 @@
+T00
+radio
+{"action":"play","search":"the treasure island","kind":"book"}
+====
+{"books":[{"title":"Treasure Island","language":"English","url_rss":"https:\/\/feeds.example\/1","authors":[{"id":"115","first_name":"Robert Louis","last_name":"Stevenson"}]},{"title":"Treasure Island (version 2)","language":"English","url_rss":"https:\/\/feeds.example\/2","authors":[]}]}
+====
+<?xml version="1.0"?><rss><channel><title><![CDATA[Treasure Island]]></title><itunes:type>serial</itunes:type><item><title><![CDATA[Chapter 1 ]]></title><itunes:episode><![CDATA[1]]></itunes:episode><enclosure url="https://files.example/1.mp3" length="0" type="audio/mpeg" /><itunes:duration>
+<![CDATA[00:25:21]]>
+</itunes:duration></item><item><title><![CDATA[Chapter 2 ]]></title><itunes:episode><![CDATA[2]]></itunes:episode><enclosure url="https://files.example/2.mp3" length="0" type="audio/mpeg" /><itunes:duration>
+<![CDATA[00:25:22]]>
+</itunes:duration></item><item><title><![CDATA[Chapter 3 ]]></title><itunes:episode><![CDATA[3]]></itunes:episode><enclosure url="https://files.example/3.mp3" length="0" type="audio/mpeg" /><itunes:duration>
+<![CDATA[00:25:23]]>
+</itunes:duration></item></channel></rss>

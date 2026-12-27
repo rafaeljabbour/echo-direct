@@ -2,6 +2,13 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-27 — "Read me Treasure Island"
+
+- **The Echo reads books aloud, without an account.** "Read me Treasure Island" begins the first chapter, and the end of a chapter begins the next. "Go on with my book" goes on where you stopped,
+  also after a power cut; "next chapter", "the chapter before", "back thirty seconds" and "stop in 30 minutes" work as well. They come from LibriVox: books old enough to be free to all, read by
+  volunteers, most of them in English. Not Kindle, not Audible.
+- **A podcast that tells one story begins with its first episode**, not with its newest, and one episode follows the other.
+
 ## 2026-12-27 — What you say to an AI at home stays at home
 
 - **An AI in the cloud no longer gets what you said to an AI on a server of your own.** With both set up, the cloud one was sent the last minutes of that conversation with its next question,

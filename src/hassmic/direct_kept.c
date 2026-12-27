@@ -31,7 +31,6 @@ enum { OPUS_APPLICATION_VOIP = 2048, OPUS_SET_BITRATE = 4002, OPUS_SET_SIGNAL = 
 #define FRAME (KEPT_RATE / 50)              /* samples: 20 ms */
 #define BITRATE 32000
 #define PACKET_MAX 400                      /* bytes: four times what a frame takes at that rate */
-#define FILE_MAX (KEPT_S * 50 * (2 + PACKET_MAX / 2) + 1024)        /* bytes: a longer one is not ours */
 static const char magic[8] = "hmkept1";
 
 /* Which sentence for which trouble of the voice.  Only what the Echo can tell for sure has one of its own; the last is for all else */
@@ -42,7 +41,8 @@ static const struct { enum trouble t; enum own say; const char *name; } kept[] =
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;       /* a leaf */
 static uint8_t made[KEPT][16]; static int known;               /* what each file was made by, zeros: there is none; they were looked at */
 
-static void path_of(size_t i, char p[300]) { char name[40]; snprintf(name, sizeof name, "direct-kept-%s", kept[i].name); state_path(p, 300, name); }
+enum { NAME = 40 };
+static const char *name_of(size_t i, char name[NAME]) { snprintf(name, NAME, "direct-kept-%s", kept[i].name); return name; }
 static void by_of(const uint8_t by[16], const char *text, uint8_t out[16])
 {
     crypto_blake2b_ctx c; crypto_blake2b_init(&c, 16); crypto_blake2b_update(&c, by, 16); crypto_blake2b_update(&c, (const uint8_t *)text, strlen(text)); crypto_blake2b_final(&c, out);
@@ -50,9 +50,8 @@ static void by_of(const uint8_t by[16], const char *text, uint8_t out[16])
 /* The file of sentence I, whole: its bytes, 0 none that could be ours.  *OUT to be freed */
 static size_t file_of(size_t i, uint8_t **out)
 {
-    char p[300]; FILE *f; size_t n = 0; path_of(i, p);
-    if ((*out = malloc(FILE_MAX + 1)) && (f = fopen(p, "rb"))) { n = fread(*out, 1, FILE_MAX + 1, f); fclose(f); }
-    return n > FILE_MAX || n < sizeof magic + 16 + 2 || memcmp(*out, magic, sizeof magic) ? 0 : n;
+    char name[NAME]; size_t n; *out = (uint8_t *)state_read(name_of(i, name), &n);
+    return n < sizeof magic + 16 + 2 || memcmp(*out, magic, sizeof magic) ? 0 : n;
 }
 static void look(void)                      /* lock held */
 {
@@ -91,11 +90,11 @@ static int pack(struct buf *out, const uint8_t by[16], const char *text, const i
 int kept_make(const uint8_t by[16], int (*voice)(const char *text, struct buf *pcm))
 {
     for (size_t i = 0; i < KEPT; i++) {
-        char text[OWN_MAX], p[300]; uint8_t now[16]; struct buf pcm = { 0 }, file = { 0 }; by_of(by, own_say(text, sizeof text, kept[i].say, NULL, NULL), now);
+        char text[OWN_MAX], p[300], name[NAME]; uint8_t now[16]; struct buf pcm = { 0 }, file = { 0 }; by_of(by, own_say(text, sizeof text, kept[i].say, NULL, NULL), now);
         pthread_mutex_lock(&lock); look(); int is = !memcmp(made[i], now, 16); pthread_mutex_unlock(&lock);
         if (is) continue;
         int rc = voice(text, &pcm) || pcm.bad || pcm.n < KEPT_RATE / 5 || pcm.n > (size_t)KEPT_S * KEPT_RATE * 2 ? -1 : pack(&file, now, text, (const int16_t *)(const void *)pcm.p, pcm.n / 2);
-        if (!rc && (file.n > FILE_MAX || (path_of(i, p), statefile_write(p, 0644, file.p, file.n)))) { rc = -1; fprintf(stderr, "direct: what is said without a voice could not be kept (%s)\n", kept[i].name); }
+        if (!rc && (file.n > STATE_MOST || (state_path(p, sizeof p, name_of(i, name)), statefile_write(p, 0644, file.p, file.n)))) { rc = -1; fprintf(stderr, "direct: what is said without a voice could not be kept (%s)\n", kept[i].name); }
         if (!rc) {
             fprintf(stderr, "direct: kept for when no voice can say it: \"%s\", %zu ms in %zu bytes\n", kept[i].name, pcm.n / (KEPT_RATE * 2 / 1000), file.n);
             pthread_mutex_lock(&lock); memcpy(made[i], now, 16); pthread_mutex_unlock(&lock);

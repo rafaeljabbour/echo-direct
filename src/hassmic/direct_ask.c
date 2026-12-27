@@ -226,7 +226,7 @@ enum trouble ask_think_as(int route, const struct names *names, void *arg)
     struct question *of = arg; const char *q = of->q, *model = names->model; int earlier = of->earlier; struct buf *did = of->did; enum trouble why = T_ODD;
     char base[256], key[KEY_MAX], effort[16], usual[16], id[20], place[100], *answer = NULL; struct buf talk = { 0 }, about = { 0 }, tools = { 0 };
     const struct ai_service *at = ai_of(route); const struct ai_way *way = at->way;
-    int no = of->who ? spared((struct use){ "ai", route }) : NO_TOOLS, learned = 0, hands = of->who == FOR_TURN, lent = 0, past = 0; const int home = at_home(route);
+    int no = of->who ? spared((struct use){ "ai", route }) : NO_TOOLS, learned = 0, hands = (of->who & (FOR_TURN | FOR_PLANNED)) != 0, lent = 0, past = 0; const int home = at_home(route);
     service_url(&conf, route, base, sizeof base); service_key(route, key, sizeof key); catalog_name(id_in_catalog(THINK, route, id), NULL, "effort", usual, sizeof usual);
     conf_str(route, "effort", usual[0] ? usual : at->effort, effort, sizeof effort);
     conf_str(0, "place", "", place, sizeof place);
@@ -287,9 +287,9 @@ enum trouble ask_think_as(int route, const struct names *names, void *arg)
     const int begun = did->n || (of->tell && tell_began(of->tell));
     return answer ? T_NONE : begun && (why == T_MODEL || why == T_REFUSED) ? T_DOWN : why;       /* (another model would do again what is done, or say it) */
 }
-char *ask_think(int route, const char *q, int earlier, struct buf *did, struct telling *tell, enum trouble *why)
+char *ask_think(int route, const char *q, enum tool_user who, struct buf *did, struct telling *tell, enum trouble *why)
 {
-    struct question a = { .q = q, .who = earlier ? FOR_TURN : 0, .earlier = earlier, .did = did, .tell = tell };
+    struct question a = { .q = q, .who = who, .earlier = 1, .did = did, .tell = tell };
     *why = with_names(THINK, route, ask_think_as, &a);
     return a.answer;
 }

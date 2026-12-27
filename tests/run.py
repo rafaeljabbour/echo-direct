@@ -134,6 +134,7 @@ TESTS = [
     ("direct-music", [PY, "tests/fake_direct_music.py"]),
     ("direct-senses", [PY, "tests/fake_direct_senses.py"]),
     ("direct-phone", [PY, "tests/fake_direct_phone.py"]),
+    ("direct-call", [PY, "tests/fake_direct_call.py"]),
     ("direct-page", [PY, "tests/fake_direct_page.py"]),
     ("direct-update", [PY, "tests/fake_direct_update.py"]),
     ("direct-memory", [PY, "tests/fake_direct_memory.py"]),

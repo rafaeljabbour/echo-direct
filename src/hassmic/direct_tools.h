@@ -11,8 +11,9 @@
 struct tool_hooks { struct plans_hooks plans; int (*speech)(const char *where, char *out, size_t cap); void (*services)(struct buf *b); };
 void tools_start(const struct tool_hooks *h);
 /* Who has them: an AI that answers a question, one in a live conversation, another program (direct_serve.c);
- * and an AI that looks at a conversation that is over for what is worth keeping, which has only what is for that.  A few are not for all */
-enum tool_user { FOR_TURN = 1, FOR_LIVE = 2, FOR_PROGRAM = 4, FOR_LEARNING = 8 };
+ * and an AI that looks at a conversation that is over for what is worth keeping, which has only what is for that.  A few are not for all.  A routine (FOR_PLANNED) has
+ * what a question has, but for what somebody there has to ask for */
+enum tool_user { FOR_TURN = 1, FOR_LIVE = 2, FOR_PROGRAM = 4, FOR_LEARNING = 8, FOR_PLANNED = 16 };
 /* What a question has read that strangers may have written: what a connected service or a calendar told.  from: the one connected service all
  * of it came from, as its tools' names begin; "" several, or something else */
 struct outside { int any; char from[32]; };

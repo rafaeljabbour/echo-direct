@@ -118,6 +118,7 @@ With **Check HTTPS certificates** off, media and Music Assistant take any certif
 |---|---|
 | `tests/fake_direct.py` | runs it on a PC against stand-ins of the services, the settings page included |
 | `tests/fake_direct_ai.py` | the ways to ask an AI |
+| `tests/fake_direct_call.py` | "call Mum": which numbers the connected phone is told to dial, and when none |
 | `tests/fake_direct_own.py` | what the Echo says by itself in another language: its translation, a bad one, and none |
 | `tests/fake_direct_alarm.py` | alarms and timers, and what says its name before it rings |
 | `tests/fake_direct_faults.py` | what happens when something goes wrong in the middle of a question, and servers with a certificate of their own |

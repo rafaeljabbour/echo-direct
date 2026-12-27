@@ -518,7 +518,7 @@ static void answer(unsigned run, const int16_t *pcm, size_t n, int word, int kno
     conf_str(route, "title", "that AI", name, sizeof name);
     LOGT(LOG_REQUESTS, "direct: asking %s\n", name);
     speaker = route; early_open(); talks_to(name);
-    struct buf did = { 0 }; struct telling w = { .run = run, .screen = 1 }; char *a = ask_think(route, q, 1, &did, &w, &t);
+    struct buf did = { 0 }; struct telling w = { .run = run, .screen = 1 }; char *a = ask_think(route, q, FOR_TURN, &did, &w, &t);
     int on = mine(run);
     if (on) { health_noted(t, name); did_go((struct use){ "ai", route }, t, 0); }
     if (on && !a) {
@@ -563,7 +563,7 @@ static int carry_out(unsigned run, const char *words, int home, int *aloud)
     LOGT(LOG_REQUESTS, "direct: a routine, asking %s\n", name);
     snprintf(whole, sizeof whole, "(The user planned this earlier, and now is its time. Do it now and say what there is to say. Nobody can answer, so ask nothing.) %s", q);
     speaker = route; early_open();
-    struct telling w = { .run = run, .screen = 1 }; char *a = ask_think(route, whole, 1, &did, &w, &t);
+    struct telling w = { .run = run, .screen = 1 }; char *a = ask_think(route, whole, FOR_PLANNED, &did, &w, &t);
     const int some = tell_began(&w); int on = mine(run), over = on || did.n || some;
     if (on) {
         health_noted(t, name); did_go((struct use){ "ai", route }, t, 0);

@@ -1,6 +1,7 @@
 #include "direct_notes.h"
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <unistd.h>
 #include "statefile.h"
 
@@ -50,6 +51,23 @@ int notes_forget(int number)
     if (went) shared_keep(&shared_notes);
     shared_close(&shared_notes);
     return went;
+}
+/* A telephone number as it is dialed, from S on: digits, a + before them, and none of what is written between.  Where it ends */
+const char *notes_dialed(const char *s, char out[NOTE_NUMBER])
+{
+    size_t n = 0; const char *end = s;
+    if (*s == '+') { out[n++] = *s++; end = s; }
+    for (; *s && (strchr(" -./()", *s) || (*s >= '0' && *s <= '9')); s++) if (*s >= '0' && *s <= '9') { if (n < NOTE_NUMBER - 1) out[n++] = *s; end = s + 1; }
+    out[n] = 0; return end;
+}
+int notes_number(const char *number)
+{
+    int found = 0; char one[NOTE_NUMBER];
+    shared_open(&shared_notes);
+    for (int i = 0; i < shared_notes.n && !found; i++) if (!shared_notes.e[i].gone && !shared_notes.e[i].noticed)
+        for (const char *s = shared_notes.e[i].text; *s && !found; s++) if (*s == '+' || (*s >= '0' && *s <= '9')) { s = notes_dialed(s, one) - 1; found = !strcmp(one, number); }
+    shared_close(&shared_notes);
+    return found;
 }
 void notes_tell(struct buf *b)
 {

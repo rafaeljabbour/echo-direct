@@ -60,6 +60,8 @@ duck.c duck_sleep
 duck.c duck_sleep_left
 hash.c b64_decode
 hash.c b64_encode
+hfp.c hfp_dial
+hfp.c hfp_status
 http.c http_cert_refused
 http.c http_dial
 http.c http_join

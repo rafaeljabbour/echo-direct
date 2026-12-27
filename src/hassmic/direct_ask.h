@@ -40,7 +40,7 @@ struct telling;
 struct question { const char *q; enum tool_user who; int earlier; const char *about; struct buf *did; int try_, most; struct telling *tell; char *answer; long long read; };
 
 enum trouble ask_think_as(int route, const struct names *names, void *arg);        /* for with_names: ARG is a struct question */
-char *ask_think(int route, const char *q, int earlier, struct buf *did, struct telling *tell, enum trouble *why);      /* ROUTE's answer to the user's Q, with its tools: to be freed, or NULL and *WHY */
+char *ask_think(int route, const char *q, enum tool_user who, struct buf *did, struct telling *tell, enum trouble *why);      /* ROUTE's answer to the user's Q, with its tools: to be freed, or NULL and *WHY */
 
 enum trouble transcribe(int o, const int16_t *pcm, size_t n, char *text, size_t cap);      /* what O's service hears in N samples */
 enum trouble ask_hear(const int16_t *pcm, size_t n, char *text, size_t cap, int *used);        /* the request's words from the first service that has them; *USED the one that did */

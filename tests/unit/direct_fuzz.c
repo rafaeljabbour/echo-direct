@@ -279,7 +279,7 @@ static void k_think(int which, char *arg)
     question_end = limit_now() + 100000; stop_run = 0;
     for (int i = 0; i < 3 && next_piece < npieces; i++) {                 /* one question after the other: what was said and done goes along */
         struct telling w = { .run = run_gen + 1 }; const int r = route_no((which + i * (which / 4)) % 4);
-        char *a = ask_think(r, "What time is it?", 1, &did, which < 8 ? NULL : &w, &why);
+        char *a = ask_think(r, "What time is it?", FOR_TURN, &did, which < 8 ? NULL : &w, &why);
         if (which >= 8) { char *h; tell_end(&w, a, "Sorry.", 0, &h); free(h); }
         if (a) { spoke("What time is it?", did.bad ? NULL : did.p, a, at_home(r)); usage_add(a, 1, 0); }
         is_json("what was done", &did, "[", "]"); free(a);

@@ -588,7 +588,7 @@ export HASSMIC_LOG_TOPICS = all
 UNIT := $(MBEDTLS_INC) src/hassmic/hash.c src/hassmic/ws.c src/hassmic/tls.c build/cacert.c src/hassmic/trust.c src/hassmic/statefile.c src/hassmic/net.c src/hassmic/logread.c src/hassmic/noise.c src/third_party/monocypher.c build/libmbedtls-host.a
 # One target per test, so make -j unit runs them side by side (tests/run.py does: most of them wait or compile).
 UNIT_TESTS := hash http roots ws noise ble_crypto micgain micend wakeauto afemeta wordtail scorebias stopcheck wakealign wifimotion wifirssi ultrasound ambtemp jack spkgain tz apcountry geo statefile ledq micdenoise earsup dha_jwt a2dp_codecs cvsd msbc scoaudio \
-	sbc web_crypto web_tar web_soundpack web_matrix web_loudness ring_pack mww blueprint_dropin buttons buttons_privacy buttons_grab afe_parcel lux ring_band ringlive ringviz sounds wifictl ringbar volcurve band_map setup_wipe setup_fixed firmware kiosk backlight avahi hasslink stockreset ledc alexaoff trial setup_answer \
+	sbc web_crypto web_tar web_soundpack web_matrix web_loudness ring_pack mww blueprint_dropin buttons buttons_privacy buttons_grab afe_parcel lux ring_band ringlive ringviz sounds wifictl ringbar volcurve band_map setup_wipe setup_fixed firmware setup_space kiosk backlight avahi hasslink stockreset ledc alexaoff trial setup_answer \
 	screen ui touch json pb uninstall_boot sysinstall_aligners resample mixsteer tsguard playclose fork_release plugrun plugmsg hmplugin plugin_store plugin_broker plugin_index logread ha_names call dropin web_browse web_rows web_wall netio \
 	zb_crypto notice triage esphome_version third_party wiki seam web_peer_labels web_contrast web_reader web_direct helper_speech helper_install direct_podcast direct_radio direct_hls direct_noise direct_stretch direct_shared direct_spoken direct_own direct_kept direct_repeat direct_fault direct_talk direct_usage direct_conf direct_events direct_health direct_live catalog add_service ical
 unit: $(addprefix unit-,$(UNIT_TESTS))
@@ -976,6 +976,9 @@ unit-fork_release:
 # which firmware hassmic goes onto (device.sh firmware_ok, device_check_firmware; setup's firmware_accept), PR #98
 unit-firmware:
 	bash tests/unit/firmware_test.sh
+# install.sh and the guided setup in a folder with a space in its path (a Windows user "Anna Smith")
+unit-setup_space:
+	bash tests/unit/setup_space_test.sh
 unit-uninstall_boot:
 	bash tests/unit/uninstall_boot_test.sh
 # the wake word aligners onto /system: the installers stage them, sysinstall.sh where they fit

@@ -109,9 +109,6 @@ cd ~/echo-direct
 The first line puts Echo Direct's newest release into the folder `C:\Users\<you>\echo-direct` and shows every step of
 the setup, without touching the Echo.
 
-Does your user folder have a space in its name (`C:\Users\Jane Doe`)? Then it stops. Choose a folder without
-one: put `ECHO_DIRECT_DIR=/c/echo-direct` and a space before `bash` in the first line, and use `cd /c/echo-direct`.
-
 ## 5. Run the setup
 
 In the same Git Bash window, with the Echo unlocked and on USB (section 2):

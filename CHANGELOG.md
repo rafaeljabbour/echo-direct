@@ -2,6 +2,11 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-27 — A space in the folder's name is fine
+
+- **A Windows user called "Anna Smith" can install.** The installer refused any folder with a space in its path. It now stops only if you build the programs on your PC instead of taking the released ones.
+- Tried as a dry run on Windows and Linux, and with a stand-in release, not with an Echo.
+
 ## 2026-12-27 — Only the desk answers your coding agent
 
 - **Another program can no longer allow something in the desk's place.** Claude Code used to send its question, with a key, to whatever listened on the desk's port, and took its "allow".

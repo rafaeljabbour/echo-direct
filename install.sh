@@ -18,7 +18,6 @@ main() {
     for c in git curl; do command -v $c > /dev/null || missing="$missing $c"; done
     [ -z "$missing" ] || die "Install these first:$missing   (Ubuntu, Debian: sudo apt install$missing)"
     quiet() { "$@" 2> >(cat >&2); }         # git counts aloud on a terminal, also with -q, for what a partial clone fetches later
-    case $dir in *[[:space:]]*) die "The build cannot handle a space in the folder's path ($dir). Choose another: ECHO_DIRECT_DIR=/some/folder";; esac
 
     # the newest release; before there is one, the newest beta
     tags=$(git ls-remote --tags --refs "$repo" 'v*' | sed 's|.*refs/tags/||' | sort -r) || die "Cannot reach $repo"

@@ -47,7 +47,6 @@ commit v2026.04.01.000000; get $Q/a | grep -q "setup v2026.04.01.000000"; ok_ $?
 echo mine >> $Q/a/scripts/setup.sh; get $Q/a | grep -q "changes of yours" && grep -q mine $Q/a/scripts/setup.sh; ok_ $? "changed files: left alone"
 mkdir $Q/b; echo x > $Q/b/f; get $Q/b | grep -q "not Echo Direct" && [ "$(ls $Q/b)" = f ]; ok_ $? "a folder with something else: left alone"
 git init -q $Q/c; get $Q/c | grep -q "copy of something else"; ok_ $? "another repository: left alone"
-get "$Q/with space" | grep -q "space" && [ ! -e "$Q/with space" ]; ok_ $? "a path with a space: refused"
 # --- install.sh update: the Echo's own model, only with the key it knows
 cd $Q/src && printf 'echo "push $DEVICE $PREBUILT $1"\n' > scripts/ota-push.sh && chmod +x scripts/ota-push.sh && commit v2026.05.01.000000
 mkdir $Q/bin; printf '#!/bin/sh\ncase "$*" in *192.168.1.9:28931/api/hello*) echo "{\\"codename\\":\\"radar\\"}";; *) exit 7;; esac\n' > $Q/bin/curl; chmod +x $Q/bin/curl; PATH=$Q/bin:$PATH

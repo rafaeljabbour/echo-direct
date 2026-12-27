@@ -45,6 +45,7 @@
 #include "json.h"
 #include "live.h"
 #include "logread.h"
+#include "micend.h"
 #include "net.h"
 #include "plugin.h"
 #include "screen.h"
@@ -70,6 +71,7 @@
 #define ASKS 5                              /* questions of the AI that open the microphone in a row, without a wake word between: a TV answers them all */
 #define ROUNDS 6                            /* times an AI may use its tools for one question */
 #define PAUSE 30                            /* 10 ms frames without the talker after which the words so far are found out: mostly it was the end already (early_words) */
+#define AHEAD 100                           /* so many before the pause that ends the request, where that is a longer one ("Take your time"): no try is spent on each pause of somebody who makes many */
 #define EARLY 3                             /* times in one request: somebody who thinks aloud pauses often */
 #define EARLY_MS 1500                       /* a computer at home that needs longer is left alone until the request is over: it may go on with words that nobody wants any more */
 #define THERE_MS 500                        /* a speech service that is there answers sooner (look_ahead) */
@@ -98,8 +100,9 @@ static long long ended;                     /* when the request did (limit_now) 
 static void submit(int what) { mic_open = 0; job = what; ended = limit_now(); stop_set(&stop_run, !(early_on && early_good())); pthread_cond_signal(&wake_worker); }     /* (all that runs now is look_ahead and early_words) */
 static void pausing(void)
 {
+    const int late = micend_hold_ms(core_end_of_request(-1)) / 10 - AHEAD, wait = late > PAUSE ? late : PAUSE;
     if (early_at && !early_good()) { early_at = 0; if (early_on) stop_set(&stop_run, 1); }
-    if (early_at || early_n >= EARLY || by_word || core_talker_heard() < HEARD_MIN || core_talker_quiet() < PAUSE) return;
+    if (early_at || early_n >= EARLY || by_word || core_talker_heard() < HEARD_MIN || core_talker_quiet() < wait) return;
     early_at = core_talker_heard(); early_n++; pthread_cond_signal(&wake_worker);
 }
 

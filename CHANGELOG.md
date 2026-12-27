@@ -2,6 +2,11 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-26 — "Take your time"
+
+- **Does the Echo cut you off while you think, or while you look for a word?** Under **Voice** > **End of request heard on the Echo** there is now **Take your time**: a pause of up to 2.5 seconds
+  is part of your question. The price: every answer comes 1.8 seconds later than on **Normal**. With Home Assistant it adds nothing, as that ends a request itself after 1.25 seconds at most.
+
 ## 2026-12-26 — "Alexa, louder" in one breath
 
 - **A short command said while the wake sound still plays is answered now.** Without Home Assistant, the Echo could not tell it from the echo of its own sound and dropped it: six seconds later it stopped

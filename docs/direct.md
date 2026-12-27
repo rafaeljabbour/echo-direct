@@ -557,6 +557,9 @@ The Echo says why, and the AI page keeps the last reason with the service's own 
 slow. A cloud service has 30 seconds of that until its first word, and then as long as it goes on writing. The same goes for a service at home that has a second one to stand in for it. The
 voice may last as long as it goes on speaking. The button or the wake word ends the wait at any time.
 
+**It cuts you off while you think?** On the **Voice** page, **End of request heard on the Echo** says how long a pause ends your question: 0.7 seconds, unless you choose. **Relaxed** waits
+1.25, **Take your time** 2.5. Every answer comes that much later, and a TV has more time to talk into it.
+
 **Now and then one question takes much longer?** The log then has a line with `direct: slow:` that says which step it was, how long it took and otherwise takes, whether the
 connection was a new one, and how many packets had to be sent again. Many of those point to a weak Wi-Fi. It has no words of yours in it.
 

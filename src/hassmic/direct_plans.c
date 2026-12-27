@@ -51,11 +51,14 @@ static const char *const days[] = { "sun", "mon", "tue", "wed", "thu", "fri", "s
  * time, else it is said.  ring_s: how late it may begin to ring, later it is said instead.  on_s: how long it rings at most.  late_s: how late anything comes of it at all, for one that
  * was due while the Echo was off; 0: always.  words: what is said, with the text (timed: its time) in its place; none: the text as it is.
  * called: what is said before it rings, of one that the user gave a name.  as: what the Echo's own is called when somebody asks what that was.  silent: without a voice it is not
- * rung for either */
+ * rung for either.  late: what is said in the place of `words` SAID_LATE_S after its time or later, with that time.  keeps: without a voice it rings once and stays, and is said when
+ * there is one again, until it is late_s old */
 enum { NO_RING, RINGS_ONCE, RINGS_ON };     /* once: main.c has it from then on.  On: it stays here until its ring was ended */
-static const struct kind { const char *name; int rings, ring_s, on_s, late_s, timed; enum own words, called; const char *as; int silent; } kinds[] = {
+#define SAID_LATE_S 300
+#define UNSAID_S 60                         /* no voice: the next try so much later, twice as long after each, a quarter of an hour at most */
+static const struct kind { const char *name; int rings, ring_s, on_s, late_s, timed; enum own words, called; const char *as; int silent; enum own late; int keeps; } kinds[] = {
     [ITEM_TIMER] = { "timer", .rings = RINGS_ONCE, .late_s = 12 * 3600, .called = OWN_TIMER_DONE },
-    [ITEM_REMINDER] = { "reminder", .late_s = 12 * 3600, .words = OWN_REMINDER },
+    [ITEM_REMINDER] = { "reminder", .late_s = 12 * 3600, .words = OWN_REMINDER, .late = OWN_REMINDER_LATE, .keeps = 1 },
     [ITEM_ROUTINE] = { "routine", .late_s = 15 * 60 },               /* what belongs to the morning is not done at noon */
     [ITEM_ALARM] = { "alarm", .rings = RINGS_ON, .ring_s = 10 * 60, .on_s = 3600, .late_s = 12 * 3600, .timed = 1,       /* later than that it wakes nobody in time any more; an hour as a clock radio (Sony's ICF-C1) */
                      .words = OWN_ALARM_MISSED, .called = OWN_ALARM_NAME },
@@ -65,8 +68,9 @@ static const struct kind { const char *name; int rings, ring_s, on_s, late_s, ti
     [ITEM_PROGRAM] = { .as = "message from a program", .silent = 1 },
 };
 /* AGAIN: how it comes again, if it does; at MINUTE of the day, which DUE is not on a day whose clocks skip it.  SNOOZED: rings then
- * instead, 0 not; DUE stays, for the next time.  BEGAN: when its ring did, 0 not yet.  RINGS: main.c has it now (not saved).  WITH: an alarm's station, without an id its tone */
-struct item { int number; enum item_kind kind; struct repeat again; int minute; unsigned total; time_t due, snoozed, began; int rings, home, outside; char text[400]; struct tune with; };       /* alerts and notes have numbers below 0, and are due at 0.  home: set through an AI at home (talk_may); outside: its words were given after text from outside (talk_outside) */
+ * instead, 0 not; DUE stays, for the next time.  BEGAN: when its ring did, 0 not yet.  RINGS: main.c has it now (not saved).  WITH: an alarm's station, without an id its tone.
+ * UNSAID: it rang in the place of its words, which no voice could say, and waits for one; not before LATER, after TRIES of them (neither saved: a restart tries at once) */
+struct item { int number; enum item_kind kind; struct repeat again; int minute; unsigned total; time_t due, snoozed, began, later; int rings, home, outside, unsaid, tries; char text[400]; struct tune with; };       /* alerts and notes have numbers below 0, and are due at 0.  home: set through an AI at home (talk_may); outside: its words were given after text from outside (talk_outside) */
 static struct item items[ITEMS_MAX + ASIDE_MAX]; static int nitems, last_number, last_aside, loaded;     /* items_lock; core_lock may be taken under it, never the other way */
 static pthread_mutex_t items_lock = PTHREAD_MUTEX_INITIALIZER;
 static struct plans_hooks hook;
@@ -80,7 +84,7 @@ static time_t at(const struct item *t) { return t->snoozed ? t->snoozed : t->due
 static int missed(const struct item *t, time_t now) { const struct kind *k = &kinds[t->kind]; return k->rings && k->words && !t->began && now - at(t) > k->ring_s; }
 static int one_rings(void) { int n = 0; for (int i = 0; i < nitems; i++) n |= items[i].rings; return n; }
 /* T has its time and waits to be said.  What the user planned waits for an alarm that rings: nobody is told the weather before they are awake */
-static int to_say(const struct item *t, time_t now) { return at(t) <= now && (!kinds[t->kind].rings || missed(t, now)) && !(own(t) && one_rings()); }
+static int to_say(const struct item *t, time_t now) { return at(t) <= now && t->later <= now && (!kinds[t->kind].rings || missed(t, now)) && !(own(t) && one_rings()); }
 
 static struct repeat weekly(int set) { return (struct repeat){ .unit = REPEAT_WEEKS, .every = 1, .days = set }; }
 static void again(struct buf *b, const struct repeat *r) { puts_(b, "\""); if (r->unit) repeat_put(b, r); else puts_(b, "once"); puts_(b, "\""); }     /* as set_reminder takes it */
@@ -96,6 +100,7 @@ static int save(void)
         put_json(&b, t->text);
         if (t->again.unit && !repeat_weekly(&t->again)) { puts_(&b, ",\"rule\":"); again(&b, &t->again); }
         if (t->outside) puts_(&b, ",\"outside\":1");
+        if (t->unsaid) puts_(&b, ",\"unsaid\":1");
         if (t->with.id[0]) { puts_(&b, ",\"with\":"); radio_put(&b, &t->with); } puts_(&b, "}");
     }
     puts_(&b, "]\n"); state_path(p, sizeof p, KEPT_IN);
@@ -111,7 +116,7 @@ static void load(void)
         struct item *i = &items[nitems];
         if (owns() == ITEMS_MAX) break;
         memset(i, 0, sizeof *i); i->number = (int)json_int(&j, json_get(&j, k, "number"), 0); int kind = (int)json_int(&j, json_get(&j, k, "reminder"), 0); i->kind = kind >= 0 && kind < (int)(sizeof kinds / sizeof *kinds) && kinds[kind].name ? (enum item_kind)kind : ITEM_REMINDER;
-        i->total = (unsigned)json_int(&j, json_get(&j, k, "total"), 0); i->home = json_int(&j, json_get(&j, k, "home"), 0) != 0; i->outside = json_int(&j, json_get(&j, k, "outside"), 0) != 0;
+        i->total = (unsigned)json_int(&j, json_get(&j, k, "total"), 0); i->home = json_int(&j, json_get(&j, k, "home"), 0) != 0; i->outside = json_int(&j, json_get(&j, k, "outside"), 0) != 0; i->unsaid = json_int(&j, json_get(&j, k, "unsaid"), 0) != 0;
         i->due = (time_t)json_int(&j, json_get(&j, k, "due"), 0); json_str(&j, json_get(&j, k, "text"), i->text, sizeof i->text);
         if (i->number <= 0 || i->due <= 0) continue;
         if (!radio_get(&j, json_get(&j, k, "with"), &i->with)) memset(&i->with, 0, sizeof i->with);
@@ -142,7 +147,7 @@ static void drop(int i, int cancelled)
 /* Item I had its time: it goes, or waits for the next */
 static void over(int i, time_t now)
 {
-    struct item *t = &items[i]; t->rings = 0; t->snoozed = t->began = 0;
+    struct item *t = &items[i]; t->rings = t->unsaid = t->tries = 0; t->snoozed = t->began = t->later = 0;
     if ((t->due = repeat_next(&t->again, t->due, &t->minute, now, 0)) == (time_t)-1) drop(i, 0);
 }
 
@@ -229,6 +234,13 @@ static void *watch(void *arg)
                 continue;
             }
             const struct kind *k = &kinds[t.kind]; int late = t.began ? now - t.began >= k->on_s : k->late_s && now - at(&t) > k->late_s;
+            if (!late && t.unsaid && t.again.unit) {       /* its next time came while it waits for a voice: it rings for that one, and that one will be said */
+                int minute = t.minute; const time_t next = repeat_next(&t.again, t.due, &minute, t.due, 0);
+                if (next != (time_t)-1 && next <= now) {
+                    items[i].due = next; items[i].minute = minute; changed = 1; aside(&items[i], 0);
+                    pthread_mutex_lock(&core_lock); core_timer_finished(id, t.text, 0); pthread_mutex_unlock(&core_lock);
+                }
+            }
             if (!late && (!k->rings || missed(&t, now))) { waits |= to_say(&t, now); continue; }        /* (plans_said lets go of it) */
             if (!late && k->rings == RINGS_ON) {
                 items[i].rings = 1;
@@ -273,7 +285,9 @@ int plans_next(char *words, size_t cap, enum item_kind *kind, int *home)
     for (int i = 0; i < nitems; i++) if (to_say(&items[i], now) && (!t || at(&items[i]) < at(t))) t = &items[i];
     if (t) {
         char then[40]; struct tm tm; local_time(at(t), &tm); strftime(then, sizeof then, "%H:%M", &tm); const struct kind *k = &kinds[t->kind];
-        n = t->number; *kind = t->kind; *home = t->home; if (k->words) own_say(words, cap, k->words, k->timed ? then : t->text, NULL); else snprintf(words, cap, "%s", t->text);
+        n = t->number; *kind = t->kind; *home = t->home;
+        if (k->late && now - at(t) >= SAID_LATE_S) own_say(words, cap, k->late, then, t->text);
+        else if (k->words) own_say(words, cap, k->words, k->timed ? then : t->text, NULL); else snprintf(words, cap, "%s", t->text);
     }
     pthread_mutex_unlock(&items_lock);
     return n;
@@ -284,10 +298,11 @@ void plans_said(int number, int aloud)
     time_t now = time(NULL);
     pthread_mutex_lock(&items_lock);
     for (int i = 0; i < nitems; i++) if (items[i].number == number && at(&items[i]) <= now) {
-        struct item t = items[i]; char id[24]; item_id(&t, id);
-        over(i, now); if (own(&t)) save();
-        aside(&t, kinds[t.kind].rings);     /* (what rings is only said when it was missed) */
-        if (!aloud && !kinds[t.kind].silent) { pthread_mutex_lock(&core_lock); core_timer_finished(id, t.text, 0); pthread_mutex_unlock(&core_lock); }
+        struct item t = items[i]; char id[24]; item_id(&t, id); const int stays = !aloud && kinds[t.kind].keeps;
+        if (stays) { items[i].later = now + ((time_t)patience(UNSAID_S) / 1000 << (t.tries < 4 ? t.tries : 4)); items[i].tries++; items[i].unsaid = 1; if (!t.unsaid) save(); }
+        else { over(i, now); if (own(&t)) save(); }
+        if (!t.unsaid) aside(&t, kinds[t.kind].rings);     /* (what rings is only said when it was missed; what rang for its words is known since) */
+        if (!aloud && !kinds[t.kind].silent && !t.unsaid) { pthread_mutex_lock(&core_lock); core_timer_finished(id, t.text, 0); pthread_mutex_unlock(&core_lock); }
         break;
     }
     pthread_mutex_unlock(&items_lock);
@@ -321,7 +336,7 @@ static void list_put(struct buf *b, const char *kind, int but)
         struct item *t = &items[i]; long left = at(t) > now ? (long)(at(t) - now) : 0;
         putf(b, "%s{\"number\":%d,\"kind\":\"%s\",\"text\":", n++ ? "," : "", t->number, kinds[t->kind].name); put_json(b, t->text); talk_told(t->outside);
         puts_(b, ",\"at\":"); when(b, at(t));
-        if (t->rings) puts_(b, ",\"rings_now\":true"); else if (t->snoozed) puts_(b, ",\"snoozed\":true");
+        if (t->rings) puts_(b, ",\"rings_now\":true"); else if (t->snoozed) puts_(b, ",\"snoozed\":true"); else if (t->unsaid) puts_(b, ",\"rang_and_not_said_yet\":true");
         if (t->with.id[0]) { puts_(b, ",\"wakes_with\":"); put_json(b, t->with.name); }
         if (t->kind) { puts_(b, ",\"repeat\":"); again(b, &t->again); puts_(b, "}"); }
         else putf(b, ",\"left\":\"%ld h %ld min %ld s\"}", left / 3600, left % 3600 / 60, left % 60);
@@ -447,7 +462,7 @@ void plans_change(const struct json *j, int a, int home, struct buf *b)
         struct item t = items[i], old = t;
         if ((why = changed(j, a, &t))) put_error(b, why);
         else {
-            char id[24]; item_id(&t, id); t.rings = 0; t.began = 0; if (given(j, a, "text") >= 0) { t.home = home; t.outside = talk_outside(); } items[i] = t;
+            char id[24]; item_id(&t, id); t.rings = t.unsaid = t.tries = 0; t.began = t.later = 0; if (given(j, a, "text") >= 0) { t.home = home; t.outside = talk_outside(); } items[i] = t;
             if (save()) { items[i] = old; put_error(b, "it could not be saved"); }
             else {
                 if (old.rings) { pthread_mutex_lock(&core_lock); core_timer_cancelled(id); pthread_mutex_unlock(&core_lock); }

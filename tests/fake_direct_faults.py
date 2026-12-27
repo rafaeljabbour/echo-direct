@@ -354,9 +354,14 @@ def reminders(port):
         assert told() == names + ["every day"], told()
         time.sleep(1); assert len(told()) == 8
         yield "the power is cut meanwhile: all eight are said after it, each once, and the daily one waits for tomorrow"
-        echo.stop(); echo.conf["speak"]["url"] = "http://127.0.0.1:9"; echo.configure(); echo.write("direct-timers.json", json.dumps([due(1, 1, "the oven")])); echo.start()
-        echo.until(lambda: left() == [], "the ring"); assert "oven rings" in echo.log()
-        yield "no voice: it rings instead"
+        voice = echo.conf["speak"]["url"]; echo.stop(); echo.conf["speak"]["url"] = "http://127.0.0.1:9"; echo.configure(); then = int(time.time()) - 400
+        echo.write("direct-timers.json", json.dumps([due(1, 400, "the oven"), due(2, 13 * 3600, "long ago")])); echo.start()
+        echo.seen.clear(); echo.until(lambda: "oven rings" in echo.log() and [(t["text"], t.get("unsaid")) for t in echo.read("direct-timers.json")] == [("the oven", 1)], "the ring, and that it is kept")
+        time.sleep(1.5); assert echo.log().count("oven rings") == 1 and "ago rings" not in echo.log() and not [w for w in echo.said() if "oven" not in w], echo.said()
+        yield "no voice: it rings once instead, and keeps its words; one that is twelve hours old is let go"
+        echo.stop(); echo.conf["speak"]["url"] = voice; echo.configure(); echo.seen.clear(); echo.start(); echo.until(lambda: left() == [], "that it was said")
+        late = time.strftime("Your reminder from %H:%M: the oven. Again: the oven.", time.localtime(then)); assert echo.said() == [late] and echo.log().count("oven rings") == 1, echo.said()
+        yield "the voice is back: it is said, with its time, and does not ring again"
     except BaseException: print(echo.log()[-3000:]); raise
     finally: gate.set(); echo.proc.kill()
 
@@ -586,6 +591,13 @@ def mute(port):
         echo.conf = json.loads(conf); echo.conf["speak"]["voice"] = "another"; echo.configure(); echo.idle(); echo.ask("Hello?"); echo.until(lambda: len(bought) == 8, "the four sentences in the new voice", 45)
         time.sleep(9); assert sorted(bought[4:]) == sorted(says) and len(bought) == 8, bought
         yield "another voice: the four are made anew, once"
+        echo.stop(); echo.conf["speak"]["url"] = "http://127.0.0.1:9"; echo.configure(); then = int(time.time()) - 400; was = by_kept()
+        echo.write("direct-timers.json", json.dumps([{"number": 1, "reminder": 1, "total": 0, "due": then, "text": "the oven"}])); echo.seen.clear(); echo.start()
+        echo.until(lambda: "oven rings" in echo.log(), "the ring"); time.sleep(8); assert echo.log().count("oven rings") == 1 and by_kept() == was and echo.read("direct-timers.json")[0].get("unsaid") == 1, echo.read("direct-timers.json")
+        yield "a reminder without a voice: it rings once, no sentence is said in its place, and it is tried again without ringing"
+        echo.conf["speak"]["url"] = echo.at("tts"); echo.configure(); late = time.strftime("Your reminder from %H:%M: the oven. Again: the oven.", time.localtime(then))
+        echo.until(lambda: late in echo.said(), "the reminder, late", 45); echo.until(lambda: echo.read("direct-timers.json") == [], "that it is gone"); assert echo.log().count("oven rings") == 1
+        yield "the voice is back: the reminder is said by itself, with its time"
     except BaseException: print(echo.log()[-4000:]); raise
     finally: echo.proc.kill()
 

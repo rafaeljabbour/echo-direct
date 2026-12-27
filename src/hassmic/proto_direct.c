@@ -1,7 +1,7 @@
 /* Direct mode (-P direct): the Echo answers by itself, with no Home Assistant and no PC.  A request's audio goes to a
  * speech-to-text service, the words to the AI their first word names ("smart ..."), its answer to a
  * text-to-speech service, and the speech to the speaker.  Everything about it is in state/direct.json, which the
- * settings page writes (direct_save, web.c /api/direct) and which is read anew for each request (docs/direct.md).
+ * settings page writes (direct_save.c) and which is read anew for each request (docs/direct.md).
  *
  * Threads: main.c calls start, audio, end, stop and cancel with core_lock held, so none of them may wait for a server.
  * They leave a job for the one worker thread here, which holds the lock only to look at or change the run.  `run_gen`
@@ -786,7 +786,7 @@ static void *worker(void *arg)
     return NULL;
 }
 
-/* ---------------------------------------------------------------- the settings page (web.c /api/direct) */
+/* ---------------------------------------------------------------- what a save sets going (direct_run.h), how the Echo answers, and the start */
 
 /* The time zone, to root's main.sh as clock.c hands it Home Assistant's: here the browser knew it when it saved */
 void zone_tell(void)

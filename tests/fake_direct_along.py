@@ -5,9 +5,9 @@ stand-in of each kind of service that writes at a real one's pace.  Each scene h
 import json, os, select, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from fake_direct_ai import THOUGHT, Chat, Messages, One, Responses
-from fake_direct_faults import SPEECH, now, play
+from fake_direct_faults import SPEECH, now, play, text
 from fake_direct_long import give, silences
-from fake_direct_speak import played, tone
+from fake_direct_speak import played, scene, tone
 from webclient import SLOW
 
 FIRST = 0.4                                                 # until the AI's first word
@@ -247,6 +247,27 @@ def pace(port):
     finally: e.stop()
 
 
+def line(port):
+    """A beginning's sound is held with a voice that has a line of its own too: Claude and OpenAI's Realtime, as on the Echo that was measured"""
+    first, rest = "The capital of Australia is Canberra, not Sydney.", "It was built between the two, so that neither of them had to give way."; script, pens = [], []
+    def brain(service, j):
+        whole = script.pop(0) if script else text("Fine.")
+        if j.get("stream"): pens.append(Pen(Messages, whole, rate=len([*messages(whole)]), first=0.33)); return pens[-1]       # (a second for all of it)
+        return whole
+    s, e = scene(port, brain); sound = lambda: len(played(e)); ends = lambda: e.log().count("speaking -> idle"); voice_at = lambda: [x[3] for x in e.seen if x[0] == "said"]
+    try:
+        s.voice = tone(3); e.idle(); script[:] = [text(first + " " + rest)]; n, was = ends(), sound(); e.begin("What is the capital of Australia?"); e.until(lambda: sound() > was, "the first sound"); at = now(); e.until(lambda: ends() > n, "the end of it", 30)
+        assert e.said() == [first, rest] and voice_at()[0] + 0.3 < pens[0].done and pens[0].done - 0.15 < at < pens[0].done + 0.3 * SLOW, (e.said(), voice_at()[0] - pens[0].began, pens[0].done - pens[0].began, at - pens[0].began)
+        yield f"its sound was there {(pens[0].done - voice_at()[0]) * 1000:.0f} ms before the AI ended, and is heard {(at - pens[0].done) * 1000:.0f} ms after that; the second sentence has a line of its own"
+        aside = {"content": [{"type": "text", "text": first + " " + rest}, {"type": "tool_use", "id": "t1", "name": "list_timers", "input": {}}], "stop_reason": "tool_use"}
+        e.idle(); script[:] = [aside, text("Only the egg.")]; pens.clear(); n, was = ends(), sound(); e.begin("And the timers?"); e.until(lambda: ends() > n, "the end of it", 30)
+        held = [x for x in s.sessions if first in x.texts]
+        assert e.said() == [first, "Only the egg."] and len(e.asked()) == 2 and sound() - was < 1.5 * len(tone(3)) and held[-1].over, (e.said(), sound() - was)
+        yield f"before a tool: nothing of it is heard, and the Echo hangs up on that line {(held[-1].over - pens[0].done) * 1000:.0f} ms after the AI's last word"
+    except BaseException: print(e.log()[-3000:]); raise
+    finally: e.stop(); s.off()
+
+
 if __name__ == "__main__":
     if sys.argv[1:] == ["pace"]: sys.argv[1:] = ["-1", "pace"]
-    play([*([pace] if "pace" in sys.argv else []), odd, thoughts, *(s for way in (Messages, Responses, Chat) for s in scenes(way))], 26900)
+    play([*([pace] if "pace" in sys.argv else []), odd, thoughts, line, *(s for way in (Messages, Responses, Chat) for s in scenes(way))], 26900)

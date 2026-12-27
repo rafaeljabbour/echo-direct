@@ -252,10 +252,10 @@ class Month:
         self.begin("Wait."); clock.sleep(1 + self.rng.random() * 4); self.a.room(False); self.n += 1; self.s.words, self.s.steps, self.s.answer = "And now?", [], f"Answer {self.n}."; self.a.room(True); self.a.wake()
         self.a.until(lambda: any(self.s.answer in x for x in list(self.s.said)[-6:]), "the answer to the second one"); self.a.room(False); self.a.rest()
     def fails(self):
-        service, (code, body), words = self.rng.choice((("ai", BUSY, "having trouble"), ("ai", (401, {"error": {"message": "invalid x-api-key"}}), "accept its key"), ("ai", (404, {"error": {"message": "model: x"}}), "know the model"), ("stt", (500, {}), "the speech recognition is having trouble")))
-        self.s.fail[service] = (code, body)
-        try: self.ask("Hello?", want=words)
-        finally: self.s.fail.clear()
+        for service, answer, words in (("ai", BUSY, "having trouble"), ("ai", (401, {"error": {"message": "invalid x-api-key"}}), "accept its key"), ("ai", (404, {"error": {"message": "model: x"}}), "know the model"), ("stt", (500, {}), "speech recognition is having trouble")):
+            self.s.fail[service] = answer      # (all of them each time: a day has to show what a month would)
+            try: self.ask("Hello?", want=words)
+            finally: self.s.fail.clear()
         self.s.fail["tts"] = (503, {}); self.begin("Hello?"); clock.sleep(6); self.a.room(False); self.s.fail.clear(); self.a.rest(); self.plain()
     def radio(self):
         if self.rng.random() < 0.5: r = self.tool("radio", action="play", search="Smooth Jazz World")

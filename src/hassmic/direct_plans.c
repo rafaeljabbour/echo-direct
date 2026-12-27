@@ -505,7 +505,10 @@ void plans_list(struct tool_call *c)
 static const char *changed(const struct json *j, int a, struct item *t)
 {
     int s = given(j, a, "seconds"), more = given(j, a, "add_seconds"), text = given(j, a, "text"), at = given(j, a, "at") >= 0 || given(j, a, "repeat") >= 0;
-    if (s < 0 && more < 0 && text < 0 && !at) return "what should change?";
+    const int done = json_bool(j, json_get(j, a, "until_done"), 0);     /* (false says nothing: OpenAI's models send it when they mean nothing by it) */
+    if (s < 0 && more < 0 && text < 0 && !at && !done) return "what should change?";
+    if (done && t->kind != ITEM_REMINDER) return "until_done is for a reminder that is read out";
+    if (done) t->until_done = 1;
     if (text >= 0) text_of(j, text, t->text, kinds[t->kind].label ? LABEL : sizeof t->text);
     if (t->kind != ITEM_TIMER) {
         if (more >= 0 && !in_its_ring(t)) return "only a timer has add_seconds: give at or seconds";
@@ -540,6 +543,7 @@ void plans_change(struct tool_call *c)
                 show(&t);
                 putf(b, "{\"changed\":true,\"number\":%d,\"text\":", t.number); put_json(b, t.text); c->outside |= t.outside; puts_(b, ",\"at\":"); when(b, at(&t));
                 if (t.kind) { puts_(b, ",\"repeat\":"); again(b, &t.again); }
+                if (t.until_done) puts_(b, ",\"until_done\":true");
                 const int ring = t.snoozed && t.snoozed != old.snoozed, moved = given(j, a, "seconds") >= 0 || given(j, a, "at") >= 0 || given(j, a, "repeat") >= 0;
                 if (ring) { puts_(b, ",\"only_this_ring\":true"); put_again(b, &t); }
                 puts_(b, "}"); c->as_asked = !ring && (number || !old.text[0]) && (!moved || time_asked(j, a, &t));      /* (without its number, which one it was is news) */

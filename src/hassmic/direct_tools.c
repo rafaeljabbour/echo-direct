@@ -70,7 +70,7 @@ static int always(const struct json *j, int a) { (void)j; (void)a; return 1; }
 static int comes_again(const struct json *j, int a) { char r[8]; return json_str(j, json_get(j, a, "repeat"), r, sizeof r) && r[0] && strcmp(r, "once"); }
 static int until_done(const struct json *j, int a) { return json_bool(j, json_get(j, a, "until_done"), 0); }
 static int a_routine(const struct json *j, int a) { return json_bool(j, json_get(j, a, "carry_out"), 0) || until_done(j, a) || comes_again(j, a); }
-static int of_a_routine(const struct json *j, int a) { char kind[12]; return (json_str(j, json_get(j, a, "kind"), kind, sizeof kind) && !strcmp(kind, "routine")) || comes_again(j, a); }
+static int of_a_routine(const struct json *j, int a) { char kind[12]; return (json_str(j, json_get(j, a, "kind"), kind, sizeof kind) && !strcmp(kind, "routine")) || until_done(j, a) || comes_again(j, a); }
 /* A volume until some time.  (OpenAI's models send "" and 0 for what they mean nothing by) */
 static int has_end(const struct json *j, int a) { char s[4]; return json_int(j, json_get(j, a, "seconds"), 0) || (json_str(j, json_get(j, a, "at"), s, sizeof s) && s[0]); }
 static int another(const struct json *j, int a) { char use[16]; return !json_str(j, json_get(j, a, "use"), use, sizeof use) || strcmp(use, "just tell me"); }
@@ -110,7 +110,8 @@ static const struct tool { const char *name, *about, *params; int users, (*when)
       "\"number\":{\"type\":\"integer\",\"description\":\"Its number. Leave out when you do not know it: with one of that kind that one is meant, with several you are told them\"},"
       "\"add_seconds\":{\"type\":\"integer\",\"description\":\"For a timer, or what rings: so much more, or less with a minus\"},\"seconds\":{\"type\":\"integer\",\"description\":\"So long from now: for a timer in place of what is left, for the others in place of at\"},"
       "\"at\":{\"type\":\"string\",\"description\":\"For the others: the new local date and time, YYYY-MM-DDTHH:MM\"},"
-      "\"repeat\":{\"type\":\"string\",\"description\":\"How it comes again from now on, an RRULE as set_reminder takes it; once: it no longer comes again\"},\"text\":{\"type\":\"string\",\"description\":\"Its new words\"}},\"required\":[\"kind\"]}", 0, NULL, 1, .run = plans_change, .lasts = of_a_routine, .says = 1 },
+      "\"repeat\":{\"type\":\"string\",\"description\":\"How it comes again from now on, an RRULE as set_reminder takes it; once: it no longer comes again\"},\"text\":{\"type\":\"string\",\"description\":\"Its new words\"},"
+      "\"until_done\":{\"type\":\"boolean\",\"description\":\"For a reminder: true when from now on they want to be told again and again until they did it, as for set_reminder\"}},\"required\":[\"kind\"]}", 0, NULL, 1, .run = plans_change, .lasts = of_a_routine, .says = 1 },
     { "cancel_timer", "Deletes a timer, an alarm, a reminder or a routine for good, or lets one that repeats skip its next time (\"no alarm tomorrow\"). Also when they say that what they were reminded of is done (\"done\", \"I took it\"): that ends the one that list_timers has as waits_for_done, for this time; if none waits, cancel nothing. For all of a kind use 0 straight away; for one, look up its number with list_timers first.",
       "{\"type\":\"object\",\"properties\":{\"number\":{\"type\":\"integer\",\"description\":\"Its number; 0 for all of that kind\"},"
       "\"kind\":{\"type\":\"string\",\"enum\":[\"timer\",\"alarm\",\"reminder\",\"routine\",\"all\"],\"description\":\"What the user named; all only when they mean every kind\"},"
@@ -454,7 +455,7 @@ static void run_where(const char *name, struct tool_call *c)
         buf_free(&here);
         return;
     }
-    if (echo[0] && strcmp(echo, HERE)) peers_tool(echo, name, (t->run == set_volume && has_end(j, a)) || until_done(j, a) ? 5 : json_streq(j, json_get(j, a, "times"), "next") ? 4 : repeat_needs(j, json_get(j, a, "repeat")), c);
+    if (echo[0] && strcmp(echo, HERE)) peers_tool(echo, name, t->run == plans_change && until_done(j, a) ? 6 : (t->run == set_volume && has_end(j, a)) || until_done(j, a) ? 5 : json_streq(j, json_get(j, a, "times"), "next") ? 4 : repeat_needs(j, json_get(j, a, "repeat")), c);
     else run(name, c);
 }
 void tools_read(struct outside *o, const char *name)

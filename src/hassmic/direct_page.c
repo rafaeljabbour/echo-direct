@@ -74,13 +74,13 @@ int direct_speech(const char *where)
 /* "tried": how U did last, null while nobody knows */
 static void status_tried(struct buf *b, const char *key, struct use u)
 {
-    use_id id; char v[60]; use_id_of(u, id);
+    use_id id; use_id_of(u, id);
     puts_(b, ",\""); puts_(b, key); puts_(b, "\":");
     pthread_mutex_lock(&tried_lock);
     int i = tried_at(id);
     if (try_waits(id)) puts_(b, "{\"what\":\"trying\"}");
     else if (i < 0) puts_(b, "null");
-    else { snprintf(v, sizeof v, "{\"ms\":%ld", tried[i].ms); puts_(b, v); put_pair(b, "what", troubles[tried[i].what].id); put_pair(b, "said", tried[i].said); puts_(b, "}"); }
+    else { putf(b, "{\"ms\":%ld", tried[i].ms); put_pair(b, "what", troubles[tried[i].what].id); put_pair(b, "said", tried[i].said); puts_(b, "}"); }
     pthread_mutex_unlock(&tried_lock);
 }
 
@@ -161,7 +161,7 @@ char *direct_status(void)
     pthread_mutex_lock(&note_lock);
     if (health_note.what == T_NONE) puts_(&b, "null");
     else {
-        snprintf(v, sizeof v, "{\"ago_s\":%ld", (long)(mono() - health_note.at)); puts_(&b, v);
+        putf(&b, "{\"ago_s\":%ld", (long)(mono() - health_note.at));
         put_pair(&b, "what", troubles[health_note.what].id); put_pair(&b, "who", health_note.who); put_pair(&b, "said", health_note.said); puts_(&b, "}");
     }
     puts_(&b, ",\"voices_gone\":[");         /* each [the service's address, the voice] */

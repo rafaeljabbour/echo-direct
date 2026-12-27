@@ -84,10 +84,6 @@ What changed for people using the Echo, newest first. Details and measurements a
 - **"Is everything all right?", "What is not working?", "What is your address?" and "Which version are you?" have an answer now.** The Echo knows its page's address, its version and whether a newer one waits,
   its microphone, volume and night mode, and which of your services answered last and which failed, and why. Keys and what you said are not part of it.
 
-## 2026-12-26 — Where speech goes, told right
-
-- **In a live conversation, and to a program that controls the Echo, "where does my speech go?" was always answered with "cloud".** "Use home speech" was refused there too. Both now know the services you set up.
-
 ## 2026-12-26 — What the ring shows can be heard
 
 - **When something fails and the Echo can't say so aloud, you now hear two short falling notes.** Until now only the ring showed it. It is on; its switch is **Something failed** under **Voice** > **Sounds**.
@@ -104,7 +100,7 @@ What changed for people using the Echo, newest first. Details and measurements a
 - **A reminder or routine that you move to later while the Echo is saying it stays on the list.** It was taken off when the sentence ended, wherever it had been moved to. A new reminder that got
   the number of one cancelled just then went the same way.
 - **The button while the Echo speaks begins a question, never a live conversation.** When the wake word of a live conversation had been said last, it began one.
-- **"Where does speech go?" is answered right in a live conversation, and to programs that use the Echo.** There the Echo said "cloud" whatever was set, and refused to switch to "home".
+- **"Where does speech go?" is answered right in a live conversation.** There the Echo said "cloud" whatever was set, and refused to switch to "home".
 - **One voice that takes less text at once no longer makes every voice speak in small pieces.** After one speech service had refused a long text, all of them got their texts in pieces of that
   size until the Echo started again.
 - **A timer lasts as long as you set it for when the Echo's clock is corrected meanwhile.** With the clock put forward it rang that much early, put back that much late. Reminders, routines and

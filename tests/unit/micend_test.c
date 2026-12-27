@@ -55,12 +55,20 @@ int main(void)
     size_t n;
     /* a 2 s command at the keyword's level, then the room: ends after the mode's pause */
     n = make(0, 2, -45); n = make(n, 3, -200);
-    for (int m = MICEND_RELAXED; m < MICEND_MODES; m++) {
+    for (int m = MICEND_PATIENT; m < MICEND_MODES; m++) {
         double t = run(m, -45, n, 0, 0), want = 2 + micend_hold_ms(m) / 1000.0;
         char what[80]; snprintf(what, sizeof what, "%s: the room after the command, ends at", micend_names[m]);
         check(t > want - 0.2 && t < want + 0.15, what, t);
     }
     check(run(MICEND_OFF, -45, n, 0, 0) < 0, "off: never ends", 0);
+    /* a pause in the middle, a second of speech on each side: shorter than the mode's, and the request stays whole */
+    { static const double pause[] = { 0.5, 1, 1.5, 2, 3 };
+      for (int m = MICEND_PATIENT; m < MICEND_MODES; m++) for (size_t i = 0; i < sizeof pause / sizeof *pause; i++) {
+          n = make(0, 1, -45); n = make(n, pause[i], -200); n = make(n, 1, -45); n = make(n, 3.5, -200);
+          double hold = micend_hold_ms(m) / 1000.0, t = run(m, -45, n, 0, 0), want = hold < pause[i] ? 1 + hold : 2 + pause[i] + hold;
+          char what[80]; snprintf(what, sizeof what, "%s: a pause of %.1f s in it, %s, ends at", micend_names[m], pause[i], hold < pause[i] ? "cut there" : "whole");
+          check(t > want - 0.2 && t < want + 0.15, what, t);
+      } }
     /* then other voices 15 dB under: left out from 14 dB under (normal), counted up to 17 (relaxed) */
     n = make(0, 2, -45); n = make(n, 4, -60);
     check(fabs(run(MICEND_NORMAL, -45, n, 0, 0) - 2.7) < 0.2, "normal: quieter voices after it do not keep it open", run(MICEND_NORMAL, -45, n, 0, 0));

@@ -120,7 +120,7 @@ Home Assistant icon beside their name there. Among those Home Assistant does not
 | **Noise reduction**: Low, Medium and High take the background down by up to 6, 9 or 12 dB, in what the voice assistant gets | Voice › Microphone | off | [Talking to your Echo](Talking-to-your-Echo.md#when-something-goes-wrong) |
 | **Wake sound removal** (experimental) | Voice › Wake sound | off | [Wake sound removal](Talking-to-your-Echo.md#wake-sound-removal) |
 | **Wake word in the request** | Voice › Requests | off | [Wake word in the request](Talking-to-your-Echo.md#wake-word-in-the-request) |
-| **End of request heard on the Echo** (experimental): Relaxed, Normal or Aggressive | Voice › Requests | off | [When a request ends](Talking-to-your-Echo.md#when-a-request-ends) |
+| **End of request heard on the Echo** (experimental): Take your time, Relaxed, Normal or Aggressive | Voice › Requests | off | [When a request ends](Talking-to-your-Echo.md#when-a-request-ends) |
 | **Language you speak** | Wake word › How it hears you | automatic | [Wake words](Wake-words.md#the-language-you-speak) |
 | **Learn how the wake word is said here** | Wake word › How it hears you | on | [Wake words](Wake-words.md#learning-your-home) |
 | **Timers ring for**: 10 seconds to 10 minutes, or until stopped | Voice › Timers | 1 minute | [Timers](Timers.md) |

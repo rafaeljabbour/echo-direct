@@ -18,7 +18,7 @@ What changed for people using the Echo, newest first. Details and measurements a
 
 ## 2026-12-26 — What the ring shows can be heard
 
-- **When something fails and the Echo can't say so aloud, you now hear two short falling notes.** Until now only the ring showed it. It is on; its switch is **Something failed** under **Sounds**.
+- **When something fails and the Echo can't say so aloud, you now hear two short falling notes.** Until now only the ring showed it. It is on; its switch is **Something failed** under **Voice** > **Sounds**.
 - **Still thinking**, off at first, is a soft note when an answer takes longer than five seconds, and seldom after that. It ends as soon as the answer comes or you stop it.
 - Both take a sound of your own, and both are silent in do not disturb.
 

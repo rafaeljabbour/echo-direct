@@ -579,7 +579,7 @@ done, so nothing needs to be undone or repeated by hand.
 question goes there.
 
 If the speaking service fails there is no voice to say it: the ring shows an error, two falling notes tell that it failed, and the page has the reason. The notes have a
-switch under **Sounds** (**Something failed**). A second one there, **Still thinking**, is off at first: it plays a soft note when an answer takes longer than five seconds.
+switch under **Voice** > **Sounds** (**Something failed**). A second one there, **Still thinking**, is off at first: it plays a soft note when an answer takes longer than five seconds.
 
 Or ask the Echo: "**What is not working?**" It says which services did not answer last, and why. If the AI itself or the speech is what fails, the page is the place to look.
 

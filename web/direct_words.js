@@ -31,7 +31,7 @@ const DIRECT_PAGES = {
 
 const DIRECT_SUB = {
   mic_level: 'How loud your voice is sent to be understood',
-  end_of_request: 'After how long a pause you are done. Every answer waits that long',
+  end_of_request: 'After this pause you are done. Answers wait as long',
   do_not_disturb: 'No Drop In from your other Echos',
   night_do_not_disturb: 'No Drop In from your other Echos',
   night_quieter: 'Timers and alarms ring as loud as by day',

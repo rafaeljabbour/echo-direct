@@ -262,6 +262,10 @@ build/otatool-host: src/tools/otatool.c src/third_party/monocypher.c
 	@mkdir -p build
 	cc -O2 -Wall $^ -o $@
 
+# speech at another speed, to hear and to time on an Echo (not in `all`)
+$(OUT)/speed: src/tools/speed.c src/hassmic/direct_stretch.c src/hassmic/direct_stretch.h
+	@mkdir -p $(OUT)
+	$(CC) $(CFLAGS) src/tools/speed.c src/hassmic/direct_stretch.c -lm -o $@ -pie
 $(OUT)/runas: src/tools/runas.c
 	@mkdir -p $(OUT)
 	$(CC) $(CFLAGS) $< -o $@ -pie -fuse-ld=lld
@@ -579,7 +583,7 @@ UNIT := $(MBEDTLS_INC) src/hassmic/hash.c src/hassmic/ws.c src/hassmic/tls.c bui
 UNIT_TESTS := hash http roots ws noise ble_crypto micgain micend wakeauto afemeta wordtail scorebias stopcheck wakealign wifimotion wifirssi ultrasound ambtemp jack spkgain tz apcountry geo statefile ledq micdenoise earsup dha_jwt a2dp_codecs cvsd msbc scoaudio \
 	sbc web_crypto web_tar web_soundpack web_matrix web_loudness ring_pack mww blueprint_dropin buttons buttons_privacy buttons_grab afe_parcel lux ring_band ringlive ringviz sounds wifictl ringbar volcurve band_map setup_wipe setup_fixed firmware kiosk backlight avahi hasslink stockreset ledc alexaoff trial setup_answer \
 	screen ui touch json pb uninstall_boot sysinstall_aligners resample mixsteer tsguard playclose fork_release plugrun plugmsg hmplugin plugin_store plugin_broker plugin_index logread ha_names call dropin web_browse web_rows web_wall netio \
-	zb_crypto notice triage esphome_version third_party wiki seam web_peer_labels web_contrast web_direct helper_speech helper_install direct_podcast direct_radio direct_hls direct_noise direct_shared direct_spoken direct_own direct_repeat direct_fault direct_talk direct_usage direct_conf catalog add_service ical
+	zb_crypto notice triage esphome_version third_party wiki seam web_peer_labels web_contrast web_direct helper_speech helper_install direct_podcast direct_radio direct_hls direct_noise direct_stretch direct_shared direct_spoken direct_own direct_repeat direct_fault direct_talk direct_usage direct_conf catalog add_service ical
 unit: $(addprefix unit-,$(UNIT_TESTS))
 unit-list:                              # CI splits make unit by these
 	@echo $(UNIT_TESTS)
@@ -787,6 +791,10 @@ unit-direct_hls:
 unit-direct_noise:
 	@mkdir -p build
 	cc -O2 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc/hassmic tests/unit/direct_noise_test.c src/hassmic/direct_noise.c src/hassmic/direct_match.c -lm -o build/direct_noise_test && build/direct_noise_test
+# speech at another speed (direct_stretch.c): its length, its pitch, no clicks, pieces of any size
+unit-direct_stretch:
+	@mkdir -p build
+	cc -O2 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc/hassmic tests/unit/direct_stretch_test.c src/hassmic/direct_stretch.c -lm -o build/direct_stretch_test && build/direct_stretch_test
 # a podcast's feed (direct_podcast.c) byte by byte, in every order, and rubbish
 unit-direct_podcast:
 	@mkdir -p build

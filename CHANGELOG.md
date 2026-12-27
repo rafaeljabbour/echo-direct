@@ -2,6 +2,12 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-26 — An AI uses only the tools it was given
+
+- **An AI can use only the tools it was offered for that question.** Until now the Echo also ran a tool that was not on the AI's list, when the AI asked for it by name: one meant for programs only, or one
+  that is offered only once something is set up. Now the answer is "there is no such tool", in a question, in a live conversation and for the connected services' tools alike.
+- What one Echo sent to another is not taken a second time, after a restart of the receiving Echo neither.
+
 ## 2026-12-26 — "Alexa, louder" in one breath
 
 - **A short command said while the wake sound still plays is answered now.** Without Home Assistant, the Echo could not tell it from the echo of its own sound and dropped it: six seconds later it stopped

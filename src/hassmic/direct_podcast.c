@@ -256,7 +256,8 @@ static int score(const struct said *w, const char *name, const char *by, const c
     return 60 * all / w->n + 30 * in_name / w->n + (whole ? all == w->n ? EXACT : 40 : 0);
 }
 #define HITS_MAX 6
-struct hits { struct show s[HITS_MAX]; char language[HITS_MAX][24]; int score[HITS_MAX], n; };      /* the best first */
+struct hits { struct show s[HITS_MAX]; char language[HITS_MAX][24], want[24]; int score[HITS_MAX], n; };      /* the best first, of equally good ones those in the language wanted (want, as the directory names it: "German"; "" any) */
+static int wanted(const struct hits *h, const char *language) { return h->want[0] && !strcasecmp(language, h->want); }
 /* who made it: their name, or the first of several, a first and a last name each */
 static void maker(const struct json *j, int t, char *out, size_t cap)
 {
@@ -264,7 +265,7 @@ static void maker(const struct json *j, int t, char *out, size_t cap)
     if (t < 0 || json_type(j, t) != J_ARR) { json_str(j, t, out, cap); return; }
     JSON_EACH(j, t, k) { json_str(j, json_get(j, k, "first_name"), a, sizeof a); json_str(j, json_get(j, k, "last_name"), z, sizeof z); snprintf(out, cap, "%s %s", a, z); return; }
 }
-/* One question to the directory D, its answer among the hits (equally good ones in its own order).  -1: no answer */
+/* One question to the directory D, its answer among the hits (equally good ones in its own order, those in the language wanted before the others).  -1: no answer */
 static int ask(const struct directory *d, const char *words, const struct said *w, struct hits *h, const struct limit *l)
 {
     struct buf u = { 0 }, o = { 0 }; struct json j = { 0 }; char err[200] = ""; const char *test = test_directory(d); int rc = -1;
@@ -282,7 +283,7 @@ static int ask(const struct directory *d, const char *words, const struct said *
             if (d->language) json_str(&j, json_get(&j, k, d->language), in, sizeof in);
             plain(x.name); plain(x.by); plain(in);
             int is = !x.name[0] || (strncmp(x.feed, "http://", 7) && strncmp(x.feed, "https://", 8)) ? 0 : score(w, x.name, x.by, d->fillers);
-            int at = 0; while (at < h->n && h->score[at] >= is && strcmp(h->s[at].feed, x.feed)) at++;
+            int at = 0; while (at < h->n && (h->score[at] > is || (h->score[at] == is && wanted(h, h->language[at]) >= wanted(h, in))) && strcmp(h->s[at].feed, x.feed)) at++;
             if (!is || at == HITS_MAX || (at < h->n && !strcmp(h->s[at].feed, x.feed))) continue;
             if (h->n < HITS_MAX) h->n++;
             for (int i = h->n - 1; i > at; i--) h->s[i] = h->s[i - 1], h->score[i] = h->score[i - 1], memcpy(h->language[i], h->language[i - 1], sizeof *h->language);
@@ -316,8 +317,8 @@ static int find(const struct directory *d, const char *words, struct hits *h, co
     h->n = 0;
     said_of(&w, words, fillers);
     if (!w.n) return 0;
-    pthread_mutex_lock(&P.lock);            /* one that was heard, by its whole name */
-    for (int i = 0; i < P.n && !h->n; i++) if (&directories[P.h[i].s.of] == d && score(&w, P.h[i].s.name, P.h[i].s.by, fillers) >= EXACT) { h->n = 1; h->score[0] = EXACT; h->s[0] = P.h[i].s; h->language[0][0] = 0; }
+    pthread_mutex_lock(&P.lock);            /* one that was heard, by its whole name; in which language, nobody knows any more */
+    for (int i = 0; i < P.n && !h->n && !h->want[0]; i++) if (&directories[P.h[i].s.of] == d && score(&w, P.h[i].s.name, P.h[i].s.by, fillers) >= EXACT) { h->n = 1; h->score[0] = EXACT; h->s[0] = P.h[i].s; h->language[0][0] = 0; }
     pthread_mutex_unlock(&P.lock);
     if (h->n) return 1;
     if (d->begins) return find_begun(d, words, &w, h, &l) < 0 ? -1 : h->n;
@@ -505,7 +506,7 @@ static int heard_as(const char *words, int of)
     }
     return P.n;
 }
-void podcast_do(const char *what, const char *kind, const char *words, int secs, const struct limit *l, struct buf *b)
+void podcast_do(const char *what, const char *kind, const char *words, const char *language, int secs, const struct limit *l, struct buf *b)
 {
     struct player_now now; struct show s; struct heard h; struct hits all; const char *why = NULL; char t[120]; int r, at = 0, of = directory_of(kind), searched = 0;
     player_now(&now);
@@ -519,6 +520,7 @@ void podcast_do(const char *what, const char *kind, const char *words, int secs,
     if (!f) { no(b, "out of memory"); return; }
     if (!strcmp(what, "play")) {
         const struct directory *d = &directories[of < 0 ? 0 : of]; const int fresh = secs <= -99999;
+        snprintf(all.want, sizeof all.want, "%s", d->language ? language : ""); plain(all.want);
         r = find(d, words, &all, l);
         if (limit_stopped(l)) why = "it was stopped";
         else if (r < 0) { snprintf(t, sizeof t, "the directory of %ss cannot be reached", d->kind); why = t; }

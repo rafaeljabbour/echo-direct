@@ -391,16 +391,16 @@ static const char no_favourite[] = "there is no favourite station yet: ask which
 
 static void act_on(const struct json *j, int a, const struct limit *l, struct buf *b)
 {
-    char act[16], words[100], kind[12], cc[4], why[160] = ""; struct tune s, *all; struct player_now now; int n;
+    char act[16], words[100], kind[12], cc[4], in[24], why[160] = ""; struct tune s, *all; struct player_now now; int n;
     memset(&s, 0, sizeof s);
     json_str(j, json_get(j, a, "action"), act, sizeof act); json_str(j, json_get(j, a, "search"), words, sizeof words); one_line(words);
-    json_str(j, json_get(j, a, "kind"), kind, sizeof kind); json_str(j, json_get(j, a, "country"), cc, sizeof cc);
+    json_str(j, json_get(j, a, "kind"), kind, sizeof kind); json_str(j, json_get(j, a, "country"), cc, sizeof cc); json_str(j, json_get(j, a, "language"), in, sizeof in);
     for (char *c = cc; *c; c++) *c = (char)toupper((unsigned char)*c);
     if (strlen(cc) != 2 || !isupper((unsigned char)cc[0]) || !isupper((unsigned char)cc[1])) cc[0] = 0;
     if (!player_ready()) { no(b, "there is no radio on this speaker"); return; }
     player_now(&now); int pod = podcast_on(&now);
     if (!strcmp(act, "resume") || !strcmp(act, "seek") || (!strcmp(act, "play") && (!strcmp(kind, "podcast") || !strcmp(kind, "book"))) || (pod && (!strcmp(act, "next") || !strcmp(act, "previous"))))
-        podcast_do(!strcmp(act, "play") && !words[0] ? "resume" : act, kind, words, (int)json_int(j, json_get(j, a, "seconds"), -30), l, b);
+        podcast_do(!strcmp(act, "play") && !words[0] ? "resume" : act, kind, words, in, (int)json_int(j, json_get(j, a, "seconds"), -30), l, b);
     else if (!strcmp(act, "stop")) {
         if (player_stop()) puts_(b, "{\"stopped\":true}"); else no(b, "no radio plays; other music has its own tool");
     } else if (!strcmp(act, "next") || !strcmp(act, "previous")) {

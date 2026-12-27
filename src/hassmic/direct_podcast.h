@@ -11,5 +11,5 @@ int  podcast_on(const struct player_now *n);        /* what the player has is an
 /* KIND: "podcast" or "book", for "play" and "resume"; another: any.  "play" the newest episode of the show WORDS mean, a serial or a book where somebody
  * stopped, else from its first (SECS -99999: from that in any case); "resume" where somebody stopped (WORDS "": the show heard last), "next" and
  * "previous" the newer and the older episode, "seek" SECS on or back.  What came of it into B as JSON */
-void podcast_do(const char *what, const char *kind, const char *words, int secs, const struct limit *l, struct buf *b);
+void podcast_do(const char *what, const char *kind, const char *words, const char *language, int secs, const struct limit *l, struct buf *b);
 #endif

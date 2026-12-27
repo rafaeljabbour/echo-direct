@@ -25,7 +25,7 @@ DAY = 1798286400                                            # 2026-12-26 12:00 U
 SHOWS = [("The Daily Breadcast", "Someone"), ("The Daily", "The New York Times"), ("The Daily", "A Copy"), ("99 Percent", "A Shop"), ("99% Invisible", "Roman Mars"), ("The 99% Invisible Breakdown", "99% Invisible"),
          ("Old First", "Archive"), ("Video Only", "TV"), ("Video Only: the sound", "TV"), ("Video Alone", "TV 2"), ("Shaky Show", "Bad Host"), ("No Parts", "Old Host"), ("Quick News", "Radio 1"), ("Odd &amp; Broken", "X"), ("Lost Feed", "X"), ("True Story", "Radio 2")]
 BOOKS = [("Treasure Island", "English", "Robert Louis", "Stevenson"), ("Treasure Island (version 2)", "English", "Robert Louis", "Stevenson"), ("Treasure Island: A Play in 4 Acts", "English", "Jules Eckert", "Goodman"),
-         ("Verwandlung", "German", "Franz", "Kafka"), ("Short Tales", "English", "Various", "")]       # (as LibriVox has them: without the article)
+         ("Verwandlung", "German", "Franz", "Kafka"), ("Heidi", "English", "Johanna", "Spyri"), ("Heidi.", "German", "Johanna", "Spyri"), ("Short Tales", "English", "Various", "")]       # (as LibriVox has them: without the article; the German Heidi with a full stop, since a feed's address here is made of the title)
 
 
 def serial(name, at):
@@ -477,6 +477,11 @@ def book(e):
     a = e.tool("From the first chapter.", action="play", kind="book", search="Treasure Island", seconds=-99999); assert a["book"] == "Treasure Island" and a["episode"] == "Chapter 1" and "goes_on_at" not in a, a
     print("ok   stopped in chapter 2, the power cut, \"go on with my book\"; the chapter before and after; another reader; from the beginning again")
 
+    a = e.tool("Read me Heidi.", action="play", kind="book", search="Heidi"); assert (a["book"], a["language"], a["also_found"]) == ("Heidi", "English", [{"search": "Heidi.", "language": "German"}]), a
+    a = e.tool("Lies mir Heidi vor.", action="play", kind="book", search="Heidi", language="german"); assert (a["book"], a["language"], a["also_found"]) == ("Heidi.", "German", [{"search": "Heidi", "language": "English"}]), a
+    a = e.tool("In English again.", action="play", kind="book", search="Heidi", language="English"); assert (a["book"], a["language"]) == ("Heidi", "English"), a
+    a = e.tool("Lis-moi Heidi.", action="play", kind="book", search="Heidi", language="French"); assert (a["book"], a["language"]) == ("Heidi", "English") and len(a["also_found"]) == 1, a
+    print("ok   a book that is there in two languages: the one asked for first, the other told; a language it is not in: as the directory has them")
     a = e.tool("Lies mir die Verwandlung vor.", action="play", kind="book", search="Die Verwandlung Kafka"); assert a["book"] == "Verwandlung" and a["language"] == "German" and "also_found" not in a and "note" not in a, a
     assert "no free audiobook" in e.tool("Try.", action="play", kind="book", search="The Hunger Games")["error"]; state_of["directory"] = False; a = e.tool("Try.", action="play", kind="book", search="Dracula"); state_of["directory"] = True; assert "directory of books cannot be reached" in a["error"], a
     state_of["feeds"] = "gone"; e.p.kill(); e.p.wait(5); e.run(); a = e.tool("Go on.", action="resume", kind="book"); state_of["feeds"] = ""; assert a["book"] == "Verwandlung" and a["playing"] is True, a

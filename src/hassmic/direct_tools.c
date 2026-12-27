@@ -127,6 +127,7 @@ static const struct tool { const char *name, *about, *params; int users, (*when)
       "a podcast and who makes it (The Daily New York Times), a book's full title and who wrote it (Treasure Island Robert Louis Stevenson), or a sound: white noise, pink noise, brown noise, rain, sea\"},"
       "\"kind\":{\"type\":\"string\",\"enum\":[\"name\",\"genre\",\"place\",\"podcast\",\"book\",\"sound\"],\"description\":\"What search is\"},"
       "\"country\":{\"type\":\"string\",\"description\":\"Two letter code, only if the user names a country\"},"
+      "\"language\":{\"type\":\"string\",\"description\":\"For a book: the language to hear it in, as an English word (German): the one the user names, else the one they speak to you\"},"
       "\"seconds\":{\"type\":\"integer\",\"description\":\"For seek: -30 goes back, 30 on, -99999 to the beginning. For play: -99999 begins a book again from its first chapter\"},"
       "\"minutes\":{\"type\":\"integer\",\"description\":\"For play and resume, only if the user says how long\"}},\"required\":[\"action\"]}", 0, NULL, 1, .ask = radio_tool },
     { "music", "Controls what plays on this speaker, whether from a phone over Bluetooth, Music Assistant or the radio: pause, going on, and a sleep timer (stop_in). It cannot search for or start new music.",

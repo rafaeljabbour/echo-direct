@@ -455,7 +455,7 @@ static void run_where(const char *name, struct tool_call *c)
         buf_free(&here);
         return;
     }
-    if (echo[0] && strcmp(echo, HERE)) peers_tool(echo, name, t->run == plans_change && until_done(j, a) ? 6 : (t->run == set_volume && has_end(j, a)) || until_done(j, a) ? 5 : json_streq(j, json_get(j, a, "times"), "next") ? 4 : repeat_needs(j, json_get(j, a, "repeat")), c);
+    if (echo[0] && strcmp(echo, HERE)) peers_tool(echo, name, (t->run == set_volume && has_end(j, a)) || until_done(j, a) ? 5 : json_streq(j, json_get(j, a, "times"), "next") ? 4 : repeat_needs(j, json_get(j, a, "repeat")), c);
     else run(name, c);
 }
 void tools_read(struct outside *o, const char *name)

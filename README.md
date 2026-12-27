@@ -93,6 +93,8 @@ set up [from Windows](docs/WINDOWS.md) too, and one that runs the original `hass
 | "what's on Monday?" | from your Google, Outlook or iCloud calendar, once you add its address |
 | "play some jazz radio" | internet radio, no account |
 | "play the latest Daily", "back thirty seconds", "go on where I was" | podcasts, no account. "Play the news" asks once which one you like |
+| "play rain for an hour", "stop in 30 minutes" | sounds to sleep by, made on the Echo; the timer is for any music |
+| "play Kind of Blue in the kitchen", "play it here too" | your own music, if you have Music Assistant |
 | "turn off the kitchen lights", "open Netflix on the TV" | through Home Assistant or another MCP server, if you connect one |
 | "drop in on the kitchen" | you talk to whoever is there |
 | "tell everyone that dinner is ready" | your other Echos say it aloud |
@@ -171,6 +173,7 @@ most. Then [reports of what went wrong](https://github.com/rafaeljabbour/echo-di
 - [The first day](docs/start.md)
 - [Direct mode](docs/direct.md)
 - [Speech at home](docs/helper.md): your voice stays in your own network
+- [Coding agents](docs/wiki/Coding-agents.md): Claude Code or Codex asks in the room, tells you when it is done, and takes a task by voice
 - [Everything the original does](docs/echo-dot-assist.md), and the original [wiki](docs/wiki/Home.md)
 - [Architecture](docs/architecture.md): what is ours, what is the original's, and why
 - [Security](docs/SECURITY.md), [what leaves the Echo](docs/direct.md#what-leaves-the-echo)

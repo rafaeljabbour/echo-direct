@@ -41,6 +41,42 @@ def pauses(port):
     finally: echo.proc.kill()
 
 
+def patient(port):
+    """"Take your time": 2.5 s without the talker are the end"""
+    answers = [text("Which city?")]; echo = Echo(port, lambda service, j: answers.pop(0) if answers else text("Fine."))
+    def talker(on): echo.sound(lambda i: 9000 * math.sin(i * 0.15) if on else 0)
+    def spoken(pauses):
+        for p in pauses: talker(True); time.sleep(0.8); talker(False); time.sleep(p); assert not echo.asked(), f"answered in a pause of {p} s"
+        talker(True); time.sleep(0.8); talker(False); over = now(); echo.until(echo.said, "an answer"); return now() - over
+    try:
+        echo.stop(); echo.write("config", "even_volume=off\nwake_sound=off\nend_of_request=patient\n"); echo.start(); n = numbered(echo, 0.5); echo.idle(); echo.seen.clear()
+        echo.proc.send_signal(signal.SIGUSR1); time.sleep(0.3); took = spoken([0.5, 1, 1, 0.7, 2])
+        assert n[0] == 2 and question(echo.asked()[0]) == "Words 2." and words_ms(echo)[-1] < 150 and 2.3 < took < 3.5, (n, words_ms(echo), took)
+        yield "pauses of up to two seconds: not cut, the words found out once more only, and there when it is over"
+        echo.until(lambda: re.search(r"speaking -> idle.*idle -> listening", echo.log(), re.S), "the question back"); echo.seen.clear(); took = spoken([])
+        assert question(echo.asked()[0]) == "Words 3." and words_ms(echo)[-1] < 150 and took < 3.5, (echo.asked()[0]["messages"], words_ms(echo), took)
+        yield "the answer to a question of the AI's: heard without the wake word, and in the same time"
+    except BaseException: print(echo.log()[-3000:]); raise
+    finally: echo.proc.kill()
+
+
+def on_the_way(port):
+    """A pause of 0.95 s, and a speech service that needs 0.9 s: the end after 0.7 s would only have waited for the words.  And one that takes longer holds nobody up"""
+    echo = Echo(port, lambda service, j: text("Fine."))
+    def talker(on): echo.sound(lambda i: 9000 * math.sin(i * 0.15) if on else 0)
+    def say(parts):
+        echo.idle(); echo.seen.clear(); talker(False); echo.proc.send_signal(signal.SIGUSR1); time.sleep(0.3)
+        for i in range(parts): time.sleep(0.95 if i else 0); talker(True); time.sleep(1); talker(False)
+        echo.until(echo.said, "an answer"); return [question(a) for a in echo.asked()]
+    try:
+        n = numbered(echo, 0.9); asked = say(2); assert asked == ["Words 2."] and n[0] == 2, (asked, n)
+        yield "it goes on while the words are on their way: heard to the end"
+        numbered(echo, 3); say(1); quiet = [int(m) for m in re.findall(r"nothing within \d+ dB of it for (\d+) ms", echo.log())]; assert 1200 <= quiet[-1] <= 1300, quiet
+        yield "a speech service that takes its time: over after 1.25 s all the same"
+    except BaseException: print(echo.log()[-3000:]); raise
+    finally: echo.proc.kill()
+
+
 def talking(echo):
     """somebody begins, and goes on without a pause"""
     echo.idle(); echo.seen.clear(); echo.seconds.clear(); began = now(); echo.proc.send_signal(signal.SIGUSR1); time.sleep(0.3); echo.sound(lambda i: 9000 * math.sin(i * 0.15)); return began
@@ -165,4 +201,4 @@ def under(port):
     finally: echo.proc.kill()
 
 
-if __name__ == "__main__": play([pauses, lower, under, softly, long, interrupted, endless, slow, lines], 26740)
+if __name__ == "__main__": play([pauses, patient, on_the_way, lower, under, softly, long, interrupted, endless, slow, lines], 26740)

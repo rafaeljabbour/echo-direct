@@ -29,6 +29,10 @@ says **Ready**. OpenAI and Claude bill for what you use, apart from a ChatGPT or
 **Without paying:** Google has a free tier for Gemini. It ends at a number of requests a day (for listening 300, on 2026-12-26), and Google
 may use what is sent there [to improve its products](https://ai.google.dev/gemini-api/docs/pricing). With billing switched on at Google it does not.
 
+**How old one has to be:** Google wants users of its API to be [18 or older](https://ai.google.dev/gemini-api/terms), and no use in a service that is meant for people under 18 or that they are likely to use.
+OpenAI wants [a parent's consent](https://openai.com/policies/services-agreement/) for minors, [more safeguards](https://developers.openai.com/api/docs/guides/safety-checks/under-18-api-guidance) in what serves them, and no personal data of children under 13.
+Anthropic has [guidelines for organizations that serve minors](https://support.claude.com/en/articles/9307344). (Read on 2026-12-26.) An AI on a server of your own has no such terms but its model's.
+
 - **Who answers**: the first one answers when no name is said; to choose another, tick **Answers when you say no name** under its **Change**. The others answer to their **names**, said at the start
   of a request ("Alexa, smart ...", "Alexa, ask smart ..."). A name may be several words, and an AI may have several.
 - **Service**: OpenAI, Claude, Gemini, or any server with an OpenAI-style API (Ollama, LM Studio, vLLM and others). A new AI
@@ -98,6 +102,8 @@ The AI chooses these by itself; just ask. They run on the Echo ([`direct_tools.c
 | Volume | "A bit louder" |
 | Internet radio (below) | "Play some jazz radio", "Play CBC Radio One", "Next station", "Stop the radio" |
 | [Podcasts](#podcasts) and the news | "Play the latest Daily", "Back thirty seconds", "The episode before", "Go on where I was", "Play the news" |
+| [Sounds to sleep by](#sleep-sounds-and-the-sleep-timer), and an end for any music | "Play rain for an hour", "White noise", "Stop in 30 minutes" |
+| [Music by name](#music-assistant), if you have Music Assistant | "Play Kind of Blue", "Play some jazz in the kitchen", "Play it here too", "What is this?" |
 | Music that already plays, from a phone or Music Assistant | "Skip this one" |
 | The web, once you added [web search](#connections) | "Who won the match last night?" |
 | Bluetooth: pairing and disconnecting | "Let my phone connect", "Disconnect my phone" |
@@ -105,6 +111,7 @@ The AI chooses these by itself; just ask. They run on the Echo ([`direct_tools.c
 | Announcements, once [paired](#several-echos) | "Announce that dinner is ready", "Tell the kitchen I'm on my way" |
 | Movement, told once | "Tell me when something moves" |
 | Where speech goes | "Use home speech" |
+| The Echo itself: its address, version, microphone, volume, and which services work | "Is everything all right?", "What is not working?", "What is your address?" |
 
 **A timer with a name says it** when its time is up: "Your pasta timer is done", then it rings. Two at once say both names, then ring together. An alarm with a name says that too ("Your alarm: work"),
 no louder than the Echo is turned to. The ring never waits: without the internet or a voice it rings on time without the name. During a question or a conversation the name comes once the Echo is free, if it still
@@ -163,6 +170,10 @@ when the connection broke in between, that nobody knows. On ntfy.sh 250 texts a 
 
 **What could go wrong with it:** a text that the AI reads, such as a web page, could try to have something sent. It can only go to your own address, which no tool can change, so nothing
 gets to a stranger that way. Look at a link before you open it, as always.
+
+**An alarm or a timer that nobody stopped:** switch on **Tell me when nobody stops an alarm or a timer** in the same place, and a text comes when the ring ends by itself: an alarm after an
+hour, a timer after a minute (**Voice** > **Timers ring for**; at 0 it rings until it is stopped, so none comes). It says which one, by its name, and which Echo. It is off at first, each Echo has its own switch,
+and it is a hint, not a safeguard: without power or the internet nothing comes, and a ring that somebody ended tells nothing about how they are.
 
 **With Home Assistant connected,** its own app can do this instead: [expose](#connections) a script there that notifies your phone, and the AI has it as a tool.
 
@@ -325,6 +336,19 @@ use without a key, reads the show's own list of episodes and plays them itself
 **What plays:** MP3, which all of 177 popular shows from eight countries use (2026-12-26). Shows with pictures, and those that are only in one company's app,
 do not. A few services put other advertisements into the file each time it is fetched; "where I was" can then be off by their length.
 
+## Sleep sounds and the sleep timer
+
+**"Play rain"**, "white noise for an hour", "the sound of the sea". There are five: white, pink and brown noise, rain and the sea. The Echo makes them as they play
+([`direct_noise.c`](../src/hassmic/direct_noise.c)): nothing is fetched, nothing repeats, and there is no seam to hear. To be asked for, they still need the services that hear and answer you; the buttons
+in the **Radio & podcasts** card do not.
+
+- They are quieter than music (-26 LUFS; music is often at -14), all five about equally loud, and come up over three seconds. "Next" goes to the next one.
+- Otherwise they are like the radio: quieter while you talk to the Echo or a timer rings, paused for a call, ended by "stop", the action button or other music. The ring stays dark, also with music
+  effects switched on.
+
+**"Stop in 30 minutes"** goes for whatever plays: these sounds, the radio, a podcast, Music Assistant or a phone. Over the last 20 seconds it fades out, then it is paused, and "go on" goes on with it. What you
+play in the meantime ends at that time too. "Stop", or a minute of silence, ends the timer; "play on without a timer" does as well.
+
 ## What it notices by itself
 
 The **Senses** card on the AI page shows them and has their switches. These are the same settings as under Features.
@@ -350,6 +374,16 @@ CO alarms.
 [Music Assistant](https://www.music-assistant.io) (Spotify and other services, your own files) finds the Echo by itself and
 asks once for its pairing token. **Music & Bluetooth > Pair with Music Assistant > Show token** has it. Whoever has the
 token can play music on the Echo.
+
+**Music by name.** For "play Kind of Blue" the Echo needs a token the other way round, from Music Assistant: there, open your profile, **Long-lived tokens**, **Create**, and
+paste it under **Music & Bluetooth > Music by name > Connect…**. From then on the AIs can use your library and services ([`direct_music.c`](../src/hassmic/direct_music.c)):
+
+- **"Play Kind of Blue by Miles Davis", "play some jazz in the kitchen", "put on my running playlist".** The rooms are the speakers in Music Assistant, by their names there. Without a room it plays on the
+  Echo you talk to.
+- **"Play it here too", "move it to the living room", "stop it in the kitchen".** Speakers that Music Assistant cannot play together, it leaves out, and the AI says so.
+- **"What is this?", "skip", "go on".**
+- When Music Assistant has nothing of that name, the AI says so and nothing changes. When something else fits, it plays that and says what it is.
+- If Home Assistant is connected too, its own tool for finding music (`HassMediaSearchAndPlay`) is not offered as long as this one is there: with two, an AI takes now one, now the other. Its other tools stay.
 
 ## Connections
 
@@ -430,6 +464,7 @@ servers.
 - **What it can have done:** say something (`say`), timers, alarms, reminders and routines, the radio and what else plays, the volume, the weather, announcements at your
   other Echos, and what the senses notice. With **Do not disturb** on, nothing is said, and the program is told so.
 - **From an automation** it needs one request, and no program at all: [below](#from-an-automation).
+- **A coding agent** asks in the room, tells you when it is done, and takes a task by voice: [Coding agents](wiki/Coding-agents.md).
 - **What it cannot:** hear the room. Drop In is not on offer, nor are your phone and the tools of the services under **Connections**. But a routine asks one of your
   AIs, which has those.
 - **The token is the key to all of it.** It is shown once, and the Echo keeps only a hash of it. **New token…** ends the old one. It goes over your network
@@ -557,6 +592,9 @@ The Echo says why, and the AI page keeps the last reason with the service's own 
 slow. A cloud service has 30 seconds of that until its first word, and then as long as it goes on writing. The same goes for a service at home that has a second one to stand in for it. The
 voice may last as long as it goes on speaking. The button or the wake word ends the wait at any time.
 
+**It cuts you off while you think?** On the **Voice** page, **End of request heard on the Echo** says how long a pause ends your question: 0.7 seconds, unless you choose. **Relaxed** waits
+1.25, **Take your time** 2.5. Every answer comes that much later, and a TV has more time to talk into it.
+
 **Now and then one question takes much longer?** The log then has a line with `direct: slow:` that says which step it was, how long it took and otherwise takes, whether the
 connection was a new one, and how many packets had to be sent again. Many of those point to a weak Wi-Fi. It has no words of yours in it.
 
@@ -566,7 +604,10 @@ done, so nothing needs to be undone or repeated by hand.
 **When a speech service at home is off**, the Echo finds out while you are still talking, and the backup hears and speaks at once. Is it on again, the next
 question goes there.
 
-If the speaking service fails there is no voice to say it: the ring shows an error, and the page has the reason.
+If the speaking service fails there is no voice to say it: the ring shows an error, two falling notes tell that it failed, and the page has the reason. The notes have a
+switch under **Voice** > **Sounds** (**Something failed**). A second one there, **Still thinking**, is off at first: it plays a soft note when an answer takes longer than five seconds.
+
+Or ask the Echo: "**What is not working?**" It says which services did not answer last, and why. If the AI itself or the speech is what fails, the page is the place to look.
 
 ## What leaves the Echo
 
@@ -574,7 +615,9 @@ If the speaking service fails there is no voice to say it: the ring shows an err
   counts). If that service fails it goes to the second one, where you set one up.
 - It goes at your first short pause (0.3 seconds), so that the words are there when you are done. When you go on, even softly, the Echo drops that and
   sends the whole again, three times at most and then at the end: a question with pauses costs up to four requests in place of one.
-- A request ends when you pause, and after a minute at the latest: what was heard until then is answered. So a TV that never pauses after a false wake sends a minute at most.
+- A request ends when you pause for 0.7 seconds. While your words so far are still on their way back the Echo listens on, 1.25 seconds at most, as it could not answer yet: go on
+  within that time and it hears you out.
+- It ends after a minute at the latest: what was heard until then is answered. So a TV that never pauses after a false wake sends a minute at most.
 - While you still speak, the Echo connects to the services it will ask: the one for listening, and your usual AI, or the one you named once that
   is understood. Nothing is sent over a connection until there is something to ask, and they are closed a few seconds after the conversation.
 - When the network loses what was sent, the Echo opens another connection to the same service, and sends the request again over it as long as nothing
@@ -607,6 +650,7 @@ If the speaking service fails there is no voice to say it: the ring shows an err
   90 days. Then the Echo fetches the list of episodes and the episode from the show's own servers, often through a service that counts listeners for it. They
   see your internet address and which episode, as with any podcast app; the Echo sends no name or number of its own. What you heard and where you stopped
   stays on the Echo (`state/direct-podcasts.json`), but the AI is told the title when you ask for one.
+- For music by name, the words go to your Music Assistant, and from there to the services you use in it. The names of its speakers go with every question to the AI that is asked.
 - What a connected service's tools return, such as the names and states of your devices, goes to the AI that was asked, and
   so do the names and descriptions of its tools with every question. What the AI asks a tool for goes to that service.
 - The name of a timer or an alarm goes to the speaking service 20 seconds before it rings, as one short sentence. The sound of it stays in memory and is gone afterwards.
@@ -694,11 +738,14 @@ before 2026-12-26 still asks the original project: update it once [from the PC](
 `tests/fake_direct_speak.py` speaking and listening at OpenAI and Gemini, retired models and voices;
 `tests/fake_direct_along.py` answers that are said while they are written, and how soon the Echo begins (`pace`);
 `tests/fake_direct_long.py` long answers, the silence between their pieces, and what counts as said;
-`tests/fake_direct_radio.py` the radio and podcasts;
+`tests/fake_direct_radio.py` the radio, podcasts, sleep sounds and the sleep timer;
+`tests/unit/direct_noise_test.c` ten minutes of each sleep sound: their level and spectrum;
+`tests/fake_direct_music.py` music by name, against a stand-in of Music Assistant;
 `tests/fake_direct_senses.py` the senses, the alarms and what they tell;
 `tests/fake_direct_phone.py` texts to the phone;
 `tests/fake_direct_connect.py` the connections;
 `tests/fake_direct_serve.py` other programs;
+`tests/fake_direct_desk.py` coding agents: the desk between a stand-in agent and the Echo (`tests/desk_real_claude.py` is the same with the real Claude Code, and costs a few cents);
 `tests/fake_direct_page.py` what the Overview shows and does;
 `tests/fake_direct_update.py` a new version from the settings page;
 `tests/fake_direct_memory.py` what it remembers, and the lists;

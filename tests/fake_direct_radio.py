@@ -2,16 +2,16 @@
 """Internet radio and podcasts in direct mode (src/hassmic/direct_radio.c, direct_podcast.c) on build/hassmic-host against a stand-in of the directory
 (Radio Browser, Podcast Index), of the stations and of the shows: a station found and played, stopped, ducked under a request and heard again, a drop
 and the way back, a dead station and what plays instead, what cannot be played, other music, the page's side; a podcast
-found, its newest episode, its place over a question, a stop and a restart, back and forward, older and newer, its end.
-Its parts run side by side, an Echo each; ONLY=voice, music, trouble, refused, page, podcast, shows or odd: that one, ONLY=look: an Echo to look at the
+found, its newest episode, its place over a question, a stop and a restart, back and forward, older and newer, its end; sounds to sleep by, made on the Echo, and the sleep timer.
+Its parts run side by side, an Echo each; ONLY=voice, music, trouble, refused, page, podcast, shows, odd or sounds: that one, ONLY=look: an Echo to look at the
 page's card with, for a minute."""
 import array, email.utils, json, math, os, signal, struct, subprocess, sys, tempfile, threading, time, urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from webclient import SLOW, Browser, microphone, req, wait_port
+from webclient import SLOW, Browser, microphone, req, wait, wait_port
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PARTS = ("voice", "music", "trouble", "refused", "page", "podcast", "shows", "odd", "look"); ONLY = os.environ.get("ONLY", "")
+PARTS = ("voice", "music", "trouble", "refused", "page", "podcast", "shows", "odd", "sounds", "look"); ONLY = os.environ.get("ONLY", "")
 PORT = 26240 + 2 * PARTS.index(ONLY or "look"); WEB = PORT + 1
 SPEECH = array.array("h", (int(6000 * math.sin(i * 0.1)) for i in range(24000))).tobytes()     # 1 s at 24 kHz
 MP3 = open(f"{ROOT}/testdata/sine440_24k.mp3", "rb").read()                 # 1 s
@@ -152,12 +152,7 @@ class Web(BaseHTTPRequestHandler):
 
 
 def until(pred, what, timeout=10):
-    t = time.time() + timeout
-    while time.time() < t:
-        r = pred()
-        if r: return r
-        time.sleep(0.02)
-    raise AssertionError(f"timeout: {what}; playing: {listening}; asked: {[a[:2] for a in asked]}")
+    return wait(pred, what, timeout, lambda: f"playing: {listening}; asked: {[a[:2] for a in asked]}")
 
 
 class Echo:
@@ -308,7 +303,7 @@ def kept(e): f = e.f("direct-podcasts.json"); return json.load(open(f)) if os.pa
 
 def podcast(e):
     a = e.tool("Play the latest Daily.", action="play", kind="podcast", search="The Daily New York Times")
-    assert a == {"podcast": "The Daily", "by": "The New York Times", "episode": "Episode 3000 of <The Daily> ]", "date": "Saturday 2026-12-26 12:00", "length": "2:00", "playing": True}, a
+    assert a == {"podcast": "The Daily", "by": "The New York Times", "episode": "Episode 3000 of <The Daily> ]", "date": time.strftime("%A %Y-%m-%d %H:%M", time.localtime(DAY)), "length": "2:00", "playing": True}, a
     assert [x[1] for x in asked] == [{"term": "The Daily New York Times"}] and asked[0][2]["User-Agent"] == "hassmic", asked
     size = sum(map(len, feed("The Daily", e.at))); time.sleep(0.3); assert sent["The Daily"] < size / 3 * SLOW, (sent, size); e.grows()
     assert e.level() > 1000 and parts == [("the-daily-3000", 0)], parts; d = array.array("h", open(e.f("radio"), "rb").read()[:80000]); assert max(abs(d[i + 2] - d[i]) for i in range(0, len(d) - 2, 2)) < 6000, "the picture is played as sound"
@@ -380,6 +375,30 @@ def odd(e):
     assert do("go"); until(lambda: get()["state"] == "playing", "it goes on"); assert do("seek 9999", 400) and do("seek", 200) and do("go", 400); print("ok   page: what plays, back and forward, pause and going on")
 
 
+def sounds(e):
+    asked.clear(); state_of["directory"] = False; a = e.tool("Play rain.", action="play", search="rain sounds", kind="sound"); assert a == {"sound": "rain", "playing": True}, a
+    until(lambda: e.level() > 700, "it comes up"); e.grows(); a = e.tool("Another one.", action="next"); assert a == {"sound": "sea", "playing": True}, a; assert not asked and not listening, asked
+    a = e.tool("Whales.", action="play", search="whale song", kind="sound"); assert "rain and sea" in a["error"], a; e.grows(); assert "always there" in e.tool("Keep it.", action="keep")["error"]
+    with open(e.f("other"), "w") as f: f.write("play")
+    until(lambda: "radio stream" in e.text() and e.silent(), "other music started"); a = e.tool("White noise.", action="play", search="white noise", kind="sound"); until(lambda: open(e.f("other")).read().strip() == "paused", "the other music pauses")
+    a = e.tool("Pause it.", "music", do="pause"); assert a == {"done": True} and e.silent(), a; e.p.send_signal(signal.SIGUSR2); e.grows("the button goes on with it"); e.p.send_signal(signal.SIGUSR2); until(e.silent, "the button")
+    print("ok   a sound made on the Echo, without a directory or a server: next, what there is not, other music, stop, the button")
+
+    b = Browser(WEB); assert b.login_with_button(e.p), "no login"; get = lambda: json.loads(b.call("GET", "/api/direct-radio")[2]); do = lambda x: b.call("POST", "/api/direct-radio", x.encode())[0]
+    assert "nothing plays" in e.tool("Stop in ten.", "music", do="stop_in", minutes=10)["error"]; d = get(); assert [s["id"] for s in d["sounds"]] == ["white", "pink", "brown", "rain", "sea"] and d["stops_in"] == 0, d
+    assert do("sound sea") == 200 and do("sound whale") == 400 and do("sound") == 400; d = until(lambda: (lambda d: d if d["state"] == "playing" else None)(get()), "it plays"); assert d["sound"] == "sea" and d["station"] is None and d["podcast"] is None, d
+    a = e.tool("Pink noise for an hour.", action="play", search="pink noise", kind="sound", minutes=60); assert a == {"sound": "pink noise", "stops_in_minutes": 60, "playing": True}, a; assert 3500 < get()["stops_in"] <= 3600, get()
+    assert "error" in e.tool("Whales for a minute.", action="play", search="whales", kind="sound", minutes=1); assert 3500 < get()["stops_in"], get(); assert do("stop") == 200 and get()["stops_in"] == 0
+    print("ok   page: the sounds, one played; the time left; a stop ends the sleep timer too")
+
+    state_of["directory"] = True; a = e.tool("Smooth.", action="play", search="Smooth Jazz World"); assert a["playing"] is True, a; a = e.tool("Stop in a minute.", "music", do="stop_in", minutes=1); t = time.time(); assert a == {"stops_in_minutes": 1}, a
+    time.sleep(8); loud = e.level(); assert loud > 1000, loud; a = e.tool("Next thing.", action="play", search="white noise", kind="sound"); assert a == {"sound": "white noise", "stops_in_minutes": 1, "playing": True}, a; until(lambda: not listening, "the station's end")
+    until(lambda: time.time() > t + 32, "half the time", 40); loud = e.level(); until(lambda: time.time() > t + 49, "the last ten seconds", 20); low = e.level(); assert 0.05 * loud < low < 0.5 * loud, (loud, low)
+    until(lambda: "sleep timer said" in e.text(), "its end", 16); assert 57 < time.time() - t < 63, time.time() - t; until(e.silent, "silence"); assert e.level() < 0.02 * loud, e.level()
+    a = e.tool("Go on.", "music", do="play"); e.grows(); time.sleep(3.5); assert e.level() > 0.7 * loud and get()["stops_in"] == 0, (loud, e.level())
+    print("ok   the sleep timer: of whatever plays, also what is played after it; it fades out, ends on time, and is over then")
+
+
 def main():
     if not ONLY:
         runs = [subprocess.Popen([sys.executable, os.path.abspath(__file__)], env=dict(os.environ, ONLY=part), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True) for part in PARTS[:-1]]
@@ -395,7 +414,7 @@ def main():
                 if e.text().count("login waits") > e.text().count("login approved"): e.p.send_signal(signal.SIGUSR2)
                 time.sleep(0.5)
             return
-        {"voice": voice, "music": music, "trouble": trouble, "refused": refused, "page": page, "podcast": podcast, "shows": shows, "odd": odd}[ONLY](e)
+        {"voice": voice, "music": music, "trouble": trouble, "refused": refused, "page": page, "podcast": podcast, "shows": shows, "odd": odd, "sounds": sounds}[ONLY](e)
         text = e.text(); assert not any(k in text for k in ("K-stt", "K-tts", "K-claude")), "a key in the log"
     except BaseException:
         print("".join(open(e.f("log")).readlines()[-50:]), file=sys.stderr); raise

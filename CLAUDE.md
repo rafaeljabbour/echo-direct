@@ -153,6 +153,7 @@ aioesphomeapi, wyoming, aiosendspin, noiseprotocol, aiohttp):
 .venv/bin/python tests/fake_web.py            # settings page: login by button, signatures, export/import, HA in step;
                                              # one wait for the button and the time after each, after a press that served
                                              # nothing and over a restart (one_wait), the asks' count, files that are none
+.venv/bin/python tests/fake_web_conns.py      # the page's connections: silent, dripping, opened ahead, a slow phone and upload
 .venv/bin/python tests/fake_web_artifacts.py  # models copied Echo to Echo through the page, root's installer, after a restart
 .venv/bin/python tests/fake_web_ring.py       # light ring designs: library, assignments, apply with the test as root,
                                              # the turned files -G makes, what plays, root failing, caps
@@ -331,7 +332,7 @@ tests/otatool_test.sh                         # scripts/otatool.py against the C
 
 `.venv` from `uv sync` (`pyproject.toml` + `uv.lock`; change a version, then `uv lock`). CI (`.github/workflows/build.yml`, DEVELOPMENT.md "CI and releases"): every model with
 `STUBS=1`, PC tests (job `prepare` builds `host-tests` (one object per file, `build/host/`) and hands `build/` and the test packages (`ci-root/`, cached per runner image) on as one artifact;
-eight `test` jobs run `tests/run.py -j 2 --strict --shard K/8`, two `unit` jobs `--unit K/2`, `ha_real_dropin.py` a job of its own, `checkers` two (memory, fuzzing of direct mode; races in `nightly.yml`); no reruns) on every branch pushed; work goes to a branch, then `tools/land.sh` moves `main` to it once CI passed (not tested again there); a push to `main` publishes `v<version>-beta` (prerelease), a push to `release` publishes
+ten `test` jobs run `tests/run.py -j 2 --strict --shard K/10`, two `unit` jobs `--unit K/2`, `ha_real_dropin.py` a job of its own, `checkers` three (memory in halves, fuzzing of direct mode; races, a month and other times of day in `nightly.yml`); no reruns) on every branch pushed; work goes to a branch, then `tools/land.sh` moves `main` to it once CI passed (not tested again there); a push to `main` publishes `v<version>-beta` (prerelease), a push to `release` publishes
 `v<version>` (a beta only when some model's `scripts/content-id.sh` differs from the newest release's: no betas for CI or doc
 changes); version = commit time in UTC, `2026.10.02.091530` (`make version`; local builds add `+<commit id>`, CI
 passes `RELEASE=1` for the bare one), bundles `hassmic-<codename>.bundle(.sig)`
@@ -646,7 +647,7 @@ No model `#ifdef`s in shared code: new differences become a board field, a `devi
   `arbitration_mode` (`arb_mode`, in `state/config`): `hassmic` (default, the above) or `kiosk`: Kiosk Satellite's
   protocol reimplemented from `docs/kiosk-arbitration.md` (JSON claims on UDP 2330, three copies, loudness only from
   `main.c` `kiosk_score` + `arbitration_offset` dB, `arbitration_window` ±ms, no key, no priority, always waits); the beacon flags it (1 quiet +
-  2 kiosk). The socket belongs to arb's loop thread. `HASSMIC_ARB_SCALE` (tests, `PACE()`): the network's own timers
+  2 kiosk; 8 muted: quiet while the microphones are off, `arb_mute_tell`: muted in software not while a timer rings, it hears then; a change said three times, `beacon_news`; messages to every member ask `arb_heard`, not `arb_peers`). The socket belongs to arb's loop thread. `HASSMIC_ARB_SCALE` (tests, `PACE()`): the network's own timers
   (beacons, discovery, tags, handoff, pairing) at that fraction; rounds and the window keep theirs. Page: two cards with pros and cons (`HELP.arbitration_mode.modes`).
 - **Music**: `sendspin.c` (Music Assistant Sendspin player over `ws.c`/`noise.c`/`net.c`/`hash.c`, decodes via
   `dr_flac`/`minimp3`/libopus; in sync by a rate of its own, `resample.c`: a PI servo on the error steering a cubic

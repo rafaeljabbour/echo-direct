@@ -14,6 +14,7 @@
  * once but mcp_about.  Any thread, no lock held */
 void mcp_fresh(const struct json *conf);            /* a question is coming: lists that are old are asked for in the background */
 int  mcp_try(const struct json *conf, int n);       /* connection N's list now, in the background: mcp_status has the outcome.  -1: no such one, or still busy */
+void mcp_tell(const struct json *conf, struct buf *b, int up, int some);     /* for an AI: the names of those that answer, or (UP 0) of those that failed and how, as items of an array that has SOME */
 void mcp_status(const struct json *conf, struct buf *b);        /* the connections and their tools for the settings page, a JSON array; never a token */
 
 /* One question of the worker's: what its AI is told of the services, "" without any (waits a moment for a list that is on its

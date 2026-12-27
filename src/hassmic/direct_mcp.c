@@ -547,6 +547,18 @@ void mcp_status(const struct json *conf, struct buf *b)
     pthread_mutex_unlock(&lock);
 }
 
+void mcp_tell(const struct json *conf, struct buf *b, int up, int some)
+{
+    pthread_mutex_lock(&lock); take_over(conf);
+    for (int i = 0; i < nconns; i++) {
+        char what[100]; const struct conn *c = &conns[i];
+        if (!c->on || (up ? !c->up : c->why == OK || c->why == CUT)) continue;
+        snprintf(what, sizeof what, "%.80s: connection", c->title); puts_(b, some++ ? "," : "");
+        if (up) put_json(b, what); else { puts_(b, "["); put_json(b, what); puts_(b, ","); put_json(b, outcome[c->why]); puts_(b, "]"); }
+    }
+    pthread_mutex_unlock(&lock);
+}
+
 /* ---------------------------------------------------------------- a question */
 
 void mcp_about(struct buf *b, const volatile int *stop)
@@ -578,7 +590,7 @@ int mcp_list(struct buf *b, enum tool_style s)
     pthread_mutex_lock(&lock);
     for (int i = 0; i < nconns; i++) for (int k = 0; conns[i].up && k < conns[i].n; k++) {
         struct tool *t = &conns[i].tool[k];
-        if (!t->given) continue;
+        if (!t->given || tools_replace(t->name, FOR_TURN)) continue;
         puts_(b, ","); tool_put(b, s, t->ai, t->about, t->schema); n++;
     }
     pthread_mutex_unlock(&lock);

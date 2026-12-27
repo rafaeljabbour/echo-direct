@@ -1,10 +1,11 @@
 /* Amazon's own UI sounds, left on the system image by the stock firmware (/system/local/share/earcon/base), or one's
- * own in their place. */
+ * own in their place.  SND_FAILED and SND_THINKING are made here instead (sounds.c made()): "stock's" below is that then. */
 #ifndef SOUNDS_H
 #define SOUNDS_H
 #include <stddef.h>
 enum sound { SND_WAKE, SND_TOUCH, SND_MICS_OFF, SND_MICS_ON, SND_VOLUME, SND_BT_ON, SND_BT_OFF, SND_IDENTIFY,
              SND_DROPIN, SND_CALL_ON, SND_CALL_OFF, SND_RING_IN, SND_RING_OUT,      /* Drop In: stock's comms sounds */
+             SND_FAILED, SND_THINKING,      /* a request that failed with nothing to say so; one whose answer takes long */
              SND_TIMER, SND_ALARM,          /* stock's timer and alarm tones (issue #63) */
              SND_CUSTOM,                    /* the timer sound uploaded on the settings page: state/timer_sound.wav */
              SND_COUNT };

@@ -7,6 +7,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from fake_direct_faults import Echo, play, text, use
+from webclient import Browser
 
 TOPIC, TOKEN = "echo-s3cr3t-t0p1c", "tk_s3cr3tt0k3n"
 
@@ -59,7 +60,7 @@ def texts(port):
         assert tools() == {"phone_setup"}; a = do(echo, "phone_setup"); assert "no phone is set up" in a["error"] and "Your phone" in a["to_set_it_up"], a
         assert do(echo, do="send", text="x") == {"error": "there is no such tool"}             # (it was not offered)
         yield "without a phone the AI can say how to set one up, and has nothing to send with"
-        d = setting(echo, ntfy.at); assert d == {"set": True, "goes_to": ntfy.at.rsplit("/", 1)[0], "last": None}, d; assert tools() == {"phone"}
+        d = setting(echo, ntfy.at); assert d == {"set": True, "goes_to": ntfy.at.rsplit("/", 1)[0], "rings": False, "last": None}, d; assert tools() == {"phone"}
         a = do(echo, do="send", text="2 l Milch\nBrötchen\r\n\"Käse\" 🧀", title="Einkäufe für Zoë", link="https://de.wikipedia.org/wiki/Käse und Brot?a=1&b=%20")
         assert a == {"sent": True} and ntfy.got == [("Einkäufe für Zoë", "2 l Milch\nBrötchen \n\"Käse\" 🧀", "default", "https://de.wikipedia.org/wiki/K%C3%A4se%20und%20Brot?a=1&b=%20")], (a, ntfy.got)
         ntfy.got.clear(); do(echo, do="send", text="x" * 4096, title="=?odd?="); assert ntfy.got == [("=?odd?=", "x" * 4096, "default", None)], ntfy.got
@@ -121,4 +122,26 @@ def page(port):
     finally: echo.proc.kill()
 
 
-if __name__ == "__main__": play([texts, refused, truth, page], 26760)
+def unstopped(port):
+    """An alarm and a timer that nobody stops"""
+    echo = Echo(port, lambda service, j: text("Fine.")); ntfy = Ntfy(); echo.write("config", "even_volume=off\nwake_sound=off\ntimer_ring=1\n")
+    def plan(*items):       # (kind, seconds from now, its name, more)
+        echo.stop(); echo.write("direct-timers.json", json.dumps([{"number": i + 1, "reminder": kind, "total": 300, "due": int(time.time()) + due, "text": words, **more} for i, (kind, due, words, more) in enumerate(items)])); echo.start()
+        echo.browser = Browser(port + 1, echo.browser.sk); assert echo.browser.login() == "approved"
+    out = lambda: echo.log().count("alarm: off (rang out)"); hour = lambda: {"began": int(time.time()) - 3597}
+    try:
+        setting(echo, ntfy.at); plan((0, 2, "pasta", {})); echo.until(lambda: out() == 1, "it rang out"); time.sleep(1); assert not ntfy.got, ntfy.got
+        yield "off at first: nothing is sent"
+        st, _, o = echo.browser.call("POST", "/api/phone", b"rings on"); assert st == 200 and json.loads(o)["rings"], o
+        echo.write("note", "Bedroom\n"); plan((0, 2, "pasta", {}), (0, 2, "", {})); echo.until(lambda: ntfy.got, "a text"); time.sleep(0.5); assert ntfy.got == [("Bedroom", "It rang, and nobody stopped it: pasta, 5 min.", "high", None)], ntfy.got
+        ntfy.got.clear(); plan((3, 0, "work", hour())); echo.until(lambda: ntfy.got, "a text"); assert ntfy.got[0][1] == "It rang, and nobody stopped it: work.", ntfy.got
+        yield "switched on, and kept over a restart: one text for a ring, with the room, the timers' names, and the same for an alarm after its hour"
+        ntfy.got.clear(); n = echo.log().count(" rings ("); plan((3, 0, "work", {})); echo.until(lambda: echo.log().count(" rings (") > n, "the ring"); echo.button(); echo.until(lambda: "alarm: off (button)" in echo.log(), "stopped"); time.sleep(1.5); assert not ntfy.got, ntfy.got
+        yield "one that somebody stops sends nothing"
+        assert not json.loads(echo.browser.call("POST", "/api/phone", b"rings off")[2])["rings"] and "pasta" not in "".join(l for l in echo.log().splitlines() if "phone" in l)
+        yield "and off again"
+    except BaseException: print(echo.log()[-3000:]); raise
+    finally: echo.proc.kill()
+
+
+if __name__ == "__main__": play([texts, refused, truth, page, unstopped], 26760)

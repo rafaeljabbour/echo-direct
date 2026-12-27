@@ -2,6 +2,7 @@
 #ifndef DIRECT_BUF_H
 #define DIRECT_BUF_H
 #include <stddef.h>
+struct json;
 struct buf { char *p; size_t n, cap; int bad; };
 void put(struct buf *b, const void *d, size_t n);
 void puts_(struct buf *b, const char *s);
@@ -11,4 +12,5 @@ void buf_free(struct buf *b);
 /* Wherever a service's own words come in, before they are shown, logged or sent on: KEY in the N bytes at S (JSON or plain)
  * becomes ****, also when only its beginning is there.  A key shorter than 6 is left: it could be any word */
 void mask_key(char *s, size_t n, const char *key);
+void text_of(const struct json *j, int t, char *out, size_t cap);      /* the string T of J as it is kept: on one line */
 #endif

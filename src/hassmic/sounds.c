@@ -9,6 +9,7 @@
 #include "statefile.h"
 #include "logread.h"
 #include <errno.h>
+#include <math.h>
 #include <stdatomic.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -23,6 +24,7 @@ static const char *const names[SND_COUNT] = { "ui_wakesound", "ui_wakesound_touc
                                               "state_setup_discovery_beacon",       /* stock's "here I am" while in setup */
                                               "comms_drop_in_incoming", "comms_call_connected", "comms_call_disconnected",
                                               "comms_call_incoming_ringtone", "comms_outbound_ringtone",      /* Drop In (dropin.c) */
+                                              "request_failed", "still_thinking",   /* made() */
                                               /* PuffinApp's EarconsAudioProvider (libEarconAdapter.so): timerDefault and
                                                * alarmDefault; the Echo Shows' alarms app has the same files */
                                               "system_alerts_melodic_02", "system_alerts_melodic_01",
@@ -31,7 +33,8 @@ static const char *const names[SND_COUNT] = { "ui_wakesound", "ui_wakesound_touc
 static const char *const ids[SND_COUNT] = { [SND_WAKE] = "wake", [SND_TOUCH] = "touch", [SND_MICS_OFF] = "mics_off", [SND_MICS_ON] = "mics_on",
                                             [SND_VOLUME] = "volume", [SND_BT_ON] = "bluetooth_on", [SND_BT_OFF] = "bluetooth_off",
                                             [SND_IDENTIFY] = "identify", [SND_DROPIN] = "drop_in", [SND_CALL_ON] = "call_on",
-                                            [SND_CALL_OFF] = "call_off", [SND_RING_IN] = "ring_in", [SND_RING_OUT] = "ring_out" };
+                                            [SND_CALL_OFF] = "call_off", [SND_RING_IN] = "ring_in", [SND_RING_OUT] = "ring_out",
+                                            [SND_FAILED] = "failed", [SND_THINKING] = "thinking" };
 static struct { short *pcm; size_t n; unsigned rate; int tried; } cache[SND_COUNT];
 static atomic_int gen[SND_COUNT];           /* an upload or delete: the earcon thread reads that sound again */
 static int seen[SND_COUNT];                 /* the earcon thread's */
@@ -232,10 +235,33 @@ static short *load_zip(const char *name, size_t *samples, unsigned *rate)
 
 static const char *earcon_dir(void) { const char *dir = getenv("HASSMIC_EARCONS"); return dir ? dir : board.earcon_dir; }  /* tests: stand-ins for stock's, "<dir>/" */
 
+/* The two with no file: a note struck softly (5 ms) that fades, with a little of its octave.  Failed: a fourth down, as loud
+ * as the blip that stands in for the wake sound (main.c); thinking: one note, 10 dB under it */
+static short *made(enum sound s, size_t *samples, unsigned *rate)
+{
+    static const struct note { double hz, at, peak; } failed[] = { { 523.25, 0, 6000 }, { 392, 0.17, 6000 } }, thinking[] = { { 587.33, 0, 1900 } };
+    const struct note *k = s == SND_FAILED ? failed : thinking; const int notes = s == SND_FAILED ? 2 : 1;
+    const double end = k[notes - 1].at + 0.32; const size_t n = (size_t)(end * 48000);
+    short *out = malloc(n * sizeof *out);
+    if (!out) return NULL;
+    for (size_t i = 0; i < n; i++) {
+        double t = (double)i / 48000, v = 0;
+        for (int j = 0; j < notes && t >= k[j].at; j++) {
+            double u = t - k[j].at, w = 2 * M_PI * k[j].hz * u;
+            v += k[j].peak * fmin(1, u / 0.005) * exp(-u / 0.09) * (0.85 * sin(w) + 0.15 * sin(2 * w));
+        }
+        out[i] = (short)(v * fmin(1, (end - t) / 0.03));
+    }
+    *samples = n; *rate = 48000;
+    return out;
+}
+static int is_made(enum sound s) { return s == SND_FAILED || s == SND_THINKING; }
+
 /* stock's, freshly decoded: board.earcon_dir's WAV or MP3, else board.earcon_zip's entry */
 static short *load_stock(enum sound s, size_t *samples, unsigned *rate)
 {
     char path[300]; short *pcm;
+    if (is_made(s)) return made(s, samples, rate);
     snprintf(path, sizeof path, "%s%s.wav", earcon_dir(), names[s]);
     if ((pcm = load_file(path, samples, rate))) return pcm;
     snprintf(path, sizeof path, "%s%s.mp3", earcon_dir(), names[s]);
@@ -292,6 +318,7 @@ int sound_stock_present(enum sound s)
 {
     char path[300]; const char *dir = earcon_dir();
     if (s < 0 || s >= SND_CUSTOM) return 0;
+    if (is_made(s)) return 1;
     snprintf(path, sizeof path, "%s%s.wav", dir, names[s]);
     if (!access(path, R_OK)) return 1;
     snprintf(path, sizeof path, "%s%s.mp3", dir, names[s]);

@@ -5,7 +5,7 @@ service that is off, slow, or refuses the token, tools no AI would take, and wha
 import array, json, math, os, signal, subprocess, sys, tempfile, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from webclient import Browser, microphone, wait_port
+from webclient import Browser, microphone, wait, wait_port
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PART = int(sys.argv[1]) if len(sys.argv) > 1 else 0        # its two halves run at the same time, each with an Echo of its own
@@ -108,11 +108,7 @@ class Server(BaseHTTPRequestHandler):
 
 
 def until(pred, what, timeout=14):
-    t = time.time() + timeout
-    while time.time() < t:
-        if pred(): return
-        time.sleep(0.02)
-    raise AssertionError(f"timeout: {what}; asked: {[s[:2] for s in seen]}, {[r[:2] for r in rpc[-12:]]}")
+    return wait(pred, what, timeout, lambda: f"asked: {[s[:2] for s in seen]}, {[r[:2] for r in rpc[-12:]]}")
 
 
 def main():

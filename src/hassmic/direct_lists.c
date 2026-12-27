@@ -2,7 +2,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <strings.h>
-#include "direct_tools.h"
+#include "direct_buf.h"
 #include "plugin_store.h"
 
 /* An entry's text is "<list>: <item>".  A list is there as long as something is on it */

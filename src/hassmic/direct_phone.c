@@ -19,10 +19,12 @@
 #include <strings.h>
 #include <time.h>
 #include <unistd.h>
+#include "core.h"
 #include "direct.h"
 #include "hash.h"
 #include "http.h"
 #include "statefile.h"
+#include "web.h"
 #include "../third_party/monocypher.h"
 
 #define ADDRESS 400
@@ -95,6 +97,30 @@ int phone_send(const struct phone_text *t, const struct limit *l, char *why, siz
     return rc;
 }
 
+/* ---------------------------------------------------------------- what the Echo tells by itself */
+
+void phone_tell(const char *text, const char *title, const char *priority)
+{
+    char why[200]; int rc = -1;
+    for (int i = 0; phone_set() && rc && i < 3; i++) { if (i) sleep(i == 1 ? 5 : 30); rc = phone_send(&(struct phone_text){ .text = text, .title = title, .priority = priority }, NULL, why, sizeof why); }
+}
+/* A ring that nobody stopped, where the user wants to know (state/direct-phone-rings is there) */
+static void rings_path(char *out, size_t cap) { size_t n; path_of(out, cap); n = strlen(out); snprintf(out + n, cap - n, "-rings"); }
+static int rings_on(void) { char p[320]; rings_path(p, sizeof p); return !access(p, F_OK); }
+static void *rang_thread(void *text) { char room[96]; web_note(room, sizeof room); phone_tell(text, room[0] ? room : core_name, "high"); free(text); return NULL; }
+void phone_rang_out(const char *names)
+{
+    pthread_t t; char *text;
+    if (!rings_on() || !phone_set() || !(text = malloc(OWN_MAX))) return;
+    own_say(text, OWN_MAX, OWN_RANG_OUT, names, NULL);
+    if (pthread_create(&t, NULL, rang_thread, text)) free(text); else pthread_detach(t);
+}
+int phone_rings(int want)
+{
+    char p[320]; rings_path(p, sizeof p);
+    return want ? statefile_write(p, 0600, "on\n", 3) : unlink(p) && errno != ENOENT ? -1 : 0;
+}
+
 /* ---------------------------------------------------------------- the AIs' tools */
 
 static void no(struct buf *b, const char *why) { puts_(b, "{\"error\":"); put_json(b, why); puts_(b, "}"); }
@@ -135,6 +161,7 @@ void phone_status(struct buf *b)
     char url[ADDRESS + 2]; int set = address(url); char *h = set ? strstr(url, "://") : NULL;
     if (h) h[3 + strcspn(h + 3, "/?")] = 0;                 /* the server's name alone: what follows is the secret */
     puts_(b, set ? "{\"set\":true,\"goes_to\":" : "{\"set\":false,\"goes_to\":"); put_json(b, h ? url : ""); crypto_wipe(url, sizeof url);
+    puts_(b, rings_on() ? ",\"rings\":true" : ",\"rings\":false");
     pthread_mutex_lock(&mu);
     if (!last.any && !last.busy) puts_(b, ",\"last\":null}");
     else {

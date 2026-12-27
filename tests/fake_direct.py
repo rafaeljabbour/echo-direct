@@ -5,7 +5,7 @@ and the settings page's side of it (/api/direct)."""
 import array, json, math, os, signal, subprocess, sys, tempfile, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from webclient import Browser, microphone, req, wait_port
+from webclient import Browser, microphone, req, wait, wait_port
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PORT, WEB = 26155, 26156
@@ -46,11 +46,7 @@ class Cloud(BaseHTTPRequestHandler):
 
 
 def until(pred, what, timeout=8):
-    t = time.time() + timeout
-    while time.time() < t:
-        if pred(): return
-        time.sleep(0.02)
-    raise AssertionError(f"timeout: {what}; asked: {[s[:2] for s in seen]}")
+    return wait(pred, what, timeout, lambda: f"asked: {[s[:2] for s in seen]}")
 
 
 def paths(): return [s[1] for s in seen]

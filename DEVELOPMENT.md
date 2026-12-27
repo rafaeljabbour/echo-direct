@@ -110,6 +110,8 @@ make unit                                         # C unit tests; microWakeWord 
 .venv/bin/python tests/fake_web.py                # the settings page: login by the action button, signed requests, export/import;
                                                   # one wait for the button, nobody else's login in the time after each
                                                   # (one_wait: contested, run out, approved; adb; "off"), the count of asks
+.venv/bin/python tests/fake_web_conns.py          # the page's connections: silent and dripping ones, a browser's opened ahead,
+                                                  # a slow phone, a slow upload
 .venv/bin/python tests/fake_web_artifacts.py      # models copied from one Echo to another through the page, root's installer
 .venv/bin/python tests/fake_web_wifi.py           # Wi-Fi switch: the sealed password, its PSK, root's wifi.sh against a fake wpa_cli;
                                                    # the fixed address (both worlds, netwatch's keep, the way back)
@@ -356,30 +358,51 @@ tested there, but then a failure shows when it is on `main` already.
 be there (wait for the thing itself; no longer sleep, no retry), or hassmic has a race. A hunt runs every test many
 times, as crowded as CI does, on GitHub's runners, and prints a table (test, runs, failures, first failing line) in the
 run's summary: every Monday by itself, or `gh workflow run build.yml -r <branch> -f repeat=8` (about 10 minutes a
-round). `-f jobs=6` crowds the runners, which brings a rare race out sooner; look at what fails there before you call it one.
+round). `tools/unsteady.py [days]` lists what failed on GitHub lately, and how often the same commit passed later: that a
+second run was green takes nothing off that list. `land.sh` shows it when something had to run again, `nightly.yml` each night.
+`-f jobs=6` crowds the runners, which brings a rare race out sooner; look at what fails there before you call it one.
 `-f tests="direct direct-long"` hunts only those. For one test on a PC: `tests/run.py --repeat 20 <name>`.
+
+What made tests unsteady, and what to write instead:
+
+- a wait that looks too early, or a fixed sleep before a look: `wait(pred, what, secs, seen)` of `tests/webclient.py`, which waits
+  for the thing itself and, failing, says what there was instead;
+- a length of time measured on the test's own clock: a busy computer makes it longer. Count what the Echo counts: the
+  microphone's sound (`cap_pos`), the output's, the times in its log;
+- the time of day, the weekday, the end of a minute: see "The time of day" below;
+- ports, broadcasts and the internet do not come into it: every test has a network of its own.
+
+**The time of day.** `tests/run.py --at "23:30" <names>` runs tests as if they had begun then, also `"12-31 23:30"` or `"forward 01:50
+Europe/Berlin"` (the day on which the clocks go forward there; `back` too). `tests/clockstep.c` puts the clock of the test and of all it
+starts forward, so nothing is changed in the test for it. `nightly.yml` runs every test into midnight, into the new year, into both
+changes of the clocks and far from UTC. What of `direct-alarm` goes by the day runs with every push at four times around midnight
+(`HOURS` in `tests/run.py`): a part of a test that does the same goes there, if it is quick.
 
 **The tests in CI.** One job, `prepare`, gets the packages the tests need (libopus, sbc-tools, mksh, netcat; their
 files under `ci-root/`, kept in the Actions cache per runner image, so apt runs only when GitHub's image is new),
 builds `make host-tests` against them and hands both on as one artifact (`tests-env`: `build/` and `ci-root/`, which
-the other jobs put on `PATH` and `LD_LIBRARY_PATH`); eight `test` jobs then run a shard each
-(`tests/run.py -j 2 --strict --shard K/8`), and two `unit` jobs half of `make unit` each (`--unit K/2`). Two tests at a
+the other jobs put on `PATH` and `LD_LIBRARY_PATH`); ten `test` jobs then run a shard each
+(`tests/run.py -j 2 --strict --shard K/10`), and two `unit` jobs half of `make unit` each (`--unit K/2`). Two tests at a
 time on a runner's four cores, and no reruns: a test that fails failed, there is no "flaky" in CI. Until 2026-12-08 all
 of them ran at once on one runner and a failure ran again alone; across 100 runs every one had some test fail under
 that load, and three races of hassmic's own hid among them as "flaky". The shards are packed by `DURATIONS` in
-`tests/run.py` (each test's time alone): a test that grows or a new one goes there (`build/test-logs/times.json` has
-what a run measured), or a shard runs long. The longest test bounds a shard (plugins-request, 216 s); the whole takes
+`tests/run.py` (each test's time): a test that grows or a new one goes there (`build/test-logs/times.json` has
+what a run measured), or a shard runs long. The longest test bounds a shard (direct, 231 s); the whole takes
 about seven minutes from the push. A failed shard uploads `test-logs-<K>` (the logs and each failed test's temporary
 files, `<name>.files/`).
 
+**The same answers as before.** `tests/direct_answers.py <hassmic-host before> <hassmic-host after>` asks two builds every kind of request of
+the settings page's AI part, good and bad, with and without a session, and compares status codes, answers, log and files (15 seconds). For a
+change that only moves code; a new kind of request goes into its list.
+
 **Checkers.** Direct mode reads what services, calendars, radio stations, tool servers and other Echos send, so its
-tests also run with GCC's checkers in hassmic: `make test-asan` (memory, undefined behavior; CI's job `checkers`, with every
+tests also run with GCC's checkers in hassmic: `make test-asan` (memory, undefined behavior; CI's job `checkers`, in two halves, with every
 push) and `make test-tsan` (races; `nightly.yml`, as it is slow enough that a test may fail by the clock alone). A test fails
 when a checker says something, at the end of its log, with `(checker)` in the table. Races that are known and
 not direct mode's are in `tests/tsan.supp`, each with its reason: add to it only what is proven not to be ours. The
 third part, `make unit-direct_fuzz`, is libFuzzer (clang) over the real parsers with the network cut off below them
-(`tests/unit/direct_fuzz.c`; its head says how an input looks), five minutes with a push and an hour each night. What it finds is left as `build/direct_fuzz-crash-*` (in
-CI the artifact `checkers-rubbish`): `build/direct_fuzz <file>` runs it again; fix it, and put the file into
+(`tests/unit/direct_fuzz.c`; its head says how an input looks), four minutes with a push and an hour each night. What it finds is left as `build/direct_fuzz-crash-*` (in
+CI the artifact `checkers-2`, of a night `nightly-rubbish-1`): `build/direct_fuzz <file>` runs it again; fix it, and put the file into
 `tests/unit/direct_fuzz/` as `fault-<what>`, where it is run first from then on. After any of these `make host-tests` brings
 the usual build back.
 

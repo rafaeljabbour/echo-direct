@@ -1,15 +1,9 @@
 /* The sets that all paired Echos have the same (src/hassmic/direct_shared.c), under ASan: several Echos in one program, each with a file of its
  * own.  What they become when one was off for long, when they are full, and what is made of a file of another version. */
 #include <assert.h>
-#include <stdarg.h>
 #include "../../src/hassmic/direct_shared.c"
 
 int clock_synced(void) { return 1; }
-void put(struct buf *b, const void *d, size_t n) { if (b->n + n + 1 > b->cap) b->p = realloc(b->p, b->cap = 2 * (b->n + n + 1)); memcpy(b->p + b->n, d, n); b->n += n; b->p[b->n] = 0; }
-void puts_(struct buf *b, const char *s) { put(b, s, strlen(s)); }
-void put_json(struct buf *b, const char *s) { puts_(b, "\""); puts_(b, s); puts_(b, "\""); }
-void putf(struct buf *b, const char *f, ...) { char t[501]; va_list a; va_start(a, f); vsnprintf(t, sizeof t, f, a); va_end(a); puts_(b, t); }
-void buf_free(struct buf *b) { free(b->p); memset(b, 0, sizeof *b); }
 
 static struct shared a = SHARED("a", "lists", "lists", 0, ENTRIES_GONE), b = SHARED("b", "lists", "lists", 0, ENTRIES_GONE), c = SHARED("c", "lists", "lists", 0, ENTRIES_GONE);
 

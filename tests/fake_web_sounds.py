@@ -106,7 +106,7 @@ async def main():
         snd = lambda: {x["id"]: x for x in page.state()["sounds"]}
         s = snd()
         check(list(s) == ["wake", "touch", "mics_off", "mics_on", "volume", "bluetooth_on", "bluetooth_off", "identify", "drop_in",
-                          "call_on", "call_off", "ring_in", "ring_out"], f"the page is told every sound one's own can stand in for: {list(s)}")
+                          "call_on", "call_off", "ring_in", "ring_out", "failed", "thinking"], f"the page is told every sound one's own can stand in for: {list(s)}")
         check(s["wake"] == {"id": "wake", "own_ms": 0, "stock": True, "max_s": 2} and s["ring_in"]["stock"] and s["ring_in"]["max_s"] == 30
               and not s["mics_off"]["stock"] and s["volume"]["max_s"] == 2,
               f"whose plays, whether Alexa's is on this firmware, how long one may be: {s['wake']}, {s['ring_in']}, {s['mics_off']}")

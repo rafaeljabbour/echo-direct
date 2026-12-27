@@ -105,12 +105,19 @@
 
 static const char *const state_names[] = { "idle", "listening", "thinking", "speaking" };
 static int use_led = 1, use_earcon = 1, no_earcons, use_volume = 1, use_bt_announce = 1, use_bt = 1;
-static unsigned sounds_off;               /* bit per sound: its own switch on the Sounds card; SND_WAKE's is use_earcon */
+static unsigned sounds_off = 1u << SND_THINKING;      /* bit per sound: its own switch on the Sounds card; SND_WAKE's is use_earcon */
 static atomic_int sounds_pending;
 static void sound_queue(enum sound s) { atomic_fetch_or(&sounds_pending, 1 << s); }                          /* played by the earcon thread */
 /* The sounds with a switch.  Not Identify or Drop In's: the one was asked for, the others say a microphone is open to
  * someone else; nor what only borrows a Bluetooth sound (web_approved, improv_authorized, arb_paired): those call sound_queue */
 static void sound_request(enum sound s) { if (!no_earcons && (s == SND_WAKE ? use_earcon : !(sounds_off >> s & 1))) sound_queue(s); }
+/* What the ring shows and nothing says, for whoever does not see it: a request failed (with the error ring), the answer
+ * takes long (thinking_tick).  Nobody asked for these by themselves, so do not disturb holds them back; at night the
+ * sounds' volume is the night's.  Lock held */
+static void sound_tells(enum sound s);
+#define THINKING_FIRST_MS 5000
+#define THINKING_AGAIN_MS 15000
+static atomic_llong thinking_at;                    /* mono_ms of the next SND_THINKING; 0: the Echo is not thinking */
 /* Setting wake_sound: off, on, or auto (issue #313): a wake word's run starts without the sound, which plays only when
  * nothing is said within the wait after the word (wakeauto.h).  The button's sound, a follow-up's and a barge-in by
  * the button play as with "on": only a wake word has a word to go straight on from */
@@ -543,6 +550,9 @@ void core_set_state(enum state s)
     else if (s == IDLE) screen_words(SCREEN_WORDS_IDLE, NULL);
     state = s; state_since = mono_ms();
     atomic_store(&busy, s != IDLE);
+    atomic_store(&thinking_at, s == THINKING ? state_since + THINKING_FIRST_MS : 0);
+    if (s != THINKING) atomic_fetch_and(&sounds_pending, ~(1 << SND_THINKING));
+    if (s == LISTENING) atomic_fetch_and(&sounds_pending, ~(1 << SND_FAILED));      /* (the last request's, still waiting: this one would hear it) */
     tell_plugins();                     /* `state` plugins hear it (plugin.c STATE): never what was said */
     /* the Echos that heard it too duck while we answer (duck.c); HA's media is no answer, a radio would hold them down */
     duck_busy(s != IDLE && !(s == SPEAKING && speak_media));
@@ -1438,6 +1448,7 @@ void core_identify(void)
 /* The page's "Play" on its Sounds card: once, at the sounds volume, whatever the wake sound setting says: it was asked for */
 void core_sound_preview(int s) { if (s >= 0 && s < SND_TIMER) sound_queue((enum sound)s); }
 
+static void sound_tells(enum sound s) { if (!dnd) sound_request(s); }
 void core_dnd_quiet(int on) { if (on != dnd) { dnd = on; fprintf(stderr, "do not disturb: %d\n", on); } }
 int core_dnd(int set)
 {
@@ -1740,6 +1751,11 @@ static void mics_on(void)
     if (state == IDLE) pipeline_start(0, 0); else wake_listen();
 }
 
+/* Whether the other Echos may leave this one out of their rounds (arb.h).  Muted in software it still hears the wake word
+ * while a timer rings, and claims it with priority (wake_heard): left out, the others would answer the "stop" meant for
+ * the ring.  With the hardware latch on the microphones give nothing, ring or not.  Lock held */
+static void arb_mute_tell(void) { arb_muted(buttons_muted() || (soft_mute && !atomic_load(&alarm_on))); }
+
 static void mute_update(int was, int sound)   /* lock held: ring, sound + Home Assistant follow the effective state */
 {
     int now = core_muted();
@@ -1749,7 +1765,7 @@ static void mute_update(int was, int sound)   /* lock held: ring, sound + Home A
     if (now) { wake_ring_clear(); req_ending(PLUGIN_REQEND_MUTED); mics_off(); req_end(); led("-s", "mics-off_on"); }
     else { led("-u", "mics-off_on"); led("-s", "mics-off_end"); mics_on(); }
     if (connected && proto->mute_changed) proto->mute_changed(now);
-    arb_muted(now);
+    arb_mute_tell();
     ultrasound_mute(now);                               /* its motion comes from the microphones too */
     tell_plugins();
 }
@@ -1808,7 +1824,7 @@ static void heard_end(void)
 {
     const int lg = log_on(LOG_REQUESTS);                /* one look for the line's pieces */
     if (lg) fprintf(stderr, "end of request: heard here (talker %.1f dBFS, nothing within %.0f dB of it for %d ms; ",
-            mic_end.talker_db, micend_margin(mic_end.mode), micend_hold_ms(mic_end.mode));
+            mic_end.talker_db, micend_margin(mic_end.mode), mic_end.quiet * 10);
     if (lg && mic_end.vad_frames) fprintf(stderr, "Amazon's VAD heard no speech in %d of %d loud frames)\n", mic_end.vad_vetoed, mic_end.vad_frames);
     else if (lg) fprintf(stderr, "no VAD in the stream)\n");
     req_ending(PLUGIN_REQEND_HEARD_HERE);
@@ -1896,7 +1912,10 @@ int core_error(void)
         atomic_store(&retry_at, now + retry_ms);
         fprintf(stderr, "pipeline: the run failed before any wake word, the next in %d ms\n", retry_ms);
         if (fresh && !dnd) led("-s", "anim_start_error_short");
-    } else led("-s", "anim_start_error_short");
+    } else {
+        led("-s", "anim_start_error_short");
+        if (!barge_in) sound_tells(SND_FAILED);     /* (else a request follows at once, and would hear it) */
+    }
     req_ending(PLUGIN_REQEND_ERROR); core_pipeline_finish();
     return 1;
 }
@@ -1979,6 +1998,7 @@ static void trigger(int touch, uint64_t from)
             fprintf(stderr, "%s: %s, nothing started\n", touch ? "button" : "wake word",
                     connected ? "a client is linked, no voice assistant running" : "no Home Assistant link");
             led("-s", "anim_start_error_short");
+            sound_tells(SND_FAILED);
         }
     } else if (state == IDLE && !touch && stopped_now()) {
         LOGT(LOG_REQUESTS, "stop: came during the round, nothing started\n");
@@ -2017,7 +2037,7 @@ static int music_stop(void)
 {
     int paused = 0, n = atomic_load(&nsources);
     for (int i = 0; i < n; i++) if (sources[i]->stop) paused |= sources[i]->stop();     /* all: one may not have heard it yet */
-    if (paused) music_stopped_ms = mono_ms();
+    if (paused) { music_stopped_ms = mono_ms(); duck_sleep(0); }
     return paused;
 }
 
@@ -2424,6 +2444,7 @@ static void send_out(const int16_t *pcm, size_t n, int sound)
     /* -D: the reply is our own sound too.  The echo canceller leaves a trace of it that the gain would bring up to
      * speech level (up to +36 dB), and the client would answer it as the talker */
     mic_gain.hold = sound || (core_duplex && atomic_load(&tts_on));
+    mic_end.listen_on = proto->listen_on && proto->listen_on();
     micend_run(&mic_end, pcm, n, mic_gain.hold);        /* the level as heard, before the gain; heard_end() acts on it */
     switch (wakeauto_run(&wake_auto, pcm, n, mic_gain.hold)) {      /* setting wake_sound "auto" */
     case WAKEAUTO_PAUSE:
@@ -3377,6 +3398,8 @@ static void alarm_set(int on)          /* lock held */
     if (on) wake_ring_clear();
     led(on ? "-s" : "-u", "ready-timer");
     playback_hint();
+    arb_mute_tell();                    /* before the ring's messages: muted, we take part while it rings */
+    duck_ring(on);
     ringstop_ringing(on);               /* the other Echos may end it (timer_stop_from_others, issue #161) */
     if (!on && ring_saying) core_tts_flush();
 }
@@ -3737,7 +3760,7 @@ static int music_button(void)
 {
     int n = atomic_load(&nsources);
     for (int round = 0; round < 2; round++)
-        for (int i = 0; i < n; i++) if (sources[i]->button && sources[i]->button(round)) return 1;
+        for (int i = 0; i < n; i++) if (sources[i]->button && sources[i]->button(round)) { if (!round) duck_sleep(0); return 1; }
     return 0;
 }
 
@@ -3747,6 +3770,20 @@ static int music_skip(int dir)
     for (int i = 0; i < n; i++) if (sources[i]->skip && sources[i]->skip(dir)) return 1;
     return 0;
 }
+
+/* the volume thread, five times a second: the end of the music's sleep timer (duck.c), which goes with the music: a minute after that was
+ * stopped or ended by itself, the timer is gone too, not left for what somebody plays an hour later */
+#define SLEEP_FORGET_TICKS 300
+static void sleep_tick(void)
+{
+    static int silent;
+    if (!duck_sleep_left()) { silent = 0; return; }
+    silent = atomic_load(&music_on) || call_claimed() != CALL_NOBODY ? 0 : silent + 1;
+    if (silent >= SLEEP_FORGET_TICKS) duck_sleep(0);
+    else if (duck_sleep_over()) { pthread_mutex_lock(&core_lock); if (music_stop()) fprintf(stderr, "music: off, as the sleep timer said\n"); pthread_mutex_unlock(&core_lock); }
+}
+
+int core_music_playing(void) { return atomic_load(&music_on) != 0; }
 
 /* lock held: "pause", "play", "next" or "previous" to whatever plays or played here; 0: nothing took it */
 int core_music_do(const char *what)
@@ -3822,6 +3859,16 @@ static int preview_go(void)
  * one playing over a pipeline stays: the wake sound).  Shorter ones finish, as they always did: volume ticks must not
  * cut each other */
 #define CHIME_FINISHES_MS 2000
+/* SND_THINKING is over with the thinking, at once: the answer comes, or somebody speaks */
+static int thinking_go(void) { return atomic_load(&thinking_at) != 0; }
+static void thinking_tick(void)
+{
+    long long at = atomic_load(&thinking_at);
+    if (!at || mono_ms() < at) return;
+    pthread_mutex_lock(&core_lock);
+    if (atomic_compare_exchange_strong(&thinking_at, &at, mono_ms() + THINKING_AGAIN_MS)) sound_tells(SND_THINKING);
+    pthread_mutex_unlock(&core_lock);
+}
 static int chime_busy;
 static int chime_go(void)
 {
@@ -3839,7 +3886,7 @@ static void *earcon_thread(void *arg)
     static short tone[N], beep[N];
     static const char *const snd_names[SND_COUNT] = { "wake", "touch", "mics off", "mics on", "volume", "bluetooth connected",
                                                                 "bluetooth disconnected", "identify", "drop in", "call connected",
-                                                                "call ended", "incoming call", "outgoing call", "timer", "alarm",
+                                                                "call ended", "incoming call", "outgoing call", "failed", "thinking", "timer", "alarm",
                                                                 "own timer sound" };
     (void)arg;
     for (int i = 0; i < N; i++) {           /* 120 ms rising two-tone blip with 10 ms fades */
@@ -3864,7 +3911,8 @@ static void *earcon_thread(void *arg)
                 if (quiet) pcm = quiet;
                 sound_start();
                 earsup_play(pcm, n, rate, cap_clock());
-                if (n > (size_t)rate * CHIME_FINISHES_MS / 1000) { chime_busy = atomic_load(&busy); play_earcon_while(pcm, n, rate, chime_go); }
+                if (s == SND_THINKING && thinking_go()) play_earcon_while(pcm, n, rate, thinking_go);      /* (else the page plays it) */
+                else if (n > (size_t)rate * CHIME_FINISHES_MS / 1000) { chime_busy = atomic_load(&busy); play_earcon_while(pcm, n, rate, chime_go); }
                 else play_earcon(pcm, n, rate);
                 sound_over();
                 free(quiet);
@@ -3881,7 +3929,11 @@ static void *earcon_thread(void *arg)
         if (atomic_load(&alarm_on) || pv) {             /* timer finished: its sound, or a triple blip every 1.2 s, until the ring time */
             if (!pv && mono_ms() > atomic_load(&alarm_until)) {
                 pthread_mutex_lock(&core_lock);
-                if (mono_ms() > atomic_load(&alarm_until)) core_alarm_stop("rang out");     /* not a timer that just came */
+                if (mono_ms() > atomic_load(&alarm_until)) {        /* not a timer that just came */
+                    char names[256];
+                    if (proto->rang_out && core_timers_ringing(names, sizeof names)) proto->rang_out(names);
+                    core_alarm_stop("rang out");
+                }
                 pthread_mutex_unlock(&core_lock);
             } else if (!atomic_load(&busy)) {
                 int ts = atomic_load(&alarm_wakes) ? TIMER_SOUND_ALARM : atomic_load(&timer_sound); const short *pcm = beep; size_t n = N; unsigned rate = RATE;
@@ -4792,6 +4844,8 @@ static void *volume_led_thread(void *arg)
             pthread_mutex_unlock(&core_lock);
         }
         ring_tick();
+        thinking_tick();
+        sleep_tick();
         fake_phone();
         if (tick % 5 == 0) rd_tick();               /* root's answer to designs applied on the settings page */
         if (tick % 5 == 2) live_names_check();

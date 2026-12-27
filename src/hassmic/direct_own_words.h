@@ -49,6 +49,8 @@ OWN(TWICE, "{message} Again: {message}")
 OWN(SMOKE, "I may have heard a smoke or carbon monoxide alarm. Please check.")
 OWN(GLASS, "I may have heard glass breaking. Please check.")
 OWN(MOTION, "You asked me to tell you when something moves: I just noticed movement.")
+/* on the phone alone: {names} is what the user called the alarm or the timer, or several, as in "pasta, 5 min" */
+OWN(RANG_OUT, "It rang, and nobody stopped it: {names}.")
 /* from another Echo */
 OWN(FROM_ROOM, "From {room}: {message}")
 OWN(FROM_HOME, "Announcement: {message}")

@@ -51,21 +51,16 @@
  *   page; and the Echo's public key comes from GET /api/hello unsigned.
  *
  * The page may come from another Echo: answers allow any origin (CORS), as the signature, not a cookie, is what counts.
+ * What /api/hello says without one goes by who asks (hello_for).
  */
 #include "web.h"
 #include "core.h"
 #include "direct.h"
-#include "direct_calendar.h"
-#include "direct_lists.h"
-#include "direct_notes.h"
-#include "direct_past.h"
 #include "direct_peers.h"
 #include "direct_radio.h"
 #include "direct_serve.h"
 #include "direct_phone.h"
-#include "direct_trust.h"
 #include "direct_sense.h"
-#include "direct_tools.h"
 #include "clock.h"
 #include "sntp.h"
 #include "adbwifi.h"
@@ -81,6 +76,7 @@
 #include "a2dp.h"
 #include "mww.h"
 #include "plugin.h"
+#include "plugin_net.h"
 #include "plugmsg.h"
 #include "plugin_index.h"
 #include "plugin_fetch.h"
@@ -106,12 +102,15 @@
 #include <ctype.h>
 #include "mass.h"
 #include "screen.h"
-#include "sendspin.h"
+#include <arpa/inet.h>
 #include <errno.h>
+#include <ifaddrs.h>
 #include <limits.h>
 #include <fcntl.h>
 #include <math.h>
+#include <net/if.h>
 #include <netinet/in.h>
+#include <poll.h>
 #include <pthread.h>
 #include <stdatomic.h>
 #include <stdarg.h>
@@ -206,7 +205,15 @@ static void hold_save(long long now);
 static void hold_flush(int armed);
 static void hold_poke(void);
 static struct { uint32_t addr; long long at; int n; } asks[8], asks_all;      /* lk: ask_rate */
-static atomic_int nconn;
+/* The connections served.  A request must be here whole by `until`: the head within REQ_HEAD_MS of the connection, a
+ * body within that much again and the time its length takes at REQ_RATE; and never REQ_HEAD_MS without a byte.  A
+ * browser opens connections ahead of need and leaves them silent, so with every place taken the one whose time is up
+ * first goes for a newcomer: a silent one before a file on its way.  Once the request is here (until 0) it is served */
+#define REQ_HEAD_MS 10000
+#define REQ_RATE    4                /* bytes a millisecond: a 1 MB model over a bad Wi-Fi has over four minutes */
+static struct conn { int fd, used, gone; long long until; } conns[MAX_CONN];    /* conn_lk */
+static pthread_mutex_t conn_lk = PTHREAD_MUTEX_INITIALIZER;     /* never held while another is taken */
+static pthread_cond_t conn_cv = PTHREAD_COND_INITIALIZER;       /* a place is free */
 static char start_id[17];           /* new at every start: the page knows a restart from an answer of the old process */
 /* A note of the owner's ("Kitchen, by the window"), shown under the name (issue #153): the name is the model and the
  * MAC's end, and several Echos of one model told apart only by six hex digits.  In state/note, one line; in the
@@ -1219,7 +1226,7 @@ static const char *login_ask(const uint8_t pub[32], const char *label, uint32_t 
 
 /* ---------------------------------------------------------------- HTTP */
 
-struct req { char method[8], path[256], pub[80], ctr[24], mac[48], ticket[24], origin[8], bearer[64], mcp[3][64]; char *body; size_t blen; };
+struct req { char method[8], path[256], pub[80], ctr[24], mac[48], ticket[24], origin[96], bearer[64], mcp[3][64]; char *body; size_t blen; };
 
 static int send_all(int fd, const void *p, size_t n)
 {
@@ -1287,11 +1294,31 @@ static int approved_key(const char *hexpub)
     return ok;
 }
 
-static int read_request(int fd, struct req *r)
+/* what is left of the request has until UNTIL (0: it is here).  -1: a newcomer has the place */
+static int conn_until(struct conn *c, long long until)
+{
+    pthread_mutex_lock(&conn_lk); int gone = c->gone; if (!gone) c->until = until; pthread_mutex_unlock(&conn_lk);
+    return gone ? -1 : 0;
+}
+
+/* recv() within the connection's time; <= 0: closed, out of time or silent */
+static ssize_t recv_by(struct conn *c, void *p, size_t n)
+{
+    struct pollfd f = { c->fd, POLLIN, 0 }; long long quiet = now_ms() + REQ_HEAD_MS;
+    for (;;) {
+        pthread_mutex_lock(&conn_lk); long long until = c->gone ? 0 : c->until; pthread_mutex_unlock(&conn_lk);
+        long long left = (until < quiet ? until : quiet) - now_ms(); int k;
+        if (left <= 0 || !(k = poll(&f, 1, (int)left))) return -1;
+        if (k > 0) return recv(c->fd, p, n, 0);
+        if (errno != EINTR) return -1;
+    }
+}
+
+static int read_request(struct conn *c, struct req *r)
 {
     char hdr[8192]; size_t n = 0; char *end = NULL, *line, *save; long cl = 0;
     while (n < sizeof hdr - 1 && !end) {
-        ssize_t k = recv(fd, hdr + n, sizeof hdr - 1 - n, 0);
+        ssize_t k = recv_by(c, hdr + n, sizeof hdr - 1 - n);
         if (k <= 0) return -1;
         n += (size_t)k; hdr[n] = 0;
         end = strstr(hdr, "\r\n\r\n");
@@ -1321,11 +1348,12 @@ static int read_request(int fd, struct req *r)
              : !strcmp(r->path, "/api/timer-sound") || !strncmp(r->path, "/api/sound/", 11) || !strncmp(r->path, "/api/sound-pack/", 16) ? SOUND_CUSTOM_MAX : WEB_BODY_MAX;
     int peer = !strcmp(r->path, "/api/direct-peer") && cl <= WEB_PEER_MAX;
     if (cl < 0 || (cl > WEB_BODY_MAX && !peer && (cl > max || !approved_key(r->pub)))) return -2;
-    if (!(r->body = malloc((size_t)cl + 1))) return -1;
+    if (conn_until(c, now_ms() + REQ_HEAD_MS + cl / REQ_RATE) || !(r->body = malloc((size_t)cl + 1))) return -1;
     size_t have = n - hl < (size_t)cl ? n - hl : (size_t)cl;
     memcpy(r->body, hdr + hl, have);
-    while (have < (size_t)cl) { ssize_t k = recv(fd, r->body + have, (size_t)cl - have, 0); if (k <= 0) { free(r->body); r->body = NULL; return -1; } have += (size_t)k; }
+    while (have < (size_t)cl) { ssize_t k = recv_by(c, r->body + have, (size_t)cl - have); if (k <= 0) { free(r->body); r->body = NULL; return -1; } have += (size_t)k; }
     r->body[cl] = 0; r->blen = (size_t)cl;
+    if (conn_until(c, 0)) { free(r->body); r->body = NULL; return -1; }
     return 0;
 }
 
@@ -1399,6 +1427,20 @@ void web_note_load(void)
     pthread_mutex_lock(&note_lk); note_clean(note, t, strlen(t)); pthread_mutex_unlock(&note_lk);
 }
 
+void web_url(char *out, size_t n)
+{
+    struct ifaddrs *ifa, *i; out[0] = 0;
+    if (!core_web_port || getifaddrs(&ifa)) return;
+    for (i = ifa; i; i = i->ifa_next) {
+        char a[INET_ADDRSTRLEN];
+        if (!i->ifa_addr || i->ifa_addr->sa_family != AF_INET || (i->ifa_flags & IFF_LOOPBACK)) continue;
+        if (!inet_ntop(AF_INET, &((struct sockaddr_in *)i->ifa_addr)->sin_addr, a, sizeof a)) continue;
+        snprintf(out, n, "http://%s:%d", a, core_web_port);
+        break;
+    }
+    freeifaddrs(ifa);
+}
+
 void web_note(char *out, size_t cap) { pthread_mutex_lock(&note_lk); snprintf(out, cap, "%s", note); pthread_mutex_unlock(&note_lk); }
 
 void web_bluetooth_name(char *out, size_t cap)
@@ -1426,18 +1468,35 @@ static int note_save(const char *s, size_t len)
 
 /* members: the Echos of our network (for the login page's "through another Echo"; what beacons say anyway).
  * port: the page's own, which it calls the other Echos on; the URL it was opened at may be a reverse proxy's (80, 443) */
-static size_t hello_json(char *o, size_t cap, int members)
+/* Whom the answer is for: any web page; the login page, a page at home, a program; the page once logged in (state_json,
+ * which has the members itself) */
+enum { HELLO_ANY, HELLO_HOME, HELLO_IN };
+static size_t hello_json(char *o, size_t cap, int whom)
 {
     char p[65], name[160], node[160], nt[NOTE_MAX * 2 + 8]; size_t n;    /* no control characters in it: 2 bytes a byte at most */
     hex(p, pk, 32); jesc(name, sizeof name, core_name); jesc(node, sizeof node, core_node_name());
     pthread_mutex_lock(&note_lk); jesc(nt, sizeof nt, note); pthread_mutex_unlock(&note_lk);
-    n = (size_t)snprintf(o, cap, "{\"name\":\"%s\",\"node\":\"%s\",\"note\":\"%s\",\"model\":\"%s\",\"codename\":\"%s\",\"version\":\"%s\",\"pub\":\"%s\",\"start\":\"%s\",\"port\":%d",
-                         name, node, nt, board.model, board.codename, VERSION, p, start_id, core_web_port);
+    n = (size_t)snprintf(o, cap, "{\"name\":\"%s\",\"node\":\"%s\",\"pub\":\"%s\",\"start\":\"%s\",\"port\":%d", name, node, p, start_id, core_web_port);
+    if (whom != HELLO_ANY && n < cap) n += (size_t)snprintf(o + n, cap - n, ",\"note\":\"%s\",\"model\":\"%s\",\"codename\":\"%s\"", nt, board.model, board.codename);
+    if (whom == HELLO_IN && n < cap) n += (size_t)snprintf(o + n, cap - n, ",\"version\":\"%s\"", VERSION);
     /* no action button (board.action_combo): the page names what stands in for it */
     if (board.action_combo && n < cap) n += (size_t)snprintf(o + n, cap - n, ",\"action\":\"volume_keys\"");
-    if (members && n < cap) { n += (size_t)snprintf(o + n, cap - n, ",\"members\":"); if (n < cap) n += arb_members_json(o + n, cap - n); }
+    if (whom == HELLO_HOME && n < cap) { n += (size_t)snprintf(o + n, cap - n, ",\"members\":"); if (n < cap) n += arb_members_json(o + n, cap - n); }
     if (n < cap) n += (size_t)snprintf(o + n, cap - n, "}");
     return n < cap ? n : cap - 1;
+}
+
+/* /api/hello, unsigned.  A browser names the page that asks (Origin) unless it is this Echo's own.  Another Echo's is
+ * at a private address or a .local name, which no web site has; behind a proxy or another name it cannot be told from
+ * a web site, and gets what a login takes */
+static int hello_for(const struct req *r)
+{
+    char h[sizeof r->origin]; struct in_addr a; size_t n;
+    if (!r->origin[0]) return HELLO_HOME;
+    if (strlen(r->origin) == sizeof r->origin - 1 || strncmp(r->origin, "http://", 7)) return HELLO_ANY;    /* (cut short: its end is not known) */
+    snprintf(h, sizeof h, "%s", r->origin + 7); h[strcspn(h, ":")] = 0; n = strlen(h);
+    if (inet_pton(AF_INET, h, &a) == 1) return pnet_local(a.s_addr) || ntohl(a.s_addr) >> 24 == 127 ? HELLO_HOME : HELLO_ANY;
+    return !strcmp(h, "localhost") || (n > 6 && !strcasecmp(h + n - 6, ".local")) ? HELLO_HOME : HELLO_ANY;
 }
 
 /* root's kiosk_tick keeps this file while the Kiosk Satellite app is installed: the daemon's user cannot read packages.list */
@@ -1490,7 +1549,7 @@ static void state_json(int fd, const struct req *r, const uint8_t me[32])
     int whisper_refused = davs_refused("whisper");          /* davs.c's lock, never under core_lock */
     if (!o) { respond_json(fd, 503, "{}"); return; }
     n = app(o, n, cap, "{\"device\":");
-    n += hello_json(o + n, cap - n, 0);
+    n += hello_json(o + n, cap - n, HELLO_IN);
     pthread_mutex_lock(&core_lock);
     /* volume: the main one, for the page's Volume card to say what each kind of audio plays at now */
     /* night: night mode's time now, and the Echo's clock it goes by (minutes since midnight, -1 not set yet) */
@@ -1571,10 +1630,10 @@ static void state_json(int fd, const struct req *r, const uint8_t me[32])
         n = app(o, n, cap, ",\"dropin\":{\"state\":\"%s\",\"peer\":\"%s\",\"result\":\"%s\",\"attempt\":%u}",
                               dropin_states[st], peer, res >= 0 ? dropin_results[res] : "", at); }   /* peer: a node, [a-z0-9-] */
     n = app(o, n, cap, ",\"wifi\":"); n += wifi_current_json(o + n, cap - n);
-    if (screen_present()) {                                       /* the screen: its home app, its music pages */
+    if (screen_present()) {                                       /* the screen: its home app */
         n = app(o, n, cap, ",\"screen\":"); n += screen_status_json(o + n, cap - n);
-        n = app(o, n, cap, ",\"mass\":"); n += mass_status_json(o + n, cap - n);
     }
+    if (screen_present() || mass_on()) { n = app(o, n, cap, ",\"mass\":"); n += mass_status_json(o + n, cap - n); }
     /* plugins that came here from another Echo without this Echo's button, until dismissed (5.4: said where the
      * owner sees it without looking for it: the page shows them on every page) */
     n = app(o, n, cap, ",\"plugins_synced\":"); n += syn_json(o + n, cap - n, me);
@@ -2291,7 +2350,7 @@ static void mass_api(int fd, struct req *r)
 {
     char uh[600] = "", th[5000] = "", url[260] = ""; uint8_t sealed[2400], tok[2401]; int tl = 0, ul = 0;
     if (!signed_ok(r, 1)) { respond_json(fd, 401, "{\"error\":\"not logged in\"}"); return; }
-    if (!screen_present() || strcmp(r->method, "POST")) { respond_sjson(fd, r, 404, "{\"error\":\"not found\"}"); return; }
+    if ((!screen_present() && !mass_on()) || strcmp(r->method, "POST")) { respond_sjson(fd, r, 404, "{\"error\":\"not found\"}"); return; }
     if (sscanf(r->body, "%599s %4999s", uh, th) != 2 || (strcmp(uh, "-") && (ul = unhex_any((uint8_t *)url, sizeof url - 1, uh)) < 0)
         || (strcmp(th, "-") && strcmp(th, "=") && ((tl = unhex_any(sealed, sizeof sealed, th)) < 0 || unseal(r, sealed, (size_t)tl, tok)))) {
         respond_sjson(fd, r, 400, "{\"error\":\"bad request\"}"); return;
@@ -2322,97 +2381,22 @@ static void respond_secret(int fd, struct req *r, const char *name, char *secret
 }
 
 /* /api/direct  GET   direct mode's settings, never a key (only whether there is one), its last trouble, how each service did last
- *              POST  "save <hex>"      the settings as JSON, sealed (seal2: they hold keys) -> as GET; what it changed is tested.
- *                                      "rev" as GET gave it; 409: something else was saved since
- *                    "test <what>"     listen, speak, an AI's number, live-<its number> or connection-<number>, in the background: GET has the outcome; calendar-<number>, before the answer
- *                    "speech home" | "speech cloud" | "speech saved"   which speech service comes first
- *                    "plan {...}"      a reminder or routine, as the AIs set one: "text", "at", "repeat", "carry_out"; with "alarm": true an alarm; with "number" and "kind" it changes that one, as change_timer does (direct_plans.c)
- *                    "cancel <number>"   a timer, alarm, reminder or routine ("timers" of GET); 0: all
- *                    "ring stop" | "ring snooze"   what rings now
- *                    "remember <text>" | "forget <number>"   what the AIs are told with every question ("notes" of GET, direct_notes.c); 0: all
- *                    "calendar add <hex>"   {title, url}, sealed as "save" is; read before it is kept (direct_calendar.c) | "calendar remove <title>"
- *                    "trust <host:port> <fingerprint>" | "untrust <host:port>"   the certificate a server at home showed last ("certs" of GET, trust.h)
- *                    "update look" | "update install"   the newest version on the channel "Online updates" (update.c): "update" of GET has how it goes
- *                    "disconnect"      the phones connected by Bluetooth let go (a2dp_leave_now)
- *                    "copy"            all that "save" sets goes to the other Echos of the network, sealed -> peers_give()
- *                    "wake <id>"       the wake word ("wake" of GET)
- *                    "pairing"         this Echo's Sendspin pairing token, for Music Assistant, sealed for this browser alone
- *                                      (seal2 "hassmic seal back 3") -> {"pairing": {"nonce", "sealed"}}; direct mode only: with
- *                                      Home Assistant that hands it over (proto_esphome.c)
- *                    "learn on" | "learn off"   the AI keeps facts by itself once a conversation is over ("learns")
- *                    "past on" | "past off" | "past forget"   questions and answers are kept to be looked up (direct_past.c, "past"); off deletes them
- *                    "serve on" | "serve off"   other programs may use the Echo (direct_serve.c); on: {"token": {"nonce", "sealed"}}, as above
- *                    "connect direct" | "connect ha"   how the Echo answers; it starts again.  All signed */
+ *              POST  what the page asks (direct_page.c has the words) -> as GET, or a secret: {<name>: {"nonce", "sealed"}}.  All signed */
 static void direct_api(int fd, struct req *r)
 {
-    int post = !strcmp(r->method, "POST"), code = 400; char err[300] = "", ej[640], o[700], what[20] = ""; uint8_t pub[32];
+    int post = !strcmp(r->method, "POST"), n; char ej[640], o[700]; uint8_t pub[32]; struct direct_done d = { 0 };
     if (!signed_ok(r, post)) { respond_json(fd, 401, "{\"error\":\"not logged in\"}"); return; }
-    int add = post && !strncmp(r->body, "calendar add ", 13);
-    if (add || (post && !strncmp(r->body, "save ", 5))) {
-        const char *sealed = r->body + (add ? 13 : 5); size_t cap = strlen(sealed) / 2 + 1; char *t = calloc(1, cap); int n = -1;
+    size_t at = post ? direct_sealed(r->body) : 0;
+    if (at) {
+        const char *sealed = r->body + at; size_t cap = strlen(sealed) / 2 + 1; char *t = calloc(1, cap);
         if (!t) { respond_sjson(fd, r, 503, "{\"error\":\"no memory\"}"); return; }
-        if ((n = unhex_any((uint8_t *)t, cap - 1, sealed)) < 0 || unhex(pub, r->pub, 32) || seal2(pub, r->ctr, NULL, "hassmic seal 2", (uint8_t *)t, (size_t)n)) snprintf(err, sizeof err, "bad request");
-        else if (add) calendar_add(t, err, sizeof err);
-        else if (direct_save(t, err, sizeof err) == -2) code = 409;
+        int shut = (n = unhex_any((uint8_t *)t, cap - 1, sealed)) < 0 || unhex(pub, r->pub, 32) || seal2(pub, r->ctr, NULL, "hassmic seal 2", (uint8_t *)t, (size_t)n);
+        direct_do(r->body, shut ? NULL : t, &d);
         crypto_wipe(t, cap); free(t);
-    } else if (post && sscanf(r->body, "test %19s", what) == 1) {
-        int i; if (sscanf(what, "calendar-%d", &i) == 1 ? calendar_try(i) : direct_try(what)) snprintf(err, sizeof err, "there is nothing like that to test, or it is being tested");
-    } else if (post && (!strcmp(r->body, "connect direct") || !strcmp(r->body, "connect ha"))) {
-        int rc = direct_connect(r->body[8] == 'd');
-        if (rc) snprintf(err, sizeof err, "%s", rc == -2 ? "add an AI first" : "the Echo could not be asked to start again");
-    } else if (post && sscanf(r->body, "speech %19s", what) == 1) {
-        if (direct_speech(what)) snprintf(err, sizeof err, "bad request");
-    } else if (post && !strncmp(r->body, "plan ", 5)) {
-        plans_page(r->body + 5, err, sizeof err);
-    } else if (post && (!strcmp(r->body, "ring stop") || !strcmp(r->body, "ring snooze"))) {
-        time_t then;
-        if (!plans_ring(r->body[6] == 'n' ? PLANS_SNOOZE_MIN : 0, &then)) snprintf(err, sizeof err, "it is over already");
-    } else if (post && !strncmp(r->body, "cancel ", 7) && isdigit((unsigned char)r->body[7]) && strspn(r->body + 7, "0123456789") == strlen(r->body + 7) && strlen(r->body + 7) < 10) {
-        if (!plans_cancel(atoi(r->body + 7))) snprintf(err, sizeof err, "it is over already");
-    } else if (post && !strncmp(r->body, "remember ", 9)) {
-        int number; const char *why = notes_add(r->body + 9, &number);
-        if (why) snprintf(err, sizeof err, "%s", why);
-    } else if (post && !strncmp(r->body, "list ", 5)) {
-        lists_page(r->body + 5, err, sizeof err);
-    } else if (post && sscanf(r->body, "forget %9[0-9]", what) == 1) {
-        if (!atoi(what)) direct_unlearn();
-        if (!notes_forget(atoi(what))) snprintf(err, sizeof err, "it is forgotten already");
-    } else if (post && (!strcmp(r->body, "learn on") || !strcmp(r->body, "learn off"))) {
-        int on = r->body[7] == 'n'; if (notes_learning(on) != on) snprintf(err, sizeof err, "it could not be saved"); if (!on) direct_unlearn();
-    } else if (post && (!strcmp(r->body, "past on") || !strcmp(r->body, "past off") || !strcmp(r->body, "past forget"))) {
-        if (r->body[5] == 'f' ? past_forget() : past_switch(r->body[6] == 'n')) snprintf(err, sizeof err, "it could not be saved");
-    } else if (post && !strncmp(r->body, "calendar remove ", 16)) {
-        if (calendar_remove(r->body + 16)) snprintf(err, sizeof err, "it is gone already");
-    } else if (post && (!strncmp(r->body, "trust ", 6) || !strncmp(r->body, "untrust ", 8))) {
-        certs_page(r->body, err, sizeof err);
-    } else if (post && (!strcmp(r->body, "update look") || !strcmp(r->body, "update install"))) {
-        if (!direct_running() || update_channel(-1) == UPDATE_OFF) snprintf(err, sizeof err, "online updates are off");
-        else if (r->body[7] == 'l') update_check();
-        else { fprintf(stderr, "web: the newest version is to be installed\n"); update_install(); }
-    } else if (post && !strcmp(r->body, "copy")) {
-        char *s = direct_give();
-        respond_sjson(fd, r, s ? 200 : 503, s ? s : "{\"error\":\"no memory\"}"); free(s); return;
-    } else if (post && !strcmp(r->body, "disconnect")) {
-        if (a2dp_leave_now() < 0) snprintf(err, sizeof err, "Bluetooth audio is not available");
-    } else if (post && !strcmp(r->body, "pairing")) {
-        char token[160];
-        if (!direct_running() || !core_sendspin_port) { respond_sjson(fd, r, 404, "{\"error\":\"not found\"}"); return; }
-        sendspin_pairing_token(token, sizeof token);
-        fprintf(stderr, "web: the pairing token was shown on the settings page\n");
-        respond_secret(fd, r, "pairing", token); return;
-    } else if (post && (!strcmp(r->body, "serve on") || !strcmp(r->body, "serve off"))) {
-        char token[SERVE_TOKEN] = ""; int on = r->body[7] == 'n';
-        if (serve_switch(on, token)) snprintf(err, sizeof err, "the Echo could not save it");
-        else {
-            fprintf(stderr, "web: other programs may use this Echo: %s\n", on ? "yes, with a new token" : "no");
-            if (on) { respond_secret(fd, r, "token", token); return; }
-        }
-    } else if (post && !strncmp(r->body, "wake ", 5)) {
-        int rc = direct_wake(r->body + 5);
-        if (rc) snprintf(err, sizeof err, rc == -2 ? "that word starts a live conversation: choose another one for that first" : "this Echo has no such wake word");
-    } else if (post) snprintf(err, sizeof err, "bad request");
-    if (err[0]) { jesc(ej, sizeof ej, err); snprintf(o, sizeof o, "{\"error\":\"%s\"}", ej); respond_sjson(fd, r, code, o); return; }
-    char *s = direct_status();
+    } else if (post) direct_do(r->body, NULL, &d);
+    if (d.code) { jesc(ej, sizeof ej, d.err); snprintf(o, sizeof o, "{\"error\":\"%s\"}", ej); respond_sjson(fd, r, d.code, o); return; }
+    if (d.name) { respond_secret(fd, r, d.name, d.secret); return; }
+    char *s = d.json ? d.json : direct_status();
     if (!s) { respond_sjson(fd, r, 503, "{\"error\":\"no memory\"}"); return; }
     respond_sjson(fd, r, 200, s); free(s);
 }
@@ -2469,6 +2453,7 @@ static void sense_api(int fd, struct req *r)
 
 /* /api/phone   GET   whether a phone is set up, how the last text did (direct_phone.c); of its address only the server
  *              POST  "save <hex>"   {"phone": address, "" for none}, sealed (seal2) -> as GET
+ *                    "rings on" | "rings off"   a text when a ring ended and nobody had stopped it -> as GET
  *                    "test" | "ring"   a text to the phone, in the background: GET has the outcome.  All signed */
 static void phone_api(int fd, struct req *r)
 {
@@ -2479,6 +2464,8 @@ static void phone_api(int fd, struct req *r)
         if (n < 0 || unhex(pub, r->pub, 32) || seal2(pub, r->ctr, NULL, "hassmic seal 2", (uint8_t *)t, (size_t)n)) snprintf(err, sizeof err, "bad request");
         else phone_save(t, err, sizeof err);
         crypto_wipe(t, sizeof t);
+    } else if (post && (!strcmp(r->body, "rings on") || !strcmp(r->body, "rings off"))) {
+        if (phone_rings(r->body[7] == 'n')) snprintf(err, sizeof err, "it could not be saved");
     } else if (post && (!strcmp(r->body, "test") || !strcmp(r->body, "ring"))) {
         if (phone_try(r->body[0] == 'r')) snprintf(err, sizeof err, "set up a phone first, or wait for the last test");
     } else if (post) snprintf(err, sizeof err, "bad request");
@@ -4263,12 +4250,12 @@ static void updates_gate(char *body, char *why, size_t cap)
     }
 }
 
-static void handle(int fd)
+static void handle(struct conn *c)
 {
-    struct req r; int e; uint8_t pub[32];
+    struct req r; int e, fd = c->fd; uint8_t pub[32];
     struct timeval tv = { 10, 0 };
-    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv); setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv);
-    if ((e = read_request(fd, &r))) { if (e == -2) respond_json(fd, 413, "{\"error\":\"too large\"}"); return; }
+    setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv);
+    if ((e = read_request(c, &r))) { if (e == -2) respond_json(fd, 413, "{\"error\":\"too large\"}"); return; }
     char *q = strchr(r.path, '?'); if (q) *q = 0;       /* no query strings in what we serve */
 
     if (!strcmp(r.method, "OPTIONS")) respond(fd, 204, "text/plain", NULL, NULL, 0);
@@ -4280,7 +4267,7 @@ static void handle(int fd)
         }
         if (!found) respond_json(fd, 404, "{\"error\":\"not found\"}");
     }
-    else if (!strcmp(r.path, "/api/hello")) { char o[HELLO_MAX]; hello_json(o, sizeof o, 1); respond_json(fd, 200, o); }
+    else if (!strcmp(r.path, "/api/hello")) { char o[HELLO_MAX]; hello_json(o, sizeof o, hello_for(&r)); respond_json(fd, 200, o); }
     else if (!strncmp(r.path, "/api/vouch/", 11) && !strcmp(r.method, "POST")) vouch_api(fd, &r);
     else if (!strcmp(r.path, "/api/login") && !strcmp(r.method, "POST")) {
         /* body: "<browser key hex> <label>" */
@@ -4444,12 +4431,38 @@ static void handle(int fd)
     free(r.body);
 }
 
+/* (closed under the lock: a place taken is shut down by its number, which must not be another's by then) */
+static void conn_end(struct conn *c)
+{
+    pthread_mutex_lock(&conn_lk); close(c->fd); c->used = 0; pthread_cond_signal(&conn_cv); pthread_mutex_unlock(&conn_lk);
+}
+
 static void *conn_thread(void *arg)
 {
-    int fd = (int)(long)arg;
-    handle(fd); close(fd);
-    atomic_fetch_sub(&nconn, 1);
+    struct conn *c = arg;
+    handle(c);
+    conn_end(c);
     return NULL;
+}
+
+/* a place for FD, or NULL: every one has a request that is being served */
+static struct conn *conn_place(int fd)
+{
+    struct conn *c = NULL, *late = NULL;
+    pthread_mutex_lock(&conn_lk);
+    for (int i = 0; i < MAX_CONN; i++) {
+        struct conn *k = &conns[i];
+        if (!k->used) c = k;
+        else if (k->until && (!late || k->until < late->until)) late = k;
+    }
+    if (!c && late) {
+        late->gone = 1; shutdown(late->fd, SHUT_RDWR);          /* its thread wakes and ends */
+        while (late->used) pthread_cond_wait(&conn_cv, &conn_lk);
+        c = late;
+    }
+    if (c) *c = (struct conn){ .fd = fd, .used = 1, .until = now_ms() + REQ_HEAD_MS };
+    pthread_mutex_unlock(&conn_lk);
+    return c;
 }
 
 static int port;
@@ -4460,10 +4473,10 @@ static void *listener(void *arg)
     if (ls < 0) perror("web: listen");                          /* (net_accept_kept tries again every second) */
     else fprintf(stderr, "web: settings page on port %d\n", port);
     for (;;) {
-        int c = net_accept_kept(&ls, port, "web"); pthread_t t;
-        if (c < 0) continue;
-        if (atomic_fetch_add(&nconn, 1) >= MAX_CONN) { atomic_fetch_sub(&nconn, 1); close(c); continue; }   /* a browser opens few */
-        if (pthread_create(&t, NULL, conn_thread, (void *)(long)c)) { atomic_fetch_sub(&nconn, 1); close(c); }
+        int fd = net_accept_kept(&ls, port, "web"); pthread_t t; struct conn *c;
+        if (fd < 0) continue;
+        if (!(c = conn_place(fd))) { close(fd); continue; }
+        if (pthread_create(&t, NULL, conn_thread, c)) conn_end(c);
         else pthread_detach(t);
     }
     return NULL;

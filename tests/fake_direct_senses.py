@@ -5,7 +5,7 @@ text with its address kept to itself."""
 import array, json, math, os, signal, subprocess, sys, tempfile, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from webclient import Browser, microphone, req, wait_port
+from webclient import Browser, microphone, req, wait, wait_port
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PORT, WEB = 26165, 26166
@@ -30,11 +30,7 @@ class Cloud(BaseHTTPRequestHandler):
 
 
 def until(pred, what, timeout=12):
-    t = time.time() + timeout
-    while time.time() < t:
-        if pred(): return
-        time.sleep(0.02)
-    raise AssertionError(f"timeout: {what}; asked: {[s[0] for s in seen]}")
+    return wait(pred, what, timeout, lambda: f"asked: {[s[0] for s in seen]}")
 
 
 spoken = lambda: [json.loads(s[2])["input"] for s in list(seen) if s[0] == "audio/speech"]
@@ -88,7 +84,7 @@ def main():
         get = lambda: json.loads(b.call("GET", "/api/sense")[2]); phone = lambda: json.loads(b.call("GET", "/api/phone")[2])
         save = lambda url: post(lambda c: b"save " + b.seal2(c, json.dumps({"phone": url}).encode()).hex().encode())
         switch = lambda name, v="on": b.call("POST", "/api/set", f"{name}={v}\n".encode())
-        d = get(); assert d["running"] and d["light"]["lux"] == 120 and d["wifi"]["dbm"] == -57 and phone() == {"set": False, "goes_to": "", "last": None} and not d["sound"]["on"], d
+        d = get(); assert d["running"] and d["light"]["lux"] == 120 and d["wifi"]["dbm"] == -57 and phone() == {"set": False, "goes_to": "", "rings": False, "last": None} and not d["sound"]["on"], d
         assert post(b"test")[0] == 400
         for bad in ("ftp://x/topic", "https://ntfy.sh", "https://ntfy.sh/", "https://a:b@ntfy.sh/topic", "https://ntfy.sh/a b", "https:///topic", "https://ntfy.sh/" + "t" * 500): assert save(bad)[0] == 400, bad
         assert post(b"save " + json.dumps({"phone": at("topic-x")}).encode().hex().encode())[0] == 400 and not os.path.exists(f("direct-phone")), "unsealed: taken"

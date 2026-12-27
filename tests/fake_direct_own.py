@@ -43,8 +43,8 @@ def everything(port):
         e.script[:] = [{"content": [], "stop_reason": "refusal"}]; assert e.ask("Bad.")[1] == "«Sorry, I can't help with that.»", e.said()
         e.script[:] = [{**text("One. Two. Thr"), "stop_reason": "max_tokens"}]; e.ask("Tell me."); assert " ".join(e.said()).endswith("«There is more, but I stop here. Ask me to go on.»"), e.said()
         yield "an AI that fails, before and after a tool, refuses, or writes too long"
-        e.idle(); e.seen.clear(); e.script[:] = [use("set_reminder", text="call Ann", at=time.strftime("%Y-%m-%dT%H:%M", time.localtime(time.time() + 62))), text("Set.")]; e.ask("Remind me.")
-        e.until(lambda: any("Ann" in w for w in e.said()), "the reminder", 75); assert e.said()[-1] == "«Here's your reminder: call Ann. Again: call Ann.»", e.said()
+        e.stop(); e.seen.clear(); e.write("direct-timers.json", json.dumps([{"number": 1, "reminder": 1, "total": 0, "due": int(time.time()) + 2, "text": "call Ann"}])); e.start()
+        e.until(lambda: any("Ann" in w for w in e.said()), "the reminder"); assert e.said()[-1] == "«Here's your reminder: call Ann. Again: call Ann.»", e.said()
         yield "a reminder"
         e.idle(); e.seen.clear(); e.script[:] = [use("set_timer", seconds=4, label="pasta"), text("Set.")]; e.ask("Pasta."); e.until(lambda: "«Your pasta timer is done.»" in e.said(), "the timer's name"); e.button()
         yield "a timer with a name"

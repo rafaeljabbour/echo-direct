@@ -240,7 +240,7 @@ static int colour_actual(void)
 
 /* ---------------------------------------------------------------- the table */
 
-enum id { WAKE_ENGINE, SPEECH_LANG, WAKE_ADAPT, WAKE_CLIPS, MIC_LEVEL, DENOISE, WAKE_SOUND, SOUND_TOUCH, SOUND_MICS_OFF, SOUND_MICS_ON, SOUND_VOLUME, SOUND_BT_ON, SOUND_BT_OFF, WAKE_SOUND_REMOVAL, MUTE, DND, TIMER_RING, TIMER_SOUND, TIMER_STOP_ANY, TIMER_STOP_OTHERS, STOP_ENDS, STOP_CHECK, ANSWER_VOICE, MULTI_PRESS, BUTTON_RESET, WAKE_IN_REQ, END_REQ, BT_ANNOUNCE, BT_LANG, LED_AUTO, LED_LEVEL, RING_ROT, BAND, MUSIC_PAGE, SCR_AUTO, SCR_LEVEL, SCR_ADJUST, SCR_COLOUR, SCREEN_TEXT, SCREEN_HOLD, SCREEN_TIMERS, SCR_SLEEP, SCR_CLOCK, SCR_MOTION_KEEP, SCR_MOTION_WAKE, ARB, ARB_RING, ARB_MODE, ARB_AUTO, ARB_WINDOW, ARB_OFFSET, SOUND, WHISPER, WAKE_EVENTS, PLUGINS, COMMUNITY, REQUEST_TEXT, RING_LIVE, WIFI_MOTION,
+enum id { WAKE_ENGINE, SPEECH_LANG, WAKE_ADAPT, WAKE_CLIPS, MIC_LEVEL, DENOISE, WAKE_SOUND, SOUND_TOUCH, SOUND_MICS_OFF, SOUND_MICS_ON, SOUND_VOLUME, SOUND_BT_ON, SOUND_BT_OFF, SOUND_FAILED, SOUND_THINKING, WAKE_SOUND_REMOVAL, MUTE, DND, TIMER_RING, TIMER_SOUND, TIMER_STOP_ANY, TIMER_STOP_OTHERS, STOP_ENDS, STOP_CHECK, ANSWER_VOICE, MULTI_PRESS, BUTTON_RESET, WAKE_IN_REQ, END_REQ, BT_ANNOUNCE, BT_LANG, LED_AUTO, LED_LEVEL, RING_ROT, BAND, MUSIC_PAGE, SCR_AUTO, SCR_LEVEL, SCR_ADJUST, SCR_COLOUR, SCREEN_TEXT, SCREEN_HOLD, SCREEN_TIMERS, SCR_SLEEP, SCR_CLOCK, SCR_MOTION_KEEP, SCR_MOTION_WAKE, ARB, ARB_RING, ARB_MODE, ARB_AUTO, ARB_WINDOW, ARB_OFFSET, SOUND, WHISPER, WAKE_EVENTS, PLUGINS, COMMUNITY, REQUEST_TEXT, RING_LIVE, WIFI_MOTION,
           WIFI_SENS, ULTRASOUND_MOTION, ULTRASOUND_RANGE, ULTRASOUND_SENS, WIFI_SIGNAL, AMBIENT_TEMP, AUDIO_JACK, LIGHT_SENSOR, BT_PROXY, BT_AUDIO, BT_RECONNECT, BT_SPEAKER, BT_OUT_DELAY, BT_OUT_AWAKE, BT_OUT_STAY, DROPIN, DROPIN_ANSWER, BT_CALLS, UPDATES, HTTPS_VERIFY, NTP_ON, WIFI_ROAM, KIOSK_NET, KIOSK_MIC, KIOSK_CAM, KIOSK_DLNA, RADIO, THREAD_ROLE, ZIGBEE_ROLE, THREAD_NAT64, THREAD_PD, THREAD_CSL, RADIO_PROGRAM, SS_UNPAIRED, EQ_BASS, EQ_MID, EQ_TREBLE, SPK_GAIN, DUCK, DUCK_OTHERS, VOLUME, VOL_SPLIT,
           ASSIST_LINK, ASSIST_LEVEL, ASSIST_OFFSET, SOUNDS_LINK, SOUNDS_LEVEL, SOUNDS_OFFSET, TIMER_LINK, TIMER_LEVEL, TIMER_OFFSET,
           CALL_LINK, CALL_LEVEL, CALL_OFFSET,
@@ -274,6 +274,8 @@ static const struct setting table[NSET] = {
     [SOUND_VOLUME]   = { "sound_volume", "Volume keys sound", "Voice", NULL, S_BOOL, 0, 1, 1, 0 },
     [SOUND_BT_ON]    = { "sound_bluetooth_on", "Bluetooth connected sound", "Voice", NULL, S_BOOL, 0, 1, 1, 0 },
     [SOUND_BT_OFF]   = { "sound_bluetooth_off", "Bluetooth disconnected sound", "Voice", NULL, S_BOOL, 0, 1, 1, 0 },
+    [SOUND_FAILED]   = { "sound_failed", "Something failed sound", "Voice", NULL, S_BOOL, 0, 1, 1, 0 },
+    [SOUND_THINKING] = { "sound_thinking", "Still thinking sound", "Voice", NULL, S_BOOL, 0, 1, 1, 0 },
     /* earsup.c; experimental: a card of the page's Features, but no feature: it has no entities, and switching a
      * feature makes Home Assistant reconnect */
     [WAKE_SOUND_REMOVAL] = { "wake_sound_removal", "Wake sound removal (experimental)", "Features", NULL, S_BOOL, 0, 1, 1, 0 },
@@ -599,6 +601,8 @@ static int switched_sound(int i)
     case SOUND_MICS_ON: return SND_MICS_ON;
     case SOUND_VOLUME: return SND_VOLUME;
     case SOUND_BT_ON: return SND_BT_ON;
+    case SOUND_FAILED: return SND_FAILED;
+    case SOUND_THINKING: return SND_THINKING;
     default: return SND_BT_OFF;
     }
 }
@@ -613,7 +617,7 @@ int settings_get(const struct setting *s)
     case MIC_LEVEL: return mic_level;
     case DENOISE: return core_mic_denoise(-1);
     case WAKE_SOUND: return core_wake_sound(-1);
-    case SOUND_TOUCH: case SOUND_MICS_OFF: case SOUND_MICS_ON: case SOUND_VOLUME: case SOUND_BT_ON: case SOUND_BT_OFF:
+    case SOUND_TOUCH: case SOUND_MICS_OFF: case SOUND_MICS_ON: case SOUND_VOLUME: case SOUND_BT_ON: case SOUND_BT_OFF: case SOUND_FAILED: case SOUND_THINKING:
         return core_sound_on(switched_sound(s - table), -1);
     case WAKE_SOUND_REMOVAL: return core_wake_sound_removal(-1);
     case MUTE: return core_soft_mute(-1);
@@ -726,7 +730,7 @@ static void put(enum id i, int v)
     case MIC_LEVEL: mic_level = v; core_mic_level(v); break;
     case DENOISE: core_mic_denoise(v); break;
     case WAKE_SOUND: core_wake_sound(v); break;
-    case SOUND_TOUCH: case SOUND_MICS_OFF: case SOUND_MICS_ON: case SOUND_VOLUME: case SOUND_BT_ON: case SOUND_BT_OFF:
+    case SOUND_TOUCH: case SOUND_MICS_OFF: case SOUND_MICS_ON: case SOUND_VOLUME: case SOUND_BT_ON: case SOUND_BT_OFF: case SOUND_FAILED: case SOUND_THINKING:
         core_sound_on(switched_sound(i), v); break;
     case WAKE_SOUND_REMOVAL: core_wake_sound_removal(v); break;
     case MUTE: core_soft_mute(v); break;

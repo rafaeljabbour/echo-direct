@@ -2,6 +2,78 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-26 — "Play rain for an hour"
+
+- **Sounds to sleep by, without Home Assistant: white, pink and brown noise, rain and the sea.** "Play rain", "white noise for an hour", "next". The Echo makes them itself, so they never repeat, need no
+  recording and no download. The **Radio & podcasts** card on the AI page has a button for each.
+- **"Stop in 30 minutes" works for whatever plays**: the radio, a podcast, Music Assistant, a phone. The music fades out over the last 20 seconds and is paused.
+
+## 2026-12-26 — "Play Kind of Blue in the kitchen"
+
+- **Without Home Assistant, the AIs find and play music by name now**, if you have Music Assistant: an artist, an album, a song, a playlist or a kind of music. "Play it here too", "move it to the living
+  room", "what is this?" and "skip" work as well, with the rooms named as in Music Assistant. When it finds something else than you asked for, the AI says so.
+- It needs a token of Music Assistant: **Music & Bluetooth > Music by name > Connect…**, on every Echo that is to have it. Until now only an Echo Show had a use for one.
+- **Music gives way to a ringing timer or alarm, wherever it comes from.** Until now only the radio got quieter; music from Music Assistant, a phone or a plugin played on over the ring.
+
+## 2026-12-26 — A little longer to go on
+
+- **You are cut off less often when you pause in the middle of a sentence, and the answer comes as soon as before.** A pause of 0.7 seconds ended a request, though your words so far were still being written down.
+  Now the Echo listens until they are there, 1.25 seconds at most. On recordings of 330 people who thought while they spoke, 14 in 100 were cut off instead of 24.
+
+## 2026-12-27 — The settings page stays reachable when connections hang
+
+- **Connections that send nothing, or only a byte now and then, no longer keep the settings page away.** The Echo serves
+  eight at a time, and hanging ones could hold all of them. Each request now has a time limit, long enough for a big file
+  over bad Wi-Fi, and when all eight are taken, the one whose time is up first makes room.
+
+## 2026-12-27 — The Echo tells less before you log in
+
+- **The software version is only told after login, and other web pages get less.** Before a login the Echo has to say
+  who it is, so that the login page works. Any web page open in your browser could read that too, with the note
+  ("Kitchen"), the model and the list of your Echos. It now gets only the name and what a login needs.
+- If you open the settings page under a name of your own (a proxy, your router's name for the Echo), it shows the notes
+  of your other Echos only once you are logged in to them.
+
+## 2026-12-27 — Several Echos: a muted one no longer slows down the others
+
+- **Nobody waits for a muted Echo any more.** An Echo whose microphones are off answers no wake word, but the
+  others still waited for its word on who answers, up to half a second. It now tells them when its microphones go off and when
+  they are back on. The Echos page shows it as "Muted".
+
+## 2026-12-26 — Your coding agent asks in the room
+
+- **Claude Code or Codex asks in the room when it needs you, and says when it is done.** "The agent in shop wants to run npm test. Say: allow 47, or deny." A small program on your computer, the desk, stands between
+  the two: `python desk/desk.py setup` finds the Echo, shows what it would write into the coding tool's settings and asks first. A voice can allow only the commands on your own short list, once, and only with the number
+  that the Echo said.
+- **"Alexa, ask shop to fix the failing test."** Off until you name a project. The Echo says back what it understood, and the agent starts with the number. It runs with your own permission settings and never with more.
+- "What are my agents doing?", "What did it say?", "Stop the agent in shop." What an agent wrote is read aloud in a sentence or two, without code, paths or anything that looks like a key.
+- Tried with the real Claude Code, without its screen. Codex is built from its documentation. No real Echo yet: [Coding agents](docs/wiki/Coding-agents.md) says what is not tested.
+
+## 2026-12-26 — An alarm that nobody stopped
+
+- **Your phone can get a text when an alarm or a timer rang until its end and nobody stopped it**, with its name and the Echo's room. Switch it on under **AI** > **Your phone**; it is off at first.
+  It is a hint, not a safeguard: without power or the internet no text comes.
+
+## 2026-12-26 — Ask the Echo how it is
+
+- **"Is everything all right?", "What is not working?", "What is your address?" and "Which version are you?" have an answer now.** The Echo knows its page's address, its version and whether a newer one waits,
+  its microphone, volume and night mode, and which of your services answered last and which failed, and why. Keys and what you said are not part of it.
+
+## 2026-12-26 — Where speech goes, told right
+
+- **In a live conversation, and to a program that controls the Echo, "where does my speech go?" was always answered with "cloud".** "Use home speech" was refused there too. Both now know the services you set up.
+
+## 2026-12-26 — What the ring shows can be heard
+
+- **When something fails and the Echo can't say so aloud, you now hear two short falling notes.** Until now only the ring showed it. It is on; its switch is **Something failed** under **Voice** > **Sounds**.
+- **Still thinking**, off at first, is a soft note when an answer takes longer than five seconds, and seldom after that. It ends as soon as the answer comes or you stop it.
+- Both take a sound of your own, and both are silent in do not disturb.
+
+## 2026-12-26 — "Take your time"
+
+- **Does the Echo cut you off while you think, or while you look for a word?** Under **Voice** > **End of request heard on the Echo** there is now **Take your time**: a pause of up to 2.5 seconds
+  is part of your question. The price: every answer comes 1.8 seconds later than on **Normal**. With Home Assistant it adds nothing, as that ends a request itself after 1.25 seconds at most.
+
 ## 2026-12-26 — Five faults that needed two things at once
 
 - **A reminder or routine that you move to later while the Echo is saying it stays on the list.** It was taken off when the sentence ended, wherever it had been moved to. A new reminder that got

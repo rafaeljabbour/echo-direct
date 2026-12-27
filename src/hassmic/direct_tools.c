@@ -3,7 +3,6 @@
  * told in JSON what came of it (proto_direct.c think). */
 #include <ctype.h>
 #include <pthread.h>
-#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -15,82 +14,26 @@
 #include "direct.h"
 #include "direct_calendar.h"
 #include "direct_mcp.h"
+#include "direct_music.h"
 #include "direct_lists.h"
 #include "direct_match.h"
 #include "direct_notes.h"
 #include "direct_past.h"
 #include "direct_peers.h"
 #include "direct_phone.h"
+#include "direct_player.h"
 #include "direct_radio.h"
 #include "direct_sense.h"
 #include "direct_tools.h"
+#include "settings.h"
+#include "update.h"
 #include "web.h"
 #include "dropin.h"
+#include "duck.h"
 #include "http.h"
 #include "live.h"
 #include "logread.h"
-
-/* ---------------------------------------------------------------- text that grows */
-
-#ifdef BUF_GUARD        /* the fuzzer's build: the room to spare is shut to all but put(), so what reads past the text is seen */
-#include <sanitizer/asan_interface.h>
-#define OPEN(b) __asan_unpoison_memory_region((b)->p, (b)->cap)
-#define SHUT(b) __asan_poison_memory_region((b)->p + (b)->n + 1, (b)->cap - (b)->n - 1)
-#else
-#define OPEN(b) (void)0
-#define SHUT(b) (void)0
-#endif
-void put(struct buf *b, const void *d, size_t n)
-{
-    if (b->bad) return;
-    if (b->n + n + 1 > b->cap) {
-        size_t c = (b->n + n + 1) * 2; char *p = realloc(b->p, c);
-        if (!p) { b->bad = 1; return; }
-        b->p = p; b->cap = c;
-    }
-    OPEN(b);
-    if (n) memcpy(b->p + b->n, d, n);       /* (nothing may come as NULL, which memcpy must not get) */
-    b->n += n; b->p[b->n] = 0; SHUT(b);
-}
-void puts_(struct buf *b, const char *s) { put(b, s, strlen(s)); }
-/* the byte written at S as itself, \/ or \u002f, and how long that is */
-static int written(const char *s, size_t n, size_t *len)
-{
-    char h[5] = ""; *len = 1;
-    if (*s != '\\' || n < 2) return (unsigned char)*s;
-    if (s[1] != 'u') { *len = 2; return (unsigned char)s[1]; }
-    if (n < 6) return '\\';
-    memcpy(h, s + 2, 4); *len = 6;
-    return (int)strtol(h, NULL, 16);
-}
-void mask_key(char *s, size_t n, const char *key)
-{
-    size_t kl = strlen(key), least = kl < 12 ? kl : 12, len;
-    if (kl < 6) return;
-    for (size_t i = 0; i < n; i++) {
-        size_t e = i, k = 0;
-        if (s[i] != key[0] && s[i] != '\\') continue;
-        while (k < kl && e < n) {
-            if (s[e] == key[k]) len = 1;
-            else if (written(s + e, n - e, &len) != (unsigned char)key[k]) break;
-            e += len; k++;
-        }
-        if (k >= least) { memset(s + i, '*', e - i); i = e - 1; }
-    }
-}
-void put_json(struct buf *b, const char *s)
-{
-    size_t cap = strlen(s) * 6 + 3; char *t = malloc(cap);
-    if (!t || json_esc(t, cap, s) < 0) b->bad = 1; else puts_(b, t);
-    free(t);
-}
-void putf(struct buf *b, const char *fmt, ...)
-{
-    char t[500]; va_list a;
-    va_start(a, fmt); vsnprintf(t, sizeof t, fmt, a); va_end(a);
-    puts_(b, t);
-}
-void buf_free(struct buf *b) { free(b->p); memset(b, 0, sizeof *b); }
+#include "mass.h"
 
 /* ---------------------------------------------------------------- the list */
 
@@ -102,18 +45,20 @@ void buf_free(struct buf *b) { free(b->p); memset(b, 0, sizeof *b); }
 #define INSTEAD "Use change_timer when they correct or move one. If also_set in the result holds the one that this was to replace, delete that with cancel_timer."
 #define DAYS "\"mon\",\"tue\",\"wed\",\"thu\",\"fri\",\"sat\",\"sun\""
 #define REPEAT "\"repeat\":{\"type\":\"array\",\"items\":{\"type\":\"string\",\"enum\":[" DAYS "]},\"description\":\"The days it comes again on, every week: all seven for every day, mon to fri for weekdays or work days. Leave out for once\"}"
+#define ROOMS "%r"                          /* in PARAMS: the names of Music Assistant's speakers */
 #define OTHERS "%s"                         /* in PARAMS: the names of the other Echos there are now.  Without any the tool is not given */
 /* What does a tool, by what it needs: the arguments A of J, the question's LIMIT, PLACE as tools_run has it.  What came of it goes into B as JSON */
 typedef void tell_fn(struct buf *b), run_fn(const struct json *j, int a, struct buf *b), ask_fn(const struct json *j, int a, const struct limit *l, struct buf *b),
              ask_near_fn(const struct json *j, int a, const char *place, const struct limit *l, struct buf *b);
-static tell_fn bluetooth_pairing, bluetooth_disconnect; static ask_fn announce, drop_in; static ask_near_fn get_weather;
+static tell_fn bluetooth_pairing, bluetooth_disconnect, speaker_state; static ask_fn announce, drop_in; static ask_near_fn get_weather;
 static run_fn set_volume, music, say, remember, notice, forget, speech_service;
 static int can_drop_in(void) { return dropin_running() && dropin_enable(-1); }
 /* parameters: JSON Schema.  Descriptions are the AI's only manual: what for, and what to do in doubt */
-static const struct tool { const char *name, *about, *params; int users, (*when)(void), there; tell_fn *tell; run_fn *run; ask_fn *ask; ask_near_fn *ask_near; } tools[] = {
+static const struct tool { const char *name, *about, *params; int users, (*when)(void), there; tell_fn *tell; run_fn *run; ask_fn *ask; ask_near_fn *ask_near; const char *instead; } tools[] = {
                                             /* users: enum tool_user, 0 for all; when: only while this is not 0, NULL always;
                                              * there: 1 another paired Echo can be asked to do it, by an argument ECHO that tools_list adds; 2 all of them do it, and what each one
-                                             * tells comes back; 3 so, but only where there was nothing to do here.  The last four: one of them does it */
+                                             * tells comes back; 3 so, but only where there was nothing to do here.  The four functions: one of them does it.
+                                             * instead: a connected service's tool for the same thing, not given beside it: with two, an AI takes now one and now the other */
     { "set_timer", "Starts a countdown that rings at its end. For anything counted from now (\"in 10 minutes\", \"for the pasta\"). "
       "Use set_reminder instead when the user wants to be told something, set_alarm to be woken. " INSTEAD,
       "{\"type\":\"object\",\"properties\":{\"seconds\":{\"type\":\"integer\",\"description\":\"How long, 1 to 86400, as the user said it: ask when they did not\"},"
@@ -146,18 +91,28 @@ static const struct tool { const char *name, *about, *params; int users, (*when)
     { "set_volume", "Changes how loud this speaker is.",
       "{\"type\":\"object\",\"properties\":{\"how\":{\"type\":\"string\",\"enum\":[\"to\",\"up_by\",\"down_by\"]},"
       "\"percent\":{\"type\":\"integer\",\"description\":\"0 to 100. For a bit louder or quieter: up_by or down_by 10\"}},\"required\":[\"how\",\"percent\"]}", 0, NULL, 1, .run = set_volume },
-    { "radio", "Internet radio and podcasts on this speaker, by itself: finds a station by its name, a kind of music or a place, or a podcast by its name, and plays it. It has no single songs "
+    { "radio", "Internet radio, podcasts and sounds to sleep by on this speaker, by itself: finds a station by its name, a kind of music or a place, or a podcast by its name, and plays it. It has no single songs "
       "or albums. Say what plays in one short sentence, as the result gives it. \"play\" without search goes on with the last station. "
       "For \"the news\", play the news podcast you remember as the user's. If you remember none, name one or two that come hourly where they live, ask which, and remember it.",
       "{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\",\"enum\":[\"play\",\"stop\",\"next\",\"previous\",\"keep\",\"resume\",\"seek\"],\"description\":\"play: of a podcast its newest episode; resume: a podcast where the user stopped; "
       "next, previous: another station of the last search, or the podcast's newer or older episode; seek: within an episode; keep: the station that plays becomes a favourite\"},"
       "\"search\":{\"type\":\"string\",\"description\":\"For play. Only the station's name (CBC Radio One Toronto), one kind of music or theme (jazz, classic rock, news), a town, favourite, "
-      "or a podcast and who makes it (The Daily New York Times)\"},"
-      "\"kind\":{\"type\":\"string\",\"enum\":[\"name\",\"genre\",\"place\",\"podcast\"],\"description\":\"What search is\"},"
+      "a podcast and who makes it (The Daily New York Times), or a sound: white noise, pink noise, brown noise, rain, sea\"},"
+      "\"kind\":{\"type\":\"string\",\"enum\":[\"name\",\"genre\",\"place\",\"podcast\",\"sound\"],\"description\":\"What search is\"},"
       "\"country\":{\"type\":\"string\",\"description\":\"Two letter code, only if the user names a country\"},"
-      "\"seconds\":{\"type\":\"integer\",\"description\":\"For seek: -30 goes back, 30 on, -99999 to the beginning\"}},\"required\":[\"action\"]}", 0, NULL, 1, .ask = radio_tool },
-    { "music", "Controls what plays on this speaker, whether from a phone over Bluetooth, Music Assistant or the radio: pause and going on. It cannot search for or start new music.",
-      "{\"type\":\"object\",\"properties\":{\"do\":{\"type\":\"string\",\"enum\":[\"pause\",\"play\",\"next\",\"previous\"]}},\"required\":[\"do\"]}", 0, NULL, 1, .run = music },
+      "\"seconds\":{\"type\":\"integer\",\"description\":\"For seek: -30 goes back, 30 on, -99999 to the beginning\"},"
+      "\"minutes\":{\"type\":\"integer\",\"description\":\"For play and resume, only if the user says how long\"}},\"required\":[\"action\"]}", 0, NULL, 1, .ask = radio_tool },
+    { "music", "Controls what plays on this speaker, whether from a phone over Bluetooth, Music Assistant or the radio: pause, going on, and a sleep timer (stop_in). It cannot search for or start new music.",
+      "{\"type\":\"object\",\"properties\":{\"do\":{\"type\":\"string\",\"enum\":[\"pause\",\"play\",\"next\",\"previous\",\"stop_in\"]},"
+      "\"minutes\":{\"type\":\"integer\",\"description\":\"For stop_in: from now; 0 plays on\"}},\"required\":[\"do\"]}", 0, NULL, 1, .run = music },
+    { "play_music", "The user's own music service, Music Assistant: plays an artist, album, song, playlist or kind of music here or in another room, and says what plays. "
+      "Say what plays in one short sentence, as the result gives it: with exactly_that false it is something else, so say that. Radio stations and podcasts: radio.",
+      "{\"type\":\"object\",\"properties\":{\"do\":{\"type\":\"string\",\"enum\":[\"play\",\"add_room\",\"move\",\"stop\",\"next\",\"previous\",\"now\"],\"description\":\"play: search, or without it what played last; "
+      "add_room: what plays is heard in room too; move: in room instead; now: what plays, in all rooms\"},"
+      "\"search\":{\"type\":\"string\",\"description\":\"The name alone: Kind of Blue, jazz\"},\"artist\":{\"type\":\"string\",\"description\":\"Of a song or album, if you know it\"},"
+      "\"kind\":{\"type\":\"string\",\"enum\":[\"song\",\"album\",\"artist\",\"playlist\",\"genre\"]},"
+      "\"room\":{\"type\":\"string\",\"enum\":[" ROOMS "],\"description\":\"Leave out for this speaker\"},"
+      "\"from\":{\"type\":\"string\",\"description\":\"For add_room and move: the room it plays in, if the user names it\"}},\"required\":[\"do\"]}", 0, mass_up, 0, .ask = music_tool, .instead = "HassMediaSearchAndPlay" },
     { "bluetooth_pairing", "Lets a phone or computer nearby pair with this speaker for a few minutes, to play its music here.", "{\"type\":\"object\",\"properties\":{}}", 0, NULL, 1, .tell = bluetooth_pairing },
     { "bluetooth_disconnect", "Disconnects the phones and computers connected to this speaker by Bluetooth. They stay paired and can connect again from their own Bluetooth settings.", "{\"type\":\"object\",\"properties\":{}}", 0, NULL, 1, .tell = bluetooth_disconnect },
     { "room_sense", "What this speaker notices around it: how bright it is (lux: below 5 dark, 50 dim, 300 a lit room, 1000 and more daylight), whether something "
@@ -202,6 +157,8 @@ static const struct tool { const char *name, *about, *params; int users, (*when)
     { "speech_service", "Reads or changes where speech is processed: \"home\" is the user's own computer (private, local), \"cloud\" is an online "
       "service. Changes both listening and the voice, from the next sentence on. Only when the user asks for it.",
       "{\"type\":\"object\",\"properties\":{\"use\":{\"type\":\"string\",\"enum\":[\"home\",\"cloud\",\"just tell me\"]}},\"required\":[\"use\"]}", 0, NULL, 0, .run = speech_service },
+    { "speaker_state", "How you, this speaker, are doing: address of the settings page, version and updates, microphone, volume, night mode, which services work or fail. "
+      "Only for questions about the speaker itself (\"is everything all right with you?\", \"what is not working?\").", "{\"type\":\"object\",\"properties\":{}}", 0, NULL, 0, .tell = speaker_state },
     { "end_conversation", "Ends this live conversation. Say goodbye before you use it: nothing is heard after it.", "{\"type\":\"object\",\"properties\":{}}", FOR_LIVE, NULL, 0, .tell = live_goodbye },
     { "say", "Says a message aloud at this speaker, once, as soon as it is not busy. Write it in the language of those who hear it, as they should be told.",
       "{\"type\":\"object\",\"properties\":{\"message\":{\"type\":\"string\",\"description\":\"At most 300 letters\"}},\"required\":[\"message\"]}", FOR_PROGRAM, NULL, 0, .run = say },
@@ -248,18 +205,25 @@ static void put_there(struct buf *b, const char *params, const struct buf *names
 }
 void tools_list(struct buf *b, enum tool_style s, enum tool_user u)
 {
-    struct buf names = { 0 }; int others = peers_names(&names); b->bad |= names.bad;
+    struct buf names = { 0 }, rooms = { 0 }; int others = peers_names(&names); b->bad |= names.bad;
     for (size_t i = 0, n = 0; i < sizeof tools / sizeof *tools; i++) {
-        struct buf about = { 0 }, params = { 0 }; const struct tool *t = &tools[i]; const char *to = strstr(t->params, OTHERS);
+        struct buf about = { 0 }, params = { 0 }; const struct tool *t = &tools[i]; const char *to = strstr(t->params, OTHERS), *in = strstr(t->params, ROOMS); const struct buf *who = &names;
         if (!given(t, u, others)) continue;
+        if (in && !music_rooms(&rooms)) continue;       /* (it went just now) */
+        if (in) { to = in; who = &rooms; }
         put_json(&about, t->about);
-        if (to) { put(&params, t->params, (size_t)(to - t->params)); put(&params, names.p, names.n); puts_(&params, to + sizeof OTHERS - 1); }
+        if (to) { put(&params, t->params, (size_t)(to - t->params)); put(&params, who->p, who->n); puts_(&params, to + sizeof OTHERS - 1); }
         else if (t->there == 1 && others && !names.bad) put_there(&params, t->params, &names); else puts_(&params, t->params);
         b->bad |= about.bad || params.bad;
         if (n++) puts_(b, ",");
         tool_put(b, s, t->name, about.p ? about.p : "\"\"", params.p ? params.p : "{}"); buf_free(&about); buf_free(&params);
     }
-    buf_free(&names);
+    buf_free(&names); buf_free(&rooms);
+}
+int tools_replace(const char *name, enum tool_user u)
+{
+    for (size_t i = 0; i < sizeof tools / sizeof *tools; i++) if (tools[i].instead && !strcmp(tools[i].instead, name)) return given(&tools[i], u, 0);
+    return 0;
 }
 int tools_have(const char *name, enum tool_user u)
 {
@@ -270,11 +234,6 @@ int tools_have(const char *name, enum tool_user u)
 static struct tool_hooks hook;
 void tools_start(const struct tool_hooks *h) { hook = *h; plans_start(&h->plans); }
 static void no(struct buf *b, const char *why) { puts_(b, "{\"error\":"); put_json(b, why); puts_(b, "}"); }
-void text_of(const struct json *j, int t, char *out, size_t cap)
-{
-    json_str(j, t, out, cap);
-    for (char *c = out; *c; c++) if ((unsigned char)*c < 0x20) *c = ' ';
-}
 
 /* ---------------------------------------------------------------- the weather: open-meteo.com, free and without a key */
 
@@ -335,8 +294,13 @@ static void set_volume(const struct json *j, int a, struct buf *b)
 static void music(const struct json *j, int a, struct buf *b)
 {
     char what[16]; json_str(j, json_get(j, a, "do"), what, sizeof what);
-    pthread_mutex_lock(&core_lock); int ok = core_music_do(what); pthread_mutex_unlock(&core_lock);
-    if (ok) puts_(b, "{\"done\":true}"); else no(b, "no music source is connected or playing");
+    if (!strcmp(what, "stop_in")) {
+        const long long m = json_int(j, json_get(j, a, "minutes"), -1);
+        if (m < 0 || m > 1440) { no(b, "minutes: 1 to 1440, or 0 to play on"); return; }
+        if (m && !core_music_playing()) { no(b, "nothing plays: start it first"); return; }
+        duck_sleep((int)m * 60); putf(b, m ? "{\"stops_in_minutes\":%d}" : "{\"done\":true}", (int)m); return;
+    }
+    if (music_do(what)) puts_(b, "{\"done\":true}"); else no(b, "no music source is connected or playing");
 }
 static void bluetooth_pairing(struct buf *b)
 {
@@ -408,6 +372,18 @@ static void speech_service(const struct json *j, int a, struct buf *b)
     int set = !strcmp(use, "home") || !strcmp(use, "cloud");
     if (hook.speech(set ? use : NULL, s, sizeof s)) { no(b, s); return; }
     puts_(b, "{\"speech\":"); put_json(b, s); puts_(b, "}");
+}
+
+static void speaker_state(struct buf *b)
+{
+    struct update_state u; char url[64]; update_get(&u); web_url(url, sizeof url);
+    pthread_mutex_lock(&core_lock); int muted = core_muted(), v = core_volume(), dnd = core_dnd(-1); pthread_mutex_unlock(&core_lock);
+    puts_(b, "{\"address\":"); put_json(b, url[0] ? url : "not known");
+    puts_(b, ",\"version\":"); put_json(b, VERSION); puts_(b, ",\"newer_version\":"); put_json(b, update_newer(&u) ? u.latest : u.url[0] ? "none" : "not looked yet");
+    if (u.failed) { puts_(b, ",\"update_failed\":"); put_json(b, u.summary); }
+    putf(b, ",\"microphone\":\"%s\",\"volume\":%d,\"do_not_disturb\":\"%s\",\"night_mode\":\"%s\",\"phone\":\"%s\",", muted ? "off" : "on", v, dnd ? "on" : "off",
+         settings_night_active() ? "on now" : "not now", phone_set() ? "set up" : "not set up");
+    hook.services(b); puts_(b, "}");
 }
 
 static void run(const char *name, const struct json *j, int a, const char *place, const struct limit *l, struct buf *b)

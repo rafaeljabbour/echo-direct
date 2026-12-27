@@ -12,6 +12,11 @@ int  phone_set(void);                       /* 1: there is one */
 /* 0: the phone's server took it.  -1: WHY it did not, or that nobody knows whether it did.  Blocks, no lock held; L: may be NULL */
 int  phone_send(const struct phone_text *t, const struct limit *l, char *why, size_t cap);
 
+/* By itself, to its best: tried again twice, over half a minute.  Blocks, no lock held */
+void phone_tell(const char *text, const char *title, const char *priority);
+void phone_rang_out(const char *names);     /* nobody stopped a ring: told, if the user wants that.  Any lock */
+int  phone_rings(int want);                 /* the switch for it, 0 or 1.  -1: not saved */
+
 /* The AIs' tools (direct_tools.c): one while there is a phone, the other while there is none */
 int  phone_unset(void);
 void phone_tool(const struct json *j, int args, const struct limit *l, struct buf *b);

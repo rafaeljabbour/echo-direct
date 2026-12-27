@@ -38,12 +38,14 @@ static int vad(uint64_t from, uint64_t to)
 
 /* seconds into the audio when it ended, or -1; own: [own_from, own_to) seconds are our sounds */
 static double word_to;                                  /* the wake word sent too: [0, word_to) seconds (e.from) */
+static double on_from, on_to;                           /* the caller wants to listen on: [on_from, on_to) seconds */
 static double run(int mode, float talker, size_t n, double own_from, double own_to)
 {
     struct micend e; micend_start(&e, mode, talker, 0, vad);
     e.from = (uint64_t)(word_to * RATE);
     for (size_t i = 0; i < n; i += 800) {               /* 50 ms blocks, as the capture */
         double t = (double)i / RATE;
+        e.listen_on = t >= on_from && t < on_to;
         if (micend_run(&e, buf + i, n - i < 800 ? n - i : 800, t >= own_from && t < own_to)) return (i + 800.0) / RATE;
     }
     return -1;
@@ -55,12 +57,20 @@ int main(void)
     size_t n;
     /* a 2 s command at the keyword's level, then the room: ends after the mode's pause */
     n = make(0, 2, -45); n = make(n, 3, -200);
-    for (int m = MICEND_RELAXED; m < MICEND_MODES; m++) {
+    for (int m = MICEND_PATIENT; m < MICEND_MODES; m++) {
         double t = run(m, -45, n, 0, 0), want = 2 + micend_hold_ms(m) / 1000.0;
         char what[80]; snprintf(what, sizeof what, "%s: the room after the command, ends at", micend_names[m]);
         check(t > want - 0.2 && t < want + 0.15, what, t);
     }
     check(run(MICEND_OFF, -45, n, 0, 0) < 0, "off: never ends", 0);
+    /* a pause in the middle, a second of speech on each side: shorter than the mode's, and the request stays whole */
+    { static const double pause[] = { 0.5, 1, 1.5, 2, 3 };
+      for (int m = MICEND_PATIENT; m < MICEND_MODES; m++) for (size_t i = 0; i < sizeof pause / sizeof *pause; i++) {
+          n = make(0, 1, -45); n = make(n, pause[i], -200); n = make(n, 1, -45); n = make(n, 3.5, -200);
+          double hold = micend_hold_ms(m) / 1000.0, t = run(m, -45, n, 0, 0), want = hold < pause[i] ? 1 + hold : 2 + pause[i] + hold;
+          char what[80]; snprintf(what, sizeof what, "%s: a pause of %.1f s in it, %s, ends at", micend_names[m], pause[i], hold < pause[i] ? "cut there" : "whole");
+          check(t > want - 0.2 && t < want + 0.15, what, t);
+      } }
     /* then other voices 15 dB under: left out from 14 dB under (normal), counted up to 17 (relaxed) */
     n = make(0, 2, -45); n = make(n, 4, -60);
     check(fabs(run(MICEND_NORMAL, -45, n, 0, 0) - 2.7) < 0.2, "normal: quieter voices after it do not keep it open", run(MICEND_NORMAL, -45, n, 0, 0));
@@ -102,5 +112,12 @@ int main(void)
     word_to = 0.6;
     check(fabs(run(MICEND_NORMAL, -45, n, 0, 0) - 3.7) < 0.2, "normal, the word sent too: ends after the command", run(MICEND_NORMAL, -45, n, 0, 0));
     word_to = 0;
+    /* a pause of 0.85 s, the caller listening on until 0.9 s into it: the words after it are heard, and the end comes as ever */
+    n = make(0, 1, -45); n = make(n, 0.85, -200); n = make(n, 1, -45); n = make(n, 2, -200);
+    check(fabs(run(MICEND_NORMAL, -45, n, 0, 0) - 1.7) < 0.2, "normal: a pause of 0.85 s ends it", run(MICEND_NORMAL, -45, n, 0, 0));
+    on_from = 1; on_to = 1.9;
+    check(fabs(run(MICEND_NORMAL, -45, n, 0, 0) - 3.55) < 0.2, "listened on for 0.9 s: it does not", run(MICEND_NORMAL, -45, n, 0, 0));
+    n = make(0, 1, -45); n = make(n, 2, -200);
+    check(fabs(run(MICEND_NORMAL, -45, n, 0, 0) - 1.95) < 0.1, "nothing more came: over as soon as nobody wants to listen on", run(MICEND_NORMAL, -45, n, 0, 0));
     return bad;
 }

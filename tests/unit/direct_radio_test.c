@@ -4,7 +4,6 @@
 #define MINIMP3_IMPLEMENTATION
 #define MINIMP3_NO_SIMD
 #include <assert.h>
-#include <stdarg.h>
 #include "../../src/hassmic/direct_player.c"
 #define now_ms radio_now_ms                /* (both files in one here) */
 #undef AGENT
@@ -16,15 +15,17 @@ static atomic_int call = CALL_NOBODY, call_state = CALL_IDLE, music, opened, wro
 static uint8_t *mp3; static size_t nmp3;
 int call_claimed(void) { return atomic_load(&call); }
 int core_call_status(char *peer, size_t cap) { (void)peer; (void)cap; return atomic_load(&call_state); }
-int core_timers_ringing(char *n, size_t cap) { (void)n; (void)cap; return 0; }
 int music_register(const struct music_source *s) { (void)s; return 3; }
 void core_music(int src, int on) { assert(src == 3 && pthread_mutex_trylock(&R.lock) == 0); pthread_mutex_unlock(&R.lock); atomic_store(&music, on); }
+int core_music_do(const char *what) { (void)what; return 0; }
 int radio_open(unsigned rate, unsigned ch) { assert(rate == 24000 && ch == 2); atomic_store(&opened, 1); return 0; }
 int radio_write(const void *d, size_t n) { (void)d; atomic_fetch_add(&wrote, (int)n); usleep(2000); return 0; }
 long long radio_queued_us(void) { return 0; }
 void radio_close(void) { atomic_store(&opened, 0); }
 int duck_active(void) { return 0; }
-float settings_duck_gain(void) { return 0.1f; }
+float duck_gain(void) { return 1; }
+void duck_sleep(int s) { (void)s; }
+int duck_sleep_left(void) { return 0; }
 void music_duck(int16_t *s, size_t n, unsigned r, float *g, float t) { (void)s; (void)n; (void)r; (void)g; (void)t; }
 void musiclight_feed(const int16_t *p, size_t n, int c, unsigned r, long long d) { (void)p; (void)n; (void)c; (void)r; (void)d; }
 int clock_zone_country(const char *z, char cc[3]) { (void)z; strcpy(cc, "CA"); return 1; }
@@ -36,11 +37,6 @@ struct aac_stream *aac_stream_open(void) { return NULL; }
 void aac_stream_close(struct aac_stream *s) { (void)s; }
 unsigned aac_stream_frame(struct aac_stream *s, const uint8_t *a, size_t n, int16_t *o, size_t cap, unsigned *c, unsigned *r) { (void)s; (void)a; (void)n; (void)o; (void)cap; (void)c; (void)r; return 0; }
 int http_join(const char *base, const char *ref, char *out, size_t cap) { if (strstr(ref, "file:")) return -1; return snprintf(out, cap, "%s%s", strstr(ref, "://") ? "" : base, ref) < (int)cap ? 0 : -1; }
-void put(struct buf *b, const void *d, size_t n) { b->p = realloc(b->p, b->n + n + 1); memcpy(b->p + b->n, d, n); b->n += n; b->p[b->n] = 0; }
-void puts_(struct buf *b, const char *s) { put(b, s, strlen(s)); }
-void put_json(struct buf *b, const char *s) { puts_(b, "\""); puts_(b, s); puts_(b, "\""); }
-void putf(struct buf *b, const char *f, ...) { char t[501]; va_list a; va_start(a, f); int n = vsnprintf(t, sizeof t, f, a); va_end(a); assert(n >= 0 && n <= 500); puts_(b, t); }
-void buf_free(struct buf *b) { free(b->p); memset(b, 0, sizeof *b); }
 /* the station: the test file over and over */
 int http_run(struct http *r, char *err, size_t cap)
 {

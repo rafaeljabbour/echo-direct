@@ -9,6 +9,7 @@ void web_note_load(void);                       /* at startup, before Bluetooth 
 #define WEB_PEER_MAX 65536                  /* what another Echo may (direct_peers.c): its AI page's settings, sealed */
 #define WEB_BODY_MAX 16384                  /* what a request may bring, but for the few that carry files */
 void web_note(char *out, size_t cap);            /* the Echo's note, "" for none */
+void web_url(char *out, size_t cap);             /* the page's address: the Wi-Fi's IPv4 one, "" without */
 void web_bluetooth_name(char *out, size_t cap); /* note if opted in and nonempty, otherwise the fixed name */
 
 struct web_hooks {

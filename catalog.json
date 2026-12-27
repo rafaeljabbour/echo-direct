@@ -27,7 +27,7 @@
     "gemini": {
       "name": "Gemini (Google)", "title": "Gemini", "names": "gemini", "api": "openai", "url": "https://generativelanguage.googleapis.com/v1beta/openai",
       "keys": "https://aistudio.google.com/apikey", "list": "https://ai.google.dev/gemini-api/docs/models", "free": true,
-      "note": "Google has a free tier with a daily limit; what you say there may be used to improve its products.",
+      "note": "Google has a free tier with a daily limit; what you say there may be used to improve its products. Its terms are for users of 18 or older.",
       "think": { "model": "gemini-helium", "models": ["gemini-helium", "gemini-3.5-flash-lite"] },
       "live": {
         "model": "gemini-live-1",

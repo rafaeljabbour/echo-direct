@@ -543,15 +543,19 @@ test-month: build/hassmic-host build/fasttime.so
 
 # Direct mode's tests (or T="<names>") against hassmic with GCC's checkers in it: memory and undefined behavior, or races
 # between threads (its shadow memory needs a fixed layout: setarch -R).  What a checker finds fails the test it was found in
-# (tests/run.py checkers); races that are known and not direct mode's: tests/tsan.supp.  make host-tests brings the usual build back
+# (tests/run.py checkers); SAN_ARGS: more for tests/run.py (--strict --shard 1/2); races that are known and not direct mode's: tests/tsan.supp.  make host-tests brings the usual build back
 T        ?= $$(.venv/bin/python tests/run.py -l | sed -n 's/^\(direct[^ ]*\).*/\1/p')
 SAN_JOBS ?= 6
+TEST_HASSMIC := build/hassmic-host build/hassmic-host-screen
+TEST_REST := $(filter-out $(TEST_HASSMIC),$(HOST_TESTS))
 test-asan:
-	$(MAKE) SAN=address,undefined build/hassmic-host build/hassmic-host-screen
-	HASSMIC_TEST_SLOW=2 .venv/bin/python tests/run.py -j $(SAN_JOBS) -t 900 $(T)
+	$(MAKE) $(TEST_REST)
+	$(MAKE) SAN=address,undefined $(TEST_HASSMIC)
+	HASSMIC_TEST_SLOW=2 .venv/bin/python tests/run.py -j $(SAN_JOBS) -t 900 $(SAN_ARGS) $(T)
 test-tsan:
-	$(MAKE) SAN=thread build/hassmic-host build/hassmic-host-screen
-	HASSMIC_TEST_SLOW=3 setarch $$(uname -m) -R .venv/bin/python tests/run.py -j $(SAN_JOBS) -t 900 $(T)
+	$(MAKE) $(TEST_REST)
+	$(MAKE) SAN=thread $(TEST_HASSMIC)
+	HASSMIC_TEST_SLOW=3 setarch $$(uname -m) -R .venv/bin/python tests/run.py -j $(SAN_JOBS) -t 900 $(SAN_ARGS) $(T)
 
 # Direct mode's own files for numbers cut short without a word, by the Echo's compiler: long and time_t have 32 bits there, and
 # a PC's build hides that.  Signs are left out (-Wsign-conversion): a warning at each sum of an int and a size_t, and none was a fault
@@ -567,7 +571,7 @@ UNIT := $(MBEDTLS_INC) src/hassmic/hash.c src/hassmic/ws.c src/hassmic/tls.c bui
 UNIT_TESTS := hash http roots ws noise ble_crypto micgain micend wakeauto afemeta wordtail scorebias stopcheck wakealign wifimotion wifirssi ultrasound ambtemp jack spkgain tz apcountry geo statefile ledq micdenoise earsup dha_jwt a2dp_codecs cvsd msbc scoaudio \
 	sbc web_crypto web_tar web_soundpack web_matrix web_loudness ring_pack mww blueprint_dropin buttons buttons_privacy buttons_grab afe_parcel lux ring_band ringlive ringviz sounds wifictl ringbar volcurve band_map setup_wipe setup_fixed firmware kiosk backlight avahi hasslink stockreset ledc alexaoff trial setup_answer \
 	screen ui touch json pb uninstall_boot sysinstall_aligners resample mixsteer tsguard playclose fork_release plugrun plugmsg hmplugin plugin_store plugin_broker plugin_index logread ha_names call dropin web_browse web_rows web_wall netio \
-	zb_crypto notice triage esphome_version wiki web_peer_labels web_contrast web_direct helper_speech direct_podcast direct_radio direct_shared direct_spoken direct_own catalog add_service ical
+	zb_crypto notice triage esphome_version wiki seam web_peer_labels web_contrast web_direct helper_speech direct_podcast direct_radio direct_noise direct_shared direct_spoken direct_own catalog add_service ical
 unit: $(addprefix unit-,$(UNIT_TESTS))
 unit-list:                              # CI splits make unit by these
 	@echo $(UNIT_TESTS)
@@ -766,15 +770,19 @@ unit-spkgain:
 # internet radio's inside (direct_radio.c, direct_player.c) with stand-ins for the network and the core: rubbish from a station, calls
 unit-direct_radio:
 	@mkdir -p build
-	cc -O1 -g -Wall -Wextra -Wno-missing-braces -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc/hassmic -Isrc/include tests/unit/direct_radio_test.c src/hassmic/direct_podcast.c src/hassmic/direct_match.c src/hassmic/json.c -lm -lpthread -o build/direct_radio_test && build/direct_radio_test
+	cc -O1 -g -Wall -Wextra -Wno-missing-braces -DBUF_GUARD -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc/hassmic -Isrc/include tests/unit/direct_radio_test.c src/hassmic/direct_buf.c src/hassmic/direct_podcast.c src/hassmic/direct_noise.c src/hassmic/direct_match.c src/hassmic/json.c -lm -lpthread -o build/direct_radio_test && build/direct_radio_test
+# sounds to sleep by: ten minutes of each
+unit-direct_noise:
+	@mkdir -p build
+	cc -O2 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc/hassmic tests/unit/direct_noise_test.c src/hassmic/direct_noise.c src/hassmic/direct_match.c -lm -o build/direct_noise_test && build/direct_noise_test
 # a podcast's feed (direct_podcast.c) byte by byte, in every order, and rubbish
 unit-direct_podcast:
 	@mkdir -p build
-	cc -O1 -g -Wall -Wextra -Wno-missing-braces -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc/hassmic -Isrc/include tests/unit/direct_podcast_test.c src/hassmic/direct_match.c src/hassmic/json.c -lpthread -o build/direct_podcast_test && build/direct_podcast_test
+	cc -O1 -g -Wall -Wextra -Wno-missing-braces -DBUF_GUARD -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc/hassmic -Isrc/include tests/unit/direct_podcast_test.c src/hassmic/direct_buf.c src/hassmic/direct_match.c src/hassmic/json.c -lpthread -o build/direct_podcast_test && build/direct_podcast_test
 # what paired Echos have the same (direct_shared.c): several in one program, one off for long, full ones, older files
 unit-direct_shared:
 	@mkdir -p build
-	cc -O1 -g -Wall -Wextra -D_GNU_SOURCE -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc/hassmic -Isrc/include tests/unit/direct_shared_test.c src/hassmic/json.c src/hassmic/statefile.c src/third_party/monocypher.c -lpthread -o build/direct_shared_test && build/direct_shared_test
+	cc -O1 -g -Wall -Wextra -D_GNU_SOURCE -DBUF_GUARD -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc/hassmic -Isrc/include tests/unit/direct_shared_test.c src/hassmic/direct_buf.c src/hassmic/json.c src/hassmic/statefile.c src/third_party/monocypher.c -lpthread -o build/direct_shared_test && build/direct_shared_test
 # calendars (ical.c) byte by byte, with a big one and rubbish
 unit-ical:
 	@mkdir -p build
@@ -782,11 +790,11 @@ unit-ical:
 # written text as it is said, and the pieces of a long one (direct_spoken.c)
 unit-direct_spoken:
 	@mkdir -p build
-	cc -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc/hassmic tests/unit/direct_spoken_test.c src/hassmic/direct_spoken.c -o build/direct_spoken_test && build/direct_spoken_test
+	cc -O1 -g -Wall -Wextra -DBUF_GUARD -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc/hassmic tests/unit/direct_spoken_test.c src/hassmic/direct_buf.c src/hassmic/json.c src/hassmic/direct_spoken.c -o build/direct_spoken_test && build/direct_spoken_test
 # its own sentences (direct_own.c): what is made of an AI's translations, good, bad and hostile, and the places filled
 unit-direct_own:
 	@mkdir -p build
-	cc -O1 -g -Wall -Wextra -D_GNU_SOURCE -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc/hassmic tests/unit/direct_own_test.c src/hassmic/json.c src/hassmic/statefile.c -lpthread -o build/direct_own_test && build/direct_own_test
+	cc -O1 -g -Wall -Wextra -D_GNU_SOURCE -DBUF_GUARD -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc/hassmic tests/unit/direct_own_test.c src/hassmic/direct_buf.c src/hassmic/json.c src/hassmic/statefile.c -lpthread -o build/direct_own_test && build/direct_own_test
 unit-tz:
 	@mkdir -p build
 	cc -O2 -Wall -Wextra -Isrc/hassmic tests/unit/tz_test.c src/hassmic/tz.c -o build/tz_test && .venv/bin/python tests/unit/tz_ref.py build/tz_test
@@ -915,6 +923,10 @@ unit-triage:
 # the wiki's pages (docs/wiki/): every link resolves; tools/wiki.py's checker and converter on made-up pages
 unit-wiki:
 	python3 tests/unit/wiki_test.py
+# what our code and echo-dot-assist's call of each other is what docs/seam.txt says; tools/seam.py itself on files made up
+unit-seam:
+	python3 tests/unit/seam_test.py
+	python3 tools/seam.py
 # tools/esphome-version.py (the ESPHome release DeviceInfoResponse names, esphome_api.h) against a stand-in GitHub
 unit-esphome_version:
 	python3 tests/unit/esphome_version_test.py
@@ -1010,10 +1022,10 @@ unit-band_map:
 unit-sounds:
 	@mkdir -p build
 	python3 tests/unit/sounds_zip.py build/sounds_dir build/sounds_test.zip
-	cc -O2 -Wall -Wextra -DSYNTH -Isrc/hassmic tests/unit/sounds_test.c src/hassmic/sounds.c src/hassmic/logread.c src/hassmic/statefile.c -o build/sounds_test && build/sounds_test synth build/sounds_dir build/sounds_test.zip
-	if [ -d firmware/checkers/rootfs/system/priv-app ]; then cc -O2 -Wall -Wextra -Isrc/hassmic tests/unit/sounds_test.c src/hassmic/sounds.c src/hassmic/logread.c src/hassmic/statefile.c src/hassmic/volcurve.c devices/checkers/board.c -o build/sounds_checkers && HASSMIC_EARCON_ROOT=firmware/checkers/rootfs build/sounds_checkers; else echo "sounds: firmware/checkers not unpacked, its apps' sounds skipped"; fi
-	if [ -d firmware/cronos/rootfs/system/priv-app ]; then cc -O2 -Wall -Wextra -Isrc/hassmic tests/unit/sounds_test.c src/hassmic/sounds.c src/hassmic/logread.c src/hassmic/statefile.c src/hassmic/volcurve.c devices/cronos/board.c -o build/sounds_cronos && HASSMIC_EARCON_ROOT=firmware/cronos/rootfs build/sounds_cronos; else echo "sounds: firmware/cronos not unpacked, its apps' sounds skipped"; fi
-	if [ -d firmware/athena/rootfs/system/priv-app ]; then cc -O2 -Wall -Wextra -Isrc/hassmic tests/unit/sounds_test.c src/hassmic/sounds.c src/hassmic/logread.c src/hassmic/statefile.c src/hassmic/volcurve.c devices/athena/board.c -o build/sounds_athena && HASSMIC_EARCON_ROOT=firmware/athena/rootfs build/sounds_athena; else echo "sounds: firmware/athena not unpacked, its apps' sounds skipped"; fi
+	cc -O2 -Wall -Wextra -DSYNTH -Isrc/hassmic tests/unit/sounds_test.c src/hassmic/sounds.c src/hassmic/logread.c src/hassmic/statefile.c -lm -o build/sounds_test && build/sounds_test synth build/sounds_dir build/sounds_test.zip
+	if [ -d firmware/checkers/rootfs/system/priv-app ]; then cc -O2 -Wall -Wextra -Isrc/hassmic tests/unit/sounds_test.c src/hassmic/sounds.c src/hassmic/logread.c src/hassmic/statefile.c src/hassmic/volcurve.c devices/checkers/board.c -lm -o build/sounds_checkers && HASSMIC_EARCON_ROOT=firmware/checkers/rootfs build/sounds_checkers; else echo "sounds: firmware/checkers not unpacked, its apps' sounds skipped"; fi
+	if [ -d firmware/cronos/rootfs/system/priv-app ]; then cc -O2 -Wall -Wextra -Isrc/hassmic tests/unit/sounds_test.c src/hassmic/sounds.c src/hassmic/logread.c src/hassmic/statefile.c src/hassmic/volcurve.c devices/cronos/board.c -lm -o build/sounds_cronos && HASSMIC_EARCON_ROOT=firmware/cronos/rootfs build/sounds_cronos; else echo "sounds: firmware/cronos not unpacked, its apps' sounds skipped"; fi
+	if [ -d firmware/athena/rootfs/system/priv-app ]; then cc -O2 -Wall -Wextra -Isrc/hassmic tests/unit/sounds_test.c src/hassmic/sounds.c src/hassmic/logread.c src/hassmic/statefile.c src/hassmic/volcurve.c devices/athena/board.c -lm -o build/sounds_athena && HASSMIC_EARCON_ROOT=firmware/athena/rootfs build/sounds_athena; else echo "sounds: firmware/athena not unpacked, its apps' sounds skipped"; fi
 # the dex programs against each model's own firmware that runs them, where it is unpacked here (CI: the dex only):
 # wifictl.dex where Android's framework runs (device.conf ANDROID), ringbar.dex with the band (SCREEN_BAND)
 frameworks = $(foreach m,$(patsubst devices/%/device.conf,%,$(shell grep -l '^$(1)' devices/*/device.conf)),$(if $(wildcard firmware/$(m)/rootfs/system/framework),--framework=firmware/$(m)/rootfs))

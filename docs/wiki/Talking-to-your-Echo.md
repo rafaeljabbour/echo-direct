@@ -95,7 +95,7 @@ Automatic is the simpler choice; try removal if you want the tone every time.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="img/settings/card-voice--requests-dark.png">
-  <img alt="The Requests card on the settings page: Wake word in the request, End of request heard on the Echo (Off, Relaxed, Normal, Aggressive), and Stop after the wake word ends listening." src="img/settings/card-voice--requests-light.png">
+  <img alt="The Requests card on the settings page: Wake word in the request, End of request heard on the Echo (Off, Take your time, Relaxed, Normal, Aggressive), and Stop after the wake word ends listening." src="img/settings/card-voice--requests-light.png">
 </picture>
 
 Normally the Echo cuts the wake word off and sends only your command. To do that it has to guess, within half a
@@ -159,6 +159,7 @@ speech detector helps as well: a kettle or a door as loud as your voice does not
 
 | Choice | Ends after a pause of | Leaves out voices quieter than yours by about |
 |---|---|---|
+| Take your time | 2.5 seconds | 17 dB |
 | Relaxed | 1.25 seconds | 17 dB |
 | Normal | 0.7 seconds | 14 dB |
 | Aggressive | 0.45 seconds | 11 dB |
@@ -167,7 +168,8 @@ speech detector helps as well: a kettle or a door as loud as your voice does not
   too soon.
 - A voice as loud as yours counts as yours.
 - Home Assistant's own end (its "Finished speaking detection") still applies: a request never runs longer than
-  without the setting.
+  without the setting. That is 1.25 seconds at most, so **Take your time**, for longer pauses while you speak, needs a mode
+  in which the Echo alone hears the end.
 - With **Requests and wake words in detail** on, the log says `end of request: heard here (talker -41.2 dBFS, ...)`
   when the Echo ended it, and `not heard here first` with the numbers when Home Assistant was first. If it ends too
   soon or too late, send those lines along with your report.
@@ -176,7 +178,7 @@ speech detector helps as well: a kettle or a door as loud as your voice does not
 a stock Echo. No error.
 
 **When Home Assistant is not there** (it restarts, or the connection to the Echo is lost), the wake word and the
-action button show a short error animation and start nothing. The log says
+action button show a short error animation with a [falling tone](Sounds.md#which-sounds-the-echo-plays) and start nothing. The log says
 `wake word: no Home Assistant link, nothing started` (or `button: ...` for the action button). There is no error
 animation while the Echo is muted, nor before it was set up (the orange setup spinner shows then).
 

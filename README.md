@@ -12,6 +12,7 @@ your own server (Ollama, LM Studio). No Alexa, no hub, and no PC once it is inst
 - **A name picks the AI.** "Alexa, ..." asks your usual one, "Alexa, smart ..." a stronger one, "Alexa, local ..." the
   one on your own computer.
 - **One key is enough.** The Echo serves its own settings page: paste a key, and it says whether it works.
+- **It answers, then it is quiet.** No ads, no "by the way", and the Echo no longer talks to Amazon.
 - **Interrupt it.** Say its name while it speaks, and it listens at once.
 - **It still hears you across the room**, and over its own music: Amazon's microphone processing and wake word engine stay.
 - **Alarms, timers, reminders, routines, lists, the weather, internet radio, podcasts**: done on the Echo itself.
@@ -21,7 +22,8 @@ your own server (Ollama, LM Studio). No Alexa, no hub, and no PC once it is inst
 
 **Is it for you?** With Home Assistant, take [echo-dot-assist](https://github.com/Gamer92000/echo-dot-assist): the Echo becomes its voice. Without a server, take this one.\
 **What does it cost?** [About half a cent a question](docs/direct.md#what-a-question-costs) with the suggested models of OpenAI or Claude (prices of December 26, 2026). Gemini has a free tier.\
-**How long does it take?** We think an evening with a cable, a weekend with soldering: you unlock the Echo by hand.
+**How long does it take?** We think an evening with a cable, a weekend with soldering: you unlock the Echo by hand.\
+**What if this project stops?** Your Echo goes on: it needs the services you chose, and no server of ours. The code is MIT.
 
 ![The AI page: which AI answers to which name and how each one did last, the services that listen and speak, what the AIs know, what the Echo can do, and your other Echos and programs](docs/img/ai-page.png)
 
@@ -95,6 +97,10 @@ set up [from Windows](docs/WINDOWS.md) too, and one that runs the original `hass
 | "drop in on the kitchen" | you talk to whoever is there |
 | "tell everyone that dinner is ready" | your other Echos say it aloud |
 | "is it dark in here?", "tell me if something moves" | the Echo's own sensors |
+| "let my phone connect" | your phone plays its music through the Echo, over Bluetooth |
+
+**Not "Alexa"?** A wake word of your own works too, and "Computer" or "Echo" once downloaded with an Amazon login ([how](docs/wiki/Wake-words.md)).
+**At night** it can answer softly with its lights dimmed ([night mode](docs/direct.md#at-night)), and an Echo Show can be a [large clock](docs/wiki/Echo-Show.md#clock-when-idle).
 
 ## Updating
 

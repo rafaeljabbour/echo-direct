@@ -467,13 +467,13 @@ static const char *changed(const struct json *j, int a, struct item *t)
         if (more >= 0 && !in_its_ring(t)) return "only a timer has add_seconds: give at or seconds";
         if (!in_its_ring(t) || given(j, a, "repeat") >= 0) return at || s >= 0 ? time_of(j, a, t) : NULL;
         const time_t now = time(NULL); struct item ring = { .due = t->rings ? now : t->snoozed }; const char *why;
-        if (more >= 0) ring.due += (time_t)json_int(j, more, 0); else if (!at && s < 0) return NULL; else if ((why = time_of(j, a, &ring))) return why;
+        if (more >= 0) { const long long by = json_int(j, more, 0); ring.due += by < -86400 || by > 86400 ? -86400 : (time_t)by; } else if (!at && s < 0) return NULL; else if ((why = time_of(j, a, &ring))) return why;
         if (ring.due <= now || ring.due > now + 86400) return "a ring moves to within 24 hours from now; with repeat given too, the alarm itself is changed";
         t->snoozed = ring.due; return NULL;
     }
     if (at) return "a timer has no time of day: give seconds or add_seconds";
     time_t now = time(NULL); long long left = s >= 0 ? json_int(j, s, 0) : t->rings ? 0 : (long long)(t->due - now), by = more >= 0 ? json_int(j, more, 0) : 0;
-    if (by < -86400 || by > 86400 || left + by < 1 || left + by > 86400) return "a timer is between 1 second and 24 hours; cancel_timer ends it";
+    if (by < -86400 || by > 86400 || left < -86400 || left > 2 * 86400 || left + by < 1 || left + by > 86400) return "a timer is between 1 second and 24 hours; cancel_timer ends it";
     t->total = (unsigned)(s >= 0 || t->rings ? left + by : (long long)t->total + by > left + by ? (long long)t->total + by : left + by); t->due = now + (time_t)(left + by);
     return NULL;
 }

@@ -1087,6 +1087,8 @@ both. The Echo never goes to the computer.
 - **No open port.** The program on the computer listens for the computer itself only, for the coding agent's
   messages. It waits at the Echo for what an AI asks of it. Each computer holds one place there, a wait ends after
   half a minute, and what is not answered within some seconds is given up, so a computer cannot hold the Echo up.
+  **On a computer that several people use**, another user's program can take that port before the desk does, and then
+  answers your coding agent in its place. Do without the desk there.
 - **A voice** can allow only a command on your own list, once, and start a task only in a project you named, each
   with a number that the Echo said aloud a moment before. That number is never given to an AI, so nothing an AI
   read can allow or start anything. Three wrong numbers end it for ten minutes. Whoever hears the number can say it.
@@ -1098,7 +1100,7 @@ both. The Echo never goes to the computer.
 - **Claude Code's own question window** is another matter: it has no mark for who answered, and the agent takes the
   answer as its user's own choice. That can be "yes, delete it", and where your settings ask for nothing else it may be
   the only thing that is asked. So a voice cannot answer it until you set `voice_may_choose`. Then it picks one of the
-  choices that Claude Code gave, never words of its own, and with a number: each choice has one, new each time, said
+  choices that Claude Code gave, never words of its own, and with a number (only the choices' names are read, not what is written under them): each choice has one, new each time, said
   aloud and given to no AI. A television, or an AI that something it read talked into it, does not have it, and
   three wrong ones end it as above. The Echo says aloud which choice was made. **A guest who hears the numbers can
   choose**, and the agent will not know.

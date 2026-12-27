@@ -270,7 +270,7 @@ def for_the_ear(written, room=220):
 def in_short(written):
     """The first sentence of what an agent WROTE, to go after "is done": when somebody wants that, and it is short and fit to be said.  Else nothing"""
     first = CONF["say_what_was_done"] and own_words([for_the_ear(re.split(r"(?<=[.!?])\s+|\n+", written.strip())[0])])[0]
-    return " " + first[0] if first else ""
+    return " It said: " + first[0] if first else ""
 
 
 def keep(project, written):
@@ -362,6 +362,7 @@ def asks(project, kind, command, question, by_voice_only, sock, who):
     wants = "wants to " + (f"run {command}" if by_voice else {"command": "run a command", "edit": "change a file"}.get(kind, "use a tool"))      # only what is on the list is said word for word
     if kind == "question":
         wants = "asks you something"; texts = own_words([question[0], *question[1]])[0] if question and CONF["voice_may_choose"] and not by_voice_only and not locked() else None
+        if texts and any(t.rstrip(".") != " ".join(str(w).split()).rstrip(".") for t, w in zip(texts, [question[0], *question[1]])): texts = None      # (it would be asked with other words: "a file" for a path)
         by_voice = bool(texts) and 2 <= len(texts[1:]) == len({t.casefold() for t in texts[1:]}) <= 4
     log(f"asks: {project}, {kind}, a voice may {'allow' if by_voice else 'not allow'} it")
     with lock: at_screen.discard(who)                       # (what it waited for before is answered: it asks anew)
@@ -632,6 +633,7 @@ def answer(a):
                     else: x["answered"].set()
                 return "That was the third wrong number: for a while nothing can be allowed or started by voice. What waited is left to the screen.", True
             state["wrong"] = 0
+            if w["kind"] != "task" and w["answered"].is_set(): return "That is answered already.", True
             if w["kind"] == "task":
                 del waiting[number]
                 if w["project"] in runs: return f"The agent in {w['project']} works already.", True
@@ -777,7 +779,7 @@ def renew(new):
     there is nothing to go back from.  It waits until nothing is under way here.  What fails is tried again later and later"""
     own = CONF.get("program") or {}; version, want = (str(new.get(k)) for k in ("version", "sha256")) if isinstance(new, dict) else ("", "")
     if not own.get("source"): state["renews"] = False; return      # (it was not fetched by the page's line, so nobody knows from where)
-    if not re.fullmatch(r"\d{4}\.\d\d\.\d\d\.\d{6}", version) or not re.fullmatch(r"[0-9a-f]{64}", want) or version <= own.get("version", ""): return
+    if not re.fullmatch(r"\d{4}\.\d\d\.\d\d\.\d{6}", version) or not re.fullmatch(r"[0-9a-f]{64}", want) or version <= own.get("version", "") or version > time.strftime("%Y.%m.%d.999999", time.gmtime(time.time() + 86400)): return      # (one from days ahead would keep out every true one)
     beside = ME + ".new"
     try:
         with open(ME, "rb") as f: here = sum_of(f.read())
@@ -801,7 +803,7 @@ def renew(new):
             ran(version, want); door.server_close(); door = None
         finally: door and threading.Thread(target=door.serve_forever, daemon=True).start()
         log(f"the desk is now that of {version}, and starts anew"); anew()
-    except Exception as e: log(f"the desk of {version} was not taken, this one goes on:", e)
+    except (Exception, SystemExit) as e: log(f"the desk of {version} was not taken, this one goes on:", e)
     finally:
         try: os.remove(beside)
         except OSError: pass
@@ -837,6 +839,7 @@ def anew():
 
 
 def serve():
+    ThreadingHTTPServer.allow_reuse_address = os.name != "nt"      # (there it would let a second program have the same port)
     server = ThreadingHTTPServer(("127.0.0.1", CONF["port"]), Desk); server.daemon_threads = True; server.handle_error = lambda *a: None; state["server"] = server      # (a tool that hangs up is no news)
     for work in server.serve_forever, settle, stay, hold: threading.Thread(target=work, daemon=True).start()
     log(f"listening on 127.0.0.1:{CONF['port']}, for the agents of {', '.join(TOOLS)} on this computer only; work by voice: {', '.join(CONF['projects']) if CONF['work'] and CONF['projects'] else 'off'}")
@@ -1062,4 +1065,4 @@ if __name__ == "__main__":
         if args.command == "hook": hook(args.what[0])
         elif args.command == "try": attempt()
         elif args.command in ("say", "ask"): aloud(args)
-        else: serve(); forever()
+        else: os.chdir(os.path.dirname(args.config)); serve(); forever()      # (Windows starts what it finds in the folder it is in before what is on the PATH)

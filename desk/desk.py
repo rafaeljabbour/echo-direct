@@ -17,18 +17,25 @@ user's own short list (voice_may_allow), matched against the whole command.  A t
 first, and the agent then runs with the user's own permission settings: desk passes nothing that widens them, and forbids the mode that
 asks nothing.  What an agent wrote never goes to the speaker's AI: the speaker reads a sentence or two of it aloud itself.
 
+Many agents work at once.  So the room hears of a project, which is a repository with its worktrees, and not of each agent: one question
+at a time, and "done" once, when nothing has worked there for a short while.
+
 Python 3.8 or later, nothing to install.  docs/wiki/Coding-agents.md"""
 import argparse, json, os, re, secrets, select, shutil, signal, socket, subprocess, sys, threading, time, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HOME = os.path.join(os.path.expanduser("~"), ".echo-desk")
-DEFAULTS = {"port": 28940, "wait_s": 90, "lock_s": 600, "away_after_s": 60, "work": False, "projects": {}, "read_back": True, "tools": {},
+DEFAULTS = {"port": 28940, "wait_s": 90, "lock_s": 600, "away_after_s": 60, "settle_s": 30, "silent_s": 1800, "work": False, "projects": {}, "read_back": True, "tools": {},
             "voice_may_allow": ["npm test", "npm run (test|lint|build)", "pytest", "make( test| check)?", "cargo (test|build|check)", "git (status|diff|log)"]}
 CONF = {}
 lock = threading.Lock()
 waiting, finished, runs, sessions, heard = {}, {}, {}, {}, {}      # waiting: by the number of each.  finished: how each project's agent ended last, the newest last.  runs, sessions, heard: by project
-state = {"wrong": 0, "locked": 0, "last": None}                     # wrong numbers in a row; until when a voice may allow nothing; whose words were kept last
+working, rested, at_screen, asked = {}, {}, set(), []                # working: the sessions that work or pause, by (project, session): when each was last heard of, and where it writes.  rested: by project, who finished
+                                                                    # since "done" was said there, and when the project was last heard of.  at_screen: (project, session, agent) that the room was told of, and
+                                                                    # that wait at a screen.  asked: the questions for the room, the one that is said and those behind it
+room = threading.Lock()                                             # one question in the room at a time
+state = {"wrong": 0, "locked": 0, "last": None, "nobody": 0}        # wrong numbers in a row; until when a voice may allow nothing; whose words were kept last; when a question last went unanswered
 
 
 def log(*words): sys.stderr.write(" ".join([time.strftime("%H:%M:%S"), "desk:", *map(str, words)]) + "\n"); sys.stderr.flush()
@@ -54,8 +61,9 @@ def save(conf, path):
 #   name     as people call it, for setup's own words
 #   program  what is started for a task; "tools": {"<tool>": {"command": [...]}} in desk.json names another
 #   hooks    its settings file with the hooks, and the handler that sends an event to the desk
-#   read     its hook message as ("asks", kind, command), ("done", its last words), ("works",) or None; the project and the session are read
-#            the same way for all (cwd, session_id)
+#   read     its hook message as ("asks", kind, command), ("works",), ("pauses",): its turn is over and it goes on by itself, ("done", its last words),
+#            ("ends",): it works no longer and did not finish, or None; the rest is read the same way for all (cwd, session_id, agent_id, transcript_path)
+#   lacks    the events of EVENTS that it does not have
 #   answer   allow or deny in its form; no decision: {} and the tool asks at its screen, as without us
 #   argv     its documented way without a screen: a new session, or one that goes on.  The task comes on standard input, never on the command line
 #   line     one line of what it prints then: the session, the mode, its last words, whether it failed, how often it was refused
@@ -65,7 +73,9 @@ def hook_read(j):
     """Claude Code's hooks (code.claude.com/docs/en/hooks) and Codex's (developers.openai.com/codex/hooks): the same names and fields"""
     event = j.get("hook_event_name")
     if event == "UserPromptSubmit": return ("works",)
-    if event == "Stop": return "done", j.get("last_assistant_message") or ""
+    if event == "Stop":                                     # "paused waiting for background work to wake it back up" (Stop input, Claude Code): a subagent or a command in the background, a time that is set
+        return ("pauses",) if j.get("background_tasks") or j.get("session_crons") else ("done", j.get("last_assistant_message") or "")
+    if event in ("Interrupt", "StopFailure", "SessionEnd"): return ("ends",)
     if event != "PermissionRequest": return None
     tool, given = j.get("tool_name"), j.get("tool_input")
     kind = "command" if tool in ("Bash", "PowerShell") else "edit" if tool in ("Edit", "Write", "NotebookEdit", "apply_patch") else "other"
@@ -113,9 +123,9 @@ TOOLS = {
               "argv": lambda session: ["exec", "--json"] + (["resume", session] if session else []) + ["-"],
               "hooks": lambda: os.path.join(os.environ.get("CODEX_HOME") or os.path.expanduser("~/.codex"), "hooks.json"),
               "handler": lambda seconds: {"type": "command", "command": f'"{sys.executable}" "{os.path.abspath(__file__)}" -c "{CONF["file"]}" hook codex', "timeout": seconds},
-              "ours": lambda h: str(h.get("command", "")).endswith(" hook codex"), "then": "Codex runs a new hook only once you trust it: open /hooks there."},
+              "ours": lambda h: str(h.get("command", "")).endswith(" hook codex"), "lacks": ("StopFailure",), "then": "Codex runs a new hook only once you trust it: open /hooks there."},
 }
-EVENTS = {"PermissionRequest": lambda: CONF["wait_s"] + 30, "Stop": lambda: 10, "UserPromptSubmit": lambda: 5}
+EVENTS = {"PermissionRequest": lambda: CONF["wait_s"] + 30, "UserPromptSubmit": lambda: 5, "Stop": lambda: 10, "StopFailure": lambda: 5, "Interrupt": lambda: 3, "SessionEnd": lambda: 3}      # (seconds the tool waits for us)
 
 
 def program(tool):
@@ -182,12 +192,31 @@ def keep(project, written):
     if CONF["read_back"]: heard[project] = for_the_ear(written); state["last"] = project
 
 
+def plain(folder): return str(folder).replace("\\", "/").rstrip("/").casefold()
+
+
+def root_of(folder, known={}):
+    """The repository that FOLDER is in, and for a worktree the repository it belongs to: agents in the worktrees of one project are that project's.  Else the folder"""
+    if folder not in known:
+        d = known[folder] = folder
+        while os.path.isabs(d):
+            git = os.path.join(d, ".git")
+            try:
+                if os.path.isfile(git):
+                    of = re.match(r"gitdir: (.+?)[\\/]\.git[\\/]worktrees[\\/]", open(git, encoding="utf-8", errors="replace").read(1000)); d = os.path.normpath(os.path.join(d, of.group(1))) if of else d
+                if os.path.exists(git): known[folder] = d; break
+            except OSError: break
+            if os.path.dirname(d) == d: break
+            d = os.path.dirname(d)
+    return known[folder]
+
+
 def project_of(cwd):
-    """The name that is said for a folder: the user's own for a listed project, else the folder's, letters and digits only"""
-    at = lambda p: str(p).replace("\\", "/").rstrip("/").casefold(); here = at(cwd)
+    """The name that is said for a folder: the user's own for a listed project, else its repository's, letters and digits only"""
+    root = root_of(cwd)
     for name, p in CONF["projects"].items():
-        if here == at(p["path"]) or here.startswith(at(p["path"]) + "/"): return name
-    return re.sub(r"[^A-Za-z0-9 _.-]", "", os.path.basename(str(cwd).replace("\\", "/").rstrip("/")))[:40] or "a project"
+        if any(x == plain(p["path"]) or x.startswith(plain(p["path"]) + "/") for x in (plain(cwd), plain(root))): return name
+    return re.sub(r"[^A-Za-z0-9 _.-]", "", os.path.basename(root.replace("\\", "/").rstrip("/")))[:40] or "a project"
 
 
 def locked(): return time.time() < state["locked"]
@@ -205,37 +234,78 @@ def number_for(w):
     return n
 
 
-def asks(project, kind, command, by_voice_only, sock):
+def asks(project, kind, command, by_voice_only, sock, who):
     """An agent wants something.  "allow", "deny", or None: nobody answered in the room, and the tool does what it does without us.
-    BY_VOICE_ONLY: it was started by voice and has no screen, so what a voice may not allow is refused by the tool itself, quietly"""
+    BY_VOICE_ONLY: it was started by voice and has no screen, so what a voice may not allow is refused by the tool itself, quietly.
+    The room hears one question at a time, the same one of several agents of a project once, and none after one that nobody answered"""
     command = command.strip(); by_voice = kind == "command" and not locked() and any(re.fullmatch(p, command) for p in CONF["voice_may_allow"])
     wants = f"run {command}" if by_voice else {"command": "run a command", "edit": "change a file"}.get(kind, "use a tool")      # only what is on the list is said word for word
     log(f"asks: {project}, {kind}, a voice may {'allow' if by_voice else 'not allow'} it")
+    with lock: at_screen.discard(who)                       # (what it waited for before is answered: it asks anew)
     if not by_voice_only and not away(): return None
     if not by_voice:
-        if not by_voice_only: say(f"The agent in {project} wants to {wants}. That waits at your screen.")
+        with lock: first = not by_voice_only and not any(x[0] == project for x in at_screen); by_voice_only or at_screen.add(who)
+        if first: say(f"The agent in {project} wants to {wants}. That waits at your screen.")      # once: while that waits, the others of the project add nothing to it
         return None
-    w = {"kind": "asks", "project": project, "wants": wants, "since": time.time(), "until": time.time() + CONF["wait_s"], "answered": threading.Event(), "decision": None}
-    number = number_for(w)
+    with lock:
+        w = next((x for x in asked if (x["project"], x["wants"]) == (project, wants)), None); mine = not w
+        if mine: w = {"kind": "asks", "project": project, "who": who[:2], "wants": wants, "since": time.time(), "until": time.time() + CONF["wait_s"], "answered": threading.Event(), "decision": None}; asked.append(w)
+    if not mine:                                            # the same question waits already: its answer is this one's too
+        while not w["answered"].wait(0.5) and not gone(sock): pass
+        return w["decision"]
+    number = None
     try:
-        if say(f"The agent in {project} wants to {wants}. Say: allow {number}, or deny."):
-            while not w["answered"].wait(0.5) and time.time() < w["until"] and not gone(sock): pass
+        with room:
+            if time.time() < w["until"] - CONF["wait_s"] / 3 and state["nobody"] < w["since"] and not locked() and not gone(sock):      # (nobody answered the one before: nobody is there)
+                number = number_for(w)
+                if say(f"The agent in {project} wants to {wants}. Say: allow {number}, or deny."):
+                    while not w["answered"].wait(0.5) and time.time() < w["until"] and not gone(sock): pass
+                    if not w["answered"].is_set() and not gone(sock):
+                        with lock: state["nobody"] = time.time(); by_voice_only or at_screen.add(who)
     finally:
-        with lock: waiting.pop(number, None)
+        with lock: waiting.pop(number, None); asked.remove(w)
+        w["answered"].set()
     log(f"answer for {project}: {w['decision'] or 'none, left to the screen'}")
     return w["decision"]
 
 
-def ended(project, how):
+def ended(project, how, n=1):
     """(lock held)"""
-    finished.pop(project, None); finished[project] = f"The agent in {project} {how} at {time.strftime('%H:%M')}."
+    finished.pop(project, None); finished[project] = f"The {'agent' if n == 1 else str(n) + ' agents'} in {project} {how} at {time.strftime('%H:%M')}."
     for old in list(finished)[:-5]: del finished[old]
 
 
-def done(project, written):
-    with lock: keep(project, written); ended(project, "finished")
-    log(f"done: {project}")
-    if away(): say(f"The agent in {project} is done.")
+def told(project, tool, session, cwd, what, writes):
+    """What a session at a screen told of itself: it works, pauses, is done, or ended.  (lock held)"""
+    kind = what[0]; busy = kind not in ("done", "ends"); own = CONF["projects"].get(project)
+    if kind != "asks": log(f"{project}: one {kind}"); [at_screen.discard(x) for x in list(at_screen) if x[:2] == (project, session)]
+    if busy: working[project, session] = {"at": time.time(), "writes": writes}; rested.get(project, {"who": set()})["who"].discard(session)
+    else: working.pop((project, session), None)
+    if kind == "done": keep(project, what[1]); rested.setdefault(project, {"who": set()})["who"].add(session)
+    if project in rested: rested[project]["at"] = time.time()
+    if own and session and plain(cwd) == plain(own["path"]):     # the one that a task by voice goes on in: the last that finished in the project's own folder, while it rests
+        if kind == "done": sessions[project] = {"id": session, "tool": tool, "idle": True}
+        elif busy and sessions.get(project, {}).get("id") == session: sessions[project]["idle"] = False
+
+
+def written(path):
+    try: return os.path.getmtime(os.path.expanduser(path))
+    except (OSError, TypeError, ValueError): return 0
+
+
+def settle():
+    """ "Done" is said of a project, not of each agent: once nothing has worked there for a short while, in one sentence for all that finished.
+    One that pauses until its subagents report is not done, and one of which nothing was heard and that wrote nothing for long holds nobody up"""
+    while True:
+        time.sleep(0.5); now = time.time(); due = []
+        with lock:
+            for k, a in list(working.items()):
+                if now - a["at"] > CONF["silent_s"] and now - written(a["writes"]) > CONF["silent_s"]: del working[k]; [at_screen.discard(x) for x in list(at_screen) if x[:2] == k]; log(f"{k[0]}: one is silent for long")
+            for p, r in list(rested.items()):
+                if now - r["at"] < CONF["settle_s"] or any(k[0] == p for k in working): continue
+                del rested[p]; n = len(r["who"])
+                if n: ended(p, "finished", n); due.append(f"The agent in {p} is done." if n == 1 else f"The {n} agents in {p} are done.")
+        if due: log(f"done: {len(due)} project(s)"); away() and say(" ".join(due))
 
 
 # ---------------------------------------------------------------- work by voice
@@ -323,7 +393,9 @@ def call(name, a):
         with lock:
             lines = [f"{i + 1}. {row(w)}" for i, (_, w) in enumerate(rows())]
             lines += [f"The agent in {p} works on a task given by voice, since {r['since']}." for p, r in runs.items()]
-            return "\n".join(lines + [f + (" The user can ask what it said." if heard.get(p) else "") for p, f in finished.items() if p not in runs]) or "No agent waits or works, and none finished lately.", False
+            busy = [k[0] for k in working if k not in [w.get("who") for w in waiting.values()]]
+            lines += [f"The agent in {p} works." if busy.count(p) == 1 else f"{busy.count(p)} agents work in {p}." for p in dict.fromkeys(busy)]
+            return "\n".join(lines + [f + (" The user can ask what it said." if heard.get(p) else "") for p, f in finished.items() if p not in runs and p not in busy]) or "No agent waits or works, and none finished lately.", False
     if name == "answer" and a.get("decision") in ("allow", "deny"): return answer(a)
     if name == "work" and CONF["work"]: return work(a)
     if name == "stop" and CONF["work"]:
@@ -419,13 +491,14 @@ class Desk(BaseHTTPRequestHandler):
         except ValueError: return self.refuse(400)
         if not isinstance(j, dict): return self.give(403, {})
         if self.path == "/mcp": return self.give(*mcp(j))
-        what = TOOLS[tool]["read"](j); project = project_of(j.get("cwd", "")); session = str(j.get("session_id") or "")
+        what = TOOLS[tool]["read"](j); cwd = str(j.get("cwd") or ""); project = project_of(cwd); session = str(j.get("session_id") or "")
         if not re.fullmatch(r"\w[\w-]{0,99}", session): session = None      # (it is an argument of a program later)
-        with lock: ours = runs.get(project); ours = bool(ours and session and ours["session"] == session)      # one that we started tells of its end itself
-        if what and not ours:
-            with lock: sessions[project] = {"id": session, "tool": tool, "idle": what[0] == "done"}
-        if what and what[0] == "asks": return self.give(200, TOOLS[tool]["answer"](asks(project, what[1], what[2], ours, self.connection)))
-        if what and what[0] == "done" and not ours: done(project, what[1])
+        with lock:
+            run = runs.get(project)                         # one that we started tells of its end itself.  Its own prompt may be heard of here before its first line is read: that is its session
+            if run and not run["session"] and what == ("works",) and plain(cwd) == plain(CONF["projects"][project]["path"]): run["session"] = session
+            ours = bool(run and session and run["session"] == session)
+            if what and not ours: told(project, tool, session, cwd, what, j.get("transcript_path"))
+        if what and what[0] == "asks": return self.give(200, TOOLS[tool]["answer"](asks(project, what[1], what[2], ours, self.connection, (project, session, str(j.get("agent_id") or "")))))
         self.give(200, {})
 
 
@@ -434,7 +507,7 @@ def serve():
     try: CONF.setdefault("from", socket.gethostbyname(host))
     except OSError: sys.exit(f"desk: I cannot find the Echo by its name, {host}. Run setup again, or put its address into {CONF['file']}")
     server = ThreadingHTTPServer((CONF.get("listen", "0.0.0.0"), CONF["port"]), Desk); server.daemon_threads = True; server.handle_error = lambda *a: None      # (a tool that hangs up is no news)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
+    threading.Thread(target=server.serve_forever, daemon=True).start(); threading.Thread(target=settle, daemon=True).start()
     log(f"listening on {CONF['port']}: the agents of {', '.join(TOOLS)} from this computer, the speaker from {CONF['from']}; work by voice: {', '.join(CONF['projects']) if CONF['work'] and CONF['projects'] else 'off'}")
     return server
 
@@ -456,7 +529,7 @@ def hooked(settings, tool, on):
         groups = [{**g, "hooks": [h for h in g.get("hooks", []) if not t["ours"](h)]} if isinstance(g, dict) else g for g in hooks[event]]
         hooks[event] = [g for g in groups if not isinstance(g, dict) or g["hooks"]]
         if not hooks[event]: del hooks[event]
-    for event, seconds in EVENTS.items() if on else ():
+    for event, seconds in ((e, s) for e, s in EVENTS.items() if on and e not in t.get("lacks", ())):
         group = {"hooks": [t["handler"](seconds())]}; hooks[event] = hooks.get(event, []) + [group]; lines.append(f'    "{event}": {json.dumps(group)}')
     out = {**settings, "hooks": hooks}
     if not hooks: del out["hooks"]

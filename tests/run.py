@@ -169,7 +169,7 @@ RETRY_MAX = 4           # more failing at once than load makes (at most 2 a run 
 # CI's runners, 2026-12-26; build/test-logs/times.json has every run's, to bring these up to date.  One missing counts as
 # DEFAULT_SECS
 DURATIONS = {
-    "direct": 231, "plugins-request": 217, "improv": 210, "plugins": 201, "direct-desk": 150, "plugins-sync": 148, "direct-memory": 140,
+    "direct": 231, "plugins-request": 217, "improv": 210, "plugins": 201, "direct-desk": 46, "plugins-sync": 148, "direct-memory": 140,
     "web": 137, "direct-echos": 131, "direct-live-openai": 126, "direct-live-gemini": 120, "wifi": 98,
     "plugins-selftest": 97, "plugins-net": 96, "screen": 96, "zigbee-z2m": 87, "plugins-call": 82, "arb-window": 80,
     "direct-ai": 80, "zigbee": 79, "wifi-roam": 78, "direct-along": 77, "ma-api": 76, "screen-9": 75,
@@ -222,6 +222,7 @@ def other_socket(kind, host, port, backlog=4):
 # back: an address on lo to send from one that is not on a local network (plugins-sync: a member's word from outside
 # it, which plugin_fetch.c pf_message drops)
 LO_ADDRS = {"plugins-sync": "ip addr add 198.51.100.9/32 dev lo && ",
+            "direct-desk": "ip addr add 192.168.250.1/32 dev lo && ",      # a home network with one address in it, the Echo's: the desk's setup looks at every address of it
             # PTP's ports, 319 and 320, for the caller's uid: root's launcher binds them on an Echo, here
             # plugrun-host does as the caller again (the sysctl is the namespace's own)
             "plugins-listen": "echo 319 > /proc/sys/net/ipv4/ip_unprivileged_port_start && "}

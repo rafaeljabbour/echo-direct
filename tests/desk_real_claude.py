@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""desk/desk.py with Claude Code itself: a task handed over "by voice", what it asks, what it may not, "what did it say?", stop.
+"""desk/desk.py with Claude Code itself: a task handed over "by voice", what it asks, what it may not, "what did it say?", stop, and
+three sessions at once of which one pauses for a command in the background.
 
 Real: desk.py with its own setup, and Claude Code, headless, started by the desk as it would be at home.  Pretend: the speaker (a few
 lines here that take "say"), and the Echo's AI: this script uses the desk's tools as that AI would, with the numbers it "heard".
 tests/fake_direct_desk.py has the real Echo program and pretend agents instead.
 
-    python tests/desk_real_claude.py        Windows, Mac or Linux; Python and Claude Code, signed in; a few cents (Haiku)
+    python tests/desk_real_claude.py        Windows, Mac or Linux; Python, git and Claude Code, signed in; a few cents (Haiku)
 
 It works in a temp folder of its own.  Claude Code is started without your own settings (--setting-sources project,local), so nothing
 of yours is read or changed; the sessions it saves for that folder are deleted at the end."""
@@ -64,11 +65,12 @@ def main():
         desk = start("setup", "--echo", f"127.0.0.1:{SPEAKER}", "--hooks", f"claude={settings}", "--wait", "30", feed=f"{TOKEN}\ny\n")
         until(lambda: any("Token:" in l for l in desk.lines), "the setup", 30); until(lambda: json.load(open(conf)).get("token"), "its settings")
         list(map(lambda m: urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{DESK}/mcp", json.dumps({"jsonrpc": "2.0", "id": 1, "method": m}).encode(), {"Authorization": "Bearer " + json.load(open(conf))["token"], "Content-Type": "application/json"}), timeout=10).read(), ["initialize", "tools/list"]))
-        heard("Your coding agents can reach you here now", 0, 30); hooks = json.load(open(settings))["hooks"]; assert set(hooks) == {"PermissionRequest", "Stop", "UserPromptSubmit"} and hooks["Stop"][0]["hooks"][0]["type"] == "http", hooks
+        heard("Your coding agents can reach you here now", 0, 30); hooks = json.load(open(settings))["hooks"]; assert set(hooks) == {"PermissionRequest", "UserPromptSubmit", "Stop", "StopFailure", "Interrupt", "SessionEnd"} and hooks["Stop"][0]["hooks"][0]["type"] == "http", hooks
         yield "setup: the hooks are written into the project's settings, and the speaker says its sentence"
 
         desk.kill(); desk.wait(); c = json.load(open(conf))
-        c["tools"] = {"claude": {"command": [claude, "--setting-sources", "project,local", "--strict-mcp-config", "--model", "haiku"]}}; json.dump(c, open(conf, "w"))      # (nothing of the user's own settings: this is a test)
+        c["tools"] = {"claude": {"command": [claude, "--setting-sources", "project,local", "--strict-mcp-config", "--model", "haiku"]}}      # (nothing of the user's own settings: this is a test)
+        c.update(away_after_s=None, settle_s=3); json.dump(c, open(conf, "w"))      # (the room is asked whoever sits at this keyboard)
         out = run("work", shop).stdout; assert "Work by voice is on" in out, out; desk = start(); time.sleep(1.5)
         q, told, n = task("run npm test and tell me in one short sentence whether it passed"); assert q.startswith("For a new agent in shop, I understood: run npm test and tell me") and told.startswith("Started"), (q, told)
         q = heard("wants to run npm test", n); number = int(re.search(r"allow (\d+)", q).group(1)); assert "not the number" in tool("answer", decision="allow", number=number + 1 if number < 99 else 10)
@@ -85,9 +87,20 @@ def main():
         yield "once the user's own settings allow edits there, the same task changes the file: the desk adds nothing and takes nothing"
 
         q, told, n = task("write an essay of eight hundred words about the sea", fresh=True); assert q.startswith("For a new agent in shop"), q
-        time.sleep(4); assert "works on a task given by voice" in tool("agents") and tool("stop", project="shop") == "Stopped: the agent in shop."
+        time.sleep(4); told = tool("agents"); assert "works on a task given by voice" in told and "The agent in shop works." not in told and tool("stop", project="shop") == "Stopped: the agent in shop."
         until(lambda: "was stopped" in tool("agents"), "its end", 20); assert not [s for s in said[n:] if "is done" in s]
         yield "\"stop the agent in shop\" ended it"
+
+        # three sessions that no voice started, as from terminals or an orchestrator: one of them in a worktree, one pauses for a command in the background
+        git = lambda *a: subprocess.run(["git", "-c", "user.name=desk", "-c", "user.email=desk@example.invalid", *a], cwd=shop, check=True, capture_output=True)
+        two = os.path.join(tmp, "shop-2"); git("init", "-q"); git("commit", "-q", "--allow-empty", "-m", "first"); git("worktree", "add", "-q", two); os.makedirs(os.path.join(two, ".claude")); shutil.copy(settings, os.path.join(two, ".claude"))
+        local = os.path.join(shop, ".claude", "settings.local.json"); json.dump({"permissions": {"allow": ["Bash(sleep:*)"]}}, open(local, "w")); n = len(said); desk_log = lambda: open(os.path.join(tmp, "desk.log")).read()
+        pause = "With the Bash tool and run_in_background set to true, start the command: sleep 8. Do not wait for it. Then say only: started."
+        ps = [subprocess.Popen(c["tools"]["claude"]["command"] + ["-p", words], cwd=d, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) for words, d in (("Say only: hello", shop), ("Say only: hello", two), (pause, shop))]
+        until(lambda: "shop: one pauses" in desk_log(), "the one that pauses", 60); time.sleep(5); assert not said[n:], said[n:]; log("   two are done and one pauses for its command: nothing was said for five seconds")
+        [p.wait(120) for p in ps]; words = heard("done", n, 60); time.sleep(5)
+        assert words == "The 3 agents in shop are done." and len(said) == n + 1 and "The 3 agents in shop finished" in tool("agents"), said[n:]
+        yield "three sessions of Claude Code at once, one in a worktree: nothing is said while one pauses for its command in the background, and then one sentence for the three"
 
         desk.kill(); desk.wait(); c = json.load(open(conf)); c["tools"]["claude"]["command"] += ["--dangerously-skip-permissions"]; json.dump(c, open(conf, "w")); os.remove(os.path.join(shop, ".claude", "settings.local.json")); desk = start(); time.sleep(1.5)
         q, told, n = task("create a file named free.txt that says hello", fresh=True); words = heard("The agent in shop", n + 1); time.sleep(1)
@@ -96,7 +109,7 @@ def main():
 
         desk.kill(); desk.wait(); desk = None; out = run("remove", "--hooks", f"claude={settings}", input="y\n").stdout; assert "hooks" not in json.load(open(settings)), out
         yield "remove: the hooks are out again"
-        log("Claude Code's lines in the desk's log:"); print("".join(l for l in open(os.path.join(tmp, "desk.log")) if "started" in l or "ended" in l or "asks" in l or "would ask nothing" in l))
+        log("Claude Code's lines in the desk's log:"); print("".join(l for l in open(os.path.join(tmp, "desk.log")) if "started" in l or "ended" in l or "asks" in l or "would ask nothing" in l or ": one " in l or "done:" in l))
     except BaseException:
         print("".join(l for l in open(os.path.join(tmp, "desk.log")) if "said in the room" not in l and "used" not in l)[-3000:]); print("".join(desk.lines) if desk else ""); raise
     finally:

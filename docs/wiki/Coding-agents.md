@@ -11,6 +11,7 @@ The Echo has to be in [direct mode](../direct.md) with an AI set up. The compute
 
 - [What you can say](#what-you-can-say)
 - [Setting it up](#setting-it-up)
+- [Many agents at once](#many-agents-at-once)
 - [Tasks by voice](#tasks-by-voice)
 - [What a voice may do, and what not](#what-a-voice-may-do-and-what-not)
 - [What remains](#what-remains)
@@ -28,7 +29,8 @@ The Echo has to be in [direct mode](../direct.md) with an AI set up. The compute
 | "Alexa, allow 47" | It runs, this once. |
 | "Alexa, deny" | It does not, and the agent is told so. |
 | *"The agent in shop wants to change a file. That waits at your screen."* | A voice may not allow this one. It waits where it always did. |
-| *"The agent in shop is done."* | It finished while you were away from the keyboard. |
+| *"The agent in shop is done."* | Nothing works in that project any more, and you are away from the keyboard. |
+| *"The 3 agents in shop are done."* | The same, when [several worked there](#many-agents-at-once). |
 | "Alexa, what did it say?" | The Echo reads a sentence or two of what the agent wrote last. |
 | "Alexa, what are my agents doing?" | Which wait and for what, which work, which finished lately. |
 
@@ -59,6 +61,24 @@ the desk cannot tell, and always asks. An agent that works on a task given by vo
 Leave the window open, and start your coding tool anew. Next time `python desk/desk.py` is enough.
 `python desk/desk.py remove` takes the lines out of the coding tool's settings again. While the desk does not run, your
 coding tool works as it did before.
+
+## Many agents at once
+
+An orchestrator with ten agents, or five terminals side by side: the room hears of a project, not of each agent.
+
+- **A project is a repository.** Agents in its folders and in its git worktrees are "the agents in shop".
+- **"Done" is said once for a project**, when nothing has worked there for half a minute, in one sentence for all that
+  finished.
+- **An agent that only pauses is not done.** That is one that waits for a subagent or a command in the background, or
+  has set itself a time to go on. An orchestrator that is woken by its agent's report within that half minute is not
+  done either.
+- **An agent that was stopped, or failed, is not counted**, and holds the others up no longer.
+- **One question at a time.** The next is said once the first is answered. Agents of one project that want the same
+  command are asked for once, and the answer is for all of them. If nobody answers, the questions behind it are not
+  said to an empty room: they wait at the screen.
+- **"That waits at your screen" is said once for a project** while it waits there, however many of its agents wait.
+
+"Alexa, what are my agents doing?" tells how many work in each project.
 
 ## Tasks by voice
 
@@ -149,6 +169,7 @@ They are in `.echo-desk/desk.json` in your home folder. Start the desk again aft
 | `voice_may_allow` | tests, builds, `git status`, `git diff`, `git log` | What a voice may allow: patterns, each for a whole command. |
 | `away_after_s` | 60 | Seconds without keyboard or mouse before the room is asked. `null`: always. |
 | `wait_s` | 90 | How long an answer is waited for. After that it is left to the screen. |
+| `settle_s` | 30 | Seconds without work in a project before "done" is said. |
 | `lock_s` | 600 | How long a voice allows nothing after three wrong numbers. |
 | `read_back` | `true` | Whether the Echo reads aloud what an agent wrote. |
 | `work`, `projects` | off, none | Tasks by voice. `desk.py work` writes these. |
@@ -158,6 +179,8 @@ They are in `.echo-desk/desk.json` in your home folder. Start the desk again aft
 
 - A real Echo, and a real AI on it: the tests use a stand-in for both. How well an AI understands "allow 47" is not measured.
 - Claude Code with its screen: what it shows while the room is asked, and a task by voice for a session that is open in a terminal.
+- An orchestrator with its agents. Many at once are tried with three sessions of Claude Code side by side, and with
+  stand-ins; an agent that is stopped or fails with stand-ins only.
 - Looking for the Echo in a real network, and the question of the Windows firewall.
 - macOS and Linux as the computer. Codex itself.
 
@@ -167,6 +190,16 @@ They are in `.echo-desk/desk.json` in your home folder. Start the desk again aft
 
 You touched the keyboard in the last minute, so it waits at your screen only: set `away_after_s` to `null` to be asked
 always. Or the Echo is on **Do not disturb**, the desk does not run, or your coding tool was started before setup.
+
+### "Done" is not said for a project
+
+One of its agents still counts as working. One that has a time set at which it goes on, such as a loop, never is done.
+One that was ended hard, so that it could tell nobody, counts for half an hour after the last thing it wrote.
+
+### "Done" is said while an agent still works
+
+It told nothing and wrote nothing for half an hour, as during one very long command. Or it works in a folder that is
+not in the project's repository, and so is another project.
 
 ### The Echo does not know about agents
 

@@ -1083,7 +1083,7 @@ both. The Echo never goes to the computer.
   once in its log and tries again later. What an agent asks, with the project's name, is sent only where the Echo proved itself a moment before. A request or answer that somebody recorded is worth nothing a second time,
   also after the Echo restarted, and one that was changed or cut is dropped.
 - **What that does not hide.** The traffic is not encrypted: somebody in your network can read what is asked and
-  answered, a task or the name of a project, as with the page's token. They cannot change it or add to it.
+  answered, a task or the name of a project or a worktree, as with the page's token. They cannot change it or add to it.
 - **Where the key is.** On the computer in `.echo-desk/desk.json`, readable for you only, and on the Echo in a file
   that root can read. Each computer has its own, and **Disconnect** ends that one alone, at once. Whoever reads
   either file can be that computer to the Echo and the Echo to that computer.
@@ -1108,7 +1108,7 @@ both. The Echo never goes to the computer.
   at the moment it hands the words over. They wait in the desk's memory for half an hour at most, and `desk work off` drops them.
 - **"What are my agents doing?"** The desk then starts `claude agents --json` on the computer and takes three things of each
   session: its id, its state and its folder. The AI that answers you gets the state and the project's name, letters and
-  digits only: the folder's, and where two have the same name the folder above it, too. That is for every open session, also in projects you never named. A session's title and its full path stay
+  digits only: the folder's, and where two have the same name the folder above it, too. Where agents work in several worktrees of a project, the worktree's name as well. That is for every open session, also in projects you never named. A session's title and its full path stay
   on the computer.
 - **What stands on the screen.** An Echo Show's clock shows which of these projects wait for you or work, without being asked, also on Do not
   disturb: whoever sees the screen reads the names of projects, and nothing else of the agents. For that the desk reads the
@@ -1117,7 +1117,7 @@ both. The Echo never goes to the computer.
   screen**, what the Echo says aloud of your agents stands there too while it is said, also a command from your own list or an agent's question.
 - **A project is its folder, not its name.** What waits for a number, a task and an answer are kept with the folder. A name that fits
   two is asked back, and a task whose project got another name before you said the number is not handed over. Before 28 December 2026 two
-  folders with the same last name were one project, and a task could reach the wrong one.
+  folders with the same last name were one project, and a task could reach the wrong one. An "allow" is for the worktree that was named, not for agents in others that want the same.
 - **An agent's question** (`desk ask`) is answered in words, without a number: by whoever is in the room, while that
   question stands. The words go to that agent alone, marked as said by somebody in the room and as no permission.
   They cannot allow a command, start a task or change a setting: the desk keeps them apart from what waits for a
@@ -1131,7 +1131,7 @@ both. The Echo never goes to the computer.
   three wrong ones end it as above. The Echo says aloud which choice was made. **A guest who hears the numbers can
   choose**, and the agent will not know.
 - **No program opens the microphone.** After its question the Echo does not listen by itself: you say the wake word.
-- **What leaves the house** goes the Echo's usual ways: to the AI you chose, the names of your projects, which also go to the service that hears you if you listed them, a command
+- **What leaves the house** goes the Echo's usual ways: to the AI you chose, the names of your projects and, while agents work in several, of their worktrees, which also go to the service that hears you if you listed them, a command
   from your list that an agent wants to run, and a task you gave; to the service that speaks, the sentences the
   Echo says, among them a sentence or two of what an agent wrote, or has said or asked by itself, and with `voice_may_choose` a question of its window with the choices. Your answer goes the way of all you say. Never code, file names or other commands, and to
   the AI nothing that an agent wrote.

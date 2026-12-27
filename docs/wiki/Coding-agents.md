@@ -51,6 +51,9 @@ agent's settings it changes its own lines only, where a new version needs others
 - **Many agents at once keep the room quiet.** A project is a repository with its worktrees. You hear one question at a
   time, and "done" once for a project, when nothing has worked there for half a minute. An agent that only pauses for
   its subagents is not done. One that set itself a time, such as with `/loop`, is done for now: you hear that once, not each time it wakes.
+- **Several agents in worktrees of one project?** Then you also hear which one: *"The agent in shop, login, wants to run npm test"*.
+  The second name is the worktree's folder, or "main folder" for the project's own. Your answer counts for that one alone. While
+  only one works there, you hear "shop" as ever.
 - **"What are my agents doing?" also knows the agents you started before you connected the computer.** For Claude Code the
   desk reads `claude agents --json`, Claude Code's own list, when you ask, and once a minute for [the clock](#on-the-clock-of-an-echo-show) while one waits or works. Codex has no such list here: there the desk goes by
   what the agent told it last, and says since when it waits. So it does with an older Claude Code, or where the list takes
@@ -123,7 +126,7 @@ The folder's name is the name you say. Add `--tool codex` where Codex works. `de
 names.
 
 **Two folders with the same name** get the folder above in front: "client app" and "server app". Say only "app", and the Echo asks which
-one you mean. That also goes for a folder you did not name, once an agent works there. For a name of your own, change it under `projects` in
+one you mean. That also goes for a folder you did not name, once an agent works there, and for two worktrees with the same name. For a name of your own, change it under `projects` in
 [desk.json](#settings).
 
 - **The agent runs with your own permission settings, and never with more.** What they allow without asking, it does. A
@@ -140,12 +143,13 @@ one you mean. That also goes for a folder you did not name, once an agent works 
 - **The agent gets your words the moment it would stop, and goes on with them**, whether you started it at your screen or by voice.
   It is told that you said them aloud and that a word may be misheard. At the screen Claude Code shows them as *"Stop hook
   reported a problem"* with your words below: that is only its name for it.
-- **Until then you can take it back**: "Alexa, never mind". "What are my agents doing?" names it. An agent keeps one such task at a time.
+- **Until then you can take it back**: "Alexa, never mind". "What are my agents doing?" names it. Each agent keeps one such task at a time.
 - **It does not come late.** If the agent is stopped, closed, reaches its limit or works on for half an hour, the Echo says what it
   did not get. On **Do not disturb** you are told when you next ask what your agents do. If the computer goes off, it is
   forgotten without a word.
-- **Several agents work in that project?** The Echo does not guess which one you mean, and nothing is handed over. Ask for a new
-  agent if you want one beside them.
+- **Several agents work in that project?** Say the worktree, too: "Alexa, tell shop login to also update the README". Say only "shop", and
+  the Echo asks which one you mean. Two in the same worktree have no name of their own: nothing is handed over there. Ask for a new
+  agent if you want one beside them; it starts in the project's own folder.
 - **Not for an agent that does everything without asking** (`bypassPermissions`), nor for one that was started before you
   connected the computer.
 

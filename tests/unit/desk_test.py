@@ -42,6 +42,12 @@ class Room:
         self.desk.load(self.at("desk.json"))
     def folder(self, *name, git=True):
         path = self.at(*name); os.makedirs(os.path.join(path, *([".git"] if git else [])), exist_ok=True); return path
+    def worktree(self, of, *name):
+        """A worktree of the repository OF, as git makes it"""
+        path, git = self.folder(*name, git=False), self.folder(of, ".git", "worktrees", "-".join(name), git=False)
+        for at, text in (os.path.join(path, ".git"), f"gitdir: {git}"), (os.path.join(git, "gitdir"), os.path.join(path, ".git")):
+            with open(at, "w") as f: f.write(text + "\n")
+        return path
     def sessions(self, *its):
         """What `claude agents --json` lists from now on: (session, folder, status)"""
         with open(self.at("list.json"), "w") as f: json.dump([{"sessionId": s, "cwd": cwd, "status": status} for s, cwd, status in its], f)
@@ -107,6 +113,11 @@ def an_agent_that_went_elsewhere(r):
     """an agent that has a task kept for it stops in another project: the task is not done there, and the room hears so"""
     shop = r.folder("shop"); r.settings(shop); r.begins("a", shop); r.sessions(("a", shop, "busy")); r.says("work", project="shop", task="also the README"); r.says("answer", decision="allow", number=r.number("When the agent in shop stops, it gets"))
     assert r.stops("a", r.folder("other")) == {}; assert r.hears("did not get your task") == "The agent in shop did not get your task, because it works in another folder now: also the README" and r.stops("a", shop) == {}
+    login = r.worktree("shop", "login"); r.said.clear()     # (another worktree of its project is another folder where the task was for one of them by name)
+    for name, words, gets in ("shop", "In shop", True), ("shop main folder", "In the main folder", False):
+        r.begins("a", shop); r.says("work", project=name, task=words); r.says("answer", decision="allow", number=r.number(f"When the agent in shop stops, it gets: {words}")); assert bool(r.stops("a", login)) == gets
+        if gets: r.stops("a", login)
+    r.hears("because it works in another folder now: In the main folder")
 
 
 def a_deny_that_comes_too_late(r):
@@ -128,6 +139,37 @@ def a_worktree_is_its_repository(r):
     write(os.path.join(other, ".git"), f"gitdir: {shop}/.git/worktrees/gone"); r.desk.root_of.__defaults__[0].clear(); assert str(r.desk.project_of(other)) == "other"
     opened, r.desk.open = [], lambda path, *a, **k: opened.append(path) or open(path, *a, **k)
     for far in ["//192.0.2.1/x"] + [r"\\192.0.2.1\x"] * (os.name == "nt"): write(os.path.join(other, ".git"), f"gitdir: {far}/.git/worktrees/x"); r.desk.root_of.__defaults__[0].clear(); assert str(r.desk.project_of(other)) == "other" and opened.pop() == os.path.join(other, ".git") and not [p for p in opened if "192" in p], opened      # (Windows would sign in there)
+
+
+def which_worktree(r):
+    """several work in worktrees of one project: the room hears which one asks, and its answer is for that one alone; each can be told something by its name, and gets that; "done" is said once"""
+    shop = r.folder("shop"); r.settings(shop); login, pay = r.worktree("shop", "wt", "login"), r.worktree("shop", "wt", "pay"); called = lambda: r.desk.tools()[0]["_meta"]["echo-direct/names"]
+    r.begins("l", login); got = r.wants("l", login, "npm test"); r.says("answer", decision="allow", number=r.number("The agent in shop wants to run npm test")); until(lambda: got, "its answer"); assert called() == ["shop"]; r.said.clear()      # (one alone: as ever)
+    r.begins("p", pay); a = r.wants("l", login, "npm test"); n = r.number("The agent in shop, login, wants to run npm test. Say: allow"); b = r.wants("p", pay, "npm test"); assert "The agent in shop, login, waits: it wants to run npm test." in r.now()[0]
+    assert r.says("answer", decision="allow", number=n)[0] == "Allowed, this once: the agent in shop, login, to run npm test."; until(lambda: a, "login's answer"); r.hears("The agent in shop, pay, wants to run npm test"); assert not b; r.says("answer", decision="deny"); until(lambda: b, "pay's"); assert a == [ALLOW] != b
+    r.wants("p", pay, "rm x"); assert r.hears("screen") == "The agent in shop, pay, wants to run a command. That waits at your screen."; r.begins("p", pay); assert called() == ["shop", "shop login", "shop pay"]
+    r.sessions(("l", login, "busy"), ("p", pay, "busy")); assert "The agent in shop, login, works.\nThe agent in shop, pay, works." in r.now()[0] and [p["project"] for p in r.now()[1]["projects"]] == ["shop"]; r.said.clear()
+    said, bad = r.says("work", project="shop", task="more"); assert bad and said.startswith("2 agents work in shop: shop login, shop pay. Ask the user which one is meant") and not r.said, said
+    for name, task in ("Shop Login", "the README"), ("shop pay", "the docs"): r.says("work", project=name, task=task); r.says("answer", decision="allow", number=r.number(f"When the agent in shop, {name[5:].lower()}, stops, it gets: {task}"))
+    assert r.says("work", project="shop login", task="more")[0].startswith("The agent in shop, login, already has a task"); assert r.stops("p", pay)["reason"].endswith(": the docs") and r.stops("l", login)["reason"].endswith(": the README"); r.said.clear()
+    r.stops("p", pay, "It is paid."); time.sleep(0.5); assert not r.said; r.stops("l", login, "It logs in."); assert r.hears("done") == "The 2 agents in shop are done." and called() == ["shop"]; r.said.clear()
+    r.says("said", project="shop pay"); r.says("said", project="shop"); assert r.said == ["The agent in shop, pay, said: It is paid.", "The agent in shop said: It logs in."], r.said
+
+
+def the_main_folder_is_one_too(r):
+    """one works in the project's own folder and one in a worktree: that is said and can be named, too; with two in one place nobody guesses; a worktree where none works gets nothing, and a new agent starts in the project's own folder"""
+    shop = r.folder("shop"); r.settings(shop); login = r.worktree("shop", "login"); r.begins("m", shop); r.begins("l", login); r.sessions(("m", shop, "busy"), ("l", login, "busy")); r.wants("m", shop, "npm test"); r.hears("The agent in shop, main folder, wants to run npm test"); r.says("answer", decision="deny")
+    assert not r.says("work", project="shop main folder", task="the docs")[1] and r.hears("When the agent in shop, main folder, stops, it gets"); r.says("answer", decision="deny"); assert r.says("work", project="shop login", task="the docs", fresh=True)[0].startswith("A new agent starts in the project's own folder only")
+    r.begins("n", login); r.sessions(("m", shop, "busy"), ("l", login, "busy"), ("n", login, "busy")); assert r.says("work", project="shop login", task="the docs")[0].startswith("2 agents work in shop, login, and by voice nobody can say")
+    r.sessions(("m", shop, "busy")); [r.stops(s, login) for s in "ln"]; said, bad = r.says("work", project="shop login", task="the docs"); assert bad and said.startswith("No agent works in shop login now"), said
+    assert not r.says("work", project="shop", task="the docs")[1] and r.hears("When the agent in shop stops, it gets")
+
+
+def names_of_worktrees(r):
+    """two worktrees that would sound the same have the folder above, as projects have; so has one that would sound like a project; signs in a name are left out"""
+    d = r.desk; shop = r.folder("shop"); a, b, c = r.worktree("shop", "x", "login"), r.worktree("shop", "y", "log-in"), r.worktree("shop", "z", "pay"); t = d.place_of; [t(x) for x in (shop, a, b, c)]; assert (str(t(a)), str(t(b)), str(t(c))) == ("shop x login", "shop y log-in", "shop pay") and t(shop).last == "main folder"
+    assert "which one is meant" in d.meant({d.project_of(shop): 1}, "shop login")[2] and d.meant({d.project_of(shop): 1}, "shop x login")[1] is t(a); d.Project.of(r.at("shop-pay")); assert str(t(c)) == "shop z pay" and t(c).aside() == "shop, z pay" and "2 folders are called" in d.meant({d.project_of(shop): 1}, "shop pay")[2]
+    assert d.Tree(d.project_of(shop), r.at("q", "a<b>: \n{c}")).names()[0] == "ab c" and d.place_of(os.path.join(a, "src")) is t(a); r.settings(a); assert str(t(a)) == "login main folder" and str(t(a).project) == "login"
 
 
 def one_question_for_all_that_want_the_same(r):
@@ -179,8 +221,8 @@ def names(r):
     """a name is short where it is alone, has the folder above where it is not, or two; the user's own name stays"""
     d = r.desk; of = lambda *p: d.Project.of(r.at(*p)); a = of("x", "client", "app"); assert str(a) == "app"; b = of("y", "client", "app"); c = of("z", "server", "app"); assert (str(a), str(b), str(c)) == ("x client app", "y client app", "server app")
     m, n = of("one", "my-app"), of("two", "my app"); assert (str(m), str(n)) == ("one my-app", "two my app") and str(of("shop")) == "shop"
-    top = d.Project.of("/app"); assert d.meant({top: 1}, "app")[0] is None and "which one is meant" in d.meant({top: 1}, "app")[1] and d.meant({c: 1}, "Server App") == (c, None)      # (nothing above it that would tell it from the others)
-    of("p", "home top"); short = d.Project.of("/home/top"); of("q", "top"); assert str(short) == "home top" and "which one is meant" in d.meant({short: 1}, "home top")[1]      # (one is called so, and the other's folder is)
+    top = d.Project.of("/app"); assert d.meant({top: 1}, "app")[0] is None and "which one is meant" in d.meant({top: 1}, "app")[2] and d.meant({c: 1}, "Server App") == (c, None, None)      # (nothing above it that would tell it from the others)
+    of("p", "home top"); short = d.Project.of("/home/top"); of("q", "top"); assert str(short) == "home top" and "which one is meant" in d.meant({short: 1}, "home top")[2]      # (one is called so, and the other's folder is)
     r.settings({"front": r.folder("p", "web")}, r.folder("q", "web")); assert sorted(map(str, d.CONF["projects"])) == ["front", "web"] and d.meant(d.CONF["projects"], "FRONT")[0].folder == r.at("p", "web")
 
 
@@ -267,7 +309,7 @@ def the_keyboard_seen_from_inside_wsl(r):
     d.touched.update(last=d.touched["last"] - 100, asked=d.touched["asked"] - 10); idle[0] = None; assert all_at_once() == [True] * 8 and len(asked) == 4
 
 
-SCENES = [done_is_of_a_project, a_number_allows, a_task_starts_by_its_number, a_task_for_one_that_works, an_agent_that_went_elsewhere, a_deny_that_comes_too_late, a_worktree_is_its_repository, one_question_for_all_that_want_the_same, stopped_for_a_reason, what_did_it_say,
+SCENES = [done_is_of_a_project, a_number_allows, a_task_starts_by_its_number, a_task_for_one_that_works, an_agent_that_went_elsewhere, a_deny_that_comes_too_late, a_worktree_is_its_repository, which_worktree, the_main_folder_is_one_too, names_of_worktrees, one_question_for_all_that_want_the_same, stopped_for_a_reason, what_did_it_say,
           a_task_goes_to_its_folder, a_name_that_becomes_two, each_folder_is_asked_for_alone, names, the_list_of_projects,
           until_when, done_though_something_runs, one_that_comes_back_by_the_clock,
           two_desks_on_one_computer, the_keyboard_seen_from_inside_wsl]

@@ -2,6 +2,13 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-27 — Which of your agents
+
+- **"The agent in shop, login, wants to run npm test."** Where agents work in several worktrees of one project, the Echo says which one asks, and "allow" counts for that one alone. Until now one answer was for all of them that wanted the same.
+- **"Tell shop login to also update the README"** reaches the agent in that worktree when it stops. Until now nothing could be handed over while several worked there.
+- **"Done" is still said once for the project**, and with one agent there nothing changes.
+- Tried with a pretend Echo and pretend agents, not on a real Echo and not with real worktrees of Claude Code.
+
 ## 2026-12-27 — A text that your AI reads cannot start a Drop In
 
 - **After reading a calendar, a web page or a connected service, your AI can no longer open a Drop In** to another of your Echos, nor let a new Bluetooth device pair. Such a text could have asked for it: strangers can write into a calendar. A call to a stranger was never possible that way. "Drop in on the kitchen" by itself works as before.

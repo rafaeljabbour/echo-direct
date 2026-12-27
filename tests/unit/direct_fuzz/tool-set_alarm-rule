@@ -1,0 +1,3 @@
+T00
+set_alarm
+{"at":"2027-02-30T09:00","repeat":"FREQ=YEARLY;BYMONTH=5;BYDAY=2SU,-1SU"}

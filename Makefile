@@ -579,7 +579,7 @@ UNIT := $(MBEDTLS_INC) src/hassmic/hash.c src/hassmic/ws.c src/hassmic/tls.c bui
 UNIT_TESTS := hash http roots ws noise ble_crypto micgain micend wakeauto afemeta wordtail scorebias stopcheck wakealign wifimotion wifirssi ultrasound ambtemp jack spkgain tz apcountry geo statefile ledq micdenoise earsup dha_jwt a2dp_codecs cvsd msbc scoaudio \
 	sbc web_crypto web_tar web_soundpack web_matrix web_loudness ring_pack mww blueprint_dropin buttons buttons_privacy buttons_grab afe_parcel lux ring_band ringlive ringviz sounds wifictl ringbar volcurve band_map setup_wipe setup_fixed firmware kiosk backlight avahi hasslink stockreset ledc alexaoff trial setup_answer \
 	screen ui touch json pb uninstall_boot sysinstall_aligners resample mixsteer tsguard playclose fork_release plugrun plugmsg hmplugin plugin_store plugin_broker plugin_index logread ha_names call dropin web_browse web_rows web_wall netio \
-	zb_crypto notice triage esphome_version third_party wiki seam web_peer_labels web_contrast web_direct helper_speech helper_install direct_podcast direct_radio direct_hls direct_noise direct_shared direct_spoken direct_own direct_fault direct_talk direct_usage direct_conf catalog add_service ical
+	zb_crypto notice triage esphome_version third_party wiki seam web_peer_labels web_contrast web_direct helper_speech helper_install direct_podcast direct_radio direct_hls direct_noise direct_shared direct_spoken direct_own direct_repeat direct_fault direct_talk direct_usage direct_conf catalog add_service ical
 unit: $(addprefix unit-,$(UNIT_TESTS))
 unit-list:                              # CI splits make unit by these
 	@echo $(UNIT_TESTS)
@@ -807,6 +807,10 @@ unit-direct_spoken:
 unit-direct_own:
 	@mkdir -p build
 	cc -O1 -g -Wall -Wextra -D_GNU_SOURCE -DBUF_GUARD -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc/hassmic tests/unit/direct_own_test.c src/hassmic/direct_buf.c src/hassmic/json.c src/hassmic/statefile.c -lpthread -o build/direct_own_test && build/direct_own_test
+# how something planned comes again (direct_repeat.c): short months, leap years, the clocks' change, and what is refused
+unit-direct_repeat:
+	@mkdir -p build
+	cc -O1 -g -Wall -Wextra -D_GNU_SOURCE -DBUF_GUARD -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc/hassmic tests/unit/direct_repeat_test.c src/hassmic/direct_buf.c src/hassmic/json.c -o build/direct_repeat_test && build/direct_repeat_test
 # what it means when a service gives no answer (direct_fault.c): refusals as the companies and the servers at home write them
 unit-direct_fault:
 	@mkdir -p build

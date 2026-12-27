@@ -20,6 +20,7 @@
 #include "direct_own.h"
 #include "direct_buf.h"
 #include "direct_radio.h"
+#include "direct_repeat.h"
 #include "direct_talk.h"
 #include "statefile.h"
 
@@ -45,8 +46,6 @@ void plans_now(struct buf *b)
 /* ---------------------------------------------------------------- timers and reminders */
 
 static const char *const days[] = { "sun", "mon", "tue", "wed", "thu", "fri", "sat" };       /* (as tm_wday) */
-#define EVERY_DAY 127
-#define WORK_DAYS 62
 #define ITEMS_MAX 40
 #define ASIDE_MAX 8                         /* alerts and notes that wait; one more and the oldest goes */
 #define TIMERS_MAX 8                        /* main.c shows and rings that many */
@@ -64,9 +63,9 @@ static const struct kind { const char *name; int rings, ring_s, on_s, late_s, ti
     [ITEM_ALERT] = { .words = OWN_TWICE },
     [ITEM_NOTE] = { .words = OWN_NONE },
 };
-/* DAYS: it comes again on these, a bit each, 0 not; at MINUTE of the day, which DUE is not on a day whose clocks skip it.  SNOOZED: rings then
- * instead, 0 not; DUE stays, for the next day.  BEGAN: when its ring did, 0 not yet.  RINGS: main.c has it now (not saved).  WITH: an alarm's station, without an id its tone */
-struct item { int number; enum item_kind kind; int days, minute; unsigned total; time_t due, snoozed, began; int rings, home, outside; char text[400]; struct tune with; };       /* alerts and notes have numbers below 0, and are due at 0.  home: set through an AI at home (talk_may); outside: its words were given after text from outside (talk_outside) */
+/* AGAIN: how it comes again, if it does; at MINUTE of the day, which DUE is not on a day whose clocks skip it.  SNOOZED: rings then
+ * instead, 0 not; DUE stays, for the next time.  BEGAN: when its ring did, 0 not yet.  RINGS: main.c has it now (not saved).  WITH: an alarm's station, without an id its tone */
+struct item { int number; enum item_kind kind; struct repeat again; int minute; unsigned total; time_t due, snoozed, began; int rings, home, outside; char text[400]; struct tune with; };       /* alerts and notes have numbers below 0, and are due at 0.  home: set through an AI at home (talk_may); outside: its words were given after text from outside (talk_outside) */
 static struct item items[ITEMS_MAX + ASIDE_MAX]; static int nitems, last_number, last_aside, loaded;     /* items_lock; core_lock may be taken under it, never the other way */
 static pthread_mutex_t items_lock = PTHREAD_MUTEX_INITIALIZER;
 static struct plans_hooks hook;
@@ -79,6 +78,9 @@ static int one_rings(void) { int n = 0; for (int i = 0; i < nitems; i++) n |= it
 /* T has its time and waits to be said.  What the user planned waits for an alarm that rings: nobody is told the weather before they are awake */
 static int to_say(const struct item *t, time_t now) { return at(t) <= now && (!kinds[t->kind].rings || missed(t, now)) && !(own(t) && one_rings()); }
 
+static struct repeat weekly(int set) { return (struct repeat){ .unit = REPEAT_WEEKS, .every = 1, .days = set }; }
+static void again(struct buf *b, const struct repeat *r) { puts_(b, "\""); if (r->unit) repeat_put(b, r); else puts_(b, "once"); puts_(b, "\""); }     /* as set_reminder takes it */
+/* Its days alone are kept as ever.  All else is RULE, and no DAYS: a version from before it (December 27, 2026) has it come once, at its right time, and then no more */
 static int save(void)
 {
     struct buf b = { 0 }; char p[300]; int rc = -1, n = 0;
@@ -86,8 +88,11 @@ static int save(void)
     for (int i = 0; i < nitems; i++) {
         struct item *t = &items[i];
         if (!own(t)) continue;
-        putf(&b, "%s\n{\"number\":%d,\"reminder\":%d,\"days\":%d,\"minute\":%d,\"total\":%u,\"due\":%lld,\"snoozed\":%lld,\"began\":%lld,\"home\":%d,\"text\":", n++ ? "," : "", t->number, t->kind, t->days, t->minute, t->total, (long long)t->due, (long long)t->snoozed, (long long)t->began, t->home);
-        put_json(&b, t->text); if (t->outside) puts_(&b, ",\"outside\":1"); if (t->with.id[0]) { puts_(&b, ",\"with\":"); radio_put(&b, &t->with); } puts_(&b, "}");
+        putf(&b, "%s\n{\"number\":%d,\"reminder\":%d,\"days\":%d,\"minute\":%d,\"total\":%u,\"due\":%lld,\"snoozed\":%lld,\"began\":%lld,\"home\":%d,\"text\":", n++ ? "," : "", t->number, t->kind, repeat_weekly(&t->again) ? t->again.days : 0, t->minute, t->total, (long long)t->due, (long long)t->snoozed, (long long)t->began, t->home);
+        put_json(&b, t->text);
+        if (t->again.unit && !repeat_weekly(&t->again)) { puts_(&b, ",\"rule\":"); again(&b, &t->again); }
+        if (t->outside) puts_(&b, ",\"outside\":1");
+        if (t->with.id[0]) { puts_(&b, ",\"with\":"); radio_put(&b, &t->with); } puts_(&b, "}");
     }
     puts_(&b, "]\n"); path(p, sizeof p);
     if (!b.bad) rc = statefile_write(p, 0600, b.p, b.n);
@@ -97,7 +102,7 @@ static int save(void)
 }
 static void load(void)
 {
-    enum { FILE_MAX = 1 << 18 }; char p[300], *t = malloc(FILE_MAX); FILE *f; struct json j = { 0 };       /* (40 of them, each with a text and a station) */
+    enum { FILE_MAX = 1 << 18 }; char p[300], rule[REPEAT_MAX], *t = malloc(FILE_MAX); FILE *f; struct json j = { 0 };       /* (40 of them, each with a text and a station) */
     path(p, sizeof p);
     if (t && (f = fopen(p, "r"))) {
         size_t n = fread(t, 1, FILE_MAX - 1, f); t[n] = 0; fclose(f);
@@ -111,7 +116,9 @@ static void load(void)
             if (!radio_get(&j, json_get(&j, k, "with"), &i->with)) memset(&i->with, 0, sizeof i->with);
             struct tm tm; local_time(i->due, &tm); i->snoozed = (time_t)json_int(&j, json_get(&j, k, "snoozed"), 0); i->began = (time_t)json_int(&j, json_get(&j, k, "began"), 0);
             int old = (int)json_int(&j, json_get(&j, k, "repeat"), 0);      /* (until December 2026: 1 daily, 2 on weekdays, 3 weekly) */
-            i->days = (int)json_int(&j, json_get(&j, k, "days"), old == 1 ? EVERY_DAY : old == 2 ? WORK_DAYS : old == 3 ? 1 << tm.tm_wday : 0) & EVERY_DAY;
+            i->again.days = (int)json_int(&j, json_get(&j, k, "days"), old == 1 ? EVERY_DAY : old == 2 ? WORK_DAYS : old == 3 ? 1 << tm.tm_wday : 0) & EVERY_DAY;
+            if (i->again.days) i->again = weekly(i->again.days);
+            if (json_str(&j, json_get(&j, k, "rule"), rule, sizeof rule) && !repeat_read(rule, &i->again)) repeat_from(&i->again, &tm);
             i->minute = (int)json_int(&j, json_get(&j, k, "minute"), tm.tm_hour * 60 + tm.tm_min);
             if (i->number > last_number) last_number = i->number;
             nitems++;
@@ -133,24 +140,11 @@ static void drop(int i, int cancelled)
     if (cancelled && (!items[i].kind || items[i].rings)) { pthread_mutex_lock(&core_lock); core_timer_cancelled(id); pthread_mutex_unlock(&core_lock); }
     memmove(items + i, items + i + 1, sizeof *items * (size_t)(--nitems - i));
 }
-/* T's time of day on the next of its days, summer time and all; -1: none */
-static time_t following(const struct item *t, time_t now)
-{
-    struct tm from; local_time(t->due, &from);
-    for (int d = 1; d < 40000; d++) {
-        struct tm tm = { .tm_year = from.tm_year, .tm_mon = from.tm_mon, .tm_mday = from.tm_mday + d, .tm_hour = t->minute / 60, .tm_min = t->minute % 60, .tm_isdst = -1 };
-        time_t due = mktime(&tm);
-        if (due > now && t->days >> (from.tm_wday + d) % 7 & 1) return due;
-    }
-    return (time_t)-1;
-}
-
 /* Item I had its time: it goes, or waits for the next */
 static void over(int i, time_t now)
 {
     struct item *t = &items[i]; t->rings = 0; t->snoozed = t->began = 0;
-    if (t->days) t->due = following(t, now);
-    if (!t->days || t->due == (time_t)-1) drop(i, 0);
+    if ((t->due = repeat_next(&t->again, t->due, &t->minute, now, 0)) == (time_t)-1) drop(i, 0);
 }
 
 /* ---------------------------------------------------------------- the name of what rings */
@@ -301,18 +295,12 @@ void plans_said(int number, int aloud)
 
 static void no(struct buf *b, const char *why) { puts_(b, "{\"error\":"); put_json(b, why); puts_(b, "}"); }
 static void when(struct buf *b, time_t t) { struct tm tm; char s[60]; local_time(t, &tm); strftime(s, sizeof s, "%A %Y-%m-%d %H:%M", &tm); put_json(b, s); }
-static void again(struct buf *b, int set)   /* the days as set_reminder takes them, Monday first */
-{
-    int n = 0; puts_(b, "[");
-    for (int d = 1; d <= 7; d++) if (set >> d % 7 & 1) putf(b, "%s\"%s\"", n++ ? "," : "", days[d % 7]);
-    puts_(b, "]");
-}
-/* the days in the token R, none of it 0, nonsense -1; WDAY is that of the first time.  (A word: how an Echo of before December 2026 asks this one) */
+/* the days in the token R, none of it 0, nonsense -1; WDAY is that of the first time.  How another Echo with an older version asks this one: a list, before December 2026 a word */
 static int days_of(const struct json *j, int r, int wday)
 {
     char s[16]; int set = 0;
     if (json_type(j, r) != J_ARR) {
-        if (r < 0 || json_type(j, r) == J_NULL || json_streq(j, r, "no")) return 0;
+        if (r < 0 || json_type(j, r) == J_NULL || json_streq(j, r, "no") || json_streq(j, r, "once")) return 0;
         return json_streq(j, r, "daily") ? EVERY_DAY : json_streq(j, r, "weekdays") ? WORK_DAYS : json_streq(j, r, "weekly") ? 1 << wday : -1;
     }
     JSON_EACH(j, r, k) {
@@ -336,7 +324,7 @@ static void list_put(struct buf *b, const char *kind, int but)
         puts_(b, ",\"at\":"); when(b, at(t));
         if (t->rings) puts_(b, ",\"rings_now\":true"); else if (t->snoozed) puts_(b, ",\"snoozed\":true");
         if (t->with.id[0]) { puts_(b, ",\"wakes_with\":"); put_json(b, t->with.name); }
-        if (t->kind) { puts_(b, ",\"repeat\":"); again(b, t->days); puts_(b, "}"); }
+        if (t->kind) { puts_(b, ",\"repeat\":"); again(b, &t->again); puts_(b, "}"); }
         else putf(b, ",\"left\":\"%ld h %ld min %ld s\"}", left / 3600, left % 3600 / 60, left % 60);
     }
     puts_(b, "]");
@@ -388,19 +376,26 @@ static int given(const struct json *j, int a, const char *name)
 /* "at" and "repeat" of A into T, which keeps what is not given.  NULL, or why not */
 static const char *time_of(const struct json *j, int a, struct item *t)
 {
-    struct tm tm; char at[40]; int y, mo, r = given(j, a, "repeat"); time_t now = time(NULL);
-    local_time(t->due, &tm);
-    if (!t->due || given(j, a, "at") >= 0) {
+    struct tm tm; char at[40], rule[REPEAT_MAX]; int y, mo, day, r = given(j, a, "repeat"), moved = given(j, a, "at") >= 0; time_t now = time(NULL); const char *why; struct repeat *g = &t->again;
+    local_time(t->due, &tm); day = tm.tm_mday;
+    if (!t->due || moved) {
         json_str(j, json_get(j, a, "at"), at, sizeof at); memset(&tm, 0, sizeof tm); tm.tm_isdst = -1;
         if (sscanf(at, "%4d-%2d-%2d%*[T ]%2d:%2d", &y, &mo, &tm.tm_mday, &tm.tm_hour, &tm.tm_min) != 5 || mo < 1 || mo > 12 || tm.tm_mday < 1 || tm.tm_mday > 31 ||
             tm.tm_hour < 0 || tm.tm_hour > 23 || tm.tm_min < 0 || tm.tm_min > 59 || y < 2020 || y > 2037) return "at must be YYYY-MM-DDTHH:MM";
-        tm.tm_year = y - 1900; tm.tm_mon = mo - 1; t->minute = tm.tm_hour * 60 + tm.tm_min; tzset(); t->due = mktime(&tm); t->snoozed = 0;
+        tm.tm_year = y - 1900; tm.tm_mon = mo - 1; day = tm.tm_mday; if (day > repeat_month_days(y, mo - 1)) tm.tm_mday = repeat_month_days(y, mo - 1);        /* ("the 31st", in June) */
+        t->minute = tm.tm_hour * 60 + tm.tm_min; tzset(); t->due = mktime(&tm); t->snoozed = 0;
     }
-    if (r >= 0) t->days = days_of(j, r, tm.tm_wday);
-    if (r >= 0 && t->days > 0 && given(j, a, "at") < 0) t->due = now - 86400;        /* other days alone: the first of them, today's too */
-    if (t->days < 0) return "repeat is a list of days: mon, tue, wed, thu, fri, sat, sun";
-    if (t->due <= now && !t->days) return "that time is over already";
-    if (t->days && (t->due <= now || !(t->days >> tm.tm_wday & 1))) t->due = following(t, now);
+    if (r >= 0) {
+        json_str(j, r, rule, sizeof rule);
+        if (json_type(j, r) == J_STR && strchr(rule, '=')) { if ((why = strlen(rule) > REPEAT_ASKED ? "repeat is too long" : repeat_read(rule, g))) return why; }
+        else { int set = days_of(j, r, tm.tm_wday); if (set < 0) return "repeat is a calendar's RRULE, such as FREQ=WEEKLY;BYDAY=MO"; *g = set ? weekly(set) : (struct repeat){ 0 }; }
+    } else if (g->unit == REPEAT_MONTHS && g->dates && !repeat_on(g, &tm)) { g->dates = 0; g->month = -!!g->month; }        /* moved to another date: on that from now on */
+    struct tm first = tm; first.tm_mday = day; repeat_from(g, &first);
+    const int anew = r >= 0 && !moved && g->unit >= REPEAT_WEEKS;       /* other days alone: the first of them, today's too */
+    if (anew) t->due = now - 86400;
+    if (t->due <= now && !g->unit) return "that time is over already";
+    if (g->unit && (t->due <= now || !repeat_on(g, &tm))) t->due = repeat_next(g, t->due, &t->minute, now, anew || !repeat_on(g, &tm));
+    if (t->due == (time_t)-1 || (g->until && t->due > g->until)) return "its end is before its first time";
     return NULL;
 }
 static void set(const struct json *j, int a, enum item_kind kind, int home, const struct limit *l, struct buf *b)     /* all that has a time of day */
@@ -413,7 +408,7 @@ static void set(const struct json *j, int a, enum item_kind kind, int home, cons
     text_of(j, kind == ITEM_ALARM ? given(j, a, "play") : -1, play, sizeof play);
     if (play[0] && (silent = radio_find(play, l, &t.with))) memset(&t.with, 0, sizeof t.with);      /* (an alarm all the same) */
     if (!add(&t, b)) return;
-    putf(b, "{\"set\":true,\"number\":%d,\"repeat\":", t.number); again(b, t.days); puts_(b, ",\"at\":"); when(b, t.due);
+    putf(b, "{\"set\":true,\"number\":%d,\"repeat\":", t.number); again(b, &t.again); puts_(b, ",\"at\":"); when(b, t.due);
     if (t.with.id[0]) { puts_(b, ",\"wakes_with\":"); put_json(b, t.with.name); }
     if (silent) { puts_(b, ",\"wakes_with\":\"the alarm tone, not the radio\",\"why\":"); put_json(b, silent); }
     others(&t, b);
@@ -455,7 +450,7 @@ void plans_change(const struct json *j, int a, int home, struct buf *b)
                 if (old.rings) { pthread_mutex_lock(&core_lock); core_timer_cancelled(id); pthread_mutex_unlock(&core_lock); }
                 show(&t);
                 putf(b, "{\"changed\":true,\"number\":%d,\"text\":", t.number); put_json(b, t.text); talk_told(t.outside); puts_(b, ",\"at\":"); when(b, at(&t));
-                if (t.kind) { puts_(b, ",\"repeat\":"); again(b, t.days); }
+                if (t.kind) { puts_(b, ",\"repeat\":"); again(b, &t.again); }
                 puts_(b, "}");
             }
         }
@@ -514,7 +509,7 @@ void plans_items(struct buf *b)
         struct item *t = &items[i];
         putf(b, "%s{\"number\":%d,\"kind\":\"%s\",\"rings\":%s,\"snoozed\":%s,\"total_s\":%u,\"left_s\":%lld,\"repeat\":", n++ ? "," : "", t->number, kinds[t->kind].name,
              t->rings ? "true" : "false", t->snoozed && !t->rings ? "true" : "false", t->total, at(t) > now ? (long long)(at(t) - now) : 0LL);
-        again(b, t->days); puts_(b, ",\"with\":"); put_json(b, t->with.name); puts_(b, ",\"text\":");
+        again(b, &t->again); puts_(b, ",\"with\":"); put_json(b, t->with.name); puts_(b, ",\"text\":");
         put_json(b, t->text); puts_(b, "}");
     }
     puts_(b, "]");

@@ -50,7 +50,7 @@ def main():
         raw = lambda: b.call("GET", "/api/direct")[2].decode(); get = lambda: json.loads(raw())
         def post(body): st, _, out = b.call("POST", "/api/direct", body); return st, json.loads(out)
         d = get(); t = {x["number"]: x for x in d["timers"]}
-        assert [(x["kind"], x["repeat"], x["text"]) for x in d["timers"]] == [("timer", t[1]["repeat"], "pasta"), ("reminder", ["mon", "tue", "wed", "thu", "fri", "sat", "sun"], t[2]["text"]), ("timer", t[1]["repeat"], ""), ("reminder", t[1]["repeat"], "call")], d["timers"]
+        assert [(x["kind"], x["repeat"], x["text"]) for x in d["timers"]] == [("timer", t[1]["repeat"], "pasta"), ("reminder", "FREQ=DAILY", t[2]["text"]), ("timer", t[1]["repeat"], ""), ("reminder", t[1]["repeat"], "call")], d["timers"]
         assert t[2]["text"].startswith('the "bins" <b>') and t[1]["total_s"] == 540 and 480 < t[1]["left_s"] <= 500 and 49900 < t[2]["left_s"] <= 50000, d["timers"]
         assert "K-" not in raw(), "a key"
         print("ok   timers and reminders: what for, how long still, how often; no key among it")
@@ -62,12 +62,12 @@ def main():
         st, a = post(b"cancel 1"); assert st == 400 and "over already" in a["error"], a
         st, a = post(b"cancel 0"); assert st == 200 and a["timers"] == [] == kept() and post(b"cancel 0")[0] == 400, a
         print("ok   cancelled: one, then all, on the disk too; a wrong number changes nothing")
-        at = time.strftime("%Y-%m-%dT%H:%M", time.localtime(now + 7200)); day = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"][time.localtime(now + 7200).tm_wday]; plan = lambda **x: b"plan " + json.dumps({"text": 'the "news"', "at": at, "repeat": [day], "carry_out": True, **x}).encode()
-        st, a = post(plan()); assert st == 200 and [(x["kind"], x["repeat"], x["text"]) for x in a["timers"]] == [("routine", [day], 'the "news"')] and kept() == [1], a
-        st, a = post(plan(carry_out=False, repeat=[])); assert st == 200 and [x["kind"] for x in a["timers"]] == ["routine", "reminder"], a
-        for bad, why in ((plan(text=" "), "what should be said"), (plan(at="soon"), "YYYY"), (plan(at="2021-01-01T10:00", repeat=[]), "over already"), (b"plan ", "bad request"), (b"plan [1]", "bad request"), (b"plan {", "bad request")):
+        at = time.strftime("%Y-%m-%dT%H:%M", time.localtime(now + 7200)); day = "FREQ=WEEKLY;BYDAY=" + "MO TU WE TH FR SA SU".split()[time.localtime(now + 7200).tm_wday]; plan = lambda **x: b"plan " + json.dumps({"text": 'the "news"', "at": at, "repeat": day, "carry_out": True, **x}).encode()
+        st, a = post(plan()); assert st == 200 and [(x["kind"], x["repeat"], x["text"]) for x in a["timers"]] == [("routine", day, 'the "news"')] and kept() == [1], a
+        st, a = post(plan(carry_out=False, repeat="once")); assert st == 200 and [x["kind"] for x in a["timers"]] == ["routine", "reminder"], a
+        for bad, why in ((plan(text=" "), "what should be said"), (plan(at="soon"), "YYYY"), (plan(at="2021-01-01T10:00", repeat="once"), "over already"), (b"plan ", "bad request"), (b"plan [1]", "bad request"), (b"plan {", "bad request")):
             st, a = post(bad); assert st == 400 and why in a["error"] and kept() == [1, 2], (bad, a)
-        st, a = post(plan(alarm=True, text="", repeat=[])); assert st == 200 and [(x["kind"], x["repeat"], x["text"]) for x in a["timers"]][2:] == [("alarm", [], "")] and post(b"ring stop")[0] == post(b"ring snooze")[0] == 400, a
+        st, a = post(plan(alarm=True, text="", repeat="once")); assert st == 200 and [(x["kind"], x["repeat"], x["text"]) for x in a["timers"]][2:] == [("alarm", "once", "")] and post(b"ring stop")[0] == post(b"ring snooze")[0] == 400, a
         print("ok   an alarm, a routine and a reminder planned on the page; what makes no sense is refused in words")
         assert (d["hears"], d["speaks"]) == ("home", "cloud"), d
         a = post(b"speech cloud")[1]; assert (a["hears"], a["speaks"], a["wish"]) == ("cloud", "cloud", "cloud"), a

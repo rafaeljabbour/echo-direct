@@ -148,11 +148,18 @@ async function main() {
   assert.deepEqual(offers('speak', ['v-1'], tells), [['v-1'], ['v-2'], ['v-3']]); assert.deepEqual(offers('listen', ['ear-1'], tells)[1], []); assert.deepEqual(offers('listen', ['ear-1'], [{ id: 'g-2', does: ['think'] }, { id: 'g-3' }])[1], ['g-3', 'g-2']);
   assert.deepEqual(offers('think', [], [{ id: 'b-3.5' }, { id: 'b-10' }, { id: 'b-4' }])[1], ['b-10', 'b-4', 'b-3.5']);
 
-  // on which days something comes again, as one says it, and when that is
-  const days = (d) => run(`homeDays('${d}'.split(' ').filter(Boolean))`);
-  assert.deepEqual(['', 'mon tue wed thu fri sat sun', 'mon tue wed thu fri', 'sat sun', 'thu', 'mon wed fri'].map(days), ['', 'Every day', 'Monday to Friday', 'Every weekend', 'Every Thursday', 'Mon, Wed and Fri']);
-  const when = (d) => run(`homeWhen(new Date(2031, 0, 6, 7, 30).getTime(), '${d}'.split(' ').filter(Boolean))`).replace(/\s/g, ' ').replace('a.m.', 'AM');
-  assert.equal(when('mon'), 'Every Monday at 7:30 AM'); assert.equal(when('mon thu'), 'Mon and Thu at 7:30 AM, next: Monday'); assert.match(when(''), /^Monday, .*6.* at 7:30 AM$/);
+  // how something comes again, as one says it, and when that is
+  const words = { once: '', 'FREQ=DAILY': 'Every day', 'FREQ=DAILY;INTERVAL=3': 'Every 3 days', 'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR': 'Monday to Friday', 'FREQ=WEEKLY;BYDAY=SA,SU': 'Every weekend', 'FREQ=WEEKLY;BYDAY=TH': 'Every Thursday',
+    'FREQ=WEEKLY;BYDAY=MO,WE,FR': 'Mon, Wed and Fri', 'FREQ=WEEKLY;INTERVAL=2;BYDAY=TU': 'Every other Tuesday', 'FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,TH': 'Every other week on Mon and Thu', 'FREQ=WEEKLY;INTERVAL=3;BYDAY=TU': 'Every 3 weeks on Tuesday',
+    'FREQ=MONTHLY;BYMONTHDAY=1,15': 'Every month on the 1st and 15th', 'FREQ=MONTHLY;BYMONTHDAY=22': 'Every month on the 22nd', 'FREQ=MONTHLY;BYMONTHDAY=12': 'Every month on the 12th', 'FREQ=MONTHLY;BYMONTHDAY=31': 'Every month on the last day',
+    'FREQ=MONTHLY;BYDAY=1MO': 'Every month on the first Monday', 'FREQ=MONTHLY;INTERVAL=3;BYDAY=-1FR': 'Every 3 months on the last Friday', 'FREQ=MONTHLY;BYDAY=2TU,4TU': 'Every month on the second and fourth Tuesday',
+    'FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=29': 'Every year on February 29', 'FREQ=YEARLY;BYMONTH=5;BYDAY=2SU': 'Every year on the second Sunday of May', 'FREQ=MINUTELY;INTERVAL=90': 'Every 90 minutes', 'FREQ=HOURLY': 'Every hour', 'FREQ=HOURLY;INTERVAL=8': 'Every 8 hours' };
+  run("for (const f of ['toLocaleDateString', 'toLocaleTimeString']) { const own = Date.prototype[f]; Date.prototype[f] = function (l, o) { return own.call(this, 'en-US', o); }; }");
+  for (const [rule, said] of Object.entries(words)) assert.equal(run(`homeRepeat('${rule}')`), said);
+  const when = (rule, t = 'new Date(2031, 0, 6, 7, 30)') => run(`homeWhen(${t}.getTime(), '${rule}')`).replace(/\s/g, ' ');
+  assert.equal(when('FREQ=WEEKLY;BYDAY=MO'), 'Every Monday at 7:30 AM'); assert.equal(when('FREQ=WEEKLY;BYDAY=MO,TH'), 'Mon and Thu at 7:30 AM, next: Monday'); assert.equal(when('once'), 'Monday, January 6 at 7:30 AM');
+  assert.equal(when('FREQ=WEEKLY;INTERVAL=2;BYDAY=MO'), 'Every other Monday at 7:30 AM, next: Monday, January 6'); assert.equal(when('FREQ=DAILY;UNTIL=20310110T235900'), 'Every day at 7:30 AM, until Friday, January 10');
+  assert.equal(when('FREQ=MINUTELY;INTERVAL=90;UNTIL=20310106T103000'), 'Every 90 minutes, next: Monday, January 6 at 7:30 AM, until 10:30 AM');
 
   // the phone's address: a name that is made up is one ntfy takes, another each time; with a token as ntfy reads it back (server_auth.go)
   const made = new Set(Array.from({ length: 200 }, () => run('phoneName()'))); assert.equal(made.size, 200); for (const n of made) assert.match(n, /^echo(-[a-hjkmnp-z2-9]{4}){3}$/);

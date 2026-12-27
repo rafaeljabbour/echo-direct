@@ -210,7 +210,7 @@ def main():
         print("ok   kept after text from outside at one Echo: on the shared list, and as a reminder set at the other, it is text from outside to a question there, and from here")
         # ------------------------------------------------------------ one of an older version, which says none
         page(a, b"remember Tea."); until(lambda: notes(b) == ["Tea."], "a note for both", 5); b.stop(); b.env["HASSMIC_PEER_SPEAKS"] = "0"; b.start(ARB); together(a, b); at_ = time.strftime("%Y-%m-%dT%H:%M", time.localtime(time.time() + 7200))
-        d_ = use(a, "set_reminder", echo="K\u00fcche", text="Vitamins", at=at_, repeat=["mon", "thu"]); assert "older" in d_.get("error", "") and not timers(b), (d_, timers(b))
+        d_ = use(a, "set_reminder", echo="K\u00fcche", text="Vitamins", at=at_, repeat="FREQ=WEEKLY;INTERVAL=2;BYDAY=TH"); assert "older" in d_.get("error", "") and not timers(b), (d_, timers(b))
         assert use(a, "set_reminder", echo="K\u00fcche", text="Vitamins", at=at_)["set"] and use(a, "cancel_timer", echo="K\u00fcche", number=0, kind="reminder") == {"cancelled": 1}
         page(a, b"forget 0"); page(a, b"remember Bruno is the dog."); until(lambda: "Bruno is the dog." in notes(b), "what it can be told", 5); time.sleep(1); assert notes(b) == ["Bruno is the dog.", "Tea."] and notes(a) == ["Bruno is the dog."], (notes(a), notes(b))
         b.stop(); del b.env["HASSMIC_PEER_SPEAKS"]; b.start(ARB); together(a, b); until(lambda: notes(a) == notes(b) == ["Bruno is the dog."], "the same once it is updated", 15); page(a, b"forget 0"); until(lambda: not notes(b), "forgotten at both", 5)
@@ -232,7 +232,7 @@ def main():
         assert [post(PORTS["echo-b"], x)[0] for x in once] == [403] * len(once); print("ok   what one Echo sent another is not taken a second time, after a restart neither")
         # ------------------------------------------------------------ an alarm rings where it was set
         until(lambda: "alarm: work rings" in b.text(), "the alarm"); d_ = use(a, "ringing", do="snooze"); assert "error" in d_["here"] and "rings_again_at" in d_["K\u00fcche"] and "work rings" not in a.text(), d_
-        assert "error" in use(a, "ringing", do="stop")["K\u00fcche"]; at_ = time.strftime("%Y-%m-%dT%H:%M", time.localtime(time.time() + 7200)); assert use(a, "set_alarm", echo="K\u00fcche", at=at_, repeat=["sat", "sun"])["repeat"] == ["sat", "sun"]
+        assert "error" in use(a, "ringing", do="stop")["K\u00fcche"]; at_ = time.strftime("%Y-%m-%dT%H:%M", time.localtime(time.time() + 7200)); assert use(a, "set_alarm", echo="K\u00fcche", at=at_, repeat="FREQ=WEEKLY;BYDAY=SA,SU")["repeat"] == "FREQ=WEEKLY;BYDAY=SA,SU"
         assert timers(b) == [("alarm", "work"), ("alarm", "")] and not timers(a) and use(a, "cancel_timer", echo="K\u00fcche", number=0, kind="alarm") == {"cancelled": 2}; print("ok   an alarm rings at the Echo it was set at; snoozed, set and cancelled from the other")
         # ------------------------------------------------------------ Drop In
         def connected(): return a.dropin()["state"] == b.dropin()["state"] == "connected"

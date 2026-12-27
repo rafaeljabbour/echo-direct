@@ -1,0 +1,3 @@
+T00
+set_reminder
+{"text":"rent","at":"2027-01-31T09:00","repeat":"FREQ=MONTHLY;INTERVAL=2;BYMONTHDAY=31,-1;UNTIL=20280131T090000"}

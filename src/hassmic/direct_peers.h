@@ -14,8 +14,9 @@ void peers_node(const char *name, char node[64]);       /* the Echo that peers_n
 #define PEERS_TEXT 300                      /* bytes */
 void peers_say(const char *name, const char *text, const struct limit *l, struct buf *b);
 /* TOOL with the arguments ARGS (of J) done at the Echo NAME, for an AI at HOME or not; into B what it tells of it, or {"error"}.  SPEAKS: the version of the exchange that
- * the request needs, 0 any; an Echo of an earlier one is not asked: it would do something else.  2 (PEERS_SPEAK): days as a list, and one that is gone known by its mark */
-#define PEERS_SPEAK 2
+ * the request needs, 0 any; an Echo of an earlier one is not asked: it would do something else.  2: days as a list, and one that is gone known by its mark.
+ * 3 (PEERS_SPEAK): a repeat as a rule (direct_repeat.h) */
+#define PEERS_SPEAK 3
 void peers_tool(const char *name, const char *tool, const struct json *j, int args, int speaks, int home, const struct limit *l, struct buf *b);
 /* The same at all others, at the same time as it was made here: into B a member ",<name>: what it tells" for each */
 void peers_tool_all(const char *tool, const struct json *j, int args, int home, const struct limit *l, struct buf *b);

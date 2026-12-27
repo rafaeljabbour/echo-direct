@@ -211,10 +211,10 @@ def tools(request, proc, log, state, conf, at):
     print("ok   tools: what was done for an answer is remembered with it, for an AI of the other kind too")
     when = time.strftime("%Y-%m-%dT%H:%M", time.localtime(time.time() + 86400))
     sat = time.time() + 86400 * ((5 - time.localtime().tm_wday) % 7 or 7); day = lambda t: time.strftime("%Y-%m-%d", time.localtime(t))
-    a = told("gemini", "Scout, every weekday.", "set_reminder", {"text": "vitamins", "at": day(sat) + "T12:00", "repeat": ["mon", "tue", "wed", "thu", "fri"]}); assert day(sat + 2 * 86400) + " 12:00" in a["at"], a
+    a = told("gemini", "Scout, every weekday.", "set_reminder", {"text": "vitamins", "at": day(sat) + "T12:00", "repeat": "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR"}); assert day(sat + 2 * 86400) + " 12:00" in a["at"], a
     a = told("gemini", "Scout, forget it.", "cancel_timer", {"number": 0})
-    a = told("gemini", "Scout, remind me tomorrow.", "set_reminder", {"text": "buy \"milk\"", "at": when, "repeat": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]}); assert a["set"] and a["at"].endswith(when.replace("T", " ")), a
-    a = told("gemini", "Scout, what is set?", "list_timers", {})["timers_and_reminders"]; assert [(x["kind"], x["text"], x["repeat"]) for x in a] == [("reminder", 'buy "milk"', ["mon", "tue", "wed", "thu", "fri", "sat", "sun"])], a
+    a = told("gemini", "Scout, remind me tomorrow.", "set_reminder", {"text": "buy \"milk\"", "at": when, "repeat": "FREQ=DAILY"}); assert a["set"] and a["at"].endswith(when.replace("T", " ")), a
+    a = told("gemini", "Scout, what is set?", "list_timers", {})["timers_and_reminders"]; assert [(x["kind"], x["text"], x["repeat"]) for x in a] == [("reminder", 'buy "milk"', "FREQ=DAILY")], a
     for name, args, words in (("set_timer", {"seconds": 0}, "between"), ("set_reminder", {"text": "x", "at": "2021-01-01T10:00"}, "over already"), ("set_reminder", {"text": "x", "at": "soon"}, "YYYY"),
                               ("cancel_timer", {"number": 77}, "none"), ("nonsense", {}, "no such tool"), ("speech_service", {"use": "cloud"}, "is set up"), ("music", {"do": "pause"}, "no music")):
         assert words in told("claude", "Try it.", name, args)["error"], name

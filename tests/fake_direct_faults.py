@@ -370,7 +370,7 @@ def routines(port):
     last = lambda j: j["messages"][0]["content"]
     try:
         at = time.strftime("%Y-%m-%dT%H:%M", time.localtime(time.time() + 7200)); script[:] = [lambda: use("set_reminder", text="Tell me the weather.", at=at, repeat="daily", carry_out=True)]
-        echo.ask("Every day at this time, tell me the weather."); t = echo.page()["timers"]; assert [(x["kind"], x["repeat"], x["text"]) for x in t] == [("routine", ["mon", "tue", "wed", "thu", "fri", "sat", "sun"], "Tell me the weather.")], t
+        echo.ask("Every day at this time, tell me the weather."); t = echo.page()["timers"]; assert [(x["kind"], x["repeat"], x["text"]) for x in t] == [("routine", "FREQ=DAILY", "Tell me the weather.")], t
         yield "one is set by voice, and is on the page"
         script[:] = [lambda: use("set_volume", how="to", percent=30)]; again(plan(2, "Tell me the weather."), plan(3600, "Good morning.", 2))
         echo.until(echo.said, "its answer"); a = echo.asked(); assert echo.said() == ["Sunny."] and len(a) == 2 and last(a[0]).endswith(" Tell me the weather.") and "get_weather" in [t["name"] for t in a[0]["tools"]] and used(a[1], "set_volume") == 1 and not any(s[0] == "heard" for s in echo.seen), echo.seen

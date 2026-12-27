@@ -49,8 +49,9 @@
 #define PROPERTIES "{\"type\":\"object\",\"properties\":{"        /* every PARAMS begins with it */
 #define AT "\"at\":{\"type\":\"string\",\"description\":\"Local date and time, YYYY-MM-DDTHH:MM, worked out from what the user said and the current time. Ask when they gave no time\"},"
 #define INSTEAD "Use change_timer when they correct or move one. If also_set in the result holds the one that this was to replace, delete that with cancel_timer."
-#define DAYS "\"mon\",\"tue\",\"wed\",\"thu\",\"fri\",\"sat\",\"sun\""
-#define REPEAT "\"repeat\":{\"type\":\"array\",\"items\":{\"type\":\"string\",\"enum\":[" DAYS "]},\"description\":\"The days it comes again on, every week: all seven for every day, mon to fri for weekdays or work days. Leave out for once\"}"
+#define REPEAT "\"repeat\":{\"type\":\"string\",\"description\":\"How it comes again, as the RRULE of a calendar: FREQ=DAILY, or FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR, or FREQ=WEEKLY;INTERVAL=2;BYDAY=TU (every other Tuesday), " \
+    "or FREQ=MONTHLY;BYMONTHDAY=31 (in a short month its last day), or FREQ=MONTHLY;BYDAY=1MO (the first Monday; -1FR: the last Friday), or FREQ=YEARLY, or FREQ=MINUTELY;INTERVAL=90, or FREQ=HOURLY. " \
+    "With an end: ;UNTIL=20270131T180000, local time. HOURLY and MINUTELY go on day and night without one. No other parts; at is the first time. Leave out for once\"}"
 #define ROOMS "%r"                          /* in PARAMS: the names of Music Assistant's speakers */
 #define OTHERS "%s"                         /* in PARAMS: the names of the other Echos there are now.  Without any the tool is not given */
 /* What does a tool, by what it needs: the arguments A of J, the question's LIMIT, PLACE as tools_run has it.  What came of it goes into B as JSON */
@@ -92,13 +93,13 @@ static const struct tool { const char *name, *about, *params; int users, (*when)
       "you are then given text as a request, with your tools. Otherwise text is only read out\"},"
       AT REPEAT "},\"required\":[\"text\",\"at\"]}", 0, NULL, 1, .kept = plans_reminder, .lasts = a_routine },
     { "list_timers", "All running timers and coming alarms, reminders and routines, with their numbers and the time left.", "{\"type\":\"object\",\"properties\":{}}", 0, NULL, 1, .tell = plans_list },
-    { "change_timer", "Changes a timer, an alarm, a reminder or a routine that is set: more or less time, another time, other days, other words. For \"five more minutes\", \"no, make it eight\". "
+    { "change_timer", "Changes a timer, an alarm, a reminder or a routine that is set: more or less time, another time, another repeat, other words. For \"five more minutes\", \"no, make it eight\". "
       "What you leave out stays as it is: do not ask for it.",
       "{\"type\":\"object\",\"properties\":{\"kind\":{\"type\":\"string\",\"enum\":[\"timer\",\"alarm\",\"reminder\",\"routine\"]},"
       "\"number\":{\"type\":\"integer\",\"description\":\"Its number. Leave out when you do not know it: with one of that kind that one is meant, with several you are told them\"},"
       "\"add_seconds\":{\"type\":\"integer\",\"description\":\"For a timer: so much more, or less with a minus\"},\"seconds\":{\"type\":\"integer\",\"description\":\"For a timer: so long from now, in place of what is left\"},"
       "\"at\":{\"type\":\"string\",\"description\":\"For the others: the new local date and time, YYYY-MM-DDTHH:MM\"},"
-      "\"repeat\":{\"type\":\"array\",\"items\":{\"type\":\"string\",\"enum\":[" DAYS ",\"once\"]},\"description\":\"The days it comes again on from now on, all of them; once: it no longer comes again\"},\"text\":{\"type\":\"string\",\"description\":\"Its new words\"}},\"required\":[\"kind\"]}", 0, NULL, 1, .kept = plans_change, .lasts = of_a_routine },
+      "\"repeat\":{\"type\":\"string\",\"description\":\"How it comes again from now on, an RRULE as set_reminder takes it; once: it no longer comes again\"},\"text\":{\"type\":\"string\",\"description\":\"Its new words\"}},\"required\":[\"kind\"]}", 0, NULL, 1, .kept = plans_change, .lasts = of_a_routine },
     { "cancel_timer", "Deletes a timer, an alarm, a reminder or a routine for good. For all of a kind use 0 straight away; for one, look up its number with list_timers first.",
       "{\"type\":\"object\",\"properties\":{\"number\":{\"type\":\"integer\",\"description\":\"Its number; 0 for all of that kind\"},"
       "\"kind\":{\"type\":\"string\",\"enum\":[\"timer\",\"alarm\",\"reminder\",\"routine\",\"all\"],\"description\":\"What the user named; all only when they mean every kind\"}},\"required\":[\"number\",\"kind\"]}", 0, NULL, 1, .run = plans_cancel_tool },
@@ -421,6 +422,8 @@ static int run(const char *name, int home, const struct json *j, int a, const ch
     if (t->tell) t->tell(b); else if (t->run) t->run(j, a, b); else if (t->kept) t->kept(j, a, home, b); else if (t->ask) t->ask(j, a, l, b); else t->ask_near(j, a, place, l, b);
     return t->outside;
 }
+/* The version of the exchange that the repeat R needs (direct_peers.h) */
+static int repeat_needs(const struct json *j, int r) { char s[4]; return json_type(j, r) == J_STR ? (json_str(j, r, s, sizeof s), s[0]) ? 3 : 0 : json_first(j, r) >= 0 ? 2 : 0; }
 /* The same, here or at the Echos it is meant for */
 static int run_where(const char *name, int home, const struct json *j, int a, const char *place, const struct limit *l, struct buf *b)
 {
@@ -435,7 +438,7 @@ static int run_where(const char *name, int home, const struct json *j, int a, co
         buf_free(&here);
         return t->outside;
     }
-    if (echo[0] && strcmp(echo, HERE)) { peers_tool(echo, name, j, a, json_first(j, json_get(j, a, "repeat")) >= 0 ? 2 : 0, home, l, b); return t->outside; }
+    if (echo[0] && strcmp(echo, HERE)) { peers_tool(echo, name, j, a, repeat_needs(j, json_get(j, a, "repeat")), home, l, b); return t->outside; }
     return run(name, home, j, a, place, l, b);
 }
 void tools_read(struct outside *o, const char *name)

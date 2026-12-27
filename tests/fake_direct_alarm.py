@@ -7,7 +7,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from fake_direct_faults import ROOT, Echo, play, text, use
 from webclient import SLOW
 
-WEEK = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+WEEK = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"]; DAILY = "FREQ=DAILY"; on = lambda *days: "FREQ=WEEKLY;BYDAY=" + ",".join(days)        # how it comes again, as the AIs, the page and the file have it
 PEAK = 12000                                                # of the stand-in for stock's alarm tone, half a second long
 earcons = tempfile.mkdtemp() + "/"
 with wave.open(earcons + "system_alerts_melodic_01.wav", "wb") as w:
@@ -104,10 +104,10 @@ def snooze(port):
     told = lambda: json.loads(e.asked()[1]["messages"][-1]["content"][0]["content"])
     def say(words, name, **args): script[:] = [use(name, **args)]; e.ask(words); return told()
     try:
-        at = time.strftime("%Y-%m-%dT%H:%M", time.localtime(time.time() + 7200)); a = say("Wake me.", "set_alarm", at=at, repeat=["mon", "thu"]); assert a["repeat"] == ["mon", "thu"], a
+        at = time.strftime("%Y-%m-%dT%H:%M", time.localtime(time.time() + 7200)); a = say("Wake me.", "set_alarm", at=at, repeat=on("MO", "TH")); assert a["repeat"] == on("MO", "TH"), a
         assert time.localtime(e.left()[0]["due"]).tm_wday in (0, 3) and a["at"].endswith(at[-5:]), a
-        a = say("What is set?", "list_timers")["timers_and_reminders"]; assert [(x["kind"], x["repeat"]) for x in a] == [("alarm", ["mon", "thu"])], a
-        assert "repeat is" in say("Wake me.", "set_alarm", at=at, repeat=["someday"])["error"] and "over already" in say("Wake me.", "set_alarm", at="2021-01-01T07:00")["error"] and len(e.left()) == 1
+        a = say("What is set?", "list_timers")["timers_and_reminders"]; assert [(x["kind"], x["repeat"]) for x in a] == [("alarm", on("MO", "TH"))], a
+        assert "repeat is" in say("Wake me.", "set_alarm", at=at, repeat="someday")["error"] and "over already" in say("Wake me.", "set_alarm", at="2021-01-01T07:00")["error"] and len(e.left()) == 1
         assert say("Cancel all timers.", "cancel_timer", number=0, kind="timer")["error"] and len(e.left()) == 1 and say("Cancel my alarm.", "cancel_timer", number=0, kind="alarm") == {"cancelled": 1} and not e.left()
         yield "set, listed and cancelled by voice; to cancel all timers leaves the alarm"
         e.page(); assert "no alarm" in say("Snooze.", "ringing", do="snooze")["here"]["error"]         # (the browser is let in now: while it rings, the press ends the ring)
@@ -116,7 +116,7 @@ def snooze(port):
         assert "no alarm" in say("Snooze.", "ringing", do="snooze")["here"]["error"] and e.left()[0] == t; time.sleep(0.5); assert e.rings() == 1
         yield "snooze: nine minutes, once, also where any request ends a timer's ring"
         t["snoozed"] = int(time.time()) + 1; e.stop(); e.write("direct-timers.json", json.dumps([t])); e.start(); e.until(lambda: e.rings() == 2, "it rings again")
-        a = e.page()["timers"][0]; assert a["rings"] and a["kind"] == "alarm" and a["repeat"] == WEEK, a
+        a = e.page()["timers"][0]; assert a["rings"] and a["kind"] == "alarm" and a["repeat"] == DAILY, a
         say("Twenty minutes more.", "ringing", do="snooze", minutes=20); assert 1180 < e.left()[0]["snoozed"] - time.time() <= 1200 and e.page()["timers"][0]["snoozed"], e.left()
         t = e.left()[0]; t["snoozed"] = int(time.time()) + 1; e.stop(); e.write("direct-timers.json", json.dumps([t])); e.start(); e.until(lambda: e.rings() == 3, "it rings again")
         assert e.page(body=None)["timers"][0]["rings"] and e.browser.call("POST", "/api/direct", b"ring snooze")[0] == 200 and not e.page()["timers"][0]["rings"] and e.browser.call("POST", "/api/direct", b"ring snooze")[0] == 400
@@ -142,15 +142,46 @@ def change(port):
         a = say("And one for the eggs.", "set_timer", seconds=300, label="eggs"); assert [x["text"] for x in a["also_set"]] == ["pasta"], a; a = say("One minute more.", "change_timer", kind="timer", add_seconds=60); assert "which" in a["error"] and [x["text"] for x in a["timers_and_reminders"]] == ["pasta", "eggs"], a
         n = e.page()["timers"][1]["number"]; assert e.browser.call("POST", "/api/direct", b'plan {"kind":"timer","number":%d,"add_seconds":300}' % n)[0] == 200 and 560 < left(e.left()[1]) <= 600; assert e.browser.call("POST", "/api/direct", b'plan {"kind":"timer","number":99,"add_seconds":300}')[0] == 400
         yield "the second is set and the AI told of the first; it is told both when it does not say which, and the page has a button"
-        say("Forget them.", "cancel_timer", number=0, kind="all"); H7 = hour(7); say("Wake me.", "set_alarm", at=hour(5), label="work"); a = say("No, make it later.", "change_timer", kind="alarm", at=H7, repeat=[], seconds=0, add_seconds=0, text="", number=0); t, = e.left(); assert a["at"].endswith(H7[-5:]) and 6.9 < left(t) / 3600 <= 7 and t["text"] == "work", (a, t)
-        a = say("On every day.", "change_timer", kind="alarm", repeat=WEEK); t, = e.left(); assert t["days"] == 127 and left(t) < 86400 and a["at"].endswith(H7[-5:]) and a["repeat"] == WEEK, (a, t)
-        day = time.strftime("%a", time.localtime(time.time() + 7 * 3600 + 3 * 86400)).lower(); say("Only then.", "change_timer", kind="alarm", repeat=[day]); t, = e.left(); assert 3.2 < left(t) / 86400 < 3.4, t
-        say("Every day after all, and call it run.", "change_timer", kind="alarm", repeat=WEEK, text="run"); t, = e.left(); assert left(t) < 86400 and t["text"] == "run", t
-        assert "seconds" in say("Longer.", "change_timer", kind="alarm", add_seconds=60)["error"] and "over already" in say("Once, in 2021.", "change_timer", kind="alarm", at="2021-01-01T07:00", repeat=["once"])["error"] and e.left() == [t]
+        say("Forget them.", "cancel_timer", number=0, kind="all"); H7 = hour(7); say("Wake me.", "set_alarm", at=hour(5), label="work"); a = say("No, make it later.", "change_timer", kind="alarm", at=H7, repeat="", seconds=0, add_seconds=0, text="", number=0); t, = e.left(); assert a["at"].endswith(H7[-5:]) and 6.9 < left(t) / 3600 <= 7 and t["text"] == "work", (a, t)
+        a = say("On every day.", "change_timer", kind="alarm", repeat=DAILY); t, = e.left(); assert t["days"] == 127 and left(t) < 86400 and a["at"].endswith(H7[-5:]) and a["repeat"] == DAILY, (a, t)
+        day = time.strftime("%a", time.localtime(time.time() + 7 * 3600 + 3 * 86400)).upper()[:2]; say("Only then.", "change_timer", kind="alarm", repeat=on(day)); t, = e.left(); assert 3.2 < left(t) / 86400 < 3.4, t
+        say("Every day after all, and call it run.", "change_timer", kind="alarm", repeat=DAILY, text="run"); t, = e.left(); assert left(t) < 86400 and t["text"] == "run", t
+        assert "seconds" in say("Longer.", "change_timer", kind="alarm", add_seconds=60)["error"] and "over already" in say("Once, in 2021.", "change_timer", kind="alarm", at="2021-01-01T07:00", repeat="once")["error"] and e.left() == [t]
         yield "an alarm: its time, its days, its words; the first of the new days, and what was not named stays"
         due = int(time.time()) + 1; t["due"] = due; e.stop(); e.write("direct-timers.json", json.dumps([t])); e.start(); e.until(e.rings, "the ring"); n = e.rings(); say("In two hours.", "change_timer", kind="alarm", at=hour(2)); e.until(lambda: not e.page()["timers"][0]["rings"], "the ring's end")
         t, = e.left(); assert 1.9 < left(t) / 3600 <= 2 and not t["began"], t; time.sleep(0.6); assert e.rings() == n
         yield "one that rings right now stops, and rings at its new time"
+    except BaseException: print(e.log()[-3000:]); raise
+    finally: e.proc.kill()
+
+
+def repeats(port):
+    """Every other week, on a date, every few hours (direct_repeat.h; which days those are: tests/unit/direct_repeat_test.c)"""
+    script = []; e = Clock(port, lambda service, j: script.pop(0) if script else text("Fine."))
+    def say(words, name, **args): script[:] = [use(name, **args)]; e.ask(words); return json.loads(e.asked()[1]["messages"][-1]["content"][0]["content"])
+    now = time.time(); when = lambda s: time.strftime("%Y-%m-%dT%H:%M", time.localtime(now + s)); wday = lambda s: WEEK[time.localtime(now + s).tm_wday]; gone = lambda: say("Forget them.", "cancel_timer", number=0, kind="all")
+    try:
+        bins = "FREQ=WEEKLY;INTERVAL=2;BYDAY=" + wday(7200); a = say("The bins, every other week.", "set_reminder", text="bins", at=when(7200), repeat=bins); t, = e.left(); assert a["repeat"] == bins and a["at"].endswith(when(7200).replace("T", " ")), a
+        # a version from before it knows DAYS alone: 0 is once
+        assert (t["rule"], t["days"]) == (bins, 0) and say("What is set?", "list_timers")["timers_and_reminders"][0]["repeat"] == e.page()["timers"][0]["repeat"] == bins, t
+        for rule, why in (("FREQ=MINUTELY;INTERVAL=5", "30 minutes"), ("FREQ=DAILY;COUNT=3", "UNTIL"), ("FREQ=DAILY;UNTIL=20210101", "end is before"), ("FREQ=DAILY;" + "WKST=MO;" * 40, "too long")): assert why in say("Again and again.", "set_reminder", text="x", at=when(7200), repeat=rule)["error"], rule
+        assert e.left() == [t]; e.stop(); e.start(); assert e.page()["timers"][0]["repeat"] == bins and e.left() == [t]
+        yield "every other week: set, listed, on the page, there after a restart; every five minutes for ever is refused, and an old version has it come once"
+        a = say("An hour later.", "change_timer", kind="reminder", at=when(10800)); assert a["repeat"] == bins and a["at"].endswith(when(10800)[-5:]), a
+        a = say("On the first Monday of the month.", "change_timer", kind="reminder", repeat="FREQ=MONTHLY;BYDAY=1MO"); d = time.localtime(e.left()[0]["due"]); assert d.tm_wday == 0 and d.tm_mday < 8 and a["at"].startswith("Monday") and a["at"].endswith(when(10800)[-5:]) and e.left()[0]["due"] - now < 36 * 86400, a
+        a = say("Only that once.", "change_timer", kind="reminder", repeat="once"); assert a["repeat"] == "once" and "rule" not in e.left()[0], a; gone()
+        say("Rent.", "set_reminder", text="rent", at="2036-02-28T09:00", repeat="FREQ=MONTHLY;BYMONTHDAY=31"); assert time.localtime(e.left()[0]["due"])[:3] == (2036, 2, 29), e.left()
+        a = say("At ten.", "change_timer", kind="reminder", at="2036-02-29T10:00"); assert a["repeat"] == "FREQ=MONTHLY;BYMONTHDAY=31", a; a = say("On the third.", "change_timer", kind="reminder", at="2036-03-03T10:00"); assert a["repeat"] == "FREQ=MONTHLY;BYMONTHDAY=3" and "2036-03-03 10:00" in a["at"], a; gone()
+        a = say("Rent on the 31st.", "set_reminder", text="rent", at="2036-06-31T09:00", repeat="FREQ=MONTHLY"); assert a["repeat"] == "FREQ=MONTHLY;BYMONTHDAY=31" and "2036-06-30" in a["at"], a; gone()
+        say("Anna's birthday.", "set_reminder", text="Anna", at="2036-05-03T09:00"); a = say("Every year.", "change_timer", kind="reminder", repeat="FREQ=YEARLY"); assert a["repeat"] == "FREQ=YEARLY;BYMONTH=5;BYMONTHDAY=3" and a["at"][-11:-6] == "05-03" and e.left()[0]["due"] - now < 367 * 86400, a; gone()
+        yield "changed: the time alone, the rule alone, to once; the 31st stays the 31st in a short month, and another date is another date"
+        e.stop(); end = time.strftime("%Y%m%dT%H%M%S", time.localtime(now + 1800))
+        e.plan((1, 1, "bins", {"rule": "FREQ=WEEKLY;INTERVAL=2;BYDAY=" + wday(1)}), (1, -5 * 3600, "pills", {"rule": "FREQ=HOURLY;INTERVAL=2"}), (1, -60, "eggs", {"rule": "FREQ=HOURLY;UNTIL=" + end})); went = time.time()
+        e.until(lambda: len(e.said()) == 3, "each of them once", 15); e.until(lambda: len(e.left()) == 2 and all(x["due"] > time.time() for x in e.left()), "the next times"); x, y = e.left()
+        assert abs(x["due"] - went - 14 * 86400) <= 3660 and abs(y["due"] - went - 3600) <= 90, (went, e.left()); time.sleep(1); assert len(e.said()) == 3, e.said()
+        yield "due: said, then the next time; after five hours without power what came every two hours is said once, in step; what has reached its end is gone"
+        e.plan((3, 1, "pills", {"rule": "FREQ=HOURLY;INTERVAL=8"})); e.until(e.rings, "the ring"); e.button(); e.until(lambda: e.left()[0]["due"] > time.time() + 7 * 3600, "eight hours later"); assert e.left()[0]["rule"] == "FREQ=HOURLY;INTERVAL=8"
+        yield "an alarm every eight hours: stopped, it rings eight hours later"
     except BaseException: print(e.log()[-3000:]); raise
     finally: e.proc.kill()
 
@@ -194,7 +225,7 @@ def clocks(port):
         yield "the same time of day before and after the clocks change, also where the clocks skipped it once"
         noon = lambda d: int(time.time()) + 86400 * d + 3600; wday = lambda t: (time.localtime(t).tm_wday + 1) % 7
         e.stop(); e.write("direct-timers.json", json.dumps([{"number": n + 1, "reminder": 1, "repeat": n, "total": 0, "due": noon(1), "text": "x"} for n in range(4)])); e.start(); t = e.page()["timers"]
-        assert [x["repeat"] for x in t] == [[], WEEK, WEEK[:5], [WEEK[time.localtime(noon(1)).tm_wday]]], t
+        assert [x["repeat"] for x in t] == ["once", DAILY, on(*WEEK[:5]), on(WEEK[time.localtime(noon(1)).tm_wday])], t
         yield "a file of the version before is understood: once, daily, on weekdays, weekly"
         due = int(time.time()) - 3600; e.stop(); e.write("direct-timers.json", json.dumps([{"number": 1, "reminder": 2, "days": 1 << wday(due), "total": 0, "due": due, "text": "a week"}, {"number": 2, "reminder": 2, "days": 1 << wday(due + 2 * 86400) | 1 << wday(due + 5 * 86400), "total": 0, "due": due, "text": "two days"}])); e.start()
         e.until(lambda: all(x["due"] > time.time() for x in e.left()), "the next days"); assert [round((x["due"] + 3600 - time.time()) / 86400) for x in e.left()] == [7, 2], e.left()
@@ -371,4 +402,4 @@ def stepped(port):
     finally: e.proc.kill()
 
 
-if __name__ == "__main__": play([rings, quiet, named, snooze, change, missed, clocks, busy, talk, stepped, radio, nowhere, mute, hush, breaks, others], 26800)
+if __name__ == "__main__": play([rings, quiet, named, snooze, change, repeats, missed, clocks, busy, talk, stepped, radio, nowhere, mute, hush, breaks, others], 26800)

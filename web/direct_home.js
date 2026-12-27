@@ -78,19 +78,39 @@ function homeStatus() {
 
 const big = (s) => s && s[0].toUpperCase() + s.slice(1);
 const homeLeft = (s) => { const n = Math.max(0, Math.round(s)), p = (x) => String(x).padStart(2, '0'); return n >= 3600 ? `${Math.floor(n / 3600)}:${p(Math.floor(n % 3600 / 60))}:${p(n % 60)}` : `${Math.floor(n / 60)}:${p(n % 60)}`; };
-const WEEK = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'], homeDay = (d) => new Date(2024, 0, 1 + WEEK.indexOf(d));     // (that was a Monday)
-// DAYS, as the Echo has them (Monday first), as one says them; nothing for none
-function homeDays(days) {
-  const is = (w) => days.join(' ') === w, name = (d, weekday) => homeDay(d).toLocaleDateString([], { weekday });
-  return !days.length ? '' : days.length === 7 ? 'Every day' : is('mon tue wed thu fri') ? 'Monday to Friday' : is('sat sun') ? 'Every weekend' : days.length === 1 ? `Every ${name(days[0], 'long')}`
-    : `${days.slice(0, -1).map((d) => name(d, 'short')).join(', ')} and ${name(days[days.length - 1], 'short')}`;
+const WEEK = ['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'], homeDay = (d) => new Date(2024, 0, 1 + WEEK.indexOf(d));     // (that was a Monday)
+// RULE, how something comes again as the Echo has it (a calendar's RRULE, direct_repeat.h), as one says it; nothing for 'once'
+function homeRepeat(rule) {
+  const r = Object.fromEntries(rule.split(';').map((x) => x.split('='))), n = Number(r.INTERVAL || 1), list = (v) => (v ? v.split(',') : []), name = (d, weekday) => homeDay(d).toLocaleDateString([], { weekday });
+  const every = (unit) => (n === 1 ? `Every ${unit}` : n === 2 ? `Every other ${unit}` : `Every ${n} ${unit}s`), nth = (x) => `${x}${[, 'st', 'nd', 'rd'][x % 100 > 10 && x % 100 < 14 ? 0 : x % 10] || 'th'}`;
+  const days = list(r.BYDAY), at = (d) => (+d.slice(0, -2) < 0 ? 'last' : [, 'first', 'second', 'third', 'fourth', 'fifth'][+d.slice(0, -2)]);
+  // "the first Monday", "the second and fourth Tuesday", "the 1st and 15th"
+  const place = () => days.length ? `the ${dirAnd([...new Set(days.map(at))])} ${dirAnd([...new Set(days.map((d) => name(d.slice(-2), 'long')))])}` : `the ${dirAnd(list(r.BYMONTHDAY).map((d) => (d === '31' ? 'last day' : nth(+d))))}`;
+  switch (r.FREQ) {
+    case 'MINUTELY': return `Every ${n} minutes`;
+    case 'HOURLY': return n === 1 ? 'Every hour' : `Every ${n} hours`;
+    case 'DAILY': return every('day');
+    case 'WEEKLY': {
+      const is = (w) => days.join(' ') === w, on = days.length === 1 ? name(days[0], 'long') : `${days.slice(0, -1).map((d) => name(d, 'short')).join(', ')} and ${name(days[days.length - 1], 'short')}`;
+      if (n > 1) return days.length === 1 && n === 2 ? `Every other ${on}` : `${every('week')} on ${on}`;
+      return is('MO TU WE TH FR') ? 'Monday to Friday' : is('SA SU') ? 'Every weekend' : days.length === 7 ? 'Every day' : days.length === 1 ? `Every ${on}` : on;
+    }
+    case 'MONTHLY': return `${every('month')} on ${place()}`;
+    case 'YEARLY': { const d = new Date(2024, r.BYMONTH - 1, r.BYMONTHDAY || 1); return `${every('year')} on ${days.length ? `${place()} of ${d.toLocaleDateString([], { month: 'long' })}` : d.toLocaleDateString([], { month: 'long', day: 'numeric' })}`; }
+    default: return '';
+  }
 }
-function homeWhen(t, days) {
-  const d = new Date(t), day = (x) => new Date(x).toDateString(), clock = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-  const date = day(t) === day(Date.now()) ? 'Today' : day(t) === day(Date.now() + 86400000) ? 'Tomorrow' : d.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' });
-  return days.length ? `${homeDays(days)} at ${clock}${days.length > 1 ? `, next: ${/^To/.test(date) ? date.toLowerCase() : d.toLocaleDateString([], { weekday: 'long' })}` : ''}` : `${date} at ${clock}`;
+function homeWhen(t, rule) {
+  const d = new Date(t), again = homeRepeat(rule), clock = (x) => x.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }), days = (x) => Math.round((new Date(x).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 86400000);
+  const date = (x) => days(x) === 0 ? 'Today' : days(x) === 1 ? 'Tomorrow' : x.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' }), small = (s) => (/^To/.test(s) ? s.toLowerCase() : s);
+  if (!again) return `${date(d)} at ${clock(d)}`;
+  const hours = /^FREQ=(HOUR|MINUTE)LY/.test(rule), [, y, m, day, h, min] = /UNTIL=(....)(..)(..)T(..)(..)/.exec(rule) || [], end = y && new Date(y, m - 1, day, h, min);
+  // every Monday says itself which is the next; of all else it is told
+  const next = /^FREQ=(DAILY|WEEKLY)(;BYDAY=..)?(;UNTIL.*)?$/.test(rule) ? '' : `, next: ${hours ? `${small(date(d))} at ${clock(d)}` : /^FREQ=WEEKLY;BYDAY/.test(rule) && days(d) > 1 ? d.toLocaleDateString([], { weekday: 'long' }) : small(date(d))}`;
+  return `${again}${hours ? '' : ` at ${clock(d)}`}${next}${end ? `, until ${hours && days(end) === days(d) ? clock(end) : small(date(end))}` : ''}`;
 }
-// An alarm, a reminder or a routine: which, then what for, when, and the days it comes again on
+// An alarm, a reminder or a routine: which, then what for, when, and how it comes again: what a date and a weekday can say.  Every few hours, the second
+// and fourth Tuesday or an end are for the voice: each would be a field more, for few, and the list shows them all
 function homePlan() {
   const two = (n) => String(n).padStart(2, '0'), local = (d) => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}T${two(d.getHours())}:${two(d.getMinutes())}`;
   const soon = new Date(Math.ceil(Date.now() / 3600000) * 3600000 + 3600000), days = new Set();
@@ -98,30 +118,36 @@ function homePlan() {
   const kinds = [['alarm', 'Wake me'], ['reminder', 'Remind me'], ['routine', 'Ask the AI']].map(([k, t]) => h('button', { type: 'button', onclick: () => { kind = k; paint(); } }, t));
   const what = h('textarea', { id: 'plan-text', rows: 2, maxlength: '300' }), time = h('input', { id: 'plan-time', type: 'time', value: '07:00' }), at = h('input', { id: 'plan-at', type: 'datetime-local', value: local(soon) });
   const week = WEEK.map((d) => h('button', { type: 'button', 'aria-label': homeDay(d).toLocaleDateString([], { weekday: 'long' }), onclick: () => { if (!days.delete(d)) days.add(d); paint(); } }, homeDay(d).toLocaleDateString([], { weekday: 'narrow' })));
-  const text = dirField('plan-text', 'What should happen?', what), timeField = dirField('plan-time', 'When', time), atField = dirField('plan-at', 'When', at), says = h('p', { class: 'help', role: 'status' });
-  const on = () => WEEK.filter((d) => days.has(d));
+  const text = dirField('plan-text', 'What should happen?', what), timeField = dirField('plan-time', 'When', time), atField = dirField('plan-at', 'When', at), says = h('p', { class: 'help', role: 'status' }), weekly = h('div', { class: 'plan-days' }, week);
   // the first time: an alarm has a time of day alone, and the next one is meant
   const first = () => { if (kind !== 'alarm') return at.value.slice(0, 16); const d = new Date(), [hour, min] = time.value.split(':'); d.setHours(hour, min, 0, 0); if (d <= new Date()) d.setDate(d.getDate() + 1); return local(d); };
+  // how it comes again: on the days that are pressed, or, for what has a date, as that date says
+  const how = h('select', { id: 'plan-how', class: 'plan-how', onchange: () => { if (how.value === 'other' && !days.size) days.add(WEEK[(new Date(first()).getDay() + 6) % 7]); paint(); } });
+  const rules = () => {
+    const d = new Date(first()), n = Math.ceil(d.getDate() / 7), on = WEEK.filter((x) => days.has(x)).join(',');
+    return { week: on ? `FREQ=WEEKLY;BYDAY=${on}` : 'once', other: on ? `FREQ=WEEKLY;INTERVAL=2;BYDAY=${on}` : 'once', ...(kind === 'alarm' || isNaN(d) ? {} : { date: `FREQ=MONTHLY;BYMONTHDAY=${d.getDate()}`, nth: `FREQ=MONTHLY;BYDAY=${n > 4 ? -1 : n}${WEEK[(d.getDay() + 6) % 7]}`, year: `FREQ=YEARLY;BYMONTH=${d.getMonth() + 1};BYMONTHDAY=${d.getDate()}` }) };
+  };
   const paint = () => {
-    const alarm = kind === 'alarm';
+    const alarm = kind === 'alarm', all = rules(), was = all[how.value] ? how.value : 'week';
+    how.replaceChildren(...Object.entries(all).map(([k, rule]) => h('option', { value: k }, { week: 'Every week on', other: 'Every other week on' }[k] || homeRepeat(rule)))); how.value = was; weekly.classList.toggle('hidden', !['week', 'other'].includes(was));
     kinds.forEach((b, i) => { const is = ['alarm', 'reminder', 'routine'][i] === kind; b.classList.toggle('on', is); b.setAttribute('aria-pressed', is); });
     week.forEach((b, i) => { const is = days.has(WEEK[i]); b.classList.toggle('on', is); b.setAttribute('aria-pressed', is); });
     text.classList.toggle('hidden', alarm); timeField.classList.toggle('hidden', !alarm); atField.classList.toggle('hidden', alarm);
     text.querySelector('label').textContent = kind === 'routine' ? 'What should it do?' : 'What should the Echo say?';
     what.placeholder = kind === 'routine' ? 'Tell me the weather and play CBC Radio One' : 'Take the bins out';
-    const when = days.size ? homeDays(on()) : alarm && time.value ? (first().slice(0, 10) === local(new Date()).slice(0, 10) ? 'Today' : 'Tomorrow') : 'Once';
-    says.textContent = `${when}.${alarm ? ' It rings until you say “stop” or press the button, for an hour at most.' : ''}`;
+    const when = all[was] !== 'once' ? homeRepeat(all[was]) : alarm && time.value ? (first().slice(0, 10) === local(new Date()).slice(0, 10) ? 'Today' : 'Tomorrow') : 'Once';
+    says.textContent = ['week', 'other'].includes(was) ? `${when}.${alarm ? ' It rings until you say “stop” or press the button, for an hour at most.' : ''}` : '';
   };
-  time.oninput = paint;
+  time.oninput = at.oninput = paint;
   const f = dirForm('Plan something', async () => {
     const alarm = kind === 'alarm';
     if (!alarm && !what.value.trim()) return dirBad(what, 'Say what should happen');
     if (!(alarm ? time : at).value) return dirBad(alarm ? time : at, 'Say when');
-    await dirPost(`plan ${JSON.stringify({ text: what.value.replace(/\s+/g, ' ').trim(), at: first(), repeat: on(), alarm, carry_out: kind === 'routine' })}`);
+    await dirPost(`plan ${JSON.stringify({ text: what.value.replace(/\s+/g, ' ').trim(), at: first(), repeat: rules()[how.value], alarm, carry_out: kind === 'routine' })}`);
     toast(alarm ? 'The alarm is set' : 'Planned'); return null;
   });
   f.show(h('div', { class: 'seg plan-kind', role: 'group', 'aria-label': 'What to plan' }, kinds), text, timeField, atField,
-    h('div', { class: 'field', role: 'group', 'aria-label': 'Every week on' }, h('b', { class: 'plan-again' }, 'Every week on'), h('div', { class: 'plan-days' }, week), says));
+    h('div', { class: 'field', role: 'group', 'aria-label': 'How often' }, h('label', { for: 'plan-how' }, 'How often'), how, weekly, says));
   paint(); kinds[0].focus();
 }
 function homeTimers() {

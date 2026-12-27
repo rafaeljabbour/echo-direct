@@ -374,8 +374,8 @@ def routines(port):
         yield "one is set by voice, and is on the page"
         script[:] = [lambda: use("set_volume", how="to", percent=30)]; again(plan(2, "Tell me the weather."), plan(3600, "Good morning.", 2))
         echo.until(echo.said, "its answer"); a = echo.asked(); assert echo.said() == ["Sunny."] and len(a) == 2 and last(a[0]).endswith(" Tell me the weather.") and "get_weather" in [t["name"] for t in a[0]["tools"]] and used(a[1], "set_volume") == 1 and not any(s[0] == "heard" for s in echo.seen), echo.seen
-        time.sleep(1.5); assert len(echo.said()) == 1 and all(80000 < s < 90000 for s in left().values()) and len(left()) == 2, left()
-        yield "its time comes: the AI does it, once, and its answer is said; one that is an hour late waits for tomorrow"
+        time.sleep(1.5); assert len(echo.said()) == 1 and all(22 < s / 3600 + 0.1 < 25.1 for s in left().values()) and len(left()) == 2, left()
+        yield "its time comes: the AI does it, once, and its answer is said; one that is an hour late waits for tomorrow"      # (a day is 23 or 25 hours where the clocks change)
         asked, _ = echo.ask("And tomorrow?"); m = asked[0]["messages"]; assert m[0]["content"] == "Tell me the weather." and m[-2]["content"] == "Sunny.", m
         yield "the next question knows of it"
         script[:] = [lambda: BUSY]; again(plan(2, "Tell me the weather.", repeat=0)); echo.until(echo.said, "why not")

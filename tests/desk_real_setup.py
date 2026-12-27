@@ -4,7 +4,7 @@ stands; what starts the desk with the computer; `desk work` while it runs; `desk
 
 Real: the line, through the system's own shell; the download, from this checkout, which stands here in GitHub's place; what starts programs
 with the computer (Windows: the Run key; Linux: the user's systemd, or autostart); the desk in the background.  Pretend: the Echo, a few
-lines here (the code, the tokens, "say", and it has the desk's tools told when the desk comes for what is asked, as the Echo does), and the coding tool, of which the setup needs only
+lines here (the code, the keys and their proofs, "say", and it has the desk's tools told when the desk comes for what is asked, as the Echo does), and the coding tool, of which the setup needs only
 its name on PATH.  tests/fake_direct_desk.py has the real Echo program.
 
     python tests/desk_real_setup.py                  Windows or Linux (macOS: written, never tried)
@@ -13,7 +13,7 @@ its name on PATH.  tests/fake_direct_desk.py has the real Echo program.
 Nothing of yours is changed.  The coding tool's settings are in a temp folder, and what starts the desk has a name of its own (echo-desk-test),
 taken out at the end.  On Windows the home folder is a temp folder too.  On
 Linux it is your own, because the user's systemd reads its units there: ~/.echo-desk must not exist yet, and is deleted at the end."""
-import functools, http.server, json, os, re, secrets, shutil, socket, subprocess, sys, tempfile, threading, time, urllib.request
+import functools, hashlib, hmac, http.server, json, os, re, secrets, shutil, socket, subprocess, sys, tempfile, threading, time, urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); WINDOWS = os.name == "nt"
 ECHO, DESK, SOURCE, NAME = 27471, 27472, 27473, "echo-desk-test"
@@ -21,10 +21,13 @@ T0 = time.time()
 def log(*words): print(f"{time.time() - T0:6.1f}s ", *words, flush=True)
 
 
+def proof(key, *parts): return hashlib.blake2b(b"\n".join(p if isinstance(p, bytes) else str(p).encode() for p in parts), key=key, digest_size=16).hexdigest()
+
+
 class Echo(http.server.BaseHTTPRequestHandler):
-    """The Echo's door for programs (src/hassmic/direct_serve.c, direct_held.c), as far as the desk uses it"""
-    code, tokens, tools, asks, answers, calls, said = None, {}, {}, {}, {}, [], []      # tokens: whose each is.  tools: each program's, as it told them.  asks: what each is asked at its next wait.  answers: by the request's id.  calls: (who, method, what it sent)
-    LIST = {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}; lock = threading.Lock()
+    """The Echo's door for programs (src/hassmic/direct_serve.c, direct_held.c), as far as the desk uses it: nobody sends a secret, each side proves its key"""
+    code, keys, tools, asks, answers, calls, said = None, {}, {}, {}, {}, [], []      # keys: each program's.  tools: each program's, as it told them.  asks: what each is asked at its next wait.  answers: by the request's id.  calls: (who, method, what it sent)
+    LIST = {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}; lock = threading.Lock(); START = secrets.token_hex(8); counts = set()      # START, counts: this run's word, and the requests that came in it
     @staticmethod
     def ask(who, method, params, timeout=20):
         """METHOD asked of the program WHO, as the Echo does it for its AI: the result"""
@@ -33,10 +36,14 @@ class Echo(http.server.BaseHTTPRequestHandler):
         return until(lambda: Echo.answers.pop(n, None), f"the answer to {method}", timeout)
     def log_message(self, *a): pass
     def do_POST(self):
-        j = json.loads(self.rfile.read(int(self.headers["Content-Length"]))); bearer = self.headers.get("Authorization", "")[7:]; method, p = j.get("method"), j.get("params") or {}
-        who = Echo.tokens.get(bearer); r = None
-        if bearer == Echo.code and method == "connect":
-            Echo.code = None; who = p["title"]; token = "echo_" + secrets.token_hex(16); Echo.tokens = {t: n for t, n in Echo.tokens.items() if n != who}; Echo.tokens[token] = who; Echo.asks[who] = [Echo.LIST]; r = {"token": token, "name": ""}
+        body = self.rfile.read(int(self.headers["Content-Length"])); j = json.loads(body); method, p = j.get("method"), j.get("params") or {}; who = key = r = None; status = 0
+        start, count, nonce, sent = (self.headers.get("Authorization", "").split()[1:] + [""] * 4)[:4] if self.headers.get("Authorization", "").startswith("Echo ") else [""] * 4
+        for name, k in [*Echo.keys.items(), ("", hashlib.blake2b((Echo.code or "").encode(), digest_size=32).digest())]:
+            if (name or Echo.code) and hmac.compare_digest(sent, proof(k, "hassmic program ask 1", start, count, nonce, body)): who, key = name, k
+        if key and not who:
+            if method == "connect": Echo.code = None; who = p["title"]; Echo.keys[who] = hashlib.blake2b(b"hassmic program key 1\n" + nonce.encode(), key=key, digest_size=32).digest(); Echo.asks[who] = [Echo.LIST]; r = {"name": ""}
+        elif who and (start != Echo.START or (who, count) in Echo.counts): status, out = 409, json.dumps({"start": Echo.START, "count": max([int(c) for w, c in Echo.counts if w == who] or [0])}).encode()
+        elif who and Echo.counts.add((who, count)): pass
         elif who and method == "wait":                      # what is asked of it, or nothing after a while
             until = time.time() + 2
             while not Echo.asks.get(who) and time.time() < until: time.sleep(0.05)
@@ -45,11 +52,14 @@ class Echo(http.server.BaseHTTPRequestHandler):
         elif who and method is None and "result" in j:      # its answer, as a request of its own
             if "tools" in j["result"]: Echo.tools[who] = sorted(t["name"] for t in j["result"]["tools"])
             Echo.answers[j.get("id")] = j["result"]
-        elif who and method == "disconnect": Echo.tokens.pop(bearer); r = {}
+        elif who and method == "disconnect": Echo.keys.pop(who); r = {}
         elif who and method == "tools/call": Echo.said.append(p["arguments"]["message"]); log("THE ECHO SAYS:", repr(Echo.said[-1])); r = {"content": [{"type": "text", "text": "{\"said\":true}"}], "isError": False}
-        if method not in (None, "wait"): Echo.calls.append((who, method, p))
-        out = json.dumps({"jsonrpc": "2.0", "id": j.get("id"), "result": r}).encode() if r is not None else b""
-        try: self.send_response(200 if r is not None else 202 if who else 401); self.send_header("Content-Length", str(len(out))); self.end_headers(); self.wfile.write(out)
+        if method not in (None, "wait") and status != 409: Echo.calls.append((who, method, p))
+        if not status: out = json.dumps({"jsonrpc": "2.0", "id": j.get("id"), "result": r}).encode() if r is not None else b""; status = 200 if r is not None else 202 if who else 401
+        try:
+            self.send_response(status); self.send_header("Content-Length", str(len(out)))
+            if key: self.send_header("Echo-Proof", proof(key, "hassmic program answer 1", nonce, status, out))
+            self.end_headers(); self.wfile.write(out)
         except OSError: pass                                # (the desk ended while it waited)
 
 
@@ -119,7 +129,7 @@ def main(fetch_python):
         yield "pasted, and answered with no: nothing is changed"
         shown = pasted(line(), "y\n", env); log("what the terminal showed:\n" + shown); c = json.load(open(conf)); s = json.load(open(at("claude", "settings.json")))
         assert shown.count("[y/N]") == 1 and f"Connected. The Echo's page shows it: {name}." in shown and "has not reached" not in shown and "Traceback" not in shown, shown
-        assert ("no Python here" in shown) == fetch_python and c["speaker"]["token"] in Echo.tokens and Echo.calls[0] == (name, "connect", {"title": name}) and "token" not in c and "listen" not in c, Echo.calls
+        assert ("no Python here" in shown) == fetch_python and bytes.fromhex(c["speaker"]["key"]) == Echo.keys[name] and set(c["speaker"]) == {"url", "key", "name"} and Echo.calls[0] == (name, "connect", {"title": name}) and "token" not in c and "listen" not in c, Echo.calls
         assert s["model"] == "m" and s["hooks"]["Stop"][0]["hooks"][0]["url"] == f"http://127.0.0.1:{c['port']}/hook/claude/{c['hook_key']}" and json.load(open(at("claude", "settings.json.before-desk"))) == mine, s
         assert until(lambda: Echo.tools.get(name) == ["agents", "answer", "said"], "the Echo reading the desk's tools") and "Your coding agents can reach you here now." in Echo.said and desk({}) == {"read": True}
         assert Echo.ask(name, "tools/call", {"name": "agents", "arguments": {}})["content"][0]["text"] == "No agent waits or works, and none finished lately."
@@ -143,7 +153,7 @@ def main(fetch_python):
         until(lambda: Echo.tools.get(name) == ["agents", "answer", "said", "stop", "work"], "the Echo reading the desk's tools anew", 30); assert (name, "notifications/tools/list_changed", {}) in Echo.calls[n:], Echo.calls[n:]
         yield "a project for work by voice, added while it runs: the desk reads its settings anew and has the Echo read its tools again"
         r = subprocess.run([launcher, "remove"], input="y\n", capture_output=True, text=True, env=env, timeout=60); out = r.stdout + r.stderr; assert out.count("[y/N]") == 1 and "Done." in out, out
-        assert json.load(open(at("claude", "settings.json"))) == mine and starts() is None and (name, "disconnect", {}) in Echo.calls and not Echo.tokens and until(lambda: desk({}) is None, "the desk's end")
+        assert json.load(open(at("claude", "settings.json"))) == mine and starts() is None and (name, "disconnect", {}) in Echo.calls and not Echo.keys and until(lambda: desk({}) is None, "the desk's end")
         yield "remove: asked once; the hooks are out, the desk has ended and starts no more, and the Echo has let it go"
     finally:
         desk({"stop": True})

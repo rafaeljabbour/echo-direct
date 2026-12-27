@@ -242,7 +242,7 @@ class Echo:
     def run(self):
         env = dict(os.environ, HASSMIC_STATE=self.dir, HASSMIC_PLAY=self.f("play"), HASSMIC_CAP=self.f("cap"), HASSMIC_CLOCK_FROM=self.f("clock-from"), HASSMIC_RADIO_MUSIC=self.f("radio"),
                    HASSMIC_RADIO_DIRECTORY=f"http://127.0.0.1:9,{self.at}", HASSMIC_RADIO_BACKOFF_MS="60", HASSMIC_PODCAST_DIRECTORY=f"{self.at}/podcasts?term=", HASSMIC_BOOK_DIRECTORY=f"{self.at}/books?title=%5E", HASSMIC_FAKE_SOURCE=self.f("other"), HASSMIC_TZDATA=self.f("tzdata"), HASSMIC_LOG_TOPICS="all")
-        if ONLY == "hls": env["LD_LIBRARY_PATH"] = f"{ROOT}/build/fakeff"           # an Echo whose firmware decodes AAC
+        if ONLY == "hls": env["LD_LIBRARY_PATH"] = ":".join(filter(None, [f"{ROOT}/build/fakeff", os.environ.get("LD_LIBRARY_PATH")]))           # an Echo whose firmware decodes AAC
         self.p = subprocess.Popen([f"{ROOT}/build/hassmic-host", "-P", "direct", "-p", str(PORT), "-n", "Test Echo", "-B", "-W", str(WEB), "-z", "0"], env=env, stderr=open(self.f("log"), "a"), start_new_session=True)
         wait_port(PORT, secs=20); time.sleep(0.3)
 

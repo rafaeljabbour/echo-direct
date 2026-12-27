@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The desk's setup for real on this computer (desk/connect.sh, desk/connect.ps1, `desk connect`): the line of the Echo's page, pasted as it
-stands; what starts the desk with the computer; `desk work` while it runs; `desk remove`.
+stands; what starts the desk with the computer; the desk's own update when the Echo has a newer one; `desk work` while it runs; `desk remove`.
 
 Real: the line, through the system's own shell; the download, from this checkout, which stands here in GitHub's place; what starts programs
 with the computer (Windows: the Run key; Linux: the user's systemd, or autostart); the desk in the background.  Pretend: the Echo, a few
@@ -27,6 +27,7 @@ def proof(key, *parts): return hashlib.blake2b(b"\n".join(p if isinstance(p, byt
 class Echo(http.server.BaseHTTPRequestHandler):
     """The Echo's door for programs (src/hassmic/direct_serve.c, direct_held.c), as far as the desk uses it: nobody sends a secret, each side proves its key"""
     code, keys, tools, asks, answers, calls, said = None, {}, {}, {}, {}, [], []      # keys: each program's.  tools: each program's, as it told them.  asks: what each is asked at its next wait.  answers: by the request's id.  calls: (who, method, what it sent)
+    offer = {}                                              # {"desk": the release and the checksum of the desk that belongs to this Echo}
     LIST = {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}; lock = threading.Lock(); START = secrets.token_hex(8); counts = set()      # START, counts: this run's word, and the requests that came in it
     @staticmethod
     def ask(who, method, params, timeout=20):
@@ -41,13 +42,13 @@ class Echo(http.server.BaseHTTPRequestHandler):
         for name, k in [*Echo.keys.items(), ("", hashlib.blake2b((Echo.code or "").encode(), digest_size=32).digest())]:
             if (name or Echo.code) and hmac.compare_digest(sent, proof(k, "hassmic program ask 1", start, count, nonce, body)): who, key = name, k
         if key and not who:
-            if method == "connect": Echo.code = None; who = p["title"]; Echo.keys[who] = hashlib.blake2b(b"hassmic program key 1\n" + nonce.encode(), key=key, digest_size=32).digest(); Echo.asks[who] = [Echo.LIST]; r = {"name": ""}
+            if method == "connect": Echo.code = None; who = p["title"]; Echo.keys[who] = hashlib.blake2b(b"hassmic program key 1\n" + nonce.encode(), key=key, digest_size=32).digest(); Echo.asks[who] = [Echo.LIST]; r = {"name": "", **Echo.offer}
         elif who and (start != Echo.START or (who, count) in Echo.counts): status, out = 409, json.dumps({"start": Echo.START, "count": max([int(c) for w, c in Echo.counts if w == who] or [0])}).encode()
         elif who and Echo.counts.add((who, count)): pass
         elif who and method == "wait":                      # what is asked of it, or nothing after a while
             until = time.time() + 2
             while not Echo.asks.get(who) and time.time() < until: time.sleep(0.05)
-            with Echo.lock: r = {"requests": Echo.asks.pop(who, [])}
+            with Echo.lock: r = {"requests": Echo.asks.pop(who, []), **Echo.offer}
         elif who and method == "notifications/tools/list_changed": Echo.asks[who] = [Echo.LIST]
         elif who and method is None and "result" in j:      # its answer, as a request of its own
             if "tools" in j["result"]: Echo.tools[who] = sorted(t["name"] for t in j["result"]["tools"])
@@ -65,7 +66,21 @@ class Echo(http.server.BaseHTTPRequestHandler):
 
 
 class Files(http.server.SimpleHTTPRequestHandler):
+    """GitHub's raw files of one project: this checkout at any commit (/r/<commit>/...), and a release's desk.py by its tag.  fetched: the tags that were asked for"""
+    tags, fetched = {}, []
     def log_message(self, *a): pass
+    def do_GET(self):
+        tag = re.fullmatch(r"/r/refs/tags/([^/]+)/desk/desk\.py", self.path)
+        if not tag: self.path = re.sub(r"^/r/\w+/", "/", self.path); return super().do_GET()
+        Files.fetched.append(tag.group(1)); out = Files.tags.get(tag.group(1))
+        self.send_response(404 if out is None else 200); self.send_header("Content-Length", str(len(out or b""))); self.end_headers(); self.wfile.write(out or b"")
+
+
+def released(version, end="", but="", old=b'{"read": bool', new=None):
+    """A desk that is released as VERSION: this checkout's, which says its version when it is asked, or with BUT, code that it begins with.  What the Echo says of it"""
+    out = open(os.path.join(ROOT, "desk", "desk.py"), "rb").read(); assert old in out
+    out = out.replace(b"\nimport argparse", b"\n" + but.encode() + b"\nimport argparse", 1).replace(old, new or b'{"is": "' + version.encode() + b'", "read": bool')
+    Files.tags["v" + version + end] = out; return {"version": version, "sha256": hashlib.sha256(out).hexdigest()}
 
 
 def until(pred, what, timeout=30):
@@ -108,7 +123,7 @@ def main(fetch_python):
     env = dict(os.environ, PATH=path, CLAUDE_CONFIG_DIR=at("claude"), CODEX_HOME=at("codex"), DESK_NAME=NAME, UV_CACHE_DIR=at("uv-cache"), **({"USERPROFILE": home} if WINDOWS else {}))
     for port, handler in ((ECHO, Echo), (SOURCE, functools.partial(Files, directory=ROOT))):
         s = http.server.ThreadingHTTPServer(("127.0.0.1", port), handler); s.daemon_threads = True; threading.Thread(target=s.serve_forever, daemon=True).start()
-    src = f"http://127.0.0.1:{SOURCE}"; launcher = os.path.join(own, "desk.cmd" if WINDOWS else "desk")
+    src = f"http://127.0.0.1:{SOURCE}/r/0123abc"; launcher = os.path.join(own, "desk.cmd" if WINDOWS else "desk")
     def line():                                             # (web/direct_connect.js agentLines)
         Echo.code = "echo_" + secrets.token_hex(16)
         return f'powershell -NoProfile -c "& ([scriptblock]::Create((irm {src}/desk/connect.ps1))) {src} 127.0.0.1:{ECHO} {Echo.code}"' if WINDOWS else f"curl -fsSL {src}/desk/connect.sh | sh -s -- {src} 127.0.0.1:{ECHO} {Echo.code}"
@@ -142,14 +157,22 @@ def main(fetch_python):
         if fetch_python: assert os.path.join(own, "python") in how, how
         if WINDOWS:
             assert "pythonw.exe" in how, how; desk({"stop": True}); until(lambda: desk({}) is None, "the desk's end"); subprocess.Popen(how); until(lambda: desk({}), "the desk, started as Windows starts it")
-            shows = subprocess.run(["powershell", "-NoProfile", "-c", f"Get-CimInstance Win32_Process | Where-Object {{ $_.CommandLine -like '*{own}*desk.py*run*' -and $_.Name -ne 'powershell.exe' }} | ForEach-Object {{ $_.Name }}"], capture_output=True, text=True).stdout.split()
-            assert shows == ["pythonw.exe"], shows
+            shows = lambda: subprocess.run(["powershell", "-NoProfile", "-c", f"Get-CimInstance Win32_Process | Where-Object {{ $_.CommandLine -like '*{own}*desk.py*run*' -and $_.Name -ne 'powershell.exe' }} | ForEach-Object {{ $_.Name }}"], capture_output=True, text=True).stdout.split()
+            assert shows() == ["pythonw.exe"], shows()
         elif systemd:
             st = lambda *a: subprocess.run(["systemctl", "--user", *a, NAME], capture_output=True, text=True).stdout.strip()
             assert (st("is-enabled"), st("is-active")) == ("enabled", "active"), (st("is-enabled"), st("is-active")); st("restart"); until(lambda: desk({}), "the desk, started again by systemd")
         else: desk({"stop": True}); until(lambda: desk({}) is None, "the desk's end"); subprocess.Popen(how, shell=True, start_new_session=True); until(lambda: desk({}), "the desk, started as the desktop starts it")
         assert "listening on 127.0.0.1:" in open(os.path.join(own, "desk.log")).read()
         yield "it runs without a window or a terminal, and what starts it with the computer starts it: " + ("the Run key, with pythonw" if WINDOWS else "the user's systemd" if systemd else "autostart")
+        assert c["program"]["source"] == f"http://127.0.0.1:{SOURCE}/r" and c["program"]["sha256"] == hashlib.sha256(open(os.path.join(own, "desk.py"), "rb").read()).hexdigest(), c["program"]
+        c = json.load(open(conf)); c.update(quiet_s=0, settle_s=1); json.dump(c, open(conf, "w")); logged = lambda what: what in open(os.path.join(own, "desk.log"), encoding="utf-8").read()
+        Echo.offer = {"desk": released("2027.01.01.000001", but="raise SystemExit('no good')")}; until(lambda: logged("it does not work on this computer: no good"), "the broken desk being tried"); assert desk({}) == {"read": True}
+        Echo.offer = {"desk": released("2027.01.01.000002")}; until(lambda: (desk({}) or {}).get("is") == "2027.01.01.000002" and desk({})["read"], "the newer desk at the Echo"); assert logged("and starts anew")
+        assert sorted(f for f in os.listdir(own) if f.startswith("desk.py")) == ["desk.py", "desk.py.before"] and starts() == how and json.load(open(conf))["program"]["version"] == "2027.01.01.000002", os.listdir(own)
+        if WINDOWS: assert shows() == ["pythonw.exe"], shows()
+        elif systemd: assert st("is-active") == "active"
+        yield "the Echo has a newer desk: one that does not work here is not taken and the old one goes on; the next one is, by itself, in the background as before"
         n = len(Echo.calls); out = subprocess.run([launcher, "work", at("shop")], capture_output=True, text=True, env=env, timeout=60).stdout; assert "Work by voice is on" in out, out
         until(lambda: Echo.tools.get(name) == ["agents", "answer", "reply", "said", "stop", "work"], "the Echo reading the desk's tools anew", 30); assert (name, "notifications/tools/list_changed", {}) in Echo.calls[n:], Echo.calls[n:]
         away = json.load(open(conf)); away["away_after_s"] = None; json.dump(away, open(conf, "w")); time.sleep(4)      # (whoever sits at this keyboard)

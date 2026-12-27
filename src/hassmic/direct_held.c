@@ -26,7 +26,7 @@
 
 enum { FREE, ASKED, TAKEN, ANSWERED, LEFT };      /* LEFT: taken by a program that is ours no more, so no answer will come */
 static struct ask { char name[64]; int id, state; const char *body; struct buf answer; } asks[ASKS];
-static struct seat { char name[64]; unsigned turn; int waits; long long seen; } seats[MCP_CONNS];     /* seen: when its last wait ended, 0 never */
+static struct seat { char name[64]; unsigned turn; int waits, renews; long long seen; } seats[MCP_CONNS];     /* seen: when its last wait ended, 0 never */
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER; MONO_COND(changed)
 
 static void nap(long long until)            /* (lock) until something changes, UNTIL at the latest, and never longer than LOOK_MS */
@@ -43,11 +43,11 @@ static struct seat *seat_of(const char *name, int make)     /* (lock) */
 }
 static int there(const struct seat *s) { return s && (s->waits || (s->seen && limit_now() - s->seen < THERE_MS)); }      /* (lock) */
 
-int held_sit(const char *name, unsigned *turn)
+int held_sit(const char *name, int renews, unsigned *turn)
 {
     pthread_mutex_lock(&lock);
     struct seat *s = name[0] ? seat_of(name, 1) : NULL; int back = s && !there(s);
-    if (s) { *turn = ++s->turn; s->waits = 1; pthread_cond_broadcast(&changed); } else *turn = 0;
+    if (s) { *turn = ++s->turn; s->waits = 1; s->renews = renews; pthread_cond_broadcast(&changed); } else *turn = 0;
     pthread_mutex_unlock(&lock);
     return back;
 }
@@ -77,7 +77,7 @@ void held_answer(const char *name, long long id, const char *body)
     pthread_mutex_unlock(&lock);
 }
 
-int held_there(const char *name) { pthread_mutex_lock(&lock); int is = there(seat_of(name, 0)); pthread_mutex_unlock(&lock); return is; }
+int held_there(const char *name) { pthread_mutex_lock(&lock); const struct seat *s = seat_of(name, 0); int is = there(s) ? 1 + s->renews : 0; pthread_mutex_unlock(&lock); return is; }
 
 void held_end(const char *name)
 {

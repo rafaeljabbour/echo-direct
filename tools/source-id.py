@@ -16,7 +16,7 @@ import sys
 
 
 def identity(root, device):
-    paths = {root / 'Makefile', root / 'tools/embed.py', root / 'tools/embed_json.py', root / 'tools/cacert.py', root / 'catalog.json', root / 'tools/source-id.py'}
+    paths = {root / 'Makefile', root / 'tools/embed.py', root / 'tools/embed_json.py', root / 'tools/cacert.py', root / 'catalog.json', root / 'desk/desk.py', root / 'tools/source-id.py'}
     for directory in ['src', 'web', 'wakealign', 'scripts/system', 'scripts/device', 'devices/' + device]:
         # .md is prose; stubs/*.syms are generated (tools/mkstubs.sh) and must not
         # change the identity between the firmware and stub link of one check.

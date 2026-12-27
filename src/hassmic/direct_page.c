@@ -143,7 +143,7 @@ void direct_status(struct buf *to)
     puts_(&b, ",\"ring\":"); if (ring < 0) puts_(&b, "null"); else { puts_(&b, "{\"v\":1"); put_pair(&b, "home", conf_str(ring, "home", "", v, sizeof v)); put_pair(&b, "cloud", conf_str(ring, "cloud", "", v, sizeof v)); puts_(&b, "}"); }
     pthread_mutex_lock(&core_lock); int stuck = own_now.tries > 0; pthread_mutex_unlock(&core_lock);
     puts_(&b, ",\"own\":"); own_put(&b, stuck);
-    puts_(&b, ",\"serves\":"); puts_(&b, serve_on() ? "true" : "false"); puts_(&b, ",\"programs\":"); serve_programs(&b, 0); puts_(&b, ",\"there\":"); serve_programs(&b, 1); putf(&b, ",\"joined\":%d", serve_joined());
+    puts_(&b, ",\"serves\":"); puts_(&b, serve_on() ? "true" : "false"); puts_(&b, ",\"programs\":"); serve_programs(&b, SERVE_ALL); puts_(&b, ",\"there\":"); serve_programs(&b, SERVE_THERE); puts_(&b, ",\"old\":"); serve_programs(&b, SERVE_OLD); putf(&b, ",\"joined\":%d", serve_joined());
     put_pair(&b, "wish", speech_wish() == 1 ? "home" : speech_wish() == 0 ? "cloud" : "");
     speed_put(&b);
     for (int i = 0; i < 2; i++) {

@@ -141,7 +141,9 @@ INSTALL_METHOD := $(shell sed -n 's/^INSTALL=\([a-z0-9-]*\).*/\1/p' devices/$(DE
 WIFI_ROAMING := $(if $(shell sed -n 's/^WIFI_SERVICE=\([a-z]\)/\1/p' devices/$(DEVICE)/device.conf 2>/dev/null),1,0)
 # The commit as GitHub knows it (update.c update_source)
 COMMIT  := $(shell git rev-parse --verify -q HEAD 2>/dev/null)
-DEFS    := -DVERSION='"$(VERSION)"' -DBUILD='"$(BUILD)"' -DCOMMIT='"$(COMMIT)"' -DBUILD_TIME='"$(BUILD_TIME)"' -DREPO='"$(UPDATE_REPO)"' \
+# The coding agents' desk that belongs to this build: a computer takes no other as its update (direct_serve.c put_desk)
+DESK_SHA256 := $(shell python3 -c "import hashlib; print(hashlib.sha256(open('desk/desk.py', 'rb').read()).hexdigest())")
+DEFS    := -DVERSION='"$(VERSION)"' -DBUILD='"$(BUILD)"' -DCOMMIT='"$(COMMIT)"' -DDESK_SHA256='"$(DESK_SHA256)"' -DBUILD_TIME='"$(BUILD_TIME)"' -DREPO='"$(UPDATE_REPO)"' \
            -DPLUGIN_INDEX='"$(PLUGIN_INDEX)"' -DPLUGINS_PUB='"$(PLUGINS_PUB_HEX)"' -DPLUGINS_PUB2='"$(PLUGINS_PUB2_HEX)"' -DPLUGINS_LEAST_INDEX=$(PLUGINS_LEAST_INDEX)LL \
            -DPLUGINS_LEAST_REVOKED=$(PLUGINS_LEAST_REVOKED)LL -DBUILD_EPOCH=$(BUILD_EPOCH)LL $(if $(RELEASE),-DRELEASE) \
            -DINSTALL_METHOD='"$(INSTALL_METHOD)"' -DWIFI_ROAMING=$(WIFI_ROAMING)

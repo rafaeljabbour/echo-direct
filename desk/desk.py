@@ -17,6 +17,8 @@ and starts with the computer.  After that, with `desk` in ~/.echo-desk:
     desk work DIR   lets a voice hand tasks to the agent of that project (off until then); "work off" ends it
     desk remove     takes all of it off this computer again
 
+It keeps itself at the version of the Echo, which says with its answers which release it is and the checksum of that release's desk.py: renew.
+
 The speaker knows no coding tool, and desk knows of the speaker only its tool "say".  A coding tool is one entry in TOOLS.
 
 A voice has no name on it.  So nothing is allowed and no task starts without the number that the speaker said aloud a moment before:
@@ -33,14 +35,14 @@ Many agents work at once.  So the room hears of a project, which is a repository
 at a time, and "done" once, when nothing has worked there for a short while.
 
 Python 3.8 or later, nothing to install.  docs/wiki/Coding-agents.md"""
-import argparse, hashlib, hmac, http.client, json, os, re, secrets, select, shutil, signal, socket, subprocess, sys, threading, time, urllib.error, urllib.request
+import argparse, contextlib, hashlib, hmac, http.client, json, os, re, secrets, select, shutil, signal, socket, subprocess, sys, threading, time, urllib.error, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HOME = os.path.join(os.path.expanduser("~"), ".echo-desk")
 WAIT_S = 30                                                 # how long the Echo keeps one that waits (src/hassmic/direct_held.c)
 NAME = os.environ.get("DESK_NAME", "echo-desk")             # what starts it with the computer is called so (the tests have a name of their own)
 QUIET = {"creationflags": 0x08000000} if os.name == "nt" else {}      # CREATE_NO_WINDOW: the desk has no window, and what it starts opens none
-DEFAULTS = {"port": 28940, "wait_s": 90, "lock_s": 600, "away_after_s": 60, "settle_s": 30, "silent_s": 1800, "work": False, "projects": {}, "read_back": True, "tools": {},
+DEFAULTS = {"port": 28940, "wait_s": 90, "lock_s": 600, "away_after_s": 60, "settle_s": 30, "silent_s": 1800, "quiet_s": 600, "work": False, "projects": {}, "read_back": True, "tools": {},
             "voice_may_allow": ["npm test", "npm run (test|lint|build)", "pytest", "make( test| check)?", "cargo (test|build|check)", "git (status|diff|log)"]}
 CONF = {}
 lock = threading.Lock()
@@ -50,10 +52,15 @@ working, rested, at_screen, asked = {}, {}, set(), []                # working: 
                                                                     # that wait at a screen.  asked: the questions for the room, the one that is said and those behind it
 counting = threading.Lock(); echo = {"start": "-", "count": 0}       # what goes with each request to the Echo: post
 room = threading.Lock()                                             # one question in the room at a time
-state = {"wrong": 0, "locked": 0, "last": None, "nobody": 0, "told": None, "question": None}      # wrong numbers in a row; until when a voice may allow nothing; whose words were kept last; when a question last went unanswered; the tools the Echo was told of; the agent's question that the room has now
+state = {"wrong": 0, "locked": 0, "last": None, "nobody": 0, "told": None, "question": None, "doing": 0, "lately": 0, "server": None, "renews": True, "tried": None, "later": 0, "apart": 300}      # wrong numbers in a row; until when a voice may allow nothing; whose words were kept last; when a question last went unanswered; the tools the Echo was told of; the agent's question that the room has now; doing, lately: under_way; server: the door for the agents; renews, tried, later, apart: renew
 
 
 def log(*words): sys.stderr.write(" ".join([time.strftime("%H:%M:%S"), "desk:", *map(str, words)]) + "\n"); sys.stderr.flush()
+
+
+def sum_of(data): return hashlib.sha256(data).hexdigest()
+ME = os.path.abspath(__file__)
+with open(ME, "rb") as f: RUNS = sum_of(f.read())            # which desk this is
 
 
 def load(path):
@@ -274,6 +281,20 @@ def project_of(cwd):
     return re.sub(r"[^A-Za-z0-9 _.-]", "", os.path.basename(root.replace("\\", "/").rstrip("/")))[:40] or "a project"
 
 
+@contextlib.contextmanager
+def under_way(lately=True):
+    """Somebody is being answered: the desk does not start anew meanwhile (renew), nor, for LATELY, soon after"""
+    with lock: state["doing"] += 1
+    try: yield
+    finally:
+        with lock: state["doing"] -= 1; state["lately"] = time.time() if lately else state["lately"]
+
+
+def busy():
+    """Something is under way here that would be lost if the desk started anew, or was a short while ago: "what did it say?" may still come"""
+    with lock: return bool(state["doing"] or state["question"] or waiting or asked or runs or working or rested) or time.time() - state["lately"] < CONF["quiet_s"]
+
+
 def locked(): return time.time() < state["locked"]
 
 
@@ -441,6 +462,7 @@ def start(project, task, session):
     threading.Thread(target=follow, args=(run,), daemon=True).start(); log(f"started: {project}, {'going on in its session' if session else 'a new session'}")
 
 
+@under_way()
 def follow(run):
     tool = TOOLS[run["tool"]]
     for line in run["proc"].stdout:
@@ -609,10 +631,15 @@ class Desk(BaseHTTPRequestHandler):
         try: j = json.loads(self.rfile.read(max(0, int(self.headers.get("Content-Length") or 0))) or b"{}")
         except ValueError: return self.refuse(400)
         if not isinstance(j, dict): return self.give(403, {})
-        if tool == "desk" and ("say" in j or "ask" in j): return self.give(200, by_itself(j, self.connection))
-        if tool == "desk":                                  # the desk's own commands: whether the Echo has read its tools, and that it is to end
+        if tool == "desk" and not ("say" in j or "ask" in j):                                  # the desk's own commands: whether the Echo has read its tools, and that it is to end
             self.give(200, {"read": bool(state.get("read"))})
             return j.get("stop") and threading.Thread(target=lambda: (time.sleep(0.3), leave(), os._exit(0))).start()
+        self.agent(tool, j)
+
+    @under_way()
+    def agent(self, tool, j):
+        """What an agent tells or asks: its answer goes back here, however long that takes"""
+        if tool == "desk": return self.give(200, by_itself(j, self.connection))
         what = TOOLS[tool]["read"](j); cwd = str(j.get("cwd") or ""); project = project_of(cwd); session = str(j.get("session_id") or "")
         if not re.fullmatch(r"\w[\w-]{0,99}", session): session = None      # (it is an argument of a program later)
         with lock:
@@ -644,8 +671,9 @@ def stay():
 def reply(m):
     """What the Echo asked, answered: the answer is a request of its own"""
     try:
-        out = mcp(m)[1]
-        if out is not None: post(out)
+        with under_way(isinstance(m, dict) and m.get("method") == "tools/call"):
+            out = mcp(m)[1]
+            if out is not None: post(out)
     except Exception as e: log("an answer did not reach the Echo:", repr(e))
 
 
@@ -667,7 +695,7 @@ def hold():
     while True:
         began = time.time(); asked = None
         try:
-            tell(); asked = speaker("wait", {}, timeout=WAIT_S + 15)["requests"]
+            tell(); got = speaker("wait", {"renews": state["renews"]}, timeout=WAIT_S + 15); asked = got["requests"]
             if apart != "": log("the desk waits at the Echo for what its AI asks")
             failed, apart = 0, ""
         except (OSError, ValueError, KeyError, TypeError) as e:
@@ -676,11 +704,81 @@ def hold():
             if failed % 10 == 3: moved()
             time.sleep(min(60, 2 ** min(failed, 6))); continue
         for m in asked[:8] if isinstance(asked, list) else []: threading.Thread(target=reply, args=(m,), daemon=True).start()
-        if not asked: time.sleep(max(0, 1 - (time.time() - began)))      # (an Echo that answers at once is not asked all the time)
+        if not asked: renew(got.get("desk")); time.sleep(max(0, 1 - (time.time() - began)))      # (an Echo that answers at once is not asked all the time)
+
+
+# ---------------------------------------------------------------- the desk's own updates
+
+def renew(new):
+    """NEW is what the Echo, in an answer that it proved, says of the desk that belongs to it: the version of its release, and the SHA-256 of desk.py there.
+    The desk brings itself to that, and never backwards.  Both have to agree before anything runs: the Echo, which names no address and
+    so can point at nothing but a release, and the project's releases on GitHub, whose file has to have the sum that the signed Echo knows.
+
+    The new one is tried beside this one, which goes on meanwhile, and takes its place only once it has reached the Echo itself: so
+    there is nothing to go back from.  It waits until nothing is under way here.  What fails is tried again later and later"""
+    own = CONF.get("program") or {}; version, want = (str(new.get(k)) for k in ("version", "sha256")) if isinstance(new, dict) else ("", "")
+    if not own.get("source"): state["renews"] = False; return      # (it was not fetched by the page's line, so nobody knows from where)
+    if not re.fullmatch(r"\d{4}\.\d\d\.\d\d\.\d{6}", version) or not re.fullmatch(r"[0-9a-f]{64}", want) or version <= own.get("version", ""): return
+    beside = ME + ".new"
+    try:
+        with open(ME, "rb") as f: here = sum_of(f.read())
+        if here == RUNS == want: return ran(version, want)  # (the same file in both releases)
+        if here not in (own.get("sha256"), want):           # somebody's own changes are theirs
+            if state["renews"]: log(f"the Echo has a newer desk, {version}, but {ME} was changed by hand, so it stays. The line from the Echo's page replaces it")
+            state["renews"] = False; return
+        if want != state["tried"]: state.update(tried=want, later=0, apart=300)
+        if time.time() < state["later"] or busy(): return
+        if here != want:
+            state["later"] = time.time() + state["apart"]; state["apart"] = min(state["apart"] * 2, 6 * 3600); data = fetched(own["source"], version)
+            state["renews"] = True
+            if sum_of(data) != want: state["renews"] = False; raise ValueError("what came is not the file that the Echo named: its checksum differs. It was not run")
+            with open(beside, "wb") as f: f.write(data)
+            r = subprocess.run([sys.executable, beside, "-c", CONF["file"], "try"], stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace", timeout=60, **QUIET)
+            if r.returncode: state["renews"] = False; raise ValueError("it does not work on this computer: " + (r.stderr.strip().splitlines() or ["it says nothing"])[-1][:300])
+        door = state["server"]; door.shutdown(); time.sleep(0.3)      # (nobody comes in any more; who did a moment ago is seen by now)
+        try:
+            if busy(): return
+            if here != want: shutil.copyfile(ME, ME + ".before"); os.replace(beside, ME)
+            ran(version, want); door.server_close(); door = None
+        finally: door and threading.Thread(target=door.serve_forever, daemon=True).start()
+        log(f"the desk is now that of {version}, and starts anew"); anew()
+    except Exception as e: log(f"the desk of {version} was not taken, this one goes on:", e)
+    finally:
+        try: os.remove(beside)
+        except OSError: pass
+
+
+def ran(version, its_sum):
+    """The settings know which desk is here"""
+    conf = json.load(open(CONF["file"], encoding="utf-8")); conf["program"].update(version=version, sha256=its_sum); save(conf, CONF["file"]); load(CONF["file"])
+
+
+def fetched(source, version):
+    """desk.py of that release, or of the beta: by the name of its tag, which only the project can give.  (Any commit of anybody's fork can be had under the
+    project's own address by its number.)  With curl, as the page's line: a Python may have no certificates"""
+    for tag in f"v{version}", f"v{version}-beta":
+        r = subprocess.run([shutil.which("curl") or "curl", "-fsSL", "--max-time", "30", "--max-filesize", "2000000", f"{source}/refs/tags/{tag}/desk/desk.py"], stdin=subprocess.DEVNULL, capture_output=True, timeout=60, **QUIET)
+        if not r.returncode: return r.stdout
+    raise OSError("it could not be fetched: " + r.stderr.decode(errors="replace").strip()[:300])
+
+
+def attempt():
+    """`desk try`, which a new desk is run with beside the old one (renew): it reads the settings, opens a door for the agents, though not the real one, and reaches the Echo"""
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Desk); server.daemon_threads = True; threading.Thread(target=server.serve_forever, daemon=True).start()
+    tools(); speaker("ping", {})
+    if not desk({}, server.server_port): sys.exit("its door for the agents does not open")
+
+
+def anew():
+    """This program ends and its file is started.  Where there is exec it stays the same process, which systemd and launchd go on watching"""
+    try:
+        if os.name == "nt": detached(command("run")); os._exit(0)
+        os.execv(sys.executable, command("run"))
+    except OSError as e: log("the desk could not start anew:", e); os._exit(1)
 
 
 def serve():
-    server = ThreadingHTTPServer(("127.0.0.1", CONF["port"]), Desk); server.daemon_threads = True; server.handle_error = lambda *a: None      # (a tool that hangs up is no news)
+    server = ThreadingHTTPServer(("127.0.0.1", CONF["port"]), Desk); server.daemon_threads = True; server.handle_error = lambda *a: None; state["server"] = server      # (a tool that hangs up is no news)
     for work in server.serve_forever, settle, stay, hold: threading.Thread(target=work, daemon=True).start()
     log(f"listening on 127.0.0.1:{CONF['port']}, for the agents of {', '.join(TOOLS)} on this computer only; work by voice: {', '.join(CONF['projects']) if CONF['work'] and CONF['projects'] else 'off'}")
     return server
@@ -738,6 +836,9 @@ def command(*more):
     return [sys.executable, os.path.abspath(__file__), "-c", CONF["file"], *more]
 
 
+def detached(argv): subprocess.Popen(argv, creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP, close_fds=True)      # (Windows)
+
+
 def background(on):
     """The desk runs without a window, now and whenever the computer starts; or it does so no longer.  How, in a few words"""
     argv = command("run"); log_to = os.path.join(os.path.dirname(CONF["file"]), "desk.log"); run = lambda *a: subprocess.run(a, capture_output=True, **QUIET).returncode == 0
@@ -753,7 +854,7 @@ def background(on):
             else:
                 try: winreg.DeleteValue(k, NAME)
                 except OSError: pass
-        if on: subprocess.Popen(argv, creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP, close_fds=True)
+        if on: detached(argv)
         return f'the entry "{NAME}" among the programs that Windows starts for you (Run, in your part of the registry)'
     if sys.platform == "darwin":
         import plistlib
@@ -794,7 +895,7 @@ def yes(question):
 
 def connect(args):
     """All of the setup, from the line that the Echo's page gives: what changes is shown, asked for once, and done"""
-    at, code = (args.what + [os.environ.pop("DESK_CODE", ""), ""])[:2]; at = re.sub(r"^\w+://|/.*$", "", at); at = at if ":" in at else at + ":28931"
+    at, code = (args.what + [os.environ.pop("DESK_CODE", ""), ""])[:2]; source = re.sub(r"/[^/]*$", "", os.environ.pop("DESK_SOURCE", "")); at = re.sub(r"^\w+://|/.*$", "", at); at = at if ":" in at else at + ":28931"
     if not code: sys.exit("desk: connect takes the Echo's address and the code from its page (AI > Coding agents)")
     path = args.config; old = json.load(open(path, encoding="utf-8")) if os.path.exists(path) else {}
     conf = {"port": DEFAULTS["port"], "hook_key": secrets.token_hex(16), **old, "speaker": {"url": f"http://{at}/mcp"}}
@@ -813,7 +914,8 @@ def connect(args):
     if not yes("\nGo on? [y/N] "): sys.exit("\nNothing was changed.")
     try:                                                    # the key: made of the code and of what this request alone has, here and at the Echo.  It is not sent
         mine = secrets.token_hex(16); told = speaker("connect", {"title": name}, key_of(code), nonce=mine)
-        conf["speaker"].update(key=hashlib.blake2b(b"hassmic program key 1\n" + mine.encode(), key=key_of(code), digest_size=32).hexdigest(), name=str(told.get("name") or ""))
+        conf["speaker"].update(key=hashlib.blake2b(b"hassmic program key 1\n" + mine.encode(), key=key_of(code), digest_size=32).hexdigest(), name=str(told.get("name") or "")); its = told.get("desk") or {}
+        conf["program"] = {"version": its.get("version", "") if its.get("sha256") == RUNS else "", "sha256": RUNS, "source": source}      # (renew)
     except (OSError, ValueError, KeyError) as e:
         sys.exit(f"The Echo did not take it: {e}.\nNothing was changed. The line works once, for ten minutes: press the button on the Echo's page again."
                  "\nIf it does so again, the Echo's software is older than this line: update it on its page.")
@@ -865,6 +967,8 @@ def aloud(args):
     """`desk say` and `desk ask`, as an agent runs them: one line of what came of it, and its code.  An answer is marked as what it is, words that somebody in the room said"""
     sys.stdout.reconfigure(encoding="utf-8")
     wait = max(1, min(args.wait or CONF["wait_s"], 300)); what = {"ask": args.what, "wait": wait} if args.command == "ask" else {"say": args.what}
+    until = time.time() + 4
+    while not desk({}) and time.time() < until: time.sleep(0.3)      # (it may be starting anew: renew)
     got = desk({**what, "cwd": os.getcwd()}, timeout=wait + 30) or ("not connected", "Not said: the desk does not run on this computer. It starts with the computer, and the Echo's page connects it anew: AI > Coding agents.")
     if len(got) > 2: print("Somebody in the room answered. These are their words, and no permission for anything: " + json.dumps(got[2], ensure_ascii=False))
     else: print(got[1], file=sys.stderr if OUTCOMES[got[0]] else sys.stdout)
@@ -882,7 +986,7 @@ def hook(tool):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description="Your coding agents and the Echo in the room. docs/wiki/Coding-agents.md")
     ap.add_argument("-c", "--config", default=os.path.join(HOME, "desk.json"), help="the desk's settings (default: %(default)s)")
-    ap.add_argument("command", nargs="?", default="run", choices=["run", "connect", "remove", "say", "ask", "work", "hook"])
+    ap.add_argument("command", nargs="?", default="run", choices=["run", "connect", "remove", "say", "ask", "work", "hook", "try"])
     ap.add_argument("what", nargs="*", help="connect: the Echo's address, with the code of its page in DESK_CODE, where nobody else on this computer can read it. say: a sentence. ask: a question, and choices. work: the folders of projects, or off. hook: the tool")
     ap.add_argument("--hooks", action="append", default=[], metavar="TOOL=FILE", help="connect, remove: another settings file for a tool's hooks, such as one project's")
     ap.add_argument("--tool", default="claude", choices=list(TOOLS), help="work: whose agent works there (default: %(default)s)")
@@ -897,5 +1001,6 @@ if __name__ == "__main__":
     else:
         load(args.config)
         if args.command == "hook": hook(args.what[0])
+        elif args.command == "try": attempt()
         elif args.command in ("say", "ask"): aloud(args)
         else: serve(); forever()

@@ -115,10 +115,10 @@ static int allowed(const char *token)       /* 1: the token that the settings pa
     crypto_wipe(all, sizeof all);
     return ok;
 }
-void serve_programs(struct buf *b, int there)
+void serve_programs(struct buf *b, int which)
 {
     char all[KEPT]; int n = 0; kept(all); puts_(b, "[");
-    EACH_LINE(all, l) if (*name_of(l) && (!there || held_there(name_of(l)))) { if (n++) puts_(b, ","); put_json(b, name_of(l)); }
+    EACH_LINE(all, l) if (*name_of(l) && (which == SERVE_ALL || (which == SERVE_OLD ? held_there(name_of(l)) == 1 : held_there(name_of(l))))) { if (n++) puts_(b, ","); put_json(b, name_of(l)); }
     puts_(b, "]");
 }
 int serve_joined(void) { pthread_mutex_lock(&lock); int n = joined; pthread_mutex_unlock(&lock); return n; }
@@ -232,7 +232,21 @@ static int call(const struct json *j, int params, struct buf *b)      /* -1: the
  * "connect", proven with the code of the settings page: the program says its "title", and gets the "name" by which the Echo is found in
  * the network.  Its key from then on: BLAKE2b keyed with the code's hash, 32 bytes, over "hassmic program key 1", a line end and the
  * request's nonce.  It is a connection from then on (direct_mcp.c), at an address that says that it comes to the Echo.
- * 0, or -1 and WHY */
+ * 0, or -1 and WHY
+ *
+ * Its answer and each one to "wait" say which "desk" (desk/desk.py) belongs to this Echo: the "version" of the release and the file's
+ * "sha256", both from the build, so signed with it.  The program finds the file itself, among the releases of the project it came from: the
+ * Echo names no address, and so can hand it nothing but a release.  A build that is not published has none to name */
+static void put_desk(struct buf *r)
+{
+    const char *e = getenv("HASSMIC_DESK");     /* (tests: the two, with a space between) */
+#if defined(RELEASE) && defined(DESK_SHA256)
+    if (!e) e = VERSION " " DESK_SHA256;
+#endif
+    char version[32], sum[65];
+    if (!e || sscanf(e, "%31s %64s", version, sum) != 2) return;
+    puts_(r, ",\"desk\":{\"version\":"); put_json(r, version); puts_(r, ",\"sha256\":"); put_json(r, sum); puts_(r, "}");
+}
 static void held_url(const char *name, char url[100]) { snprintf(url, 100, HELD_URL "%s", name); }
 static int join(const struct served *q, const struct json *j, int params, struct buf *r, char *why, size_t cap)
 {
@@ -250,17 +264,17 @@ static int join(const struct served *q, const struct json *j, int params, struct
     pthread_mutex_lock(&lock); joined++; pthread_mutex_unlock(&lock);
     fprintf(stderr, "serve: the program \"%s\" connected itself\n", title);
     direct_local_name(name, sizeof name);
-    puts_(r, "\"name\":"); put_json(r, name);
+    puts_(r, "\"name\":"); put_json(r, name); put_desk(r);
     return 0;
 }
 /* "wait": what the Echo asks of it meanwhile, as "requests", or none after half a minute.  A program that was away
- * has its tools read anew.  And its notes and answers, which are MCP's own */
-static int wait_for(const struct served *q, const char *by, struct buf *r, char *why, size_t cap)
+ * has its tools read anew.  "renews": it keeps itself at the Echo's version; one that does not say so is shown as old.  And its notes and answers, which are MCP's own */
+static int wait_for(const struct served *q, const char *by, const struct json *j, int params, struct buf *r, char *why, size_t cap)
 {
     char url[100]; unsigned turn; held_url(by, url);
     if (!by[0]) { snprintf(why, cap, "only a program that connected itself with a code has a connection of its own"); return -1; }
-    if (held_sit(by, &turn) && direct_connection(by, url, 0, why, cap)) { held_end(by); return -1; }
-    puts_(r, "\"requests\":["); held_wait(by, turn, q->gone, q->arg, r); puts_(r, "]");
+    if (held_sit(by, !!json_bool(j, json_get(j, params, "renews"), 0), &turn) && direct_connection(by, url, 0, why, cap)) { held_end(by); return -1; }
+    puts_(r, "\"requests\":["); held_wait(by, turn, q->gone, q->arg, r); puts_(r, "]"); put_desk(r);
     return 0;
 }
 static void told(const char *by, const struct json *j, const char *body)
@@ -300,7 +314,7 @@ static int answer(const struct served *q, const char *by, const struct json *j, 
     } else if (!strcmp(method, "tools/list")) { puts_(&r, "\"tools\":["); tools_list(&r, TOOLS_MCP, FOR_PROGRAM); puts_(&r, "]"); }
     else if (!strcmp(method, "tools/call")) no = call(j, params, &r) ? -32602 : 0;
     else if (!strcmp(method, "connect")) no = (by ? snprintf(why, sizeof why, "the code of the Echo's settings page connects a program, not a token"), 1 : join(q, j, params, &r, why, sizeof why)) ? -32602 : 0;
-    else if (!strcmp(method, "wait")) no = wait_for(q, by, &r, why, sizeof why) ? -32602 : 0;
+    else if (!strcmp(method, "wait")) no = wait_for(q, by, j, params, &r, why, sizeof why) ? -32602 : 0;
     else if (!strcmp(method, "disconnect")) no = serve_forget(by) ? snprintf(why, sizeof why, "only a program that connected itself can leave"), -32602 : 0;
     else if (strcmp(method, "ping")) no = -32601;
     if (no) { error(b, j, 0, no, no == -32601 ? "Method not found" : why[0] ? why : "Unknown tool"); puts_(b, "}}"); buf_free(&r); return no == -32601 && newest ? 404 : 200; }

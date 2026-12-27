@@ -8,12 +8,13 @@ it.  Pretend: the Echo's microphone, voice and AI
 agents: AGENT below stands in for `claude` and for `codex`, found on PATH as the real ones are.  It prints what their documentation says
 they print, and sends their hook messages.  tests/desk_real_claude.py does the same with Claude Code itself.
 
-Four scenes side by side, each with an Echo, a desk and a home of its own: the first evening and what the connection lives through, somebody
-else at the Echo's address, an agent that says and asks something of its own accord, and the room with its agents."""
-import functools, http.client, http.server, itertools, json, os, pty, re, select, shutil, signal, socket, subprocess, sys, tempfile, threading, time, urllib.error, urllib.request
+Five scenes side by side, each with an Echo, a desk and a home of its own: the first evening and what the connection lives through, somebody
+else at the Echo's address, an agent that says and asks something of its own accord, a newer desk that belongs to a newer Echo, and the room with its agents."""
+import functools, hashlib, http.client, http.server, itertools, json, os, pty, re, select, shutil, signal, socket, subprocess, sys, tempfile, threading, time, urllib.error, urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "desk"))
 from desk import proof
+from desk_real_setup import Files, released
 from fake_direct_faults import Echo, play, text, use
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); DESK_PY = os.path.join(ROOT, "desk", "desk.py")
@@ -70,10 +71,6 @@ def brain(service, j):
     return use(a[0], **a[1]) if a[0] else text("I cannot do that.")
 
 
-class Files(http.server.SimpleHTTPRequestHandler):
-    def log_message(self, *a): pass
-
-
 class Relay(http.server.BaseHTTPRequestHandler):
     """Between the desk and the Echo, so that the test can use the desk's tools itself, as the Echo does: what is in `asks` goes into the answer to the desk's
     wait, at once, and the desk's answer to it stays here, in `answers`.  All else passes as it is.  The desk takes only what the Echo proved, so this one
@@ -81,7 +78,7 @@ class Relay(http.server.BaseHTTPRequestHandler):
 
     `false`, for what somebody in the network can do without the key.  "stranger": it is not the Echo at all, and answers whatever comes with `asks`.
     "replayed": the Echo's answer to an earlier wait, with its proof (`kept`).  "changed": the Echo's own answer with `asks` put in.  What came meanwhile: `got`"""
-    asks, answers, late, got, kept, false, key, echo = [], {}, [], [], None, None, None, None
+    asks, answers, late, got, kept, false, key, echo, offer = [], {}, [], [], None, None, None, None, None
     def log_message(self, *a): pass
     def left(self):
         try: return select.select([self.connection], [], [], 0)[0] and not self.connection.recv(1, socket.MSG_PEEK)
@@ -90,7 +87,7 @@ class Relay(http.server.BaseHTTPRequestHandler):
         body = self.rfile.read(int(self.headers["Content-Length"])); j = json.loads(body); nonce = self.headers["Authorization"].split()[3]; mine = lambda code, out: proof(Relay.key(), "hassmic program answer 1", nonce, code, out)
         take = lambda: json.dumps({"jsonrpc": "2.0", "id": j["id"], "result": {"requests": [Relay.late.pop(0) for _ in Relay.late[:]] + [Relay.asks.pop(0) for _ in Relay.asks[:]]}}).encode()
         if Relay.false: Relay.got.append(str(self.headers) + body.decode())
-        if Relay.false == "stranger": code, out, sign = 200, json.dumps({"jsonrpc": "2.0", "id": j.get("id"), "result": {"requests": Relay.asks}}).encode(), "0" * 32
+        if Relay.false == "stranger": code, out, sign = 200, json.dumps({"jsonrpc": "2.0", "id": j.get("id"), "result": {"requests": Relay.asks, "desk": Relay.offer}}).encode(), "0" * 32
         elif Relay.false == "replayed" and j.get("method") == "wait": code, (out, sign) = 200, Relay.kept
         elif "method" not in j and str(j.get("id")).startswith("test-"): Relay.answers[j["id"]] = j; code, out = 202, b""; sign = mine(code, out)
         else:
@@ -126,7 +123,7 @@ def main(part):
         """desk.py as a program of its own: what it prints, line by line"""
         p = subprocess.Popen([sys.executable, DESK_PY, "-c", conf, *a], env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=open(at("desk.log"), "a"), text=True)
         p.lines = []; threading.Thread(target=lambda: [p.lines.append(l) for l in p.stdout], daemon=True).start(); return p
-    src = f"http://{HOME}:{SOURCE}"; files = http.server.ThreadingHTTPServer((HOME, SOURCE), functools.partial(Files, directory=ROOT))
+    src = f"http://{HOME}:{SOURCE}/r/0123abc"; files = http.server.ThreadingHTTPServer((HOME, SOURCE), functools.partial(Files, directory=ROOT))
     threading.Thread(target=files.serve_forever, daemon=True).start(); echo = Echo(PORT, brain, HASSMIC_UPDATE_SOURCE=src, HASSMIC_HELD_WAIT_MS="1000")
     Relay.key = lambda: bytes.fromhex(json.load(open(conf))["speaker"]["key"]); Relay.echo = HOME, PORT + 1
     relay = http.server.ThreadingHTTPServer(("", RELAY), Relay); relay.daemon_threads = True; threading.Thread(target=relay.serve_forever, daemon=True).start(); ids = itertools.count(1)
@@ -258,6 +255,31 @@ def main(part):
             said, bad = tool("work", project="shop", task="Fix the failing test."); assert not bad and heard("agent in shop, I understood: Fix the failing test"), said
             assert tool("answer", decision="deny")[1] is False and not started(); c["work"] = False; c["projects"] = {}; json.dump(c, open(conf, "w")); echo.until(lambda: "work" not in lent(), "work by voice off again", 20); quiet(); echo.seen.clear()
             yield "somebody at the Echo's address who has not the key hands the desk a task: nothing runs, the desk says once that it is not the Echo and tries again later, and nothing secret came with its requests, nor a project's name, though an agent there has a question; an old answer of the Echo's given again, and one changed on the way, are dropped as well; the same task from the Echo is said back"
+        elif part == "renews":
+            its = lambda path: open(path, "rb").read(); first = its(os.path.join(ROOT, "desk", "desk.py")); log = lambda: open(at("desk.log")).read(); cli = lambda *a: subprocess.Popen([sys.executable, DESK_PY, "-c", conf, *a], env=env, cwd=at("shop"), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            def updated(new): echo.env["HASSMIC_DESK"] = f"{new['version']} {new['sha256']}"; echo.again(); echo.until(there, "the desk, back at the Echo after its update", 20)
+            old = lambda: echo.page()["old"] == [name]; same = lambda: its(DESK_PY) == first and "is" not in own({}) and not os.path.exists(DESK_PY + ".new")
+            echo.page(); updated({"version": "2026.12.28.100000", "sha256": hashlib.sha256(first).hexdigest()}); connected()
+            assert json.load(open(conf))["program"] == {"version": "2026.12.28.100000", "sha256": hashlib.sha256(first).hexdigest(), "source": f"http://{HOME}:{SOURCE}/r"} and not old() and not Files.fetched
+            c = json.load(open(conf)); c.update(quiet_s=1, settle_s=1, wait_s=20); json.dump(c, open(conf, "w")); up(); echo.until(there, "the desk at the Echo")
+            Relay.offer = released("2026.12.29.100000"); Relay.false = "stranger"; echo.until(lambda: len(Relay.got) >= 2, "the desk asking a stranger", 20); Relay.false = None; assert same() and not Files.fetched; echo.until(there, "the desk at the Echo", 20)
+            updated({**Relay.offer, "sha256": "0" * 64}); echo.until(lambda: "its checksum differs. It was not run" in log(), "the wrong file"); assert same() and Files.fetched == ["v2026.12.29.100000"]; echo.until(old, "the page saying so")
+            yield "a newer desk is taken only when the Echo proves that it names it, and only with the checksum that it names: neither a stranger's word nor another file under the release's name does anything"
+            updated({"version": "2026.12.29.110000", "sha256": "1" * 64}); echo.until(lambda: "it could not be fetched" in log(), "one that is not on GitHub"); assert same() and Files.fetched[1:] == ["v2026.12.29.110000", "v2026.12.29.110000-beta"]
+            updated(released("2026.12.29.120000", but="import nothing_of_that_name")); echo.until(lambda: "nothing_of_that_name" in log(), "the broken one"); assert same()
+            updated(released("2026.12.29.130000", old=b"hassmic program ask 1", new=b"hassmic program ask 2")); echo.until(lambda: "it does not know this computer" in log(), "the one that does not reach the Echo"); assert same() and desk.poll() is None; echo.until(old, "the page saying so")
+            yield "one that is not there, one that does not start, and one that does not reach the Echo are not taken: the desk that works goes on, and the page says that it is old"
+            quiet(); echo.seen.clear(); a = []; tells("UserPromptSubmit", "w1", at("blog")); p = cli("ask", "Which database shall I use?"); heard("Which database"); good = released("2026.12.30.100000", "-beta"); updated(good); time.sleep(4)
+            assert same() and p.poll() is None and "v2026.12.30.100000" not in Files.fetched; assert not tool("reply", words="SQLite.")[1]; out = p.communicate(timeout=20)[0]; assert p.returncode == 0 and "SQLite." in out, out
+            h = hook("PermissionRequest", a, cwd=at("blog"), session="w1", **bash("pytest")); allow(heard("wants to run pytest")); h.join(5); assert a == [ALLOW] and same(); tells("Stop", "w1", at("blog")); heard("The agent in blog is done."); assert same()
+            echo.until(lambda: its(DESK_PY) != first, "the newer desk"); p = cli("say", "Here I am"); p.communicate(timeout=20); assert p.returncode == 0 and heard("Here I am"); assert own({})["is"] == "2026.12.30.100000" and desk.poll() is None
+            echo.until(there, "the newer desk at the Echo"); assert its(DESK_PY + ".before") == first and hashlib.sha256(its(DESK_PY)).hexdigest() == good["sha256"] and json.load(open(conf))["program"]["version"] == good["version"] and not old() and os.stat(conf).st_mode & 0o777 == 0o600
+            echo.until(lambda: lent() == ["agents", "answer", "reply", "said"], "its tools"); assert not tool("agents")[1]
+            yield "the Echo is updated: its desk is of the same version by itself, once no question waits and no agent works, and nothing that came meanwhile is lost; the one before is kept"
+            n = len(Files.fetched); updated(released("2026.12.29.140000")); time.sleep(3); assert own({})["is"] == good["version"] and len(Files.fetched) == n and not old()
+            with open(DESK_PY, "a") as f: f.write("# mine\n")
+            updated(released("2026.12.31.100000")); echo.until(lambda: "was changed by hand" in log(), "the desk that somebody changed"); echo.until(old, "the page saying so"); time.sleep(2.5); assert its(DESK_PY).endswith(b"# mine\n") and len(Files.fetched) == n and log().count("was changed by hand") == 1
+            yield "never backwards, for an older Echo; and a desk that somebody changed by hand stays as it is, and the page says so"
         elif part == "words":
             connected()
             # An agent says something of its own accord, or asks and gets the answer's words
@@ -421,11 +443,12 @@ def main(part):
         subprocess.run(["pkill", "-f", DESK_PY])            # (the one in the background, should the test have ended before it did)
 
 
-SCENES = ("first", "stranger", "words", "room")
+SCENES = ("first", "stranger", "words", "renews", "room")
 def first(port): yield from main("first")
 def stranger(port): yield from main("stranger")
 def words(port): yield from main("words")
+def renews(port): yield from main("renews")
 def room(port): yield from main("room")
 
 
-if __name__ == "__main__": play([first, stranger, words, room], 0)
+if __name__ == "__main__": play([first, stranger, words, renews, room], 0)

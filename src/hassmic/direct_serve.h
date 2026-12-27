@@ -14,7 +14,8 @@ int  serve_answer(struct served *q, struct buf *out);
 int  serve_switch(int on, char token[SERVE_TOKEN]);     /* on: with a new TOKEN, which nobody can read again, and the one before is worth nothing.  0, or -1: not written */
 int  serve_on(void);
 int  serve_code(char code[SERVE_TOKEN]);    /* a program connects itself with CODE (direct_serve.c "connect"): once, soon, and it switches this on.  0, or -1 */
-void serve_programs(struct buf *b, int there);      /* the names of those that did, as a JSON array, the newest last; THERE: of those that are there now */
+enum { SERVE_ALL, SERVE_THERE, SERVE_OLD };
+void serve_programs(struct buf *b, int which);      /* the names of those that did, as a JSON array, the newest last; or of those that are there now; or of these the ones that do not renew themselves */
 int  serve_joined(void);                    /* how often one did since the start, the same one again too */
 int  serve_forget(const char *name);        /* that one's token is worth nothing and its connection is gone.  0, or -1: there is none */
 #endif

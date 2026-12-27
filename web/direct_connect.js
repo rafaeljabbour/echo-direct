@@ -241,9 +241,10 @@ const agentHow = () => h('a', { href: 'https://github.com/rafaeljabbour/echo-dir
 const agentLines = (src, at, code) => [
   ['On Windows, in PowerShell', `powershell -NoProfile -c "& ([scriptblock]::Create((irm ${src}/desk/connect.ps1))) ${src} ${at} ${code}"`],
   ['On macOS or Linux, in a terminal', `curl -fsSL ${src}/desk/connect.sh | sh -s -- ${src} ${at} ${code}`]];
-const agentRow = () => { const all = dir.programs || [], here = all.filter((n) => dir.there.includes(n)), away = all.filter((n) => !here.includes(n)), src = dir.update.source; return h('div', { class: 'row info', id: 'dir-card-agents' },
+const agentRow = () => { const all = dir.programs || [], here = all.filter((n) => dir.there.includes(n)), away = all.filter((n) => !here.includes(n)), old = dir.old || [], src = dir.update.source; return h('div', { class: 'row info', id: 'dir-card-agents' },
   h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, 'Coding agents'),
     all.length ? h('div', { class: 'row-val' }, [here.length ? `Connected: ${here.join(', ')}` : '', away.length ? `Off or away now: ${away.join(', ')}` : ''].filter(Boolean).join('. ')) : null,
+    old.length && src ? h('p', { class: 'help' }, `The program on ${old.join(' and ')} is older than this Echo and does not update itself. Press “Connect another…” and paste the line there once more.`) : null,
     h('p', { class: 'help' }, 'Claude Code or Codex on your computer asks in this room when it needs you, says when it is done, and takes a task by voice. ', agentHow(),
       src ? null : ' This Echo runs a version that is not published, so it has no line to connect one.')),
   h('div', { class: 'ctl btns' }, all.map((name) => dirBtn(`agent off ${name}`, all.length > 1 ? `Disconnect ${name}…` : 'Disconnect…', () => agentOff(name), { 'aria-label': `Disconnect ${name}` })),

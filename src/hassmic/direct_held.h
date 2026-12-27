@@ -6,12 +6,12 @@
 #define HELD_URL "held:"                    /* such a connection's address: "held:" and the program's name */
 
 /* The program's side (direct_serve.c).  A program has one wait at a time: a newer one ends the one before */
-int  held_sit(const char *name, unsigned *turn);        /* NAME begins to wait, as its TURN.  1: it was away until now */
+int  held_sit(const char *name, int renews, unsigned *turn);        /* NAME begins to wait, as its TURN, and says whether it RENEWS itself.  1: it was away until now */
 /* until something is asked of it, or its time is over, or GONE(ARG) says that nobody waits any more (NULL: nobody can tell, so it is not
  * waited at all): the requests into OUT, one after the other with commas between */
 void held_wait(const char *name, unsigned turn, int (*gone)(void *arg), void *arg, struct buf *out);
 void held_answer(const char *name, long long id, const char *body);     /* its answer to the request ID, if that still waits for one */
-int  held_there(const char *name);          /* it waits now, or did a moment ago */
+int  held_there(const char *name);          /* it waits now, or did a moment ago: 2, and it renews itself */
 void held_end(const char *name);            /* it is no program of ours any more */
 
 /* The Echo's side (direct_mcp.c): BODY to the program NAME, and its answer to the request ID into OUT (ID 0: a note, which gets none), by END

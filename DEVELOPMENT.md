@@ -395,7 +395,7 @@ push) and `make test-tsan` (races; `nightly.yml`, as it is slow enough that a te
 when a checker says something, at the end of its log, with `(checker)` in the table. Races that are known and
 not direct mode's are in `tests/tsan.supp`, each with its reason: add to it only what is proven not to be ours. The
 third part, `make unit-direct_fuzz`, is libFuzzer (clang) over the real parsers with the network cut off below them
-(`tests/unit/direct_fuzz.c`; its head says how an input looks), five minutes with a push and an hour each night. What it finds is left as `build/direct_fuzz-crash-*` (in
+(`tests/unit/direct_fuzz.c`; its head says how an input looks), four minutes with a push and an hour each night. What it finds is left as `build/direct_fuzz-crash-*` (in
 CI the artifact `checkers-2`, of a night `nightly-rubbish-1`): `build/direct_fuzz <file>` runs it again; fix it, and put the file into
 `tests/unit/direct_fuzz/` as `fault-<what>`, where it is run first from then on. After any of these `make host-tests` brings
 the usual build back.

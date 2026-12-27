@@ -46,6 +46,7 @@
 #define PULSE_MS     1200               /* a ringing timer: bright and dim by turns, a whole cycle */
 #define PULSE_LOW    0.45f
 #define SHADE        0xBF000000u        /* 75 % black, premultiplied (the layer is RGBA_8888) */
+#define SHADE_LONG   0xF0000000u        /* 94 %: under a long text the face would be in its way */
 #define HEARD_LINES  3
 #define MARGIN       0.08f              /* of the height, above and below */
 #define SIZE_MOST    0.14f
@@ -378,14 +379,6 @@ static void words_draw(struct scene *s, struct gfx *g)
     gfx_rrect(g, c.bar, from, c.bar + (c.x - c.bar) / 4, to, (c.x - c.bar) / 8, CYAN, 255);   /* the band's listening colour */
 }
 
-/* the first three letters of a day's name */
-static const char *day_short(char *b, size_t cap, int day, const char *lang)
-{
-    const char *d = ui_day(day, lang); size_t n = 0;
-    for (int k = 0; d[n] && k < 3 && n + 4 < cap; k++) do n++; while (((unsigned char)d[n] & 0xC0) == 0x80);
-    snprintf(b, cap, "%.*s", (int)n, d);
-    return b;
-}
 /* a time, "15:00", as the clock of this screen has it */
 static const char *right_text(const struct scene *s, char *b, size_t cap, const char *t)
 {
@@ -398,7 +391,7 @@ static const char *right_text(const struct scene *s, char *b, size_t cap, const 
 static float days_width(struct scene *s, int n, float rs)
 {
     float dw = 0; char b[32];
-    for (int i = 0; i < n; i++) if (s->wd.card.row[i].day < 7) { day_short(b, sizeof b, s->wd.card.row[i].day, s->lang); dw = fmaxf(dw, width(s, b, strlen(b), rs, 0) + rs * 0.5f); }
+    for (int i = 0; i < n; i++) if (s->wd.card.row[i].day < 7) { ui_day_short(b, sizeof b, s->wd.card.row[i].day, s->lang); dw = fmaxf(dw, width(s, b, strlen(b), rs, 0) + rs * 0.5f); }
     return dw;
 }
 static int rows_fit(struct scene *s, float rs, float w)        /* none of them is cut at its end */
@@ -437,7 +430,7 @@ static void card_draw(struct scene *s, struct gfx *g)
         const char *l = c->row[i].left;
         const float to = put_text(s, g, l, strlen(l), rs, 0, lw, x + dw, y, col, 255);
         if (done) { float m = y + rs * 0.54f; gfx_rrect(g, x + dw, m, x + dw + to, m + fmaxf(2, H * 0.005f), 1, FAINT, 255); }
-        if (c->row[i].day < 7 && (!i || c->row[i].day != c->row[i - 1].day)) { day_short(b, sizeof b, c->row[i].day, s->lang); put_text(s, g, b, strlen(b), rs, 0, dw, x, y, now ? CYAN : DIM, 255); }
+        if (c->row[i].day < 7 && (!i || c->row[i].day != c->row[i - 1].day)) { ui_day_short(b, sizeof b, c->row[i].day, s->lang); put_text(s, g, b, strlen(b), rs, 0, dw, x, y, now ? CYAN : DIM, 255); }
     }
     if (more > 0) { snprintf(b, sizeof b, "+ %d", more); put_text(s, g, b, strlen(b), rs, 0, w, x + dw, y, DIM, 255); }
 }
@@ -502,7 +495,8 @@ static void timers_draw(struct scene *s, struct gfx *g, int ringing)
 
 void scene_words_draw(struct scene *s, struct gfx *g)
 {
-    const uint32_t shade = s->wd.pic == W_WORDS && carded(&s->wd) ? 0xFF000000u : SHADE;      /* (beside a card half a face would look out) */
+    const int words = s->wd.pic == W_WORDS;
+    const uint32_t shade = words && carded(&s->wd) ? 0xFF000000u : words && s->wd.size <= s->h * SIZE_LEAST ? SHADE_LONG : SHADE;      /* (beside a card half a face would look out) */
     for (int y = 0; y < g->h; y++) {                            /* the shade: the layer's own alpha, not a blend */
         uint32_t *row = g->px + (size_t)y * g->stride;
         for (int x = 0; x < g->w; x++) row[x] = shade;

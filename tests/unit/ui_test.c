@@ -371,6 +371,7 @@ int main(int argc, char **argv)
         ui_date(en, sizeof en, &tm, NULL); assert(!strcmp(en, "Wednesday, 11 November"));
         ui_date(d, sizeof d, &tm, "ro"); assert(!strcmp(d, "Miercuri, 11 noiembrie"));
         ui_date(d, sizeof d, &tm, "de"); assert(!strcmp(d, "Mittwoch, 11. November"));
+        assert(!strcmp(ui_day_short(d, sizeof d, 2, "de"), "Di") && !strcmp(ui_day_short(d, sizeof d, 3, "pl"), "Śro") && !strcmp(ui_day_short(d, sizeof d, 3, NULL), "Wed"));
         ui_date(d, sizeof d, &tm, "pl"); assert(!strcmp(d, "Środa, 11 listopada"));
         tm.tm_wday = 0; tm.tm_mday = 1; tm.tm_mon = 0;
         ui_date(d, sizeof d, &tm, "es"); assert(!strcmp(d, "Domingo, 1 de enero"));

@@ -13,6 +13,7 @@
 struct lang {
     const char *code, *fmt;             /* %A the day, %e its number, %B the month */
     const char *days[7], *months[12];  /* Sunday first, as struct tm */
+    int letters;                        /* of a day's short name, 0: three */
 };
 
 static const struct lang langs[] = {
@@ -21,7 +22,7 @@ static const struct lang langs[] = {
       { "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December" } },
     { "de", "%A, %e. %B",
       { "Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag" },
-      { "Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember" } },
+      { "Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember" }, 2 },
     { "fr", "%A %e %B",
       { "Dimanche", "Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi" },
       { "janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre" } },
@@ -36,7 +37,7 @@ static const struct lang langs[] = {
       { "janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro" } },
     { "nl", "%A %e %B",
       { "Zondag", "Maandag", "Dinsdag", "Woensdag", "Donderdag", "Vrijdag", "Zaterdag" },
-      { "januari", "februari", "maart", "april", "mei", "juni", "juli", "augustus", "september", "oktober", "november", "december" } },
+      { "januari", "februari", "maart", "april", "mei", "juni", "juli", "augustus", "september", "oktober", "november", "december" }, 2 },
     { "sv", "%A %e %B",
       { "Söndag", "Måndag", "Tisdag", "Onsdag", "Torsdag", "Fredag", "Lördag" },
       { "januari", "februari", "mars", "april", "maj", "juni", "juli", "augusti", "september", "oktober", "november", "december" } },
@@ -49,7 +50,7 @@ static const struct lang langs[] = {
     { "fi", "%A %e. %B",
       { "Sunnuntai", "Maanantai", "Tiistai", "Keskiviikko", "Torstai", "Perjantai", "Lauantai" },
       { "tammikuuta", "helmikuuta", "maaliskuuta", "huhtikuuta", "toukokuuta", "kesäkuuta", "heinäkuuta", "elokuuta",
-        "syyskuuta", "lokakuuta", "marraskuuta", "joulukuuta" } },
+        "syyskuuta", "lokakuuta", "marraskuuta", "joulukuuta" }, 2 },
     { "pl", "%A, %e %B",
       { "Niedziela", "Poniedziałek", "Wtorek", "Środa", "Czwartek", "Piątek", "Sobota" },
       { "stycznia", "lutego", "marca", "kwietnia", "maja", "czerwca", "lipca", "sierpnia", "września", "października",
@@ -67,6 +68,13 @@ static const struct lang *lang_of(const char *code)
 }
 
 const char *ui_day(int wday, const char *code) { return lang_of(code)->days[(unsigned)wday % 7]; }
+const char *ui_day_short(char *b, size_t cap, int wday, const char *code)
+{
+    const char *d = ui_day(wday, code); const int most = lang_of(code)->letters ? lang_of(code)->letters : 3; size_t n = 0;
+    for (int k = 0; d[n] && k < most && n + 4 < cap; k++) do n++; while (((unsigned char)d[n] & 0xC0) == 0x80);
+    snprintf(b, cap, "%.*s", (int)n, d);
+    return b;
+}
 
 void ui_date(char *out, size_t cap, const struct tm *tm, const char *code)
 {

@@ -299,6 +299,7 @@ int  face_act(struct scene *s, int a, int arg, int ev);
 int  face_mode(struct scene *s);
 struct tm;
 const char *ui_day(int wday, const char *lang);                /* lang.c: "Miercuri" */
+const char *ui_day_short(char *b, size_t cap, int wday, const char *lang);     /* lang.c: "Mie", as calendars have it */
 void ui_date(char *out, size_t cap, const struct tm *tm, const char *lang);    /* lang.c: "Miercuri, 11 noiembrie" */
 /* something happened: the screen saver's timeout from now; what it was goes to hassmic's log when it ends the clock */
 void scene_active(struct scene *s, const char *why, ...) __attribute__((format(printf, 2, 3)));

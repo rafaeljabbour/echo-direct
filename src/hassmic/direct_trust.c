@@ -4,12 +4,11 @@
 #include "direct_wire.h"
 #include "trust.h"
 
-static void member(struct buf *b, const char *key, const char *v) { puts_(b, ",\""); puts_(b, key); puts_(b, "\":"); put_json(b, v); }
 void certs_put(struct buf *b)
 {
     struct trust t; puts_(b, "[");
     for (int i = 0; trust_get(i, &t); i++) {
-        puts_(b, i ? ",{\"at\":" : "{\"at\":"); put_json(b, t.at); member(b, "pin", t.pin); member(b, "now", t.now); member(b, "names", t.names); member(b, "until", t.until);
+        puts_(b, i ? ",{\"at\":" : "{\"at\":"); put_json(b, t.at); put_pair(b, "pin", t.pin); put_pair(b, "now", t.now); put_pair(b, "names", t.names); put_pair(b, "until", t.until);
         puts_(b, t.known ? ",\"known\":true" : ",\"known\":false"); puts_(b, t.good ? ",\"good\":true}" : ",\"good\":false}");
     }
     puts_(b, "]");
@@ -27,7 +26,7 @@ void certs_page(const char *text, char *err, size_t cap)
 void certs_give(struct buf *b)
 {
     struct trust t; int c = 0; puts_(b, "[");
-    for (int i = 0; trust_get(i, &t); i++) if (t.pin[0]) { puts_(b, c++ ? ",{\"at\":" : "{\"at\":"); put_json(b, t.at); member(b, "pin", t.pin); puts_(b, "}"); }
+    for (int i = 0; trust_get(i, &t); i++) if (t.pin[0]) { puts_(b, c++ ? ",{\"at\":" : "{\"at\":"); put_json(b, t.at); put_pair(b, "pin", t.pin); puts_(b, "}"); }
     puts_(b, "]");
 }
 void certs_take(const struct json *j, int list)

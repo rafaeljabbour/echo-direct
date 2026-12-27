@@ -528,7 +528,6 @@ int mcp_try(const struct json *conf, int n)
     return rc;
 }
 
-static void member(struct buf *b, const char *key, const char *v) { puts_(b, ",\""); puts_(b, key); puts_(b, "\":"); put_json(b, v); }
 void mcp_status(const struct json *conf, struct buf *b)
 {
     pthread_mutex_lock(&lock);
@@ -538,7 +537,7 @@ void mcp_status(const struct json *conf, struct buf *b)
         struct conn *c = &conns[i];
         putf(b, "%s{\"on\":%s,\"has_key\":%s,\"busy\":%s,\"reads\":%d,\"up\":%s,\"ms\":%ld,\"left_out\":%d", i ? "," : "", c->on ? "true" : "false", c->l.token[0] ? "true" : "false",
              c->loading ? "true" : "false", c->reads, c->up ? "true" : "false", c->ms, c->bad);
-        member(b, "title", c->title); member(b, "url", c->l.url); member(b, "what", outcome[c->why]); member(b, "said", c->said);
+        put_pair(b, "title", c->title); put_pair(b, "url", c->l.url); put_pair(b, "what", outcome[c->why]); put_pair(b, "said", c->said);
         puts_(b, ",\"off\":["); int any = 0;
         for (char *p = c->off ? c->off + 1 : NULL, *e; p && *p && (e = strchr(p, '\n')); p = e + 1) { char name[136]; snprintf(name, sizeof name, "%.*s", (int)(e - p), p); puts_(b, any++ ? "," : ""); put_json(b, name); }
         puts_(b, "],\"tools\":[");
@@ -646,8 +645,8 @@ static void words(const struct reply *r, struct buf *b)
 
 static void no(struct buf *b, const char *title, const char *why, const char *said)
 {
-    puts_(b, "{\"error\":"); put_json(b, why); if (title[0]) member(b, "service", title);
-    if (said[0]) member(b, "it_said", said);
+    puts_(b, "{\"error\":"); put_json(b, why); if (title[0]) put_pair(b, "service", title);
+    if (said[0]) put_pair(b, "it_said", said);
     puts_(b, "}");
 }
 int mcp_run(const char *name, const struct json *j, int a, const struct limit *question, struct buf *out)

@@ -470,6 +470,18 @@ static void go_live(unsigned run, int route, const char *first, const int16_t *p
     if (!reply_say(run, sorry)) failed(run);
 }
 
+/* core_lock held.  TEXT, or "stop" in its place: while something rings, one of the household's own words for ending it (direct_own.c own_ends: "be quiet",
+ * and whatever its language says) is a "stop", so the ring ends at once and without the internet.  Never else: "off" may be an answer to a question */
+static const char *ring_word(const char *text)
+{
+    const struct core_wake_word *w; char wake[64] = ""; const int n = core_wake_words(&w), at = core_wake_word(-1);
+    if (core_timers_ringing(NULL, 0) <= 0) return text;
+    if (at >= 0 && at < n) snprintf(wake, sizeof wake, "%.*s", (int)strcspn(w[at].name, "("), w[at].name);        /* "Echo", not "Echo (de-DE)" */
+    if (!own_ends(text, wake)) return text;
+    LOGT(LOG_REQUESTS, "direct: one of the household's words for ending a ring: taken as stop\n");
+    return "stop";
+}
+
 /* What was said after the live wake word is a "stop" for a ring or the music, and that is done: 1.  Its words are only
  * found out while there is something to stop: they take a moment, and the conversation does not need them */
 static int live_stopped(unsigned run, const int16_t *pcm, size_t n)
@@ -479,7 +491,7 @@ static int live_stopped(unsigned run, const int16_t *pcm, size_t n)
     if (!may || !n) return 0;
     if (ask_hear(pcm, n, text, sizeof text, &used)) return !mine(run);      /* (nobody knows: to the AI) */
     pthread_mutex_lock(&core_lock);
-    if (run != run_gen) done = 1; else if (*word_start(text)) done = core_transcript_stop(text);
+    if (run != run_gen) done = 1; else if (*word_start(text)) done = core_transcript_stop(ring_word(text));
     pthread_mutex_unlock(&core_lock);
     return done;
 }
@@ -515,7 +527,7 @@ static void answer(unsigned run, const int16_t *pcm, size_t n, int word, int kno
     pthread_mutex_lock(&core_lock);
     int go = run == run_gen;
     if (go && !*word_start(text)) { core_no_speech(); go = 0; }
-    else if (go && core_transcript(text)) { screen_words(SCREEN_WORDS_RUN, NULL); go = 0; }     /* "stop": done, and the run is over */
+    else if (go && core_transcript(ring_word(text))) { screen_words(SCREEN_WORDS_RUN, NULL); go = 0; }     /* "stop": done, and the run is over */
     else if (go) screen_words(SCREEN_WORDS_HEARD, text);
     pthread_mutex_unlock(&core_lock);
     if (!go) return;

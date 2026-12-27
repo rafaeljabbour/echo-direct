@@ -176,6 +176,32 @@ def places(port):
     finally: e.proc.kill(); os.unlink(zones)
 
 
+def quiets(port):
+    """The household's own words end a ring, at once and without the AI: only while something rings, and only words that can be trusted"""
+    e = Abroad(port, language=""); ends = lambda: e.log().count("alarm: off (said stop)")
+    def rings(name):
+        e.idle(); e.seen.clear(); e.script[:] = [use("set_timer", seconds=3, label=name), text("Set.")]; e.ask("A timer."); e.until(lambda: any(name in x for x in e.said()), "the ring")
+    def says(words): k = ends(); e.begin(words); return wait_for(lambda: ends() > k or e.asked())
+    def wait_for(pred):
+        end = now() + 10
+        while now() < end and not pred(): time.sleep(0.05)
+        return "ended" if not e.asked() and pred() else "asked"
+    try:
+        assert e.ask("Be quiet!")[1] == "Fine." and e.ask("Off.")[1] == "Fine.", e.said()
+        yield "nothing rings: \"off\" and \"be quiet\" are for the AI, as any answer is"
+        rings("egg"); n = ends(); assert says("Be quiet!") == "ended" and ends() == n + 1 and "taken as stop" in e.log(), e.log()[-600:]
+        rings("tea"); assert says("Now turn it OFF, will you.") == "asked"; e.until(e.said, "its answer"); e.button()
+        yield "it rings: \"be quiet\" ends it and no AI is asked; a sentence that only has such words in it goes to the AI"
+        ring = "Ruhe, aus、 hör auf, x, é, , " + "w" * 41 + ", " + ", ".join(f"wort {i}" for i in range(20))
+        e.stop(); e.other = lambda s: text(json.dumps({k: ring if k == "RING_ENDS" else f"«{v}»" for k, v in s.items()}, ensure_ascii=False)); e.language = "xx"; e.configure(); e.start(); e.ready(60)
+        for words, what in (("Aus.", "ended"), ("Hör auf!", "ended"), ("Ruhe", "ended"), ("x", "asked"), ("\u00e9", "asked"), ("w" * 41, "asked"), ("Wort 3", "ended"), ("Wort 12", "asked"), ("Be quiet", "asked")):
+            rings("egg"); got = says(words); assert got == what, (words, got)
+            if got == "asked": e.until(e.said, "its answer"); e.button(); time.sleep(0.5)
+        yield "in another language the AI's words for it: a few, none of one letter or very long, and the English ones no more"
+    except BaseException: print(e.log()[-4000:]); raise
+    finally: e.proc.kill()
+
+
 def listing(port):
     """No sentence outside the list: nothing that speaks is given a text of the source"""
     speaks = re.compile(r"\b(?:reply|speak|plans_say|tools_aloud|tell_end)\s*\((?:[^;\"]|\"\")*\"[^\"]*[A-Za-z]{2}|\btell\s*\(\s*\"|\.text = \""); made = re.compile(r"\bsnprintf\((?:sorry|words|all)\b[^;]*?,\s*\"[^\"]*[A-Za-z]{3}")
@@ -187,4 +213,4 @@ def listing(port):
 
 
 Abroad.read_config = lambda self: open(self.f("config")).read()
-if __name__ == "__main__": play([everything, broken, which, listing, household, places], 27000)
+if __name__ == "__main__": play([everything, broken, which, listing, household, places, quiets], 27000)

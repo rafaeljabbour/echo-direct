@@ -819,7 +819,7 @@ unit-direct_spoken:
 # its own sentences (direct_own.c): what is made of an AI's translations, good, bad and hostile, and the places filled
 unit-direct_own:
 	@mkdir -p build
-	cc -O1 -g -Wall -Wextra -D_GNU_SOURCE -DBUF_GUARD -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc/hassmic tests/unit/direct_own_test.c src/hassmic/direct_buf.c src/hassmic/json.c src/hassmic/statefile.c -lpthread -o build/direct_own_test && build/direct_own_test
+	cc -O1 -g -Wall -Wextra -D_GNU_SOURCE -DBUF_GUARD -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc/hassmic tests/unit/direct_own_test.c src/hassmic/direct_buf.c src/hassmic/direct_match.c src/hassmic/json.c src/hassmic/statefile.c -lpthread -o build/direct_own_test && build/direct_own_test
 # how something planned comes again (direct_repeat.c): short months, leap years, the clocks' change, and what is refused
 unit-direct_repeat:
 	@mkdir -p build

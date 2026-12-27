@@ -11,6 +11,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include "direct_match.h"
 #include "json.h"
 #include "direct_state.h"
 #include "statefile.h"
@@ -69,6 +70,29 @@ const char *own_say(char *out, size_t cap, enum own what, const char *a, const c
     return out;
 }
 
+/* ---------------------------------------------------------------- words that end a ring */
+
+#define RING_WORDS 16
+#define RING_BYTES 40
+/* HEARD is one of the household's words for ending a ring, and nothing but that: 1.  WAKE, the wake word, may stand before it.  Where they are an AI's
+ * translation they are data like any of it: the first RING_WORDS count, each of two letters at least and RING_BYTES at most, none the wake word; and one
+ * is the whole of what was said, so that none can mean everything */
+int own_ends(const char *heard, const char *wake)
+{
+    static const char *const commas[] = { "\xe3\x80\x81", "\xef\xbc\x8c", "\xd8\x8c" };       /* 、 ， ، */
+    char t[100], w[64], all[OWN_MAX], one[100], *s_, *c; int n = 0, hit = 0;
+    fold(heard, t, sizeof t); fold(wake, w, sizeof w);
+    const size_t k = strlen(w); const char *said_ = k && !strncmp(t, w, k) && t[k] == ' ' ? t + k + 1 : t;
+    pthread_mutex_lock(&lock); snprintf(all, sizeof all, "%s", said[OWN_RING_ENDS] ? said[OWN_RING_ENDS] : list[OWN_RING_ENDS].english); pthread_mutex_unlock(&lock);
+    for (size_t i = 0; i < sizeof commas / sizeof *commas; i++) while ((c = strstr(all, commas[i]))) memset(c, ',', strlen(commas[i]));
+    for (char *p = strtok_r(all, ",", &s_); p && n < RING_WORDS && !hit; p = strtok_r(NULL, ",", &s_), n++) {
+        int letters = 0; fold(p, one, sizeof one);
+        for (const char *q = one; *q; q++) letters += *q != ' ' && ((unsigned char)*q & 0xc0) != 0x80;
+        hit = letters >= 2 && strlen(one) <= RING_BYTES && strcmp(one, w) && !strcmp(one, said_);
+    }
+    return hit;
+}
+
 /* ---------------------------------------------------------------- the translations */
 
 static int missing(void) { int n = 0; for (int i = 1; i < OWN_COUNT; i++) n += !said[i]; return spoken_now[0] ? n : 0; }
@@ -122,6 +146,8 @@ int own_task(int most, struct buf *about, struct buf *ask, char language[20])
         "work; {time} a time, such as 07:30; {reminder} and {request} what the user wanted to be told or done, in their words; {room} the name of a room, such as kitchen or office; "
         "{message} a whole sentence. Nobody knows the gender, number or case of what comes there: put no article or ending at a place that would be wrong for some, and no he, she, "
         "his or her for it. Keep each place as it is, in English and in braces, as often as it stands in the English sentence.\n"
+        "RING_ENDS is the one that the speaker never says: people say these to it to end a ringing timer or alarm. Give what people there really say for that, at most twelve, "
+        "each of one to four words, with commas between them.\n"
         "Answer only with one JSON object that has the same keys, each with its translation.";
     static int last; int n = 0, had = 0;    /* LAST: asked for before.  From there on: one that no AI translates well holds up no other */
     pthread_mutex_lock(&lock);

@@ -61,6 +61,14 @@ int main(void)
     assert((at = strstr(all, "Your {timer} timer"))); at[0] = 'y'; assert((at = strstr(all, "{reminder}. {reminder}"))); at[1] = 'R'; f = fopen(p, "w"); fputs(all, f); fclose(f);
     restart("es"); assert(own_want("es") == 2); IS(OWN_TIMER_DONE, "tea", NULL, "Your tea timer is done."); IS(OWN_REMINDER, "tea", NULL, "Here's your reminder: tea. Again: tea.");
     for (size_t n = strlen(all); n; n -= n > 97 ? 97 : n) { f = fopen(p, "w"); fwrite(all, 1, n - 1, f); fclose(f); restart("es"); assert(own_want("es") >= 2); }
+
+    /* words that end a ring: the whole of what was said, after the wake word or without it; an AI's are bounded, and never the wake word */
+    own_want(""); assert(own_ends("Be quiet!", "Alexa") && own_ends("Alexa, be QUIET.", "Alexa") && own_ends("off", "") && own_ends("Stop the alarm", "Echo") && !own_ends("", "") && !own_ends("Alexa", "Alexa"));
+    assert(!own_ends("be", "") && !own_ends("is it off", "") && !own_ends("be quiet please", "") && !own_ends("quiet, silence", "") && !own_ends("Echo, off", "Alexa") && !own_ends("aus", ""));
+    own_want("de"); char many[OWN_MAX] = "Ruhe, aus\xe3\x80\x81 h\xc3\xb6r auf\xef\xbc\x8c still\xd8\x8c x, \xc3\xa9, , ,alexa, Alexa aus, "; size_t ml = strlen(many); memset(many + ml, 'w', 41); strcpy(many + ml + 41, ",w1,w2,w3,w4,w5,w6,w7,w8,ende,w9,w10");
+    assert(takes("RING_ENDS", many) && own_ends("Aus!", "Alexa") && own_ends("Alexa, Ruhe", "Alexa") && own_ends("H\xc3\xb6r auf.", "") && own_ends("hor auf", "") && own_ends("still", "") && own_ends("w5", "") && own_ends("alexa", "") && own_ends("Alexa aus", "Computer"));
+    memset(was, 'w', 41); was[41] = 0;
+    assert(!own_ends("x", "") && !own_ends("\xc3\xa9", "") && !own_ends("", "") && !own_ends("Alexa", "Alexa") && !own_ends(was, "") && !own_ends("w6", "") && !own_ends("ende", "") && !own_ends("be quiet", "") && !own_ends("aus Ruhe", ""));
     free(all); own_want(""); json_free(&j); buf_free(&ask); buf_free(&about); remove(p); remove(dir);
     puts("direct_own: ok");
     return 0;

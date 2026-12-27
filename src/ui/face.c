@@ -287,11 +287,11 @@ static void miniplayer(struct scene *s)
     }
 }
 
-/* "al": the next alarm, a bell and its time as this clock writes times; the day before it when that is more than a day off */
+/* "al": the next alarm, a bell and its time as this clock writes times, with AM or PM; the day before it when that is more than a day off */
 static void next_alarm(struct scene *s, time_t now, float y, float px)
 {
     char at[16], day[32], b[64]; time_t t = (time_t)s->alarm_at; struct tm tm; localtime_r(&t, &tm);
-    clock_text(s, t, at, sizeof at);
+    clock_text(s, t, at, sizeof at); if (s->h12) strcat(at, tm.tm_hour < 12 ? " AM" : " PM");
     if (t - now > 86400) snprintf(b, sizeof b, "%s %s", ui_day_short(day, sizeof day, tm.tm_wday, s->lang), at);
     else snprintf(b, sizeof b, "%s", at);
     float bell = 0.8f * px, gap = 0.3f * px, x = (s->w - bell - gap - (float)text_measure(s, b, px, 0)) / 2;

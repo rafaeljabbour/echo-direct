@@ -10,6 +10,15 @@ int  direct_home_url(const char *url);       /* its host is in the home network,
 /* The settings page's.  They take their own locks and may be called in either mode; none holds core_lock */
 char *direct_status(void);                  /* everything but the keys, as JSON: to be freed; NULL: no memory */
 char *direct_models(void);                  /* what the services list, by their address: {<address>: models_put()}, likewise */
+/* One request of the page, by its words (direct_page.c has them all).  What is sealed in ASK begins at direct_sealed(), 0: nothing is; OPENED is
+ * that in clear, NULL: it could not be opened.  D is all 0 before, and still when it is done and the answer is direct_status() */
+struct direct_done {
+    int code; char err[300];                /* not done: the HTTP status, and why */
+    char *json;                             /* or the answer is this one, to be freed */
+    const char *name; char secret[160];     /* or this secret by its NAME, for the browser that asked alone */
+};
+size_t direct_sealed(const char *ask);
+void direct_do(const char *ask, const char *opened, struct direct_done *d);
 int  direct_save(const char *json, char *err, size_t cap);     /* 0, and what changed is tried as direct_try() does; or -1 and why; -2 (and why): its "rev" is not that of what is saved now */
 int  direct_take(const char *json, char *err, size_t cap);     /* as direct_save, but it is another Echo's direct.json with its keys, whatever is saved here */
 char *direct_give(void);                    /* ours to all other Echos: peers_give(), to be freed; NULL: no memory */

@@ -54,17 +54,11 @@
 #include "web.h"
 #include "core.h"
 #include "direct.h"
-#include "direct_calendar.h"
-#include "direct_lists.h"
-#include "direct_notes.h"
-#include "direct_past.h"
 #include "direct_peers.h"
 #include "direct_radio.h"
 #include "direct_serve.h"
 #include "direct_phone.h"
-#include "direct_trust.h"
 #include "direct_sense.h"
-#include "direct_tools.h"
 #include "clock.h"
 #include "sntp.h"
 #include "adbwifi.h"
@@ -105,7 +99,6 @@
 #include <ctype.h>
 #include "mass.h"
 #include "screen.h"
-#include "sendspin.h"
 #include <arpa/inet.h>
 #include <errno.h>
 #include <ifaddrs.h>
@@ -2325,97 +2318,22 @@ static void respond_secret(int fd, struct req *r, const char *name, char *secret
 }
 
 /* /api/direct  GET   direct mode's settings, never a key (only whether there is one), its last trouble, how each service did last
- *              POST  "save <hex>"      the settings as JSON, sealed (seal2: they hold keys) -> as GET; what it changed is tested.
- *                                      "rev" as GET gave it; 409: something else was saved since
- *                    "test <what>"     listen, speak, an AI's number, live-<its number> or connection-<number>, in the background: GET has the outcome; calendar-<number>, before the answer
- *                    "speech home" | "speech cloud" | "speech saved"   which speech service comes first
- *                    "plan {...}"      a reminder or routine, as the AIs set one: "text", "at", "repeat", "carry_out"; with "alarm": true an alarm; with "number" and "kind" it changes that one, as change_timer does (direct_plans.c)
- *                    "cancel <number>"   a timer, alarm, reminder or routine ("timers" of GET); 0: all
- *                    "ring stop" | "ring snooze"   what rings now
- *                    "remember <text>" | "forget <number>"   what the AIs are told with every question ("notes" of GET, direct_notes.c); 0: all
- *                    "calendar add <hex>"   {title, url}, sealed as "save" is; read before it is kept (direct_calendar.c) | "calendar remove <title>"
- *                    "trust <host:port> <fingerprint>" | "untrust <host:port>"   the certificate a server at home showed last ("certs" of GET, trust.h)
- *                    "update look" | "update install"   the newest version on the channel "Online updates" (update.c): "update" of GET has how it goes
- *                    "disconnect"      the phones connected by Bluetooth let go (a2dp_leave_now)
- *                    "copy"            all that "save" sets goes to the other Echos of the network, sealed -> peers_give()
- *                    "wake <id>"       the wake word ("wake" of GET)
- *                    "pairing"         this Echo's Sendspin pairing token, for Music Assistant, sealed for this browser alone
- *                                      (seal2 "hassmic seal back 3") -> {"pairing": {"nonce", "sealed"}}; direct mode only: with
- *                                      Home Assistant that hands it over (proto_esphome.c)
- *                    "learn on" | "learn off"   the AI keeps facts by itself once a conversation is over ("learns")
- *                    "past on" | "past off" | "past forget"   questions and answers are kept to be looked up (direct_past.c, "past"); off deletes them
- *                    "serve on" | "serve off"   other programs may use the Echo (direct_serve.c); on: {"token": {"nonce", "sealed"}}, as above
- *                    "connect direct" | "connect ha"   how the Echo answers; it starts again.  All signed */
+ *              POST  what the page asks (direct_page.c has the words) -> as GET, or a secret: {<name>: {"nonce", "sealed"}}.  All signed */
 static void direct_api(int fd, struct req *r)
 {
-    int post = !strcmp(r->method, "POST"), code = 400; char err[300] = "", ej[640], o[700], what[20] = ""; uint8_t pub[32];
+    int post = !strcmp(r->method, "POST"), n; char ej[640], o[700]; uint8_t pub[32]; struct direct_done d = { 0 };
     if (!signed_ok(r, post)) { respond_json(fd, 401, "{\"error\":\"not logged in\"}"); return; }
-    int add = post && !strncmp(r->body, "calendar add ", 13);
-    if (add || (post && !strncmp(r->body, "save ", 5))) {
-        const char *sealed = r->body + (add ? 13 : 5); size_t cap = strlen(sealed) / 2 + 1; char *t = calloc(1, cap); int n = -1;
+    size_t at = post ? direct_sealed(r->body) : 0;
+    if (at) {
+        const char *sealed = r->body + at; size_t cap = strlen(sealed) / 2 + 1; char *t = calloc(1, cap);
         if (!t) { respond_sjson(fd, r, 503, "{\"error\":\"no memory\"}"); return; }
-        if ((n = unhex_any((uint8_t *)t, cap - 1, sealed)) < 0 || unhex(pub, r->pub, 32) || seal2(pub, r->ctr, NULL, "hassmic seal 2", (uint8_t *)t, (size_t)n)) snprintf(err, sizeof err, "bad request");
-        else if (add) calendar_add(t, err, sizeof err);
-        else if (direct_save(t, err, sizeof err) == -2) code = 409;
+        int shut = (n = unhex_any((uint8_t *)t, cap - 1, sealed)) < 0 || unhex(pub, r->pub, 32) || seal2(pub, r->ctr, NULL, "hassmic seal 2", (uint8_t *)t, (size_t)n);
+        direct_do(r->body, shut ? NULL : t, &d);
         crypto_wipe(t, cap); free(t);
-    } else if (post && sscanf(r->body, "test %19s", what) == 1) {
-        int i; if (sscanf(what, "calendar-%d", &i) == 1 ? calendar_try(i) : direct_try(what)) snprintf(err, sizeof err, "there is nothing like that to test, or it is being tested");
-    } else if (post && (!strcmp(r->body, "connect direct") || !strcmp(r->body, "connect ha"))) {
-        int rc = direct_connect(r->body[8] == 'd');
-        if (rc) snprintf(err, sizeof err, "%s", rc == -2 ? "add an AI first" : "the Echo could not be asked to start again");
-    } else if (post && sscanf(r->body, "speech %19s", what) == 1) {
-        if (direct_speech(what)) snprintf(err, sizeof err, "bad request");
-    } else if (post && !strncmp(r->body, "plan ", 5)) {
-        plans_page(r->body + 5, err, sizeof err);
-    } else if (post && (!strcmp(r->body, "ring stop") || !strcmp(r->body, "ring snooze"))) {
-        time_t then;
-        if (!plans_ring(r->body[6] == 'n' ? PLANS_SNOOZE_MIN : 0, &then)) snprintf(err, sizeof err, "it is over already");
-    } else if (post && !strncmp(r->body, "cancel ", 7) && isdigit((unsigned char)r->body[7]) && strspn(r->body + 7, "0123456789") == strlen(r->body + 7) && strlen(r->body + 7) < 10) {
-        if (!plans_cancel(atoi(r->body + 7))) snprintf(err, sizeof err, "it is over already");
-    } else if (post && !strncmp(r->body, "remember ", 9)) {
-        int number; const char *why = notes_add(r->body + 9, &number);
-        if (why) snprintf(err, sizeof err, "%s", why);
-    } else if (post && !strncmp(r->body, "list ", 5)) {
-        lists_page(r->body + 5, err, sizeof err);
-    } else if (post && sscanf(r->body, "forget %9[0-9]", what) == 1) {
-        if (!atoi(what)) direct_unlearn();
-        if (!notes_forget(atoi(what))) snprintf(err, sizeof err, "it is forgotten already");
-    } else if (post && (!strcmp(r->body, "learn on") || !strcmp(r->body, "learn off"))) {
-        int on = r->body[7] == 'n'; if (notes_learning(on) != on) snprintf(err, sizeof err, "it could not be saved"); if (!on) direct_unlearn();
-    } else if (post && (!strcmp(r->body, "past on") || !strcmp(r->body, "past off") || !strcmp(r->body, "past forget"))) {
-        if (r->body[5] == 'f' ? past_forget() : past_switch(r->body[6] == 'n')) snprintf(err, sizeof err, "it could not be saved");
-    } else if (post && !strncmp(r->body, "calendar remove ", 16)) {
-        if (calendar_remove(r->body + 16)) snprintf(err, sizeof err, "it is gone already");
-    } else if (post && (!strncmp(r->body, "trust ", 6) || !strncmp(r->body, "untrust ", 8))) {
-        certs_page(r->body, err, sizeof err);
-    } else if (post && (!strcmp(r->body, "update look") || !strcmp(r->body, "update install"))) {
-        if (!direct_running() || update_channel(-1) == UPDATE_OFF) snprintf(err, sizeof err, "online updates are off");
-        else if (r->body[7] == 'l') update_check();
-        else { fprintf(stderr, "web: the newest version is to be installed\n"); update_install(); }
-    } else if (post && !strcmp(r->body, "copy")) {
-        char *s = direct_give();
-        respond_sjson(fd, r, s ? 200 : 503, s ? s : "{\"error\":\"no memory\"}"); free(s); return;
-    } else if (post && !strcmp(r->body, "disconnect")) {
-        if (a2dp_leave_now() < 0) snprintf(err, sizeof err, "Bluetooth audio is not available");
-    } else if (post && !strcmp(r->body, "pairing")) {
-        char token[160];
-        if (!direct_running() || !core_sendspin_port) { respond_sjson(fd, r, 404, "{\"error\":\"not found\"}"); return; }
-        sendspin_pairing_token(token, sizeof token);
-        fprintf(stderr, "web: the pairing token was shown on the settings page\n");
-        respond_secret(fd, r, "pairing", token); return;
-    } else if (post && (!strcmp(r->body, "serve on") || !strcmp(r->body, "serve off"))) {
-        char token[SERVE_TOKEN] = ""; int on = r->body[7] == 'n';
-        if (serve_switch(on, token)) snprintf(err, sizeof err, "the Echo could not save it");
-        else {
-            fprintf(stderr, "web: other programs may use this Echo: %s\n", on ? "yes, with a new token" : "no");
-            if (on) { respond_secret(fd, r, "token", token); return; }
-        }
-    } else if (post && !strncmp(r->body, "wake ", 5)) {
-        int rc = direct_wake(r->body + 5);
-        if (rc) snprintf(err, sizeof err, rc == -2 ? "that word starts a live conversation: choose another one for that first" : "this Echo has no such wake word");
-    } else if (post) snprintf(err, sizeof err, "bad request");
-    if (err[0]) { jesc(ej, sizeof ej, err); snprintf(o, sizeof o, "{\"error\":\"%s\"}", ej); respond_sjson(fd, r, code, o); return; }
-    char *s = direct_status();
+    } else if (post) direct_do(r->body, NULL, &d);
+    if (d.code) { jesc(ej, sizeof ej, d.err); snprintf(o, sizeof o, "{\"error\":\"%s\"}", ej); respond_sjson(fd, r, d.code, o); return; }
+    if (d.name) { respond_secret(fd, r, d.name, d.secret); return; }
+    char *s = d.json ? d.json : direct_status();
     if (!s) { respond_sjson(fd, r, 503, "{\"error\":\"no memory\"}"); return; }
     respond_sjson(fd, r, 200, s); free(s);
 }

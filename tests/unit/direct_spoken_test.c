@@ -4,10 +4,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-void put(struct buf *b, const void *d, size_t n) { b->p = realloc(b->p, b->n + n + 1); memcpy(b->p + b->n, d, n); b->p[b->n += n] = 0; }
-void puts_(struct buf *b, const char *s) { put(b, s, strlen(s)); }
-void buf_free(struct buf *b) { free(b->p); memset(b, 0, sizeof *b); }
-
 static int bad;
 static void is(const char *written, const char *want)
 {

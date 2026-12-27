@@ -567,7 +567,7 @@ UNIT := $(MBEDTLS_INC) src/hassmic/hash.c src/hassmic/ws.c src/hassmic/tls.c bui
 UNIT_TESTS := hash http roots ws noise ble_crypto micgain micend wakeauto afemeta wordtail scorebias stopcheck wakealign wifimotion wifirssi ultrasound ambtemp jack spkgain tz apcountry geo statefile ledq micdenoise earsup dha_jwt a2dp_codecs cvsd msbc scoaudio \
 	sbc web_crypto web_tar web_soundpack web_matrix web_loudness ring_pack mww blueprint_dropin buttons buttons_privacy buttons_grab afe_parcel lux ring_band ringlive ringviz sounds wifictl ringbar volcurve band_map setup_wipe setup_fixed firmware kiosk backlight avahi hasslink stockreset ledc alexaoff trial setup_answer \
 	screen ui touch json pb uninstall_boot sysinstall_aligners resample mixsteer tsguard playclose fork_release plugrun plugmsg hmplugin plugin_store plugin_broker plugin_index logread ha_names call dropin web_browse web_rows web_wall netio \
-	zb_crypto notice triage esphome_version wiki web_peer_labels web_contrast web_direct helper_speech direct_podcast direct_radio direct_shared direct_spoken direct_own catalog add_service ical
+	zb_crypto notice triage esphome_version wiki seam web_peer_labels web_contrast web_direct helper_speech direct_podcast direct_radio direct_shared direct_spoken direct_own catalog add_service ical
 unit: $(addprefix unit-,$(UNIT_TESTS))
 unit-list:                              # CI splits make unit by these
 	@echo $(UNIT_TESTS)
@@ -766,15 +766,15 @@ unit-spkgain:
 # internet radio's inside (direct_radio.c, direct_player.c) with stand-ins for the network and the core: rubbish from a station, calls
 unit-direct_radio:
 	@mkdir -p build
-	cc -O1 -g -Wall -Wextra -Wno-missing-braces -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc/hassmic -Isrc/include tests/unit/direct_radio_test.c src/hassmic/direct_podcast.c src/hassmic/direct_match.c src/hassmic/json.c -lm -lpthread -o build/direct_radio_test && build/direct_radio_test
+	cc -O1 -g -Wall -Wextra -Wno-missing-braces -DBUF_GUARD -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc/hassmic -Isrc/include tests/unit/direct_radio_test.c src/hassmic/direct_buf.c src/hassmic/direct_podcast.c src/hassmic/direct_match.c src/hassmic/json.c -lm -lpthread -o build/direct_radio_test && build/direct_radio_test
 # a podcast's feed (direct_podcast.c) byte by byte, in every order, and rubbish
 unit-direct_podcast:
 	@mkdir -p build
-	cc -O1 -g -Wall -Wextra -Wno-missing-braces -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc/hassmic -Isrc/include tests/unit/direct_podcast_test.c src/hassmic/direct_match.c src/hassmic/json.c -lpthread -o build/direct_podcast_test && build/direct_podcast_test
+	cc -O1 -g -Wall -Wextra -Wno-missing-braces -DBUF_GUARD -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc/hassmic -Isrc/include tests/unit/direct_podcast_test.c src/hassmic/direct_buf.c src/hassmic/direct_match.c src/hassmic/json.c -lpthread -o build/direct_podcast_test && build/direct_podcast_test
 # what paired Echos have the same (direct_shared.c): several in one program, one off for long, full ones, older files
 unit-direct_shared:
 	@mkdir -p build
-	cc -O1 -g -Wall -Wextra -D_GNU_SOURCE -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc/hassmic -Isrc/include tests/unit/direct_shared_test.c src/hassmic/json.c src/hassmic/statefile.c src/third_party/monocypher.c -lpthread -o build/direct_shared_test && build/direct_shared_test
+	cc -O1 -g -Wall -Wextra -D_GNU_SOURCE -DBUF_GUARD -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc/hassmic -Isrc/include tests/unit/direct_shared_test.c src/hassmic/direct_buf.c src/hassmic/json.c src/hassmic/statefile.c src/third_party/monocypher.c -lpthread -o build/direct_shared_test && build/direct_shared_test
 # calendars (ical.c) byte by byte, with a big one and rubbish
 unit-ical:
 	@mkdir -p build
@@ -782,11 +782,11 @@ unit-ical:
 # written text as it is said, and the pieces of a long one (direct_spoken.c)
 unit-direct_spoken:
 	@mkdir -p build
-	cc -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc/hassmic tests/unit/direct_spoken_test.c src/hassmic/direct_spoken.c -o build/direct_spoken_test && build/direct_spoken_test
+	cc -O1 -g -Wall -Wextra -DBUF_GUARD -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc/hassmic tests/unit/direct_spoken_test.c src/hassmic/direct_buf.c src/hassmic/json.c src/hassmic/direct_spoken.c -o build/direct_spoken_test && build/direct_spoken_test
 # its own sentences (direct_own.c): what is made of an AI's translations, good, bad and hostile, and the places filled
 unit-direct_own:
 	@mkdir -p build
-	cc -O1 -g -Wall -Wextra -D_GNU_SOURCE -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc/hassmic tests/unit/direct_own_test.c src/hassmic/json.c src/hassmic/statefile.c -lpthread -o build/direct_own_test && build/direct_own_test
+	cc -O1 -g -Wall -Wextra -D_GNU_SOURCE -DBUF_GUARD -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc/hassmic tests/unit/direct_own_test.c src/hassmic/direct_buf.c src/hassmic/json.c src/hassmic/statefile.c -lpthread -o build/direct_own_test && build/direct_own_test
 unit-tz:
 	@mkdir -p build
 	cc -O2 -Wall -Wextra -Isrc/hassmic tests/unit/tz_test.c src/hassmic/tz.c -o build/tz_test && .venv/bin/python tests/unit/tz_ref.py build/tz_test
@@ -915,6 +915,10 @@ unit-triage:
 # the wiki's pages (docs/wiki/): every link resolves; tools/wiki.py's checker and converter on made-up pages
 unit-wiki:
 	python3 tests/unit/wiki_test.py
+# what our code and echo-dot-assist's call of each other is what docs/seam.txt says; tools/seam.py itself on files made up
+unit-seam:
+	python3 tests/unit/seam_test.py
+	python3 tools/seam.py
 # tools/esphome-version.py (the ESPHome release DeviceInfoResponse names, esphome_api.h) against a stand-in GitHub
 unit-esphome_version:
 	python3 tests/unit/esphome_version_test.py

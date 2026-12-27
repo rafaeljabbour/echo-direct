@@ -18,15 +18,14 @@ echo-dot-assist as a pull request first. Otherwise it is ours.
 
 ## Where we are
 
-Measured at `ffe40ec`:
+- **Our files** are the ones named `direct*`, `live*`, `ai*` and `speech*` in `src/hassmic` and `web`, with `proto_direct.c` and a few
+  helpers. Nobody else edits those.
+- **Their files that we changed** are where an update can clash: `git diff --stat --diff-filter=M upstream/main` lists them. The most is in
+  `http.c`, `main.c`, `web.c` and `settings.c`.
+- **What the two call of each other** is written down, function by function, in [seam.txt](seam.txt). `tools/seam.py` makes that list
+  from the code, so it is always true.
 
-- echo-dot-assist's program is about 68,000 lines of C in 194 files.
-- We added 34 files, about 6,500 lines with tests and docs. Nobody else edits those.
-- We changed about 500 lines inside 25 of its code, page and script files. These are where an update can clash. The
-  busiest, `main.c`, changed 28 times upstream between 1 and 25 December.
-- Our files call about 30 of its `core_` functions directly, from five places.
-
-So the brain is already mostly apart. What is missing is one agreed door between the two.
+So the brain is already mostly apart, and the door between the two is a list that everybody can read.
 
 ## Options
 
@@ -35,12 +34,12 @@ So the brain is already mostly apart. What is missing is one agreed door between
 | **A. Plugin of echo-dot-assist** | no fork | not possible: its plugins may not answer requests (docs/plugins.md 4.9, the maintainer's decision) |
 | **B. Go our own way**, stop merging | free to change anything | we would maintain eleven Echo models, the wake word, Bluetooth and the security of all of it alone |
 | **C. A separate program** beside an unchanged `hassmic`, talking to it as Home Assistant does | works with any satellite of that kind | that link has no way in for the settings page, the ring's colours, radio, senses or the call sound path that live conversations use |
-| **D. One program, one door** (chosen) | keeps everything that works, updates touch one file of ours, the brain can move later | the door has to be built and kept narrow |
+| **D. One program, one door** (chosen) | keeps everything that works, what an update can break is known | the door has to be kept narrow |
 
 ## The design
 
 The brain sits in the middle and knows nobody by name. Everything around it is plugged in behind a contract: a short
-header that says what is needed, never how it is done.
+header that says what is needed, never how it is done. The body's is its own headers, and the list of what we use of them.
 
 ```
      how people reach it                 what answers
@@ -53,30 +52,31 @@ header that says what is needed, never how it is done.
           |  routines, alarms, which AI and which tool    |
           +-----------------------------------------------+
                  |                              |
-           brain_host.h                    brain_tool.h
+             seam.txt                      brain_tool.h
                  v                              v
-     the body: host_hassmic.c            its own tools, MCP connections
-                 |
-     hassmic (echo-dot-assist)
+     the body: hassmic                   its own tools, MCP connections
+     (echo-dot-assist)
 ```
 
 | Contract | Behind it | Today |
 |---|---|---|
-| **`brain_host.h`**, the body | hear a request, say this, show thinking, volume, timers, a two-way conversation, the other Echos: about 30 functions | our files call `hassmic` directly |
+| **[seam.txt](seam.txt)**, the body | hear a request, say this, show thinking, volume, timers, a two-way conversation, the other Echos | our files call `hassmic` directly, and the list says which function from where |
 | **An AI, a voice** | one file for each interface | taking turns (`struct ai_way`, ai.h), live conversations (`struct live_service`, live.h) and speaking (`struct speech_way`, speech.h) have this |
 | **`brain_tool.h`**, a tool | name, description, arguments, run | one list for every AI, but the Echo's own tools and MCP's are run by separate code |
 
 ### Rules
 
-1. **One file knows `hassmic`:** `host_hassmic.c`. When echo-dot-assist changes, that is the file to mend.
+1. **What we call of `hassmic` is a list,** and so is what it calls of ours: [seam.txt](seam.txt), held to the code by CI and `make unit`.
+   A new call is a line in a commit that somebody reads; when echo-dot-assist changes, the list says what to look at. A file of our own that
+   passes every call on would hide nothing: a function of theirs that is renamed already fails to compile.
 2. **Ask what it can do, never who it is.** An AI says whether it can talk live, use tools or think longer; a body says
    whether it has a screen, a ring or neighbours. No `if (gemini)` in the brain.
 3. **Say only what is true.** What a provider cannot do is switched off for it, not imitated.
 4. **Keys stay at the edge.** The brain and the AIs never see the key of a connection.
 5. **Every adapter passes the same tests.** A new provider runs the set the others pass, against answers recorded from the
    real service, with keys and private words taken out.
-6. **Our code lives in one folder,** `src/brain/`, with plain helpers (HTTP, JSON, log, state files) as its only other
-   includes. CI fails when a brain file includes one of `hassmic`'s headers, or a provider's file is named outside its list.
+6. **Two lists only get shorter,** also in seam.txt: our files that call `main.c`, and our files that all reach each other, so that none
+   of them can be tested without the rest. CI fails when a file joins either. One that has to is added by hand, with the reason in the commit.
 7. **The brain has a pretend body** for tests, so most of it is tested without `hassmic`.
 
 Rules 2 to 5 are how [T3 Code](https://github.com/pingdotgg/t3code) (MIT) keeps many coding agents behind one app: contracts
@@ -167,7 +167,7 @@ To settle first: whether a personal project may leave "Testing" for these permis
 both. It supports the Echo 2, Dot 2 and Dot 5, and already has its own mode without Home Assistant. It accepts an outside
 agent as its brain, over an OpenAI-style API that carries text.
 
-With the contracts in place, a second host file could serve that API from a computer. Live conversations would not work
+With the contracts in place, a second body could serve that API from a computer. Live conversations would not work
 through it, as only text passes. **Not planned until somebody wants it;** the contracts are worth having without it.
 
 ## Where the next features go
@@ -213,8 +213,8 @@ A second download becomes useful on the day the brain runs without `hassmic`, fo
 ## Order
 
 1. Release what is agreed: live conversations, the setup fix, echo-dot-assist's fixes and the test fixes.
-2. The contracts, in steps that each change nothing for the user: the folder and `brain_host.h`, then `ai_service.h`, then
-   `brain_tool.h`, each with its check in CI. A beta on both Echos, then a release.
+2. The contracts, in steps that each change nothing for the user: the list of what we call of the body (done), our files out of each
+   other's way, then `ai_service.h`, then `brain_tool.h`. A beta on both Echos, then a release.
 3. Several Echos: closest one answers, Drop In, announcements (done). The Show: words on the screen (done).
 4. Routines (done for times), and a voice for each AI (done).
 5. The Echo's own MCP server (done), sign-in for connections, touch buttons.

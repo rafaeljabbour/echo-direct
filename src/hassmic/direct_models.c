@@ -65,7 +65,7 @@ static int parse(const struct buf *b, const struct model_list *l, struct model *
             json_str(&j, title < 0 && name != id ? name : title, x->title, sizeof x->title); if (!strcmp(x->title, x->id)) x->title[0] = 0;
             json_str(&j, either(&j, k, "shutdown_date", "retires_at"), x->ends, sizeof x->ends); x->stays = json_get(&j, k, "retires_at") >= 0;
             x->created = json_str(&j, json_get(&j, k, "created_at"), s, sizeof s) ? day_of(s) : json_int(&j, json_get(&j, k, "created"), 0);
-            x->does = able(&j, k);
+            x->does = (char)able(&j, k);
             JSON_EACH(&j, json_get(&j, k, "supportedGenerationMethods"), w) x->does |= json_streq(&j, w, "generateContent") ? DOES_THINK : json_streq(&j, w, "bidiGenerateContent") ? DOES_LIVE : DOES_OTHER;
             n++;
         }

@@ -337,7 +337,7 @@ static void k_tool(int which, char *arg)    /* ARG: a tool's name, a new line, i
     if (!args) return;
     *args++ = 0;
     if (!json_parse(&a, args, strlen(args)) && json_type(&a, 0) == J_OBJ) {
-        if (which % 2) tools_run_asked(arg, &a, 0, &s, &b); else tools_run(arg, &a, 0, "Springfield", &s, &b);
+        if (which % 2) tools_run_asked(arg, &a, 0, &s, &b); else tools_run(arg, which & 2 ? FOR_LIVE : FOR_PROGRAM, 0, &a, 0, "Springfield", &s, &b);
         tools_did(&did, arg, &a, 0, b.p);
         if (b.p) is_json("a tool", &b, "", "");
         is_json("tools_did", &did, "[", "]");

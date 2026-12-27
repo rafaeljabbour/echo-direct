@@ -5,6 +5,7 @@
 #include "direct_limit.h"
 #include "direct_models.h"
 #include "direct_own.h"
+#include "direct_usage.h"
 #include "statefile.h"
 #include "../third_party/monocypher.h"
 
@@ -135,7 +136,7 @@ int health_mark(const char *u, int well, int s)        /* down for S seconds at 
 void health_went(int part, int o, enum trouble t)      /* how O's service did */
 {
     char u[256]; service_url(&conf, o, u, sizeof u);
-    did_go((struct use){ part_names[part], o }, t, 0);
+    did_go((struct use){ part_names[part], o }, t, 0); if (t) usage_failed(part_names[part], troubles[t].id);
     health_mark(u, !t, patience(FAILED_S) / 1000);
 }
 /* PART's services as the user wants them: the first's token, the other's in *THEN (-1 none) */

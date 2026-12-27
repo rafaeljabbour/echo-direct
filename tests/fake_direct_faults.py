@@ -497,6 +497,7 @@ def itself(port):
         tool = next(t for t in echo.ask("Hello?")[0][0]["tools"] if t["name"] == "speaker_state"); told = json.loads(how()); url = told["address"]
         assert re.fullmatch(rf"http://[\d.]+:{port + 1}|not known", url) and re.fullmatch(r"\d+\.\d+.*", told["version"]) and told["newer_version"] == "not looked yet", told
         assert told["works"] == ["Haiku: answers", "home: listening", "home: speaking"] and told["fails"] == [] and told["not_used_yet"] == ["Kimi: answers", "Sage: answers"], told
+        assert told["this_month"]["questions"] == 1 and told["this_month"]["failed"] == [] and "last" not in told["this_month"], told
         assert (told["microphone"], told["do_not_disturb"], told["night_mode"], told["phone"]) == ("on", "off", "not now", "not set up") and 0 <= told["volume"] <= 100, told
         yield "it knows its address, its version, and which services it has used"
         script.clear(); echo.ask("Kimi, are you there?"); raw = how(); told = json.loads(raw); [[what, why]] = told["fails"]
@@ -506,6 +507,33 @@ def itself(port):
         echo.conf["routes"].pop(1); echo.configure(); assert echo.page() and echo.browser.call("POST", "/api/set", b"do_not_disturb=on\n")[0] == 200
         told = json.loads(how()); assert told["fails"] == [] and told["do_not_disturb"] == "on", told
         yield "it tells of what is there now"
+    except BaseException: print(echo.log()[-3000:]); raise
+    finally: echo.proc.kill()
+
+
+def numbers(port):
+    """What the Echo keeps of a month's questions"""
+    echo = Echo(port, lambda service, j: text("Fine.")); down = (529, {"error": {"type": "overloaded_error", "message": "Overloaded"}}); ill = lambda h: (h.send_response(500), h.send_header("Content-Length", "0"), h.end_headers())
+    month = lambda: (time.sleep(0.5), echo.page()["month"])[1]; failed = lambda m: {(x["part"], x["what"]): (x["times"], x["unanswered"]) for x in m["failed"]}
+    try:
+        assert month() == {"questions": 0, "unanswered": 0, "waited": 0, "usual_first_word_ms": [], "failed": [], "first": [0] * 6, "last": []}, month()
+        echo.ask("Zanzibar?"); echo.brain = lambda service, j: (time.sleep(3), text("Quokka."))[1]; echo.ask(); m = month()
+        assert (m["questions"], m["unanswered"], m["failed"], sum(m["first"])) == (2, 0, [], 2) and m["last"][0] < 2500 and 3000 < m["last"][1] < 6000 and m["usual_first_word_ms"][0] in (0, 1500, 2500), m
+        yield "two questions: both answered, and how long each waited for the first word"
+        echo.begin(); time.sleep(1); echo.button(); time.sleep(2.5); assert month() == m, month()
+        yield "one that the user ends before there is an answer does not count"
+        echo.brain = lambda service, j: down; echo.ask(); echo.brain = lambda service, j: text("Fine."); m = month()
+        assert (m["questions"], m["unanswered"], len(m["last"])) == (3, 1, 2) and failed(m) == {("ai", "down"): (1, 1)}, m
+        yield "one the AI fails: not answered, why, and the Echo's own sentence is no first word"
+        echo.voice = ill; echo.begin(); time.sleep(3); echo.voice = None; m = month()
+        assert (m["questions"], m["unanswered"], len(m["last"])) == (4, 2, 2) and failed(m)["speak", "down"] == (1, 1), m
+        yield "an answer that no voice said: not answered either"
+        echo.conf["speak"] = {"url": "http://127.0.0.1:9/v1", "key": "", "backup": {"url": echo.at("tts"), "key": "K"}}; echo.configure(); echo.ask(); m = month()
+        assert (m["questions"], m["unanswered"], len(m["last"])) == (5, 2, 3) and failed(m)["speak", "unreachable"] == (1, 0), m
+        yield "the second voice stood in: answered, and the first one's failure is known"
+        kept = open(echo.f("direct-usage")).read(); assert not any(w in kept.lower() for w in ("zanzibar", "quokka", "do it", "http", "k-")) and len(kept) < 300, kept
+        echo.again(); n = month(); assert n == {**m, "last": [], "usual_first_word_ms": n["usual_first_word_ms"]} and n["usual_first_word_ms"], n
+        yield "kept over a restart: numbers only, no word of what was said"
     except BaseException: print(echo.log()[-3000:]); raise
     finally: echo.proc.kill()
 
@@ -523,4 +551,4 @@ def play(scenes, first_port):
     print("PASS")
 
 
-if __name__ == "__main__": play([done, unsure, slow, slowly, refused, asks, clock, reminders, routines, back, certificate, moved, button, heard, itself], 26300)
+if __name__ == "__main__": play([done, unsure, slow, slowly, refused, asks, clock, reminders, routines, back, certificate, moved, button, heard, itself, numbers], 26300)

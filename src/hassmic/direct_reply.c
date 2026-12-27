@@ -27,6 +27,7 @@ static int speech_data(void *arg, const void *d, size_t n)
         pthread_mutex_unlock(&core_lock);
         if (run_pace.end) LOGT(LOG_REQUESTS, "direct: the first sound %lld ms after the request: its words %lld, the answer %lld, the voice %lld\n",
                            limit_now() - run_pace.end, run_pace.heard - run_pace.end, run_pace.thought - run_pace.heard, limit_now() - run_pace.thought);
+        if (run_pace.end && s->began) run_pace.first = (long)(limit_now() - run_pace.last);
         run_pace.end = 0;
         if (!s->began) return 1;
     }

@@ -28,6 +28,7 @@
 #include "direct_radio.h"
 #include "direct_sense.h"
 #include "direct_tools.h"
+#include "direct_usage.h"
 #include "screen.h"
 #include "settings.h"
 #include "update.h"
@@ -168,7 +169,7 @@ static const struct tool { const char *name, *about, *params; int users, (*when)
     { "speech_service", "Reads or changes where speech is processed: \"home\" is the user's own computer (private, local), \"cloud\" is an online "
       "service. Changes both listening and the voice, from the next sentence on. Only when the user asks for it.",
       "{\"type\":\"object\",\"properties\":{\"use\":{\"type\":\"string\",\"enum\":[\"home\",\"cloud\",\"just tell me\"]}},\"required\":[\"use\"]}", FOR_TURN | FOR_LIVE, NULL, 0, .run = speech_service, .lasts = another },
-    { "speaker_state", "How you, this speaker, are doing: address of the settings page, version and updates, microphone, volume, night mode, which services work or fail. "
+    { "speaker_state", "How you, this speaker, are doing: address of the settings page, version and updates, microphone, volume, night mode, which services work or fail, how many questions were answered this month and how fast. "
       "Only for questions about the speaker itself (\"is everything all right with you?\", \"what is not working?\").", "{\"type\":\"object\",\"properties\":{}}", 0, NULL, 0, .tell = speaker_state },
     { "end_conversation", "Ends this live conversation. Say goodbye before you use it: nothing is heard after it.", "{\"type\":\"object\",\"properties\":{}}", FOR_LIVE, NULL, 0, .tell = live_goodbye },
     { "say", "Says a message aloud at this speaker, once, as soon as it is not busy. Write it in the language of those who hear it, as they should be told.",
@@ -404,7 +405,7 @@ static void speaker_state(struct buf *b)
     if (u.failed) { puts_(b, ",\"update_failed\":"); put_json(b, u.summary); }
     putf(b, ",\"microphone\":\"%s\",\"volume\":%d,\"do_not_disturb\":\"%s\",\"night_mode\":\"%s\",\"phone\":\"%s\",", muted ? "off" : "on", v, dnd ? "on" : "off",
          settings_night_active() ? "on now" : "not now", phone_set() ? "set up" : "not set up");
-    hook.services(b); puts_(b, "}");
+    hook.services(b); puts_(b, ",\"this_month\":"); usage_counts(b, 0); puts_(b, "}");
 }
 
 static int run(const char *name, const struct json *j, int a, const char *place, const struct limit *l, struct buf *b)      /* 1: what it told is text from outside */

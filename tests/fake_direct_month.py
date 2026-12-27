@@ -121,7 +121,7 @@ class Services:
 
 class Echo:
     def __init__(self, name, slot, services, ca, state):
-        self.name, self.slot, self.s, self.port, self.dir, self.proc, self.tail, self.pos, self.state, self.rings, self.paces, self.rang, self.bytes = name, slot, services, PORT + 10 * slot, state, None, collections.deque(maxlen=300), 0, "idle", False, [], collections.Counter(), 0
+        self.name, self.slot, self.s, self.port, self.dir, self.proc, self.tail, self.pos, self.state, self.rings, self.browser, self.rang, self.bytes = name, slot, services, PORT + 10 * slot, state, None, collections.deque(maxlen=300), 0, "idle", False, None, collections.Counter(), 0
         self.beside = tempfile.mkdtemp(); self.log = os.path.join(self.beside, "log"); self.cap = os.path.join(self.beside, "cap.raw"); s = services; at = s.at
         os.makedirs(state, exist_ok=True); self.write("config", "even_volume=off\nwake_sound=off\n"); self.write("clock-from", "ntp")
         self.conf = {"listen": {"url": f"{at}/stt", "key": "K-stt"}, "speak": {"url": f"{at}/tts", "key": "K-tts"}, "place": "Berlin", "zone": "Europe/Berlin",
@@ -150,6 +150,11 @@ class Echo:
     def wake(self): self.proc.send_signal(signal.SIGUSR1)
     def button(self): self.proc.send_signal(signal.SIGUSR2)
 
+    def get(self, path):
+        """what its page gets"""
+        if not self.browser: self.browser = Browser(self.port + 1); assert self.browser.login_with_button(self.proc), "no login"
+        st, _, out = self.browser.call("GET", path); assert st == 200, (path, st); return json.loads(out)
+
     def look(self):
         """reads on in its log, which is emptied now and then as main.sh does"""
         with open(self.log, "rb") as g: g.seek(self.pos); new = g.read()
@@ -157,7 +162,6 @@ class Echo:
         for line in new.decode(errors="replace").splitlines():
             self.tail.append(line)
             if m := re.search(r"state: \w+ -> (\w+)", line): self.state = m[1].lower()
-            elif m := re.search(r"first sound (\d+) ms after the request: its words (\d+), the answer (\d+), the voice (\d+)", line): self.paces.append([int(x) for x in m.groups()])
             elif m := re.search(r"alarm: (.*) rings", line): self.rings = True; self.rang[m[1]] += 1
             elif "alarm: off" in line: self.rings = False
             elif "a conversation is over" in line: self.overs += 1
@@ -183,7 +187,7 @@ class Echo:
 class Watch:
     """What the Echo has and uses, at rest, all along"""
     WHAT = ("memory in use, kB", "of it from malloc, kB", "open files", "of them sockets", "threads", "state folder, kB", "files left over", "question to first sound, ms", "log, bytes a question")
-    def __init__(self, echo): self.e, self.rows, self.sizes, self.asked, self.logged, self.paced, self.most = echo, [], [], 0, 0, 0, collections.Counter()
+    def __init__(self, echo): self.e, self.rows, self.sizes, self.asked, self.logged, self.most = echo, [], [], 0, 0, collections.Counter()
     def look(self, asked):
         e = self.e; e.rest(); clock.skip(400); e.rest(); clock.sleep(12); e.look(); p = f"/proc/{e.proc.pid}"      # (what a conversation leaves goes after five minutes, the connections after ten seconds)
         def links():
@@ -191,7 +195,7 @@ class Watch:
                 try: yield os.readlink(f"{p}/fd/{f}")
                 except OSError: pass
         fds = list(links()); own = sum(int(l.split()[1]) for l in open(f"{p}/smaps_rollup") if l.startswith("Private_")); files = {n: os.path.getsize(e.f(n)) for n in os.listdir(e.dir)}
-        paces = [x[0] for x in e.paces[self.paced:]]; self.paced = len(e.paces)
+        paces = e.get("/api/direct")["month"]["last"]
         row = [own, clock.get(4 + e.slot) // 1024, len(fds), sum(x.startswith("socket:") for x in fds), len(os.listdir(f"{p}/task")), sum(files.values()) // 1024, sum(".tmp" in n for n in files), int(statistics.median(paces)) if paces else 0, (e.bytes - self.logged) // max(1, asked - self.asked)]
         self.asked, self.logged = asked, e.bytes; self.rows.append((clock.now(), row)); self.sizes.append(files); self.fds = fds
     def verdict(self, days):
@@ -213,7 +217,7 @@ class Watch:
 
 class Month:
     """What happens in the home"""
-    def __init__(self, a, b, s): self.a, self.b, self.s, self.n, self.rng, self.due, self.browser, self.unanswered, self.watch, self.off, self.took = a, b, s, 0, random.Random(int(os.environ.get("MONTH_SEED", 7))), {}, None, 0, Watch(a), 0, collections.Counter()
+    def __init__(self, a, b, s): self.a, self.b, self.s, self.n, self.rng, self.due, self.unanswered, self.watch, self.off, self.took = a, b, s, 0, random.Random(int(os.environ.get("MONTH_SEED", 7))), {}, 0, Watch(a), 0, collections.Counter()
 
     def begin(self, words, *steps, both=False):
         a, s = self.a, self.s; a.rest(); self.n += 1; s.words, s.steps, s.answer = words, list(steps), f"Answer {self.n}."; s.told.clear(); a.room(True)
@@ -282,14 +286,11 @@ class Month:
         if how != "swallowed": self.a.until(lambda: s.over, "its end"); clock.sleep(2); self.a.rest(); del live.sessions[:-1]
         return s
     def page(self):
-        a = self.a
-        if not self.browser: self.browser = Browser(a.port + 1); assert self.browser.login_with_button(a.proc), "no login"
-        def get(path): st, _, out = self.browser.call("GET", path); assert st == 200, (path, st); return json.loads(out)
-        d = get("/api/direct"); [get(p) for p in ("/api/state", "/api/direct-radio", "/api/phone")]; conf = json.loads(json.dumps(a.conf)); conf["place"] = f"Town {self.n}"
+        a = self.a; d = a.get("/api/direct"); [a.get(p) for p in ("/api/state", "/api/direct-radio", "/api/phone")]; conf = json.loads(json.dumps(a.conf)); conf["place"] = f"Town {self.n}"
         if self.n % 2: conf["routes"][0]["model"] = f"c{self.n}"      # (which is tried then)
-        st, _, out = self.browser.call("POST", "/api/direct", lambda c: b"save " + self.browser.seal2(c, json.dumps({"rev": d["rev"], **conf}).encode()).hex().encode()); full = b"saved" in out
+        st, _, out = a.browser.call("POST", "/api/direct", lambda c: b"save " + a.browser.seal2(c, json.dumps({"rev": d["rev"], **conf}).encode()).hex().encode()); full = b"saved" in out
         assert st == 200 or full, out
-        self.browser.call("POST", "/api/direct", f"remember Typed {self.n % 50}.".encode()); clock.sleep(3); a.rest()
+        a.browser.call("POST", "/api/direct", f"remember Typed {self.n % 50}.".encode()); clock.sleep(3); a.rest()
     def other(self):
         """the second Echo comes, goes, loses its power, starts without the time"""
         b = self.b

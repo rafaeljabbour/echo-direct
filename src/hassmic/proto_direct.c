@@ -95,8 +95,8 @@ static int follows;                         /* this run is the answer to a quest
 
 static void drop(void) { run_gen++; job = JOB_NONE; mic_open = 0; buf_free(&mic); stop_set(&stop_run, 1); live_cancel(); }
 static int early_good(void) { return early_at && early_at == core_talker_heard(); }      /* nothing was said since */
-static long long ended;                     /* when the request did (limit_now) */
-static void submit(int what) { mic_open = 0; job = what; ended = limit_now(); stop_set(&stop_run, !(early_on && early_good())); pthread_cond_signal(&wake_worker); }     /* (all that runs now is look_ahead and early_words) */
+static long long ended, last_word;          /* when the request did, and its last word (limit_now) */
+static void submit(int what) { mic_open = 0; job = what; ended = limit_now(); last_word = ended - (core_talker_heard() >= HEARD_MIN ? core_talker_quiet() * 10 : 0); stop_set(&stop_run, !(early_on && early_good())); pthread_cond_signal(&wake_worker); }     /* (all that runs now is look_ahead and early_words) */
 static void pausing(void)
 {
     const int late = micend_hold_ms(core_end_of_request(-1)) / 10 - AHEAD, wait = late > PAUSE ? late : PAUSE;
@@ -244,8 +244,16 @@ static int hushed(const int16_t *pcm, size_t from, size_t n)
 
 /* ---------------------------------------------------------------- an answer's times, who heard it too, and what is learned of it */
 
-/* How long the parts of an answer took, for the log.  The worker's; end 0: nobody waits */
 struct run_pace run_pace;
+/* The question or routine is over, for the month's numbers.  TOLD: NAME answered it, all or some.  T: what became of its answer, W: of its voice.  One that the user
+ * cut is no failure, and before there was an answer it does not count at all */
+static void counted(const char *name, int told, enum trouble t, const struct telling *w)
+{
+    const int part = t ? THINK : SAY; if (!t) t = w->t;
+    if (t == T_CUT && !told) return;
+    if (part == THINK && t != T_CUT) usage_failed(part_names[THINK], troubles[t].id);
+    usage_asked(told ? name : NULL, told ? run_pace.first : 0, run_pace.late, part_names[part], t && t != T_CUT ? troubles[t].id : NULL);
+}
 
 /* A question of somebody here (no routine), kept in all three memories */
 static struct peers near, live_near;        /* the Echos that heard this conversation's wake word as well: the worker's, and those of the live one */
@@ -430,7 +438,7 @@ static void go_live(unsigned run, int route, const char *first, const int16_t *p
     else {
         fprintf(stderr, "direct: live: no conversation (%s)\n", troubles[t].id);
         if (fault_said[0]) log_private("direct: live: %s said: %s", name, fault_said);
-        health_noted(t, name); did_go((struct use){ "live", route }, t, 0);
+        health_noted(t, name); did_go((struct use){ "live", route }, t, 0); usage_failed(part_names[LIVE], troubles[t].id);
         own_say(sorry, sizeof sorry, troubles[t].say, name, NULL);
     }
     if (!reply_say(run, sorry)) failed(run);
@@ -470,6 +478,7 @@ static void answer(unsigned run, const int16_t *pcm, size_t n, int word, int kno
     if (t) {
         health_noted(t, "Listening");
         if (t == T_CUT || !mine(run)) return;
+        usage_asked(NULL, 0, run_pace.late, part_names[HEAR], troubles[t].id);
         own_say(sorry, sizeof sorry, troubles[t].hears, NULL, NULL);       /* (the voice may be another service) */
         if (!reply_say(run, sorry)) failed(run);
         return;
@@ -508,7 +517,7 @@ static void answer(unsigned run, const int16_t *pcm, size_t n, int word, int kno
     if (a || some) use_id_of((struct use){ "ai", route }, asker);
     if (!tell_end(&w, a, on ? sorry : "", a && follow < ASKS, &heard) && on) failed(run);
     if (did.n || some || (on && a)) spoke(q, did.bad ? NULL : did.p, heard ? heard : "");
-    if (a || some) usage_add(name, 1, 0);   /* also one that nobody waited for: it was asked.  (Not before it is said: it is flash) */
+    counted(name, a || some, on ? t : T_CUT, &w);        /* also one that nobody waited for: it was asked.  (Not before it is said: it is flash) */
     buf_free(&did); free(heard); free(a);
 }
 
@@ -520,6 +529,7 @@ static int at_rest(void) { return !job && core_state() == IDLE && !live_on(); } 
 static void live_over(const char *name, long seconds, const struct fault *f)
 {
     char words[400]; enum trouble t = f ? fault_trouble(f) : T_NONE;
+    if (t != T_NONE && t != T_CUT) usage_failed(part_names[LIVE], troubles[t].id);
     usage_add(name, 0, seconds);
     if (t == T_NONE || t == T_CUT) return;
     if (fault_said[0]) log_private("direct: live: %s said: %s", name, fault_said);
@@ -548,7 +558,7 @@ static int carry_out(unsigned run, const char *words, int *aloud)
     char *heard = NULL;
     if (on || some) *aloud = tell_end(&w, a, on ? sorry : "", 0, &heard) || !mine(run) || (a && !*a);
     if (did.n || some || (on && a)) talk_remember(q, did.bad ? NULL : did.p, heard ? heard : "");
-    if (a || some) usage_add(name, 1, 0);
+    counted(name, a || some, on ? t : T_CUT, &w);
     early_drop(); buf_free(&did); free(heard); free(a);
     return over;
 }
@@ -614,17 +624,18 @@ static void *worker(void *arg)
         if (!job) { waits = 0; with = "what it says by itself"; pthread_mutex_unlock(&core_lock); remind(); speaker = 0;
             pthread_mutex_lock(&core_lock); own_words = 0; if (at_rest()) screen_words(SCREEN_WORDS_IDLE, NULL); pthread_mutex_unlock(&core_lock); continue; }
         int what = job, quiet = alone, known = draft.gen == run_gen && draft.at && draft.at == core_talker_heard() && draft.t != T_CUT; unsigned run = run_gen;
-        job = JOB_NONE; stop_set(&stop_run, 0); run_pace.end = ended;
+        job = JOB_NONE; stop_set(&stop_run, 0); run_pace.end = ended; run_pace.last = last_word; run_pace.first = 0;
         struct buf pcm = mic; memset(&mic, 0, sizeof mic);      /* the next request may begin meanwhile */
         if (what == JOB_SILENCE) core_no_speech();
         else { core_mic_off(); if (core_state() == LISTENING) core_set_state(THINKING); }
         pthread_mutex_unlock(&core_lock);
         long long late = limit_now() - run_pace.end; if (late > 1000) fprintf(stderr, "direct: slow: begun %lld ms after the end of the request, busy with %s until then\n", late, with);
+        run_pace.late = late > 1000;
         if (quiet) near.n = 0; else if (!follow) peers_heard(&near);
         if (known && !hushed((const int16_t *)pcm.p, draft.n, pcm.n / 2)) { known = 0; LOGT(LOG_REQUESTS, "direct: the words found out at the pause do not count: something was heard after it\n"); }
         if (what == JOB_ANSWER) { answer(run, (const int16_t *)pcm.p, pcm.n / 2, word, known, follow); early_drop(); speaker = 0; }
         buf_free(&pcm);
-        run_pace.end = 0;
+        run_pace.end = run_pace.first = run_pace.late = 0;
     }
     return NULL;
 }

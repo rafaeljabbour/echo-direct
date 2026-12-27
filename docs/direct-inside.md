@@ -35,7 +35,9 @@ which goes over `PROTO` in [`hassmic.conf`](wiki/Advanced.md#hassmicconf). Keys 
 only one entry's with a label both have (`own`), and a connection's token with the connection. `rev` changes with every save. In files from before 2026-12-26 each entry had its own key: they are read as they are, and written the
 new way with the next save. `state/direct-tried` has how each service did last, found by a hash of what it was asked with, so
 the result of another key, model or address does not count. Beside it is the model and voice the service took in the place of the ones that are set.
-`state/direct-usage` has this month's questions and seconds of live talk for each AI, counts only, and begins anew with the next month.
+`state/direct-usage` has this month's questions and seconds of live talk for each AI, counts only, and begins anew with the next month. How well questions were answered is in it too,
+in lines that begin with a word: how many were asked, got no answer and had to wait for the worker; how long the first word took after the user's last, in six classes; and what failed, by part and
+kind. An older version skips those lines. The last 32 waits are in memory. All of it is `month` in `GET /api/direct`, and a part of what the tool `speaker_state` tells an AI that is asked how the Echo is.
 
 ## Asking an AI
 

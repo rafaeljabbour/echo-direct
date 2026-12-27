@@ -106,7 +106,7 @@ def main():
         assert add("Bad", at_ + "/moved", b"}")[0] == post(b"calendar add 00")[0] == post(b"calendar remove Nobody")[0] == 400 and add("K\u00fcche \"2\"", at_ + "/moved")[0] == 200 and names() == ["Family", "K\u00fcche \"2\""]
         assert os.stat(f("direct-calendars")).st_mode & 0o777 == 0o600 and "S3cret" in word("direct-calendars") and "S3cret" not in raw() + word("log")
         assert [x["title"] for x in post("calendar remove K\u00fcche \"2\"".encode())[1]["calendars"]] == ["Family"]; print("ok   calendars: read before they are kept, their address never shown or logged; what is none is refused in words")
-        month = time.strftime("%Y-%m"); assert get()["usage"] == [], "last month's, or before"
+        month = time.strftime("%Y-%m"); assert get()["usage"] == [] and get()["month"]["questions"] == 0, "last month's, or before"
         write("direct-usage", f"{month}\n9 95 Two words\n4 0 Haiku\nnonsense\n"); proc.terminate(); proc.wait(5); proc = run("direct"); b = Browser(WEB, b.sk); assert b.login() == "approved"
         assert get()["usage"] == [{"name": "Two words", "questions": 9, "live_s": 95}, {"name": "Haiku", "questions": 4, "live_s": 0}], get()["usage"]
         assert get()["notes"] == [{"number": 2, "text": "Tea, not coffee.", "noticed": False}] and post(b"forget 0")[1]["notes"] == [] and names() == ["Family"] and post(b"calendar remove Family")[1]["calendars"] == []; print("ok   what the AIs remember: added and forgotten here, kept over a restart")

@@ -45,8 +45,18 @@ function directMark() {
   return [cls, ['new', 'bad'].includes(cls) ? title : 'Answers directly'];
 }
 
+// How well questions were answered this month: [how soon, what went wrong or null]; null while they are too few to say anything
+function homeMonth() {
+  const { questions, unanswered, failed, usual_first_word_ms: [from, to] } = dir.month, s = (ms) => (ms / 1000).toFixed(1).replace(/\.0$/, '');
+  if (questions < 20) return null;
+  const soon = from === undefined ? null : `Usually ${from === to ? (from / 1000).toFixed(1) : !from ? `less than ${s(to)}` : !to ? `more than ${s(from)}` : `${s(from)} to ${s(to)}`} seconds to the first word`;
+  const why = failed.filter((x) => x.unanswered).sort((a, b) => b.unanswered - a.unanswered), who = { listen: homeWho('Listening'), speak: homeWho('Speaking'), ai: 'The AI' };
+  const did = (x) => `${who[x.part]} ${dirDid(x.what)[1]}`.replace(/^The/, 'the').replace(/ (has|does|shows) /, (_, w) => ` ${{ has: 'had', does: 'did', shows: 'showed' }[w]} `);
+  return [soon, why.length ? `${unanswered} of ${questions.toLocaleString()} questions ${unanswered === 1 ? 'was' : 'were'} not answered, ${why.length > 1 ? 'mostly ' : ''}because ${did(why[0])}.` : null];
+}
+
 function homeStatus() {
-  const bad = homeMissing(), [cls, ic, title, text, act] = homeHow();
+  const bad = homeMissing(), [cls, ic, title, text, act] = homeHow(), month = homeMonth();
   const row = (label, val, sub, ctl) => h('div', { class: 'row info' }, h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, label), h('div', { class: 'row-val' }, val), sub ? h('p', { class: 'help' }, sub) : null), ctl ? h('div', { class: 'ctl btns' }, ctl) : null);
   const named = dir.routes.slice(1).filter((x) => x.names.length);
   const where = { home: 'At home', cloud: 'In the cloud' }, both = dir.hears === dir.speaks;
@@ -61,6 +71,7 @@ function homeStatus() {
     dir.hears && !bad.length ? row('Your speech is handled', both ? where[dir.hears] : `Hearing: ${where[dir.hears].toLowerCase()} · Speaking: ${where[dir.speaks].toLowerCase()}`,
       (stands ? 'The service that comes first did not answer lately, so the second one stands in. ' : '')
       + (both && dir.hears === 'home' ? 'Your voice stays in your home. The words of a question go to the AI that answers.' : both ? 'The sound of your question goes to an online service, after the wake word only.' : 'After the wake word only.')) : null,
+    month && !bad.length ? row('Answers this month', month[0] || month[1], month[0] && month[1]) : null,
     searchAsks() ? row('Web search', SEARCH_ASK, `For news, sports or opening hours. ${SEARCH_SAYS}`, [dirBtn('search yes', 'Yes', searchYes), dirBtn('search no', 'No', searchNo)]) : null,
     updAsks() ? row('New versions', 'Let the Echo look for them?', 'Nothing is installed until you press it.', [dirBtn('update yes', 'Yes', updYes), dirBtn('update no', 'No', updNo)]) : null);
 }
@@ -173,7 +184,7 @@ function directHomePaint() {
   if (!dir) return;
   // drawn anew only when it says something else: nothing moves under the hand, and a screen reader is not told twice
   const sig = JSON.stringify([dir.routes, dir.listen, dir.speak, dir.hears, dir.speaks, dir.wish, dir.place, dir.wake, dir.update, dir.trouble && [dir.trouble.who, dir.trouble.what, dirAgo(dir.trouble.ago_s)],
-    dir.timers.map((t) => [t.number, t.text, t.rings, t.snoozed, Math.round((dirAt / 1000 + t.left_s) / 5)]), dir.lists, settingValue('mute'), state.clock && state.clock.warn, searchAsks(), updAsks()]);
+    dir.timers.map((t) => [t.number, t.text, t.rings, t.snoozed, Math.round((dirAt / 1000 + t.left_s) / 5)]), dir.lists, homeMonth(), settingValue('mute'), state.clock && state.clock.warn, searchAsks(), updAsks()]);
   if (sig === homeSig) return;
   homeSig = sig; homeAsked = false;
   for (const [box, draw] of [[homeBox.now, homeStatus], [homeBox.timers, homeTimers], [homeBox.lists, homeLists], [homeBox.say, () => (homeMissing().length ? '' : homeTry())]]) keepFocus(box, () => box.replaceChildren(draw()));

@@ -18,7 +18,9 @@ enum trouble live_as(int route, const struct names *names, void *arg);         /
 /* The request under way */
 extern unsigned run_gen;                        /* core_lock: its number; what has another one is over */
 extern volatile int stop_run;               /* it ends within 250 ms (http.h).  By stop_set and stop_is */
-extern struct run_pace { long long end, heard, thought; } run_pace;        /* how long the parts of an answer took, for the log.  The worker's; end 0: nobody waits */
+/* How long the parts of an answer took, for the log.  The worker's; end 0: nobody waits.  For the month's numbers: last, when the user's last word was,
+ * first, how long after it the first sound came (0 none yet), and late: the worker was busy when the request ended */
+extern struct run_pace { long long end, heard, thought, last; long first; int late; } run_pace;
 void run_colour(unsigned run, int home);        /* the ring's colour while the Echo thinks and speaks: where speech goes */
 
 /* After a save, with the new settings loaded (conf) */

@@ -2,6 +2,12 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-27 — How well the Echo answers
+
+- **The Overview says how long the first word usually takes**, once twenty questions were asked in a month without Home Assistant: "Usually 2.4 seconds to the first word".
+- **Under it, only when there were any, how many questions got no answer, and what it was mostly:** "6 of 312 questions were not answered, mostly because the AI was too busy".
+- It keeps numbers only, no words, and they stay on the Echo. "What is not working?" knows them too.
+
 ## 2026-12-27 — An Echo Show shows the answer, and what it found
 
 - **What you said, the answer and timers are on the screen of an Echo Show without Home Assistant, from the first setup on.** Before, two switches had to be found first. An Echo that is

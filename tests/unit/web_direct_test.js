@@ -29,7 +29,7 @@ const SERVICES = {
   many: { name: 'Many (of all)', title: 'Many', names: 'many', api: 'openai', url: 'https://many.example/v1', more: true, free: true, think: { model: 'thinks-5' } },
   other: { name: 'Your own', api: 'openai', listen: { model: 'hears-0' }, speak: { model: 'says-0', voice: 'zero' } } };
 const part = (tried, more) => ({ has_key: true, goes_to: OPENAI, tried, ...more });
-const all = (r, l, s, more) => ({ direct: true, routes: r ? [r] : [], listen: l, speak: s, trouble: null, services: SERVICES, echos: [], notes: [], calendars: [], update: { channel: 'off' }, learns: true, past: { on: true, count: 0 }, wake: [], zone: 'UTC', ...more });
+const all = (r, l, s, more) => ({ direct: true, routes: r ? [r] : [], listen: l, speak: s, trouble: null, services: SERVICES, echos: [], notes: [], calendars: [], update: { channel: 'off' }, learns: true, past: { on: true, count: 0 }, wake: [], zone: 'UTC', month: { questions: 0, unanswered: 0, failed: [], usual_first_word_ms: [] }, ...more });
 
 async function main() {
   // Overview says "Ready" only when all three worked
@@ -61,6 +61,13 @@ async function main() {
   assert.equal(search(all(ai(null), part(works), part(works))), false); assert.equal(search(ready), true); assert.match(run('homeStatus().text'), /Let the AIs search the web\?.*go to Exa.*YesNo/);
   delete kept['updates-no']; assert.equal(asks(ready), false, 'two questions at once'); assert.equal(search({ ...ready, connections: [{ url: 'https://mcp.exa.ai/mcp/' }] }), false);
   run('searchNo()'); assert.equal(search(ready), false); run('searchFirst()'); assert.equal(search(ready), false, 'asked again after a No'); assert.doesNotMatch(run('homeStatus().text'), /search the web/); kept['updates-no'] = true;
+  // the month: nothing before there are twenty questions, one line when all is well, and what went wrong most
+  const month = (questions, unanswered, ms, failed = []) => { look({ ...ready, month: { questions, unanswered, usual_first_word_ms: ms, failed } }); return run('homeStatus().text').split('Answers this month')[1]; };
+  const lost = (part, what, unanswered) => ({ part, what, times: 9, unanswered });
+  assert.equal(month(19, 1, [2400, 2400], [lost('ai', 'busy', 1)]), undefined); assert.equal(month(20, 0, [2400, 2400], [lost('speak', 'down', 0)]), 'Usually 2.4 seconds to the first word');
+  assert.equal(month(1312, 6, [1500, 2500], [lost('speak', 'down', 2), lost('ai', 'busy', 4)]), 'Usually 1.5 to 2.5 seconds to the first word6 of 1,312 questions were not answered, mostly because the AI was too busy.');
+  assert.equal(month(30, 1, [0, 1500], [lost('listen', 'credit', 1)]), 'Usually less than 1.5 seconds to the first word1 of 30 questions was not answered, because the service that hears you had no credit left, or reached its spending limit.');
+  assert.equal(month(30, 30, [], [lost('ai', 'model', 30)]), '30 of 30 questions were not answered, because the AI did not know the model.'); assert.match(month(30, 0, [10000, 0]), /^Usually more than 10 seconds/);
   // an install that failed is said where it was pressed
   look({ ...ready, update: { channel: 'release', newer: true, latest: '2027.01.01.000000', url: '', failed: 'download failed: no answer' } }); assert.match(run('homeStatus().text'), /is readyDownload failed: no answer.*Install…/);
   values.mute = true; assert.deepEqual([look(ready).cls, look(ready).title], ['bad', 'Not ready']); delete values.mute; delete values.online_updates; assert.deepEqual([...(look(ready), run('directMark()'))], ['ok', 'Answers directly']);

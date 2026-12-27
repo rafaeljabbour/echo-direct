@@ -289,6 +289,12 @@ def voice(e):
     a = e.tool("Pause it.", "music", do="pause"); assert a == {"done": True}, a; until(lambda: not listening, "the music tool pauses it")
     e.p.send_signal(signal.SIGUSR2); until(lambda: listening == ["cbc"], "the button"); e.grows(); seen.clear(); said[0] = "Stop."; e.p.send_signal(signal.SIGUSR1)
     until(lambda: not listening, "a spoken \"stop\"", 15); assert "messages" not in [s[1] for s in seen], "an AI was asked about it"
+    def once(**args):                                       # the AI's words come with the call: what is said, and how often it was asked
+        seen.clear(); said[0] = "Play it."; open(e.f("play"), "wb").close(); script["claude"] = [{"content": [{"type": "tool_use", "id": "t1", "name": "radio", "input": {**args, "answer": "As you wish."}}], "stop_reason": "tool_use"}]
+        e.p.send_signal(signal.SIGUSR1); until(lambda: os.path.getsize(e.f("play")) >= len(SPEECH), "the reply", 25)
+        return next(json.loads(s[2])["input"] for s in seen if s[1] == "audio/speech") == "As you wish.", sum(s[1] == "messages" for s in seen)
+    assert once(action="play", search="CBC Radio One Toronto", kind="name") == (True, 1) and once(action="play", search="CBC Radio One", kind="name") == once(action="play", search="jazz", kind="genre") == (False, 2) and once(action="stop") == (True, 1)
+    until(lambda: not listening, "it stopped"); print("ok   the station that was named, or a stop: the AI's words for it are said at once; another station: it is told which")
     print("ok   stop, the action button, the music tool and a spoken \"stop\"; stopped, there is no connection")
 
 

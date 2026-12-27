@@ -2,6 +2,15 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-27 — "Ten minutes" comes sooner
+
+- **A timer, the volume, a list or "stop the radio" is answered without asking the AI a second time.** The AI used to do it, hear what came of it, and only then write "Ten minutes, starting now."
+  Now it writes that sentence together with what it does, and the Echo says it only once it is done. On an Echo 2 the second question took half a second to a second of about two.
+- **It is still true.** If it did not work, or came out otherwise than you asked (the volume was at its end, eggs were on the list already, the alarm is further off than tomorrow), the AI sees that first and tells you, as before.
+  So does whatever has something to tell: the weather, the calendar, which station plays when you ask for jazz.
+- The sentence is the AI's own, in your language. An AI that writes none is asked again as before.
+- Tried on pretend Echos with stand-in AIs. How often each real AI writes the sentence, and what that saves, is not measured yet.
+
 ## 2026-12-27 — Claude Code's own questions reach the room
 
 - **"The agent in shop asks you something."** When Claude Code opened its question window, the Echo said that it "wants to use a tool".

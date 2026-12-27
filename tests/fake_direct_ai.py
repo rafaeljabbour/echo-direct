@@ -82,6 +82,48 @@ class One(Echo):
 
 
 def scenes(way):
+    def done(port):
+        """what the AI wants said once its tool has done as asked comes with the call: it is asked once"""
+        e = One(port, way); told = lambda t: [x[2] for x in t if x[0] == "told"]; day = lambda n, clock: time.strftime("%Y-%m-%dT", time.localtime(time.time() + 86400 * n)) + clock
+        def tried(*uses):
+            """how often the AI was asked, what was said, and what its tools told it where it was asked again"""
+            talks, said, _ = e.ask("Do it.", way.use(*((f"call_{i}", n, a) for i, (n, a) in enumerate(uses))), way.say("Seen.")); return len(talks), said, told(talks[-1])[-len(uses):] if len(talks) > 1 else None
+        def clear():
+            e.stop()
+            if os.path.exists(e.f("direct-timers.json")): os.remove(e.f("direct-timers.json"))
+            e.start()
+        timer = lambda s, **more: ("set_timer", {"seconds": s, **more}); volume = lambda how, amount, **more: ("set_volume", {"how": how, "amount": amount, "scale": "0 to 10", **more})
+        try:
+            talks, said, asked = e.ask("Ten minutes.", way.use(("call_1", *timer(600, answer="Ten minutes, starting now."))), way.say("Asked again."))
+            assert len(asked) == 1 and said == "Ten minutes, starting now." and e.read("direct-timers.json")[0]["total"] == 600, (len(asked), said)
+            t = way.tools(asked[0]); has = {n for n, s in t.items() if "answer" in s["properties"]}
+            assert has >= {"set_timer", "set_volume", "radio", "lists", "remember"} and not has & {"list_timers", "get_weather", "calendar", "room_sense", "speech_service", "past_conversations", "speaker_state"}, has
+            assert list(t["set_timer"]["properties"])[-1] == "answer" and all("answer" not in t[n].get("required", []) for n in has) and list(t["bluetooth_disconnect"]["properties"]) == ["answer"], t["set_timer"]
+            yield "a tool that did as asked: its AI's words for that are said, and it is not asked again"
+            t = e.ask("And now?")[0][0]; assert [x[0] for x in t] == ["user", "used", "told", "assistant", "user"] and t[1][1] == t[2][1] and t[1][3]["seconds"] == 600 and t[2][2]["started"] and t[3] == ("assistant", "Ten minutes, starting now."), t
+            yield "the next question: the tool, what it told and the words that were said, in turns"
+            n, said, r = tried(timer(300, answer="Five minutes.")); assert n == 2 and said == "Seen." and r[0]["also_set"] and "as_asked" not in r[0] and "not said" in r[0]["answer"], (n, said, r)
+            n, said, r = tried(timer(0, answer="No minutes.")); assert n == 2 and said == "Seen." and "error" in r[0] and "not said" in r[0]["answer"], (n, said, r)
+            clear(); n, said, r = tried(timer(60)); assert n == 2 and said == "Seen." and set(r[0]) == {"started", "number", "rings_at"}, (n, said, r)
+            yield "news in what it told, a failure, or no words of the AI's: it is asked again, and knows that nothing was said"
+            clear(); assert tried(volume("to", 4, answer="Volume four."))[:2] == (1, "Volume four.") and tried(volume("up_by", 2, answer="Louder."))[:2] == (1, "Louder.")
+            n, said, r = tried(volume("up_by", 9, answer="Nine louder.")); assert n == 2 and said == "Seen." and r[0]["volume"] == 10, (n, said, r)
+            assert tried(volume("to", 4, answer="Volume four."), timer(600, answer="Ten minutes."))[:2] == (1, "Volume four. Ten minutes."); clear()
+            assert tried(volume("to", 4, answer="Both done."), timer(600, answer="Both done."))[:2] == (1, "Both done.")
+            n, said, r = tried(volume("to", 5, answer="Volume five."), ("list_timers", {})); assert n == 2 and said == "Seen." and r[0]["as_asked"] and "not said" in r[0]["answer"] and "here" in r[1], (n, said, r)
+            assert [tried(*u)[0] for u in ([volume("to", 5, answer="Volume five."), volume("to", 4)], [volume("to", 4, answer="  ")], [volume("to", 4, answer=None)])] == [2, 2, 2]
+            yield "a volume that stops at its end; two tools at once, and one of them looks something up"
+            n, said, r = tried(("set_alarm", {"at": day(1, "07:00"), "answer": "Seven tomorrow."})); assert (n, said) == (1, "Seven tomorrow."), (n, said, r)
+            assert tried(("cancel_timer", {"number": 0, "kind": "alarm", "times": "all", "answer": "It is off."}))[:2] == (1, "It is off.")
+            other = "MO TU WE TH FR SA SU".split()[time.localtime(time.time() + 3 * 86400).tm_wday]
+            for a in {"at": day(4, "07:00")}, {"at": day(1, "07:00"), "repeat": "FREQ=WEEKLY;BYDAY=" + other}:
+                n, said, r = tried(("set_alarm", {**a, "answer": "It is set."})); assert n == 2 and said == "Seen." and r[0]["set"] and "as_asked" not in r[0], (n, said, r)
+                assert tried(("cancel_timer", {"number": 0, "kind": "alarm", "times": "all", "answer": "Off."}))[0] == 1
+            yield "an alarm at the time that was asked for; one whose day of the week the AI has yet to see, or whose first day is another"
+            add = lambda *items: ("lists", {"do": "add", "list": "shopping", "items": list(items), "answer": "They are on the list."})
+            assert tried(add("milk", "eggs"))[:2] == (1, "They are on the list."); n, said, r = tried(add("milk", "tea")); assert n == 2 and r[0]["on_it_already"] == ["milk"], (n, r)
+            yield "a list, and one that has it already"
+        finally: e.stop()
     def tools(port):
         e = One(port, way)
         try:
@@ -187,7 +229,7 @@ def scenes(way):
             _, said, _ = e.ask("Tell me a story.", way.cut("")); assert said.startswith("Ada ran out of room"), said
             yield "cut before a word of it: why"
         finally: e.stop()
-    for s in (tools, same, words, effort, gone, cut): s.__name__ = f"{way.__name__.lower()}_{s.__name__}"; yield s
+    for s in (tools, done, same, words, effort, gone, cut): s.__name__ = f"{way.__name__.lower()}_{s.__name__}"; yield s
 
 
 def thoughts(port):

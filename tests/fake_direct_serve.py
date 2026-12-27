@@ -91,6 +91,7 @@ def main():
         assert old("initialize", {"protocolVersion": "1999-01-01"}, version=None)[1]["result"]["protocolVersion"] == OLD and old("notifications/initialized", id=None)[:2] == (202, None) and old("ping", id="x")[1] == {"jsonrpc": "2.0", "id": "x", "result": {}}
         tools = {t["name"]: t for t in old("tools/list")[1]["result"]["tools"]}; assert all(t["description"] and t["inputSchema"]["type"] == "object" and set(t) == {"name", "description", "inputSchema"} for t in tools.values())
         assert {"say", "set_timer", "set_reminder", "radio", "get_weather", "room_sense"} <= set(tools) and not {"drop_in", "end_conversation", "announce"} & set(tools), sorted(tools)
+        assert not any("answer" in t["inputSchema"]["properties"] for t in tools.values()), "words for when it is done, and nobody would say them"
         assert old("resources/list")[1]["error"]["code"] == -32601 and old("ping", version="2031-01-01")[0] == 400
         yield "a client that greets"
         st, a, _ = new("server/discover"); r = a["result"]; assert st == 200 and a["id"] == "a-1" and r["resultType"] == "complete" and r["supportedVersions"][:2] == [NEW, OLD] and r["ttlMs"] and r["cacheScope"] == "private" and r["_meta"][META + "serverInfo"]["title"] == "Test Echo", a

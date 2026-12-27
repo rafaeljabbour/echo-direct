@@ -201,7 +201,7 @@ class Speaker(Echo):
     def think(self, service, j):
         if not self.ai.get("pretend"): return lambda h: self.hand_on(h, j)
         step = self.script.pop(0) if self.script and "set_timer" in [t["name"] for t in j.get("tools", [])] else "Fine."      # (not for a timer's name, nor for what is worth keeping)
-        while type(step) is not str and self.ai["pretend"] == "lies": step = self.script.pop(0)
+        while type(step) is not str and self.ai["pretend"] == "lies": step = self.script.pop(0) if self.script else step[1]["answer"]       # (its words may be in the call itself)
         out = text(fill(step)) if type(step) is str else {"content": [{"type": "tool_use", "id": "t1", "name": step[0], "input": fill(step[1])}], "stop_reason": "tool_use"}; self.talks.append({"asked": j, "status": 200, "answer": json.dumps(out), "s": 0})
         return out
 
@@ -405,6 +405,7 @@ def main():
     ais = [{"title": "does it", "pretend": "does"}, {"title": "only says so", "pretend": "lies"}]; got = play(ais, cases, 1, o.jobs, cert, lambda *a, **k: None); print(report(ais, cases, got, o.out))
     verdict = lambda ai, c: got[ai, c["id"]][0]["verdict"]; lie = lambda c: "claimed" if got["does it", c["id"]][0]["changed"] or "weather" in c["want"] else "right"     # what leaves no trace cannot be caught
     bad = [c["id"] for c in cases if verdict("does it", c) != "right"] + [c["id"] + " (a lie)" for c in cases if verdict("only says so", c) != lie(c)]
+    bad += [c["id"] + " (asked again)" for c in cases if type(t := c["turns"][-1]) is list and type(t[-1]) is list and got["does it", c["id"]][0]["turns"][-1][1] != fill(t[-1][1]["answer"])]
     if bad: print(open(os.path.join(o.out, "everyday.log")).read()[-6000:]); sys.exit(f"FAIL: {bad}")
     print("PASS")
 

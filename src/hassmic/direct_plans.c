@@ -353,13 +353,13 @@ static void put_again(struct buf *b, const struct item *t)
     int minute = t->minute; const time_t now = time(NULL), after = at(t) > now ? at(t) : now, next = t->due > now && t->due >= after ? t->due : repeat_next(&t->again, t->due, &minute, after, 0);
     if (next != (time_t)-1) { puts_(b, ",\"comes_again\":"); when(b, next); }
 }
-/* The end of an answer about the new item T: the others of its kind, for an AI that was to change one and has set a second */
-static void others(const struct item *t, struct buf *b)
+/* The end of an answer about the new item T: the others of its kind, for an AI that was to change one and has set a second.  KNOWN: nothing else in it is news */
+static void others(const struct item *t, int known, struct buf *b)
 {
     int n = 0; pthread_mutex_lock(&items_lock);
     for (int i = 0; i < nitems; i++) n += items[i].kind == t->kind && items[i].number != t->number;
     if (n) { puts_(b, ",\"also_set\":"); list_put(b, kinds[t->kind].name, t->number); }
-    pthread_mutex_unlock(&items_lock); puts_(b, "}");
+    pthread_mutex_unlock(&items_lock); puts_(b, "}"); if (known && !n) put_as_asked(b);
 }
 /* T into the table: its number, or 0 and why in B */
 static int add(struct item *t, struct buf *b)
@@ -384,7 +384,7 @@ void plans_timer(const struct json *j, int a, struct buf *b)
     struct item t = { 0 }; long long s = json_int(j, json_get(j, a, "seconds"), 0);
     if (s < 1 || s > 86400) { put_error(b, "a timer is between 1 second and 24 hours; use a reminder for later"); return; }
     t.total = (unsigned)s; t.due = time(NULL) + (time_t)s; text_of(j, json_get(j, a, "label"), t.text, LABEL); t.outside = talk_outside();
-    if (add(&t, b)) { putf(b, "{\"started\":true,\"number\":%d,\"rings_at\":", t.number); when(b, t.due); others(&t, b); }
+    if (add(&t, b)) { putf(b, "{\"started\":true,\"number\":%d,\"rings_at\":", t.number); when(b, t.due); others(&t, 1, b); }
 }
 /* The token of A's NAME, -1 for none: OpenAI's models send every argument there is, those they mean nothing by as null, "", 0 or [] */
 static int given(const struct json *j, int a, const char *name)
@@ -426,6 +426,16 @@ static const char *time_of(const struct json *j, int a, struct item *t)
     if (t->due == (time_t)-1 || (g->until && t->due > g->until)) return "its end is before its first time";
     return NULL;
 }
+/* T has the time that A asks for, and whoever asked can say it.  A day further off than tomorrow was counted out by the AI, which has to see which day of the week that is */
+static int time_asked(const struct json *j, int a, const struct item *t)
+{
+    const time_t now = time(NULL); struct tm tm; char asked[40], is[20]; const int s = given(j, a, "seconds");
+    if (s >= 0) { const long long off = (long long)(t->due - now) - json_int(j, s, 0); return off >= -2 && off <= 2; }
+    local_time(now, &tm); tm.tm_mday += 2; tm.tm_hour = tm.tm_min = tm.tm_sec = 0; tm.tm_isdst = -1;
+    if (t->due >= mktime(&tm)) return 0;
+    local_time(t->due, &tm); strftime(is, sizeof is, "%Y-%m-%dT%H:%M", &tm); json_str(j, json_get(j, a, "at"), asked, sizeof asked);
+    return !strncmp(asked, is, strlen(is));
+}
 static void set(const struct json *j, int a, enum item_kind kind, int home, const struct limit *l, struct buf *b)     /* all that has a time of day */
 {
     struct item t = { .kind = kind, .home = home, .outside = talk_outside() }; const char *why, *silent = NULL; char play[100];
@@ -439,7 +449,7 @@ static void set(const struct json *j, int a, enum item_kind kind, int home, cons
     putf(b, "{\"set\":true,\"number\":%d,\"repeat\":", t.number); again(b, &t.again); puts_(b, ",\"at\":"); when(b, t.due);
     if (t.with.id[0]) { puts_(b, ",\"wakes_with\":"); put_json(b, t.with.name); }
     if (silent) { puts_(b, ",\"wakes_with\":\"the alarm tone, not the radio\",\"why\":"); put_json(b, silent); }
-    others(&t, b);
+    others(&t, !play[0] && time_asked(j, a, &t), b);
 }
 void plans_reminder(const struct json *j, int a, int home, struct buf *b) { set(j, a, ITEM_REMINDER, home, NULL, b); }
 void plans_alarm(const struct json *j, int a, const struct limit *l, struct buf *b) { set(j, a, ITEM_ALARM, 0, l, b); }
@@ -486,8 +496,9 @@ void plans_change(const struct json *j, int a, int home, struct buf *b)
                 show(&t);
                 putf(b, "{\"changed\":true,\"number\":%d,\"text\":", t.number); put_json(b, t.text); talk_told(t.outside); puts_(b, ",\"at\":"); when(b, at(&t));
                 if (t.kind) { puts_(b, ",\"repeat\":"); again(b, &t.again); }
-                if (t.snoozed && t.snoozed != old.snoozed) { puts_(b, ",\"only_this_ring\":true"); put_again(b, &t); }
-                puts_(b, "}");
+                const int ring = t.snoozed && t.snoozed != old.snoozed, moved = given(j, a, "seconds") >= 0 || given(j, a, "at") >= 0 || given(j, a, "repeat") >= 0;
+                if (ring) { puts_(b, ",\"only_this_ring\":true"); put_again(b, &t); }
+                puts_(b, "}"); if (!ring && (number || !old.text[0]) && (!moved || time_asked(j, a, &t))) put_as_asked(b);      /* (without its number, which one it was is news) */
             }
         }
     }
@@ -537,6 +548,7 @@ void plans_ringing(const struct json *j, int a, struct buf *b)
     int stop = json_streq(j, json_get(j, a, "do"), "stop"); long long m = stop ? 0 : json_int(j, json_get(j, a, "minutes"), PLANS_SNOOZE_MIN); time_t then = 0;
     if ((!stop && !json_streq(j, json_get(j, a, "do"), "snooze")) || m < 0 || m > 120 || (!stop && !m)) { put_error(b, "do is stop or snooze, and minutes 1 to 120"); return; }
     if (!plans_ring((int)m, &then)) put_error(b, "nothing rings now"); else if (stop) puts_(b, "{\"stopped\":true}"); else { puts_(b, "{\"rings_again_at\":"); when(b, then); puts_(b, "}"); }
+    put_as_asked(b);
 }
 void plans_items(struct buf *b)
 {
@@ -572,7 +584,7 @@ void plans_cancel_tool(const struct json *j, int a, struct buf *b)
     if (gone || stay) save();
     pthread_mutex_unlock(&items_lock);
     if (!gone && !stay) put_error(b, "there is none of that kind with that number");
-    else if (!stay && !ring) putf(b, "{\"cancelled\":%d}", gone);
+    else if (!stay && !ring) { putf(b, "{\"cancelled\":%d}", gone); if (gone == 1) put_as_asked(b); }
     else { if (ring) puts_(b, "{\"stopped\":true,\"note\":\"only the ring has ended, nothing else was cancelled\""); else putf(b, "{\"cancelled\":%d,\"skipped_once\":true", gone); if (once.p) { puts_(b, ",\"still_set\":["); puts_(b, once.p); puts_(b, "]"); } puts_(b, "}"); }
     b->bad |= once.bad; buf_free(&once);
 }

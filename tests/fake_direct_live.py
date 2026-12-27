@@ -213,7 +213,7 @@ def main():
 
     try:
         # ------------------------------------------------------------ a whole turn
-        idle = threads(); s = talk(); about, tools, model, voice = s.setup()
+        idle = threads(); s = talk(); about, tools, model, voice = s.setup(); assert '"answer"' not in json.dumps(tools), "live, the AI hears what came of it"
         assert s.url == Provider.PATH and s.headers.get(Provider.HEADER[0]) == Provider.HEADER[1] and KEY not in s.url, (s.url, s.headers)
         assert "Springfield" in about and time.strftime("%Y") in about and "live conversation" in about and model == "models/" + USUAL and voice == "Kore", about
         names = [t["name"] for t in tools]; assert "set_timer" in names and "end_conversation" in names and names[-1].endswith("__lamp") and len(set(names)) == len(names), names

@@ -41,7 +41,7 @@ and no personal data of children under 13. Anthropic has [guidelines for organiz
 ### What a question costs
 
 **About half a cent** with the suggested models, so about 4 dollars a month for 30 questions a day. Most of that is the voice: a long answer costs more.
-With Claude Sonnet 5.6 a question is about 1.1 cents, with Opus 5.6 about 1.9. One that needs a tool, such as the weather, asks the AI twice, and
+With Claude Sonnet 5.6 a question is about 1.1 cents, with Opus 5.6 about 1.9. One that looks something up, such as the weather, asks the AI twice (a timer or the volume mostly once), and
 [live conversations](#live-conversations) cost more. Gemini, once you pay for it, is nearer to one cent.
 
 **You may have paid already:** Claude Max, Ultra and Team, and ChatGPT Pro and Business, come with monthly credits for keys like the Echo's.
@@ -372,7 +372,7 @@ The page says **Not trusted** when a server of yours made its `https://` certifi
 
 ## A server of your own needs room
 
-With every question go about 3,300 tokens of instructions and tools, more with [connections](#connections). Many servers start with less room: Ollama takes [4,096](https://docs.ollama.com/context-length) on
+With every question go about 3,800 tokens of instructions and tools, more with [connections](#connections). Many servers start with less room: Ollama takes [4,096](https://docs.ollama.com/context-length) on
 a computer with less than 24 GB of graphics memory, and with many models then answers without its instructions or tools, and does not say so.
 
 If **Test** says **Too little room**, give the model 16,000 tokens or more. It then needs more memory.

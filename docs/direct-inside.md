@@ -52,6 +52,14 @@ memory and what is done after a refusal are the same for all. A way also reads i
 would have come at once, so there is one place that decides what an answer means. [`ai_along.c`](../src/hassmic/ai_along.c) does the asking on a thread of its own, so reading goes on
 while the voice speaks. A server that answers at once although a stream was asked for is read as always; one that refuses a stream is asked again without. Which service has which is said once, in [`ai.c`](../src/hassmic/ai.c).
 
+**Done, and said, in one request.** An AI that uses a tool is asked again with what came of it, and that second request was a good part of the wait. A tool that only does something (`says` in the list of
+[`direct_tools.c`](../src/hassmic/direct_tools.c)) has one more argument for a question's AI, `answer`: what to say once it is done. The tool runs first. Where it did just what it was asked, and tells
+nothing that whoever asked does not know, it says so in its result (`"as_asked":true`, `put_as_asked()`), and the words are said (`use_tools()`, `direct_ask.c`). With several tools at once that has to hold for
+every one. In any other case (an error, a volume that was clipped, another timer that runs too, a station with another name, no words) the AI is asked again with the results, which then say that its
+words were not said. The conversation keeps the tool, its result and what was heard, as for any answer. Not for a routine, a live conversation or another program. A new tool gets `says` only if its result can be known beforehand, and calls
+`put_as_asked()` only where it was. The words are an argument and not the text beside the tool's use, because services take that for remarks on the way ("Let me look"): it does not say whether it
+holds before or after the tool worked, and [Gemini's documentation](https://ai.google.dev/gemini-api/docs/function-calling) advises against asking for text there.
+
 ## Sound
 
 How a text becomes sound is one file for each kind of interface, `speech_<way>.c`, behind three functions (`struct speech_way`,

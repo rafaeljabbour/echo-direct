@@ -126,8 +126,9 @@ void lists_tool(const struct json *j, int a, struct buf *b)
     int bad = some && shared_keep(s);
     puts_(b, "{\"list\":"); put_json(b, list);
     words(b, add ? "added" : "removed", &did, ndid); words(b, add ? "on_it_already" : "not_on_it", &not, nnot); words(b, "no_room_for", &full, nfull);
-    if (several.n) { puts_(b, several.p); puts_(b, "}"); } b->bad |= several.bad; buf_free(&several);
+    const int unsure = several.n != 0; if (unsure) { puts_(b, several.p); puts_(b, "}"); } b->bad |= several.bad; buf_free(&several);
     puts_(b, ",\"now_on_it\":"); items_put(b, list, 0); puts_(b, bad ? ",\"error\":\"it could not be saved\"}" : "}");
+    if (ndid && !nnot && !nfull && !unsure && !bad) put_as_asked(b);
     const int news = card.n; snprintf(card.title, sizeof card.title, "%s", list); if (card.title[0] >= 'a' && card.title[0] <= 'z') card.title[0] -= 32;
     int all = 0;
     for (int i = -1; next(list, &i); all++) if (!add || !fresh(&card, news, item_of(&s->e[i]))) card_row(&card, item_of(&s->e[i]), ROW_PLAIN);

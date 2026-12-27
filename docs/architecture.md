@@ -61,7 +61,7 @@ header that says what is needed, never how it is done. The body's is its own hea
 |---|---|---|
 | **[seam.txt](seam.txt)**, the body | hear a request, say this, show thinking, volume, timers, a two-way conversation, the other Echos | our files call `hassmic` directly, and the list says which function from where |
 | **An AI, a voice** | one file for each interface | taking turns (`struct ai_way`, ai.h), live conversations (`struct live_service`, live.h) and speaking (`struct speech_way`, speech.h) have this |
-| **A tool** | name, description, arguments, run | one list for every AI and program (direct_tools.c); `tools_run` runs it and MCP's |
+| **A tool** | name, description, arguments, run | one list for every AI and program (direct_tools.c); `tools_run` runs it and MCP's. One that only does something says when it did just that, so that the AI need not be asked again |
 
 ### Rules
 

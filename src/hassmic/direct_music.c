@@ -158,12 +158,12 @@ static int find(const char *name, const char *artist, unsigned types, struct ite
 
 /* ---------------------------------------------------------------- the AIs' tool */
 
-static void started(struct buf *b, struct rooms *o, const char *id, const struct limit *l, const char *close)       /* "rooms" and whether it is heard */
+static void started(struct buf *b, struct rooms *o, const char *id, const struct limit *l, int asked)       /* "rooms" and whether it is heard; ASKED: it is what was asked for */
 {
     int i, on = comes(o, id, "", PLAYS_MS, l, &i);
     if (i >= 0) { puts_(b, ","); put_rooms(b, o, i); }
     if (!on) puts_(b, ",\"note\":\"Music Assistant took it, but no sound came yet: say so\"");
-    puts_(b, close);
+    puts_(b, "}"); if (on && asked) put_as_asked(b);
 }
 static void play(struct rooms *o, int at, const char *name, const char *artist, const char *kind, const struct limit *l, struct buf *b)
 {
@@ -190,8 +190,8 @@ static void play(struct rooms *o, int at, const char *name, const char *artist, 
             if (rc) continue;
             puts_(b, "{\"playing\":"); put_json(b, t[i].name); if (t[i].by[0]) { puts_(b, ",\"by\":"); put_json(b, t[i].by); }
             puts_(b, ",\"kind\":"); put_json(b, kinds[t[i].kind].said);
-            if (!t[i].exact || (pass && types)) puts_(b, ",\"exactly_that\":false");
-            started(b, o, id, l, "}");
+            const int exact = t[i].exact && !(pass && types); if (!exact) puts_(b, ",\"exactly_that\":false");
+            started(b, o, id, l, exact);
             goto out;
         }
     }
@@ -269,11 +269,11 @@ void music_tool(const struct json *j, int a, const struct limit *l, struct buf *
             if (command("player_queues/transfer", &q, l, b)) goto out;
             puts_(b, "{\"done\":true");
         }
-        started(b, o, id, l, "}");
+        started(b, o, id, l, 1);
     } else if (!strcmp(act, "stop") || !strcmp(act, "next") || !strcmp(act, "previous")) {
         const int stop = *act == 's'; struct buf q;
         if (o->r[at].here) {                /* whatever plays here, from wherever */
-            if (music_do(stop ? "pause" : act)) puts_(b, "{\"done\":true}"); else put_error(b, "nothing plays here");
+            if (music_do(stop ? "pause" : act)) { puts_(b, "{\"done\":true}"); put_as_asked(b); } else put_error(b, "nothing plays here");
             goto out;
         }
         if (!state(o, at)) { put_error(b, "nothing plays there"); goto out; }
@@ -282,7 +282,7 @@ void music_tool(const struct json *j, int a, const struct limit *l, struct buf *
             queue_of(id, to, sizeof to, l); q = arg("queue_id", to); puts_(&q, "}");
             if (command(stop ? "player_queues/pause" : *act == 'n' ? "player_queues/next" : "player_queues/previous", &q, l, b)) goto out;
         }
-        puts_(b, "{\"done\":true}");
+        puts_(b, "{\"done\":true}"); put_as_asked(b);
     } else put_error(b, "do is play, add_room, move, stop, next, previous or now");
 out:
     free(o);

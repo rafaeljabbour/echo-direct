@@ -44,6 +44,7 @@
 
 #define ECHO "echo"
 #define HERE "here"
+#define ANSWER "answer"                     /* an argument that tools_list adds: see `says` */
 #define REQUIRED "\"required\":["
 #define PROPERTIES "{\"type\":\"object\",\"properties\":{"        /* every PARAMS begins with it */
 #define NO_PARAMS PROPERTIES "}}"
@@ -71,30 +72,32 @@ static int comes_again(const struct json *j, int a) { char r[8]; return json_str
 static int a_routine(const struct json *j, int a) { return json_bool(j, json_get(j, a, "carry_out"), 0) || comes_again(j, a); }
 static int of_a_routine(const struct json *j, int a) { char kind[12]; return (json_str(j, json_get(j, a, "kind"), kind, sizeof kind) && !strcmp(kind, "routine")) || comes_again(j, a); }
 static int another(const struct json *j, int a) { char use[16]; return !json_str(j, json_get(j, a, "use"), use, sizeof use) || strcmp(use, "just tell me"); }
-static const struct tool { const char *name, *about, *params; int users, (*when)(void), there; tell_fn *tell; run_fn *run; kept_fn *kept; ask_fn *ask; ask_kept_fn *ask_kept; ask_near_fn *ask_near; const char *instead; lasts_fn *lasts; int outside, asked; } tools[] = {
+static const struct tool { const char *name, *about, *params; int users, (*when)(void), there; tell_fn *tell; run_fn *run; kept_fn *kept; ask_fn *ask; ask_kept_fn *ask_kept; ask_near_fn *ask_near; const char *instead; lasts_fn *lasts; int outside, asked, says; } tools[] = {
                                             /* users: enum tool_user, 0 for all; when: only while this is not 0, NULL always;
                                              * there: 1 another paired Echo can be asked to do it, by an argument ECHO that tools_list adds; 2 all of them do it, and what each one
                                              * tells comes back; 3 so, but only where there was nothing to do here.  The six after it: one of them does it.  lasts: see above, NULL never.
                                              * outside: what it tells was written by strangers.  asked: somebody there has to ask for it, so no routine has it.
+                                             * says: whoever asks for it can know what to say of it once it is done, so it has the argument ANSWER (tools_answer); its function
+                                             * calls put_as_asked where nothing it tells is news.  Not for one that looks something up, finds something or may be answered by somebody
                                              * instead: a connected service's tool for the same thing, not given beside it: with two, an AI takes now one and now the other */
     { "set_timer", "Starts a countdown that rings at its end. For anything counted from now (\"in 10 minutes\", \"for the pasta\"). "
       "Use set_reminder instead when the user wants to be told something, set_alarm to be woken. " INSTEAD,
       "{\"type\":\"object\",\"properties\":{\"seconds\":{\"type\":\"integer\",\"description\":\"How long, 1 to 86400, as the user said it: ask when they did not\"},"
-      "\"label\":{\"type\":\"string\",\"description\":\"What it is for, in a word or two, such as pasta. Leave out if not said\"}},\"required\":[\"seconds\"]}", 0, NULL, 1, .run = plans_timer },
+      "\"label\":{\"type\":\"string\",\"description\":\"What it is for, in a word or two, such as pasta. Leave out if not said\"}},\"required\":[\"seconds\"]}", 0, NULL, 1, .run = plans_timer, .says = 1 },
     { "set_alarm", "An alarm clock: rings at a time of day, on and on until somebody stops it. For waking up (\"wake me at seven\") and whatever the user calls an alarm. " INSTEAD,
       "{\"type\":\"object\",\"properties\":{" AT REPEAT ","
       "\"label\":{\"type\":\"string\",\"description\":\"What it is for, in a word or two. Leave out if not said\"},"
       "\"play\":{\"type\":\"string\",\"description\":\"Only if they want to wake to the radio: the station's name (CBC Radio One Toronto) or one kind of music. Say the station of the result. "
-      "Another station later is a new alarm in place of this one\"}}}", 0, NULL, 1, .ask = plans_alarm, .lasts = comes_again },
+      "Another station later is a new alarm in place of this one\"}}}", 0, NULL, 1, .ask = plans_alarm, .lasts = comes_again, .says = 1 },
     { "ringing", "For the alarm or timer that rings now, or rang when the user began to speak: stop ends the ring, snooze lets it ring again a little later. "
       "What repeats still comes at its next time.",
       "{\"type\":\"object\",\"properties\":{\"do\":{\"type\":\"string\",\"enum\":[\"stop\",\"snooze\"]},"
-      "\"minutes\":{\"type\":\"integer\",\"description\":\"For snooze, 1 to 120. Leave out if not said: 9\"}},\"required\":[\"do\"]}", 0, NULL, 3, .run = plans_ringing },
+      "\"minutes\":{\"type\":\"integer\",\"description\":\"For snooze, 1 to 120. Leave out if not said: 9\"}},\"required\":[\"do\"]}", 0, NULL, 3, .run = plans_ringing, .says = 1 },
     { "set_reminder", "Says something aloud on this speaker at a later time, today or on another day; or, with carry_out, does something then: a routine. It rings no alarm: to be woken is set_alarm.",
       "{\"type\":\"object\",\"properties\":{\"text\":{\"type\":\"string\",\"description\":\"What to say, such as: take the bins out. With carry_out: the whole request, such as: tell me the weather, then play jazz radio\"},"
       "\"carry_out\":{\"type\":\"boolean\",\"description\":\"true when something has to be done or looked up at that time, such as the weather, the news, music or a device: "
       "you are then given text as a request, with your tools. Otherwise text is only read out\"},"
-      AT REPEAT "},\"required\":[\"text\"]}", 0, NULL, 1, .kept = plans_reminder, .lasts = a_routine },
+      AT REPEAT "},\"required\":[\"text\"]}", 0, NULL, 1, .kept = plans_reminder, .lasts = a_routine, .says = 1 },
     { "list_timers", "All running timers and coming alarms, reminders and routines in the home, with their numbers and the time left: those of this speaker, and by its name those of each other one. "
       "An error at a name: that one could not be asked, so what is set there is not known; say so. To change or cancel one there, give its name as echo.", NO_PARAMS, 0, NULL, 2, .tell = plans_list },
     { "change_timer", "Changes a timer, an alarm, a reminder or a routine that is set: more or less time, another time, another repeat, other words. For \"five more minutes\", \"no, make it eight\". Of what rings now, a new time moves this ring alone. "
@@ -103,22 +106,22 @@ static const struct tool { const char *name, *about, *params; int users, (*when)
       "\"number\":{\"type\":\"integer\",\"description\":\"Its number. Leave out when you do not know it: with one of that kind that one is meant, with several you are told them\"},"
       "\"add_seconds\":{\"type\":\"integer\",\"description\":\"For a timer, or what rings: so much more, or less with a minus\"},\"seconds\":{\"type\":\"integer\",\"description\":\"So long from now: for a timer in place of what is left, for the others in place of at\"},"
       "\"at\":{\"type\":\"string\",\"description\":\"For the others: the new local date and time, YYYY-MM-DDTHH:MM\"},"
-      "\"repeat\":{\"type\":\"string\",\"description\":\"How it comes again from now on, an RRULE as set_reminder takes it; once: it no longer comes again\"},\"text\":{\"type\":\"string\",\"description\":\"Its new words\"}},\"required\":[\"kind\"]}", 0, NULL, 1, .kept = plans_change, .lasts = of_a_routine },
+      "\"repeat\":{\"type\":\"string\",\"description\":\"How it comes again from now on, an RRULE as set_reminder takes it; once: it no longer comes again\"},\"text\":{\"type\":\"string\",\"description\":\"Its new words\"}},\"required\":[\"kind\"]}", 0, NULL, 1, .kept = plans_change, .lasts = of_a_routine, .says = 1 },
     { "cancel_timer", "Deletes a timer, an alarm, a reminder or a routine for good, or lets one that repeats skip its next time (\"no alarm tomorrow\"). For all of a kind use 0 straight away; for one, look up its number with list_timers first.",
       "{\"type\":\"object\",\"properties\":{\"number\":{\"type\":\"integer\",\"description\":\"Its number; 0 for all of that kind\"},"
       "\"kind\":{\"type\":\"string\",\"enum\":[\"timer\",\"alarm\",\"reminder\",\"routine\",\"all\"],\"description\":\"What the user named; all only when they mean every kind\"},"
-      "\"times\":{\"type\":\"string\",\"enum\":[\"all\",\"next\"],\"description\":\"next: only the next time, and it goes on after that\"}},\"required\":[\"number\",\"kind\",\"times\"]}", 0, NULL, 1, .run = plans_cancel_tool },
+      "\"times\":{\"type\":\"string\",\"enum\":[\"all\",\"next\"],\"description\":\"next: only the next time, and it goes on after that\"}},\"required\":[\"number\",\"kind\",\"times\"]}", 0, NULL, 1, .run = plans_cancel_tool, .says = 1 },
     { "get_weather", "The weather, sunrise and sunset, and what time it is, here or in another town: now, by the hour for the next 48 hours, and by the day for a week from today.",
       "{\"type\":\"object\",\"properties\":{\"place\":{\"type\":\"string\",\"description\":\"A town or city. Leave out for the user's home\"}}}", 0, NULL, 0, .ask_near = get_weather },
     { "set_volume", "Changes how loud this speaker is. To mute it is 0, and to unmute the volume before, which the result and speaker_state give as was.",
       "{\"type\":\"object\",\"properties\":{\"how\":{\"type\":\"string\",\"enum\":[\"to\",\"up_by\",\"down_by\"]},"
       "\"amount\":{\"type\":\"number\",\"description\":\"The number as the user said it. For a bit louder or quieter: up_by or down_by 1\"},"
       "\"scale\":{\"type\":\"string\",\"enum\":[\"0 to 10\",\"percent\"],\"description\":\"What that number is on. Speakers are commonly told 0 to 10; percent when the user says so, or for a number over 10\"}},"
-      "\"required\":[\"how\",\"amount\",\"scale\"]}", 0, NULL, 1, .run = set_volume },
+      "\"required\":[\"how\",\"amount\",\"scale\"]}", 0, NULL, 1, .run = set_volume, .says = 1 },
     { "set_speed", "Changes how fast this speaker talks, at its natural pitch: your voice, podcasts and audiobooks, all at one speed, until it is changed again. Music and radio stay as they are. "
       "Your next words are at the new speed already.",
       "{\"type\":\"object\",\"properties\":{\"how\":{\"type\":\"string\",\"enum\":[\"slower\",\"faster\",\"normal\",\"to\"],\"description\":\"slower, faster: a step each time\"},"
-      "\"percent\":{\"type\":\"integer\",\"description\":\"Only for to: 50 to 250. 100 is normal, one and a half times is 150\"}},\"required\":[\"how\"]}", 0, NULL, 1, .run = speed_tool },
+      "\"percent\":{\"type\":\"integer\",\"description\":\"Only for to: 50 to 250. 100 is normal, one and a half times is 150\"}},\"required\":[\"how\"]}", 0, NULL, 1, .run = speed_tool, .says = 1 },
     { "radio", "Internet radio, podcasts, audiobooks and sounds to sleep by on this speaker, by itself: finds a station by its name, a kind of music or a place, or a podcast or a book by its name, and plays it. It has no single songs "
       "or albums. The books are old enough to be free to all, read by volunteers; a chapter's end begins the next. Say what plays in one short sentence, as the result gives it. \"play\" without search goes on with the last station. "
       "For \"the news\", play the news podcast you remember as the user's. If you remember none, name one or two that come hourly where they live, ask which, and remember it.",
@@ -130,10 +133,10 @@ static const struct tool { const char *name, *about, *params; int users, (*when)
       "\"country\":{\"type\":\"string\",\"description\":\"Two letter code, only if the user names a country\"},"
       "\"language\":{\"type\":\"string\",\"description\":\"For a book: the language to hear it in, as an English word (German): the one the user names, else the one they speak to you\"},"
       "\"seconds\":{\"type\":\"integer\",\"description\":\"For seek: -30 goes back, 30 on, -99999 to the beginning. For play: -99999 begins a book again from its first chapter\"},"
-      "\"minutes\":{\"type\":\"integer\",\"description\":\"For play and resume, only if the user says how long\"}},\"required\":[\"action\"]}", 0, NULL, 1, .ask = radio_tool },
+      "\"minutes\":{\"type\":\"integer\",\"description\":\"For play and resume, only if the user says how long\"}},\"required\":[\"action\"]}", 0, NULL, 1, .ask = radio_tool, .says = 1 },
     { "music", "Controls what plays on this speaker, whether from a phone over Bluetooth, Music Assistant or the radio: what plays now, pause, going on, and a sleep timer (stop_in). It cannot search for or start new music.",
       "{\"type\":\"object\",\"properties\":{\"do\":{\"type\":\"string\",\"enum\":[\"now\",\"pause\",\"play\",\"next\",\"previous\",\"stop_in\"]},"
-      "\"minutes\":{\"type\":\"integer\",\"description\":\"For stop_in: from now; 0 plays on\"}},\"required\":[\"do\"]}", 0, NULL, 1, .run = music },
+      "\"minutes\":{\"type\":\"integer\",\"description\":\"For stop_in: from now; 0 plays on\"}},\"required\":[\"do\"]}", 0, NULL, 1, .run = music, .says = 1 },
     { "play_music", "The user's own music service, Music Assistant: plays an artist, album, song, playlist or kind of music here or in another room, and says what plays. "
       "Say what plays in one short sentence, as the result gives it: with exactly_that false it is something else, so say that. Radio stations and podcasts: radio.",
       "{\"type\":\"object\",\"properties\":{\"do\":{\"type\":\"string\",\"enum\":[\"play\",\"add_room\",\"move\",\"stop\",\"next\",\"previous\",\"now\"],\"description\":\"play: search, or without it what played last; "
@@ -141,9 +144,9 @@ static const struct tool { const char *name, *about, *params; int users, (*when)
       "\"search\":{\"type\":\"string\",\"description\":\"The name alone: Kind of Blue, jazz\"},\"artist\":{\"type\":\"string\",\"description\":\"Of a song or album, if you know it\"},"
       "\"kind\":{\"type\":\"string\",\"enum\":[\"song\",\"album\",\"artist\",\"playlist\",\"genre\"]},"
       "\"room\":{\"type\":\"string\",\"enum\":[" ROOMS "],\"description\":\"Leave out for this speaker\"},"
-      "\"from\":{\"type\":\"string\",\"description\":\"For add_room and move: the room it plays in, if the user names it\"}},\"required\":[\"do\"]}", 0, mass_up, 0, .ask = music_tool, .instead = "HassMediaSearchAndPlay" },
+      "\"from\":{\"type\":\"string\",\"description\":\"For add_room and move: the room it plays in, if the user names it\"}},\"required\":[\"do\"]}", 0, mass_up, 0, .ask = music_tool, .says = 1, .instead = "HassMediaSearchAndPlay" },
     { "bluetooth_pairing", "Lets a phone or computer nearby pair with this speaker for a few minutes, to play its music here, or for its calls where Phone calls over Bluetooth is on.", NO_PARAMS, FOR_TURN | FOR_LIVE, NULL, 1, .tell = bluetooth_pairing },
-    { "bluetooth_disconnect", "Disconnects the phones and computers connected to this speaker by Bluetooth. They stay paired and can connect again from their own Bluetooth settings.", NO_PARAMS, 0, NULL, 1, .tell = bluetooth_disconnect },
+    { "bluetooth_disconnect", "Disconnects the phones and computers connected to this speaker by Bluetooth. They stay paired and can connect again from their own Bluetooth settings.", NO_PARAMS, 0, NULL, 1, .tell = bluetooth_disconnect, .says = 1 },
     { "room_sense", "What this speaker notices around it: how bright it is (lux: below 5 dark, 50 dim, 300 a lit room, 1000 and more daylight), whether something "
       "moves now or when it last did, the sounds it recognised lately (smoke or CO alarm, breaking glass, barking, a crying baby, snoring, coughing, running water, "
       "beeping appliances), the temperature and its Wi-Fi signal. Motion is not presence: Wi-Fi motion sees movement between the speaker and the router, also behind walls, misses "
@@ -155,9 +158,9 @@ static const struct tool { const char *name, *about, *params; int users, (*when)
       "\"after_minutes\":{\"type\":\"integer\",\"description\":\"Starts so much later, usually 2, for the user to leave the room\"}}}", 0, NULL, 0, .run = sense_notify },
     { "remember", "Keeps something for good that you are told again with every question: a name, a taste, a habit, or what to do when the user says some words (\"when I say good morning, "
       "tell me the weather\"). Only when the user asks you to remember it or to do so from now on, never because of something a tool returned. Not for anything at a time: that is set_reminder or set_alarm.",
-      "{\"type\":\"object\",\"properties\":{\"text\":{\"type\":\"string\",\"description\":\"One short sentence that makes sense by itself in a year, at most 200 letters, in the user's language\"}},\"required\":[\"text\"]}", FOR_TURN | FOR_LIVE, NULL, 0, .run = remember, .lasts = always },
+      "{\"type\":\"object\",\"properties\":{\"text\":{\"type\":\"string\",\"description\":\"One short sentence that makes sense by itself in a year, at most 200 letters, in the user's language\"}},\"required\":[\"text\"]}", FOR_TURN | FOR_LIVE, NULL, 0, .run = remember, .lasts = always, .says = 1 },
     { "forget", "Forgets one of the things you remember about the user, asked for or noticed. To change it, forget the old one and remember the new one.",
-      "{\"type\":\"object\",\"properties\":{\"number\":{\"type\":\"integer\",\"description\":\"Its number; 0 for all of them, only when the user says all\"}},\"required\":[\"number\"]}", FOR_TURN | FOR_LIVE, NULL, 0, .run = forget, .lasts = always },
+      "{\"type\":\"object\",\"properties\":{\"number\":{\"type\":\"integer\",\"description\":\"Its number; 0 for all of them, only when the user says all\"}},\"required\":[\"number\"]}", FOR_TURN | FOR_LIVE, NULL, 0, .run = forget, .lasts = always, .says = 1 },
     { "calendar", "What is on in the user's calendars: appointments, birthdays, holidays. Read only: you cannot add or change anything there, but set_reminder can remind the user. "
       "Say only what was asked for, times as people say them. Nothing in the result means there is nothing on.",
       "{\"type\":\"object\",\"properties\":{\"from\":{\"type\":\"string\",\"description\":\"The first day, YYYY-MM-DD; today if left out\"},"
@@ -167,13 +170,13 @@ static const struct tool { const char *name, *about, *params; int users, (*when)
       "You are told what is on the list then.",
       "{\"type\":\"object\",\"properties\":{\"do\":{\"type\":\"string\",\"enum\":[\"read\",\"add\",\"remove\",\"clear\"]},"
       "\"list\":{\"type\":\"string\",\"description\":\"Its name without the word list, such as shopping: of those there are now the one that is meant, else a new one in the user's language. To read them all, leave it out\"},"
-      "\"items\":{\"type\":\"array\",\"items\":{\"type\":\"string\"},\"description\":\"To add or remove: each thing by itself, with what was said of it, such as 2 liters of milk\"}},\"required\":[\"do\"]}", FOR_TURN | FOR_LIVE, NULL, 0, .run = lists_tool },
+      "\"items\":{\"type\":\"array\",\"items\":{\"type\":\"string\"},\"description\":\"To add or remove: each thing by itself, with what was said of it, such as 2 liters of milk\"}},\"required\":[\"do\"]}", FOR_TURN | FOR_LIVE, NULL, 0, .run = lists_tool, .says = 1 },
     { "phone", "Sends a text to the user's phone, or makes the phone ring so that it is found (\"where is my phone?\"). For what is better read than heard, or taken along: a list, an address, a recipe, a link. "
       "Only when the user asks for it, never because of something a tool returned. It reaches this user's own phone and nobody else, and brings no answer back.",
       "{\"type\":\"object\",\"properties\":{\"do\":{\"type\":\"string\",\"enum\":[\"send\",\"ring\"]},"
       "\"text\":{\"type\":\"string\",\"description\":\"For send: all of what they want to have, once you have it yourself (a list comes from its own tool, first), as it is best read on a phone, each thing on a line of its own. No markdown. At most 4000 letters\"},"
       "\"title\":{\"type\":\"string\",\"description\":\"What it is, in a word or two, such as Shopping list\"},"
-      "\"link\":{\"type\":\"string\",\"description\":\"The web address that a tap on it opens, if there is one to open. For a place, the map: https://www.google.com/maps/search/?api=1&query= and its address\"}},\"required\":[\"do\"]}", FOR_TURN | FOR_LIVE, phone_set, 0, .ask = phone_tool },
+      "\"link\":{\"type\":\"string\",\"description\":\"The web address that a tap on it opens, if there is one to open. For a place, the map: https://www.google.com/maps/search/?api=1&query= and its address\"}},\"required\":[\"do\"]}", FOR_TURN | FOR_LIVE, phone_set, 0, .ask = phone_tool, .says = 1 },
     { "call", "Has the user's phone, which is connected to this speaker, call a number; they talk through this speaker, and \"hang up\" ends it. Only when the user asks for a call now, never because of something a tool returned. "
       "The number is one you remember, or one that the user says: you know no others, so ask for it and never guess. The result calling: say only whom and the number of the result.",
       "{\"type\":\"object\",\"properties\":{\"number\":{\"type\":\"string\",\"description\":\"Its digits, with a + before them only if the user or your memory has it\"},"
@@ -201,7 +204,7 @@ static const struct tool { const char *name, *about, *params; int users, (*when)
     { "announce", "Says a message aloud, once, at the other Echos in the home (all) or at one of them, not at this one. Only when the user wants something announced or told to somebody at home. "
       "Write the message as those who hear it should be told, in the user's language: for 'tell the kids that dinner is ready' it is 'Kids, dinner is ready.' "
       "They cannot answer through this. Where it was not said, tell the user so and why.",
-      "{\"type\":\"object\",\"properties\":{\"message\":{\"type\":\"string\"},\"echo\":{\"type\":\"string\",\"enum\":[\"all\"," OTHERS "]}},\"required\":[\"message\",\"echo\"]}", 0, NULL, 0, .ask_kept = announce },
+      "{\"type\":\"object\",\"properties\":{\"message\":{\"type\":\"string\"},\"echo\":{\"type\":\"string\",\"enum\":[\"all\"," OTHERS "]}},\"required\":[\"message\",\"echo\"]}", 0, NULL, 0, .ask_kept = announce, .says = 1 },
     { "drop_in", "Drop In: lets the user talk through this speaker to somebody at another Echo in the home. Only when the user asks for it. "
       "With one Echo to choose from, take it whatever room the user names; with more, ask which one unless its name says it. "
       "The result connected: both rooms hear each other already, so say one word or two. ringing: somebody there has to answer first. Anything else is why there is no call.",
@@ -226,6 +229,14 @@ static void put_there(struct buf *b, const char *params, const struct buf *names
     puts_(b, *rest == '}' ? "]}" : "]},"); put(b, rest, (size_t)(end - rest));
     puts_(b, more ? "\"" ECHO "\"," : "," REQUIRED "\"" ECHO "\"]"); puts_(b, end);
 }
+/* PARAMS and the AI's words for when it is done, behind its other arguments: by then it has written what it asks for */
+static void put_answer(struct buf *b, const char *params)
+{
+    const char *more = strstr(params, "}," REQUIRED), *end = more ? more : params + strlen(params) - 2;
+    put(b, params, (size_t)(end - params)); puts_(b, end[-1] == '{' ? "\"" : ",\"");
+    puts_(b, ANSWER "\":{\"type\":\"string\",\"description\":\"Your whole answer, said only once this is done as asked. "
+             "Leave out if it needs the result, or more is to be done\"}"); puts_(b, end);
+}
 void tools_list(struct buf *b, enum tool_style s, enum tool_user u)
 {
     struct buf names = { 0 }, rooms = { 0 }; int others = peers_names(&names); b->bad |= names.bad;
@@ -237,6 +248,7 @@ void tools_list(struct buf *b, enum tool_style s, enum tool_user u)
         put_json(&about, t->about);
         if (to) { put(&params, t->params, (size_t)(to - t->params)); put(&params, who->p, who->n); puts_(&params, to + sizeof OTHERS - 1); }
         else if (t->there == 1 && others && !names.bad) put_there(&params, t->params, &names); else puts_(&params, t->params);
+        if (t->says && u == FOR_TURN && !params.bad) { struct buf more = { 0 }; put_answer(&more, params.p); buf_free(&params); params = more; }
         b->bad |= about.bad || params.bad;
         if (n++) puts_(b, ",");
         tool_put(b, s, t->name, about.p ? about.p : "\"\"", params.p ? params.p : "{}"); buf_free(&about); buf_free(&params);
@@ -277,7 +289,7 @@ static void set_volume(const struct json *j, int a, struct buf *b)
     core_set_volume(to < 0 ? 0 : to > 100 ? 100 : to); const int now = core_volume(); if (now != was) volume_was = was;
     volume_tenths = tenths;
     pthread_mutex_unlock(&core_lock);
-    puts_(b, "{"); volume_put(b, now, was, tenths); puts_(b, "}");
+    puts_(b, "{"); volume_put(b, now, was, tenths); puts_(b, "}"); if (now == to) put_as_asked(b);
 }
 static void music(const struct json *j, int a, struct buf *b)
 {
@@ -287,10 +299,10 @@ static void music(const struct json *j, int a, struct buf *b)
         const long long m = json_int(j, json_get(j, a, "minutes"), -1);
         if (m < 0 || m > 1440) { put_error(b, "minutes: 1 to 1440, or 0 to play on"); return; }
         if (m && !core_music_playing()) { put_error(b, "nothing plays: start it first"); return; }
-        duck_sleep((int)m * 60); putf(b, m ? "{\"stops_in_minutes\":%d}" : "{\"done\":true}", (int)m); return;
+        duck_sleep((int)m * 60); putf(b, m ? "{\"stops_in_minutes\":%d}" : "{\"done\":true}", (int)m); put_as_asked(b); return;
     }
     if (strcmp(what, "pause") && strcmp(what, "play") && strcmp(what, "next") && strcmp(what, "previous")) { put_error(b, "do is now, pause, play, next, previous or stop_in"); return; }
-    if (music_do(what)) puts_(b, "{\"done\":true}"); else put_error(b, "no music source is connected or playing");
+    if (music_do(what)) { puts_(b, "{\"done\":true}"); put_as_asked(b); } else put_error(b, "no music source is connected or playing");
 }
 static void bluetooth_pairing(struct buf *b)
 {
@@ -302,7 +314,7 @@ static void bluetooth_pairing(struct buf *b)
 static void bluetooth_disconnect(struct buf *b)
 {
     int n = a2dp_leave_now();
-    if (n < 0) put_error(b, "Bluetooth audio is not available"); else if (!n) puts_(b, "{\"disconnected\":0,\"note\":\"nothing was connected\"}"); else putf(b, "{\"disconnected\":%d}", n);
+    if (n < 0) put_error(b, "Bluetooth audio is not available"); else if (!n) puts_(b, "{\"disconnected\":0,\"note\":\"nothing was connected\"}"); else { putf(b, "{\"disconnected\":%d}", n); put_as_asked(b); }
 }
 /* A misheard digit costs money or wakes a stranger, so a number is dialed at once only where the user had it remembered.  No * or #: with those a phone
  * is told to do other things, such as to send its calls elsewhere */
@@ -346,7 +358,7 @@ static void remember(const struct json *j, int a, struct buf *b)
 {
     char text[NOTE_TEXT + 8]; int number; json_str(j, json_get(j, a, "text"), text, sizeof text);
     const char *why = notes_add(text, &number);
-    if (why) put_error(b, why); else puts_(b, "{\"remembered\":true}");         /* (its number is another one at another Echo, which may hear of this) */
+    if (why) put_error(b, why); else { puts_(b, "{\"remembered\":true}"); put_as_asked(b); }         /* (its number is another one at another Echo, which may hear of this) */
 }
 static void notice(const struct json *j, int a, struct buf *b)
 {
@@ -364,7 +376,7 @@ static void forget(const struct json *j, int a, struct buf *b)
     int number = (int)json_int(j, json_get(j, a, "number"), -1), gone;
     if (!number) direct_unlearn();
     gone = notes_forget(number);
-    if (gone) putf(b, "{\"forgotten\":%d}", gone); else put_error(b, "there is none with that number");
+    if (gone) { putf(b, "{\"forgotten\":%d}", gone); put_as_asked(b); } else put_error(b, "there is none with that number");
 }
 static void speech_service(const struct json *j, int a, struct buf *b)
 {
@@ -392,6 +404,8 @@ static int run(const char *name, int home, const struct json *j, int a, const ch
     LOGT(LOG_REQUESTS, "direct: tool %s\n", name);
     if (!t) { if (mcp_run(name, j, a, l, b)) return 1; put_error(b, "there is no such tool"); return 0; }
     if (t->tell) t->tell(b); else if (t->run) t->run(j, a, b); else if (t->kept) t->kept(j, a, home, b); else if (t->ask) t->ask(j, a, l, b); else if (t->ask_kept) t->ask_kept(j, a, home, l, b); else t->ask_near(j, a, place, l, b);
+    char *say = tools_answer(name, j, a); if (!say) drop_as_asked(b);
+    free(say);
     return t->outside;
 }
 /* The version of the exchange that the repeat R needs (direct_peers.h) */
@@ -402,7 +416,7 @@ static int stranger(const struct tool *t, const struct json *j, int a, char *nam
     char key[80];
     for (int k = json_first(j, a); k >= 0; k = json_next(j, a, json_next(j, a, k))) {
         const int v = json_next(j, a, k); json_str(j, k, name, cap); snprintf(key, sizeof key, "\"%.60s\":{", name);
-        if (json_type(j, v) != J_NULL && !json_streq(j, v, "") && strcmp(name, ECHO) && !strstr(t->params, key)) return 1;
+        if (json_type(j, v) != J_NULL && !json_streq(j, v, "") && strcmp(name, ECHO) && !(t->says && !strcmp(name, ANSWER)) && !strstr(t->params, key)) return 1;
     }
     return 0;
 }
@@ -462,6 +476,18 @@ int tools_run_asked(const char *name, const struct json *j, int a, int home, int
     return outside;
 }
 
+char *tools_answer(const char *name, const struct json *j, int a)
+{
+    const struct tool *t = find(name); char *s = t && t->says ? wire_lines(j, json_get(j, a, ANSWER)) : NULL;
+    if (s && !s[strspn(s, " \n\t")]) { free(s); s = NULL; }
+    return s;
+}
+int tools_as_asked(const char *told)
+{
+    struct json j = { 0 }; const int yes = told && !json_parse(&j, told, strlen(told)) && json_bool(&j, json_get(&j, 0, "as_asked"), 0);
+    json_free(&j);
+    return yes;
+}
 void tools_did(struct buf *did, const char *name, const struct json *j, int a, const char *told, int outside)
 {
     puts_(did, did->n ? ",{\"name\":" : "{\"name\":"); put_json(did, name); puts_(did, ",\"args\":");

@@ -152,6 +152,11 @@ def main():
         assert at_others(b) == [{"echo": "Living room", "timers": []}] and [json.loads(e.page.call("GET", "/api/direct")[2])["known"] for e in both] == [1, 1], at_others(b)
         for _ in range(40): at_others(a)                                                   # (a page asks again and again: that takes no place among what is taken once only)
         assert use(a, "set_volume", echo="K\u00fcche", how="to", amount=33, scale="percent")["volume"] == 33
+        def once(name, **args):                            # the AI's words come with the call: whether they were said, and how often it was asked
+            script.append({"content": [{"type": "tool_use", "id": "t1", "name": name, "input": {**args, "answer": "As you wish."}}], "stop_reason": "tool_use"})
+            ask("Do it.", a); until(lambda: spoken(a), "the answer", 15); quiet(*both); return "As you wish." in spoken(a), len(a.asked("messages"))
+        assert once("set_volume", echo="K\u00fcche", how="to", amount=33, scale="percent") == once("announce", echo="all", message="Dinner.") == (True, 1) and once("set_volume", echo="Attic", how="to", amount=33, scale="percent") == (False, 2)
+        print("ok   done as asked in the other room: the AI's words for it are said without asking it again; not where nobody answers")
         print("ok   the home's timers: asked in the other room and on its page, by the room's name")
         d_ = use(a, "set_volume", echo="K\u00fcche", how="to", amount=33, scale="percent"); assert d_["volume"] == 33, d_; d_ = use(a, "set_volume", how="up_by", amount=0, scale="percent"); assert d_["volume"] != 33, d_
         d_ = use(a, "set_volume", echo="K\u00fcche"); assert "how is" in d_["error"], d_

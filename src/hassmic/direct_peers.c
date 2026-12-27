@@ -241,10 +241,10 @@ static void ask_all(struct answer *s, int n, const struct buf *q, const struct l
     for (int i = 0; i < n; i++) if (s[i].on) pthread_join(s[i].t, NULL);
 }
 static void answers_free(struct answer *s, int n) { for (int i = 0; i < n; i++) { json_free(&s[i].j); free(s[i].text); } }
-/* The Echo NAME, NULL: all others at the same time, asked for Q.  Into B, as JSON: where that is DONE and where not */
-static void tell(const char *name, const struct buf *q, const struct limit *l, const char *done, struct buf *b)
+/* The Echo NAME, NULL: all others at the same time, asked for Q.  Into B, as JSON: where that is DONE and where not.  1: at all of them */
+static int tell(const char *name, const struct buf *q, const struct limit *l, const char *done, struct buf *b)
 {
-    struct answer s[PEERS]; struct peer p[PEERS]; char node[64] = ""; int n = named(p, 0), k = 0;
+    struct answer s[PEERS]; struct peer p[PEERS]; char node[64] = ""; int n = named(p, 0), k = 0, missed = 0;
     if (name) peers_node(name, node);
     for (int i = 0; i < n; i++) if (!name || !strcmp(p[i].node, node)) s[k++] = (struct answer){ .from = p[i] };
     ask_all(s, k, q, l);
@@ -260,14 +260,17 @@ static void tell(const char *name, const struct buf *q, const struct limit *l, c
     }
     if (!k) puts_(b, ",\"error\":\"there is no such Echo now\"");
     puts_(b, "}");
+    for (int i = 0; i < k; i++) if (s[i].no[0]) missed = 1;
     answers_free(s, k);
+    return k && !missed;
 }
 static void put_from(struct buf *q, int home) { if (home) puts_(q, ",\"home\":true"); if (talk_outside()) puts_(q, ",\"outside\":true"); }      /* whose words they are: direct_talk.h */
 void peers_say(const char *name, const char *text, int home, const struct limit *l, struct buf *b)
 {
     char room[96]; struct buf q = { 0 }; web_note(room, sizeof room);
     puts_(&q, "\"do\":\"say\",\"from\":"); put_json(&q, room); puts_(&q, ",\"text\":"); put_json(&q, text); put_from(&q, home);
-    tell(name, &q, l, "said_at", b); buf_free(&q);
+    if (tell(name, &q, l, "said_at", b)) put_as_asked(b);
+    buf_free(&q);
 }
 static void put_tool(struct buf *q, const char *tool, const struct json *j, int args, int home)
 {

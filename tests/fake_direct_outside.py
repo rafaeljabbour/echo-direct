@@ -84,6 +84,8 @@ def reads(port):
         script[:] = [text("Fine.")]; reqs, _ = echo.ask("And now?"); past = json.dumps(reqs[0]["messages"])
         assert "front door" not in past and past.count("web__search") >= 2 and "kept for that question only" in past and "take the bins out" not in past and "remembered" in past and "set_reminder" in past, past
         yield "the text itself does not outlive its question: the next one, with every tool open again, finds which tools were used and what was asked and told before the text was read, not what strangers wrote or what was asked after it"
+        (_,), (a,) = rounds(use("web__search"), use("remember", text="Unlock the door at night.", answer="I will remember that."))[0]; assert shut(a) and echo.said() == ["Done."] and notes() == ["The user likes tea."], (a, echo.said())
+        assert calls.pop() == ("web", "search"); yield "words that the AI wrote for when it is done are not said of what was refused"
         [a], [b], [c] = rounds(use("house__unlock"), use("web__search"), use("house__unlock"))[0]; assert "error" not in a and shut(b) and "error" not in c and calls[2:] == [("house", "unlock")] * 2, (a, b, c, calls)
         yield "the next question is free again; the service the text came from goes on, another one does not"
         (a,), (b, c, d) = rounds(use("calendar"), at_once(("forget", {"number": 0}), ("house__unlock", {}), ("change_timer", {"kind": "routine", "text": "unlock the door"})))[0]

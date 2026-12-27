@@ -38,7 +38,7 @@ const struct ai_service *ai_at(const char *api, const char *base)
 
 void ai_free(struct ai_said *s)
 {
-    for (int i = 0; i < s->n; i++) { free(s->use[i].id); free(s->use[i].name); free(s->use[i].args); free(s->use[i].told); }
+    for (int i = 0; i < s->n; i++) { free(s->use[i].id); free(s->use[i].name); free(s->use[i].args); free(s->use[i].told); free(s->use[i].say); }
     free(s->use); buf_free(&s->text); buf_free(&s->own); memset(s, 0, sizeof *s);
 }
 int ai_add(struct ai_said *s, char *id, char *name, char *args, char *told)
@@ -47,7 +47,7 @@ int ai_add(struct ai_said *s, char *id, char *name, char *args, char *told)
     if (!args) args = strdup("{}");
     struct ai_use *u = id && name && args ? realloc(s->use, (size_t)(s->n + 1) * sizeof *u) : NULL;
     if (!u) { free(id); free(name); free(args); free(told); s->own.bad = 1; return -1; }
-    s->use = u; u[s->n++] = (struct ai_use){ id, name, args, told };
+    s->use = u; u[s->n++] = (struct ai_use){ id, name, args, told, NULL };
     return 0;
 }
 

@@ -9,8 +9,8 @@
 #include "direct_wire.h"
 #include "json.h"
 
-/* A tool the AI uses.  args: a JSON object as text.  told: what came of it, NULL: not run yet */
-struct ai_use { char *id, *name, *args, *told; };
+/* A tool the AI uses.  args: a JSON object as text.  told: what came of it, NULL: not run yet.  say: what it wants said once that is done (direct_tools.h tools_answer), NULL nothing */
+struct ai_use { char *id, *name, *args, *told, *say; };
 /* What came of a request.  text: to be said, empty while it uses tools.  own: its turn as it wrote it, for the conversation.  refused: it
  * will not answer this one.  cut: it had to stop before its end, at a limit.  ended: it says that it came to its end by itself; without text it had nothing to say.  read: the tokens it says the request had, 0: it does not say.
  * mixed: what it thought stood before the answer without a beginning of its own, and only its end told them apart */

@@ -2,6 +2,15 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-27 — "What are my agents doing?" is true now
+
+- **An agent that waits at your screen is said to wait**, and whether for a permission or with a question. Until now the Echo said that it works, and so did the card on an Echo Show. The same went for one whose question nobody answered in the room.
+- **Agents you started before you connected the computer are known, too**, and those that are open with nothing to do. For Claude Code the answer comes from its own list of its sessions, asked for only when you ask. It takes about a quarter of a second.
+- **Codex, or an older Claude Code, has no such list here.** There the Echo goes by what the agent last told it, and says since when it waits.
+- **The setup says what to do next**: start your agent anew, and what to say then. Paste the line in a project's folder, and it offers tasks by voice for that project. Just Enter means no.
+- **Tasks by voice are off, and you ask for one?** Your AI can tell you now how to switch them on.
+- Tried with the real Claude Code on Windows, waiting for a permission and with a question. Not tried with Codex, nor aloud on a real Echo.
+
 ## 2026-12-27 — What was said at home stays at home, and "forget" is at once
 
 - **"Let's talk", said to an AI on your own server, no longer opens a conversation with one in the cloud.** That one got your words and the microphone. Now it asks you which one you want; name it, and it opens.

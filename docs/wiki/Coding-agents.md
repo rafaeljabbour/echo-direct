@@ -6,11 +6,14 @@ the room, tells you when it is done, and takes a task from you by voice.
 ## Setting it up
 
 1. On the Echo's page: **AI** > **Coding agents** > **Connect a coding agent…**
-2. Paste the line it shows into a terminal on the computer where your coding agent runs, and answer its one question.
+2. Paste the line it shows into a terminal on the computer where your coding agent runs, and say yes. In the folder of a
+   project (a Git repository) it also offers [tasks by voice](#tasks-by-voice) for that project. Just Enter means no.
 3. The Echo says *"Your coding agents can reach you here now."*, and its page shows **Connected** with the computer's name.
 
-Start your coding agent anew after it. The Echo has to be in [direct mode](../direct.md) with an AI set up, where the
-computer can reach it.
+4. Start your coding agent anew, then say *"Alexa, what are my agents doing?"*
+
+The Echo speaks up by itself once you have been away from the keyboard for a minute. It has to be in [direct
+mode](../direct.md) with an AI set up, where the computer can reach it.
 
 The line puts a small program, the desk, into `.echo-desk` in your home folder. It runs without a window and starts with
 the computer. It goes to the Echo by itself, so nothing has to be opened on the computer, and it works inside WSL too.
@@ -35,7 +38,7 @@ agent's settings it changes its own lines only, where a new version needs others
 | *"The agent in shop asks: Postgres or SQLite? Say: answer shop, and then your answer."* | The agent asked [by itself](#an-agent-that-speaks-by-itself). |
 | "Alexa, answer shop: SQLite" | The agent gets your words and goes on. |
 | "Alexa, what did it say?" | The Echo reads a sentence or two of what the agent wrote last. |
-| "Alexa, what are my agents doing?" | Which wait and for what, which work, which finished lately. An Echo Show also has a card with a row for each project. |
+| "Alexa, what are my agents doing?" | Which wait and for what, which work, which are open with nothing to do, which finished lately. An Echo Show also has a card with a row for each project. |
 | "Alexa, ask shop to fix the failing test" | With [tasks by voice](#tasks-by-voice). The Echo says it back with a number. |
 | "Alexa, start 31" | The agent of that project begins. |
 | "Alexa, stop the agent in shop" | It ends, with what it had started. |
@@ -45,6 +48,10 @@ agent's settings it changes its own lines only, where a new version needs others
 - **Many agents at once keep the room quiet.** A project is a repository with its worktrees. You hear one question at a
   time, and "done" once for a project, when nothing has worked there for half a minute. An agent that only pauses for
   its subagents is not done.
+- **"What are my agents doing?" also knows the agents you started before you connected the computer.** For Claude Code the
+  desk reads `claude agents --json`, Claude Code's own list, when you ask. Codex has no such list here: there the desk goes by
+  what the agent told it last, and says since when it waits. So it does with an older Claude Code, or where the list takes
+  longer than two seconds.
 - **An app that starts Claude Code for you**, such as T3 Code, is heard too. Where it lets the agent do everything without
   asking, you only hear that it is done.
 
@@ -90,7 +97,7 @@ It is off at first because the agent takes the answer for yours: see [What a voi
 
 ## Tasks by voice
 
-This is off until you name a project, on the computer:
+This is off until you name a project, in the setup or later on the computer:
 
 ```
 ~/.echo-desk/desk work ~/code/shop
@@ -101,7 +108,8 @@ The folder's name is the name you say. Add `--tool codex` where Codex works. `de
 - **The agent runs with your own permission settings, and never with more.** What they allow without asking, it does. A
   command on [your list](#settings) is asked for in the room. Anything else is refused, and the Echo tells you so at the end.
 - **So it changes files only if your settings let it.** For Claude Code that is, for example,
-  `{"permissions": {"allow": ["Edit", "Write"]}}` in the project's `.claude/settings.local.json`.
+  `{"permissions": {"allow": ["Edit", "Write"]}}` in the project's `.claude/settings.local.json`. For Codex, by its
+  documentation, it is `sandbox_mode = "workspace-write"` in its `config.toml`; without it Codex only reads.
 - It goes on where the project's agent was. Say "anew" for a new one. One task for each project at a time.
 
 ## What a voice may do
@@ -156,6 +164,10 @@ A setting that is not in the file yet is added as a line of its own, for example
   Press **Connect another…** and paste the line there once more.
 - **The Echo no longer hears of an agent since the desk updated itself.** Start that agent anew. If it stays so, its
   settings are not where the desk looks for them (`desk.log` says so): press **Connect another…** and paste the new line.
+- **An agent at your screen is missing from "What are my agents doing?"** It is there a second or two after its start.
+  `desk.log` says when Claude Code's list could not be read. Then only agents that were started after you connected the
+  computer are known. Where `claude` is on the PATH of your terminal only, put its whole path into `desk.json`:
+  `"tools": {"claude": {"command": ["/path/to/claude"]}}`.
 - **"Done" is not said.** One agent of the project still counts as working: one that set itself a time to go on never
   is done, and one that was ended hard counts for half an hour.
 - **The Echo says that the number is wrong.** Say it again as you heard it. After the third wrong one, answer at your

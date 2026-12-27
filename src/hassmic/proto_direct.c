@@ -24,6 +24,7 @@
 #include "direct.h"
 #include "direct_buf.h"
 #include "direct_catalog.h"
+#include "direct_conf.h"
 #include "direct_fault.h"
 #include "direct_mcp.h"
 #include "direct_models.h"
@@ -131,171 +132,6 @@ static void audio(const void *pcm, size_t len)
     else pausing();
 }
 static void end(void) { if (mic_open) submit(JOB_ANSWER); }
-
-/* ---------------------------------------------------------------- state/direct.json */
-
-/* As read last by this thread: the worker's, or a request's to the settings page or its test, which free it (conf_free) */
-static __thread struct json conf; static __thread char *conf_text;
-
-static void state_path(char *out, size_t cap, const char *file)
-{
-    const char *d = getenv("HASSMIC_STATE");
-    snprintf(out, cap, "%s/%s", d ? d : "/data/local/hassmic/state", file);
-}
-static void conf_free(void) { json_free(&conf); memset(&conf, 0, sizeof conf); free(conf_text); conf_text = NULL; }
-static int conf_load(void)
-{
-    char p[300]; long n;
-    state_path(p, sizeof p, "direct.json");
-    conf_free();
-    FILE *f = fopen(p, "rb");
-    if (!f) { fprintf(stderr, "direct: no %s: %s\n", p, strerror(errno)); return -1; }
-    if (!fseek(f, 0, SEEK_END) && (n = ftell(f)) > 0 && n < 65536 && !fseek(f, 0, SEEK_SET) && (conf_text = malloc((size_t)n + 1))) {
-        size_t got = fread(conf_text, 1, (size_t)n, f); conf_text[got] = 0;
-        if (!json_parse(&conf, conf_text, got) && json_type(&conf, 0) == J_OBJ) { fclose(f); return 0; }
-    }
-    fclose(f); conf_free();
-    fprintf(stderr, "direct: %s is not valid JSON\n", p);
-    return -1;
-}
-/* For what the tools ask for, on whatever thread: the worker has the settings already, a live conversation and a program's request do not.  1: loaded now, conf_free() after it */
-static int conf_need(void) { return !conf.t && !conf_load(); }
-static const char *conf_str(int obj, const char *key, const char *def, char *out, size_t cap) { return field(&conf, obj, key, def, out, cap); }
-
-/* where OBJ's requests go, without the slash at its end */
-static const char *service_url(const struct json *j, int obj, char *out, size_t cap)
-{
-    char api[24], usual[256]; field(j, obj, "api", "openai", api, sizeof api);
-    field(j, obj, "url", catalog_url(strcmp(api, "anthropic") ? "openai" : api, usual, sizeof usual), out, cap);
-    for (size_t l = strlen(out); l && out[l - 1] == '/'; ) out[--l] = 0;
-    return out;
-}
-
-/* All that the settings ask a service for: AS "ai", "live", "listen" or "speak", O the entry that says where and how.  Listening
- * and speaking are always among them: without an entry (O -1) they go to OpenAI */
-#define ROUTES_MAX 12
-#define KEY_MAX 400
-#define USES (2 * ROUTES_MAX + 4)
-struct use { const char *as; int o; };
-enum { HEAR, SAY, THINK, LIVE };
-static const char *const parts[] = { "listen", "speak", "ai", "live" }, *const jobs[] = { "listen", "speak", "think", "live" };       /* as catalog.json calls them */
-static int part_of(const char *as) { int i = 0; while (strcmp(as, parts[i])) i++; return i; }
-static int uses(const struct json *j, struct use *u)
-{
-    int n = 0;
-    JSON_EACH(j, json_get(j, 0, "routes"), r) if (n < 2 * ROUTES_MAX) {
-        u[n++] = (struct use){ "ai", r };
-        if (json_get(j, r, "live") >= 0) u[n++] = (struct use){ "live", r };
-    }
-    for (int i = 0; i < 2; i++) {
-        int o = json_get(j, 0, parts[i]), second = json_get(j, o, "backup");
-        u[n++] = (struct use){ parts[i], o };
-        if (second >= 0) u[n++] = (struct use){ parts[i], second };
-    }
-    return n;
-}
-
-/* A key belongs to a service, which is its address: all that goes there uses it, and it goes nowhere else.  J has them in
- * "keys".  An entry may have one of its own instead (a second account): that key has a label in "keys", "own", and the
- * entry names it, wherever in the list it is.
- * Until 2026-12-26 each entry had its key in itself: the first one for an address is the service's then, another its
- * entry's own, whose label is its place among the uses of that file.  An entry that a save sends has a key just typed */
-static int take(const struct json *j, int obj, const char *key, int plain, char *out, size_t cap);
-static int key_for(const struct json *j, int obj, const char *url, char *out, size_t cap)
-{
-    char at[256];
-    if (!strcmp(service_url(j, obj, at, sizeof at), url) && !take(j, obj, "key", 1, out, cap) && out[0]) return 1;
-    out[0] = 0;
-    return 0;
-}
-static int key_at(const struct json *j, const char *url, char *out, size_t cap)        /* the service's.  1, or 0 and "" */
-{
-    struct use u[USES]; int n = uses(j, u);
-    JSON_EACH(j, json_get(j, 0, "keys"), k) if (json_get(j, k, "own") < 0 && key_for(j, k, url, out, cap)) return 1;
-    for (int i = 0; i < n; i++) if (json_get(j, u[i].o, "own") < 0 && key_for(j, u[i].o, url, out, cap)) return 1;
-    out[0] = 0;
-    return 0;
-}
-static int own_key(const struct json *j, const char *label, const char *url, char *out, size_t cap)        /* one that J has.  As key_at */
-{
-    struct use u[USES]; int n = uses(j, u), i = atoi(label);
-    JSON_EACH(j, json_get(j, 0, "keys"), k) if (json_streq(j, json_get(j, k, "own"), label)) return key_for(j, k, url, out, cap);
-    out[0] = 0;
-    return json_get(j, 0, "keys") < 0 && i >= 0 && i < n && key_for(j, u[i].o, url, out, cap);
-}
-static const char *own_label(int o, char *out, size_t cap)     /* of O's own key, "" where it uses the service's */
-{
-    char url[256], key[KEY_MAX], all[KEY_MAX]; struct use u[USES]; int n = uses(&conf, u), i = 0;
-    if (conf_str(o, "own", "", out, cap)[0] || !key_for(&conf, o, service_url(&conf, o, url, sizeof url), key, sizeof key)) return out;
-    key_at(&conf, url, all, sizeof all);
-    if (strcmp(key, all)) { while (i < n && u[i].o != o) i++; snprintf(out, cap, "%d", i); }
-    crypto_wipe(key, sizeof key); crypto_wipe(all, sizeof all);
-    return out;
-}
-static const char *service_key(int o, char *out, size_t cap)
-{
-    char url[256], own[20]; service_url(&conf, o, url, sizeof url);
-    if (own_label(o, own, sizeof own)[0]) own_key(&conf, own, url, out, cap); else key_at(&conf, url, out, cap);
-    return out;
-}
-
-static const struct ai_service *ai_of(int o) { char u[256], api[24]; service_url(&conf, o, u, sizeof u); return ai_at(conf_str(o, "api", "openai", api, sizeof api), u); }
-static const struct speech_service *speech_of(int o) { char u[256]; return speech_at(service_url(&conf, o, u, sizeof u)); }
-/* Where its models are listed: as for the AIs there, unless it is a service for speech alone */
-static const struct model_list *list_of(int o) { const struct model_list *l = speech_of(o)->list; return l ? l : ai_of(o)->list; }
-/* O's service in catalog.json, "other": none that has PART there */
-static const char *id_in_catalog(int part, int o, char out[20]) { char u[256], api[24]; return catalog_at(conf_str(o, "api", "openai", api, sizeof api), service_url(&conf, o, u, sizeof u), jobs[part], out); }
-/* Where O says what it is asked for as PART: a conversation has a place of its own in its AI's entry */
-static int entry_of(int part, int o) { return part == LIVE ? json_get(&conf, o, "live") : o; }
-/* The catalog's suggestion for it: WHAT is "model" or "voice" */
-static const char *usual_of(int part, int o, const char *what, char *out, size_t cap)
-{
-    char id[20];
-    if (part == LIVE) conf_str(entry_of(part, o), "service", "", id, sizeof id); else id_in_catalog(part, o, id);
-    return catalog_name(id, jobs[part], what, out, cap);
-}
-/* It is for that very service, not for any that is made alike */
-static int its_own(int part, int o) { char id[20]; return part == LIVE || strcmp(id_in_catalog(part, o, id), "other"); }
-
-/* ---------------------------------------------------------------- which AI: the request's first word */
-
-static int word_char(unsigned char c) { return isalnum(c) || c >= 0x80 || c == '\''; }
-static const char *skip(const char *s) { while (*s && !word_char((unsigned char)*s)) s++; return s; }
-/* TEXT after the words of NAME it begins with (case and punctuation aside), or NULL */
-static const char *after(const char *text, const char *name)
-{
-    text = skip(text); name = skip(name);
-    if (!*name) return NULL;
-    while (*name) {
-        while (word_char((unsigned char)*name)) if (tolower((unsigned char)*name++) != tolower((unsigned char)*text++)) return NULL;
-        if (word_char((unsigned char)*text)) return NULL;       /* "smart" is not "smartphone" */
-        name = skip(name); text = skip(text);
-    }
-    return text;
-}
-/* The route TEXT names (its token in "routes"), else USUAL; *REST is what is left to ask.  "Alexa", "hey" and "ask"
- * before the name are passed over.  A name with nothing after it is the question itself */
-static int route_of(const char *text, int usual, const char **rest)
-{
-    static const char *const lead[] = { "alexa", "hey", "ask" };
-    const char *t = text; int routes = json_get(&conf, 0, "routes");
-    for (size_t i = 0; i < sizeof lead / sizeof *lead; i++) { const char *a = after(t, lead[i]); if (a && *a) t = a; }
-    JSON_EACH(&conf, routes, r)
-        JSON_EACH(&conf, json_get(&conf, r, "names"), k) {
-            char name[64]; const char *a;
-            if (json_str(&conf, k, name, sizeof name) && (a = after(t, name))) { *rest = *a ? a : text; return r; }
-        }
-    *rest = text;
-    return usual;
-}
-
-/* ROUTE's "live" settings while that is switched on, else -1 */
-static int live_of(int route)
-{
-    int l = json_get(&conf, route, "live");
-    return json_bool(&conf, json_get(&conf, l, "on"), 0) ? l : -1;
-}
-static int live_flag(int route, const char *key) { return json_bool(&conf, json_get(&conf, live_of(route), key), 0); }
 
 /* ---------------------------------------------------------------- asking a server */
 
@@ -439,7 +275,6 @@ static int tidy(int route, int is)
  * fails.  Which comes first is as saved, or the one at home or in the cloud when somebody asked for that (state/speech) */
 static struct { char base[256]; time_t until; } down[4]; static int down_at;        /* note_lock.  The speech services that failed: until they answer again, and not before UNTIL */
 
-static int at_home(int o) { char u[256]; service_url(&conf, o, u, sizeof u); return direct_home_url(u); }
 static int speech_wish(void)                /* 1 home, 0 cloud, -1 as saved */
 {
     char p[300], w[12] = ""; FILE *f; state_path(p, sizeof p, "speech");
@@ -1509,37 +1344,6 @@ static pthread_mutex_t save_lock = PTHREAD_MUTEX_INITIALIZER;
 
 static void put_pair(struct buf *b, const char *key, const char *v) { puts_(b, ",\""); puts_(b, key); puts_(b, "\":"); put_json(b, v); }
 
-/* J's OBJ KEY into OUT, "" for none.  -1: longer than CAP - 1, or (PLAIN) not printable ASCII without spaces */
-static int take(const struct json *j, int obj, const char *key, int plain, char *out, size_t cap)
-{
-    int t = json_get(j, obj, key); out[0] = 0;
-    if (t < 0 || json_type(j, t) == J_NULL) return 0;
-    if (json_type(j, t) != J_STR || (size_t)(j->t[t].end - j->t[t].start) >= 6 * cap) return -1;
-    char *big = malloc(6 * cap); int bad = !big;
-    if (big) {
-        json_str(j, t, big, 6 * cap); bad = strlen(big) >= cap;
-        for (const char *c = big; !bad && *c; c++) bad = (unsigned char)*c < 0x20 || (plain && ((unsigned char)*c < 0x21 || (unsigned char)*c > 0x7e));
-        if (!bad) strcpy(out, big);
-        free(big);
-    }
-    return bad ? -1 : 0;
-}
-
-/* The entry of the saved settings that WHAT names ("listen", "speak", either with "-backup", a route's number, that after
- * "live-", "connection-" and its number), -1 none */
-static int entry(const char *what)
-{
-    if (!strcmp(what, "listen") || !strcmp(what, "speak")) return json_get(&conf, 0, what);
-    if (!strcmp(what, "listen-backup")) return json_get(&conf, json_get(&conf, 0, "listen"), "backup");
-    if (!strcmp(what, "speak-backup")) return json_get(&conf, json_get(&conf, 0, "speak"), "backup");
-    int link = !strncmp(what, "connection-", 11); if (link) what += 11;
-    if (!strncmp(what, "live-", 5)) what += 5;
-    if (!isdigit((unsigned char)what[0])) return -1;
-    int n = atoi(what), i = 0;
-    JSON_EACH(&conf, json_get(&conf, 0, link ? "connections" : "routes"), r) if (i++ == n) return r;
-    return -1;
-}
-
 static int fresh_id(char id[17])            /* a word nothing had before: 0, or -1 */
 {
     uint8_t r[8]; FILE *f = fopen("/dev/urandom", "rb"); int ok = f && fread(r, sizeof r, 1, f) == 1;
@@ -2046,12 +1850,6 @@ static void services_tell(struct buf *b)
         if (l < 2 && conf.t) mcp_tell(&conf, b, l == 0, some);
     }
     puts_(b, "]"); if (mine) conf_free();
-}
-void direct_place(char *out, size_t cap)
-{
-    char p[300]; state_path(p, sizeof p, "direct.json"); out[0] = 0;
-    if (!access(p, F_OK) && !conf_load()) conf_str(0, "place", "", out, cap);
-    conf_free();
 }
 static void put_update(struct buf *b)
 {

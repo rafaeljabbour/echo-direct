@@ -1,14 +1,7 @@
 /* The Echo's own sentences (src/hassmic/direct_own.c), under ASan: the list itself, places filled, what is taken of an AI's answer, and what a restart,
  * another language and a changed sentence make of it. */
 #include <assert.h>
-#include <stdarg.h>
 #include "../../src/hassmic/direct_own.c"
-
-void put(struct buf *b, const void *d, size_t n) { if (b->n + n + 1 > b->cap) b->p = realloc(b->p, b->cap = 2 * (b->n + n + 1)); memcpy(b->p + b->n, d, n); b->n += n; b->p[b->n] = 0; }
-void puts_(struct buf *b, const char *s) { put(b, s, strlen(s)); }
-void put_json(struct buf *b, const char *s) { size_t n = 6 * strlen(s) + 3; char *t = malloc(n); json_esc(t, n, s); puts_(b, t); free(t); }
-void putf(struct buf *b, const char *f, ...) { char t[501]; va_list a; va_start(a, f); vsnprintf(t, sizeof t, f, a); va_end(a); puts_(b, t); }
-void buf_free(struct buf *b) { free(b->p); memset(b, 0, sizeof *b); }
 
 static char out[1000];
 static const char *say(enum own what, const char *a, const char *b) { return own_say(out, sizeof out, what, a, b); }

@@ -2,7 +2,6 @@
  * them, orders, an episode looked for, and rubbish. */
 #define _GNU_SOURCE
 #include <assert.h>
-#include <stdarg.h>
 #include "../../src/hassmic/direct_podcast.c"
 
 int aac_stream_usable(void) { return 0; }
@@ -13,11 +12,6 @@ int player_skip(int dir) { return dir * 0; }
 int player_go(void) { return 0; }
 int player_seek(int s) { return s * 0; }
 int player_settled(int ms, const struct limit *l, struct tune *t, char *why, size_t cap) { (void)ms; (void)l; (void)t; (void)why; (void)cap; return 0; }
-void put(struct buf *b, const void *d, size_t n) { b->p = realloc(b->p, b->n + n + 1); memcpy(b->p + b->n, d, n); b->n += n; b->p[b->n] = 0; }
-void puts_(struct buf *b, const char *s) { put(b, s, strlen(s)); }
-void put_json(struct buf *b, const char *s) { puts_(b, s); }
-void putf(struct buf *b, const char *f, ...) { char t[1001]; va_list a; va_start(a, f); int n = vsnprintf(t, sizeof t, f, a); va_end(a); assert(n >= 0 && n <= 1000); puts_(b, t); }
-void buf_free(struct buf *b) { free(b->p); memset(b, 0, sizeof *b); }
 static struct buf rss; static size_t piece, went;
 int http_run(struct http *r, char *err, size_t cap)
 {

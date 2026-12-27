@@ -4,7 +4,6 @@
 #define MINIMP3_IMPLEMENTATION
 #define MINIMP3_NO_SIMD
 #include <assert.h>
-#include <stdarg.h>
 #include "../../src/hassmic/direct_player.c"
 #define now_ms radio_now_ms                /* (both files in one here) */
 #undef AGENT
@@ -36,11 +35,6 @@ struct aac_stream *aac_stream_open(void) { return NULL; }
 void aac_stream_close(struct aac_stream *s) { (void)s; }
 unsigned aac_stream_frame(struct aac_stream *s, const uint8_t *a, size_t n, int16_t *o, size_t cap, unsigned *c, unsigned *r) { (void)s; (void)a; (void)n; (void)o; (void)cap; (void)c; (void)r; return 0; }
 int http_join(const char *base, const char *ref, char *out, size_t cap) { if (strstr(ref, "file:")) return -1; return snprintf(out, cap, "%s%s", strstr(ref, "://") ? "" : base, ref) < (int)cap ? 0 : -1; }
-void put(struct buf *b, const void *d, size_t n) { b->p = realloc(b->p, b->n + n + 1); memcpy(b->p + b->n, d, n); b->n += n; b->p[b->n] = 0; }
-void puts_(struct buf *b, const char *s) { put(b, s, strlen(s)); }
-void put_json(struct buf *b, const char *s) { puts_(b, "\""); puts_(b, s); puts_(b, "\""); }
-void putf(struct buf *b, const char *f, ...) { char t[501]; va_list a; va_start(a, f); int n = vsnprintf(t, sizeof t, f, a); va_end(a); assert(n >= 0 && n <= 500); puts_(b, t); }
-void buf_free(struct buf *b) { free(b->p); memset(b, 0, sizeof *b); }
 /* the station: the test file over and over */
 int http_run(struct http *r, char *err, size_t cap)
 {

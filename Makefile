@@ -766,15 +766,15 @@ unit-spkgain:
 # internet radio's inside (direct_radio.c, direct_player.c) with stand-ins for the network and the core: rubbish from a station, calls
 unit-direct_radio:
 	@mkdir -p build
-	cc -O1 -g -Wall -Wextra -Wno-missing-braces -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc/hassmic -Isrc/include tests/unit/direct_radio_test.c src/hassmic/direct_podcast.c src/hassmic/direct_match.c src/hassmic/json.c -lm -lpthread -o build/direct_radio_test && build/direct_radio_test
+	cc -O1 -g -Wall -Wextra -Wno-missing-braces -DBUF_GUARD -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc/hassmic -Isrc/include tests/unit/direct_radio_test.c src/hassmic/direct_buf.c src/hassmic/direct_podcast.c src/hassmic/direct_match.c src/hassmic/json.c -lm -lpthread -o build/direct_radio_test && build/direct_radio_test
 # a podcast's feed (direct_podcast.c) byte by byte, in every order, and rubbish
 unit-direct_podcast:
 	@mkdir -p build
-	cc -O1 -g -Wall -Wextra -Wno-missing-braces -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc/hassmic -Isrc/include tests/unit/direct_podcast_test.c src/hassmic/direct_match.c src/hassmic/json.c -lpthread -o build/direct_podcast_test && build/direct_podcast_test
+	cc -O1 -g -Wall -Wextra -Wno-missing-braces -DBUF_GUARD -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc/hassmic -Isrc/include tests/unit/direct_podcast_test.c src/hassmic/direct_buf.c src/hassmic/direct_match.c src/hassmic/json.c -lpthread -o build/direct_podcast_test && build/direct_podcast_test
 # what paired Echos have the same (direct_shared.c): several in one program, one off for long, full ones, older files
 unit-direct_shared:
 	@mkdir -p build
-	cc -O1 -g -Wall -Wextra -D_GNU_SOURCE -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc/hassmic -Isrc/include tests/unit/direct_shared_test.c src/hassmic/json.c src/hassmic/statefile.c src/third_party/monocypher.c -lpthread -o build/direct_shared_test && build/direct_shared_test
+	cc -O1 -g -Wall -Wextra -D_GNU_SOURCE -DBUF_GUARD -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc/hassmic -Isrc/include tests/unit/direct_shared_test.c src/hassmic/direct_buf.c src/hassmic/json.c src/hassmic/statefile.c src/third_party/monocypher.c -lpthread -o build/direct_shared_test && build/direct_shared_test
 # calendars (ical.c) byte by byte, with a big one and rubbish
 unit-ical:
 	@mkdir -p build
@@ -782,11 +782,11 @@ unit-ical:
 # written text as it is said, and the pieces of a long one (direct_spoken.c)
 unit-direct_spoken:
 	@mkdir -p build
-	cc -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc/hassmic tests/unit/direct_spoken_test.c src/hassmic/direct_spoken.c -o build/direct_spoken_test && build/direct_spoken_test
+	cc -O1 -g -Wall -Wextra -DBUF_GUARD -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc/hassmic tests/unit/direct_spoken_test.c src/hassmic/direct_buf.c src/hassmic/json.c src/hassmic/direct_spoken.c -o build/direct_spoken_test && build/direct_spoken_test
 # its own sentences (direct_own.c): what is made of an AI's translations, good, bad and hostile, and the places filled
 unit-direct_own:
 	@mkdir -p build
-	cc -O1 -g -Wall -Wextra -D_GNU_SOURCE -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc/hassmic tests/unit/direct_own_test.c src/hassmic/json.c src/hassmic/statefile.c -lpthread -o build/direct_own_test && build/direct_own_test
+	cc -O1 -g -Wall -Wextra -D_GNU_SOURCE -DBUF_GUARD -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc/hassmic tests/unit/direct_own_test.c src/hassmic/direct_buf.c src/hassmic/json.c src/hassmic/statefile.c -lpthread -o build/direct_own_test && build/direct_own_test
 unit-tz:
 	@mkdir -p build
 	cc -O2 -Wall -Wextra -Isrc/hassmic tests/unit/tz_test.c src/hassmic/tz.c -o build/tz_test && .venv/bin/python tests/unit/tz_ref.py build/tz_test

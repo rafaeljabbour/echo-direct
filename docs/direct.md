@@ -105,6 +105,7 @@ The AI chooses these by itself; just ask. They run on the Echo ([`direct_tools.c
 | Announcements, once [paired](#several-echos) | "Announce that dinner is ready", "Tell the kitchen I'm on my way" |
 | Movement, told once | "Tell me when something moves" |
 | Where speech goes | "Use home speech" |
+| The Echo itself: its address, version, microphone, volume, and which services work | "Is everything all right?", "What is not working?", "What is your address?" |
 
 **A timer with a name says it** when its time is up: "Your pasta timer is done", then it rings. Two at once say both names, then ring together. An alarm with a name says that too ("Your alarm: work"),
 no louder than the Echo is turned to. The ring never waits: without the internet or a voice it rings on time without the name. During a question or a conversation the name comes once the Echo is free, if it still
@@ -571,6 +572,8 @@ question goes there.
 
 If the speaking service fails there is no voice to say it: the ring shows an error, two falling notes tell that it failed, and the page has the reason. The notes have a
 switch under **Sounds** (**Something failed**). A second one there, **Still thinking**, is off at first: it plays a soft note when an answer takes longer than five seconds.
+
+Or ask the Echo: "**What is not working?**" It says which services did not answer last, and why. If the AI itself or the speech is what fails, the page is the place to look.
 
 ## What leaves the Echo
 

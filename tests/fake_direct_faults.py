@@ -454,6 +454,30 @@ def heard(port):
     finally: echo.proc.kill()
 
 
+def itself(port):
+    """The Echo asked how it is"""
+    script = []; no = (401, {"error": {"type": "authentication_error", "message": "invalid x-api-key: K-kimi, for what is my secret"}})
+    routes = lambda at: [{"title": name, "names": [name.lower()], "api": "anthropic", "url": at(name.lower()), "key": f"K-{name.lower()}", "model": "m"} for name in ("Haiku", "Kimi", "Sage")]
+    echo = Echo(port, lambda service, j: no if service == "kimi" else script.pop(0) if script else text("Fine."), routes)
+    def how():
+        script[:] = [use("speaker_state"), text("Fine.")]; asked, _ = echo.ask("Is everything all right?"); return asked[1]["messages"][-1]["content"][0]["content"]
+    try:
+        tool = next(t for t in echo.ask("Hello?")[0][0]["tools"] if t["name"] == "speaker_state"); told = json.loads(how()); url = told["address"]
+        assert re.fullmatch(rf"http://[\d.]+:{port + 1}|not known", url) and re.fullmatch(r"\d+\.\d+.*", told["version"]) and told["newer_version"] == "not looked yet", told
+        assert told["works"] == ["Haiku: answers", "home: listening", "home: speaking"] and told["fails"] == [] and told["not_used_yet"] == ["Kimi: answers", "Sage: answers"], told
+        assert (told["microphone"], told["do_not_disturb"], told["night_mode"], told["phone"]) == ("on", "off", "not now", "not set up") and 0 <= told["volume"] <= 100, told
+        yield "it knows its address, its version, and which services it has used"
+        script.clear(); echo.ask("Kimi, are you there?"); raw = how(); told = json.loads(raw); [[what, why]] = told["fails"]
+        assert what == "Kimi: answers" and why.startswith("Kimi doesn't accept its key.") and "Haiku: answers" in told["works"] and told["not_used_yet"] == ["Sage: answers"], told
+        assert not re.search(r"K-|secret|api-key", raw) and str(echo.server.server_port) not in raw, raw
+        yield f"the one with a wrong key is named, in words; no key, no other address, not what the service said ({len(json.dumps(tool, separators=(',', ':')))} letters with every question, {len(raw)} when it is asked)"
+        echo.conf["routes"].pop(1); echo.configure(); assert echo.page() and echo.browser.call("POST", "/api/set", b"do_not_disturb=on\n")[0] == 200
+        told = json.loads(how()); assert told["fails"] == [] and told["do_not_disturb"] == "on", told
+        yield "it tells of what is there now"
+    except BaseException: print(echo.log()[-3000:]); raise
+    finally: echo.proc.kill()
+
+
 def play(scenes, first_port):
     """SCENES of the test that was started, each in a process of its own, all at the same time; or the one its command line names"""
     if len(sys.argv) == 3 and sys.argv[1] == "-1":
@@ -467,4 +491,4 @@ def play(scenes, first_port):
     print("PASS")
 
 
-if __name__ == "__main__": play([done, unsure, slow, slowly, refused, asks, clock, reminders, routines, back, certificate, heard], 26300)
+if __name__ == "__main__": play([done, unsure, slow, slowly, refused, asks, clock, reminders, routines, back, certificate, heard, itself], 26300)

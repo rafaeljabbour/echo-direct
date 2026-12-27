@@ -24,6 +24,8 @@
 #include "direct_radio.h"
 #include "direct_sense.h"
 #include "direct_tools.h"
+#include "settings.h"
+#include "update.h"
 #include "web.h"
 #include "dropin.h"
 #include "http.h"
@@ -106,7 +108,7 @@ void buf_free(struct buf *b) { free(b->p); memset(b, 0, sizeof *b); }
 /* What does a tool, by what it needs: the arguments A of J, the question's LIMIT, PLACE as tools_run has it.  What came of it goes into B as JSON */
 typedef void tell_fn(struct buf *b), run_fn(const struct json *j, int a, struct buf *b), ask_fn(const struct json *j, int a, const struct limit *l, struct buf *b),
              ask_near_fn(const struct json *j, int a, const char *place, const struct limit *l, struct buf *b);
-static tell_fn bluetooth_pairing, bluetooth_disconnect; static ask_fn announce, drop_in; static ask_near_fn get_weather;
+static tell_fn bluetooth_pairing, bluetooth_disconnect, speaker_state; static ask_fn announce, drop_in; static ask_near_fn get_weather;
 static run_fn set_volume, music, say, remember, notice, forget, speech_service;
 static int can_drop_in(void) { return dropin_running() && dropin_enable(-1); }
 /* parameters: JSON Schema.  Descriptions are the AI's only manual: what for, and what to do in doubt */
@@ -202,6 +204,8 @@ static const struct tool { const char *name, *about, *params; int users, (*when)
     { "speech_service", "Reads or changes where speech is processed: \"home\" is the user's own computer (private, local), \"cloud\" is an online "
       "service. Changes both listening and the voice, from the next sentence on. Only when the user asks for it.",
       "{\"type\":\"object\",\"properties\":{\"use\":{\"type\":\"string\",\"enum\":[\"home\",\"cloud\",\"just tell me\"]}},\"required\":[\"use\"]}", 0, NULL, 0, .run = speech_service },
+    { "speaker_state", "How you, this speaker, are doing: address of the settings page, version and updates, microphone, volume, night mode, which services work or fail. "
+      "Only for questions about the speaker itself (\"is everything all right with you?\", \"what is not working?\").", "{\"type\":\"object\",\"properties\":{}}", 0, NULL, 0, .tell = speaker_state },
     { "end_conversation", "Ends this live conversation. Say goodbye before you use it: nothing is heard after it.", "{\"type\":\"object\",\"properties\":{}}", FOR_LIVE, NULL, 0, .tell = live_goodbye },
     { "say", "Says a message aloud at this speaker, once, as soon as it is not busy. Write it in the language of those who hear it, as they should be told.",
       "{\"type\":\"object\",\"properties\":{\"message\":{\"type\":\"string\",\"description\":\"At most 300 letters\"}},\"required\":[\"message\"]}", FOR_PROGRAM, NULL, 0, .run = say },
@@ -408,6 +412,18 @@ static void speech_service(const struct json *j, int a, struct buf *b)
     int set = !strcmp(use, "home") || !strcmp(use, "cloud");
     if (hook.speech(set ? use : NULL, s, sizeof s)) { no(b, s); return; }
     puts_(b, "{\"speech\":"); put_json(b, s); puts_(b, "}");
+}
+
+static void speaker_state(struct buf *b)
+{
+    struct update_state u; char url[64]; update_get(&u); web_url(url, sizeof url);
+    pthread_mutex_lock(&core_lock); int muted = core_muted(), v = core_volume(), dnd = core_dnd(-1); pthread_mutex_unlock(&core_lock);
+    puts_(b, "{\"address\":"); put_json(b, url[0] ? url : "not known");
+    puts_(b, ",\"version\":"); put_json(b, VERSION); puts_(b, ",\"newer_version\":"); put_json(b, update_newer(&u) ? u.latest : u.url[0] ? "none" : "not looked yet");
+    if (u.failed) { puts_(b, ",\"update_failed\":"); put_json(b, u.summary); }
+    putf(b, ",\"microphone\":\"%s\",\"volume\":%d,\"do_not_disturb\":\"%s\",\"night_mode\":\"%s\",\"phone\":\"%s\",", muted ? "off" : "on", v, dnd ? "on" : "off",
+         settings_night_active() ? "on now" : "not now", phone_set() ? "set up" : "not set up");
+    hook.services(b); puts_(b, "}");
 }
 
 static void run(const char *name, const struct json *j, int a, const char *place, const struct limit *l, struct buf *b)

@@ -56,6 +56,9 @@ dropin.c dropin_enable
 dropin.c dropin_last
 dropin.c dropin_running
 duck.c duck_active
+duck.c duck_gain
+duck.c duck_sleep
+duck.c duck_sleep_left
 hash.c b64_decode
 hash.c b64_encode
 http.c http_cert_refused
@@ -95,6 +98,7 @@ main.c core_may_stop
 main.c core_mic_off
 main.c core_music
 main.c core_music_do
+main.c core_music_playing
 main.c core_muted
 main.c core_no_speech
 main.c core_node_name
@@ -133,6 +137,10 @@ main.c core_wake_set
 main.c core_wake_word
 main.c core_wake_words
 main.c music_register
+mass.c mass_ask
+mass.c mass_rooms
+mass.c mass_start
+mass.c mass_up
 micend.c micend_hold_ms
 musiclight.c musiclight_feed
 net.c net_home_name
@@ -142,7 +150,6 @@ resample.c music_duck
 screen.c screen_words
 sendspin.c sendspin_mdns
 sendspin.c sendspin_pairing_token
-settings.c settings_duck_gain
 settings.c settings_night_active
 sntp.c sntp_enabled
 sound_none.c sound_model
@@ -182,6 +189,9 @@ davs.c mono_in
 ledq.c mono_in
 main.c direct_start
 main.c live_stop
+mass.c limit_end
+mass.c limit_now
+mass.c limit_stopped
 mass.c mono_in
 plugin.c mono_in
 plugin_fetch.c mono_in

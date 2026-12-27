@@ -3,6 +3,7 @@
 #ifndef DIRECT_PLAYER_H
 #define DIRECT_PLAYER_H
 #include <stddef.h>
+#include <stdint.h>
 #include "direct_limit.h"
 
 #define TUNES_MAX 20                        /* what a list holds: "next" goes through it */
@@ -15,10 +16,12 @@ struct tune {
 
 /* Who a list is from */
 struct tune_source {
-    int live;                               /* 1: a station; 0: files, with a place and an end */
-    void (*began)(const struct tune *t);    /* its first sound; the player's thread, which must not wait */
+    int live;                               /* 1: a station, or a sound made here; 0: files, with a place and an end */
+    void (*began)(const struct tune *t);    /* may be NULL.  its first sound; the player's thread, which must not wait */
     void (*left)(const struct tune *t, int ended);      /* may be NULL.  a file: T->at is where it stopped, or passes, once a minute; the same thread */
+    void (*make)(const struct tune *t, int first, int16_t *o, int n);      /* NULL, or nothing is fetched: the next N samples, mono, at NOISE_RATE; the same thread.  FIRST: it begins */
 };
+#define NOISE_RATE 48000
 
 enum { PLAYER_OFF, PLAYER_TUNING, PLAYER_PLAYING, PLAYER_AGAIN, PLAYER_PAUSED, PLAYER_FAILED };        /* AGAIN: it dropped, connecting again */
 struct player_now { const struct tune_source *of; int state, on, has; struct tune tune; char why[160]; };         /* on: it plays or tries to; has: TUNE is the last one; why: of FAILED */
@@ -26,6 +29,7 @@ struct player_now { const struct tune_source *of; int state, on, has; struct tun
 int  player_begin(void);                    /* its thread, asleep; -1: there is no player */
 int  player_ready(void);
 void player_start(const struct tune_source *of, const struct tune *t, int n, int at);
+int  music_do(const char *what);            /* "pause", "play", "next" or "previous" to whatever plays here, the player or not; 0: nothing took it */
 int  player_stop(void);                     /* 1: it was on */
 int  player_skip(int dir);                  /* the next one in the list, 0: there is none */
 int  player_go(void);                       /* goes on with the file that was stopped, 0: there is none */

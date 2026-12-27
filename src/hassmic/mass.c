@@ -55,6 +55,7 @@
 static pthread_mutex_t lk = PTHREAD_MUTEX_INITIALIZER;
 MONO_COND(cv)
 MONO_COND(iq_cv)
+MONO_COND(ask_cv)                                           /* a waiter's answer came (mass_ask) */
 static int self_due;                                        /* lk: this Echo's player changed by its group, the queue due */
 static char url[256], token[2048], peer[64];                /* the page's; Sendspin's server */
 static unsigned gen;                                        /* a new url, token or peer: connect again */
@@ -86,8 +87,9 @@ static int q_ask, q_again, q_heldn; static unsigned q_n, q_held_n, q_put_n; stat
 static char q_held[Q_HELD][1100];       /* q_n: questions sent; q_held_n: those sent before the last tap was held */
 static int next_id;
 
-enum { K_LIST = 1, K_CMD, K_GROUP, K_PLAYERS, K_QUEUE, K_AUTH, K_PARTY, K_PARTY_CFG };
-struct pend { int id, kind, ui_req, offset, paged, sent; unsigned n; char what[24]; char fallback[1300]; };   /* n: a queue question's number */   /* sent: items told of a listing in pieces */
+enum { K_LIST = 1, K_CMD, K_GROUP, K_PLAYERS, K_QUEUE, K_AUTH, K_PARTY, K_PARTY_CFG, K_ASK };
+struct waiter { int want, done; char *result, *why; size_t cap; };  /* mass_ask's, lk: done 1 answered, -1 not (WHY) */
+struct pend { int id, kind, ui_req, offset, paged, sent; unsigned n; char what[24]; char fallback[1300]; struct waiter *w; };   /* n: a queue question's number */   /* sent: items told of a listing in pieces */
 static struct pend pend[NPEND];
 
 /* the players as last told, and what the UI was told of each */
@@ -690,6 +692,12 @@ static void on_result(int id, struct json *j, int r, const char *err, int code) 
     struct pend *pp = pend_of(id), p;
     if (!pp) { pthread_mutex_unlock(&lk); return; }
     p = *pp; pp->id = 0;
+    if (p.kind == K_ASK) {                                      /* (under lk: the waiter is there as long as its pend is) */
+        struct waiter *w = p.w; size_t n = r < 0 ? 0 : (size_t)(j->t[r].end - j->t[r].start);
+        if (w->want && n && (w->result = malloc(n + 1))) { memcpy(w->result, j->s + j->t[r].start, n); w->result[n] = 0; }
+        if (err) snprintf(w->why, w->cap, "%s", err);
+        w->done = err ? -1 : 1; pthread_cond_broadcast(&ask_cv);
+    }
     pthread_mutex_unlock(&lk);
     switch (p.kind) {
     case K_LIST:
@@ -957,6 +965,8 @@ static void session(unsigned seen)
     for (int i = 0; i < npl; i++) if (pl[i].told) ui("pl- %s", pl[i].id);
     npl = 0;
     for (int k = 0; k < NPEND; k++) if (pend[k].id && pend[k].kind == K_LIST) ui("E %d connection lost", pend[k].ui_req);
+    for (int k = 0; k < NPEND; k++) if (pend[k].id && pend[k].kind == K_ASK) { snprintf(pend[k].w->why, pend[k].w->cap, "the connection to Music Assistant was lost"); pend[k].w->done = -1; }
+    pthread_cond_broadcast(&ask_cv);
     memset(pend, 0, sizeof pend);
     set_state(4, "the connection to %s:%d ended", h, p);
     pthread_mutex_unlock(&lk);
@@ -1297,6 +1307,41 @@ size_t mass_status_json(char *o, size_t cap)
                      token[0] ? "true" : "false", self[0] ? "true" : "false");
     pthread_mutex_unlock(&lk);
     return n < 0 ? 0 : (size_t)n < cap ? (size_t)n : cap - 1;
+}
+
+/* ---------------------------------------------------------------- for one who waits (direct_music.c) */
+
+int mass_up(void) { pthread_mutex_lock(&lk); int u = up; pthread_mutex_unlock(&lk); return u; }
+int mass_on(void) { pthread_mutex_lock(&lk); int u = started; pthread_mutex_unlock(&lk); return u; }
+
+int mass_rooms(struct mass_room *r, int max)
+{
+    int n = 0;
+    pthread_mutex_lock(&lk);
+    struct player *m = me();
+    for (int i = 0; up && i < npl && n < max; i++) {
+        struct player *e = &pl[i]; struct mass_room *o = &r[n];
+        if (e->shown <= 0 && e != m) continue;
+        snprintf(o->id, sizeof o->id, "%.95s", e->id); snprintf(o->name, sizeof o->name, "%s", e->name); snprintf(o->playing, sizeof o->playing, "%s", e->playing);
+        snprintf(o->leader, sizeof o->leader, "%.95s", e->group[0] ? e->group : e->synced);
+        o->here = e == m; o->avail = e->avail; o->state = !strcmp(e->state, "playing") ? 1 : !strcmp(e->state, "paused") ? 2 : 0; n++;
+    }
+    pthread_mutex_unlock(&lk);
+    return n;
+}
+
+int mass_ask(const char *command, const char *args, int ms, const struct limit *l, char **result, char *why, size_t cap)
+{
+    struct waiter w = { .want = result != NULL, .why = why, .cap = cap }; struct pend how; long long until = limit_end(l, ms); int id = 0;
+    memset(&how, 0, sizeof how); how.kind = K_ASK; how.w = &w;
+    if (result) *result = NULL;
+    if (send_how_id(&how, command, args, &id) < 0) { snprintf(why, cap, "Music Assistant is not connected"); return -1; }
+    pthread_mutex_lock(&lk);
+    while (!w.done && !limit_stopped(l) && limit_now() < until) { struct timespec ts = mono_in(100); pthread_cond_timedwait(&ask_cv, &lk, &ts); }
+    if (!w.done) { struct pend *p = pend_of(id); if (p && p->w == &w) p->id = 0; snprintf(why, cap, limit_stopped(l) ? "it was stopped" : "Music Assistant does not answer"); }
+    pthread_mutex_unlock(&lk);
+    if (w.done == 1 && result) *result = w.result;
+    return w.done == 1 ? 0 : -1;
 }
 
 /* the screen UI given up (screen.c): no session, nothing to show its lines; until hassmic starts again */

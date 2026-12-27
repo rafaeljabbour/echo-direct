@@ -3,7 +3,8 @@
  * Stations come from Radio Browser (api.radio-browser.info), a free directory that volunteers run on several servers.
  * It gets the words searched for, a country to look in first, and which station was started (it counts how often each
  * is, which is what its order by popularity is made of).  The station itself sees the Echo's address, as any listener's.
- * direct_player.c plays them.  The AIs' tool and the page's card here are also those of podcasts (direct_podcast.c).
+ * direct_player.c plays them.  The AIs' tool and the page's card here are also those of podcasts (direct_podcast.c) and of sounds to sleep by
+ * (direct_noise.c).
  *
  * F.lock is a leaf.  All that comes from the network is a stranger's: lengths checked, buffers bounded. */
 #include <ctype.h>
@@ -19,9 +20,11 @@
 #include "a2dp_codec.h"
 #include "clock.h"
 #include "direct_match.h"
+#include "direct_noise.h"
 #include "direct_player.h"
 #include "direct_podcast.h"
 #include "direct_radio.h"
+#include "duck.h"
 #include "http.h"
 #include "statefile.h"
 
@@ -338,12 +341,14 @@ static int settled_one(struct tune *s, const struct limit *l, char *why, size_t 
 /* ---------------------------------------------------------------- the AIs' tool */
 
 static void no(struct buf *b, const char *why) { puts_(b, "{\"error\":"); put_json(b, why); puts_(b, "}"); }
+static int station_on(const struct player_now *n) { return n->has && n->of == &source; }
 static void told(struct buf *b, int r, const struct tune *s, const char *why)
 {
     char t[260];
     if (r < 0) { snprintf(t, sizeof t, "%s does not play: %s", s->name, why); no(b, t); return; }
-    puts_(b, "{\"station\":"); put_json(b, s->name);
+    puts_(b, uuid(s->id) ? "{\"station\":" : "{\"sound\":"); put_json(b, s->name);
     if (s->cc[0]) putf(b, ",\"country\":\"%s\"", s->cc);
+    if (duck_sleep_left()) putf(b, ",\"stops_in_minutes\":%d", (duck_sleep_left() + 59) / 60);
     puts_(b, r ? ",\"playing\":true}" : ",\"playing\":\"it still connects\"}");
 }
 static int star(const struct tune *s, char *err, size_t cap)
@@ -366,7 +371,7 @@ static int unstar(const char *id)
     return gone ? 0 : -1;
 }
 
-void radio_tool(const struct json *j, int a, const struct limit *l, struct buf *b)
+static void act_on(const struct json *j, int a, const struct limit *l, struct buf *b)
 {
     char act[16], words[100], kind[12], cc[4], why[160] = ""; struct tune s, *all; struct player_now now; int n;
     memset(&s, 0, sizeof s);
@@ -386,8 +391,11 @@ void radio_tool(const struct json *j, int a, const struct limit *l, struct buf *
         n = player_settled(9000, l, &s, why, sizeof why); told(b, n, &s, why);
     } else if (!strcmp(act, "keep")) {              /* "save this station" */
         s = now.tune;
-        if (!now.on) no(b, "no radio plays"); else if (pod) no(b, "podcasts need no keeping: they are found again, and where the user stopped is known"); else if (star(&s, why, sizeof why)) no(b, why);
+        if (!now.on) no(b, "no radio plays"); else if (pod) no(b, "podcasts need no keeping: they are found again, and where the user stopped is known"); else if (!station_on(&now)) no(b, "only stations are kept: this sound is always there"); else if (star(&s, why, sizeof why)) no(b, why);
         else { puts_(b, "{\"favourite\":"); put_json(b, s.name); puts_(b, "}"); }
+    } else if (!strcmp(act, "play") && !strcmp(kind, "sound")) {
+        if ((n = noise_named(words)) < 0) { no(b, "the sounds are white noise, pink noise, brown noise, rain and sea; nothing was started"); return; }
+        noise_start(n); n = player_settled(3000, l, &s, why, sizeof why); told(b, n, &s, why);
     } else if (!strcmp(act, "play")) {
         char q[100]; fold(words, q, sizeof q); int fav = !q[0] || strstr(q, "favourite") || strstr(q, "favorite"), at = -1;
         pthread_mutex_lock(&F.lock);
@@ -409,6 +417,14 @@ void radio_tool(const struct json *j, int a, const struct limit *l, struct buf *
     } else no(b, "action is play, stop, next, previous, resume, seek or keep");
 }
 
+void radio_tool(const struct json *j, int a, const struct limit *l, struct buf *b)
+{
+    const long long minutes = json_int(j, json_get(j, a, "minutes"), 0); const int was = duck_sleep_left(), set = minutes > 0 && minutes <= 1440; const size_t from = b->n;
+    if (set) duck_sleep((int)minutes * 60);         /* "for an hour" */
+    act_on(j, a, l, b);
+    if (set && !b->bad && !strncmp(b->p + from, "{\"error\"", 8)) duck_sleep(was);        /* nothing of it was started: what plays has the timer it had */
+}
+
 /* ---------------------------------------------------------------- the page */
 
 void radio_page(struct buf *b)
@@ -417,7 +433,11 @@ void radio_page(struct buf *b)
     struct player_now now; int ready = player_ready(); player_now(&now);
     putf(b, "{\"running\":%s,\"state\":\"%s\",\"aac\":%s,\"station\":", ready ? "true" : "false", states[now.state], ready && aac_stream_usable() ? "true" : "false");
     int pod = podcast_on(&now); const struct tune *t = &now.tune;
-    if (now.has && now.state != PLAYER_OFF && !pod) put_station(b, t, 0); else puts_(b, "null");
+    if (station_on(&now) && now.state != PLAYER_OFF) put_station(b, t, 0); else puts_(b, "null");
+    puts_(b, ",\"sound\":"); if (now.has && now.of == &noise_source && now.state != PLAYER_OFF) put_json(b, t->id); else puts_(b, "null");
+    putf(b, ",\"stops_in\":%d,\"sounds\":[", now.on ? duck_sleep_left() : 0);
+    for (int i = 0; i < NOISES; i++) putf(b, "%s{\"id\":\"%s\",\"name\":\"%s\"}", i ? "," : "", noise_id(i), noise_name(i));
+    puts_(b, "]");
     puts_(b, ",\"podcast\":");
     if (pod && now.state != PLAYER_OFF) { puts_(b, "{\"show\":"); put_json(b, t->by); puts_(b, ",\"episode\":"); put_json(b, t->name); putf(b, ",\"at\":%lld,\"length\":%d}", t->at.ms / 1000, t->secs); } else puts_(b, "null");
     puts_(b, ",\"why\":"); put_json(b, now.why);
@@ -452,6 +472,7 @@ int radio_page_do(const char *what, char *err, size_t cap)
 #define IS(w) (l == sizeof w - 1 && !memcmp(what, w, l))
     if (!player_ready()) { snprintf(err, cap, "the radio works when the Echo answers directly"); return -1; }
     if (IS("stop")) { player_stop(); return 0; }
+    if (IS("sound")) { for (int i = 0; i < NOISES; i++) if (!strcmp(noise_id(i), arg)) { noise_start(i); return 0; } snprintf(err, cap, "bad request"); return -1; }
     if (IS("go") || IS("seek")) { if (*what == 'g' ? player_go() : player_seek(atoi(arg))) return 0; snprintf(err, cap, *what == 'g' ? "there is nothing to go on with" : "the episode is not that long"); return -1; }
     struct job *k = calloc(1, sizeof *k); pthread_t t;
     if (!k) { snprintf(err, cap, "out of memory"); return -1; }
@@ -470,7 +491,7 @@ int radio_page_do(const char *what, char *err, size_t cap)
     pthread_mutex_lock(&F.lock);            /* only stations the Echo found itself: the page names them by id, never by address */
     for (int i = 0; i < F.nfav && !found; i++) if (!strcmp(F.fav[i].id, id)) { s = F.fav[i]; found = 1; fav = i; }
     for (int i = 0; i < F.page.n && !found; i++) if (!strcmp(F.page.s[i].id, id)) { s = F.page.s[i]; found = 1; }
-    if (!found && now.has && !podcast_on(&now) && !strcmp(now.tune.id, id)) { s = now.tune; found = 1; }
+    if (!found && station_on(&now) && !strcmp(now.tune.id, id)) { s = now.tune; found = 1; }
     if (IS("name") && fav >= 0) { const char *n = strchr(arg, ' '); snprintf(F.fav[fav].own, sizeof F.fav[fav].own, "%s", n ? n + 1 : ""); one_line(F.fav[fav].own); }
     pthread_mutex_unlock(&F.lock);
     int rc = 0;                             /* (S is read where FOUND only) */

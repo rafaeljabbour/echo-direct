@@ -1616,10 +1616,10 @@ static void state_json(int fd, const struct req *r, const uint8_t me[32])
         n = app(o, n, cap, ",\"dropin\":{\"state\":\"%s\",\"peer\":\"%s\",\"result\":\"%s\",\"attempt\":%u}",
                               dropin_states[st], peer, res >= 0 ? dropin_results[res] : "", at); }   /* peer: a node, [a-z0-9-] */
     n = app(o, n, cap, ",\"wifi\":"); n += wifi_current_json(o + n, cap - n);
-    if (screen_present()) {                                       /* the screen: its home app, its music pages */
+    if (screen_present()) {                                       /* the screen: its home app */
         n = app(o, n, cap, ",\"screen\":"); n += screen_status_json(o + n, cap - n);
-        n = app(o, n, cap, ",\"mass\":"); n += mass_status_json(o + n, cap - n);
     }
+    if (screen_present() || mass_on()) { n = app(o, n, cap, ",\"mass\":"); n += mass_status_json(o + n, cap - n); }
     /* plugins that came here from another Echo without this Echo's button, until dismissed (5.4: said where the
      * owner sees it without looking for it: the page shows them on every page) */
     n = app(o, n, cap, ",\"plugins_synced\":"); n += syn_json(o + n, cap - n, me);
@@ -2336,7 +2336,7 @@ static void mass_api(int fd, struct req *r)
 {
     char uh[600] = "", th[5000] = "", url[260] = ""; uint8_t sealed[2400], tok[2401]; int tl = 0, ul = 0;
     if (!signed_ok(r, 1)) { respond_json(fd, 401, "{\"error\":\"not logged in\"}"); return; }
-    if (!screen_present() || strcmp(r->method, "POST")) { respond_sjson(fd, r, 404, "{\"error\":\"not found\"}"); return; }
+    if ((!screen_present() && !mass_on()) || strcmp(r->method, "POST")) { respond_sjson(fd, r, 404, "{\"error\":\"not found\"}"); return; }
     if (sscanf(r->body, "%599s %4999s", uh, th) != 2 || (strcmp(uh, "-") && (ul = unhex_any((uint8_t *)url, sizeof url - 1, uh)) < 0)
         || (strcmp(th, "-") && strcmp(th, "=") && ((tl = unhex_any(sealed, sizeof sealed, th)) < 0 || unseal(r, sealed, (size_t)tl, tok)))) {
         respond_sjson(fd, r, 400, "{\"error\":\"bad request\"}"); return;

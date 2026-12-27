@@ -85,7 +85,7 @@ long long plug_queued_us(void) { return 0; }
 void plug_close(void) { }
 long long btout_latency_us(void) { return 0; }
 int duck_active(void) { return 0; }
-float settings_duck_gain(void) { return 1; }
+float duck_gain(void) { return 1; }
 void music_duck(int16_t *s, size_t frames, unsigned rate, float *g, float target) { (void)s; (void)frames; (void)rate; (void)g; (void)target; }
 void musiclight_feed(const int16_t *pcm, size_t frames, int channels, unsigned rate, long long delay_us) { (void)pcm; (void)frames; (void)channels; (void)rate; (void)delay_us; }
 /* phase 5: the core's side of calls (call.c itself is linked: its claim and media are the real ones), the Voip

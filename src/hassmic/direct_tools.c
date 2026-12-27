@@ -14,12 +14,14 @@
 #include "direct.h"
 #include "direct_calendar.h"
 #include "direct_mcp.h"
+#include "direct_music.h"
 #include "direct_lists.h"
 #include "direct_match.h"
 #include "direct_notes.h"
 #include "direct_past.h"
 #include "direct_peers.h"
 #include "direct_phone.h"
+#include "direct_player.h"
 #include "direct_radio.h"
 #include "direct_sense.h"
 #include "direct_tools.h"
@@ -27,9 +29,11 @@
 #include "update.h"
 #include "web.h"
 #include "dropin.h"
+#include "duck.h"
 #include "http.h"
 #include "live.h"
 #include "logread.h"
+#include "mass.h"
 
 /* ---------------------------------------------------------------- the list */
 
@@ -41,6 +45,7 @@
 #define INSTEAD "Use change_timer when they correct or move one. If also_set in the result holds the one that this was to replace, delete that with cancel_timer."
 #define DAYS "\"mon\",\"tue\",\"wed\",\"thu\",\"fri\",\"sat\",\"sun\""
 #define REPEAT "\"repeat\":{\"type\":\"array\",\"items\":{\"type\":\"string\",\"enum\":[" DAYS "]},\"description\":\"The days it comes again on, every week: all seven for every day, mon to fri for weekdays or work days. Leave out for once\"}"
+#define ROOMS "%r"                          /* in PARAMS: the names of Music Assistant's speakers */
 #define OTHERS "%s"                         /* in PARAMS: the names of the other Echos there are now.  Without any the tool is not given */
 /* What does a tool, by what it needs: the arguments A of J, the question's LIMIT, PLACE as tools_run has it.  What came of it goes into B as JSON */
 typedef void tell_fn(struct buf *b), run_fn(const struct json *j, int a, struct buf *b), ask_fn(const struct json *j, int a, const struct limit *l, struct buf *b),
@@ -49,10 +54,11 @@ static tell_fn bluetooth_pairing, bluetooth_disconnect, speaker_state; static as
 static run_fn set_volume, music, say, remember, notice, forget, speech_service;
 static int can_drop_in(void) { return dropin_running() && dropin_enable(-1); }
 /* parameters: JSON Schema.  Descriptions are the AI's only manual: what for, and what to do in doubt */
-static const struct tool { const char *name, *about, *params; int users, (*when)(void), there; tell_fn *tell; run_fn *run; ask_fn *ask; ask_near_fn *ask_near; } tools[] = {
+static const struct tool { const char *name, *about, *params; int users, (*when)(void), there; tell_fn *tell; run_fn *run; ask_fn *ask; ask_near_fn *ask_near; const char *instead; } tools[] = {
                                             /* users: enum tool_user, 0 for all; when: only while this is not 0, NULL always;
                                              * there: 1 another paired Echo can be asked to do it, by an argument ECHO that tools_list adds; 2 all of them do it, and what each one
-                                             * tells comes back; 3 so, but only where there was nothing to do here.  The last four: one of them does it */
+                                             * tells comes back; 3 so, but only where there was nothing to do here.  The four functions: one of them does it.
+                                             * instead: a connected service's tool for the same thing, not given beside it: with two, an AI takes now one and now the other */
     { "set_timer", "Starts a countdown that rings at its end. For anything counted from now (\"in 10 minutes\", \"for the pasta\"). "
       "Use set_reminder instead when the user wants to be told something, set_alarm to be woken. " INSTEAD,
       "{\"type\":\"object\",\"properties\":{\"seconds\":{\"type\":\"integer\",\"description\":\"How long, 1 to 86400, as the user said it: ask when they did not\"},"
@@ -85,18 +91,28 @@ static const struct tool { const char *name, *about, *params; int users, (*when)
     { "set_volume", "Changes how loud this speaker is.",
       "{\"type\":\"object\",\"properties\":{\"how\":{\"type\":\"string\",\"enum\":[\"to\",\"up_by\",\"down_by\"]},"
       "\"percent\":{\"type\":\"integer\",\"description\":\"0 to 100. For a bit louder or quieter: up_by or down_by 10\"}},\"required\":[\"how\",\"percent\"]}", 0, NULL, 1, .run = set_volume },
-    { "radio", "Internet radio and podcasts on this speaker, by itself: finds a station by its name, a kind of music or a place, or a podcast by its name, and plays it. It has no single songs "
+    { "radio", "Internet radio, podcasts and sounds to sleep by on this speaker, by itself: finds a station by its name, a kind of music or a place, or a podcast by its name, and plays it. It has no single songs "
       "or albums. Say what plays in one short sentence, as the result gives it. \"play\" without search goes on with the last station. "
       "For \"the news\", play the news podcast you remember as the user's. If you remember none, name one or two that come hourly where they live, ask which, and remember it.",
       "{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\",\"enum\":[\"play\",\"stop\",\"next\",\"previous\",\"keep\",\"resume\",\"seek\"],\"description\":\"play: of a podcast its newest episode; resume: a podcast where the user stopped; "
       "next, previous: another station of the last search, or the podcast's newer or older episode; seek: within an episode; keep: the station that plays becomes a favourite\"},"
       "\"search\":{\"type\":\"string\",\"description\":\"For play. Only the station's name (CBC Radio One Toronto), one kind of music or theme (jazz, classic rock, news), a town, favourite, "
-      "or a podcast and who makes it (The Daily New York Times)\"},"
-      "\"kind\":{\"type\":\"string\",\"enum\":[\"name\",\"genre\",\"place\",\"podcast\"],\"description\":\"What search is\"},"
+      "a podcast and who makes it (The Daily New York Times), or a sound: white noise, pink noise, brown noise, rain, sea\"},"
+      "\"kind\":{\"type\":\"string\",\"enum\":[\"name\",\"genre\",\"place\",\"podcast\",\"sound\"],\"description\":\"What search is\"},"
       "\"country\":{\"type\":\"string\",\"description\":\"Two letter code, only if the user names a country\"},"
-      "\"seconds\":{\"type\":\"integer\",\"description\":\"For seek: -30 goes back, 30 on, -99999 to the beginning\"}},\"required\":[\"action\"]}", 0, NULL, 1, .ask = radio_tool },
-    { "music", "Controls what plays on this speaker, whether from a phone over Bluetooth, Music Assistant or the radio: pause and going on. It cannot search for or start new music.",
-      "{\"type\":\"object\",\"properties\":{\"do\":{\"type\":\"string\",\"enum\":[\"pause\",\"play\",\"next\",\"previous\"]}},\"required\":[\"do\"]}", 0, NULL, 1, .run = music },
+      "\"seconds\":{\"type\":\"integer\",\"description\":\"For seek: -30 goes back, 30 on, -99999 to the beginning\"},"
+      "\"minutes\":{\"type\":\"integer\",\"description\":\"For play and resume, only if the user says how long\"}},\"required\":[\"action\"]}", 0, NULL, 1, .ask = radio_tool },
+    { "music", "Controls what plays on this speaker, whether from a phone over Bluetooth, Music Assistant or the radio: pause, going on, and a sleep timer (stop_in). It cannot search for or start new music.",
+      "{\"type\":\"object\",\"properties\":{\"do\":{\"type\":\"string\",\"enum\":[\"pause\",\"play\",\"next\",\"previous\",\"stop_in\"]},"
+      "\"minutes\":{\"type\":\"integer\",\"description\":\"For stop_in: from now; 0 plays on\"}},\"required\":[\"do\"]}", 0, NULL, 1, .run = music },
+    { "play_music", "The user's own music service, Music Assistant: plays an artist, album, song, playlist or kind of music here or in another room, and says what plays. "
+      "Say what plays in one short sentence, as the result gives it: with exactly_that false it is something else, so say that. Radio stations and podcasts: radio.",
+      "{\"type\":\"object\",\"properties\":{\"do\":{\"type\":\"string\",\"enum\":[\"play\",\"add_room\",\"move\",\"stop\",\"next\",\"previous\",\"now\"],\"description\":\"play: search, or without it what played last; "
+      "add_room: what plays is heard in room too; move: in room instead; now: what plays, in all rooms\"},"
+      "\"search\":{\"type\":\"string\",\"description\":\"The name alone: Kind of Blue, jazz\"},\"artist\":{\"type\":\"string\",\"description\":\"Of a song or album, if you know it\"},"
+      "\"kind\":{\"type\":\"string\",\"enum\":[\"song\",\"album\",\"artist\",\"playlist\",\"genre\"]},"
+      "\"room\":{\"type\":\"string\",\"enum\":[" ROOMS "],\"description\":\"Leave out for this speaker\"},"
+      "\"from\":{\"type\":\"string\",\"description\":\"For add_room and move: the room it plays in, if the user names it\"}},\"required\":[\"do\"]}", 0, mass_up, 0, .ask = music_tool, .instead = "HassMediaSearchAndPlay" },
     { "bluetooth_pairing", "Lets a phone or computer nearby pair with this speaker for a few minutes, to play its music here.", "{\"type\":\"object\",\"properties\":{}}", 0, NULL, 1, .tell = bluetooth_pairing },
     { "bluetooth_disconnect", "Disconnects the phones and computers connected to this speaker by Bluetooth. They stay paired and can connect again from their own Bluetooth settings.", "{\"type\":\"object\",\"properties\":{}}", 0, NULL, 1, .tell = bluetooth_disconnect },
     { "room_sense", "What this speaker notices around it: how bright it is (lux: below 5 dark, 50 dim, 300 a lit room, 1000 and more daylight), whether something "
@@ -189,18 +205,25 @@ static void put_there(struct buf *b, const char *params, const struct buf *names
 }
 void tools_list(struct buf *b, enum tool_style s, enum tool_user u)
 {
-    struct buf names = { 0 }; int others = peers_names(&names); b->bad |= names.bad;
+    struct buf names = { 0 }, rooms = { 0 }; int others = peers_names(&names); b->bad |= names.bad;
     for (size_t i = 0, n = 0; i < sizeof tools / sizeof *tools; i++) {
-        struct buf about = { 0 }, params = { 0 }; const struct tool *t = &tools[i]; const char *to = strstr(t->params, OTHERS);
+        struct buf about = { 0 }, params = { 0 }; const struct tool *t = &tools[i]; const char *to = strstr(t->params, OTHERS), *in = strstr(t->params, ROOMS); const struct buf *who = &names;
         if (!given(t, u, others)) continue;
+        if (in && !music_rooms(&rooms)) continue;       /* (it went just now) */
+        if (in) { to = in; who = &rooms; }
         put_json(&about, t->about);
-        if (to) { put(&params, t->params, (size_t)(to - t->params)); put(&params, names.p, names.n); puts_(&params, to + sizeof OTHERS - 1); }
+        if (to) { put(&params, t->params, (size_t)(to - t->params)); put(&params, who->p, who->n); puts_(&params, to + sizeof OTHERS - 1); }
         else if (t->there == 1 && others && !names.bad) put_there(&params, t->params, &names); else puts_(&params, t->params);
         b->bad |= about.bad || params.bad;
         if (n++) puts_(b, ",");
         tool_put(b, s, t->name, about.p ? about.p : "\"\"", params.p ? params.p : "{}"); buf_free(&about); buf_free(&params);
     }
-    buf_free(&names);
+    buf_free(&names); buf_free(&rooms);
+}
+int tools_replace(const char *name, enum tool_user u)
+{
+    for (size_t i = 0; i < sizeof tools / sizeof *tools; i++) if (tools[i].instead && !strcmp(tools[i].instead, name)) return given(&tools[i], u, 0);
+    return 0;
 }
 int tools_have(const char *name, enum tool_user u)
 {
@@ -271,8 +294,13 @@ static void set_volume(const struct json *j, int a, struct buf *b)
 static void music(const struct json *j, int a, struct buf *b)
 {
     char what[16]; json_str(j, json_get(j, a, "do"), what, sizeof what);
-    pthread_mutex_lock(&core_lock); int ok = core_music_do(what); pthread_mutex_unlock(&core_lock);
-    if (ok) puts_(b, "{\"done\":true}"); else no(b, "no music source is connected or playing");
+    if (!strcmp(what, "stop_in")) {
+        const long long m = json_int(j, json_get(j, a, "minutes"), -1);
+        if (m < 0 || m > 1440) { no(b, "minutes: 1 to 1440, or 0 to play on"); return; }
+        if (m && !core_music_playing()) { no(b, "nothing plays: start it first"); return; }
+        duck_sleep((int)m * 60); putf(b, m ? "{\"stops_in_minutes\":%d}" : "{\"done\":true}", (int)m); return;
+    }
+    if (music_do(what)) puts_(b, "{\"done\":true}"); else no(b, "no music source is connected or playing");
 }
 static void bluetooth_pairing(struct buf *b)
 {

@@ -277,7 +277,7 @@ static void put_tool(struct buf *q, const char *tool, const struct json *j, int 
 static void put_told(struct buf *b, const struct json *r, int told, const char *why)
 {
     if (told >= 0) { wire_raw(b, r, told); talk_told(json_bool(r, json_get(r, 0, "outside"), 0)); }
-    else { puts_(b, "{\"error\":"); put_json(b, why); puts_(b, "}"); }
+    else put_error(b, why);
 }
 void peers_tool_all(const char *tool, const struct json *j, int args, int home, const struct limit *l, struct buf *b)
 {

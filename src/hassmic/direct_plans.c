@@ -298,7 +298,6 @@ void plans_said(int number, int aloud)
     pthread_mutex_unlock(&items_lock);
 }
 
-static void no(struct buf *b, const char *why) { puts_(b, "{\"error\":"); put_json(b, why); puts_(b, "}"); }
 static void when(struct buf *b, time_t t) { struct tm tm; char s[60]; local_time(t, &tm); strftime(s, sizeof s, "%A %Y-%m-%d %H:%M", &tm); put_json(b, s); }
 /* the days in the token R, none of it 0, nonsense -1; WDAY is that of the first time.  How another Echo with an older version asks this one: a list, before December 2026 a word */
 static int days_of(const struct json *j, int r, int wday)
@@ -348,12 +347,12 @@ static int add(struct item *t, struct buf *b)
     int timers = 0, ok = 0;
     pthread_mutex_lock(&items_lock);
     for (int i = 0; i < nitems; i++) timers += !items[i].kind;
-    if (!loaded) no(b, "the speaker does not know the time yet; try again in a minute");
-    else if (owns() == ITEMS_MAX || (!t->kind && timers == TIMERS_MAX)) no(b, "too many already: cancel one first");
+    if (!loaded) put_error(b, "the speaker does not know the time yet; try again in a minute");
+    else if (owns() == ITEMS_MAX || (!t->kind && timers == TIMERS_MAX)) put_error(b, "too many already: cancel one first");
     else {
         if (!owns()) last_number = 0;       /* small numbers, as long as none is in use */
         t->number = ++last_number; items[nitems++] = *t; ok = t->number;
-        if (save()) { nitems--; ok = 0; no(b, "it could not be saved"); }
+        if (save()) { nitems--; ok = 0; put_error(b, "it could not be saved"); }
         else show(t);
     }
     pthread_mutex_unlock(&items_lock);
@@ -363,7 +362,7 @@ static int add(struct item *t, struct buf *b)
 void plans_timer(const struct json *j, int a, struct buf *b)
 {
     struct item t = { 0 }; long long s = json_int(j, json_get(j, a, "seconds"), 0);
-    if (s < 1 || s > 86400) { no(b, "a timer is between 1 second and 24 hours; use a reminder for later"); return; }
+    if (s < 1 || s > 86400) { put_error(b, "a timer is between 1 second and 24 hours; use a reminder for later"); return; }
     t.total = (unsigned)s; t.due = time(NULL) + (time_t)s; text_of(j, json_get(j, a, "label"), t.text, 60); t.outside = talk_outside();
     if (add(&t, b)) { putf(b, "{\"started\":true,\"number\":%d,\"rings_at\":", t.number); when(b, t.due); others(&t, b); }
 }
@@ -407,9 +406,9 @@ static void set(const struct json *j, int a, enum item_kind kind, int home, cons
 {
     struct item t = { .kind = kind, .home = home, .outside = talk_outside() }; const char *why, *silent = NULL; char play[100];
     text_of(j, json_get(j, a, kind == ITEM_ALARM ? "label" : "text"), t.text, kind == ITEM_ALARM ? 60 : sizeof t.text);
-    if (kind != ITEM_ALARM && !t.text[strspn(t.text, " ")]) { no(b, "what should be said?"); return; }
+    if (kind != ITEM_ALARM && !t.text[strspn(t.text, " ")]) { put_error(b, "what should be said?"); return; }
     if (kind == ITEM_REMINDER && json_bool(j, json_get(j, a, "carry_out"), 0)) t.kind = ITEM_ROUTINE;
-    if ((why = time_of(j, a, &t))) { no(b, why); return; }
+    if ((why = time_of(j, a, &t))) { put_error(b, why); return; }
     text_of(j, kind == ITEM_ALARM ? given(j, a, "play") : -1, play, sizeof play);
     if (play[0] && (silent = radio_find(play, l, &t.with))) memset(&t.with, 0, sizeof t.with);      /* (an alarm all the same) */
     if (!add(&t, b)) return;
@@ -443,14 +442,14 @@ void plans_change(const struct json *j, int a, int home, struct buf *b)
     json_str(j, json_get(j, a, "kind"), kind, sizeof kind);
     pthread_mutex_lock(&items_lock);
     for (int k = 0; k < nitems; k++) if (own(&items[k]) && !strcmp(kind, kinds[items[k].kind].name) && (!number || items[k].number == number)) { fits++; i = k; }
-    if (!fits) no(b, number ? "there is none of that kind with that number" : "there is none of that kind");
+    if (!fits) put_error(b, number ? "there is none of that kind with that number" : "there is none of that kind");
     else if (fits > 1) { puts_(b, "{\"error\":\"which one? Give its number\",\"timers_and_reminders\":"); list_put(b, kind, 0); puts_(b, "}"); }
     else {
         struct item t = items[i], old = t;
-        if ((why = changed(j, a, &t))) no(b, why);
+        if ((why = changed(j, a, &t))) put_error(b, why);
         else {
             char id[24]; item_id(&t, id); t.rings = 0; t.began = 0; if (given(j, a, "text") >= 0) { t.home = home; t.outside = talk_outside(); } items[i] = t;
-            if (save()) { items[i] = old; no(b, "it could not be saved"); }
+            if (save()) { items[i] = old; put_error(b, "it could not be saved"); }
             else {
                 if (old.rings) { pthread_mutex_lock(&core_lock); core_timer_cancelled(id); pthread_mutex_unlock(&core_lock); }
                 show(&t);
@@ -502,8 +501,8 @@ int plans_ring(int minutes, time_t *again_at)
 void plans_ringing(const struct json *j, int a, struct buf *b)
 {
     int stop = json_streq(j, json_get(j, a, "do"), "stop"); long long m = stop ? 0 : json_int(j, json_get(j, a, "minutes"), PLANS_SNOOZE_MIN); time_t then = 0;
-    if ((!stop && !json_streq(j, json_get(j, a, "do"), "snooze")) || m < 0 || m > 120 || (!stop && !m)) { no(b, "do is stop or snooze, and minutes 1 to 120"); return; }
-    if (!plans_ring((int)m, &then)) no(b, stop ? "nothing rings now" : "no alarm rings now"); else if (stop) puts_(b, "{\"stopped\":true}"); else { puts_(b, "{\"rings_again_at\":"); when(b, then); puts_(b, "}"); }
+    if ((!stop && !json_streq(j, json_get(j, a, "do"), "snooze")) || m < 0 || m > 120 || (!stop && !m)) { put_error(b, "do is stop or snooze, and minutes 1 to 120"); return; }
+    if (!plans_ring((int)m, &then)) put_error(b, stop ? "nothing rings now" : "no alarm rings now"); else if (stop) puts_(b, "{\"stopped\":true}"); else { puts_(b, "{\"rings_again_at\":"); when(b, then); puts_(b, "}"); }
 }
 void plans_items(struct buf *b)
 {
@@ -524,5 +523,5 @@ void plans_cancel_tool(const struct json *j, int a, struct buf *b)
 {
     char kind[12]; json_str(j, json_get(j, a, "kind"), kind, sizeof kind);
     int gone = cancel((int)json_int(j, json_get(j, a, "number"), -1), kind[0] && strcmp(kind, "all") ? kind : NULL);
-    if (gone) putf(b, "{\"cancelled\":%d}", gone); else no(b, "there is none of that kind with that number");
+    if (gone) putf(b, "{\"cancelled\":%d}", gone); else put_error(b, "there is none of that kind with that number");
 }

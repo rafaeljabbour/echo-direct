@@ -428,14 +428,13 @@ void podcast_begin(void) { load(); }
 
 /* ---------------------------------------------------------------- the AIs' tool */
 
-static void no(struct buf *b, const char *why) { puts_(b, "{\"error\":"); put_json(b, why); puts_(b, "}"); }
 static void clock_of(struct buf *b, long long s) { if (s >= 3600) putf(b, "\"%lld:%02lld:%02lld\"", s / 3600, s / 60 % 60, s % 60); else putf(b, "\"%lld:%02lld\"", s / 60, s % 60); }
 /* what plays now, once it does.  FOUND: number AT of these, NULL: it was not searched for */
 static void told(struct buf *b, const struct hits *found, int at, const struct limit *l)
 {
     struct tune t; char why[160] = "", s[320]; int r;
     memset(&t, 0, sizeof t); r = player_settled(12000, l, &t, why, sizeof why);
-    if (r < 0) { snprintf(s, sizeof s, "the episode %.120s does not play: %s", t.name, why); no(b, s); return; }
+    if (r < 0) { snprintf(s, sizeof s, "the episode %.120s does not play: %s", t.name, why); put_error(b, s); return; }
     pthread_mutex_lock(&P.lock); char by[120]; snprintf(by, sizeof by, "%s", P.now.by); const struct directory *d = &directories[P.now.of]; pthread_mutex_unlock(&P.lock);
     putf(b, "{\"%s\":", d->kind); put_json(b, t.by); puts_(b, ",\"episode\":"); put_json(b, t.name);
     puts_(b, ",\"by\":"); put_json(b, by);
@@ -511,13 +510,13 @@ void podcast_do(const char *what, const char *kind, const char *words, const cha
     struct player_now now; struct show s; struct heard h; struct hits all; const char *why = NULL; char t[120]; int r, at = 0, of = directory_of(kind), searched = 0;
     player_now(&now);
     if (!strcmp(what, "seek")) {
-        if (!podcast_on(&now) || now.state == PLAYER_OFF) no(b, "no podcast plays, and a radio station is live");
-        else if (!player_seek(secs)) no(b, "the episode is not that long");
+        if (!podcast_on(&now) || now.state == PLAYER_OFF) put_error(b, "no podcast plays, and a radio station is live");
+        else if (!player_seek(secs)) put_error(b, "the episode is not that long");
         else { player_go(); told(b, NULL, 0, l); }
         return;
     }
     struct feed *f = malloc(sizeof *f);
-    if (!f) { no(b, "out of memory"); return; }
+    if (!f) { put_error(b, "out of memory"); return; }
     if (!strcmp(what, "play")) {
         const struct directory *d = &directories[of < 0 ? 0 : of]; const int fresh = secs <= -99999;
         snprintf(all.want, sizeof all.want, "%s", d->language ? language : ""); plain(all.want);
@@ -542,6 +541,6 @@ void podcast_do(const char *what, const char *kind, const char *words, const cha
         pthread_mutex_lock(&P.lock); s = P.now; pthread_mutex_unlock(&P.lock);
         why = open_at(f, &s, now.tune.id, *what == 'n' ? 1 : -1, l);
     }
-    if (why) no(b, why); else told(b, searched ? &all : NULL, at, l);
+    if (why) put_error(b, why); else told(b, searched ? &all : NULL, at, l);
     free(f);
 }

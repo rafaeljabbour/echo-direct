@@ -120,7 +120,6 @@ void sense_start(void)
 
 /* ---------------------------------------------------------------- the AIs' tools */
 
-static void no(struct buf *b, const char *why) { puts_(b, "{\"error\":"); put_json(b, why); puts_(b, "}"); }
 static const char *ago(time_t s, char out[40])
 {
     if (s < 10) snprintf(out, 40, "just now");
@@ -188,9 +187,9 @@ void sense_notify(const struct json *j, int a, struct buf *b)
     int on = 0, ready = 0;
     for (int w = 0; w < WAYS; w++) if (way_there(w) && way_on(w)) { on = 1; ready |= way_now(w) >= 0; }
     if (h == 0) { pthread_mutex_lock(&mu); int was = notify.until > mono(); notify.until = 0; pthread_mutex_unlock(&mu); puts_(b, was ? "{\"stopped\":true}" : "{\"stopped\":true,\"note\":\"it was not watching\"}"); return; }
-    if (h < 0 || h > 24 || after < 0 || after > 120) { no(b, "hours must be 1 to 24, or 0 to stop, and after_minutes 0 to 120"); return; }
-    if (!on) { no(b, "no motion sensor is on: Wi-Fi motion can be switched on under Senses on the AI page of the speaker's settings page"); return; }
-    if (!ready) { no(b, "the motion sensor has no readings yet: try again in a minute"); return; }
+    if (h < 0 || h > 24 || after < 0 || after > 120) { put_error(b, "hours must be 1 to 24, or 0 to stop, and after_minutes 0 to 120"); return; }
+    if (!on) { put_error(b, "no motion sensor is on: Wi-Fi motion can be switched on under Senses on the AI page of the speaker's settings page"); return; }
+    if (!ready) { put_error(b, "the motion sensor has no readings yet: try again in a minute"); return; }
     pthread_mutex_lock(&mu); notify.from = mono() + (time_t)after * 60; notify.until = notify.from + (time_t)h * 3600; pthread_mutex_unlock(&mu);
     putf(b, "{\"watching\":true,\"starts_in_minutes\":%lld,\"for_hours\":%lld,\"tells\":\"once, %s\",\"note\":\"a restart of the speaker ends it\"}", after, h, phone_set() ? "aloud here and on the phone" : "aloud here only");
 }

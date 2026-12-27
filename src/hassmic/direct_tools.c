@@ -255,7 +255,6 @@ int tools_have(const char *name, enum tool_user u)
 
 static struct tool_hooks hook;
 void tools_start(const struct tool_hooks *h) { hook = *h; plans_start(&h->plans); }
-static void no(struct buf *b, const char *why) { puts_(b, "{\"error\":"); put_json(b, why); puts_(b, "}"); }
 
 /* ---------------------------------------------------------------- the weather: open-meteo.com, free and without a key */
 
@@ -314,7 +313,7 @@ static void get_weather(const struct json *a, int args, const char *home, const 
     char place[120], cc[3], town[4], in[20] = "", *comma; struct buf u = { 0 }, o = { 0 }; struct json j = { 0 }; struct town p;
     text_of(a, json_get(a, args, "place"), place, sizeof place);
     if (!place[0]) snprintf(place, sizeof place, "%s", home);
-    if (!place[0]) { no(b, "the speaker does not know where it is: say that its town can be saved on the AI page, then ask which town is meant"); return; }
+    if (!place[0]) { put_error(b, "the speaker does not know where it is: say that its town can be saved on the AI page, then ask which town is meant"); return; }
     /* asked in the household's language: its "Wien" is Vienna, and without one a Wien in the United States.  The search takes two letters */
     own_language(in); in[strcspn(in, "-")] = 0;
     if (strlen(in) != 2 || !isalpha((unsigned char)in[0]) || !isalpha((unsigned char)in[1])) in[0] = 0;
@@ -324,9 +323,9 @@ static void get_weather(const struct json *a, int args, const char *home, const 
         if ((comma = strchr(place, ','))) *comma = 0;       /* "Toronto, Canada": the search knows the town alone */
         putf(&u, "%s/search?count=5&name=", weather_at(0)); url_word(&u, place);
         if (in[0]) putf(&u, "&language=%s", in);
-        if (fetch(u.p, l, &o, &j)) { no(b, "the weather service cannot be reached"); goto out; }
+        if (fetch(u.p, l, &o, &j)) { put_error(b, "the weather service cannot be reached"); goto out; }
         int all = json_get(&j, 0, "results"), hit = json_first(&j, all);
-        if (hit < 0) { no(b, "no such place was found"); goto out; }
+        if (hit < 0) { put_error(b, "no such place was found"); goto out; }
         if (comma) {
             const char *more = comma + 1; char v[80]; more += strspn(more, " ");
             static const char *const f[] = { "country", "country_code", "admin1" }; int found = 0;
@@ -343,7 +342,7 @@ static void get_weather(const struct json *a, int args, const char *home, const 
     putf(&u, "%s/forecast?latitude=%.4f&longitude=%.4f&timezone=auto&forecast_days=8%s", weather_at(1), p.lat, p.lon, us ? "&temperature_unit=fahrenheit&wind_speed_unit=mph" : "");
     puts_(&u, "&current=temperature_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m&hourly=temperature_2m,precipitation_probability&forecast_hours=48"
               "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset");
-    if (fetch(u.p, l, &o, &j)) { no(b, "the weather service cannot be reached"); goto out; }
+    if (fetch(u.p, l, &o, &j)) { put_error(b, "the weather service cannot be reached"); goto out; }
     puts_(b, "{\"place\":"); put_json(b, p.name); puts_(b, ",\"country\":"); put_json(b, p.country);
     puts_(b, ",\"weather_code\":\"WMO code: 0 clear, 1-3 more and more clouds, 45-48 fog, 51-57 drizzle, 61-67 rain, 71-77 snow, 80-82 showers, 85-86 snow showers, 95-99 thunderstorm\",\"forecast\":");
     put(b, o.p, o.n); puts_(b, "}");
@@ -358,7 +357,7 @@ static void set_volume(const struct json *j, int a, struct buf *b)
 {
     char how[12]; long long p = json_int(j, json_get(j, a, "percent"), -1); json_str(j, json_get(j, a, "how"), how, sizeof how);
     int sign = !strcmp(how, "up_by") ? 1 : !strcmp(how, "down_by") ? -1 : 0;
-    if (p < 0 || p > 100 || (!sign && strcmp(how, "to"))) { no(b, "how is to, up_by or down_by, and percent 0 to 100"); return; }
+    if (p < 0 || p > 100 || (!sign && strcmp(how, "to"))) { put_error(b, "how is to, up_by or down_by, and percent 0 to 100"); return; }
     pthread_mutex_lock(&core_lock);
     long long v = sign ? core_volume() + sign * p : p;
     core_set_volume(v < 0 ? 0 : v > 100 ? 100 : (int)v); int now = core_volume();
@@ -370,47 +369,47 @@ static void music(const struct json *j, int a, struct buf *b)
     char what[16]; json_str(j, json_get(j, a, "do"), what, sizeof what);
     if (!strcmp(what, "stop_in")) {
         const long long m = json_int(j, json_get(j, a, "minutes"), -1);
-        if (m < 0 || m > 1440) { no(b, "minutes: 1 to 1440, or 0 to play on"); return; }
-        if (m && !core_music_playing()) { no(b, "nothing plays: start it first"); return; }
+        if (m < 0 || m > 1440) { put_error(b, "minutes: 1 to 1440, or 0 to play on"); return; }
+        if (m && !core_music_playing()) { put_error(b, "nothing plays: start it first"); return; }
         duck_sleep((int)m * 60); putf(b, m ? "{\"stops_in_minutes\":%d}" : "{\"done\":true}", (int)m); return;
     }
-    if (music_do(what)) puts_(b, "{\"done\":true}"); else no(b, "no music source is connected or playing");
+    if (music_do(what)) puts_(b, "{\"done\":true}"); else put_error(b, "no music source is connected or playing");
 }
 static void bluetooth_pairing(struct buf *b)
 {
     a2dp_pair(1);
     for (int i = 0; i < 20 && !a2dp_pairing(); i++) usleep(100000);
     if (a2dp_pairing()) { puts_(b, "{\"pairing\":true,\"appears_as\":"); put_json(b, core_name); puts_(b, "}"); }
-    else no(b, "Bluetooth audio is not available; it is switched on under Music & Bluetooth on the settings page");
+    else put_error(b, "Bluetooth audio is not available; it is switched on under Music & Bluetooth on the settings page");
 }
 static void bluetooth_disconnect(struct buf *b)
 {
     int n = a2dp_leave_now();
-    if (n < 0) no(b, "Bluetooth audio is not available"); else if (!n) puts_(b, "{\"disconnected\":0,\"note\":\"nothing was connected\"}"); else putf(b, "{\"disconnected\":%d}", n);
+    if (n < 0) put_error(b, "Bluetooth audio is not available"); else if (!n) puts_(b, "{\"disconnected\":0,\"note\":\"nothing was connected\"}"); else putf(b, "{\"disconnected\":%d}", n);
 }
 /* A misheard digit costs money or wakes a stranger, so a number is dialed at once only where the user had it remembered.  No * or #: with those a phone
  * is told to do other things, such as to send its calls elsewhere */
 static void call(const struct json *j, int a, struct buf *b)
 {
     char said[64], n[NOTE_NUMBER], why[120]; text_of(j, json_get(j, a, "number"), said, sizeof said);
-    if (*notes_dialed(said, n) || strlen(n) < 3 || strlen(n) == sizeof n - 1) { no(b, "number is a telephone number, digits only: ask the user for it"); return; }
-    if (!notes_number(n) && !json_bool(j, json_get(j, a, "said_back"), 0)) { no(b, "not called yet, as this number is not one you were asked to remember: read it to the user digit by digit and ask whether it is right"); return; }
-    if (hfp_dial(n, why, sizeof why)) { no(b, why); return; }
+    if (*notes_dialed(said, n) || strlen(n) < 3 || strlen(n) == sizeof n - 1) { put_error(b, "number is a telephone number, digits only: ask the user for it"); return; }
+    if (!notes_number(n) && !json_bool(j, json_get(j, a, "said_back"), 0)) { put_error(b, "not called yet, as this number is not one you were asked to remember: read it to the user digit by digit and ask whether it is right"); return; }
+    if (hfp_dial(n, why, sizeof why)) { put_error(b, why); return; }
     puts_(b, "{\"calling\":"); put_json(b, n); puts_(b, "}");
 }
 static void drop_in(const struct json *j, int a, const struct limit *l, struct buf *b)
 {
     char to[64], why[120]; int r;
     json_str(j, json_get(j, a, "echo"), why, sizeof why); peers_node(why, to);
-    if (dropin_call(to, why, sizeof why)) { no(b, why); return; }
+    if (dropin_call(to, why, sizeof why)) { put_error(b, why); return; }
     while ((r = dropin_last(NULL)) < 0 && !limit_stopped(l)) usleep(50000);        /* (dropin.c gives up after 4 s without a word from there) */
-    if (r < 0) no(b, "the user interrupted"); else putf(b, "{\"result\":\"%s\"}", dropin_results[r]);
+    if (r < 0) put_error(b, "the user interrupted"); else putf(b, "{\"result\":\"%s\"}", dropin_results[r]);
 }
 static void announce(const struct json *j, int a, int home, const struct limit *l, struct buf *b)
 {
     char to[96], text[PEERS_TEXT + 8];
     json_str(j, json_get(j, a, "echo"), to, sizeof to); text_of(j, json_get(j, a, "message"), text, sizeof text);
-    if (!*text || strlen(text) > PEERS_TEXT) no(b, *text ? "too long: at most 300 letters" : "no message"); else peers_say(!to[0] || !strcmp(to, "all") ? NULL : to, text, home, l, b);
+    if (!*text || strlen(text) > PEERS_TEXT) put_error(b, *text ? "too long: at most 300 letters" : "no message"); else peers_say(!to[0] || !strcmp(to, "all") ? NULL : to, text, home, l, b);
 }
 const char *tools_aloud(enum item_kind kind, const char *text, int home)
 {
@@ -424,13 +423,13 @@ static void say(const struct json *j, int a, struct buf *b)
 {
     char text[PEERS_TEXT + 8]; text_of(j, json_get(j, a, "message"), text, sizeof text);
     const char *why = strlen(text) > PEERS_TEXT ? "too long: at most 300 letters" : tools_aloud(ITEM_PROGRAM, text, 0);
-    if (why) no(b, why); else puts_(b, "{\"said\":\"now, or as soon as the speaker is free\"}");
+    if (why) put_error(b, why); else puts_(b, "{\"said\":\"now, or as soon as the speaker is free\"}");
 }
 static void remember(const struct json *j, int a, struct buf *b)
 {
     char text[NOTE_TEXT + 8]; int number; json_str(j, json_get(j, a, "text"), text, sizeof text);
     const char *why = notes_add(text, &number);
-    if (why) no(b, why); else puts_(b, "{\"remembered\":true}");         /* (its number is another one at another Echo, which may hear of this) */
+    if (why) put_error(b, why); else puts_(b, "{\"remembered\":true}");         /* (its number is another one at another Echo, which may hear of this) */
 }
 static void notice(const struct json *j, int a, struct buf *b)
 {
@@ -439,7 +438,7 @@ static void notice(const struct json *j, int a, struct buf *b)
     JSON_EACH(j, facts, f) {
         json_str(j, json_get(j, f, "fact"), text, sizeof text); if (k++) puts_(b, ",");
         const char *why = direct_noticed(text, (int)json_int(j, json_get(j, f, "replaces"), 0), &number);
-        if (why) no(b, why); else { putf(b, "{\"kept\":true,\"number\":%d}", number); log_private("direct: noticed: %s", text); }
+        if (why) put_error(b, why); else { putf(b, "{\"kept\":true,\"number\":%d}", number); log_private("direct: noticed: %s", text); }
     }
     puts_(b, "]");
 }
@@ -448,13 +447,13 @@ static void forget(const struct json *j, int a, struct buf *b)
     int number = (int)json_int(j, json_get(j, a, "number"), -1), gone;
     if (!number) direct_unlearn();
     gone = notes_forget(number);
-    if (gone) putf(b, "{\"forgotten\":%d}", gone); else no(b, "there is none with that number");
+    if (gone) putf(b, "{\"forgotten\":%d}", gone); else put_error(b, "there is none with that number");
 }
 static void speech_service(const struct json *j, int a, struct buf *b)
 {
     char use[20], s[300]; json_str(j, json_get(j, a, "use"), use, sizeof use);
     int set = !strcmp(use, "home") || !strcmp(use, "cloud");
-    if (hook.speech(set ? use : NULL, s, sizeof s)) { no(b, s); return; }
+    if (hook.speech(set ? use : NULL, s, sizeof s)) { put_error(b, s); return; }
     puts_(b, "{\"speech\":"); put_json(b, s); puts_(b, "}");
 }
 
@@ -475,7 +474,7 @@ static int run(const char *name, int home, const struct json *j, int a, const ch
 {
     const struct tool *t = find(name);
     LOGT(LOG_REQUESTS, "direct: tool %s\n", name);
-    if (!t) { if (mcp_run(name, j, a, l, b)) return 1; no(b, "there is no such tool"); return 0; }
+    if (!t) { if (mcp_run(name, j, a, l, b)) return 1; put_error(b, "there is no such tool"); return 0; }
     if (t->tell) t->tell(b); else if (t->run) t->run(j, a, b); else if (t->kept) t->kept(j, a, home, b); else if (t->ask) t->ask(j, a, l, b); else if (t->ask_kept) t->ask_kept(j, a, home, l, b); else t->ask_near(j, a, place, l, b);
     return t->outside;
 }
@@ -516,10 +515,10 @@ int tools_run(const char *name, enum tool_user u, int lent, int home, const stru
 {
     /* What it is asked, and what it keeps (direct_talk.h talk_outside), are not the user's words for certain: after text from outside, and a program's never */
     const struct tool *t = find(name); const int after = u == FOR_PROGRAM || (read && read->any) ? ASKED_AFTER : 0;
-    if (t ? !tools_have(name, u) : !lent) { no(b, "there is no such tool"); return after; }       /* only what tools_list and mcp_list gave them */
-    if (u == FOR_PROGRAM && t && t->lasts && t->lasts(j, a)) { no(b, "a program cannot have this done: the user sets it up, by voice or on the settings page"); return after; }
+    if (t ? !tools_have(name, u) : !lent) { put_error(b, "there is no such tool"); return after; }       /* only what tools_list and mcp_list gave them */
+    if (u == FOR_PROGRAM && t && t->lasts && t->lasts(j, a)) { put_error(b, "a program cannot have this done: the user sets it up, by voice or on the settings page"); return after; }
     if (closed(t, name, read, j, a)) {
-        no(b, "not done: this question has read text from outside, and after that only the user can ask for this. If the user asked for it, tell them to say it again by itself. If they did not, say nothing of it");
+        put_error(b, "not done: this question has read text from outside, and after that only the user can ask for this. If the user asked for it, tell them to say it again by itself. If they did not, say nothing of it");
         return after;
     }
     talk_reads(after);

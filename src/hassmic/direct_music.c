@@ -20,7 +20,6 @@
 #define SEARCH_MS 15000                     /* a streaming service may take its time */
 #define PLAYS_MS 8000                       /* from "play this" to the first sound */
 
-static void no(struct buf *b, const char *why) { puts_(b, "{\"error\":"); put_json(b, why); puts_(b, "}"); }
 
 /* ---------------------------------------------------------------- the rooms */
 
@@ -73,8 +72,8 @@ static int source(const struct rooms *o, int not, struct buf *b)
         if (state(o, i) != 1 || i == not) continue;
         if (at >= 0 && strcmp(lead(o, at), lead(o, i))) more = 1; else if (at < 0) at = i;
     }
-    if (more) no(b, "different music plays in several rooms: ask which one is meant, and give it as from");
-    else if (at < 0) no(b, not >= 0 && state(o, not) == 1 ? "it plays there already" : "no music from Music Assistant plays in another room; the radio and podcasts stay at their own speaker");
+    if (more) put_error(b, "different music plays in several rooms: ask which one is meant, and give it as from");
+    else if (at < 0) put_error(b, not >= 0 && state(o, not) == 1 ? "it plays there already" : "no music from Music Assistant plays in another room; the radio and podcasts stay at their own speaker");
     return more ? -1 : at;
 }
 
@@ -85,7 +84,7 @@ static int command(const char *what, struct buf *args, const struct limit *l, st
 {
     char why[200] = "out of memory", t[260]; int rc = args->bad ? -1 : mass_ask(what, args->p, ASK_MS, l, NULL, why, sizeof why);
     buf_free(args);
-    if (rc && b) { snprintf(t, sizeof t, "it was not done: %s", why); no(b, t); }
+    if (rc && b) { snprintf(t, sizeof t, "it was not done: %s", why); put_error(b, t); }
     return rc;
 }
 static struct buf arg(const char *name, const char *value) { struct buf a = { 0 }; puts_(&a, "{\""); puts_(&a, name); puts_(&a, "\":"); put_json(&a, value); return a; }
@@ -177,17 +176,17 @@ static void play(struct rooms *o, int at, const char *name, const char *artist, 
         puts_(b, on ? "{\"goes_on\":" : "{\"goes_on\":false,\"last\":"); put_json(b, i >= 0 ? o->r[i].playing : ""); if (i >= 0) { puts_(b, ","); put_rooms(b, o, i); } puts_(b, "}");
         return;
     }
-    if (!(t = malloc(sizeof *t * FOUND_MAX * (size_t)KINDS))) { no(b, "out of memory"); return; }
+    if (!(t = malloc(sizeof *t * FOUND_MAX * (size_t)KINDS))) { put_error(b, "out of memory"); return; }
     for (int i = 0; i < KINDS; i++) if (!strcmp(kinds[i].said, kind)) types = 1u << i;
     /* what was asked for first; then whatever else is called so: a kind of music is often only somebody's playlist, or has nothing in it */
     for (int pass = types ? 0 : 1; pass < 2; pass++) {
         int n = find(name, artist, pass ? ((1u << KINDS) - 1) & ~types : types, t, l, why, sizeof why);
-        if (n < 0) { char s[260]; snprintf(s, sizeof s, "Music Assistant could not search: %s", why); no(b, s); goto out; }
+        if (n < 0) { char s[260]; snprintf(s, sizeof s, "Music Assistant could not search: %s", why); put_error(b, s); goto out; }
         any += n;
         for (int i = 0; i < n && i < 2; i++) {
             struct buf a = arg("queue_id", queue); also(&a, "media", t[i].uri); puts_(&a, ",\"option\":\"replace\"}");
             int rc = a.bad ? -1 : mass_ask("player_queues/play_media", a.p, SEARCH_MS, l, NULL, why, sizeof why); buf_free(&a);
-            if (limit_stopped(l)) { no(b, "it was stopped"); goto out; }
+            if (limit_stopped(l)) { put_error(b, "it was stopped"); goto out; }
             if (rc) continue;
             puts_(b, "{\"playing\":"); put_json(b, t[i].name); if (t[i].by[0]) { puts_(b, ",\"by\":"); put_json(b, t[i].by); }
             puts_(b, ",\"kind\":"); put_json(b, kinds[t[i].kind].said);
@@ -196,8 +195,8 @@ static void play(struct rooms *o, int at, const char *name, const char *artist, 
             goto out;
         }
     }
-    if (any) { char s[260]; snprintf(s, sizeof s, "Music Assistant found it, but cannot play it: %s", why); no(b, s); }
-    else no(b, "Music Assistant has nothing of that name; nothing was changed. Another spelling may help, or the radio for a kind of music");
+    if (any) { char s[260]; snprintf(s, sizeof s, "Music Assistant found it, but cannot play it: %s", why); put_error(b, s); }
+    else put_error(b, "Music Assistant has nothing of that name; nothing was changed. Another spelling may help, or the radio for a kind of music");
 out:
     free(t);
 }
@@ -224,16 +223,16 @@ void music_tool(const struct json *j, int a, const struct limit *l, struct buf *
     char act[16], name[150], artist[100], kind[12], room[96], from[96], id[96], to[96]; int at, of, i;
     json_str(j, json_get(j, a, "do"), act, sizeof act); json_str(j, json_get(j, a, "search"), name, sizeof name); json_str(j, json_get(j, a, "artist"), artist, sizeof artist);
     json_str(j, json_get(j, a, "kind"), kind, sizeof kind); json_str(j, json_get(j, a, "room"), room, sizeof room); json_str(j, json_get(j, a, "from"), from, sizeof from);
-    if (!mass_up()) { no(b, "Music Assistant is not connected at the moment"); return; }
-    struct rooms *o = malloc(sizeof *o); if (!o) { no(b, "out of memory"); return; }
+    if (!mass_up()) { put_error(b, "Music Assistant is not connected at the moment"); return; }
+    struct rooms *o = malloc(sizeof *o); if (!o) { put_error(b, "out of memory"); return; }
     look(o); at = room[0] ? named(o, room) : here(o);
     if (!strcmp(act, "now")) { what_plays(o, b); goto out; }
-    if (at < 0) { no(b, room[0] ? "Music Assistant has no speaker of that name" : "Music Assistant does not know this speaker yet: it has to be paired with it (settings page, Music & Bluetooth)"); goto out; }
-    if (!o->r[at].avail) { no(b, "that speaker cannot be reached"); goto out; }
+    if (at < 0) { put_error(b, room[0] ? "Music Assistant has no speaker of that name" : "Music Assistant does not know this speaker yet: it has to be paired with it (settings page, Music & Bluetooth)"); goto out; }
+    if (!o->r[at].avail) { put_error(b, "that speaker cannot be reached"); goto out; }
     snprintf(id, sizeof id, "%s", o->r[at].id);
     if (!strcmp(act, "play")) play(o, at, name, artist, kind, l, b);
     else if (!strcmp(act, "add_room") || !strcmp(act, "move")) {
-        if (from[0]) { if ((of = named(o, from)) < 0) no(b, "Music Assistant has no speaker of that name"); } else of = source(o, at, b);
+        if (from[0]) { if ((of = named(o, from)) < 0) put_error(b, "Music Assistant has no speaker of that name"); } else of = source(o, at, b);
         if (of < 0) goto out;
         const int together = !strcmp(lead(o, of), lead(o, at)); struct buf q;
         snprintf(to, sizeof to, "%s", lead(o, of));
@@ -241,7 +240,7 @@ void music_tool(const struct json *j, int a, const struct limit *l, struct buf *
             if (!together) {
                 q = arg("target_player", to); puts_(&q, ",\"player_ids_to_add\":["); put_json(&q, id); puts_(&q, "]}");
                 if (command("players/cmd/set_members", &q, l, b)) goto out;
-                if (!comes(o, id, to, 5000, l, &i)) { no(b, "Music Assistant did not let these two speakers play together"); goto out; }
+                if (!comes(o, id, to, 5000, l, &i)) { put_error(b, "Music Assistant did not let these two speakers play together"); goto out; }
             }
             puts_(b, "{\"done\":true");
         } else if (together && !strcmp(to, id)) {       /* it is there already, and stays there alone */
@@ -261,17 +260,17 @@ void music_tool(const struct json *j, int a, const struct limit *l, struct buf *
     } else if (!strcmp(act, "stop") || !strcmp(act, "next") || !strcmp(act, "previous")) {
         const int stop = *act == 's'; struct buf q;
         if (o->r[at].here) {                /* whatever plays here, from wherever */
-            if (music_do(stop ? "pause" : act)) puts_(b, "{\"done\":true}"); else no(b, "nothing plays here");
+            if (music_do(stop ? "pause" : act)) puts_(b, "{\"done\":true}"); else put_error(b, "nothing plays here");
             goto out;
         }
-        if (!state(o, at)) { no(b, "nothing plays there"); goto out; }
+        if (!state(o, at)) { put_error(b, "nothing plays there"); goto out; }
         if (stop && with(o, at) > 1) { q = arg("player_id", id); puts_(&q, "}"); if (command("players/cmd/ungroup", &q, l, b)) goto out; }        /* (the other rooms play on) */
         else {
             queue_of(id, to, sizeof to, l); q = arg("queue_id", to); puts_(&q, "}");
             if (command(stop ? "player_queues/pause" : *act == 'n' ? "player_queues/next" : "player_queues/previous", &q, l, b)) goto out;
         }
         puts_(b, "{\"done\":true}");
-    } else no(b, "do is play, add_room, move, stop, next, previous or now");
+    } else put_error(b, "do is play, add_room, move, stop, next, previous or now");
 out:
     free(o);
 }

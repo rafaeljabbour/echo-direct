@@ -117,7 +117,6 @@ int phone_rings(int want)
 
 /* ---------------------------------------------------------------- the AIs' tools */
 
-static void no(struct buf *b, const char *why) { puts_(b, "{\"error\":"); put_json(b, why); puts_(b, "}"); }
 /* A web address as an AI writes it: letters beyond ASCII and spaces are written as %XX.  "": not one, or too long */
 static void link_of(const char *s, char out[LINK])
 {
@@ -132,15 +131,15 @@ void phone_tool(const struct json *j, int a, const struct limit *l, struct buf *
     json_str(j, json_get(j, a, "do"), what, sizeof what); json_lines(j, json_get(j, a, "text"), text, sizeof text);
     json_str(j, json_get(j, a, "title"), title, sizeof title); json_str(j, json_get(j, a, "link"), raw, sizeof raw);
     rings = !strcmp(what, "ring");
-    if (!rings && strcmp(what, "send")) { no(b, "do is send or ring"); return; }
+    if (!rings && strcmp(what, "send")) { put_error(b, "do is send or ring"); return; }
     if (!rings) {
-        if (!text[strspn(text, " \n")]) { no(b, "not sent: there is no text"); return; }
-        if (strlen(text) > TEXT) { no(b, "not sent: the text is too long, at most 4000 letters fit. Leave something out, or send it in parts"); return; }
-        if (strlen(title) > TITLE) { no(b, "not sent: the title is too long, a few words are enough"); return; }
-        if (raw[0]) { link_of(raw, link); if (!link[0]) { no(b, "not sent: link is one whole web address that starts with https://"); return; } }
+        if (!text[strspn(text, " \n")]) { put_error(b, "not sent: there is no text"); return; }
+        if (strlen(text) > TEXT) { put_error(b, "not sent: the text is too long, at most 4000 letters fit. Leave something out, or send it in parts"); return; }
+        if (strlen(title) > TITLE) { put_error(b, "not sent: the title is too long, a few words are enough"); return; }
+        if (raw[0]) { link_of(raw, link); if (!link[0]) { put_error(b, "not sent: link is one whole web address that starts with https://"); return; } }
     }
     rc = phone_send(rings ? &(struct phone_text){ .text = own_say(ring, sizeof ring, OWN_PHONE_RING, NULL, NULL), .priority = "urgent" } : &(struct phone_text){ .text = text, .title = title, .link = link }, l, why, sizeof why);
-    if (rc) { snprintf(told, sizeof told, "%s%s", strncmp(why, "no answer", 9) ? "not sent: " : "", why); no(b, told); }
+    if (rc) { snprintf(told, sizeof told, "%s%s", strncmp(why, "no answer", 9) ? "not sent: " : "", why); put_error(b, told); }
     else puts_(b, rings ? "{\"sent\":true,\"note\":\"It rings as soon as the phone gets it. A muted phone stays silent, unless that was allowed in the settings of its ntfy app.\"}" : "{\"sent\":true}");
 }
 void phone_setup_tool(struct buf *b)

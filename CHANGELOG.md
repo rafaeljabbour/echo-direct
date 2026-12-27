@@ -2,7 +2,7 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
-## 2026-12-28 — The program on your computer updates itself
+## 2026-12-27 — The program on your computer updates itself
 
 - **After an update of the Echo, the desk on your computer follows by itself.** That is the small program that connects your coding agents. There is nothing to press or paste.
   It waits until no agent works or asks, tries the new version beside the old one, and changes over only when the new one has reached the Echo.

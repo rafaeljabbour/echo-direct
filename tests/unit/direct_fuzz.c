@@ -39,7 +39,6 @@ void fuzz_live(int which, const char *text, size_t n)
 {
     const struct live_ask a = { .service = "", .url = "", .key = "", .model = "m", .voice = "", .hears = "h", .name = "Buddy", .about = "", .place = "" };
     pthread_t t; int ran = 0, was;
-    pthread_once(&once, begin_once);
     pthread_mutex_lock(&mu);
     s.phase = TALK; s.sv = services[which % 2]; s.kept = kept; s.mic = malloc(MIC_MAX * 2); s.began = s.active = tls_now_ms(); s.ws.fd = -1;
     rate_init(&mic_rate, RATE, s.sv->rate_in); rate_init(&play_rate, s.sv->rate_out, RATE);
@@ -71,7 +70,7 @@ void fuzz_live(int which, const char *text, size_t n)
 void fuzz_radio(const char *text, size_t n, int live)
 {
     struct stream *s = calloc(1, sizeof *s); struct player *p = calloc(1, sizeof *p); size_t at = 0; char line[300], *next = malloc(HTTP_URL_MAX);
-    s->ring = malloc(RING); pthread_mutex_init(&s->m, NULL); cond_mono(&s->c); atomic_store(&s->refs, 1); s->live = live; s->away = 1; s->piece = -1; snprintf(s->from, sizeof s->from, "https://radio.example/a/list.m3u");
+    s->ring = malloc(RING); pthread_mutex_init(&s->m, NULL); mono_cond(&s->c); atomic_store(&s->refs, 1); s->live = live; s->away = 1; s->piece = -1; snprintf(s->from, sizeof s->from, "https://radio.example/a/list.m3u");
     on_field(s, "", "");
     if (!text) { snprintf(s->url, sizeof s->url, "https://radio.example/a/list.m3u"); fetch_once(s); }
     while (at < n) {
@@ -110,7 +109,7 @@ static void *plays(void *arg)
     }
     return NULL;
 }
-void fuzz_radio_ready(void) { pthread_t t; if (speed_set(150)) abort(); /* (an episode's sound goes through direct_stretch.c) */ cond_mono(&R.cond); R.src = 0; pthread_create(&t, NULL, plays, NULL); atomic_store(&begun, 1); }
+void fuzz_radio_ready(void) { pthread_t t; if (speed_set(150)) abort(); /* (an episode's sound goes through direct_stretch.c) */ mono_cond(&R.cond); R.src = 0; pthread_create(&t, NULL, plays, NULL); atomic_store(&begun, 1); }
 
 #elif PART == 3         /* ---------------------------------------------- the other Echos: what was taken once is known until its time is over, and there is room for 32 */
 #include "../../src/hassmic/direct_peers.c"

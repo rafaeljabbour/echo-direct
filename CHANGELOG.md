@@ -2,6 +2,11 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-27 — A routine minds its own business
+
+- **What you planned is done by itself, whatever was just spoken of.** A routine used to come with the last minutes' conversation. On a real Echo "How warm is it outside?" at its time also started an audiobook, because somebody had
+  just asked for that book and said "but do not start yet".
+
 ## 2026-12-27 — A wake word that nobody meant loses nothing
 
 - **The Echo goes on where it was.** The TV says "Alexa" in the middle of a long answer, or the Echo hears its own voice: it stops and listens, as before. When no words follow, it now goes on with the sentence that was cut. Until today the rest was gone.

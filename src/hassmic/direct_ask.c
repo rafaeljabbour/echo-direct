@@ -297,9 +297,10 @@ enum trouble ask_think_as(int route, const struct names *names, void *arg)
     const int begun = did->n || (of->tell && tell_began(of->tell));
     return answer ? T_NONE : begun && (why == T_MODEL || why == T_REFUSED) ? T_DOWN : why;       /* (another model would do again what is done, or say it) */
 }
+/* (What was planned is the whole request, kept for its time.  Behind what is spoken of just then, "do it now" would be taken for something left open there) */
 char *ask_think(int route, const char *q, enum tool_user who, struct buf *did, struct telling *tell, enum trouble *why)
 {
-    struct question a = { .q = q, .who = who, .earlier = 1, .did = did, .tell = tell };
+    struct question a = { .q = q, .who = who, .earlier = !(who & FOR_PLANNED), .did = did, .tell = tell };
     *why = with_names(THINK, route, ask_think_as, &a);
     return a.answer;
 }

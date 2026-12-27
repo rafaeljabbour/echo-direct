@@ -133,7 +133,7 @@ def main():
                  HASSMIC_PLUGIN_FRESH=fresh, HASSMIC_PLUGIN_LEAST="oldplug:5", HASSMIC_PLUGIN_RETRY="3000", **more)
         return subprocess.Popen([f"{ROOT}/build/plugrun-host", "-L", "--", os.environ.get("HASSMIC_BIN", f"{ROOT}/build/hassmic-host"), "-P", "esphome", "-p", str(PORT), "-n", "Echo Race",
                                  "-L", "-z", "0", "-o", str(OTA), "-a", "0", "-W", str(WEB)], env=e, stderr=open(log, "a"),
-                                preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_CORE, (0, 0)))
+                                preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_CORE, (1, 1)))
     installed = lambda pid="testwake": os.path.exists(os.path.join(state, "plugins", pid, "pkg", "manifest.json"))
     version = lambda: (plug(b) or {}).get("version")
     dls = site.downloads

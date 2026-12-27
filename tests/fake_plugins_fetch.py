@@ -137,7 +137,7 @@ def main():
             if v is None: e.pop(k, None)        # (None: as the environment has it, or not at all: HASSMIC_CLOCK_SYNCED set)
         return subprocess.Popen([f"{ROOT}/build/plugrun-host", "-L", "--", os.environ.get("HASSMIC_BIN", f"{ROOT}/build/hassmic-host"), "-P", "esphome", "-p", str(PORT), "-n", "Echo Fetch",
                                  "-L", "-z", "0", "-o", str(OTA), "-a", "0", "-W", str(WEB)], env=e, stderr=open(log, "a"),
-                                preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_CORE, (0, 0)))
+                                preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_CORE, (1, 1)))
     installed = lambda pid="testwake": os.path.exists(os.path.join(state, "plugins", pid, "pkg", "manifest.json"))
     version = lambda: (plug(b) or {}).get("version")
     asked = lambda: [h for h in site.hits if not h.startswith("/repos/")]

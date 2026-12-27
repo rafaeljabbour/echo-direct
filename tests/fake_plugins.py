@@ -49,7 +49,7 @@ def start(state, log, extra=(), env=None, launcher_fd=None):
                             [os.environ.get("HASSMIC_BIN", f"{ROOT}/build/hassmic-host"), "-P", "esphome", "-p", str(PORT), "-n", "Echo Plug",
                              "-L", "-z", "0", "-o", "0", "-a", "0", "-W", str(WEB), *extra], env=e, stderr=open(log, "a"),
                             pass_fds=() if launcher_fd is None else (launcher_fd,),
-                            preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_CORE, (0, 0)))     # (one run ends in SIGSEGV: no core of it)
+                            preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_CORE, (1, 1)))     # (one run ends in SIGSEGV: no core of it.  1, not 0: a core_pattern that is a pipe, WSL's, takes no notice of 0)
 
 
 def logged(log, text, n0=0, secs=8):

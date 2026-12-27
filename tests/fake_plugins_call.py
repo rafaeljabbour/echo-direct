@@ -98,7 +98,7 @@ async def main():
                HASSMIC_PLUGIN_CALL_TIMES="6000:3000:5000:15000")
     proc = subprocess.Popen([f"{ROOT}/build/plugrun-host", "-L", "--", f"{ROOT}/build/hassmic-host-screen", "-P", "esphome", "-p", str(PA), "-n", "Echo Plug",
                              "-L", "-z", "0", "-o", "0", "-a", str(ARB), "-i", str(AA), "-W", str(WA)], env=env, stderr=open(log, "a"),
-                            preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_CORE, (0, 0)))
+                            preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_CORE, (1, 1)))
     benv = dict(os.environ, HASSMIC_STATE=bstate, HASSMIC_PLAY=os.path.join(bstate, "play.raw"), HASSMIC_VOIP=os.path.join(bstate, "voip.raw"),
                 HASSMIC_MDNS_FILE=os.path.join(bstate, "none"), HASSMIC_ARB_ADDR=BCAST, HASSMIC_MODELS=os.path.join(bstate, "models"),
                 HASSMIC_CAP=f"{ROOT}/testdata/alexa_espeak.raw", HASSMIC_TEST_SCORE="500", HASSMIC_DROPIN_TIMES="3000 4000", HASSMIC_LOGIN_MS="60000:300")

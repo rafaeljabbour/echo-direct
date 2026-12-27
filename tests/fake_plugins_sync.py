@@ -108,7 +108,7 @@ class Echo:
     def start(self):
         self.proc = subprocess.Popen([f"{ROOT}/build/plugrun-host", "-L", "--", os.environ.get("HASSMIC_BIN", f"{ROOT}/build/hassmic-host"), "-P", "esphome", "-p", str(self.port),
                                       "-n", self.name, "-L", "-z", "0", "-o", "0", "-a", str(ARB), "-i", str(self.port + 10), "-W", str(self.web)], env=self.env, stderr=open(self.log, "a"),
-                                     preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_CORE, (0, 0)))
+                                     preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_CORE, (1, 1)))
         wait_port(self.port, self.web)
 
     def stop(self):

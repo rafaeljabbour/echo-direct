@@ -283,7 +283,7 @@ static const struct proto *proto = &proto_esphome;
 pthread_mutex_t core_lock = PTHREAD_MUTEX_INITIALIZER;
 static int connected, satellite_running;
 static int link_paused;                 /* lock held: Home Assistant told the satellite to pause (core_link_pause) */
-static enum state state;
+static _Atomic enum state state;      /* written under core_lock; duck.c asks without it (core_state) */
 static long long state_since;           /* mono_ms */
 static long long mono_ms(void);
 /* lock held: what SPEAKING plays is Home Assistant's media (play_media), for duck.c: no run of ours.  Set as it is

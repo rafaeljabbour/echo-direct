@@ -3,8 +3,6 @@
 
 # the PC build's stand-in for the speaker (not in an Echo): the mixer's volumes, one float each
 race:src/hassmic/audio_file.c
-# duck.c asks from a music player's thread, without core_lock, whether the assistant is busy: one int, looked at again with the next frame
-race:duck_active
 # several threads write the same path over itself
 race:ps_dir
 # mbedTLS makes its list of ciphers with the first connection: two at once write the same into it

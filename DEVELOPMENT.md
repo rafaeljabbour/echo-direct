@@ -697,7 +697,8 @@ design and measurements in `docs/` and `PLAN.md`: a wiki page links there.
 - `make unit-wiki` (in `make unit`, so in CI on every push) fails on a link that does not resolve, an anchor with no
   heading behind it (also in the README and other files: renaming a heading there breaks the wiki's link to it), a
   page missing from the sidebar, and a link to the wiki from anywhere in the repository
-  (`https://github.com/Gamer92000/echo-dot-assist/wiki/<Page>#<heading>`) whose page or heading is gone.
+  (`https://github.com/Gamer92000/echo-dot-assist/wiki/<Page>#<heading>`) whose page or heading is gone. The links between the
+  other Markdown files are looked at as well.
   `python3 tools/wiki.py build <dir>` writes the pages as the wiki gets them, to look at.
 - Screenshots of the settings page: `tools/wikishots/shots.mjs` (`make build/hassmic-host`, then `npm ci` in
   `tools/wikishots/`; a Firefox or Chrome, `BROWSER`). It runs the PC build with a stand-in Home Assistant in a
@@ -729,7 +730,7 @@ who has never seen this repository.
 - **Name settings exactly as the settings page shows them**, in bold with where they are:
   **Voice › Requests › Wake word in the request**. Say the default and whether it is experimental. A setting that is
   also in Home Assistant says so.
-- **Pictures where they help**: a screenshot of the card a section is about, light and dark, as
+- **Pictures where they help**: a screenshot of the card a section is about, light and dark, as (from the page's folder, `docs/wiki/`)
 
   ```html
   <picture>

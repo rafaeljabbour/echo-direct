@@ -5,9 +5,10 @@ The pages are written in the repository, reviewed like code, and published to th
 .github/workflows/wiki.yml on every push to main that touches them: the wiki is a copy, and an edit made there is
 overwritten by the next publish.
 
-  tools/wiki.py check                     every link of every page resolves, every page is in the sidebar, and
-                                          every link to the wiki from elsewhere in the repository names a page and
-                                          heading that are there
+  tools/wiki.py check                     every link of every page resolves, every page is in the sidebar, every link
+                                          to the wiki from elsewhere in the repository names a page and heading that
+                                          are there, and so does every link of the other Markdown files (README.md,
+                                          docs/) to a file of the repository
   tools/wiki.py build <dir> [--repo o/r] [--ref main]
                                           the pages as the wiki takes them, into <dir> (its other files removed,
                                           .git kept)
@@ -279,6 +280,28 @@ def check_urls():
     return errors
 
 
+def check_files():
+    """The other Markdown files' links, as GitHub shows them: relative to the file that has them."""
+    errors = []
+    for rel in repo_files():
+        path = os.path.join(ROOT, rel)
+        if not rel.endswith(".md") or not os.path.isfile(path):
+            continue
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+        for _, target, start, _ in links(text):
+            file, _, anchor = target.partition("#")
+            to = os.path.join(os.path.dirname(path), file) if file else path
+            line = text.count("\n", 0, start) + 1
+            if external(target):
+                continue
+            if not os.path.exists(to):
+                errors.append(f"{rel}:{line}: {target}: no such file in the repository")
+            elif anchor and to.endswith(".md") and not has_anchor(to, anchor):
+                errors.append(f"{rel}:{line}: {target}: no heading for #{anchor}")
+    return errors
+
+
 def convert(name, text, repo, ref):
     out, last = [], 0
     for image, target, start, end in links(text):
@@ -322,7 +345,7 @@ def main():
     b.add_argument("--repo", default=os.environ.get("GITHUB_REPOSITORY", "Gamer92000/echo-dot-assist"))
     b.add_argument("--ref", default="main")
     a = ap.parse_args()
-    errors = check() + check_urls()
+    errors = check() + check_urls() + check_files()
     for e in errors:
         print(f"wiki: {e}", file=sys.stderr)
     if errors:

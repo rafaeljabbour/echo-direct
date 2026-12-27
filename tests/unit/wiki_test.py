@@ -65,7 +65,7 @@ for text, want in [
         ok(text[a:b] == t, f"links({text!r}): {t!r} not at {a}:{b}")
 
 # the real pages, and every link to them from elsewhere in the repository
-errors = wiki.check() + wiki.check_urls()
+errors = wiki.check() + wiki.check_urls() + wiki.check_files()
 ok(not errors, "docs/wiki/: " + "; ".join(errors))
 
 # made-up pages: the module's folder pointed at a temporary one inside the repository (repo links resolve from it)
@@ -127,8 +127,17 @@ with tempfile.TemporaryDirectory(dir=os.path.join(ROOT, "build") if os.path.isdi
     real_files = wiki.repo_files
     wiki.repo_files = lambda: [os.path.relpath(other, ROOT)]
     errors = wiki.check_urls()
-    wiki.repo_files = real_files
     ok(len(errors) == 2 and "#nowhere" in errors[0] and "no such page" in errors[1], f"check_urls: {errors}")
+
+    # the other Markdown files' own links
+    up = os.path.relpath(ROOT, tmp)
+    with open(other, "w") as o:
+        o.write(f"# Other\n[a]({up}/README.md) [b](#other) [c](https://example.com/x) `![no](link.png)`\n![d](gone.png)\n"
+                f"[e](#nowhere) [f]({up}/docs/GUIDE.md#nowhere)\n")
+    errors = wiki.check_files()
+    wiki.repo_files = real_files
+    up = os.path.relpath(ROOT, d)
+    ok(len(errors) == 3 and "gone.png: no such file" in errors[0] and all("no heading for #nowhere" in e for e in errors[1:]), f"check_files: {errors}")
 
     # each kind of mistake
     for name, text, want in [

@@ -17,6 +17,7 @@ const dirRadioCard = directCard({
     if (!dirRadioNow) return '';
     const n = dirRadioNow.favourites.length, pod = dirRadioNow.podcast;
     if (pod) return `${pod.show}, ${dirPodcastState()}`;
+    if (dirSoundOn()) return `${dirSound(dirRadioNow.sounds.find((s) => s.id === dirRadioNow.sound))}, playing`;
     return dirRadioNow.station && dirRadioIs(dirRadioNow.station.id) ? `${dirRadioNow.station.name}, ${DIR_RADIO_STATE[dirRadioNow.state]}` : n ? `${n} favorite${n > 1 ? 's' : ''}` : 'No account needed';
   },
   render: (el) => {
@@ -25,9 +26,11 @@ const dirRadioCard = directCard({
     const s = dirRadioNow.search, now = dirRadioNow.station, typing = document.activeElement === dirRadioBox;
     el.append(...[
       h('div', { class: 'row info' }, h('p', { class: 'help' }, 'Say “play some jazz radio”, “play CBC Radio One”, “next station” or “stop the radio”. “Save this station” makes it a favorite. For podcasts: “play the latest Daily”, “back thirty seconds”, “go on where I was”.')),
+      dirRadioNow.stops_in ? h('div', { class: 'row info' }, h('p', { class: 'help', role: 'status' }, `Sleep timer: the music fades out in ${Math.ceil(dirRadioNow.stops_in / 60)} min.`)) : null,
       dirRadioNow.podcast && dirPodcastRow(dirRadioNow.podcast),
       now && dirRadioRow(now, dirRadioNow.state === 'failed' ? `Does not play: ${dirRadioNow.why}` : DIR_RADIO_STATE[dirRadioNow.state] || ''),
       ...dirRadioNow.favourites.filter((f) => !now || f.id !== now.id).map((f) => dirRadioRow(f, '')),
+      dirSoundRow(),
       h('form', { class: 'row info', onsubmit: (e) => { e.preventDefault(); const w = dirRadioBox.value.trim(); if (w) dirRadioPost(`search ${w}`); else dirRadioBox.focus(); } },
         h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, h('label', { for: 'radio-words' }, 'Find a station')), h('div', { class: 'row-val' }, dirRadioBox), h('p', { class: 'help' }, 'A name, a kind of music or a town. The words go to the free directory radio-browser.info; a station sees your internet address while it plays.')),
         h('div', { class: 'ctl btns' }, h('button', { type: 'submit', disabled: s.busy }, s.busy ? 'Searching…' : 'Search'))),
@@ -38,6 +41,16 @@ const dirRadioCard = directCard({
   },
 });
 
+// sounds to sleep by, made on the Echo: one row, a button each; the one that plays is pressed, and pressed again it stops
+const dirSound = (s) => s.name[0].toUpperCase() + s.name.slice(1);
+const dirSoundOn = () => dirRadioNow.sound && ['tuning', 'playing'].includes(dirRadioNow.state);
+function dirSoundRow() {
+  const on = dirSoundOn() ? dirRadioNow.sound : '';
+  return h('div', { class: 'row info' },
+    h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, 'Sleep sounds'),
+      h('div', { class: 'row-val btns' }, dirRadioNow.sounds.map((s) => h('button', { class: s.id === on ? 'primary' : null, 'data-k': `sound ${s.id}`, 'aria-pressed': String(s.id === on), onclick: () => dirRadioPost(s.id === on ? 'stop' : `sound ${s.id}`) }, dirSound(s)))),
+      h('p', { class: 'help' }, 'Say “play rain for an hour”: it fades out by itself. The Echo makes these sounds, without the internet.')));
+}
 const dirMinutes = (s) => `${Math.floor(s / 60)}`;
 const dirPodcastState = () => dirRadioNow.state === 'paused' ? 'paused' : dirRadioNow.state === 'failed' ? `does not play: ${dirRadioNow.why}` : DIR_RADIO_STATE[dirRadioNow.state];
 function dirPodcastRow(p) {
@@ -69,7 +82,7 @@ function dirRadioName(s) {
 async function dirRadioSend(body) { const r = (await echo.call('POST', '/api/direct-radio', enc.encode(body))).json(); dirRadioAsked++; dirRadioTake(r); }
 async function dirRadioPost(body) { try { await dirRadioSend(body); } catch (e) { toast(errText(e)); } }
 function dirRadioTake(r) {
-  const p = r.podcast, sig = JSON.stringify([r, p && Math.floor(p.at / 15)], (k, v) => k === 'at' ? 0 : v); dirRadioNow = r;     // (a podcast's place moves on: drawn again four times a minute)
+  const p = r.podcast, sig = JSON.stringify([r, p && Math.floor(p.at / 15), Math.ceil(r.stops_in / 60)], (k, v) => k === 'at' || k === 'stops_in' ? 0 : v); dirRadioNow = r;     // (a podcast's place moves on: drawn again four times a minute)
   if (sig !== dirRadioSig) { dirRadioSig = sig; dirRadioCard.redraw(); }
   dirRadioNext();
 }

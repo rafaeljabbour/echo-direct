@@ -230,6 +230,7 @@ int  core_eq(int band);                          /* speaker equalizer, 0 bass / 
 void core_set_eq(int band, int db);              /* the mixer keeps it across reboots */
 int  core_led_auto(int set);                     /* LED ring follows the light sensor (stock's own engine, the default); -1 reads */
 int  core_led_brightness(int set);               /* 0..100; set >= 0 fixes the level (auto off); -1 reads what the ring shows */
+int   core_music_playing(void);                      /* some source plays; any thread */
 int   core_music_do(const char *what);           /* lock held: "pause", "play", "next", "previous"; 0: nothing took it */
 float core_lux(void);                            /* light sensor in lux as stock reads it (no lock needed); NAN: none */
 int  core_led_has_auto(void);                    /* a light sensor and an engine that follows it: auto brightness offered */

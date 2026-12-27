@@ -98,6 +98,7 @@ The AI chooses these by itself; just ask. They run on the Echo ([`direct_tools.c
 | Volume | "A bit louder" |
 | Internet radio (below) | "Play some jazz radio", "Play CBC Radio One", "Next station", "Stop the radio" |
 | [Podcasts](#podcasts) and the news | "Play the latest Daily", "Back thirty seconds", "The episode before", "Go on where I was", "Play the news" |
+| [Sounds to sleep by](#sleep-sounds-and-the-sleep-timer), and an end for any music | "Play rain for an hour", "White noise", "Stop in 30 minutes" |
 | [Music by name](#music-assistant), if you have Music Assistant | "Play Kind of Blue", "Play some jazz in the kitchen", "Play it here too", "What is this?" |
 | Music that already plays, from a phone or Music Assistant | "Skip this one" |
 | The web, once you added [web search](#connections) | "Who won the match last night?" |
@@ -325,6 +326,19 @@ use without a key, reads the show's own list of episodes and plays them itself
 
 **What plays:** MP3, which all of 177 popular shows from eight countries use (2026-12-26). Shows with pictures, and those that are only in one company's app,
 do not. A few services put other advertisements into the file each time it is fetched; "where I was" can then be off by their length.
+
+## Sleep sounds and the sleep timer
+
+**"Play rain"**, "white noise for an hour", "the sound of the sea". There are five: white, pink and brown noise, rain and the sea. The Echo makes them as they play
+([`direct_noise.c`](../src/hassmic/direct_noise.c)): nothing is fetched, nothing repeats, and there is no seam to hear. To be asked for, they still need the services that hear and answer you; the buttons
+in the **Radio & podcasts** card do not.
+
+- They are quieter than music (-26 LUFS; music is often at -14), all five about equally loud, and come up over three seconds. "Next" goes to the next one.
+- Otherwise they are like the radio: quieter while you talk to the Echo or a timer rings, paused for a call, ended by "stop", the action button or other music. The ring stays dark, also with music
+  effects switched on.
+
+**"Stop in 30 minutes"** goes for whatever plays: these sounds, the radio, a podcast, Music Assistant or a phone. Over the last 20 seconds it fades out, then it is paused, and "go on" goes on with it. What you
+play in the meantime ends at that time too. "Stop", or a minute of silence, ends the timer; "play on without a timer" does as well.
 
 ## What it notices by itself
 
@@ -703,7 +717,8 @@ before 2026-12-26 still asks the original project: update it once [from the PC](
 `tests/fake_direct_speak.py` speaking and listening at OpenAI and Gemini, retired models and voices;
 `tests/fake_direct_along.py` answers that are said while they are written, and how soon the Echo begins (`pace`);
 `tests/fake_direct_long.py` long answers, the silence between their pieces, and what counts as said;
-`tests/fake_direct_radio.py` the radio and podcasts;
+`tests/fake_direct_radio.py` the radio, podcasts, sleep sounds and the sleep timer;
+`tests/unit/direct_noise_test.c` ten minutes of each sleep sound: their level and spectrum;
 `tests/fake_direct_music.py` music by name, against a stand-in of Music Assistant;
 `tests/fake_direct_senses.py` the senses, the alarms and what they tell;
 `tests/fake_direct_phone.py` texts to the phone;

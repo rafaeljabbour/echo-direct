@@ -2,6 +2,12 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-26 — "Play rain for an hour"
+
+- **Sounds to sleep by, without Home Assistant: white, pink and brown noise, rain and the sea.** "Play rain", "white noise for an hour", "next". The Echo makes them itself, so they never repeat, need no
+  recording and no download. The **Radio & podcasts** card on the AI page has a button for each.
+- **"Stop in 30 minutes" works for whatever plays**: the radio, a podcast, Music Assistant, a phone. The music fades out over the last 20 seconds and is paused.
+
 ## 2026-12-26 — "Play Kind of Blue in the kitchen"
 
 - **Without Home Assistant, the AIs find and play music by name now**, if you have Music Assistant: an artist, an album, a song, a playlist or a kind of music. "Play it here too", "move it to the living

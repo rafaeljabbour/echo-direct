@@ -2017,7 +2017,7 @@ static int music_stop(void)
 {
     int paused = 0, n = atomic_load(&nsources);
     for (int i = 0; i < n; i++) if (sources[i]->stop) paused |= sources[i]->stop();     /* all: one may not have heard it yet */
-    if (paused) music_stopped_ms = mono_ms();
+    if (paused) { music_stopped_ms = mono_ms(); duck_sleep(0); }
     return paused;
 }
 
@@ -3738,7 +3738,7 @@ static int music_button(void)
 {
     int n = atomic_load(&nsources);
     for (int round = 0; round < 2; round++)
-        for (int i = 0; i < n; i++) if (sources[i]->button && sources[i]->button(round)) return 1;
+        for (int i = 0; i < n; i++) if (sources[i]->button && sources[i]->button(round)) { if (!round) duck_sleep(0); return 1; }
     return 0;
 }
 
@@ -3748,6 +3748,20 @@ static int music_skip(int dir)
     for (int i = 0; i < n; i++) if (sources[i]->skip && sources[i]->skip(dir)) return 1;
     return 0;
 }
+
+/* the volume thread, five times a second: the end of the music's sleep timer (duck.c), which goes with the music: a minute after that was
+ * stopped or ended by itself, the timer is gone too, not left for what somebody plays an hour later */
+#define SLEEP_FORGET_TICKS 300
+static void sleep_tick(void)
+{
+    static int silent;
+    if (!duck_sleep_left()) { silent = 0; return; }
+    silent = atomic_load(&music_on) || call_claimed() != CALL_NOBODY ? 0 : silent + 1;
+    if (silent >= SLEEP_FORGET_TICKS) duck_sleep(0);
+    else if (duck_sleep_over()) { pthread_mutex_lock(&core_lock); if (music_stop()) fprintf(stderr, "music: off, as the sleep timer said\n"); pthread_mutex_unlock(&core_lock); }
+}
+
+int core_music_playing(void) { return atomic_load(&music_on) != 0; }
 
 /* lock held: "pause", "play", "next" or "previous" to whatever plays or played here; 0: nothing took it */
 int core_music_do(const char *what)
@@ -4789,6 +4803,7 @@ static void *volume_led_thread(void *arg)
             pthread_mutex_unlock(&core_lock);
         }
         ring_tick();
+        sleep_tick();
         fake_phone();
         if (tick % 5 == 0) rd_tick();               /* root's answer to designs applied on the settings page */
         if (tick % 5 == 2) live_names_check();

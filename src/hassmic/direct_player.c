@@ -1,4 +1,5 @@
-/* What direct mode plays by itself: the one player behind internet radio (direct_radio.c) and podcasts (direct_podcast.c).
+/* What direct mode plays by itself: the one player behind internet radio (direct_radio.c), podcasts (direct_podcast.c) and sounds to sleep by
+ * (direct_noise.c), which are made here.
  *
  * What plays: MP3, decoded by the minimp3 that plays Home Assistant's media (proto_esphome.c), and AAC in ADTS frames,
  * by the firmware's FFmpeg where it is there (a2dp_codecs.c).  Not HLS (a playlist of short files), Ogg, FLAC, video.
@@ -295,7 +296,7 @@ static void state_set(unsigned gen, int state)
     if (R.gen == gen && R.want && R.state != state) { R.state = state; pthread_cond_broadcast(&R.cond); }
     pthread_mutex_unlock(&R.lock);
 }
-struct player { uint8_t in[16384]; size_t n; mp3dec_t mp3; struct aac_stream *aac; int16_t pcm[8192], st[8192]; float g; unsigned rate; int open, still; };       /* still: silent under the assistant, not only quieter */
+struct player { uint8_t in[16384]; size_t n; mp3dec_t mp3; struct aac_stream *aac; int16_t pcm[8192], st[8192]; float g; unsigned rate; int open, still, dark; };       /* still: silent under the assistant, not only quieter; dark: the ring does not dance to it */
 
 static void out_close(struct player *p) { if (p->open) radio_close(); p->open = 0; }
 static int out(struct player *p, unsigned frames, unsigned ch, unsigned rate, unsigned gen)       /* nonzero: no output */
@@ -309,7 +310,7 @@ static int out(struct player *p, unsigned frames, unsigned ch, unsigned rate, un
     music_duck(o, frames, rate, &p->g, to);
     while (radio_queued_us() > 120000 && !stale(gen)) usleep(5000);         /* a little ahead only: a pause and the duck are heard at once */
     if (stale(gen)) return 0;
-    musiclight_feed(o, frames, 2, rate, radio_queued_us());
+    if (!p->dark) musiclight_feed(o, frames, 2, rate, radio_queued_us());
     return radio_write(o, frames * 4) < 0 ? -1 : 0;
 }
 /* one frame of what is in p->in: how many bytes of it are done with (0: more is needed), *FRAMES of sound */
@@ -334,7 +335,19 @@ static void sounded(unsigned gen)           /* its first sound */
 {
     struct tune t; const struct tune_source *of = NULL;
     pthread_mutex_lock(&R.lock); if (R.gen == gen && R.n) { t = R.list[R.at]; of = R.of; } pthread_mutex_unlock(&R.lock);
-    if (of) of->began(&t);
+    if (of && of->began) of->began(&t);
+}
+/* one that is made here (tune_source.make), until something else is wanted: 1 it played, 0 there is no speaker.  The ring stays dark: it is for the night */
+static int play_made(struct player *p, const struct tune *t, const struct tune_source *of, unsigned gen, char *why, size_t cap)
+{
+    enum { AT_ONCE = 2048 }; int played = 0;
+    p->still = 0; p->dark = 1; p->g = duck_gain();
+    for (int first = 1; !stale(gen); first = 0) {
+        of->make(t, first, p->pcm, AT_ONCE);
+        if (out(p, AT_ONCE, 1, NOISE_RATE, gen)) { snprintf(why, cap, "the speaker is not free"); break; }
+        if (!played) { played = 1; core_music(R.src, 1); sounded(gen); state_set(gen, PLAYER_PLAYING); }
+    }
+    return played;
 }
 /* One of them until it ends or something else is wanted: 1 it played, 0 it never did, 2 it came to its end.  Why it
  * stopped into WHY; T->at goes along */
@@ -343,7 +356,7 @@ static int play(struct player *p, struct tune *t, const struct tune_source *of, 
     const struct place from = t->at; long long upto = from.byte, base = -1, kept = now_ms(); double ms = 0; int last = 0;
     struct stream *s = stream_open(t, of->live); int played = 0, filling = 1, kind = 0; long long first = 0, dry = 0; size_t silent = 0;
     if (!s) { snprintf(why, cap, "too many connections still end; try again in a minute"); return 0; }
-    p->n = 0; p->aac = NULL; p->still = !of->live; p->g = duck_active() ? 0 : 1;
+    p->n = 0; p->aac = NULL; p->still = !of->live; p->dark = 0; p->g = duck_active() ? 0 : 1;
     while (!stale(gen)) {
         size_t want = sizeof p->in - p->n, got = 0; int over, dropped;
         pthread_mutex_lock(&s->m);
@@ -447,7 +460,7 @@ static void *player(void *arg)
         pthread_mutex_unlock(&R.lock);
         if (!p && !(p = calloc(1, sizeof *p))) snprintf(why, sizeof why, "out of memory");
         log_private("radio: %s", st.name);
-        int played = p ? play(p, &st, of, gen, why, sizeof why) : 0;
+        int played = !p ? 0 : of->make ? play_made(p, &st, of, gen, why, sizeof why) : play(p, &st, of, gen, why, sizeof why);
         if (played) on = 1;
         if (played && of->left) of->left(&st, played == 2);
         pthread_mutex_lock(&R.lock);
@@ -526,7 +539,7 @@ int player_settled(int ms, const struct limit *l, struct tune *s, char *why, siz
     return r;
 }
 
-int player_stop(void) { return src_stop(); }
+int player_stop(void) { duck_sleep(0); return src_stop(); }
 static int waits(void) { return !R.want && R.n && !R.of->live && (R.state == PLAYER_PAUSED || R.state == PLAYER_FAILED); }      /* R.lock held: an episode that can go on, however long ago */
 int player_skip(int dir)
 {

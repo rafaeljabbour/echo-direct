@@ -27,6 +27,7 @@
 #include "direct_tools.h"
 #include "web.h"
 #include "dropin.h"
+#include "duck.h"
 #include "http.h"
 #include "live.h"
 #include "logread.h"
@@ -150,18 +151,20 @@ static const struct tool { const char *name, *about, *params; int users, (*when)
     { "set_volume", "Changes how loud this speaker is.",
       "{\"type\":\"object\",\"properties\":{\"how\":{\"type\":\"string\",\"enum\":[\"to\",\"up_by\",\"down_by\"]},"
       "\"percent\":{\"type\":\"integer\",\"description\":\"0 to 100. For a bit louder or quieter: up_by or down_by 10\"}},\"required\":[\"how\",\"percent\"]}", 0, NULL, 1, .run = set_volume },
-    { "radio", "Internet radio and podcasts on this speaker, by itself: finds a station by its name, a kind of music or a place, or a podcast by its name, and plays it. It has no single songs "
+    { "radio", "Internet radio, podcasts and sounds to sleep by on this speaker, by itself: finds a station by its name, a kind of music or a place, or a podcast by its name, and plays it. It has no single songs "
       "or albums. Say what plays in one short sentence, as the result gives it. \"play\" without search goes on with the last station. "
       "For \"the news\", play the news podcast you remember as the user's. If you remember none, name one or two that come hourly where they live, ask which, and remember it.",
       "{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\",\"enum\":[\"play\",\"stop\",\"next\",\"previous\",\"keep\",\"resume\",\"seek\"],\"description\":\"play: of a podcast its newest episode; resume: a podcast where the user stopped; "
       "next, previous: another station of the last search, or the podcast's newer or older episode; seek: within an episode; keep: the station that plays becomes a favourite\"},"
       "\"search\":{\"type\":\"string\",\"description\":\"For play. Only the station's name (CBC Radio One Toronto), one kind of music or theme (jazz, classic rock, news), a town, favourite, "
-      "or a podcast and who makes it (The Daily New York Times)\"},"
-      "\"kind\":{\"type\":\"string\",\"enum\":[\"name\",\"genre\",\"place\",\"podcast\"],\"description\":\"What search is\"},"
+      "a podcast and who makes it (The Daily New York Times), or a sound: white noise, pink noise, brown noise, rain, sea\"},"
+      "\"kind\":{\"type\":\"string\",\"enum\":[\"name\",\"genre\",\"place\",\"podcast\",\"sound\"],\"description\":\"What search is\"},"
       "\"country\":{\"type\":\"string\",\"description\":\"Two letter code, only if the user names a country\"},"
-      "\"seconds\":{\"type\":\"integer\",\"description\":\"For seek: -30 goes back, 30 on, -99999 to the beginning\"}},\"required\":[\"action\"]}", 0, NULL, 1, .ask = radio_tool },
-    { "music", "Controls what plays on this speaker, whether from a phone over Bluetooth, Music Assistant or the radio: pause and going on. It cannot search for or start new music.",
-      "{\"type\":\"object\",\"properties\":{\"do\":{\"type\":\"string\",\"enum\":[\"pause\",\"play\",\"next\",\"previous\"]}},\"required\":[\"do\"]}", 0, NULL, 1, .run = music },
+      "\"seconds\":{\"type\":\"integer\",\"description\":\"For seek: -30 goes back, 30 on, -99999 to the beginning\"},"
+      "\"minutes\":{\"type\":\"integer\",\"description\":\"For play and resume, only if the user says how long\"}},\"required\":[\"action\"]}", 0, NULL, 1, .ask = radio_tool },
+    { "music", "Controls what plays on this speaker, whether from a phone over Bluetooth, Music Assistant or the radio: pause, going on, and a sleep timer (stop_in). It cannot search for or start new music.",
+      "{\"type\":\"object\",\"properties\":{\"do\":{\"type\":\"string\",\"enum\":[\"pause\",\"play\",\"next\",\"previous\",\"stop_in\"]},"
+      "\"minutes\":{\"type\":\"integer\",\"description\":\"For stop_in: from now; 0 plays on\"}},\"required\":[\"do\"]}", 0, NULL, 1, .run = music },
     { "play_music", "The user's own music service, Music Assistant: plays an artist, album, song, playlist or kind of music here or in another room, and says what plays. "
       "Say what plays in one short sentence, as the result gives it: with exactly_that false it is something else, so say that. Radio stations and podcasts: radio.",
       "{\"type\":\"object\",\"properties\":{\"do\":{\"type\":\"string\",\"enum\":[\"play\",\"add_room\",\"move\",\"stop\",\"next\",\"previous\",\"now\"],\"description\":\"play: search, or without it what played last; "
@@ -354,6 +357,12 @@ static void set_volume(const struct json *j, int a, struct buf *b)
 static void music(const struct json *j, int a, struct buf *b)
 {
     char what[16]; json_str(j, json_get(j, a, "do"), what, sizeof what);
+    if (!strcmp(what, "stop_in")) {
+        const long long m = json_int(j, json_get(j, a, "minutes"), -1);
+        if (m < 0 || m > 1440) { no(b, "minutes: 1 to 1440, or 0 to play on"); return; }
+        if (m && !core_music_playing()) { no(b, "nothing plays: start it first"); return; }
+        duck_sleep((int)m * 60); putf(b, m ? "{\"stops_in_minutes\":%d}" : "{\"done\":true}", (int)m); return;
+    }
     pthread_mutex_lock(&core_lock); int ok = core_music_do(what); pthread_mutex_unlock(&core_lock);
     if (ok) puts_(b, "{\"done\":true}"); else no(b, "no music source is connected or playing");
 }

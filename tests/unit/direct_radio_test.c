@@ -24,6 +24,8 @@ long long radio_queued_us(void) { return 0; }
 void radio_close(void) { atomic_store(&opened, 0); }
 int duck_active(void) { return 0; }
 float duck_gain(void) { return 1; }
+void duck_sleep(int s) { (void)s; }
+int duck_sleep_left(void) { return 0; }
 void music_duck(int16_t *s, size_t n, unsigned r, float *g, float t) { (void)s; (void)n; (void)r; (void)g; (void)t; }
 void musiclight_feed(const int16_t *p, size_t n, int c, unsigned r, long long d) { (void)p; (void)n; (void)c; (void)r; (void)d; }
 int clock_zone_country(const char *z, char cc[3]) { (void)z; strcpy(cc, "CA"); return 1; }

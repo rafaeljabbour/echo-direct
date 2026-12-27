@@ -567,7 +567,7 @@ UNIT := $(MBEDTLS_INC) src/hassmic/hash.c src/hassmic/ws.c src/hassmic/tls.c bui
 UNIT_TESTS := hash http roots ws noise ble_crypto micgain micend wakeauto afemeta wordtail scorebias stopcheck wakealign wifimotion wifirssi ultrasound ambtemp jack spkgain tz apcountry geo statefile ledq micdenoise earsup dha_jwt a2dp_codecs cvsd msbc scoaudio \
 	sbc web_crypto web_tar web_soundpack web_matrix web_loudness ring_pack mww blueprint_dropin buttons buttons_privacy buttons_grab afe_parcel lux ring_band ringlive ringviz sounds wifictl ringbar volcurve band_map setup_wipe setup_fixed firmware kiosk backlight avahi hasslink stockreset ledc alexaoff trial setup_answer \
 	screen ui touch json pb uninstall_boot sysinstall_aligners resample mixsteer tsguard playclose fork_release plugrun plugmsg hmplugin plugin_store plugin_broker plugin_index logread ha_names call dropin web_browse web_rows web_wall netio \
-	zb_crypto notice triage esphome_version wiki web_peer_labels web_contrast web_direct helper_speech direct_podcast direct_radio direct_shared direct_spoken direct_own catalog ical
+	zb_crypto notice triage esphome_version wiki web_peer_labels web_contrast web_direct helper_speech direct_podcast direct_radio direct_noise direct_shared direct_spoken direct_own catalog ical
 unit: $(addprefix unit-,$(UNIT_TESTS))
 unit-list:                              # CI splits make unit by these
 	@echo $(UNIT_TESTS)
@@ -766,7 +766,11 @@ unit-spkgain:
 # internet radio's inside (direct_radio.c, direct_player.c) with stand-ins for the network and the core: rubbish from a station, calls
 unit-direct_radio:
 	@mkdir -p build
-	cc -O1 -g -Wall -Wextra -Wno-missing-braces -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc/hassmic -Isrc/include tests/unit/direct_radio_test.c src/hassmic/direct_podcast.c src/hassmic/direct_match.c src/hassmic/json.c -lm -lpthread -o build/direct_radio_test && build/direct_radio_test
+	cc -O1 -g -Wall -Wextra -Wno-missing-braces -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc/hassmic -Isrc/include tests/unit/direct_radio_test.c src/hassmic/direct_podcast.c src/hassmic/direct_noise.c src/hassmic/direct_match.c src/hassmic/json.c -lm -lpthread -o build/direct_radio_test && build/direct_radio_test
+# sounds to sleep by: ten minutes of each
+unit-direct_noise:
+	@mkdir -p build
+	cc -O2 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc/hassmic tests/unit/direct_noise_test.c src/hassmic/direct_noise.c src/hassmic/direct_match.c -lm -o build/direct_noise_test && build/direct_noise_test
 # a podcast's feed (direct_podcast.c) byte by byte, in every order, and rubbish
 unit-direct_podcast:
 	@mkdir -p build

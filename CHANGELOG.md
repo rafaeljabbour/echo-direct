@@ -2,6 +2,14 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-27 — A coding agent is connected with one line
+
+- **AI > Coding agents > Connect a coding agent… gives one line to paste into a terminal, and that is the setup.** No copy of the repository, no token and no address to carry, no
+  window to leave open. The line shows what it adds to the coding tool's settings and asks once. The Echo's page then says "Connected", with the computer's name, and **Disconnect** ends it.
+- The program runs without a window and starts with the computer. Where the computer has no Python, the line fetches one for it alone. `desk remove` takes all of it off again.
+- **A computer with a new address tells the Echo by itself**, and a project added for tasks by voice is known at once: nothing to restart, and no **Test** to press.
+- Tried for real on Windows and Linux, with and without Python, against a stand-in Echo. Not on macOS, and not with a real Echo yet.
+
 ## 2026-12-27 — How well the Echo answers
 
 - **The Overview says how long the first word usually takes**, once twenty questions were asked in a month without Home Assistant: "Usually 2.4 seconds to the first word".

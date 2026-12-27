@@ -88,6 +88,20 @@ Each service's own list (its form is in [`ai.c`](../src/hassmic/ai.c), or [`spee
 one the service refuses, gives way to the one on the list whose name is most like the suggested one. For thinking it has to be called
 the same as the chosen one but for the version, else the suggested one is taken: another word in the name may stand for a dearer model.
 
+## A program that connects itself
+
+**Connect a coding agent…** makes a code that works once, within ten minutes. Any program can use the same door: it sends the code as its
+token, with its name, the port it listens on and a key of its own choice, and becomes a connection of the Echo at the address it asked from.
+
+```sh
+curl http://192.168.1.50:28931/mcp -H "Authorization: Bearer echo_THE_CODE" -H "Content-Type: application/json" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"connect","params":{"title":"Workshop","port":8000,"key":"a-key-of-its-own"}}'
+```
+
+The answer has a `token` for this program alone, and the `url` at which the Echo will ask for its tools, with the key as its token there
+(`"path"`, if that is not `/mcp`). With its token it sends `connect` again when its address or its tools change (`"port"` is enough then),
+and `disconnect` to leave. At most four programs.
+
 ## Certificates
 
 Which one counts is decided in one place for every connection, [`tls.c`](../src/hassmic/tls.c), before anything is sent. What somebody trusted is in `state/trusted-certs`
@@ -119,7 +133,7 @@ With **Check HTTPS certificates** off, media and Music Assistant take any certif
 | `tests/fake_direct_phone.py` | texts to the phone |
 | `tests/fake_direct_connect.py` | the connections |
 | `tests/fake_direct_serve.py` | other programs |
-| `tests/fake_direct_desk.py` | coding agents: the desk between a stand-in agent and the Echo (`tests/desk_real_claude.py` is the same with the real Claude Code, and costs a few cents) |
+| `tests/fake_direct_desk.py` | coding agents: the desk, set up by the page's line, between a stand-in agent and the Echo (`tests/desk_real_claude.py` is the same with the real Claude Code, and costs a few cents; `tests/desk_real_setup.py` pastes the line on this computer for real) |
 | `tests/fake_direct_page.py` | what the Overview shows and does |
 | `tests/fake_direct_update.py` | a new version from the settings page |
 | `tests/fake_direct_memory.py` | what it remembers, and the lists |

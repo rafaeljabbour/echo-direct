@@ -1011,6 +1011,30 @@ near. It has no memory, lists, phone, Drop In, Bluetooth pairing, no say in wher
 connected services. It can still speak in the room, play something, change the volume, and set and delete timers,
 alarms and reminders, a routine among what it deletes.
 
+### Coding agents
+
+**AI** > **Coding agents** connects a computer both ways: it gets a token as above, and the Echo's AIs get its tools,
+as with a service under **Connections** ([Coding agents](wiki/Coding-agents.md)).
+
+- **The code.** The button makes one of 128 random bits, for a browser that is logged in only. It works once and for
+  ten minutes, a new one ends the one before, and the Echo keeps its hash, in memory. Somebody in your network
+  without it gets nothing, and it cannot be guessed. A web page in a browser cannot use it or the tokens: the
+  Echo refuses every request that a page sends there.
+- **The line.** It fetches the program from GitHub over HTTPS, from the very commit the Echo's software was built
+  from, so nobody can swap it later. Where the computer has no Python, it fetches one with uv, whose release is
+  checked against a checksum that the same commit holds. It shows what it would change, and changes nothing
+  without your yes at the keyboard.
+- **The tokens.** Each computer has its own, and **Disconnect** ends that one alone. The computer keeps them in
+  `.echo-desk/desk.json`, readable for you only. The Echo takes the computer's address from the request itself, and
+  a computer can move only its own connection. Like the page's token they cross your network unencrypted.
+- **A voice** can allow only a command on your own list, once, and start a task only in a project you named, each
+  with a number that the Echo said aloud a moment before. That number is never given to an AI, so nothing an AI
+  read can allow or start anything. Three wrong numbers end it for ten minutes. Whoever hears the number can say it.
+- **What leaves the house** goes the Echo's usual ways: to the AI you chose, the names of your projects, a command
+  from your list that an agent wants to run, and a task you gave; to the service that speaks, the sentences the
+  Echo says, among them a sentence or two of what an agent wrote. Never code, file names or other commands, and to
+  the AI nothing that an agent wrote.
+
 ## Drop In
 
 A call opens the called Echo's microphone, at once by default. Only a member of the Echo network can ask for one (the

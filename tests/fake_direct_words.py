@@ -87,7 +87,7 @@ def main():
         print("ok   a small table of a connected service is a card, under its tool's title or its own; too many rows, too long, control characters: cut to one line each; no other shape is one, and the AI hears the same as before")
         post(b"save", {"connections": []})
         # ------------------------------------------------------------ the first setup
-        conf = json.load(open(os.path.join(e.dir, "direct.json"))); wo = lambda: re.findall(r"^wo .*$", told(), re.M)[-1]
+        conf = json.load(open(os.path.join(e.dir, "direct.json"))); wo = lambda: re.findall(r"wo \d+ \d+ \d+$", told(), re.M)[-1]      # (picture bytes, as above)
         def save(): rev = json.loads(e.page.call("GET", "/api/direct")[2])["rev"]; st, _, d = e.page.call("POST", "/api/direct", lambda c: b"save " + e.page.seal2(c, json.dumps({**conf, "rev": rev}).encode()).hex().encode()); assert st == 200, d
         e.page.set(screen_text="off"); until(lambda: wo() == "wo 0 0 8", "off"); save(); time.sleep(1); assert wo() == "wo 0 0 8", "a save switched it on again"
         os.remove(os.path.join(e.dir, "direct.json")); save(); until(lambda: wo() == "wo 1 1 8", "on with the first setup")

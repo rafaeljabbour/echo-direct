@@ -32,11 +32,11 @@
 
 /* ---------------------------------------------------------------- asking a server */
 
-__thread long long question_end;    /* the worker's question must be answered by then (limit_now's clock); 0: none runs, a request has its own time */
+__thread long long question_end;
 
 __thread const volatile int *stopper = &stop_run;       /* ends this thread's request (a test has none) */
 
-__thread int ask_hurry;                  /* another service stands by: this one gets two seconds to pick up */
+__thread int ask_hurry;
 
 /* The seconds a request to BASE may take */
 static int time_for(const char *base)

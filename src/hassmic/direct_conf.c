@@ -73,7 +73,6 @@ int conf_uses(const struct json *j, struct use *u)
     return n;
 }
 
-/* J's OBJ KEY into OUT, "" for none.  -1: longer than CAP - 1, or (PLAIN) not printable ASCII without spaces */
 int conf_take(const struct json *j, int obj, const char *key, int plain, char *out, size_t cap)
 {
     int t = json_get(j, obj, key); out[0] = 0;
@@ -153,7 +152,6 @@ int its_own(int part, int o) { char id[20]; return part == LIVE || strcmp(id_in_
 
 static int word_char(unsigned char c) { return isalnum(c) || c >= 0x80 || c == '\''; }
 const char *word_start(const char *s) { while (*s && !word_char((unsigned char)*s)) s++; return s; }
-/* TEXT after the words of NAME it begins with (case and punctuation aside), or NULL */
 const char *after_name(const char *text, const char *name)
 {
     text = word_start(text); name = word_start(name);

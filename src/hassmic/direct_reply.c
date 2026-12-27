@@ -218,9 +218,6 @@ int tell_more(struct telling *w, const char *written, enum tell how)
     buf_free(&plain);
     return w->over;
 }
-/* The end of it: A is the whole of what was written last, NULL: nothing came of it, and SORRY is said instead.  1: something was spoken, and the run ends with the
- * playback.  LISTEN: when it ends in a question the user is heard without the wake word.  *HEARD, when given: what the user heard of it, "" nothing; to be freed,
- * NULL: no memory */
 int tell_end(struct telling *w, const char *a, const char *sorry, int listen, char **heard)
 {
     const char *written = a ? a : sorry; struct speech *s = &w->s;

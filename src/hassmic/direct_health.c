@@ -61,7 +61,6 @@ int tried_at(const use_id id)        /* its place in TRIED, -1; tried_lock held 
     return -1;
 }
 __thread struct names names_took;          /* what this thread's last request was done with, where that was not what the settings say */
-/* U's request ended with T, after MS (0: a question, whose time says little).  `fault_said` has the service's words */
 void did_go(struct use u, enum trouble t, long ms)
 {
     use_id id; char p[300], hex[33];
@@ -144,14 +143,13 @@ void health_went(int part, int o, enum trouble t)      /* how O's service did */
     did_go((struct use){ part_names[part], o }, t, 0); if (t) usage_failed(part_names[part], troubles[t].id);
     health_mark(u, !t, patience(FAILED_S) / 1000);
 }
-/* PART's services as the user wants them: the first's token, the other's in *THEN (-1 none) */
 int choice_of(int part, int *then)
 {
     int a = json_get(&conf, 0, part_names[part]), b = json_get(&conf, a, "backup"), wish = speech_wish(), swap = b >= 0 && wish >= 0 && at_home(a) != wish && at_home(b) == wish;
     *then = swap ? a : b;
     return swap ? b : a;
 }
-int service_of(int part, int *then)  /* the same in the order to try them: one that failed comes second */
+int service_of(int part, int *then)
 {
     int b, a = choice_of(part, &b), swap = b >= 0 && is_down(a) && !is_down(b);
     *then = swap ? a : b;
@@ -208,7 +206,6 @@ struct names names_set(int part, int o)
  * that for thinking: who chose a large or a small one meant it, and pays for it */
 struct names names_like(int part, int o) { return part != THINK && its_own(part, o) ? names_suggested(part, o) : names_set(part, o); }
 const int part_does[] = { [THINK] = DOES_THINK, [LIVE] = DOES_LIVE };
-/* MODEL, or another like LIKE when its last day has come */
 void model_lasting(const char *base, const char *like, int part, char model[100])
 {
     char ends[11], other[100];
@@ -253,7 +250,7 @@ void voice_went(int o, const char *voice)
     if (gone_at(at, voice) < 0) { struct voice_gone *g = &voice_gone[next++ % VOICES_GONE]; snprintf(g->at, sizeof g->at, "%s", at); snprintf(g->voice, sizeof g->voice, "%s", voice); }
     pthread_mutex_unlock(&note_lock);
 }
-void names_forget(int part, int o)   /* a test asks for what is set, whatever was refused before */
+void names_forget(int part, int o)
 {
     use_id id; use_id_of((struct use){ part_names[part], o }, id);
     pthread_mutex_lock(&tried_lock); int i = tried_at(id); if (i >= 0) memset(&tried[i].instead, 0, sizeof tried[i].instead); pthread_mutex_unlock(&tried_lock);

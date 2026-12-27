@@ -22,7 +22,7 @@ const struct trouble_word troubles[T_KINDS] = {
     [T_ODD] = { "odd", OWN_AI_ODD, OWN_HEAR_ODD },
     [T_ROOM] = { "room", OWN_AI_ROOM, OWN_HEAR_REFUSED },
 };
-__thread char fault_said[240];             /* what the service itself said of this thread's last failure */
+__thread char fault_said[240];
 
 /* ERR, http.c's or ws.c's, ended a request without an answer.  No certificate is valid by a clock that nobody has set */
 static enum trouble unanswered(const char *err) { return http_cert_refused(err) ? clock_synced() ? T_CERT : T_CLOCK : http_too_slow(err) ? T_SLOW : T_REACH; }

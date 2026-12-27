@@ -176,6 +176,24 @@ def places(port):
     finally: e.proc.kill(); os.unlink(zones)
 
 
+def remembered(port):
+    """What the place search said is remembered: a town does not move"""
+    e = Abroad(port, language="xx"); w = e.lists = Weather({("Wien", "xx"): [VIENNA, WIEN_US], ("New York", "xx"): [NEW_YORK]})
+    def weather(**args): e.script[:] = [use("get_weather", **args), text("Fine.")]; told = e.ask("The weather?")[0][1]["messages"][-1]["content"][0]["content"]; return json.loads(told if type(told) is str else told[0]["text"])
+    try:
+        e.stop(); e.conf["place"] = "Wien"; e.configure(); e.env["HASSMIC_WEATHER"] = e.at("weather"); e.start(); e.ready(60)
+        weather(); weather(); weather(place="wien"); weather(place="New York"); weather(); assert weather(place="Wien, US")["country"] == "United States"
+        assert [q["name"] for q in w.searched] == ["Wien", "New York", "Wien"] and len(w.forecast) == 6, (w.searched, len(w.forecast))
+        yield "a place that was found is not searched for again: the home's weather is one request from the second time on"
+        for i in range(8): w.found[f"Town {i}", "xx"] = [town(f"Town {i}", "Nowhere", "XX")]; weather(place=f"Town {i}")
+        n = len(w.searched); assert weather(place="Town 7")["place"] == "Town 7" and len(w.searched) == n and weather(place="New York")["place"] == "New York" and len(w.searched) == n + 1, w.searched[n:]
+        k = len(w.searched); assert "no such place" in weather(place="Atlantis")["error"] and "no such place" in weather(place="Atlantis")["error"] and len(w.searched) == k + 2
+        e.stop(); e.start(); k = len(w.searched); weather(place="Town 7"); assert len(w.searched) == k + 1
+        yield "a handful, the oldest forgotten first; in memory only; and nothing of a place that was not found"
+    except BaseException: print(e.log()[-3000:]); raise
+    finally: e.proc.kill()
+
+
 def quiets(port):
     """The household's own words end a ring, at once and without the AI: only while something rings, and only words that can be trusted"""
     e = Abroad(port, language=""); ends = lambda: e.log().count("alarm: off (said stop)")
@@ -213,4 +231,4 @@ def listing(port):
 
 
 Abroad.read_config = lambda self: open(self.f("config")).read()
-if __name__ == "__main__": play([everything, broken, which, listing, household, places, quiets], 27000)
+if __name__ == "__main__": play([everything, broken, which, listing, household, places, remembered, quiets], 27000)

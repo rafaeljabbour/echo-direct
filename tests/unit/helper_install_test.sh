@@ -22,7 +22,7 @@ eval "$fn"
 (get $its https://x/a $Q/a) > /dev/null 2>&1 && [ -f $Q/a ] && [ ! -e $Q/a.part ]; ok_ $? "the file named by its checksum: kept"
 : > $Q/asked; (get $its https://x/a $Q/a) > /dev/null 2>&1 && [ ! -s $Q/asked ]; ok_ $? "here already: not fetched again"
 echo other > $Q/a; (get $its https://x/a $Q/a) > /dev/null 2>&1 && [ "$(sha256sum < $Q/a | cut -c1-64)" = $its ]; ok_ $? "another file by its name here: fetched anew"
-(get ${its%?}0 https://x/b $Q/b) > $Q/out 2>&1; [ $? = 1 ] && [ ! -e $Q/b ] && [ ! -e $Q/b.part ] && grep -q "https://x/b is not the file" $Q/out
+(get $(echo $its | tr 0-9a-f 1-9a-f0) https://x/b $Q/b) > $Q/out 2>&1; [ $? = 1 ] && [ ! -e $Q/b ] && [ ! -e $Q/b.part ] && grep -q "https://x/b is not the file" $Q/out
 ok_ $? "another file than the one named: deleted, said, and the installer ends"
 
 # --- all of it, as root in a namespace of its own, with empty folders where it installs

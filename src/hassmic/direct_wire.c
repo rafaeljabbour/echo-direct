@@ -203,7 +203,7 @@ void openai_fault(const struct json *j, int err, struct fault *f)
 {
     char type[64], param[64]; json_str(j, json_get(j, err, "param"), param, sizeof param);
     json_str(j, json_get(j, err, "type"), type, sizeof type); json_str(j, json_get(j, err, "code"), f->code, sizeof f->code); json_str(j, json_get(j, err, "message"), f->said, sizeof f->said);
-    f->status = !strcmp(f->code, "invalid_api_key") ? 401 : strstr(f->code, "rate_limit") ? 429 : strstr(type, "server") ? 500 : strstr(f->code, "model") || !strcmp(param, "model") ? 404 : 400;
+    f->status = !strcmp(f->code, "invalid_api_key") ? 401 : !strcmp(type, "insufficient_quota") ? 402 : strstr(f->code, "rate_limit") ? 429 : strstr(type, "server") ? 500 : strstr(f->code, "model") || !strcmp(param, "model") ? 404 : 400;
 }
 
 /* a server in this home: a private address (net.h), or a name only the home network knows */

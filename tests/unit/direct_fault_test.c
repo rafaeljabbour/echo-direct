@@ -34,6 +34,18 @@ static const struct { int status; const char *body; enum trouble t; const char *
     { 400, "{\"error\":{\"message\":\"Billing hard limit has been reached\",\"code\":\"billing_hard_limit_reached\"}}", T_CREDIT, "Billing hard limit has been reached" },
     { 429, "{\"error\":{\"message\":\"Please check your billing.\"}}", T_CREDIT, "Please check your billing." },
     { 402, "{\"error\":{\"message\":\"Payment required\"}}", T_CREDIT, "Payment required" },
+    /* a limit on spending that somebody set, or no credit (developers.openai.com/api/docs/guides/error-codes, read 2026-12-27): 429, the general word in "type".  The messages are made up: nobody here has seen the real ones */
+    { 429, "{\"error\":{\"message\":\"No.\",\"type\":\"insufficient_quota\",\"code\":\"project_spend_limit_exceeded\"}}", T_CREDIT, "No." },
+    { 429, "{\"error\":{\"message\":\"No.\",\"type\":\"insufficient_quota\",\"code\":\"a_name_that_comes_later\"}}", T_CREDIT, "No." },
+    { 429, "{\"error\":{\"message\":\"No.\",\"type\":\"insufficient_quota\"}}", T_CREDIT, "No." },
+    /* the same without that word: the code is read as a message is */
+    { 429, "{\"error\":{\"message\":\"No.\",\"code\":\"credit_balance_exhausted\"}}", T_CREDIT, "No." },
+    { 429, "{\"error\":{\"message\":\"No.\",\"code\":\"organization_spend_limit_exceeded\"}}", T_CREDIT, "No." },
+    { 429, "{\"error\":{\"message\":\"No.\",\"code\":\"project_spend_limit_exceeded\"}}", T_CREDIT, "No." },
+    { 429, "{\"error\":{\"message\":\"No.\",\"code\":\"api_key_spend_limit_exceeded\"}}", T_CREDIT, "No." },
+    { 429, "{\"error\":{\"message\":\"No.\",\"code\":\"organization_usage_limit_exceeded\"}}", T_CREDIT, "No." },
+    { 429, "{\"error\":{\"message\":\"No.\",\"type\":\"tokens\",\"code\":\"rate_limit_exceeded\"}}", T_BUSY, "No." },       /* (a limit too, but of speed) */
+    { 429, "{\"error\":{\"message\":\"No.\",\"code\":\"429\"}}", T_BUSY, "No." },
     { 503, "{\"error\":{\"message\":\"The server is overloaded.\"}}", T_DOWN, "The server is overloaded." },
     /* Anthropic: 400 for no credit and for a spending limit, and no code */
     { 400, "{\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\"}}", T_CREDIT,

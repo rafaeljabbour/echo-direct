@@ -158,11 +158,12 @@ def broken(port):
     """It cannot speak: the second service does, or the page says why"""
     s, echo = scene(port, HASSMIC_DIRECT_PATIENCE="10"); second = lambda: [i[2]["input"] for i in echo.seen if i[0] == "said" and i[1] == "tts"]
     async def broke(x): await x.begin(); await x.done("failed", fault("insufficient_quota", "You exceeded your current quota, please check your plan and billing details.", "insufficient_quota"))
+    async def limit(x): await x.begin(); await x.done("failed", fault("a_name_that_comes_later", "No.", "insufficient_quota"))
     async def silent(x): await x.begin()
     async def mute(x): await x.begin(); await x.done()
     async def ends(x): await x.begin(); await x.ws.close(code=1011, message=b"internal error")
     try:
-        for name, set_, want in (("a wrong key, said in the connection", lambda: setattr(s, "refuse", fault("invalid_api_key", f"Incorrect API key provided: {s.key}.")), "key"), ("a wrong key, refused before it", lambda: setattr(s, "refuse", 401), "key"), ("no credit", lambda: s.script.append(broke), "credit"),
+        for name, set_, want in (("a wrong key, said in the connection", lambda: setattr(s, "refuse", fault("invalid_api_key", f"Incorrect API key provided: {s.key}.")), "key"), ("a wrong key, refused before it", lambda: setattr(s, "refuse", 401), "key"), ("no credit", lambda: s.script.append(broke), "credit"), ("a limit on spending, by the general word alone", lambda: s.script.append(limit), "credit"),
                                  ("it falls silent", lambda: s.script.append(silent), "slow"), ("it says nothing", lambda: s.script.append(mute), "down"), ("it breaks down", lambda: s.script.extend([ends, ends]), "down")):
             s.refuse = None; s.script.clear(); set_(); echo.conf["speak"].pop("backup", None); echo.configure(); open(echo.f("play.raw"), "wb").close()
             echo.begin("Hello?"); echo.until(lambda: how(echo)[0] == ("Speaking", want), f"{name}: on the page as {want}"); tried = how(echo)[1]["tried"]; assert tried["what"] == want and s.key not in json.dumps(echo.page()), tried

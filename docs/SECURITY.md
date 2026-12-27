@@ -1110,6 +1110,8 @@ both. The Echo never goes to the computer.
   session: its id, its state and its folder. The AI that answers you gets the state and the project's name, letters and
   digits only: the folder's, and where two have the same name the folder above it, too. Where agents work in several worktrees of a project, the worktree's name as well. That is for every open session, also in projects you never named. A session's title and its full path stay
   on the computer.
+- **"How much of my limit is left?"** The desk then starts `claude -p "/usage"` on the computer, in its own folder, with all hooks and MCP servers off, and reads how much of
+  each limit is used and when it starts anew. That goes to the AI that answers you, and to nobody unless you ask. The desk does not read your login: Claude Code asks Anthropic itself.
 - **What stands on the screen.** An Echo Show's clock shows which of these projects wait for you or work, without being asked, also on Do not
   disturb: whoever sees the screen reads the names of projects, and nothing else of the agents. For that the desk reads the
   same list once a minute while an agent waits or works, and sends the names to the Echo you connected, with a screen or

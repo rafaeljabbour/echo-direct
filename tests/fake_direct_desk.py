@@ -225,7 +225,7 @@ def main(part):
             x = json.load(open(at("codex", "hooks.json")))["hooks"]; assert set(x) == set(EVENTS) - {"StopFailure", "PostToolUse"} and x["Stop"][0]["hooks"][0]["command"].endswith(f'" -I "{DESK_PY}" -c "{conf}" hook codex') and "open /hooks" in shown, x
             assert 'Now start your coding agent anew, then say: "Alexa, what are my agents doing?"' in shown and f"The Echo speaks up by itself when an agent needs you or is done{', once you have been away from the keyboard for 60 seconds' if in_windows() else ''}." in shown and "Tasks by voice for" not in shown, shown
             page = echo.page(); [conn] = page["connections"]; assert page["serves"] and page["programs"] == [name] and (conn["title"], conn["url"], conn["has_key"], conn["up"]) == (name, f"held:{name}", False, True) and page["there"] == [name], page["connections"]
-            assert heard("Your coding agents can reach you here now") and lent() == ["agents", "answer", "reply", "said"], lent()
+            assert heard("Your coding agents can reach you here now") and lent() == ["agents", "answer", "limits", "reply", "said"], lent()
             yield "yes: the hooks are written beside what was there, the desk has a key that it shares with the Echo and waits there, the Echo's page shows the computer and the Echo says a sentence; work by voice is off"
             auto = open(at("home", ".config", "autostart", "echo-desk.desktop")).read(); assert re.search(rf'(?m)^Exec="[^"]+python[^"]*" "{DESK_PY}" "-c" "{conf}" "run"$', auto) and at("home", ".config", "autostart", "echo-desk.desktop") in shown, (auto, shown)
             assert own({}) == {"read": True} and "listening on" in open(at("home", ".echo-desk", "desk.log")).read() and open(at("home", ".echo-desk", "desk")).read().startswith("#!/bin/sh\nexec ")
@@ -234,7 +234,7 @@ def main(part):
             c = json.load(open(conf)); c["projects"] = {}; json.dump(c, open(conf, "w")); own({"stop": True}); echo.until(lambda: socket.socket().connect_ex(("127.0.0.1", DESK)), "the end of the desk in the background")
             echo.until(lambda: echo.page()["there"] == [], "the page showing that the computer is away"); up(); echo.until(there, "the desk, back at the Echo")
             yield "the desk runs without a terminal and is started with the computer; a project added later reaches the running desk and the Echo by itself; the desk ends and the page shows that it is away, it starts and is there again"
-            echo.again(); echo.until(there, "the desk, back at the Echo that started again", 20); assert lent() == ["agents", "answer", "reply", "said"]
+            echo.again(); echo.until(there, "the desk, back at the Echo that started again", 20); assert lent() == ["agents", "answer", "limits", "reply", "said"]
             os.kill(desk.pid, signal.SIGSTOP); echo.until(lambda: echo.page()["there"] == [], "the page showing that the computer does not come any more"); t = time.time()
             said = ask("What are my agents doing?"); assert ("cannot" in said.lower() or "not" in said.lower()) and time.time() - t < 8, (said, time.time() - t)
             os.kill(desk.pid, signal.SIGCONT); echo.until(there, "the desk, awake again", 20); assert ask("What are my agents doing?") == "No agent waits or works, and none finished lately."
@@ -317,7 +317,7 @@ def main(part):
             h = hook("PermissionRequest", a, cwd=at("blog"), session="w1", **bash("pytest")); allow(heard("wants to run pytest")); h.join(5); assert a == [ALLOW] and same(); tells("Stop", "w1", at("blog")); heard("The agent in blog is done."); assert same()
             echo.until(lambda: its(DESK_PY) != first, "the newer desk"); p = cli("say", "Here I am"); p.communicate(timeout=20); assert p.returncode == 0 and heard("Here I am"); assert own({})["is"] == "2026.11.30.100000" and desk.poll() is None
             echo.until(there, "the newer desk at the Echo"); assert ends() == 4 and its(DESK_PY + ".before") == first and hashlib.sha256(its(DESK_PY)).hexdigest() == good["sha256"] and json.load(open(conf))["program"]["version"] == good["version"] and not old() and os.stat(conf).st_mode & 0o777 == 0o600
-            echo.until(lambda: lent() == ["agents", "answer", "reply", "said"], "its tools"); assert not tool("agents")[1]
+            echo.until(lambda: lent() == ["agents", "answer", "limits", "reply", "said"], "its tools"); assert not tool("agents")[1]
             yield "the Echo is updated: its desk is of the same version by itself, once no question waits and no agent works, and nothing that came meanwhile is lost; the one before is kept"
             n = len(Files.fetched); updated(released("2026.11.29.140000")); time.sleep(3); assert own({})["is"] == good["version"] and len(Files.fetched) == n and not old()
             with open(DESK_PY, "a") as f: f.write("# mine\n")
@@ -628,7 +628,7 @@ desk.json.dump = lambda o, f, **k: (note(f), j(o, f, **k)); shutil._USE_CP_SENDF
             yield "\"what did it say?\": a sentence or two, without code, paths or keys, said by the Echo itself; nothing an agent wrote reaches the Echo's AI"
 
             # 5. Work by voice: switched on for the projects the user names, and then only with the number
-            assert echo.browser.call("POST", "/api/direct", b"test connection-0")[0] == 200; echo.until(lambda: lent() == ["agents", "answer", "reply", "said", "stop", "work"], "the Echo reading the tools anew", 20)
+            assert echo.browser.call("POST", "/api/direct", b"test connection-0")[0] == 200; echo.until(lambda: lent() == ["agents", "answer", "limits", "reply", "said", "stop", "work"], "the Echo reading the tools anew", 20)
             q = ask("Ask shop to fix the failing test.", "I understood"); number = int(re.search(r"start (\d+)", q).group(1))
             assert q == f"For the agent in shop, I understood: fix the failing test. Say: start {number}, or forget it." and "Say: start" not in json.dumps(echo.asked()) and not started(), q
             assert "not the number" in tool("answer", decision="allow", number=number + 1 if number < 99 else 10)[0] and not started()

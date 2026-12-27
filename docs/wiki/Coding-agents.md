@@ -41,6 +41,7 @@ agent's settings it changes its own lines only, where a new version needs others
 | "Alexa, answer shop: SQLite" | The agent gets your words and goes on. |
 | "Alexa, what did it say?" | The Echo reads a sentence or two of what the agent wrote last. |
 | "Alexa, what are my agents doing?" | Which wait and for what, which work, which are open with nothing to do, which finished lately. An Echo Show also has a card with a row for each project. |
+| "Alexa, how much of my limit is left?" | What is left of each limit of your Claude plan, and when it starts anew. [More](#what-is-left-of-your-limit) |
 | "Alexa, ask shop to fix the failing test" | With [tasks by voice](#tasks-by-voice). The Echo says it back with a number. |
 | "Alexa, start 31" | The agent of that project begins. |
 | "Alexa, tell shop to also update the README" | While its agent works: it gets that [when it stops](#a-task-for-an-agent-that-works). |
@@ -60,6 +61,16 @@ agent's settings it changes its own lines only, where a new version needs others
   longer than two seconds.
 - **An app that starts Claude Code for you**, such as T3 Code, is heard too. Where it lets the agent do everything without
   asking, you only hear that it is done.
+
+## What is left of your limit
+
+*"62% of the session limit is left, it starts anew at 3:45 PM."*
+
+- **Only when you ask.** The desk then starts `claude -p "/usage"`, Claude Code's own report. That takes a few seconds and uses nothing of
+  the limit. For five minutes you get the same answer again, with the time it is from.
+- **"Not known"** means that Claude Code did not say: it is signed in with an API key or not at all, it is older than about September 2026, or it was asked
+  too often. Nothing is guessed. `/usage` in Claude Code shows it, too.
+- **Codex** does not tell the desk.
 
 ## On the clock of an Echo Show
 

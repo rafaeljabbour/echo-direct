@@ -5,12 +5,15 @@ Real: desk.py's own functions, the thread that says "done", and the program it s
 keeps what it is told to say.  Each scene has a desk of its own, loaded anew.  What needs an Echo, a setup or a proof is in tests/fake_direct_desk.py.
 
     python3 tests/unit/desk_test.py [a scene ...]"""
-import importlib.util, json, os, re, shutil, socket, subprocess, sys, tempfile, threading, time, traceback, types
+import datetime, importlib.util, json, os, re, shutil, socket, subprocess, sys, tempfile, threading, time, traceback, types
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 AGENT = """import json, os, sys, time
 here = os.path.dirname(os.path.abspath(__file__))
 if sys.argv[1:] == ["agents", "--json"]: print(open(os.path.join(here, "list.json")).read()); sys.exit()
+if "/usage" in sys.argv:
+    with open(os.path.join(here, "asked.txt"), "a") as f: f.write(json.dumps({"cwd": os.getcwd(), "args": sys.argv[1:], "settings": json.load(open(sys.argv[sys.argv.index("--settings") + 1]))}) + "\\n")
+    print(open(os.path.join(here, "usage.json")).read()); sys.exit()
 task = sys.stdin.read(); json.dump({"cwd": os.getcwd(), "args": sys.argv[1:], "task": task}, open(os.path.join(here, "started.new"), "w")); os.replace(os.path.join(here, "started.new"), os.path.join(here, "started.json"))
 print(json.dumps({"type": "system", "subtype": "init", "session_id": "voice", "permissionMode": "default"}), flush=True)
 while "slowly" in task: time.sleep(0.1)
@@ -249,6 +252,33 @@ def until_when(r):
     fails("other", "You've hit your session limit · resets 3:45pm", "server_error"); assert r.hears("in other ") == "The agent in other stopped: its AI service has a fault."
 
 
+def how_much_is_left(r):
+    """how much of a limit is left: asked for only when somebody asks, without hooks and in the desk's own folder, not again within minutes, and what is not said in the documented form is not known"""
+    d = r.desk; r.settings(r.folder("shop")); at = lambda s: time.strftime("%Y-%m-%dT%H:%M:%S.123456+00:00", time.gmtime(s)); row = lambda kind, percent, resets, **more: {"kind": kind, "group": "weekly", "percent": percent, "resets_at": resets, "severity": "normal", "is_active": False, **more}
+    def asked():
+        try: return [json.loads(line) for line in open(r.at("asked.txt"))]
+        except OSError: return []
+    def prints(*limits, **report):
+        """What `claude -p "/usage"` prints: SDKAssistantMessage with SDKUsageReport (code.claude.com/docs/en/agent-sdk/typescript), its frame as Claude Code 2.1.358 printed it without a login"""
+        lines = {"type": "system", "subtype": "init"}, {"type": "assistant", "message": {"content": [{"type": "text", "text": "Current session: 17% used"}]}, **(report or {"usage_report": {"session": {}, "rate_limits": {"limits": list(limits)}}})}, {"type": "result", "result": "Current session: 17% used"}
+        with open(r.at("usage.json"), "w") as f: f.write("\n".join(map(json.dumps, lines)))
+        d.left_lately.clear()
+    soon, later = time.time() + 7200, time.time() + 3 * 86400; prints(row("session", 38, at(soon)), row("weekly_all", 80.4, at(later)), row("weekly_scoped", 5, None, scope={"model": {"display_name": "Opus <4>"}}), row("monthly_new", 100, at(time.time() - 600))); assert not asked() and "limits" in [t["name"] for t in d.tools()]
+    r.now(); time.sleep(1.2); assert not asked()            # (nobody asked)
+    got = []; ts = [threading.Thread(target=lambda: got.append(r.says("limits"))) for _ in range(3)]; [t.start() for t in ts]; [t.join() for t in ts]; said, bad = got[0]; assert got == [got[0]] * 3 and len(asked()) == 1 and not bad, (got, asked())
+    assert f": 62% of the session limit is left, it starts anew {d.when(soon)}; 19% of the weekly limit is left, it starts anew on {time.strftime('%A', time.localtime(later))} at " in said and "; 95% of the weekly limit for Opus 4 is left; 0% of another limit is left." in said and "Codex: how much is left is not known" in said, said
+    its = asked()[0]; assert its["settings"] == {"disableAllHooks": True} and os.path.realpath(its["cwd"]) == os.path.realpath(r.tmp) and "--no-session-persistence" in its["args"]
+    d.left_lately["claude"] = time.time() - 200, d.left_lately["claude"][1]; r.says("limits"); assert len(asked()) == 1; d.left_lately["claude"] = time.time() - 301, None; r.says("limits"); assert len(asked()) == 2
+    prints(row("session", 100, at(time.time() - 5))); d.left_lately["claude"] = time.time() - 9, [("the session limit", 100, time.time() - 5)]; r.says("limits"); assert len(asked()) == 3      # (it has started anew since)
+    unknown = "Claude Code: how much is left is not known."
+    for i, bad in enumerate([dict(x=1), dict(usage_report={"session": {}, "rate_limits": None}), dict(usage_report={"session": {}, "rate_limits": {"limits": None}}), dict(usage_report={"limits": []}), dict(usage_report={"rate_limits": {"limits": [row("session", "38", None)]}}), dict(usage_report={"rate_limits": {"limits": [row("session", 138, None)]}})]):
+        prints(**bad); said = r.says("limits")[0]; assert unknown in said and "%" not in said, (bad, said)
+    r.says("limits"); assert len(asked()) == 9              # (also what was not known is not asked for again at once)
+    os.remove(r.at("usage.json")); d.left_lately.clear(); assert unknown in r.says("limits")[0]; r.settings(hooks={"codex": {}}); assert "limits" not in [t["name"] for t in d.tools()] and not r.said
+    t = lambda *of: time.mktime((*of, 0, 0, 0, -1)); now = datetime.datetime(2026, 12, 30, 12, 0); said = lambda *of: d.when(t(*of) - 0.2, now)      # (a Wednesday)
+    assert [said(2026, 12, 30, 15, 45), said(2026, 12, 31, 0, 0), said(2027, 1, 5, 9, 5), said(2027, 1, 6, 12, 0), said(2026, 12, 30, 11, 0), d.when(None)] == ["at 3:45 PM", "on Thursday at 12 AM", "on Tuesday at 9:05 AM", "on January 6 at 12 PM", None, None]
+
+
 SERVER, HELPER, LOOP = {"id": "1", "type": "shell", "status": "running", "command": "npm run dev"}, {"id": "2", "type": "subagent", "status": "running"}, {"id": "3", "schedule": "*/5 * * * *", "recurring": True, "prompt": "check the build"}
 
 
@@ -311,7 +341,7 @@ def the_keyboard_seen_from_inside_wsl(r):
 
 SCENES = [done_is_of_a_project, a_number_allows, a_task_starts_by_its_number, a_task_for_one_that_works, an_agent_that_went_elsewhere, a_deny_that_comes_too_late, a_worktree_is_its_repository, which_worktree, the_main_folder_is_one_too, names_of_worktrees, one_question_for_all_that_want_the_same, stopped_for_a_reason, what_did_it_say,
           a_task_goes_to_its_folder, a_name_that_becomes_two, each_folder_is_asked_for_alone, names, the_list_of_projects,
-          until_when, done_though_something_runs, one_that_comes_back_by_the_clock,
+          until_when, how_much_is_left, done_though_something_runs, one_that_comes_back_by_the_clock,
           two_desks_on_one_computer, the_keyboard_seen_from_inside_wsl]
 
 

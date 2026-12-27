@@ -7,7 +7,8 @@ What changed for people using the Echo, newest first. Details and measurements a
 - **"The agent in shop, login, wants to run npm test."** Where agents work in several worktrees of one project, the Echo says which one asks, and "allow" counts for that one alone. Until now one answer was for all of them that wanted the same.
 - **"Tell shop login to also update the README"** reaches the agent in that worktree when it stops. Until now nothing could be handed over while several worked there.
 - **"Done" is still said once for the project**, and with one agent there nothing changes.
-- Tried with a pretend Echo and pretend agents, not on a real Echo and not with real worktrees of Claude Code.
+- **"How much of my limit is left?"** Your AI tells you what Claude Code reports of your plan: the share that is left of each limit, and when it starts anew. It is asked for only when you ask, at most every five minutes, and uses nothing of the limit. What Claude Code does not say is "not known". Codex has no such report here.
+- Tried with a pretend Echo and pretend agents, not on a real Echo and not with real worktrees of Claude Code. The report on the limits is read as its documentation describes it: with the real Claude Code only without a login, where the answer is "not known".
 
 ## 2026-12-27 — A text that your AI reads cannot start a Drop In
 

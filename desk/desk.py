@@ -81,7 +81,7 @@ def hook(tool, settings):
 
 if __name__ == "__main__" and sys.argv[1:2] == ["-c"] and sys.argv[3:4] == ["hook"]: hook(sys.argv[4], sys.argv[2]); sys.exit()
 
-import argparse, collections, contextlib, copy, http.client, re, secrets, select, shutil, signal, socketserver, subprocess, threading, time, urllib.error, urllib.request
+import argparse, collections, contextlib, copy, datetime, http.client, re, secrets, select, shutil, signal, socketserver, subprocess, threading, time, urllib.error, urllib.request
 
 HOME = os.path.join(os.path.expanduser("~"), ".echo-desk")
 WAIT_S = 30                                                 # how long the Echo keeps one that waits (src/hassmic/direct_held.c)
@@ -177,6 +177,8 @@ def changed(path):
 #   widest   why a task may not start as its settings are, or None
 #   now      its own list of its sessions, where it has one: what the program is started with for it, and how one session of it is read: a state of STATES, and what is
 #            waited for.  Without one, what the hooks told has to do (sessions_now)
+#   left     where it has an official way to say how much of its plan's limits is left: what the program is started with for that, and how a line of what it prints is
+#            read: None, or a list of (which limit, percent used, when it starts anew or None)
 #   edits    how its user lets it change files in a project (a folder) without being asked, to be told, never written by us
 
 STOPPED = {"rate_limit": "its limit is reached", "billing_error": "there is no credit left, or a problem with the billing", "authentication_failed": "it has to sign in again", "oauth_org_not_allowed": "it has to sign in again",
@@ -249,6 +251,27 @@ def claude_now(j):
     return "idle" if status == "idle" or state in ("done", "failed", "stopped") else "not known", ""
 
 
+def claude_left():
+    """`claude -p "/usage"`: "When you send `/usage` as a prompt, Claude Code delivers the report" (code.claude.com/docs/en/agent-sdk/typescript).  It asks no AI.  Without
+    our hooks and all others, which it would set off as any session does ("To turn hooks off for one run", code.claude.com/docs/en/hooks; both tried, 2.1.358)"""
+    quiet = os.path.join(os.path.dirname(CONF["file"]), "no-hooks.json")
+    with open(quiet, "w") as f: json.dump({"disableAllHooks": True}, f)
+    return ["-p", "/usage", "--output-format", "stream-json", "--verbose", "--no-session-persistence", "--strict-mcp-config", "--settings", quiet]
+
+
+def claude_limits(j):
+    """The message with "usage_report" (SDKUsageReport, the same page): the server's rows, told apart by "kind".  Only a session with a plan has it.  The text beside it is not read"""
+    if not j.get("usage_report"): return None
+    out = []
+    for x in j["usage_report"]["rate_limits"]["limits"]:
+        of = re.sub(r"[^A-Za-z0-9 .-]", "", str((((x.get("scope") or {}).get("model") or (x.get("scope") or {}).get("surface")) or {}).get("display_name") or ""))[:40].strip()
+        name = {"session": "the session limit", "weekly_all": "the weekly limit", "weekly_scoped": of and f"the weekly limit for {of}"}.get(x["kind"]) or "another limit"
+        if isinstance(x["percent"], bool) or not 0 <= x["percent"] <= 100: raise ValueError("no share")
+        at = re.fullmatch(r"(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:\.\d+)?(Z|[+-]\d\d:\d\d)", str(x.get("resets_at")))
+        out.append((name, x["percent"], datetime.datetime.fromisoformat(at[1] + at[2].replace("Z", "+00:00")).timestamp() if at else None))
+    return out
+
+
 def codex_line(j, run):
     """codex exec --json (developers.openai.com/codex/noninteractive)"""
     if j.get("type") == "thread.started": run["session"] = j.get("thread_id")
@@ -269,7 +292,7 @@ def console():
 
 
 TOOLS = {
-    "claude": {"name": "Claude Code", "program": "claude", "read": hook_read, "answer": hook_answer, "more": hook_more, "argv": claude_argv, "line": claude_line, "widest": lambda: None, "now": (["agents", "--json"], claude_now),
+    "claude": {"name": "Claude Code", "program": "claude", "read": hook_read, "answer": hook_answer, "more": hook_more, "argv": claude_argv, "line": claude_line, "widest": lambda: None, "now": (["agents", "--json"], claude_now), "left": (claude_left, claude_limits),
                "edits": lambda folder: f'{{"permissions": {{"allow": ["Edit", "Write"]}}}} in {os.path.join(folder, ".claude", "settings.local.json")}',
                "hooks": lambda: os.path.join(os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude"), "settings.json"),
                "handler": lambda seconds: {"type": "command", "command": console(), "args": ["-I", ME, "-c", CONF["file"], "hook", "claude"], "timeout": seconds},      # (with "args" no shell is between; -I: a project's own json.py is not taken for Python's)
@@ -822,22 +845,56 @@ def no_list(tool, why, last={}):
     last[tool] = why
 
 
+def printed(tool, argv, read, seconds, what):
+    """What READ makes of all that TOOL prints when it is started with ARGV, in the desk's own folder, so in none of the user's projects.  None, and why in the log: it did not come within SECONDS, or cannot be read"""
+    got = []
+    try: proc = without_screen(tool, argv, os.path.dirname(CONF["file"]), stdin=subprocess.DEVNULL)
+    except OSError as e: no_list(tool + what, f"no {what} of {tool}: {e}"); return None
+    def reads():
+        try: got.append(read(proc.communicate()[0])); no_list(tool + what, None)
+        except (ValueError, KeyError, TypeError, AttributeError): no_list(tool + what, f"the {what} of {tool} cannot be read: is it an older version?"); got.append(None)
+    t = threading.Thread(target=reads, daemon=True); t.start(); t.join(seconds)      # (all of it has that time: a .cmd that is ended leaves what it started, and a folder may be on a network drive that is away)
+    if not got: threading.Thread(target=halt, args=({"proc": proc},), daemon=True).start(); no_list(tool + what, f"no {what} of {tool} in {seconds} s")
+    return got[0] if got else None
+
+
 def listed(tool):
     """The sessions in TOOL's own list: {session: (where, state, what it waits for)}.  None: it has no list, or none that came in time and can be read.  What
     came is data: a state of ours, an id and a folder, of which only the name of the project and its worktree goes on"""
     if "now" not in TOOLS[tool]: return None
-    argv, read = TOOLS[tool]["now"]; got = []
-    try: proc = without_screen(tool, argv, os.path.dirname(CONF["file"]), stdin=subprocess.DEVNULL)
-    except OSError as e: no_list(tool, f"no list of the sessions of {tool}: {e}"); return None
-    def reads():
-        try:
-            its = json.loads(proc.communicate()[0])
-            if not isinstance(its, list): raise ValueError
-            got.append({str(j.get("sessionId") or j.get("id") or j.get("pid")): (place_of(str(j["cwd"])), *read(j)) for j in its}); no_list(tool, None)
-        except (ValueError, KeyError, TypeError, AttributeError): no_list(tool, f"the list of the sessions of {tool} cannot be read: is it an older version?"); got.append(None)
-    t = threading.Thread(target=reads, daemon=True); t.start(); t.join(LIST_S)      # (all of it has that time: a .cmd that is ended leaves what it started, and a folder may be on a network drive that is away)
-    if not got: threading.Thread(target=halt, args=({"proc": proc},), daemon=True).start(); no_list(tool, f"no list of the sessions of {tool} in {LIST_S} s")
-    return got[0] if got else None
+    argv, one = TOOLS[tool]["now"]
+    def read(text):
+        its = json.loads(text)
+        if not isinstance(its, list): raise ValueError
+        return {str(j.get("sessionId") or j.get("id") or j.get("pid")): (place_of(str(j["cwd"])), *one(j)) for j in its}
+    return printed(tool, argv, read, LIST_S, "list of the sessions")
+
+
+LEFT_S, ANEW_S = 8, 300                                     # so long the limits are waited for (the Echo gives an answer up after 15: direct_mcp.c); and so long they are not asked for again, also when nothing came: asking too often is refused for a while
+left_lately = {}; looking = threading.Lock()                # by tool: when it was asked, and what it said
+
+
+def when(at, now=None):
+    """A moment as it is said, by this computer's clock; None when it is over or not known"""
+    now = now or datetime.datetime.now(); at = at and datetime.datetime.fromtimestamp(at + 30)      # (what comes is a second or less before the full minute)
+    if not at or at < now: return None
+    minute, days = f":{at.minute:02}" if at.minute else "", (at.date() - now.date()).days
+    return f"{f'on {at:%A} ' if 0 < days < 7 else f'on {at:%B} {at.day} ' if days else ''}at {at.hour % 12 or 12}{minute} {'PM' if at.hour > 11 else 'AM'}"
+
+
+def limits():
+    """The tool `limits`: how much of a plan is left, of each coding tool that says so.  Only what it said itself: nothing is reckoned from the past, and what did not come is not known"""
+    out = []
+    for tool in [t for t in TOOLS if t in CONF["hooks"]] or TOOLS:
+        with looking:                                       # (who asks at the same moment gets the same answer)
+            asked_at, its = left_lately.get(tool, (0, None))
+            if "left" in TOOLS[tool] and (time.time() - asked_at > ANEW_S or any(at and asked_at < at < time.time() for *_, at in its or ())):      # (or one has started anew since)
+                argv, one = TOOLS[tool]["left"]; asked_at = time.time()
+                its = printed(tool, argv(), lambda text: next(filter(None, (one(json.loads(line)) for line in text.splitlines() if line.startswith("{"))), None), LEFT_S, "limits"); left_lately[tool] = asked_at, its
+        name = TOOLS[tool]["name"]
+        if not its: out.append(f"{name}: how much is left is not known." + (" The user can see it with /usage there." if "left" in TOOLS[tool] else " It does not tell the desk.")); continue
+        out.append(f"{name}, asked at {time.strftime('%H:%M', time.localtime(asked_at))}: " + "; ".join(f"{int(100 - used)}% of {limit} is left" + (f", it starts anew {when(at)}" if when(at) else "") for limit, used, at in its) + ".")
+    return "\n".join(out) + "\nSay only this, and guess nothing beyond it.", False
 
 
 def by_hooks(tree, s, a):
@@ -980,6 +1037,8 @@ def tools():
                                             "It allows nothing and starts nothing. You do not know the question" + (": the tool said has the speaker say it again." if CONF["read_back"] else "."),
             "inputSchema": {"type": "object", "properties": {"words": {"type": "string", "maxLength": 300, "description": "The answer, word for word as the user said it"},
                                                              "project": {"type": "string", "description": "The project, when the user names one"}}, "required": ["words"]}}]
+    if any("left" in TOOLS[t] for t in CONF["hooks"] or TOOLS): out.append(
+           {"name": "limits", "description": "How much of the limits of the user's plan their coding agents have left, and when each starts anew. For \"how much of my limit is left?\", only when the user asks it now. It takes a few seconds.", "inputSchema": {"type": "object", "properties": {}}})
     if CONF["work"] and names: out += [
            {"name": "work", "description": "Hands a task to the coding agent of one of the user's projects, in the user's own words, as one sentence: for \"ask shop to fix the failing test\" or \"tell the agent in blog to also update the README\". "
                                            "An agent that works there gets it when it stops. Nothing starts yet: the speaker itself says aloud what was understood, with a number, and the user starts it by saying that number (then use answer). Only when the user asks for it now.",
@@ -1025,6 +1084,7 @@ def call(name, a):
     """What the AI is told, and whether that is an error.  Every word of it is ours or the user's own: nothing an agent wrote goes through here"""
     if name == "answer" and a.get("decision") in ("allow", "deny"): return answer(a)
     if name == "reply": return reply_to(a)
+    if name == "limits": return limits()
     if name == "work" and CONF["work"]: return work(a)
     if name == "stop" and CONF["work"]:
         with lock: p, tree, which = meant(those("run"), a.get("project")); run = p and tree in (None, p.tree()) and p.run

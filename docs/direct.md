@@ -660,8 +660,10 @@ Or ask the Echo: "**What is not working?**" It says which services did not answe
   never shows it again; a new address takes its key again. On the Echo the keys are in a file that root and `hassmic`
   can read: whoever gets a root shell there has them. An Echo that is stolen, sold or given away without a factory reset gives them up, so
   delete those keys at their services then, and make new calendar and phone addresses.
-- A server with an `http://` address gets its key and your audio unencrypted: only for your own network.
-- The time comes from an NTP server (pool.ntp.org), which is not authenticated.
+- A server with an `http://` address gets its key and your audio unencrypted. The Echo takes such an address only for a server in your own network
+  (a private address, or a name like `nas.local` or `nas`); anywhere else it must be `https://`.
+- The time comes from an NTP server (pool.ntp.org), which is not authenticated: whoever can answer in its place sets the Echo's clock, and with it
+  which certificates count as valid. What one Echo sent another is taken once all the same, also with the clock put back.
 
 ## Under the hood
 

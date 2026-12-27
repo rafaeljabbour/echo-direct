@@ -95,6 +95,7 @@ def page(proc, state, at):
         c = json.loads(json.dumps(conf)); change(c); st, d = save(c)
         assert st == 400 and words in d["error"] and saved() == s and "K-" not in json.dumps(d), (words, st, d)
     refused(lambda c: c["routes"][0].update(url="file:///etc/passwd"), "must start with")
+    refused(lambda c: c["routes"][0].update(url="http://ai.example.com/v1"), "outside your home network must start with https://")      # (the key would go there for all to read)
     refused(lambda c: c["routes"][2].update(key="a\r\nX: y"), "not a key")
     refused(lambda c: c["routes"][2].update(key="k" * 500), "not a key")
     refused(lambda c: c["routes"][2].update(names=["Scout!"]), "two AIs have the name")

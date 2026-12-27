@@ -5,7 +5,7 @@ other ducks.  They know each other's rooms, and one has another say something, k
 live conversation refuses a Drop In, leaves the wake words it did not hear to the other, and keeps those both heard.  Then a
 third and a fourth, each from an older network than the others': nobody is left behind, one that was off neither.
 Everything between them goes over loopback (HASSMIC_ARB_ADDR)."""
-import base64, http.server, json, os, signal, subprocess, sys, tempfile, threading, time, urllib.error, urllib.request
+import base64, http.server, json, os, signal, struct, subprocess, sys, tempfile, threading, time, urllib.error, urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.argv = sys.argv[:1]                                     # fake_direct_live.py's provider: gemini
 from fake_direct_live import ROOT, said, script, seen, serve, sessions, tone, until
@@ -204,6 +204,12 @@ def main():
         d_ = use(a, "past_conversations", search="eat"); assert [x["you"] for x in d_["here"]["newest_first"]][-1] == "At the pizza place." and [x["you"] for x in d_["K\u00fcche"]["newest_first"]] == ["At the sushi place."] and len(d_) == 2, d_
         assert "echo" not in tool(a, "past_conversations")["input_schema"]["properties"]; print("ok   past conversations: those at the other Echo are found too")
         d_ = announce(a, "Bathroom"); assert d_["said_at"] == [] and "no such Echo" in d_["error"], d_
+        # (an Echo has no clock of its own: switched on, it has an old time until it is told the right one.  tests/clockstep.c)
+        n = len(between); assert announce(a, "K\u00fcche")["said_at"] == ["K\u00fcche"]; once = [x for x, *_ in between[n:] if post(PORTS["echo-b"], x)[0] == 403]; assert once
+        step = os.path.join(b.dir, "step"); open(step, "wb").write(struct.pack("q", -1000)); b.stop(); b.env.update(LD_PRELOAD=f"{ROOT}/build/clockstep.so", CLOCKSTEP=step); b.start(ARB)
+        with open(step, "r+b") as g: g.write(struct.pack("q", 0))
+        del b.env["LD_PRELOAD"], b.env["CLOCKSTEP"]; together(a, b); assert announce(a, "K\u00fcche")["said_at"] == ["K\u00fcche"]; again = [post(PORTS["echo-b"], x)[0] for x in once]; assert again == [403] * len(once), again
+        print("ok   switched on with an old time and then told the right one: an Echo takes what another sends, and not what it was sent before")
         n = len(between); assert announce(a, "K\u00fcche")["said_at"] == ["K\u00fcche"]; once = [x for x, *_ in between[n:] if post(PORTS["echo-b"], x)[0] == 403]; assert once          # (what is taken once only, sent again)
         b.stop(); d_ = announce(a, "K\u00fcche"); assert d_["said_at"] == [] and d_["not_said_at"][0]["echo"] == "K\u00fcche" and d_["not_said_at"][0]["why"], d_
         open(os.path.join(b.dir, "direct-timers.json"), "w").write(json.dumps([{"number": 1, "reminder": 3, "days": 127, "total": 0, "due": int(time.time()) + 3, "text": "work"}]))

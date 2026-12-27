@@ -2,6 +2,16 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-27 — The press that ends a ring lets nobody in
+
+- **A press that ends a timer's or an alarm's ring, or a call, no longer lets a browser into the settings page.** A browser that asked to be let in at that moment was approved by
+  that press, and the ring went on. Now the press ends the ring, that browser is refused, and it gets in with a press of its own. This is so with Home Assistant too.
+- **What one Echo sent another is taken once, whatever the clock does.** An Echo that was switched on with an old time, or whose clock was put back, could take a recorded message
+  a second time. After the clock was put back, an Echo takes no announcements or tool requests from the others until the time has caught up.
+- **An AI service or a connection with an `http://` address is taken only in your own network.** Anywhere else the address must start with `https://`, as for a calendar and the phone:
+  the key and what you say went there unencrypted. What is saved already goes on working; the next save says which address it is.
+- Found in a security review, each with a test that failed before.
+
 ## 2026-12-26 — Where the software comes from, checked once more
 
 - **An Echo installs only a release that is newer than its own.** An older one keeps its genuine signature for good, with the faults that were mended since.

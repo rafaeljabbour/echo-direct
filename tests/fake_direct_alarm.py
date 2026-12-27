@@ -109,7 +109,7 @@ def snooze(port):
         assert "repeat is" in say("Wake me.", "set_alarm", at=at, repeat=["someday"])["error"] and "over already" in say("Wake me.", "set_alarm", at="2021-01-01T07:00")["error"] and len(e.left()) == 1
         assert say("Cancel all timers.", "cancel_timer", number=0, kind="timer")["error"] and len(e.left()) == 1 and say("Cancel my alarm.", "cancel_timer", number=0, kind="alarm") == {"cancelled": 1} and not e.left()
         yield "set, listed and cancelled by voice; to cancel all timers leaves the alarm"
-        assert "no alarm" in say("Snooze.", "ringing", do="snooze")["here"]["error"]
+        e.page(); assert "no alarm" in say("Snooze.", "ringing", do="snooze")["here"]["error"]         # (the browser is let in now: while it rings, the press ends the ring)
         due = int(time.time()) + 1; e.plan((3, 1, "work", {"days": 127, "due": due})); e.until(e.rings, "the ring"); say("Snooze.", "ringing", do="snooze")
         t = e.left()[0]; assert 520 < t["snoozed"] - time.time() <= 540 and t["due"] == due and e.log().count("volume:") >= 2, t
         assert "no alarm" in say("Snooze.", "ringing", do="snooze")["here"]["error"] and e.left()[0] == t; time.sleep(0.5); assert e.rings() == 1

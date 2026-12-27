@@ -7,6 +7,10 @@ void spoken(struct buf *b, const char *written);        /* added to B: the words
 /* The same into B, which is emptied, for a text that is still being written.  How many of B's bytes, whole sentences, stay as they are whatever comes (but for
  * a last full stop, when nothing comes that is said) */
 size_t spoken_so_far(struct buf *b, const char *written);
+/* Both once more for a screen: a line's end stays one, and no stop is put where a line has none.  Else it is the same text, so a place in the spoken one is, to a few
+ * bytes, the same place in this */
+void spoken_lines(struct buf *b, const char *written);
+size_t spoken_lines_so_far(struct buf *b, const char *written);
 /* The bytes of S that are said at once, MOST at most (4 or more): all of them, else up to the end of a sentence, else of a word, never inside a
  * character.  0 only for "" */
 size_t spoken_piece(const char *s, size_t most);

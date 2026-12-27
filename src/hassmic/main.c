@@ -1067,7 +1067,7 @@ const char *core_wake_id(void)
  * this Echo has another set of that name.  With the name, Echos with different sets installed never competed:
  * 2026-10-12, the Echo 2 (only echo-de-DE) claimed "Echo", the Dot 2 (echo-de-DE and echo-en-US) "Echo (de-DE)", each
  * passed over the other's claim and both answered the same "Echo" */
-static void wake_phrase_bare(char *out, size_t cap)
+void core_wake_bare(char *out, size_t cap)
 {
     const char *p = core_wake_phrase();
     for (int i = 0; i < n_wake_words; i++)
@@ -1832,6 +1832,7 @@ void core_mic_off(void) { atomic_store(&whisper_eou, 1); atomic_store(&streaming
 int core_talker_heard(void) { return mic_end.heard; }
 int core_talker_quiet(void) { return mic_end.quiet; }
 int core_talker_under(void) { return mic_end.under; }
+int core_talker_time(void) { return mic_end.at > mic_end.from ? (int)((mic_end.at - mic_end.from) * 1000 / CAP_RATE) : 0; }
 
 /* lock held, capture thread: the talker finished (micend.h).  As Home Assistant's own VAD end, from here */
 static void heard_end(void)
@@ -2966,7 +2967,7 @@ static void wake_heard(uint64_t begin, uint64_t end, int simulated)     /* captu
     pthread_mutex_unlock(&core_lock);
     if (!can) { trigger(0, end); return; }               /* could not answer: a claim would only silence the Echos that can */
     /* the one heard: with two wake words, Echos compete per wake word as they do with one each */
-    pthread_mutex_lock(&core_lock); char kw[64]; wake_phrase_bare(kw, sizeof kw); pthread_mutex_unlock(&core_lock);
+    pthread_mutex_lock(&core_lock); char kw[64]; core_wake_bare(kw, sizeof kw); pthread_mutex_unlock(&core_lock);
     /* Kiosk Satellite mode: their loudness, not the front end's energies (whose time only the window would pay for) */
     if (arb_mode(-1) == ARB_KIOSK) {
         afe_beam(simulated);                        /* the talker's beam all the same (issue #22) */
@@ -3567,7 +3568,7 @@ static int words_of(const char *text, char *w, size_t cap)
 {
     char k[64], kw[64];
     size_t n = fold(text, w, cap);
-    wake_phrase_bare(kw, sizeof kw);                                /* "Echo", not "Echo (de-DE)" */
+    core_wake_bare(kw, sizeof kw);                                /* "Echo", not "Echo (de-DE)" */
     size_t m = fold(kw, k, sizeof k);
     if (m && n > m && !strncmp(w, k, m)) memmove(w, w + m, n - m + 1);
     return m && n == m && !strcmp(w, k);
@@ -5522,6 +5523,9 @@ int main(int argc, char **argv)
     sntp_start();                       /* before the settings: "internet_time" switched on by them pokes its thread */
     wakeclip_start();                                   /* its folder tidied before its setting can switch it on */
     { char p[512]; state_file(p, sizeof p, "score_quiet"); scorebias_load(p); }    /* the quiet rooms (scorebias.h) */
+    /* the wake sound's echo covers the first words of those who go straight on (wakeauto.h).  Direct mode's default, not Home Assistant's: 1 of 3 requests said at
+     * once was understood word for word with it, and half of them ended only when the time was up (Echo 2, 26 requests, 2026-12-27).  What is saved comes after it */
+    if (proto == &proto_direct) use_earcon = WAKE_SOUND_AUTO;
     pthread_mutex_lock(&core_lock); core_timer_sound_default(); settings_load(); settings_preset(); pthread_mutex_unlock(&core_lock);    /* whatever the protocol */
     pthread_mutex_lock(&core_lock); core_volume(); tell_plugins(); pthread_mutex_unlock(&core_lock);      /* what plugins are told at their READY (plugin.c) */
     ringlive_begin();                   /* the mute and the Echo's own patterns known: what the last run left lit, dark */

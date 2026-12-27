@@ -2,6 +2,13 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-27 — Say it in one breath
+
+- **"Alexa, will it rain today?" without a pause is understood.** Where the wake word ends is a guess, and one that was a little late cut your first word: "Will it rain" came out as "Le rain". The Echo now sends the wake word along and takes it off the text.
+- **The wake sound waits for a pause.** It played over the first words of whoever went straight on, and the Echo then often waited five seconds more before it answered. Now it plays only when you say nothing for a second.
+- 26 everyday requests in three made voices, played to a real Echo Dot: 68 of 78 understood word for word, 46 before. The two voices that go straight on gained: 45 of 52 instead of 24. Whoever pauses after "Alexa" was understood as well before.
+- **On an Echo that is set up already** the sound stays as it was saved. Change it under **Voice** > **Wake sound** > **Automatic**.
+
 ## 2026-12-27 — Your subscription may pay for it
 
 - **Claude Max, Ultra and Team, and ChatGPT Pro and Business, include monthly credits that an Echo can use**, since October. The page and the docs said that no subscription covers it. [How to claim them](docs/direct.md#what-a-question-costs).

@@ -119,6 +119,7 @@ main.c core_state
 main.c core_talk_stop
 main.c core_talker_heard
 main.c core_talker_quiet
+main.c core_talker_time
 main.c core_talker_under
 main.c core_timer_cancelled
 main.c core_timer_finished
@@ -134,6 +135,7 @@ main.c core_tts_flushing
 main.c core_tts_queued
 main.c core_volume
 main.c core_wake_active
+main.c core_wake_bare
 main.c core_wake_id
 main.c core_wake_max
 main.c core_wake_set

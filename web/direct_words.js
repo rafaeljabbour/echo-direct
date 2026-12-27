@@ -10,8 +10,8 @@ const DIRECT_NEEDS_HA = {
   bluetooth_speaker_delay: () => !!settingValue('bluetooth_speaker'), bluetooth_speaker_keep_awake: () => !!settingValue('bluetooth_speaker'),
   bluetooth_speaker_stay_connected: () => !!settingValue('bluetooth_speaker'),
 };
-// No use for a switch: direct mode always asks for the time, and reads these two whenever it is asked (Senses, AI page)
-const DIRECT_ALWAYS = ['internet_time', 'light_sensor', 'wifi_signal'];
+// No use for a switch: direct mode always asks for the time and sends the wake word along, and reads the other two whenever it is asked (Senses, AI page)
+const DIRECT_ALWAYS = ['internet_time', 'wake_word_in_request', 'light_sensor', 'wifi_signal'];
 const directHides = (name) => !!(state && state.direct) && (DIRECT_ALWAYS.includes(name)
   || (name in DIRECT_NEEDS_HA && !(DIRECT_NEEDS_HA[name] && DIRECT_NEEDS_HA[name]())));
 
@@ -37,7 +37,6 @@ const DIRECT_SUB = {
   night_do_not_disturb: 'No Drop In from your other Echos',
   night_quieter: 'Timers and alarms ring as loud as by day',
   timer_stop_from_others: '"Stop" said to another Echo stops a timer or an alarm here too',
-  wake_word_in_request: 'The wake word is sent along with your question',
   https_verify: 'Makes sure a music server is the one it says it is',
   log_network: 'Connections, clock, network',
   ring_live: 'Try your ring designs on the Echo while you draw them',
@@ -60,7 +59,6 @@ const DIRECT_HELP = {
   night_mode: 'Between the two times the Echo does what you pick here; in the morning everything is as it was before. What somebody changes during the night, by hand or by asking, stays, in the morning too. Timers and alarms ring as by day, reminders come at the night\'s volume, and mute is left alone.',
   night_quieter: 'How loud answers, reminders, music and the Echo\'s sounds are at night. Timers and alarms ring as loud as by day; a Bluetooth speaker keeps its own volume.',
   timer_ring: 'How long a finished timer rings before it gives up. All the way left: until someone stops it ("<wake word>, stop", or the action button). Default 1 min.',
-  wake_word_in_request: 'Sends the wake word along: "Alexa, what is the time" instead of "what is the time". Nothing of your first word can be cut off then. The AIs understand it either way. Off by default.',
   end_of_request: 'How soon the Echo takes it that you are done. It waits so long after you stop, and every answer comes that much later. If it cuts you off, choose Relaxed; if you like to think while you speak, Take your time. A long wait also gives a TV more time to talk into it. Off is the same as Normal here.',
   multi_press: 'Press the action button twice quickly to skip to the next track, three times for the previous one. The price: a single press waits about half a second to see whether another follows. Off by default.',
   stop_ends_listening: 'For when the Echo woke by mistake: "<wake word>, stop" then ends the listening at once, and nothing is sent. The cost: "<wake word>, stop the timer" no longer works as a question (say "cancel the timer"). Off by default.',

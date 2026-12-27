@@ -51,8 +51,8 @@ or with the "Wake sound" select in Home Assistant.
 
 | Choice | What you hear |
 |---|---|
-| **On** (default) | The tone after every wake word. |
-| **Automatic** | No tone if you go straight on. If you pause after the wake word, the tone plays about a second later, and the Echo keeps listening. |
+| **On** (default with Home Assistant) | The tone after every wake word. |
+| **Automatic** (default in [direct mode](../direct.md)) | No tone if you go straight on. If you pause after the wake word, the tone plays about a second later, and the Echo keeps listening. |
 | **Off** | No tone. Your own sound (see [Sounds](Sounds.md)) is kept for when you switch it on again. |
 
 **Why Automatic?** The tone plays while you may already be talking. Amazon's echo canceller (the part that takes the
@@ -91,7 +91,8 @@ Automatic is the simpler choice; try removal if you want the tone every time.
 
 ## Wake word in the request
 
-**Voice › Requests › Wake word in the request**, off by default. **We recommend it.**
+**Voice › Requests › Wake word in the request**, off by default. **We recommend it.** [Direct mode](../direct.md) always works this way and has no
+switch for it.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="img/settings/card-voice--requests-dark.png">

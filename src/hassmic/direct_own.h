@@ -14,8 +14,8 @@ enum own { OWN_NONE,
  * Too long, it is cut between two letters.  "" for OWN_NONE.  Any thread, any lock held */
 const char *own_say(char *out, size_t cap, enum own what, const char *a, const char *b);
 
-/* HEARD is one of the words that end a ring in the language of now (OWN_RING_ENDS, bounded), after the wake word WAKE or without it: 1.  Any thread */
-int  own_ends(const char *heard, const char *wake);
+/* HEARD is one of the words that end a ring in the language of now (OWN_RING_ENDS, bounded): 1.  Any thread */
+int  own_ends(const char *heard);
 /* its language of now into OUT, "" English */
 void own_language(char out[20]);
 

@@ -290,13 +290,13 @@ def main():
         print("ok   set up without Home Assistant")
         h, b, s = request("Alexa, what is two plus two?", "claude")
         assert b["model"] == "claude-haiku-5-5" and h["x-api-key"] == "K-claude" and h["anthropic-version"] == "2026-10-21", (h, b)
-        assert b["output_config"] == {"effort": "low"} and b["messages"][-1] == {"role": "user", "content": "Alexa, what is two plus two?"}, b
+        assert b["output_config"] == {"effort": "low"} and b["messages"][-1] == {"role": "user", "content": "what is two plus two?"}, b
         assert s["input"] == 'It is "4". Easy.' and s["voice"] == "nova" and s["response_format"] == "pcm", s
         stt = seen[0]; wav = stt[3][stt[3].index(b"RIFF"):]
         assert stt[2]["Authorization"] == "Bearer K-stt" and wav[8:12] == b"WAVE" and int.from_bytes(wav[24:28], "little") == 16000
         assert 1.0 < int.from_bytes(wav[40:44], "little") / 32000 < 6, "the end of the request was not heard"
         assert SPEECH in open(play, "rb").read(), "the reply is not intact"
-        print("ok   no name: Haiku, its key and headers, the reply spoken intact")
+        print("ok   no name: Haiku, the wake word taken off, its key and headers, the reply spoken intact")
         _, b, _ = request("Smart, why is the sky blue?", "claude")
         assert b["model"] == "claude-sonnet-5-6" and b["messages"][-1]["content"] == "why is the sky blue?", b
         assert [m["role"] for m in b["messages"]] == ["user", "assistant", "user"], b

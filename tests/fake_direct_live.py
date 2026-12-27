@@ -275,7 +275,7 @@ def main():
         # ------------------------------------------------------------ the ends
         n = ended(); s.heard("Stop the music please"); time.sleep(1); assert not s.over; time.sleep(2.2); s.heard("Stop."); over(s, "said stop", n); until(lambda: threads() <= idle, "its threads gone", 5)
         print("ok   'stop' ends it, 'stop the music' does not; its threads are gone")
-        n = ended(); s = talk("Alexa, let's talk about black holes."); assert s.texts() == ["Alexa, let's talk about black holes."], s.texts()
+        n = ended(); s = talk("Alexa, let's talk about black holes."); assert s.texts() == ["let's talk about black holes."], s.texts()
         s.voice(440, 5); proc.send_signal(signal.SIGUSR2); over(s, "the button", n)
         print("ok   'let's talk about ...' is its first words; the button ends it")
         n = ended(); s = talk(f"Speak with {'Gemini' if WHICH == 'gemini' else 'Chat GPT'}, please."); ask("What is two plus two?"); over(s, "a new request", n); until(lambda: spoken() == ["Claude here."], "the request answered")

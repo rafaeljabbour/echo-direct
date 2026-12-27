@@ -204,4 +204,22 @@ def under(port):
     finally: echo.proc.kill()
 
 
-if __name__ == "__main__": play([pauses, patient, on_the_way, lower, under, softly, long, interrupted, endless, slow, lines], 26740)
+def straight_on(port):
+    """The wake word goes along to speech to text, and an Echo that was never told otherwise plays its sound only after a pause"""
+    echo = Echo(port, lambda service, j: text("Fine."), HASSMIC_EARCONS=tempfile.mkdtemp() + "/")
+    try:
+        echo.idle(); echo.stop(); echo.write("config", "even_volume=off\nlog_requests=on\n"); echo.start(); echo.idle()
+        echo.words = "Alexa, will it rain today?"; echo.sound(lambda i: 9000 * math.sin(i * 0.15)); time.sleep(1); echo.proc.send_signal(signal.SIGUSR1); time.sleep(0.8); echo.room(False)
+        echo.until(echo.said, "an answer"); asked = echo.asked(); log = echo.log()
+        assert question(asked[0]) == "will it rain today?" and "the wake word sent too" in log and "wake sound after a pause only" in log and "sound: wake" not in log, question(asked[0])
+        yield "said straight on: the whole of it is heard, the wake word is no part of the question, and no sound covers it"
+        n = len(echo.log()); echo.begin("Alexa."); echo.until(lambda: "-> idle" in echo.log()[n:].partition("listening")[2], "the end"); assert not echo.asked(), echo.seen
+        yield "the wake word alone: nobody is asked"
+        echo.stop(); echo.write("config", "even_volume=off\nwake_sound=on\nlog_requests=on\n"); echo.start(); echo.idle(); n = len(echo.log()); echo.ask("Hello.")
+        assert "wake sound after a pause only" not in echo.log()[n:]
+        yield "whoever chose the sound keeps it"
+    except BaseException: print(echo.log()[-3000:]); raise
+    finally: echo.proc.kill()
+
+
+if __name__ == "__main__": play([pauses, patient, on_the_way, lower, under, straight_on, softly, long, interrupted, endless, slow, lines], 26740)

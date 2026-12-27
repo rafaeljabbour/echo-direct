@@ -81,7 +81,8 @@ struct proto {
      * VoiceAssistantRequest wake_word_id and wake_word_audio_bytes, Home Assistant 2026.12) */
     void (*start_wake)(unsigned audio_bytes, const char *phrase, const char *id);   /* phrase, id: the run's wake word */
     int (*wake_audio_wanted)(void);             /* may be NULL: the server asked for the wake word's audio (ESPHome's
-                                                 * WAKE_WORD_AUDIO subscription flag) */
+                                                 * WAKE_WORD_AUDIO subscription flag).  Without start_wake the audio opens on
+                                                 * the word all the same, untold: direct mode, which knows it in the text */
     int (*listen_on)(void);                     /* may be NULL, lock held: 1 while a pause does not end the request yet (micend.h):
                                                  * nobody would answer sooner if it did */
     int timeout_s;                              /* the longest a run listens or thinks before main.c gives it up; 0: 30 s */
@@ -122,6 +123,7 @@ void core_mic_off(void);                        /* server has heard enough */
 #define LEAD_IN_MS 800                          /* silence ahead of every request's audio (main.c lead_in) */
 int  core_talker_quiet(void);                   /* the same: since the talker was last heard */
 int  core_talker_under(void);                   /* the same while our own sound played: the talker, or that sound's echo */
+int  core_talker_time(void);                    /* ms of sound since the request began, without the wake word before it */
 int  core_talker_heard(void);                   /* lock held: 10 ms frames of the talker in this request so far (micend.h) */
 int  core_ha_linked(void);                     /* lock held: a client (Home Assistant) is connected */
 void core_settings_changed(void);
@@ -204,6 +206,7 @@ const char *core_wake_lost(int *gone);           /* lock held: the id of a pick 
                                                   * (*gone) is no longer on the Echo, and Amazon's first word listens in its place */
 int  core_wake_loading(void);                    /* a pick is not loaded yet: what listens, and core_wake_lost, are still the old pick's */
 int  core_wake_max(void);                        /* how many may listen at once */
+void core_wake_bare(char *out, size_t cap);     /* lock held: the same as said, "Echo" for "Echo (de-DE)" */
 const char *core_wake_phrase(void);              /* the name of the one that started the run (the button: the first) */
 const char *core_wake_id(void);                  /* its model id ("" when no wake word heard yet); lock held */
 /* The engine (lock held): Amazon's (the model's own), microWakeWord (models in state/mww, mww.h), or Home Assistant's

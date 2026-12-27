@@ -74,21 +74,20 @@ const char *own_say(char *out, size_t cap, enum own what, const char *a, const c
 
 #define RING_WORDS 16
 #define RING_BYTES 40
-/* HEARD is one of the household's words for ending a ring, and nothing but that: 1.  WAKE, the wake word, may stand before it.  Where they are an AI's
- * translation they are data like any of it: the first RING_WORDS count, each of two letters at least and RING_BYTES at most, none the wake word; and one
+/* HEARD is one of the household's words for ending a ring, and nothing but that: 1.  Where they are an AI's
+ * translation they are data like any of it: the first RING_WORDS count, each of two letters at least and RING_BYTES at most; and one
  * is the whole of what was said, so that none can mean everything */
-int own_ends(const char *heard, const char *wake)
+int own_ends(const char *heard)
 {
     static const char *const commas[] = { "\xe3\x80\x81", "\xef\xbc\x8c", "\xd8\x8c" };       /* 、 ， ، */
-    char t[100], w[64], all[OWN_MAX], one[100], *s_, *c; int n = 0, hit = 0;
-    fold(heard, t, sizeof t); fold(wake, w, sizeof w);
-    const size_t k = strlen(w); const char *said_ = k && !strncmp(t, w, k) && t[k] == ' ' ? t + k + 1 : t;
+    char t[100], all[OWN_MAX], one[100], *s_, *c; int n = 0, hit = 0;
+    fold(heard, t, sizeof t);
     pthread_mutex_lock(&lock); snprintf(all, sizeof all, "%s", said[OWN_RING_ENDS] ? said[OWN_RING_ENDS] : list[OWN_RING_ENDS].english); pthread_mutex_unlock(&lock);
     for (size_t i = 0; i < sizeof commas / sizeof *commas; i++) while ((c = strstr(all, commas[i]))) memset(c, ',', strlen(commas[i]));
     for (char *p = strtok_r(all, ",", &s_); p && n < RING_WORDS && !hit; p = strtok_r(NULL, ",", &s_), n++) {
         int letters = 0; fold(p, one, sizeof one);
         for (const char *q = one; *q; q++) letters += *q != ' ' && ((unsigned char)*q & 0xc0) != 0x80;
-        hit = letters >= 2 && strlen(one) <= RING_BYTES && strcmp(one, w) && !strcmp(one, said_);
+        hit = letters >= 2 && strlen(one) <= RING_BYTES && !strcmp(one, t);
     }
     return hit;
 }

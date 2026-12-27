@@ -124,19 +124,22 @@ static void start(void)
     if (!follows) alone = core_run_source() != PLUGIN_REQ_WAKE_WORD;
     by_word = !follows && !alone && live_word[0] && !strcmp(core_wake_id(), live_word);     /* (after the button, main.c may still have the wake word of the run before) */
 }
+/* The wake word goes along to speech to text: where it ends is a guess, and one that is a little late cuts the first word ("Will it rain" was heard as "Le rain").  Not the
+ * word that leads into a live conversation, whose AI gets the sound as it is */
+static int wake_audio_wanted(void) { return !live_word[0] || strcmp(core_wake_id(), live_word); }
 static void audio(const void *pcm, size_t len)
 {
     if (!mic_open) return;
     put(&mic, pcm, len);
-    const size_t n = mic.n / 2, lead = LEAD_IN_MS * MIC_RATE / 1000, open = n > lead ? n - lead : 0;       /* open: how long the microphone is */
-    if (by_word && open >= MIC_RATE * 3 / 2 && core_talker_heard() < 5) { mic.n = 0; submit(JOB_ANSWER); }     /* that word alone: a conversation, and nothing said yet */
-    else if (open >= (size_t)SILENCE_S * MIC_RATE && core_talker_heard() < HEARD_MIN) {
+    const int open = core_talker_time();
+    if (by_word && open >= 1500 && core_talker_heard() < 5) { mic.n = 0; submit(JOB_ANSWER); }     /* that word alone: a conversation, and nothing said yet */
+    else if (open >= SILENCE_S * 1000 && core_talker_heard() < HEARD_MIN) {
         /* A short command said under the wake sound ("Alexa, louder") is not counted as the talker's, as it may be that sound's echo: speech to text can tell */
         const int under = core_talker_under(), maybe = core_talker_heard() + under >= HEARD_MIN;
         if (maybe) LOGT(LOG_REQUESTS, "direct: nobody spoke but perhaps under the wake sound (%d ms): written down to see\n", under * 10);
         submit(maybe ? JOB_ANSWER : JOB_SILENCE);
     }
-    else if (n >= (size_t)REQUEST_S * MIC_RATE || mic.bad) submit(JOB_ANSWER);
+    else if (mic.n / 2 >= (size_t)REQUEST_S * MIC_RATE || mic.bad) submit(JOB_ANSWER);
     else pausing();
 }
 static void end(void) { if (mic_open) submit(JOB_ANSWER); }
@@ -225,12 +228,20 @@ static struct { unsigned gen; int at, used; size_t n; enum trouble t; char text[
 static int early_wanted(void) { return mic_open && early_good() && !(draft.gen == run_gen && draft.at == early_at); }      /* core_lock held */
 /* While they are on their way no answer can begin, so the talker may as well go on */
 static int listen_on(void) { return core_talker_quiet() < PAUSE_MAX && early_good() && (early_on || early_wanted()); }
+/* The request's words, without the wake word that was sent along (wake_audio_wanted): "" when it was that alone */
+static enum trouble hear(const int16_t *pcm, size_t n, char *text, size_t cap, int *used)
+{
+    char wake[64] = ""; const char *after; enum trouble t = ask_hear(pcm, n, text, cap, used);
+    pthread_mutex_lock(&core_lock); if (core_run_source() == PLUGIN_REQ_WAKE_WORD) core_wake_bare(wake, sizeof wake); pthread_mutex_unlock(&core_lock);
+    if (!t && (after = after_name(text, wake))) memmove(text, after, strlen(after) + 1);
+    return t;
+}
 static void early_words(const int16_t *pcm, size_t n, int follow)
 {
     int then; draft.t = T_CUT; question_end = 0;
     if (!pcm || conf_load() || (at_home(service_of(HEAR, &then)) && home_ms > EARLY_MS)) return;
     mcp_fresh(&conf); models_look(0); peers_fresh(1);       /* (meanwhile) */
-    draft.t = ask_hear(pcm, n, draft.text, sizeof draft.text, &draft.used);
+    draft.t = hear(pcm, n, draft.text, sizeof draft.text, &draft.used);
     if (!draft.t) ready_for(draft.text, follow);
 }
 
@@ -475,10 +486,7 @@ static void go_live(unsigned run, int route, const char *first, const int16_t *p
  * and whatever its language says) is a "stop", so the ring ends at once and without the internet.  Never else: "off" may be an answer to a question */
 static const char *ring_word(const char *text)
 {
-    const struct core_wake_word *w; char wake[64] = ""; const int n = core_wake_words(&w), at = core_wake_word(-1);
-    if (core_timers_ringing(NULL, 0) <= 0) return text;
-    if (at >= 0 && at < n) snprintf(wake, sizeof wake, "%.*s", (int)strcspn(w[at].name, "("), w[at].name);        /* "Echo", not "Echo (de-DE)" */
-    if (!own_ends(text, wake)) return text;
+    if (core_timers_ringing(NULL, 0) <= 0 || !own_ends(text)) return text;
     LOGT(LOG_REQUESTS, "direct: one of the household's words for ending a ring: taken as stop\n");
     return "stop";
 }
@@ -490,7 +498,7 @@ static int live_stopped(unsigned run, const int16_t *pcm, size_t n)
     char text[WORDS_MAX]; int used, done = 0;
     pthread_mutex_lock(&core_lock); int may = run == run_gen && core_may_stop(); pthread_mutex_unlock(&core_lock);
     if (!may || !n) return 0;
-    if (ask_hear(pcm, n, text, sizeof text, &used)) return !mine(run);      /* (nobody knows: to the AI) */
+    if (hear(pcm, n, text, sizeof text, &used)) return !mine(run);      /* (nobody knows: to the AI) */
     pthread_mutex_lock(&core_lock);
     if (run != run_gen) done = 1; else if (*word_start(text)) done = core_transcript_stop(ring_word(text));
     pthread_mutex_unlock(&core_lock);
@@ -513,7 +521,7 @@ static void answer(unsigned run, const int16_t *pcm, size_t n, int word, int kno
         }
     run_colour(run, at_home(service_of(HEAR, &then)));
     mcp_fresh(&conf); models_look(0); peers_fresh(1);       /* while the words are being found out */
-    if (known) { t = draft.t; used = draft.used; snprintf(text, sizeof text, "%s", draft.text); } else t = ask_hear(pcm, n, text, sizeof text, &used);
+    if (known) { t = draft.t; used = draft.used; snprintf(text, sizeof text, "%s", draft.text); } else t = hear(pcm, n, text, sizeof text, &used);
     run_pace.heard = run_pace.thought = limit_now();
     wordless = !t && !*word_start(text);
     if (t) {
@@ -830,4 +838,4 @@ static void print_mdns(void)
 }
 
 const struct proto proto_direct = { .id = "direct", .port = 26055, .timeout_s = 2 * QUESTION_S, .serve = serve, .start = start, .audio = audio, .stop = drop,
-                                    .cancel = drop, .end = end, .listen_on = listen_on, .sound = sense_heard, .rang_out = phone_rang_out, .arb_send = arb_send, .print_mdns = print_mdns };
+                                    .cancel = drop, .end = end, .wake_audio_wanted = wake_audio_wanted, .listen_on = listen_on, .sound = sense_heard, .rang_out = phone_rang_out, .arb_send = arb_send, .print_mdns = print_mdns };

@@ -209,11 +209,14 @@ def main(fetch_python):
         yield "the Echo has a newer desk: one that does not work here is not taken and the old one goes on; the next one is, by itself, in the background as before"
         n = len(Echo.calls); out = subprocess.run([launcher, "work", at("shop")], capture_output=True, text=True, env=env, timeout=60).stdout; assert "Work by voice is on" in out, out
         until(lambda: Echo.tools.get(name) == ["agents", "answer", "reply", "said", "stop", "work"], "the Echo reading the desk's tools anew", 30); assert (name, "notifications/tools/list_changed", {}) in Echo.calls[n:], Echo.calls[n:]
+        for i in range(12): os.mkdir(at(f"many-{i}"))
+        for p in [subprocess.Popen([sys.executable, os.path.join(own, "desk.py"), "-c", conf, "work", at(f"many-{i}")], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE) for i in range(12)]: err = p.communicate(timeout=60)[1]; assert not p.returncode, err
+        assert set(json.load(open(conf))["projects"]) == {"shop", *(f"many-{i}" for i in range(12))}, "a change of the settings was lost"
         away = json.load(open(conf)); away["away_after_s"] = None; json.dump(away, open(conf, "w")); time.sleep(4)      # (whoever sits at this keyboard)
         shell = [r"C:\Program Files\Git\bin\bash.exe"] if WINDOWS else ["sh"]
         if os.path.exists(shell[0]) or not WINDOWS:
             r = subprocess.run([*shell, "-c", f"'{launcher.replace('.cmd', '.sh').replace(os.sep, '/')}' say 'It is 100% done & dusted, for \"the café\"'"], cwd=at("shop"), capture_output=True, text=True, env=env, timeout=60); assert r.returncode == 0 and Echo.said[-1] == 'The agent in shop says: It is 100% done & dusted, for "the café".', (r, Echo.said)
-        yield "a project for work by voice, added while it runs: the desk reads its settings anew and has the Echo read its tools again; and an agent's own shell says something with the desk"
+        yield "a project for work by voice, added while it runs: the desk reads its settings anew and has the Echo read its tools again; of twelve added at the same moment none is lost; and an agent's own shell says something with the desk"
         if claude and not fetch_python:
             log("Claude Code", subprocess.run([claude, "--version"], capture_output=True, text=True).stdout.strip()); c = json.load(open(conf)); c.update(voice_may_choose=True, settle_s=2); json.dump(c, open(conf, "w")); time.sleep(4)
             own_env = {**{k: v for k, v in env.items() if not re.match(r"(?i)claude|anthropic", k)}, "CLAUDE_CONFIG_DIR": at("claude"), "ANTHROPIC_BASE_URL": f"http://127.0.0.1:{MODEL}", "ANTHROPIC_AUTH_TOKEN": "pretend", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1", "DISABLE_AUTOUPDATER": "1", "CLAUDE_CODE_MAX_RETRIES": "0"}

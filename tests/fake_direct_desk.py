@@ -325,6 +325,11 @@ def main(part):
             t = os.stat(dots).st_mtime_ns; up(); echo.until(there, "the desk at the Echo"); assert os.stat(dots).st_mtime_ns == t
             json.dump({"hooks": theirs}, open(dots, "w")); c["hooks"]["claude"]["form"] = "of another desk"; json.dump(c, open(conf, "w")); up(); echo.until(there, "the desk at the Echo"); assert json.load(open(dots)) == {"hooks": theirs}
             yield "connected before the hooks were commands: a newer desk writes its own ones anew, once, with a new key, and leaves the user's and others', a link and the file's rights as they are; where they were taken out, they stay out"
+            # twelve programs change the settings at the same moment
+            for i in range(12): os.mkdir(at(f"many-{i}"))
+            for p in [cli("work", at(f"many-{i}")) for i in range(12)]: p.communicate(timeout=30); assert not p.returncode
+            c = json.load(open(conf)); assert sorted(c["projects"]) == sorted(f"many-{i}" for i in range(12)) and c["work"] and c["agents_key"], c["projects"]
+            yield "twelve that change the desk's settings at the same moment: nobody's change is lost"
         elif part == "words":
             connected()
             # An agent says something of its own accord, or asks and gets the answer's words

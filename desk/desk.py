@@ -121,7 +121,33 @@ def load(path):
 def save(conf, path):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(os.open(path + ".new", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f: json.dump(conf, f, indent=2); f.write("\n")
-    os.replace(path + ".new", path)
+    until = time.time() + 5
+    while True:
+        try: return os.replace(path + ".new", path)
+        except PermissionError:                             # (Windows: while somebody reads the file, such as a hook)
+            if os.name != "nt" or time.time() > until: raise
+            time.sleep(0.01)
+
+
+@contextlib.contextmanager
+def changed(path):
+    """The settings as they are now, to be changed: written when that is done, unless it went wrong.  One at a time, whichever program it is, so nobody's change is
+    lost: the system itself lets go of the lock when its holder ends"""
+    with open(path + ".lock", "a") as f:
+        if os.name == "nt":
+            import msvcrt
+            while True:
+                try: f.seek(0); msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1); break
+                except OSError: time.sleep(0.01)
+        else:
+            import fcntl
+            fcntl.flock(f, fcntl.LOCK_EX)
+        try:
+            with open(path, encoding="utf-8") as g: conf = json.load(g)
+            yield conf
+            save(conf, path)
+        finally:
+            if os.name == "nt": f.seek(0); msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
 
 
 # ---------------------------------------------------------------- the coding tools
@@ -789,7 +815,9 @@ def moved():
         if not s.get("name"): return
         new = socket.gethostbyname(s["name"]); url = s["url"].replace("//" + old, "//" + new, 1)
         if new == old: return
-        speaker("ping", {}, url=url); conf = json.load(open(CONF["file"], encoding="utf-8")); conf["speaker"]["url"] = url; save(conf, CONF["file"]); load(CONF["file"]); log("the Echo has a new address:", new)
+        speaker("ping", {}, url=url)
+        with changed(CONF["file"]) as conf: conf["speaker"]["url"] = url
+        load(CONF["file"]); log("the Echo has a new address:", new)
     except (OSError, ValueError, KeyError): pass
 
 
@@ -855,7 +883,8 @@ def renew(new):
 
 def ran(version, its_sum):
     """The settings know which desk is here"""
-    conf = json.load(open(CONF["file"], encoding="utf-8")); conf["program"].update(version=version, sha256=its_sum); save(conf, CONF["file"]); load(CONF["file"])
+    with changed(CONF["file"]) as conf: conf["program"].update(version=version, sha256=its_sum)
+    load(CONF["file"])
 
 
 def fetched(source, version):
@@ -884,7 +913,8 @@ def anew():
 
 def serve():
     if "agents_key" not in CONF:                            # (of an older desk, whose key stood in the coding tool's settings and was sent to whoever had the port)
-        conf = json.load(open(CONF["file"], encoding="utf-8")); conf.pop("hook_key", None); conf["agents_key"] = secrets.token_hex(16); save(conf, CONF["file"]); load(CONF["file"])
+        with changed(CONF["file"]) as conf: conf.pop("hook_key", None); conf["agents_key"] = secrets.token_hex(16)
+        load(CONF["file"])
     server = state["server"] = Door(("127.0.0.1", CONF["port"]), Desk)
     for work in server.serve_forever, settle, stay, hold: threading.Thread(target=work, daemon=True).start()
     log(f"listening on 127.0.0.1:{CONF['port']}, for the agents of {', '.join(TOOLS)} on this computer only; work by voice: {', '.join(CONF['projects']) if CONF['work'] and CONF['projects'] else 'off'}")
@@ -939,7 +969,8 @@ def rehook():
             if hooked(old, tool, False) == old: continue
             new = hooked(old, tool, True)
             if new != old: write(path, new); log(f"the hooks in {path} were written anew, as this desk wants them")
-            conf = json.load(open(CONF["file"], encoding="utf-8")); conf.setdefault("hooks", {})[tool] = now; save(conf, CONF["file"]); load(CONF["file"])
+            with changed(CONF["file"]) as conf: conf.setdefault("hooks", {})[tool] = now
+            load(CONF["file"])
         except (OSError, ValueError, AttributeError, TypeError) as e: log(f"the hooks in {path} are of an older desk and could not be written anew. The line from the Echo's page does it:", e)
 
 
@@ -1034,7 +1065,8 @@ def connect(args):
     if not code: sys.exit("desk: connect takes the Echo's address and the code from its page (AI > Coding agents)")
     path = args.config; old = json.load(open(path, encoding="utf-8")) if os.path.exists(path) else {}
     conf = {"port": DEFAULTS["port"], "agents_key": secrets.token_hex(16), **old, "speaker": {"url": f"http://{at}/mcp"}}
-    for k in ("token", "from", "listen", "hook_key"): conf.pop(k, None)      # (of older desks)
+    dropped = "token", "from", "listen", "hook_key"         # (of older desks)
+    for k in dropped: conf.pop(k, None)
     for k in ("wait_s", "away_after_s", "voice_may_allow", "read_back", "work", "projects"): conf.setdefault(k, DEFAULTS[k])      # (what somebody may want to change is there to be seen)
     if not old:                                             # its port for the agents here, or another where something else has that one
         with socket.socket() as s:
@@ -1057,7 +1089,12 @@ def connect(args):
     if old: desk({"stop": True}, old)      # the one that ran here before
     until = time.time() + 5
     while old and desk({}, old) and time.time() < until: time.sleep(0.2)
-    conf["hooks"] = {tool: written_as(tool, file) for tool, (file, _) in files.items()}; save(conf, path); load(path); how = background(True); stem = os.path.join(os.path.dirname(path), "desk")
+    conf["hooks"] = {tool: written_as(tool, file) for tool, (file, _) in files.items()}
+    if not os.path.exists(path): save({}, path)
+    with changed(path) as now:                              # (what was changed in there since the question was asked stays)
+        for k in dropped: now.pop(k, None)
+        now.update({k: v for k, v in conf.items() if k not in now or k in ("speaker", "program", "hooks")})
+    load(path); how = background(True); stem = os.path.join(os.path.dirname(path), "desk")
     for file, new in files.values(): new is None or write(file, new)
     if os.name == "nt": open(stem + ".cmd", "w").write("@" + subprocess.list2cmdline(command()) + " %*\n")
     sh = stem + (".sh" if os.name == "nt" else "")          # (Windows too, beside desk.cmd: Git Bash, in which agents work there, cannot start a .cmd in a folder with a space in its name)
@@ -1088,13 +1125,13 @@ def remove(args):
 
 def work_setting(args):
     """Which projects a voice may hand tasks to: folders are added and it is on; "off" switches it off; nothing shows it"""
-    conf = json.load(open(args.config, encoding="utf-8"))
-    for folder in args.what:
-        if folder == "off": conf["work"] = False; continue
-        folder = os.path.realpath(folder); name = re.sub(r"[^A-Za-z0-9 _.-]", "", os.path.basename(folder))[:40]
-        if not os.path.isdir(folder) or not name: sys.exit(f"desk: {folder} is no folder with a name I can say")
-        conf.setdefault("projects", {})[name] = {"path": folder, "tool": args.tool}; conf["work"] = True
-    if args.what: save(conf, args.config)                   # (the desk reads it anew, and tells the Echo: stay, tell)
+    with changed(args.config) if args.what else open(args.config, encoding="utf-8") as conf:      # (the desk reads it anew, and tells the Echo: stay, tell)
+        if not args.what: conf = json.load(conf)
+        for folder in args.what:
+            if folder == "off": conf["work"] = False; continue
+            folder = os.path.realpath(folder); name = re.sub(r"[^A-Za-z0-9 _.-]", "", os.path.basename(folder))[:40]
+            if not os.path.isdir(folder) or not name: sys.exit(f"desk: {folder} is no folder with a name I can say")
+            conf.setdefault("projects", {})[name] = {"path": folder, "tool": args.tool}; conf["work"] = True
     print(f"Work by voice is {'on' if conf.get('work') and conf.get('projects') else 'off'}." + "".join(f"\n  {n}: {p['path'] if isinstance(p, dict) else p}" for n, p in (conf.get("projects") or {}).items()))
 
 

@@ -5,6 +5,7 @@
 #include <string.h>
 #include <time.h>
 #include "core.h"
+#include "direct_ask.h"
 #include "direct_conf.h"
 #include "direct_health.h"
 #include "direct_limit.h"

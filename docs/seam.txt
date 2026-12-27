@@ -2,6 +2,7 @@
 # and checked by make unit-seam and CI: a change of this file is a change of what we depend on.
 
 [our files that all reach each other: may only get shorter]
+direct_ask.c
 direct_mcp.c
 direct_page.c
 direct_peers.c

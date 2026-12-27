@@ -646,10 +646,10 @@ FUZZ_JOBS ?= 1
 FUZZ_MEM  := -rss_limit_mb=400 -malloc_limit_mb=32
 FUZZ_ASAN := ASAN_OPTIONS=quarantine_size_mb=16
 FUZZED    := src/hassmic/http.c src/hassmic/ws.c src/hassmic/json.c $(wildcard src/hassmic/direct_*.c src/hassmic/ai*.c src/hassmic/speech*.c src/hassmic/live*.c) src/hassmic/ical.c src/hassmic/trust.c src/hassmic/proto_direct.c
-FUZZ_PART := src/hassmic/live.c src/hassmic/direct_player.c src/hassmic/direct_peers.c src/hassmic/direct_catalog.c src/hassmic/direct_podcast.c src/hassmic/direct_health.c src/hassmic/proto_direct.c
+FUZZ_PART := src/hassmic/live.c src/hassmic/direct_player.c src/hassmic/direct_peers.c src/hassmic/direct_catalog.c src/hassmic/direct_podcast.c src/hassmic/direct_health.c src/hassmic/direct_ask.c src/hassmic/proto_direct.c
 FUZZ_WRAP := pthread_create time getaddrinfo getnameinfo net_first net_connect tls_open tls_read tls_write tls_error tls_version tls_closed_clean tls_free \
              sha1 crypto_aead_unlock arb_derive arb_member arb_members_json clock_synced a2dp_pair a2dp_pairing
-FUZZ_O    := $(patsubst %.c,build/fuzz/%.o,$(filter-out $(FUZZ_PART),$(HASSMIC) $(HOST_PC))) $(foreach n,0 1 2 3 4 5 6,build/fuzz/part$(n).o)
+FUZZ_O    := $(patsubst %.c,build/fuzz/%.o,$(filter-out $(FUZZ_PART),$(HASSMIC) $(HOST_PC))) $(foreach n,0 1 2 3 4 5 6 7,build/fuzz/part$(n).o)
 FUZZ_C     = $(FUZZ_CC) -O1 -g -DBUF_GUARD $(DEFS) -Isrc/include -Isdk -Isrc/hassmic $(MBEDTLS_INC)
 FUZZ_SAN  := -fsanitize=fuzzer-no-link,address,undefined -fno-sanitize-recover=all
 build/fuzz/%.o: %.c $(HASSMIC_H) build/.device

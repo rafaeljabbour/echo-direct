@@ -36,6 +36,7 @@
 #include "clock.h"
 #include "core.h"
 #include "direct.h"
+#include "direct_ask.h"
 #include "direct_buf.h"
 #include "direct_calendar.h"
 #include "direct_catalog.h"

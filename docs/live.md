@@ -75,8 +75,8 @@ measurements made for calls, and are the first thing to check on an Echo: too lo
 too high and it cannot be interrupted. `HASSMIC_DROPIN_TRACE` writes down what the gate does.
 
 **A provider is one file**, `live_<id>.c`, that fills in this (live.h). Beside it, only its name goes into live.h, into the list in
-live.c and into the Makefile. The settings page takes the services from the Echo; for one whose AI is new to it as well,
-`DIR_SERVICE` in web/direct.js needs an entry.
+live.c and into the Makefile. The settings page takes the services from [`catalog.json`](../catalog.json), where its entry gets a `live`
+([Add a service](add-a-service.md)).
 
 | | |
 |---|---|

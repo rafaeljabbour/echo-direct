@@ -44,7 +44,7 @@ def main():
         print("ok   an answer keeps its lines, without markdown's marks, whole however long; where the voice is in it is told")
         # ------------------------------------------------------------ what a tool found, as a card
         def lists(**a): script.append({"content": [{"type": "tool_use", "id": "t2", "name": "lists", "input": a}], "stop_reason": "tool_use"})
-        def card(words): n = len(told()); ask(words); until(lambda: "wr Claude here.\n" in told()[n:], "its answer"); return [l for l in told()[n:].split("wr Claude here.\n")[0].splitlines() if l[:3] in ("cd ", "cr ")]
+        def card(words): n = len(told()); ask(words); until(lambda: "wr Claude here.\n" in told()[n:], "its answer"); return re.findall(r"c[dr] \d[^\n]*", told()[n:].split("wr Claude here.\n")[0])      # (picture bytes may come right before a line, as above)
         none = "cd 0 0 0 7\t\t"
         lists(do="read", list="shopping"); c = card("What is on the list?"); assert c[-2:] == ["cd 1 0 30 7\tShopping\t", "cr 0 7\tNothing there\t"], c
         lists(do="add", list="shopping", items=["milk", "eggs", "a\tb\nc \u00e9 " + "x" * 120]); c = card("Milk, eggs and that."); assert none in c, "the last card stayed"

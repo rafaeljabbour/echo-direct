@@ -40,9 +40,19 @@ static void parts_took(const struct speech *s, long long now)
     usage_took(USAGE_VOICE, s->by, (long)(now - run_pace.thought));
 }
 
+static void *listening(void *arg);
+static int held(struct telling *w);
+static void tell_screen(struct telling *w, const char *written, int all);
 static int speech_data(void *arg, const void *d, size_t n)
 {
     struct speech *s = arg; const char *p = d;
+    if (s->held) {                          /* the beginning of what may yet be an aside before a tool: its sound is there, and waits until that is known */
+        struct telling *w = s->held; const long long came = limit_now();
+        if (!held(w)) return 1;
+        s->held = NULL; run_pace.thought += limit_now() - came;       /* (the AI's part of the wait, not the voice's) */
+        w->hears = !pthread_create(&w->ear, NULL, listening, s);
+        if (w->screen) tell_screen(w, w->ahead, 0);
+    }
     if (!s->began) {
         pthread_mutex_lock(&core_lock);
         if (s->gen == run_gen) { core_tts_begin(SPEECH_RATE, 1, 0); s->began = 1; }
@@ -136,13 +146,27 @@ static int pace_speed = 100;
 #define ASIDE_LEAST 200                     /* the same while a tool may still be used.  What an AI says before it uses one is a sentence or two ("Let me look at your
                                              * calendar"), and that is not the answer; what goes on for longer is */
 #define SOON_S 10                           /* so much is left to play: what is written until then can wait, in a larger piece */
+#define AHEAD_MS 2000                       /* of sound: the least whose voice is asked for while nobody knows yet whether it is the answer.  It has to play until the
+                                             * rest's voice begins, which took 0.6 s on a real Echo, 0.9 s one time in ten (146 requests, 2026-12-27) */
+static size_t bytes_of(int ms) { return (size_t)(pace_text * speed_now() / pace_speed * (SPEECH_RATE * 2 / 1000) * ms); }
+/* What W's AI does after the words whose sound is there (speech_data): 1 it goes on with the answer, or ended with it; 0 they were no answer, or nobody waits any more */
+static int held(struct telling *w)
+{
+    struct buf text = { 0 }, plain = { 0 }; int k = 0;
+    while (!k && !stop_is(&stop_run)) {
+        k = w->writes(w->writer, &text);
+        if (!k && text.p && !text.bad && spoken_so_far(&plain, text.p) >= ASIDE_LEAST) k = 1;
+    }
+    buf_free(&text); buf_free(&plain);
+    return k > 0;
+}
 int tell_began(const struct telling *w) { return w->on; }
 int tell_over(const struct telling *w) { return w->over; }
 static void told_screen(struct telling *w, size_t sound)
 {
     pthread_mutex_lock(&core_lock); w->s.rate = 1 + (long)(1 / pace_text); w->s.text = (long)w->words.n - (long)w->before; w->s.sound = (long)sound; pthread_mutex_unlock(&core_lock);
 }
-void tell_anew(struct telling *w) { w->before = w->words.n; w->at = 0; told_screen(w, atomic_load(&w->s.sent)); }
+void tell_anew(struct telling *w) { w->before = w->words.n; w->at = w->tried = 0; told_screen(w, atomic_load(&w->s.sent)); }
 void tell_cut(struct telling *w, const char *written)
 {
     struct buf plain = { 0 }; const size_t end = spoken_so_far(&plain, written);
@@ -167,26 +191,28 @@ static void cut_rest(struct telling *w, const char *a, size_t h, int listen)
 }
 
 /* The next piece of TEXT.  It is asked for as soon as the one before is there and half a minute of it at most is still to play (speech_data), so none is
- * paid for that nobody waits for, and what plays bridges the wait */
-static void tell_piece(struct telling *w, const char *text)
+ * paid for that nobody waits for, and what plays bridges the wait.  AHEAD: its sound is held until the AI is known to use no tool after it, and nothing is said
+ * or known of the voice if it does: the voice needs as long for its first sound as the AI for the rest of a short answer, so the two wait at the same time */
+static void tell_piece(struct telling *w, const char *text, int ahead)
 {
-    size_t before = atomic_load(&w->s.sent), n = 0; const int gap = !w->at || strchr(" \n", text[w->at - 1]);
+    size_t before = atomic_load(&w->s.sent), n = 0; const int gap = !w->at || strchr(" \n", text[w->at - 1]); const long long end_was = question_end;
     if ((w->s.speed = speed_now()) != pace_speed) { pace_text *= (double)w->s.speed / pace_speed; pace_speed = w->s.speed; told_screen(w, before); }
     if (!w->on) {
         w->on = 1; w->s.gen = w->run; w->s.screen = w->screen; told_screen(w, 0); w->o = service_of(SAY, &w->then); run_pace.thought = limit_now();
-        w->hears = !pthread_create(&w->ear, NULL, listening, &w->s);
+        w->hears = !ahead && !pthread_create(&w->ear, NULL, listening, &w->s);
         if (!at_home(w->o)) run_colour(w->run, 0);
     }
     question_end = 0;                       /* also why there is no answer is to be heard */
     w->left = before / (SPEECH_RATE * 2 / 1000) >= (size_t)patience(ALOUD_S);
     char more[OWN_MAX]; const char *now = w->left ? own_say(more, sizeof more, OWN_MORE, NULL, NULL) : text + w->at;
-    w->s.more = w->words.n > 0;
+    w->s.more = w->words.n > 0; w->s.held = ahead ? w : NULL;
     ask_hurry = w->then >= 0; w->t = say_piece(w->o, now, &w->s, &n); ask_hurry = 0;
     if (w->t && w->t != T_CUT && atomic_load(&w->s.sent) == before && w->then >= 0) {
         fprintf(stderr, "direct: speaking: the other service instead\n");
         run_colour(w->run, at_home(w->then)); w->o = w->then; w->then = -1;
         w->t = say_piece(w->o, now, &w->s, &n);
     }
+    if (w->s.held) { w->s.held = NULL; w->on = 0; w->t = T_NONE; question_end = end_was; return; }      /* (the whole of it is said as if this had not been) */
     if (!w->left) { if (w->words.n && gap) puts_(&w->words, " "); put(&w->words, now, n); w->at += n; }
     size_t sent = atomic_load(&w->s.sent);
     if ((w->over = w->t || w->left) || sent == before) return;
@@ -209,12 +235,13 @@ int tell_more(struct telling *w, const char *written, enum tell how)
     if (how == TELL_ALL) spoken(&plain, written); else end = spoken_so_far(&plain, written);
     const char *text = plain.n && !plain.bad ? plain.p : how == TELL_ALL && !w->at ? written : "";       /* (nothing but a picture: the voice has a word for it) */
     if (how == TELL_ALL) { end = strlen(text); w->asks = asks(text); } else if (*text) plain.p[end] = 0; else end = 0;
-    const int now = !part || w->on || end >= (how == TELL_SURE ? FIRST_LEAST : ASIDE_LEAST);
+    const int now = !part || w->on || end >= (how == TELL_SURE ? FIRST_LEAST : ASIDE_LEAST), ahead = !now && how == TELL_GROWS && w->writes && !w->tried && end >= bytes_of(AHEAD_MS);
     if (w->screen && now && (how == TELL_ALL || end > w->at)) tell_screen(w, written, how == TELL_ALL);
-    if (now)
+    if (ahead) { w->tried = 1; w->ahead = written; }
+    if (now || ahead)
         for (int more = 1; more && !w->over && w->at < end; more = !part) {
             w->at += strspn(text + w->at, " \n");
-            if (w->at < end) tell_piece(w, text);
+            if (w->at < end) tell_piece(w, text, ahead);
         }
     buf_free(&plain);
     return w->over;

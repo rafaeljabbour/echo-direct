@@ -43,7 +43,11 @@ static int part(const struct json *j, struct ai_part *p)
     json_str(j, json_get(j, 0, "type"), type, sizeof type);
     if (!strcmp(type, "response.output_item.added")) { p->kind = !json_streq(j, json_get(j, item, "phase"), "commentary"); p->sure = json_streq(j, json_get(j, item, "phase"), "final_answer"); }
     else if (!strcmp(type, "response.output_text.delta") && p->kind) ai_put(&p->text, j, json_get(j, 0, "delta"));
-    else if (!strcmp(type, "response.completed") || !strcmp(type, "response.incomplete")) { wire_raw(&p->whole, j, r); p->done = 1; }
+    else if (!strcmp(type, "response.completed") || !strcmp(type, "response.incomplete")) {
+        int said = !strcmp(type, "response.completed"); wire_raw(&p->whole, j, r); p->done = 1;
+        JSON_EACH(j, json_get(j, r, "output"), k) said &= json_streq(j, json_get(j, k, "type"), "message") || json_streq(j, json_get(j, k, "type"), "reasoning");
+        p->sure |= said;                    /* (a model that names no phases) */
+    }
     else if (!strcmp(type, "response.failed")) return json_get(j, r, "error") >= 0 ? json_get(j, r, "error") : 0;
     return -1;
 }

@@ -57,7 +57,7 @@ static int part(const struct json *j, struct ai_part *p)
         puts_(&p->whole, "}");
     } else if (!strcmp(type, "message_delta") && json_get(j, d, "stop_reason") >= 0) {
         if (!p->whole.n) puts_(&p->whole, "{\"content\":[");
-        puts_(&p->whole, "],\"stop_reason\":"); wire_raw(&p->whole, j, json_get(j, d, "stop_reason")); puts_(&p->whole, "}"); p->done = 1;
+        puts_(&p->whole, "],\"stop_reason\":"); wire_raw(&p->whole, j, json_get(j, d, "stop_reason")); puts_(&p->whole, "}"); p->done = 1; p->sure = json_streq(j, json_get(j, d, "stop_reason"), "end_turn");
     }
     return -1;
 }

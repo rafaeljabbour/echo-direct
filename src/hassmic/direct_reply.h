@@ -9,12 +9,14 @@
 #include "direct_buf.h"
 #include "direct_fault.h"
 
+struct telling;
 /* What is being said.  heard: the bytes of its sound that were played, which `listening` follows; cut: the wake word, the button or "stop" ended it.
  * by: whose service says the piece under way (speech_name); at: when its first sound went to the speaker, for how long that took to take it.
  * All bytes of sound here are as they are heard, at SPEED (direct_speed.h) */
 struct speech {
     unsigned gen; int began, odd; char half; int more, speed; atomic_size_t sent; atomic_int all; size_t heard; int cut;
     const char *by; atomic_llong at;
+    struct telling *held;                   /* its sound waits for what the AI does after these words (tell_more); NULL: it is played as it comes */
     int screen; long text, sound, rate;      /* (core_lock) for the Show: at that byte of the answer the voice is after that byte of its sound, RATE bytes of sound for one of text */
 };
 
@@ -25,6 +27,9 @@ struct telling {
     unsigned run; int screen, on, over, left, asks, hears, o, then; enum trouble t; pthread_t ear;
     struct speech s; struct buf words, marks; size_t before, at;
     char *unsaid; int broken;               /* tell_cut: its writing was cut as well, and that much of it had not gone to the voice */
+    /* While its AI still writes: what it wrote so far into TEXT, after a moment's wait for more.  1: it uses no tool after that, -1: it is over otherwise (a tool, a refusal,
+     * a stop, nothing for too long), 0: nobody knows yet.  NULL: nobody can tell.  tried: once in this text; ahead: the written text that it was tried with */
+    int (*writes)(void *arg, struct buf *text); void *writer; int tried; const char *ahead;
     int unasked, kept;                      /* the Echo says it by itself, so where no voice can, nothing is said in its place; tell_end: the kept sentence for that was (direct_kept.h) */
 };
 

@@ -25,7 +25,7 @@ int  ai_add(struct ai_said *s, char *id, char *name, char *args, char *told);   
 struct ai_ask { const char *model, *effort, *about; const struct buf *talk, *tools; int last, most, along; };
 
 /* An answer that is still being written.  part() puts the same together in WHOLE as would have come at once, so that read() alone says what it means.  text: the
- * words of the answer so far, none of what it thought or said on the way.  sure: it uses no tool after them.  done: WHOLE is there */
+ * words of the answer so far, none of what it thought or said on the way.  sure: it uses no tool after them, which a way may know only at its end.  done: WHOLE is there */
 struct ai_call { long long at; char *id; struct buf name, args, more; };
 struct ai_part {
     struct buf whole, text; int sure, done;

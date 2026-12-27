@@ -74,7 +74,9 @@ It takes 24 KB, 25 to 35 ms of sound ahead, and by counting its steps (1.35 mill
 every service alike, and cuts it into pieces that end with a sentence. How much a service says at once is its own limit, in the table of `speech.c`; one that takes less says so and gets less.
 The next piece is asked for once the one before is there and at most 30 seconds are left to play, so those bridge the wait and little is paid for that nobody hears.
 While the AI still writes, only whole sentences are said that nothing to come can change (`spoken_so_far()`). The first piece has 60 bytes at least, so that it bridges the wait for the
-second. It has 200 while the AI may still use a tool: what it says before that ("Let me look") is a sentence or two and not the answer. The log says how much was
+second. It has 200 while the AI may still use a tool: what it says before that ("Let me look") is a sentence or two and not the answer. A shorter answer need not wait for
+its end either: once two seconds of it are whole sentences the voice is asked for them, and their sound is held until the AI has ended without a tool (`held()`), or is dropped
+if it uses one. The voice needs about as long for its first sound as the AI for the rest of a short answer, so the two wait at the same time. The log says how much was
 left ("the next piece of it comes with ... ms still to play"; 0 is a gap). How far the speaker came is known by the sound; within a piece the words are taken to be evenly spread.
 
 **A wake word for nothing.** When the wake word cuts a reply, `tell_end()` hands the rest to `run_cut()` (`proto_direct.c`): the text from the start of the sentence that was cut

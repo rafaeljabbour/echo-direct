@@ -100,7 +100,7 @@ static int part(const struct json *j, struct ai_part *p)
         struct ai_call *u = &p->call[i]; ai_comma(&p->whole); puts_(&p->whole, "{\"id\":"); put_json(&p->whole, u->id ? u->id : ""); puts_(&p->whole, ",\"type\":\"function\",\"function\":{\"name\":"); put_json(&p->whole, u->name.n ? u->name.p : "");
         puts_(&p->whole, ",\"arguments\":"); put_json(&p->whole, u->args.n ? u->args.p : "{}"); puts_(&p->whole, "}"); if (u->more.n) puts_(&p->whole, u->more.p); puts_(&p->whole, "}");
     }
-    puts_(&p->whole, p->calls ? "]}}]}" : "}}]}"); p->done = 1;
+    puts_(&p->whole, p->calls ? "]}}]}" : "}}]}"); p->done = 1; p->sure = !p->calls && !p->sign.n && json_streq(j, json_get(j, one, "finish_reason"), "stop");
     return -1;
 }
 

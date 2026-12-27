@@ -209,6 +209,15 @@ static void cut_short(struct buf *t)
     t->p[t->n = n] = 0; char more[OWN_MAX]; puts_(t, "\n\n"); puts_(t, own_say(more, sizeof more, OWN_MORE, NULL, NULL));
 }
 
+/* What the answer's voice asks while it holds a beginning's sound (direct_reply.h, `writes`) */
+struct writing { struct ai_along *a; long long began; int most; };
+static int writes(void *arg, struct buf *text)
+{
+    const struct writing *g = arg; int sure; long silent; const int over = ai_look(g->a, text, &sure, &silent, 20);
+    if (stop_is(stopper) || (text->n ? silent : limit_now() - g->began) > g->most * 1000LL) return -1;
+    return sure ? 1 : over ? -1 : 0;
+}
+
 /* As ask(), for an answer that is said while it is written.  CERTAIN: the AI can use no tool.  A service has as long as always until its first word, and then
  * goes on as long as it writes.  Out of patience with the voice, or enough said: T_NONE, and OUT is empty */
 static enum trouble ask_along(struct telling *w, const char *what, const struct ai_way *way, const char *base, const char *key, const struct buf *body, int certain, struct buf *out)
@@ -216,11 +225,13 @@ static enum trouble ask_along(struct telling *w, const char *what, const struct 
     const struct post p = { .base = base, .path = way->path, .auth = way->auth, .key = key, .headers = way->headers, .connect_s = 8 };
     const long long began = limit_now(); const int most = time_for(base); struct ai_along *a = ai_along(way, &p, body); struct buf text = { 0 }; struct fault f; int sure, slow = 0, enough = 0; long silent;
     fault_said[0] = 0; if (!a) { snprintf(fault_said, sizeof fault_said, "no memory"); return T_DOWN; }
+    w->writes = writes; w->writer = &(struct writing){ a, began, most };
     while (!ai_look(a, &text, &sure, &silent, 100) && !stop_is(stopper) && !slow && !enough) {
         slow = (text.n ? silent : limit_now() - began) > most * 1000LL;
         if (!slow && text.n && !text.bad) enough = tell_more(w, text.p, sure || certain ? TELL_SURE : TELL_GROWS);
         if (tell_began(w)) question_end = limit_now() + patience(QUESTION_S);        /* (nobody waits in silence any more) */
     }
+    w->writes = NULL;
     int rc = ai_whole(a, out, &f); enum trouble t = T_NONE;
     if (stop_is(stopper)) { t = T_CUT; if (text.n && !text.bad && tell_began(w)) tell_cut(w, text.p); }
     else if (rc && slow) { char why[40]; snprintf(why, sizeof why, "nothing came for %d s", most); fault_is(&f, 0, why); t = failed_with(what, &f, NULL); }

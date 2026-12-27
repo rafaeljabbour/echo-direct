@@ -5,7 +5,7 @@ stand-in of each kind of service that writes at a real one's pace.  Each scene h
 import json, os, select, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from fake_direct_ai import THOUGHT, Chat, Messages, One, Responses
-from fake_direct_faults import now, play
+from fake_direct_faults import SPEECH, now, play
 from fake_direct_long import give, silences
 from fake_direct_speak import played, tone
 from webclient import SLOW
@@ -109,8 +109,9 @@ def scenes(way):
             return json.loads(json.dumps(use).replace("One moment.", text))
         try:
             uses = way.use(("call_1", "set_timer", {"seconds": 600, "label": "egg \"soft\"\nnow"}), ("call_2", "set_timer", {"seconds": 0}))
+            e.idle(); open(e.f("play.raw"), "wb").close()
             said = e.whole("Two timers, please.", words(uses, aside), way.say("Only the egg.")); talk = [*way.talk(e.asked()[1])]; told = {t[1]: t[2] for t in talk if t[0] == "told"}
-            assert said == ["Only the egg."], said
+            assert said[-1] == "Only the egg." and said[:-1] in ([], [aside[:49]]) and len(played(e)) == len(SPEECH), (said, len(played(e)))       # (its first sentence may have gone to the voice, ahead)
             yield "what it says before it uses a tool is not said"
             assert ("thought", THOUGHT) in talk and "error" not in told["call_1"] and "error" in told["call_2"] and ("used", "call_1", "set_timer", {"seconds": 600, "label": "egg \"soft\"\nnow"}) in talk, talk
             yield "two tools at once, in pieces: each is told its result, and its thoughts come back to it"
@@ -148,7 +149,33 @@ def scenes(way):
             yield "before the first word: the same, and nothing is said"
         except BaseException: print(e.log()[-3000:]); raise
         finally: e.stop()
-    for s in (says, tools, breaks, cut): s.__name__ = f"{way.__name__.lower()}_{s.__name__}"; yield s
+    def ahead(port):
+        """A short answer of two sentences, with a real Echo's times (a Dot 2, 146 spoken requests, 2026-12-27, the middle one of each): the AI's first word after 0.33 s, the
+        rest 0.53 s later, the voice's first sound 0.58 s after it is asked.  One whose model names no phases (Responses)"""
+        first, rest, VOICE = "The capital of Australia is Canberra, not Sydney.", "It was built between the two, so that neither of them had to give way.", 0.58
+        say = (lambda t: {"status": "completed", "output": [way.think, way.words(t, None)]}) if way is Responses else way.say
+        e = Along(port, way); sound = lambda: len(played(e)); voice_at = lambda: [s[3] for s in e.seen if s[0] == "said"]; wait = [VOICE]
+        def pen(whole, s=0.53): return Pen(way, whole, rate=len([*WRITES[way](whole)]) / s, first=0.33)
+        try:
+            e.voice = lambda h: (time.sleep(wait[0]), give(h, tone(len(h.asked["input"]) / 15))); e.idle()
+            p = pen(say(first + " " + rest)); n, was = e.ends(), sound(); e.begin("What is the capital of Australia?", p); e.until(lambda: sound() > was, "the first sound"); at = now(); e.quiet(n)
+            assert e.said() == [first, rest] and voice_at()[0] < p.done, (e.said(), voice_at()[0] - p.began, p.done - p.began)
+            yield f"the voice is asked for the first sentence while the AI writes the second: the first sound {(at - p.began) * 1000:.0f} ms after the AI was asked, {(at - p.done) * 1000:.0f} ms after its last word (the voice alone needs {VOICE * 1000:.0f})"
+            assert at - p.done < VOICE * SLOW and not silences(e), (at - p.done, silences(e))
+            yield "that is sooner than the voice can be, and the second sentence follows without a silence"
+            wait[0] = 0.05; p = pen(say(first + " " + rest), 1.5); n, was = e.ends(), sound(); e.begin("Once more?", p); e.until(lambda: sound() > was, "the first sound"); at = now(); e.quiet(n)
+            assert voice_at()[0] + 0.5 < p.done and p.done - 0.05 < at < p.done + 0.3 * SLOW and e.said() == [first, rest], (voice_at()[0] - p.began, p.done - p.began, at - p.began)
+            yield f"a voice that is there long before the AI has ended: its sound waits for that, and comes {(at - p.done) * 1000:.0f} ms after it"
+            if way is Responses: return                     # (what it says before a tool is commentary by name, and never the answer)
+            uses = json.loads(json.dumps(way.use(("call_1", "list_timers", {}))).replace("One moment.", first + " " + rest))
+            p = pen(uses, 1.5); n, was = e.ends(), sound(); e.begin("And the timers?", p, way.say("Only the egg.")); e.until(lambda: len(e.asked()) == 2, "the tool's answer"); time.sleep(0.3); e.quiet(n)
+            assert e.said() == [first, "Only the egg."] and voice_at()[0] + 0.5 < p.done and sound() - was < 48000 * 1.5, (e.said(), sound() - was)
+            yield "the same words before a tool: their sound was there and is not played, only the answer is"
+            talk = e.ask("And now?")[0][0]; assert talk[-2] == ("assistant", "Only the egg."), talk[-4:]
+            yield "and they are not remembered as said"
+        except BaseException: print(e.log()[-3000:]); raise
+        finally: e.stop()
+    for s in (says, tools, breaks, cut, ahead): s.__name__ = f"{way.__name__.lower()}_{s.__name__}"; yield s
 
 
 def odd(port):
@@ -163,7 +190,7 @@ def odd(port):
         yield "no words at all"
         def voice(h): give(h, b"{}", 500) if len(e.said()) > 1 else give(h, tone(5))
         e.voice = voice; pen = Pen(Messages, Messages.say(story(60)), rate=60); n = e.ends(); e.begin("A story.", pen); e.until(lambda: pen.gone, "the end of the request"); e.quiet(n); e.voice = None; assert len(e.said()) == 2 and e.page()["trouble"]["who"] == "Speaking", e.said()
-        talk = [*Messages.talk(e.ask("And?") and e.asked()[0])]; heard = talk[-2][1]; assert story(60).startswith(heard) and 100 < len(heard) < 330, heard
+        talk = [*Messages.talk(e.ask("And?") and e.asked()[0])]; heard = talk[-2][1]; assert story(60).startswith(heard) and 50 < len(heard) < 330, heard
         yield "the voice fails: the AI need not write any more, and what was heard is remembered"
         e.stop(); e.env["HASSMIC_DIRECT_PATIENCE"] = "10"; e.start(); hang = lambda h: time.sleep(6)
         e.conf["routes"][0]["url"] = e.conf["routes"][0]["url"].replace("127.0.0.1", "0.0.0.0"); e.configure()

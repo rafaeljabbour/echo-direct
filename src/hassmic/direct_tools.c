@@ -435,13 +435,13 @@ static int closed(const struct tool *t, const char *name, const struct outside *
     if (t) return t->lasts && t->lasts(j, a);
     size_t n = strlen(read->from); return !n || strncmp(name, read->from, n) || strncmp(name + n, "__", 2);
 }
-/* 1: C has an argument that T does not, and that says something: what was meant by it is not known, so nothing is done, and the AI is told */
+/* 1: C has an argument that T does not, and that says something: what was meant by it is not known, so nothing is done, and the AI is told.  (ANSWER asks for nothing) */
 static int stranger(const struct tool *t, struct tool_call *c)
 {
     const struct json *const j = c->j; char name[60], key[80], why[140];
     for (int k = json_first(j, c->a); k >= 0; k = json_next(j, c->a, json_next(j, c->a, k))) {
         const int v = json_next(j, c->a, k); json_str(j, k, name, sizeof name); snprintf(key, sizeof key, "\"%s\":{", name);
-        if (json_type(j, v) == J_NULL || json_streq(j, v, "") || !strcmp(name, ECHO) || (t->says && !strcmp(name, ANSWER)) || strstr(t->params, key)) continue;
+        if (json_type(j, v) == J_NULL || json_streq(j, v, "") || !strcmp(name, ECHO) || !strcmp(name, ANSWER) || strstr(t->params, key)) continue;
         snprintf(why, sizeof why, "nothing was done: %s has no argument %s", t->name, name); put_error(c->b, why); return 1;
     }
     return 0;

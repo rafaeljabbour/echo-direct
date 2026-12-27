@@ -180,6 +180,7 @@ def main():
         print("ok   timers, the volume, the speed and the rest at the other Echo, by its room; what is wrong comes back in words")
         d_ = asks(b, do="tool", name="set_timer", args={"echo": "K\u00fcche", "seconds": 60, "softly": True}); assert d_ == {"told": {"error": "nothing was done: set_timer has no argument softly"}} and not timers(b), (d_, timers(b))
         d_ = asks(b, do="tool", name="set_timer", args={"echo": "K\u00fcche", "seconds": 60, "label": "", "answer": "One minute."}); assert d_["told"]["started"] and d_["as_asked"] and len(timers(b)) == 1 and "error" not in use(a, "cancel_timer", echo="K\u00fcche", number=0), d_
+        d_ = asks(b, do="tool", name="list_timers", args={"answer": "None."}); assert d_ == {"told": {"timers_and_reminders": []}}, d_      # (a later version may let more tools have the AI's answer with them)
         print("ok   an argument that this Echo does not know, from one of a later version: refused by its name, and nothing is done")
         # ------------------------------------------------------------ the AI page's settings, taken over there
         kept = lambda e: json.load(open(os.path.join(e.dir, "direct.json"))); page = lambda e, body=None: json.loads(e.page.call("POST" if body else "GET", "/api/direct", *([body] if body else []))[2])

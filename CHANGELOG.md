@@ -2,6 +2,15 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-27 — The settings page without eyes, without a mouse
+
+- **You can set the Echo up with a screen reader.** What comes of what you do is said once: "Claude saved", "Gemini: Key refused. Put in a new key with Change." Before, most of it was never said, while the volume could be read out every 15 seconds.
+- **With the keyboard alone you keep your place.** After Save, Remove or a cancelled timer it was lost, and you began again at the top of the page. Now you are in the row that comes next, and a new page starts at its heading.
+  The first press of Tab offers to skip the menu, Escape closes the menu on a phone, and the arrow keys go through the wake words.
+- **Everything says what it is.** Each card has a heading to jump to, a field is read with its help, a slider says "−26 dBFS" and not a bare number, and the switches of the sounds have names.
+- **With a contrast theme in Windows** the switches were invisible. They show now, as does which choice is on. At 400 % zoom a form has room for its fields.
+- Tried by keyboard in Chrome on a pretend Echo, reading what the page hands to a screen reader. Nobody has listened to it with NVDA, JAWS, VoiceOver or TalkBack yet: tell us how it sounds.
+
 ## 2026-12-27 — The Echo says why, also on its worst day
 
 - **No credit, a refused key or no internet no longer leave two notes and silence.** With one key for everything, the voice is the service that failed, so the sentence that says why could not be spoken.

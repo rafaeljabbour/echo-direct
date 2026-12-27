@@ -173,7 +173,7 @@ most. Then [reports of what went wrong](https://github.com/rafaeljabbour/echo-di
 - [Speech at home](docs/helper.md): your voice stays in your own network
 - [Everything the original does](docs/echo-dot-assist.md), and the original [wiki](docs/wiki/Home.md)
 - [Architecture](docs/architecture.md): what is ours, what is the original's, and why
-- [Security](docs/SECURITY.md), [what leaves the Echo](docs/direct.md#what-leaves-the-echo)
+- [Security](docs/SECURITY.md) ([found a hole?](SECURITY.md)), [what leaves the Echo](docs/direct.md#what-leaves-the-echo)
 - [Contributing](CONTRIBUTING.md) and [development](DEVELOPMENT.md)
 
 ## License

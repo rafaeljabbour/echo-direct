@@ -9,7 +9,22 @@
  * (direct_mcp.c has the difference): those that greet, and those of 2026-07-28 and later, whose headers have to say the same as the body.
  *
  * A program that connects itself ("connect") lends the AIs tools of its own.  It may be behind a firewall, so the Echo never goes to
- * it: it comes for what is asked of it ("wait") and sends each answer as a request of its own (direct_held.c) */
+ * it: it comes for what is asked of it ("wait") and sends each answer as a request of its own (direct_held.c).
+ *
+ * Such a program does what the Echo's answers say, so no token of its goes over the network, where whoever stands at the Echo's
+ * address would get it.  Both prove with every request that they know its key, as the settings page does (web.c signed_ok):
+ *
+ *   the program     Authorization: Echo <start> <count> <nonce> <mac>
+ *                   mac = BLAKE2b keyed with the key, 16 bytes, over "hassmic program ask 1", start, count, nonce and the body,
+ *                   a line end between them
+ *   the Echo        Echo-Proof: <mac>, over "hassmic program answer 1", that nonce, the HTTP status and the body
+ *
+ * start: a value this run of hassmic made up; count: one that the program did not send before, so a request heard in the network
+ * is worth nothing a second time, after a restart neither.  A program that has them wrong gets 409 with the right ones, proven
+ * like any answer.  nonce: the program's own, new with each request, so no old answer passes for this one's.
+ *
+ * The key is never sent either: "connect" is proven with the hash of the settings page's code, which came to the program by
+ * the user's hand, and the key is made of that and the request's nonce on both sides */
 #include "direct_serve.h"
 #include <pthread.h>
 #include <stdio.h>
@@ -36,8 +51,9 @@
 
 /* ---------------------------------------------------------------- the tokens */
 
-/* state/direct-serve has a line for each: its hash, and for a program that connected itself a space and its name.  The one the
- * settings page shows has no name */
+/* state/direct-serve has a line for each.  The token that the settings page shows: its hash.  A program that connected itself: its
+ * key, a colon and its name.  (Hash, space, name: one that connected itself before 2026-12-28 with a token, which is taken no more) */
+#define OWN ':'
 #define KEPT 1024
 #define CODE_MS (10 * 60 * 1000)             /* tests: HASSMIC_SERVE_CODE_MS */
 #define EACH_LINE(all, l) for (char *s_, *l = strtok_r(all, "\n", &s_); l; l = strtok_r(NULL, "\n", &s_)) if (strlen(l) >= 64)
@@ -57,13 +73,18 @@ static void fresh(char token[SERVE_TOKEN])
 }
 static void kept(char all[KEPT]) { char p[300]; state_path(p, sizeof p, "direct-serve"); FILE *f = fopen(p, "r"); size_t n = f ? fread(all, 1, KEPT - 1, f) : 0; if (f) fclose(f); all[n] = 0; }
 static const char *name_of(const char *line) { return line[64] ? line + 65 : ""; }
-static int keep(const char *name, const char *token)        /* NAME's line goes, and with a TOKEN it has a new one */
+/* What a program said of its requests in this run: the highest count, and which of the 64 up to it came (they arrive in any order) */
+static struct { char name[64]; unsigned long long top, had; } counts[MCP_CONNS];
+static char start[17];                      /* this run's, made up with the first request */
+static int keep(const char *name, const char *hex)        /* NAME's line goes, and with HEX (a token's hash, a program's key) it has a new one */
 {
-    char p[300], all[KEPT], out[KEPT + 140], hex[65]; int n = 0; state_path(p, sizeof p, "direct-serve"); out[0] = 0;
+    char p[300], all[KEPT], out[KEPT + 140]; int n = 0; state_path(p, sizeof p, "direct-serve"); out[0] = 0;
     pthread_mutex_lock(&lock); kept(all);
     EACH_LINE(all, l) if (strcmp(name_of(l), name)) n += snprintf(out + n, sizeof out - (size_t)n, "%s\n", l);
-    if (token) { hash_of(token, hex); n += snprintf(out + n, sizeof out - (size_t)n, name[0] ? "%s %s\n" : "%s\n", hex, name); }
+    if (hex) n += snprintf(out + n, sizeof out - (size_t)n, name[0] ? "%s%c%s\n" : "%s\n", hex, OWN, name);
+    for (int i = 0; i < MCP_CONNS; i++) if (name[0] && !strcmp(counts[i].name, name)) counts[i].name[0] = 0;
     int rc = statefile_write(p, 0600, out, (size_t)n); pthread_mutex_unlock(&lock);
+    crypto_wipe(all, sizeof all); crypto_wipe(out, sizeof out);
     return rc;
 }
 static int programs(const char *name)       /* how many connected themselves; that of NAME is not counted */
@@ -83,15 +104,16 @@ int serve_forget(const char *name)
 int serve_switch(int on, char token[SERVE_TOKEN])
 {
     char p[300], all[KEPT]; state_path(p, sizeof p, "direct-serve");
-    if (on) { fresh(token); return keep("", token); }
+    if (on) { char hex[65]; fresh(token); hash_of(token, hex); return keep("", hex); }
     kept(all);
     EACH_LINE(all, l) if (*name_of(l)) serve_forget(name_of(l));
     return unlink(p) && serve_on() ? -1 : 0;
 }
-static int allowed(const char *token, char name[64])        /* NAME: whose it is, "" the one the settings page shows */
+static int allowed(const char *token)       /* 1: the token that the settings page shows.  2: one of a program from before, or the code, sent as they are no more */
 {
     char all[KEPT], hex[65]; int ok = 0; kept(all); hash_of(token, hex);
-    EACH_LINE(all, l) if (!crypto_verify64((const uint8_t *)l, (const uint8_t *)hex)) { ok = 1; snprintf(name, 64, "%s", name_of(l)); }
+    EACH_LINE(all, l) if (l[64] != OWN && !crypto_verify64((const uint8_t *)l, (const uint8_t *)hex)) ok = l[64] ? 2 : 1;
+    crypto_wipe(all, sizeof all);
     return ok;
 }
 void serve_programs(struct buf *b, int there)
@@ -117,6 +139,59 @@ static int coded(const char *token)         /* it is the code, which is used up 
     if (ok) code[0] = 0;
     pthread_mutex_unlock(&lock);
     return ok;
+}
+
+/* ---------------------------------------------------------------- the proof */
+
+static int unhex(uint8_t *out, const char *hex, size_t n)
+{
+    for (size_t i = 0; i < n; i++) { unsigned v; if (strspn(hex + 2 * i, "0123456789abcdef") < 2 || sscanf(hex + 2 * i, "%2x", &v) != 1) return -1; out[i] = (uint8_t)v; }
+    return 0;
+}
+static void mac_of(const uint8_t key[32], const char *const part[], int parts, const char *body, size_t n, uint8_t mac[16])
+{
+    crypto_blake2b_ctx c; crypto_blake2b_keyed_init(&c, 16, key, 32);
+    for (int i = 0; i < parts; i++) { crypto_blake2b_update(&c, (const uint8_t *)part[i], strlen(part[i])); crypto_blake2b_update(&c, (const uint8_t *)"\n", 1); }
+    crypto_blake2b_update(&c, (const uint8_t *)body, n); crypto_blake2b_final(&c, mac);
+}
+void serve_sign(struct served *q, int status, const char *body, size_t n, char hex[33])
+{
+    uint8_t mac[16]; char code[8]; snprintf(code, sizeof code, "%d", status); hex[0] = 0;
+    if (q->nonce[0]) { mac_of(q->key, (const char *const[]){ "hassmic program answer 1", q->nonce, code }, 3, body, n, mac); for (int i = 0; i < 16; i++) snprintf(hex + 2 * i, 3, "%02x", mac[i]); }
+    crypto_wipe(q->key, sizeof q->key);
+}
+/* Who proves to know a key with q->proof.  1: the program NAME.  2: whoever has the code, which is used up with that.  3: NAME, but
+ * the request is not of this run or not new: OUT says what is.  0: nobody.  From 1 on the answer is proven in turn (serve_sign) */
+static int proven(struct served *q, char name[64], struct buf *out)
+{
+    char at[20], count[24], nonce[36], sent[36], all[KEPT], *end; uint8_t key[32], mac[16], want[16]; int who = 0;
+    if (sscanf(q->proof, "%19s %23s %35s %35s", at, count, nonce, sent) != 4 || strlen(nonce) != 32 || strlen(sent) != 32 || unhex(mac, nonce, 16) || unhex(mac, sent, 16)) return 0;
+    const char *const part[] = { "hassmic program ask 1", at, count, nonce }; size_t n = strlen(q->body);
+    kept(all);
+    EACH_LINE(all, l) if (l[64] == OWN && !unhex(key, l, 32)) {
+        mac_of(key, part, 4, q->body, n, want);
+        if (!crypto_verify16(want, mac)) { who = 1; memcpy(q->key, key, 32); snprintf(name, 64, "%s", name_of(l)); }
+    }
+    crypto_wipe(all, sizeof all);
+    pthread_mutex_lock(&lock);
+    if (!start[0]) { uint8_t raw[8]; ws_random(raw, sizeof raw); for (int i = 0; i < 8; i++) snprintf(start + 2 * i, 3, "%02x", raw[i]); }
+    if (who) {
+        unsigned long long c = strtoull(count, &end, 10), back; int i = 0, spare = -1;
+        for (; i < MCP_CONNS && strcmp(counts[i].name, name); i++) if (!counts[i].name[0]) spare = i;
+        if (i == MCP_CONNS && (i = spare) >= 0) { snprintf(counts[i].name, sizeof counts[i].name, "%s", name); counts[i].top = counts[i].had = 0; }
+        if (i < 0) who = 0;                 /* (more names than programs: there are none such) */
+        else if (strcmp(at, start) || *end || !c || c == ~0ull || (c <= counts[i].top && ((back = counts[i].top - c) >= 64 || counts[i].had >> back & 1))) {
+            who = 3; puts_(out, "{\"start\":"); put_json(out, start); putf(out, ",\"count\":%llu}", counts[i].top);
+        } else if (c > counts[i].top) { counts[i].had = c - counts[i].top >= 64 ? 1 : counts[i].had << (c - counts[i].top) | 1; counts[i].top = c; }
+        else counts[i].had |= 1ull << back;
+    } else if (code[0] && limit_now() < code_end && !unhex(key, code, 32)) {
+        mac_of(key, part, 4, q->body, n, want);
+        if (!crypto_verify16(want, mac)) { who = 2; code[0] = 0; memcpy(q->key, key, 32); }
+    }
+    pthread_mutex_unlock(&lock);
+    crypto_wipe(key, sizeof key);
+    if (who) snprintf(q->nonce, sizeof q->nonce, "%s", nonce);
+    return who;
 }
 
 /* ---------------------------------------------------------------- the answers */
@@ -154,27 +229,31 @@ static int call(const struct json *j, int params, struct buf *b)      /* -1: the
 
 /* What is not of MCP, for a program that lends the Echo tools of its own.
  *
- * "connect", with the code of the settings page as its token: the program says its "title", and gets a token of its own and the "name" by
- * which the Echo is found in the network.  It is a connection from then on (direct_mcp.c), at an address that says that it comes to the Echo.
+ * "connect", proven with the code of the settings page: the program says its "title", and gets the "name" by which the Echo is found in
+ * the network.  Its key from then on: BLAKE2b keyed with the code's hash, 32 bytes, over "hassmic program key 1", a line end and the
+ * request's nonce.  It is a connection from then on (direct_mcp.c), at an address that says that it comes to the Echo.
  * 0, or -1 and WHY */
 static void held_url(const char *name, char url[100]) { snprintf(url, 100, HELD_URL "%s", name); }
-static int join(const struct json *j, int params, struct buf *r, char *why, size_t cap)
+static int join(const struct served *q, const struct json *j, int params, struct buf *r, char *why, size_t cap)
 {
-    char title[64], url[100], token[SERVE_TOKEN], name[80];
+    char title[64], url[100], hex[65], name[80]; uint8_t key[32]; crypto_blake2b_ctx c;
     if (conf_take(j, params, "title", 0, title, sizeof title) || !title[0]) { snprintf(why, cap, "it takes a \"title\""); return -1; }
     if (programs(title) >= MCP_CONNS) { snprintf(why, cap, "at most %d programs: disconnect one on the settings page first", MCP_CONNS); return -1; }
     held_url(title, url);
     if (direct_connection(title, url, 1, why, cap)) return -1;
-    held_end(title);                        /* (one of that name from before waits no longer) */
-    fresh(token);
-    if (keep(title, token)) { snprintf(why, cap, "the Echo could not save it"); return -1; }
+    crypto_blake2b_keyed_init(&c, 32, q->key, 32); crypto_blake2b_update(&c, (const uint8_t *)"hassmic program key 1\n", 22);
+    crypto_blake2b_update(&c, (const uint8_t *)q->nonce, strlen(q->nonce)); crypto_blake2b_final(&c, key);
+    for (int i = 0; i < 32; i++) snprintf(hex + 2 * i, 3, "%02x", key[i]);
+    int bad = keep(title, hex); crypto_wipe(key, sizeof key); crypto_wipe(hex, sizeof hex);
+    if (bad) { snprintf(why, cap, "the Echo could not save it"); return -1; }
+    held_end(title);                        /* (one of that name from before has no key any more: it waits no longer, and nothing waits for it) */
     pthread_mutex_lock(&lock); joined++; pthread_mutex_unlock(&lock);
     fprintf(stderr, "serve: the program \"%s\" connected itself\n", title);
     direct_local_name(name, sizeof name);
-    puts_(r, "\"token\":"); put_json(r, token); puts_(r, ",\"name\":"); put_json(r, name); crypto_wipe(token, sizeof token);
+    puts_(r, "\"name\":"); put_json(r, name);
     return 0;
 }
-/* "wait", with its own token: what the Echo asks of it meanwhile, as "requests", or none after half a minute.  A program that was away
+/* "wait": what the Echo asks of it meanwhile, as "requests", or none after half a minute.  A program that was away
  * has its tools read anew.  And its notes and answers, which are MCP's own */
 static int wait_for(const struct served *q, const char *by, struct buf *r, char *why, size_t cap)
 {
@@ -220,7 +299,7 @@ static int answer(const struct served *q, const char *by, const struct json *j, 
         puts_(&r, "\"supportedVersions\":"); put_versions(&r); puts_(&r, ",\"capabilities\":{\"tools\":{}},\"_meta\":{\"" META "serverInfo\":"); server(&r); puts_(&r, "},"); who(&r);
     } else if (!strcmp(method, "tools/list")) { puts_(&r, "\"tools\":["); tools_list(&r, TOOLS_MCP, FOR_PROGRAM); puts_(&r, "]"); }
     else if (!strcmp(method, "tools/call")) no = call(j, params, &r) ? -32602 : 0;
-    else if (!strcmp(method, "connect")) no = (by ? snprintf(why, sizeof why, "this program is older than the Echo's software: connect it again, with a new line from the Echo's settings page"), 1 : join(j, params, &r, why, sizeof why)) ? -32602 : 0;
+    else if (!strcmp(method, "connect")) no = (by ? snprintf(why, sizeof why, "the code of the Echo's settings page connects a program, not a token"), 1 : join(q, j, params, &r, why, sizeof why)) ? -32602 : 0;
     else if (!strcmp(method, "wait")) no = wait_for(q, by, &r, why, sizeof why) ? -32602 : 0;
     else if (!strcmp(method, "disconnect")) no = serve_forget(by) ? snprintf(why, sizeof why, "only a program that connected itself can leave"), -32602 : 0;
     else if (strcmp(method, "ping")) no = -32601;
@@ -230,13 +309,20 @@ static int answer(const struct served *q, const char *by, const struct json *j, 
     put(b, r.p, r.n); b->bad |= r.bad; puts_(b, "}}"); buf_free(&r);
     return 200;
 }
-int serve_answer(const struct served *q, struct buf *out)
+int serve_answer(struct served *q, struct buf *out)
 {
-    struct json j = { 0 }; int status; char name[64]; const char *by = name;
+    struct json j = { 0 }; int status, who, old = 0; char name[64] = ""; const char *by = name;
     if (!direct_running() || !serve_on()) return 404;
     if (q->origin) return 403;              /* (a page somewhere else in a browser of the home must not reach it) */
-    if (coded(q->token)) by = NULL; else if (!allowed(q->token, name)) return 401;
+    if (q->proof[0]) {
+        if (!(who = proven(q, name, out))) return 401;
+        if (who == 3) return 409;
+        if (who == 2) by = NULL;
+    } else if (!(who = coded(q->token) ? 2 : allowed(q->token))) return 401;
+    else old = who == 2;
     if (json_parse(&j, q->body, strlen(q->body))) { puts_(out, "{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32700,\"message\":\"Parse error\"}}"); json_free(&j); return 400; }
-    status = answer(q, by, &j, out); json_free(&j);
+    if (old) { status = error(out, &j, 200, -32600, "this program is older than the Echo's software: connect it again, with a new line from the Echo's settings page"); puts_(out, "}}"); }
+    else status = answer(q, by, &j, out);
+    json_free(&j);
     return out->bad ? 503 : status;
 }

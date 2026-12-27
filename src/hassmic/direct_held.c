@@ -23,7 +23,7 @@
 #define THERE_MS 5000                       /* between two waits it is still there */
 #define LOOK_MS 250                         /* how often a wait looks whether its program still waits */
 
-enum { FREE, ASKED, TAKEN, ANSWERED };
+enum { FREE, ASKED, TAKEN, ANSWERED, LEFT };      /* LEFT: taken by a program that is ours no more, so no answer will come */
 static struct ask { char name[64]; int id, state; const char *body; struct buf answer; } asks[ASKS];
 static struct seat { char name[64]; unsigned turn; int waits; long long seen; } seats[MCP_CONNS];     /* seen: when its last wait ended, 0 never */
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER; static pthread_cond_t changed; static pthread_once_t once = PTHREAD_ONCE_INIT;
@@ -83,7 +83,9 @@ void held_end(const char *name)
 {
     pthread_once(&once, init); pthread_mutex_lock(&lock);
     struct seat *s = seat_of(name, 0);
-    if (s) { unsigned turn = s->turn + 1; memset(s, 0, sizeof *s); s->turn = turn; pthread_cond_broadcast(&changed); }      /* (its wait ends, and what is asked of it sees that it is gone) */
+    if (s) { unsigned turn = s->turn + 1; memset(s, 0, sizeof *s); s->turn = turn; }      /* (its wait ends, and what is asked of it sees that it is gone) */
+    for (int i = 0; i < ASKS; i++) if (asks[i].state == TAKEN && !strcmp(asks[i].name, name)) asks[i].state = LEFT;
+    pthread_cond_broadcast(&changed);
     pthread_mutex_unlock(&lock);
 }
 
@@ -96,7 +98,7 @@ int held_ask(const char *name, const char *body, int id, long long end, const vo
     else if (!a) snprintf(why, cap, "too much is asked of the connected programs at once");
     else {
         snprintf(a->name, sizeof a->name, "%s", name); a->id = id; a->body = body; a->state = ASKED; pthread_cond_broadcast(&changed);
-        while (a->state != ANSWERED && (id || a->state == ASKED) && limit_now() < end && !stop_is(stop) && (a->state == TAKEN || there(seat_of(name, 0)))) nap(end);
+        while (a->state != ANSWERED && a->state != LEFT && (id || a->state == ASKED) && limit_now() < end && !stop_is(stop) && (a->state == TAKEN || there(seat_of(name, 0)))) nap(end);
         *sent = a->state != ASKED; rc = a->state == ANSWERED || (!id && *sent) ? 0 : -1;
         if (rc) snprintf(why, cap, *sent ? "it took the request and did not answer in time" : "it is not connected to the Echo at the moment");
         else if (id) { *out = a->answer; memset(&a->answer, 0, sizeof a->answer); }

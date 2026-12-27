@@ -1226,7 +1226,7 @@ static const char *login_ask(const uint8_t pub[32], const char *label, uint32_t 
 
 /* ---------------------------------------------------------------- HTTP */
 
-struct req { char method[8], path[256], pub[80], ctr[24], mac[48], ticket[24], origin[96], bearer[64], mcp[3][64]; char *body; size_t blen; };
+struct req { char method[8], path[256], pub[80], ctr[24], mac[48], ticket[24], origin[96], bearer[64], proof[128], mcp[3][64]; char *body; size_t blen; };
 
 static int send_all(int fd, const void *p, size_t n)
 {
@@ -1338,7 +1338,10 @@ static int read_request(struct conn *c, struct req *r)
         else if (!strcasecmp(line, "X-HM-Ticket")) snprintf(r->ticket, sizeof r->ticket, "%s", v);      /* (a member's GET /api/plugins/revoked) */
         else if (!strcasecmp(line, "X-HM-Mac")) snprintf(r->mac, sizeof r->mac, "%s", v);
         else if (!strcasecmp(line, "Origin")) snprintf(r->origin, sizeof r->origin, "%s", v);
-        else if (!strcasecmp(line, "Authorization")) { if (!strncasecmp(v, "Bearer ", 7)) snprintf(r->bearer, sizeof r->bearer, "%s", v + 7); }
+        else if (!strcasecmp(line, "Authorization")) {
+            if (!strncasecmp(v, "Bearer ", 7)) snprintf(r->bearer, sizeof r->bearer, "%s", v + 7);
+            else if (!strncasecmp(v, "Echo ", 5)) snprintf(r->proof, sizeof r->proof, "%s", v + 5);      /* (direct_serve.c) */
+        }
         else for (int i = 0; i < 3; i++) if (!strcasecmp(line, (const char *const[]){ "MCP-Protocol-Version", "Mcp-Method", "Mcp-Name" }[i])) snprintf(r->mcp[i], sizeof r->mcp[i], "%s", v);
     }
     /* a piece of an artifact, a microWakeWord model, a light ring design and a sound of one's own are the big bodies:
@@ -2428,10 +2431,13 @@ static int mcp_gone(void *arg)
 }
 static void mcp_api(struct conn *c, struct req *r)
 {
-    struct buf b = { 0 }; int fd = c->fd;
-    int code = strcmp(r->method, "POST") ? 405 : serve_answer(&(struct served){ .token = r->bearer, .version = r->mcp[0], .method = r->mcp[1], .name = r->mcp[2], .body = r->body, .origin = r->origin[0] != 0, .gone = mcp_gone, .arg = c }, &b);
+    struct buf b = { 0 }; int fd = c->fd; char sign[33], proof[64];
+    struct served q = { .token = r->bearer, .proof = r->proof, .version = r->mcp[0], .method = r->mcp[1], .name = r->mcp[2], .body = r->body, .origin = r->origin[0] != 0, .gone = mcp_gone, .arg = c };
+    int code = strcmp(r->method, "POST") ? 405 : serve_answer(&q, &b);
     const char *plain = code == 401 ? "{\"error\":\"the token is missing or wrong\"}" : code == 202 ? "" : "{\"error\":\"not here\"}"; int json = b.n && !b.bad;
-    respond(fd, code, "application/json", code == 401 ? "WWW-Authenticate: Bearer\r\n" : code == 405 ? "Allow: POST\r\n" : NULL, json ? b.p : plain, json ? b.n : strlen(plain));
+    const char *body = json ? b.p : plain; size_t n = json ? b.n : strlen(plain);
+    serve_sign(&q, code, body, n, sign); snprintf(proof, sizeof proof, "Echo-Proof: %s\r\n", sign);
+    respond(fd, code, "application/json", sign[0] ? proof : code == 401 ? "WWW-Authenticate: Bearer\r\n" : code == 405 ? "Allow: POST\r\n" : NULL, body, n);
     crypto_wipe(r->bearer, sizeof r->bearer); buf_free(&b);
 }
 

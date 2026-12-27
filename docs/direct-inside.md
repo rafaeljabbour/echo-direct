@@ -90,22 +90,41 @@ the same as the chosen one but for the version, else the suggested one is taken:
 
 ## A program that connects itself
 
-**Connect a coding agent…** makes a code that works once, within ten minutes. Any program can use the same door: it sends the code as its
-token, with its name, and becomes a connection of the Echo.
+**Connect a coding agent…** makes a code that works once, within ten minutes. Any program can use the same door and become a
+connection of the Echo. The Echo never goes to the program, so the program needs no open port and may sit behind a firewall
+([`direct_held.c`](../src/hassmic/direct_held.c)).
 
-```sh
-curl http://192.168.1.50:28931/mcp -H "Authorization: Bearer echo_THE_CODE" -H "Content-Type: application/json" \
-  -d '{"jsonrpc":"2.0","id":1,"method":"connect","params":{"title":"Workshop"}}'
+Such a program does what the Echo's answers say. So nothing secret goes over the network, where whoever stands at the Echo's address
+would get it: with every request both sides prove that they know a key, and the key itself is made of the code on both sides
+([`direct_serve.c`](../src/hassmic/direct_serve.c)).
+
+```python
+import hashlib, json, secrets, urllib.request
+ECHO, CODE = "http://192.168.1.50:28931/mcp", "echo_THE_CODE"
+
+def proof(key, *parts): return hashlib.blake2b("\n".join(parts).encode(), key=key, digest_size=16).hexdigest()
+
+code = hashlib.blake2b(CODE.encode(), digest_size=32).digest()
+body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "connect", "params": {"title": "Workshop"}})
+nonce = secrets.token_hex(16)
+ask = urllib.request.Request(ECHO, body.encode(), {"Authorization": f"Echo - 0 {nonce} " + proof(code, "hassmic program ask 1", "-", "0", nonce, body)})
+with urllib.request.urlopen(ask) as r:
+    answer = r.read().decode()
+    assert r.headers["Echo-Proof"] == proof(code, "hassmic program answer 1", nonce, str(r.status), answer)      # it is the Echo
+key = hashlib.blake2b(("hassmic program key 1\n" + nonce).encode(), key=code, digest_size=32).digest()
+print(json.loads(answer)["result"]["name"], key.hex())
 ```
 
-The answer has a `token` for this program alone, and the `name` by which the Echo is found in the network should its address change.
-The Echo never goes to the program, so the program needs no open port and may sit behind a firewall
-([`direct_held.c`](../src/hassmic/direct_held.c)). With its token the program:
+The answer has the `name` by which the Echo is found in the network should its address change. From then on the program proves `key`
+in place of the code, and sends `Echo <start> <count> <nonce> <proof>`: `start` and `count` begin as `-` and `0`, and `count` grows with
+each request. An Echo that has other ones, as after its restart, answers `409` with `{"start", "count"}`, proven like every answer: take
+them and ask again. An answer without the right `Echo-Proof` is not the Echo's, and nothing in it is to be used. The program:
 
 - sends `wait`, again and again. The answer comes when the Echo asks something of it, as `{"requests": [...]}`, or empty after half a
   minute. The requests are MCP's own: `tools/list`, `tools/call`. One wait at a time: a newer one ends the one before.
 - sends each answer as a POST of its own, the JSON-RPC response as it is, of at most 16 kB. It gets `202`.
 - sends `notifications/tools/list_changed` when its tools are others, and `disconnect` to leave.
+- may use the Echo's own tools the same way, `tools/call` with `say` for one.
 
 While it waits, the page shows it as there. A request that is not answered within some seconds is given up. At most four programs.
 

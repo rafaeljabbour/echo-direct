@@ -58,7 +58,7 @@ Just ask; the AI picks the tool.
 |---|---|
 | Timers | "set a pasta timer for nine minutes", "how long is left?", "five more minutes" |
 | [Alarms](#alarms) | "wake me at 6:30 on weekdays", "snooze", "cancel my alarm" |
-| Reminders | "remind me every Monday and Thursday to take the bins out" |
+| Reminders | "remind me every other Tuesday to take the bins out", "every 90 minutes until six, remind me to take my pill" |
 | Routines | "every weekday at seven, tell me the weather and play CBC Radio One" |
 | [Lists](#lists) | "put milk and eggs on the shopping list", "what do we need?" |
 | [Your phone](#your-phone), once set up | "send me the shopping list", "where is my phone?" |
@@ -76,6 +76,7 @@ Just ask; the AI picks the tool.
 | The Echo itself | "a bit louder", "what is not working?", "what is your address?" |
 
 - **Timers, alarms and reminders** survive a restart. A reminder that came due while the Echo was off is said late, up to twelve hours. A timer or an alarm with a name says it: "Your pasta timer is done".
+- **Repeats:** on days of the week, every other week, on a day of the month ("the 31st" is the last day of a shorter month), on the first Monday or the last Friday, every year, or every few hours, with an end if you name one. The least is 30 minutes. **Plan something…** on the Overview sets all of these but the hours and the end: say those.
 - **A routine** is a request kept for later: say it, or press **Plan something…** on the Overview. Each time costs what a question costs. One that you set through an [AI at home](#an-ai-at-home) is carried out by an AI at home. If the Echo cannot run it within 15 minutes, it is left out until its next time.
 - **When the answer is a question**, just answer: no wake word. To switch that off, add "Never end with a question" to the **Instructions**.
 - **Stop it** with the wake word, "stop" or the button. After about ten minutes it stops by itself and says that there is more: "go on" continues.

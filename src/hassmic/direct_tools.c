@@ -473,7 +473,6 @@ static void speaker_state(struct buf *b)
     hook.services(b); puts_(b, ",\"this_month\":"); usage_counts(b, 0); puts_(b, "}");
 }
 
-static int there(const char *name) { const struct tool *t = find(name); return t ? t->there : 0; }
 static int run(const char *name, int home, const struct json *j, int a, const char *place, const struct limit *l, struct buf *b)      /* 1: what it told is text from outside */
 {
     const struct tool *t = find(name);
@@ -487,11 +486,11 @@ static int repeat_needs(const struct json *j, int r) { char s[4]; return json_ty
 /* The same, here or at the Echos it is meant for */
 static int run_where(const char *name, int home, const struct json *j, int a, const char *place, const struct limit *l, struct buf *b)
 {
-    char echo[96] = ""; const struct tool *t = find(name);
-    if (there(name) == 1) json_str(j, json_get(j, a, ECHO), echo, sizeof echo);
-    else if (there(name)) {
+    char echo[96] = ""; const struct tool *t = find(name); const int there = t ? t->there : 0;
+    if (there == 1) json_str(j, json_get(j, a, ECHO), echo, sizeof echo);
+    else if (there) {
         struct buf here = { 0 }; run(name, home, j, a, place, l, &here); b->bad |= here.bad;
-        int all = there(name) == 2 || (here.p && !strncmp(here.p, "{\"error\"", 8));
+        int all = there == 2 || (here.p && !strncmp(here.p, "{\"error\"", 8));
         if (all) puts_(b, "{\"here\":");
         if (here.p) put(b, here.p, here.n);
         if (all) { peers_tool_all(name, j, a, home, l, b); puts_(b, "}"); }
@@ -532,7 +531,8 @@ int tools_run(const char *name, enum tool_user u, int lent, int home, const stru
 }
 int tools_run_asked(const char *name, const struct json *j, int a, int home, int after, const struct limit *l, struct buf *b)
 {
-    if (!there(name)) return -1;
+    const struct tool *t = find(name);
+    if (!t || !t->there) return -1;
     talk_reads(after); run(name, home, j, a, "", l, b);
     const int outside = talk_was_told(); talk_reads(0);
     return outside;

@@ -8,10 +8,10 @@ it.  Pretend: the Echo's microphone, voice and AI
 agents: AGENT below stands in for `claude` and for `codex`, found on PATH as the real ones are.  It prints what their documentation says
 they print, and sends their hook messages.  tests/desk_real_claude.py does the same with Claude Code itself.
 
-Eight scenes side by side, each with an Echo, a desk and a home of its own: the first evening and what the connection lives through, somebody
+Nine scenes side by side, each with an Echo, a desk and a home of its own: the first evening and what the connection lives through, somebody
 else at the Echo's address, an agent that says and asks something of its own accord, the coding tool's own question window with what an agent stopped for,
 a newer desk that belongs to a newer Echo, the room with its agents,
-what an Echo with a screen shows of them, and what the agents do now."""
+what an Echo with a screen shows of them, what the agents do now, and a task for an agent that works."""
 import functools, hashlib, http.client, http.server, itertools, json, os, pty, re, select, shutil, signal, socket, socketserver, subprocess, sys, tempfile, threading, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "desk"))
@@ -50,6 +50,7 @@ def hook(event, **more):                                    # code.claude.com/do
     return json.loads(subprocess.run([h["command"], *h["args"]], input=json.dumps(body).encode(), stdout=subprocess.PIPE, timeout=h["timeout"]).stdout)
 hook("UserPromptSubmit", prompt=task)                       # (the real one's reaches the desk before its first line is read there)
 line(type="system", subtype="init", session_id=session, permissionMode="bypassPermissions" if "asks nothing" in task else "default", cwd=os.getcwd()); time.sleep(0.3)
+while "until told" in task and not os.path.exists(out + "-go"): time.sleep(0.1)
 if "slowly" in task or "asks nothing" in task: time.sleep(60)
 allowed = lambda a: a.get("hookSpecificOutput", {}).get("decision", {}).get("behavior") == "allow"
 denials = []
@@ -59,7 +60,8 @@ if "test" in task:
     t = time.time(); b = hook("PermissionRequest", tool_name="Edit", tool_input={"file_path": os.path.join(os.getcwd(), ".env"), "old_string": "a", "new_string": "b"})
     if not allowed(b): denials.append({"tool_name": "Edit"})
     tell(ran=allowed(a), edit=b, edit_s=time.time() - t)
-hook("Stop", stop_hook_active=False, last_assistant_message=wrote)
+more = hook("Stop", stop_hook_active=False, last_assistant_message=wrote)
+if more.get("decision") == "block": tell(more=more["reason"]); hook("Stop", stop_hook_active=True, last_assistant_message=wrote)      # (it goes on with those words, and stops anew)
 line(type="result", subtype="success", is_error=False, result=wrote, session_id=session, permission_denials=denials)
 '''
 
@@ -459,6 +461,49 @@ desk.json.dump = lambda o, f, **k: (note(f), j(o, f, **k)); shutil._USE_CP_SENDF
             about = lambda: (lambda n: (Relay.asks.append({"jsonrpc": "2.0", "id": n, "method": "tools/list"}), echo.until(lambda: Relay.answers.pop(n, None), "the desk's tools"))[1]["result"]["tools"][0]["description"])(f"test-{next(ids)}")
             assert "switched on" not in about(); run("work", "off"); echo.until(lambda: ".echo-desk/desk work" in about(), "how tasks by voice are switched on, for the AI", 10); assert len(about().encode()) <= 600
             yield "without tasks by voice the AI knows from the desk how they are switched on"
+        elif part == "also":
+            connected(); run("work", at("shop"), at("blog")); c = json.load(open(conf)); c.update(wait_s=20, settle_s=1, keep_s=12); json.dump(c, open(conf, "w")); up(); echo.until(there, "the desk at the Echo"); go_on = at("pretend") + "-go"; listing = at("pretend") + "-now.json"
+            SPOKEN = "While you worked, your user said this aloud in the room, for you to do next, and confirmed it there. Speech recognition wrote it down, so a word may be wrong: "
+            stop = lambda s, d="shop", **more: (lambda a: (hook("Stop", a, cwd=at(d), session=s, last_assistant_message=WROTE, **more).join(5), a[0])[1])([])
+            begins = lambda s, d="shop", **more: tells("UserPromptSubmit", s, at(d), **more)
+            def also(project, task, expect="gets it when it stops"):
+                """a task for the agent that works in PROJECT, started with the number that the Echo said with it"""
+                n = len(echo.said()); tool("work", project=project, task=task); q = echo.until(lambda: [x for x in echo.said()[n:] if f"stops, it gets: {task}" in x], "the task said back")[0]; said = tool("answer", decision="allow", number=int(re.search(r"start (\d+)", q).group(1)))[0]; assert expect in said, said; return q
+            # one that works at the screen
+            begins("s1"); quiet(); echo.seen.clear(); q = ask("Ask shop to also update the README.", "it gets"); number = int(re.search(r"start (\d+)", q).group(1))
+            assert q == f"When the agent in shop stops, it gets: also update the README. Say: start {number}, or forget it." and "Say: start" not in json.dumps(echo.asked()), q
+            assert stop("s1") == {} and "has changed" in tool("answer", decision="allow", number=number)[0] and not started(); begins("s1")
+            yield "a task for an agent that works at the screen is said back with a number; without that it gets nothing, and once it has stopped the number is worth nothing"
+            also("shop", "also update the README."); said = tool("agents")[0]; assert "The agent in shop gets a task from the user when it stops: also update the README. The user can still take it back." in said and "The agent in shop works." in said, said
+            said, bad = tool("work", project="shop", task="And the changelog."); assert bad and "one at a time" in said, said
+            assert stop("other", "blog") == {} and tool("answer", decision="allow", number=50)[1]; quiet(); echo.seen.clear()
+            assert stop("s1") == {"decision": "block", "reason": SPOKEN + "also update the README."}; time.sleep(2.5); assert not dones() and "The agent in shop works." in tool("agents")[0] and "gets a task" not in tool("agents")[0], echo.said()
+            assert stop("s1", stop_hook_active=True) == {}; assert heard("shop is done") == "The agent in shop is done." and not started() and "README" not in open(at("desk.log")).read()
+            yield "it gets the user's words when it stops, once, marked as spoken; it is not said to be done before it is, and no second agent is started beside it"
+            begins("s1"); also("shop", "drop the table."); a = []; h = hook("PermissionRequest", a, cwd=at("shop"), session="s1", **bash("npm test")); heard("wants to run npm test"); assert "Denied" in tool("answer", decision="deny")[0]; h.join(5)
+            said = ask("Never mind, forget it."); assert said == "Forgotten: the task for the agent in shop." and stop("s1") == {} and "take" not in tool("agents")[0], said
+            yield "\"deny\" answers what was just asked aloud, and \"never mind\" takes the task back before the agent has it"
+            begins("s1"); begins("s2"); said, bad = tool("work", project="shop", task="Do more."); assert bad and said.startswith("2 agents work in shop") and not started(), said
+            q, said = go("shop", "look around.", fresh=True); assert q.startswith("For one more agent in shop") and said.startswith("Started"), (q, said); s = echo.until(lambda: started(), "the one beside them")[0]; assert "--resume" not in s["args"]; echo.until(lambda: "given by voice" not in tool("agents")[0], "its end")
+            stop("s2"); quiet(); echo.seen.clear(); n = len(started())
+            yield "where several work there it asks for nobody by guess; a new one beside them starts only when the user wants a new one"
+            for how in ("Interrupt", "SessionEnd", "StopFailure"):
+                begins("s1"); also("shop", f"wait for {how}."); tells(how, "s1", at("shop"), **({"error": "rate_limit"} if how == "StopFailure" else {})); assert heard("did not get") == f"The agent in shop did not get your task, because it was stopped: wait for {how}."; assert "gets a task" not in tool("agents")[0]; quiet(); echo.seen.clear()
+            begins("s1"); also("shop", "come too late."); assert heard("did not get", 20) == "The agent in shop did not get your task, because it did not stop in time: come too late." and stop("s1") == {}
+            yield "stopped, closed, at its limit, or not done in time: the room is told what it did not get, and nothing comes late"
+            quiet(); echo.seen.clear(); begins("s1"); also("shop", "delete it all."); assert stop("s1", permission_mode="bypassPermissions") == {} and "because it does everything without asking: delete it all." in heard("did not get")
+            begins("s1", permission_mode="bypassPermissions"); said, bad = tool("work", project="shop", task="Do more."); assert bad and "does everything without asking" in said, said
+            its_ = [{"pid": 1, "cwd": at("blog"), "sessionId": "early", "status": "busy"}]; json.dump(its_, open(listing, "w")); said, bad = tool("work", project="blog", task="Do more."); assert bad and "started before this computer was connected" in said and len(started()) == n, said; os.remove(listing)
+            yield "one that does everything without asking gets nothing by voice, and beside one that the desk cannot tell anything no second one is started"
+            begins("s1"); also("shop", "write more."); assert run("work", "off").returncode == 0 and "because work by voice is off" in heard("because work by voice"); assert stop("s1") == {}; run("work", at("shop"), at("blog")); echo.until(lambda: "Ask the user" in tool("work", project="shop", task="x")[0], "work by voice, on again", 10)
+            yield "\"work off\" takes back what was kept"
+            # one that a voice started
+            quiet(); echo.seen.clear(); go("blog", "work until told."); echo.until(lambda: len(started()) == n + 1, "the agent in blog"); time.sleep(0.5); also("blog", "also fix the title."); open(go_on, "w").close(); echo.until(lambda: "blog is done" in " ".join(echo.said()), "its end", 20); assert started()[-1]["more"] == SPOKEN + "also fix the title." and len(started()) == n + 1 and dones() == ["blog"]
+            os.remove(go_on); go("blog", "work again until told."); echo.until(lambda: len(started()) == n + 2, "the agent in blog"); time.sleep(0.5); also("blog", "also go home."); assert tool("stop", project="blog")[0] == "Stopped: the agent in blog." and "did not get your task, because it was stopped: also go home." in heard("did not get")
+            yield "one that a voice started gets it as well, in the same run; stopped by voice, the room is told"
+            begins("s1"); also("shop", "go on tomorrow."); assert echo.browser.call("POST", "/api/set", b"do_not_disturb=on\n")[0] == 200; echo.idle(); echo.seen.clear(); tells("Interrupt", "s1", at("shop")); time.sleep(1.5); said = tool("agents")[0]
+            assert not echo.said() and "did not get your task, because it was stopped: go on tomorrow." in said and "did not get" not in tool("agents")[0], said
+            yield "on do not disturb it is told once when somebody asks what the agents do"
         elif part == "card":
             connected(); assert echo.browser.call("POST", "/api/set", b"screen_text=on\n")[0] == 200; c = json.load(open(conf)); c.update(settle_s=1); json.dump(c, open(conf, "w")); up(); echo.until(there, "the desk at the Echo"); quiet(); echo.seen.clear()
             told = lambda: open(at("ui.log"), "rb").read().decode("utf-8", "replace")
@@ -561,7 +606,7 @@ desk.json.dump = lambda o, f, **k: (note(f), j(o, f, **k)); shutil._USE_CP_SENDF
             yield "an AI that was talked into it cannot start a task: another project is refused, and so is guessing the number"
             go("blog", "write slowly."); pid = echo.until(lambda: len(started()) == 3 and started()[2]["pid"], "the agent in blog")
             said = tool("agents")[0]; assert "The agent in blog works on a task given by voice" in said and "The agent in blog works." not in said and "shop finished" in said and "ask what it said" in said, said
-            assert tool("work", project="blog", task="And more.")[1]; said = tool("stop", project="blog")[0]; assert said == "Stopped: the agent in blog.", said
+            assert tool("work", project="blog", task="And more.", fresh=True)[1]; said = tool("stop", project="blog")[0]; assert said == "Stopped: the agent in blog.", said
             echo.until(lambda: not alive(pid), "the end of the agent in blog"); assert "blog was stopped" in tool("agents")[0] and tool("stop", project="shop")[1]
             yield "\"stop the agent in blog\": it ends, and only one that a voice started can be ended so"
 
@@ -573,12 +618,17 @@ desk.json.dump = lambda o, f, **k: (note(f), j(o, f, **k)); shutil._USE_CP_SENDF
             s = started()[-1]; assert s["tool"] == "codex" and s["args"] == ["exec", "--json", "-"] and s["task"] == "fix the build." and s["cwd"] == at("engine"), s
             q, said = go("engine", "go on."); echo.until(lambda: len([x for x in echo.said() if "engine is done" in x]) == 2, "the second run", 20); s = started()[-1]
             assert q.startswith("For the agent in engine") and s["args"][:3] == ["exec", "--json", "resume"] and len(s["args"][3]) == 36 and s["args"][4] == "-", s["args"]
-            p = subprocess.Popen(["sh", "-c", json.load(open(at("codex", "hooks.json")))["hooks"]["PermissionRequest"][-1]["hooks"][0]["command"]], env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
-            p.stdin.write(json.dumps({"session_id": "c1", "transcript_path": None, "cwd": at("engine"), "hook_event_name": "PermissionRequest", "model": "m", "permission_mode": "default", "turn_id": "t1", "tool_name": "Bash", "tool_input": {"command": "cargo test", "description": None}})); p.stdin.close()
-            allow(heard("The agent in engine wants to run cargo test")); assert json.loads(p.stdout.read()) == ALLOW
+            def codex(event, **more):
+                """What Codex tells the hook that stands in its settings (developers.openai.com/codex/hooks): that hook, started; its answer is what it prints"""
+                p = subprocess.Popen(["sh", "-c", json.load(open(at("codex", "hooks.json")))["hooks"][event][-1]["hooks"][0]["command"]], env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+                p.stdin.write(json.dumps({"session_id": "c1", "transcript_path": None, "cwd": at("engine"), "hook_event_name": event, "model": "m", "permission_mode": "default", "turn_id": "t1", **more})); p.stdin.close(); return p
+            p = codex("PermissionRequest", tool_name="Bash", tool_input={"command": "cargo test", "description": None}); allow(heard("The agent in engine wants to run cargo test")); assert json.loads(p.stdout.read()) == ALLOW
+            tool("work", project="engine", task="also lint it."); q = heard("When the agent in engine stops, it gets: also lint it."); tool("answer", decision="allow", number=int(re.search(r"start (\d+)", q).group(1)))
+            a = json.loads(codex("Stop", stop_hook_active=False, last_assistant_message="Done.").stdout.read()); assert a["decision"] == "block" and a["reason"].endswith(": also lint it."), a
+            assert json.loads(codex("Stop", stop_hook_active=True, last_assistant_message="Done.").stdout.read()) == {}
             open(at("codex", "config.toml"), "w").write('model = "m"\nsandbox_mode = "danger-full-access"\n'); n = len(started())
             q, said = go("engine", "do more."); assert said == "Not started: its settings take the sandbox away (danger-full-access)." and len(started()) == n, said
-            yield "Codex, by its documentation: its hook, its way to start and to go on; and never with a sandbox that its settings took away"
+            yield "Codex, by its documentation: its hook, its way to start and to go on, a task for one that works; and never with a sandbox that its settings took away"
             c = json.load(open(conf)); c.update(wait_s=3, silent_s=2); json.dump(c, open(conf, "w")); up(); echo.seen.clear(); writes = at("k1.jsonl"); open(writes, "w").close()
             tells("UserPromptSubmit", "k1", "/home/dev/night", transcript_path=writes); tells("UserPromptSubmit", "k2", "/home/dev/night"); tells("Stop", "k2", "/home/dev/night")
             a1, a2 = [], []; h1 = hook("PermissionRequest", a1, cwd="/home/dev/attic", session="n1", **bash("npm test")); heard("The agent in attic wants to run npm test")
@@ -599,7 +649,7 @@ desk.json.dump = lambda o, f, **k: (note(f), j(o, f, **k)); shutil._USE_CP_SENDF
         subprocess.run(["pkill", "-f", DESK_PY])            # (the one in the background, should the test have ended before it did)
 
 
-SCENES = ("first", "stranger", "words", "window", "renews", "room", "card", "now")
+SCENES = ("first", "stranger", "words", "window", "renews", "room", "card", "now", "also")
 def first(port): yield from main("first")
 def stranger(port): yield from main("stranger")
 def words(port): yield from main("words")
@@ -608,6 +658,7 @@ def renews(port): yield from main("renews")
 def room(port): yield from main("room")
 def card(port): yield from main("card")
 def now(port): yield from main("now")
+def also(port): yield from main("also")
 
 
-if __name__ == "__main__": play([first, stranger, words, window, renews, room, card, now], 0)
+if __name__ == "__main__": play([first, stranger, words, window, renews, room, card, now, also], 0)

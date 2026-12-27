@@ -9,7 +9,7 @@ What changed for people using the Echo, newest first. Details and measurements a
 - **Codex, or an older Claude Code, has no such list here.** There the Echo goes by what the agent last told it, and says since when it waits.
 - **The setup says what to do next**: start your agent anew, and what to say then. Paste the line in a project's folder, and it offers tasks by voice for that project. Just Enter means no.
 - **Tasks by voice are off, and you ask for one?** Your AI can tell you now how to switch them on.
-- Tried with the real Claude Code on Windows, waiting for a permission and with a question. Not tried with Codex, nor aloud on a real Echo.
+- Tried with the real Claude Code on Windows, waiting for a permission and with a question. Asked aloud on a real Echo 2, which named the project that waited; there the list was a made one. Not tried with Codex.
 
 ## 2026-12-27 — What was said at home stays at home, and "forget" is at once
 

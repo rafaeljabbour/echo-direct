@@ -11,6 +11,7 @@
 #include <string.h>
 #include "direct_limit.h"
 #include "hash.h"
+#include "monocond.h"
 #include "speech.h"
 #include "../third_party/monocypher.h"
 
@@ -102,10 +103,9 @@ static void *reader(void *arg)
 
 static void *open_(const struct speech_ask *a)
 {
-    struct line *l = calloc(1, sizeof *l); pthread_t t; pthread_condattr_t c;
+    struct line *l = calloc(1, sizeof *l); pthread_t t;
     if (!l) return NULL;
-    pthread_condattr_init(&c); pthread_condattr_setclock(&c, CLOCK_MONOTONIC);
-    pthread_mutex_init(&l->mu, NULL); pthread_cond_init(&l->moved, &c); pthread_condattr_destroy(&c);
+    pthread_mutex_init(&l->mu, NULL); mono_cond(&l->moved);
     snprintf(l->base, sizeof l->base, "%s", a->base); snprintf(l->key, sizeof l->key, "%s", a->key); snprintf(l->model, sizeof l->model, "%s", a->model); snprintf(l->voice, sizeof l->voice, "%s", a->voice);
     l->refs = 2; l->at = limit_now();
     if (pthread_create(&t, NULL, reader, l)) { l->refs = 1; let_go(l); return NULL; }
@@ -156,7 +156,7 @@ static int run(struct line *l, const struct speech_ask *a, const char *text, int
         if (l->over) { *f = l->f; *again = l->closed && l->stood && !any; break; }
         if (l->wired && !asked) { asked = 1; ask_for(l, text); continue; }
         if (limit_now() - l->at > wait_s * 1000LL) { char why[60]; snprintf(why, sizeof why, l->wired ? "nothing came for %d s" : "no connection within %d s", wait_s); fault_is(f, 0, why); break; }
-        struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); t.tv_nsec += 100000000; if (t.tv_nsec >= 1000000000) { t.tv_sec++; t.tv_nsec -= 1000000000; }
+        struct timespec t = mono_in(100);
         pthread_cond_timedwait(&l->moved, &l->mu, &t);
     }
     pthread_mutex_unlock(&l->mu);

@@ -55,7 +55,7 @@ int http_run(struct http *r, char *err, size_t cap)
 static void until(int (*f)(void), const char *what) { for (int i = 0; i < 800; i++) { if (f()) return; usleep(10000); } fprintf(stderr, "timeout: %s\n", what); exit(1); }
 static int sounds(void) { return atomic_load(&music) && atomic_load(&opened); }
 static int silent(void) { return !atomic_load(&music) && !atomic_load(&opened) && !atomic_load(&fetchers); }
-static struct stream *blank(void) { struct stream *s = calloc(1, sizeof *s); s->live = 1; s->ring = malloc(RING); pthread_mutex_init(&s->m, NULL); cond_mono(&s->c); atomic_store(&s->refs, 1); strcpy(s->from, "http://a/"); return s; }
+static struct stream *blank(void) { struct stream *s = calloc(1, sizeof *s); s->live = 1; s->ring = malloc(RING); pthread_mutex_init(&s->m, NULL); mono_cond(&s->c); atomic_store(&s->refs, 1); strcpy(s->from, "http://a/"); return s; }
 static int first_of(const char *text, char *out, size_t cap) { struct stream *s = blank(); put(&s->list, text, strlen(text)); int r = list_first(s, out, cap); stream_free(s); return r; }
 
 int main(void)

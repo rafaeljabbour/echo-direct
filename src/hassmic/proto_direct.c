@@ -46,6 +46,7 @@
 #include "direct_speed.h"
 #include "direct_spoken.h"
 #include "direct_talk.h"
+#include "monocond.h"
 #include "update.h"
 #include "direct_sense.h"
 #include "direct_tools.h"
@@ -80,7 +81,7 @@
 /* ---------------------------------------------------------------- the run (core_lock held) */
 
 enum { JOB_NONE, JOB_ANSWER, JOB_SILENCE };
-static pthread_cond_t wake_worker;          /* by CLOCK_MONOTONIC: the time of day may be put back meanwhile (direct_start) */
+MONO_COND(wake_worker)
 static int job;
 static int look;                            /* a request began: look_ahead */
 unsigned run_gen;
@@ -686,7 +687,7 @@ static void *worker(void *arg)
         pthread_mutex_lock(&core_lock);
         int done = 0;                       /* with a conversation */
         while (!job && !look && !early_wanted() && !(waits && at_rest()) && !(at_rest() && (done = talk_over()))) {
-            struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); t.tv_sec += waits || talk_unread() ? 1 : 10;
+            struct timespec t = mono_in(waits || talk_unread() ? 1000 : 10000);
             if (pthread_cond_timedwait(&wake_worker, &core_lock, &t)) {
                 int rest = at_rest(); pthread_mutex_unlock(&core_lock);
                 if (rest) { wire_rest(); own_begin(); }
@@ -792,7 +793,6 @@ int direct_connect(int direct)
 
 void direct_start(void)
 {
-    pthread_condattr_t a; pthread_condattr_init(&a); pthread_condattr_setclock(&a, CLOCK_MONOTONIC); pthread_cond_init(&wake_worker, &a); pthread_condattr_destroy(&a);
     direct_runs();
     pthread_t t;
     if (pthread_create(&t, NULL, worker, NULL)) { fprintf(stderr, "direct: not available\n"); return; }

@@ -34,6 +34,7 @@
 #include "duck.h"
 #include "http.h"
 #include "logread.h"
+#include "monocond.h"
 #include "musiclight.h"
 #include "resample.h"
 #include "settings.h"
@@ -57,14 +58,7 @@ static struct {
 } R = { .lock = PTHREAD_MUTEX_INITIALIZER, .src = -1 };
 static atomic_int fetchers, begun;
 
-static long long now_ms(void) { return limit_now(); }
-static void cond_mono(pthread_cond_t *c) { pthread_condattr_t a; pthread_condattr_init(&a); pthread_condattr_setclock(&a, CLOCK_MONOTONIC); pthread_cond_init(c, &a); pthread_condattr_destroy(&a); }
-static void wait_ms(pthread_cond_t *c, pthread_mutex_t *m, int ms)
-{
-    struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t);
-    t.tv_sec += ms / 1000; t.tv_nsec += ms % 1000 * 1000000L; if (t.tv_nsec >= 1000000000) { t.tv_sec++; t.tv_nsec -= 1000000000; }
-    pthread_cond_timedwait(c, m, &t);
-}
+static void wait_ms(pthread_cond_t *c, pthread_mutex_t *m, int ms) { struct timespec t = mono_in(ms); pthread_cond_timedwait(c, m, &t); }
 
 /* ---------------------------------------------------------------- the stream: one station, fetched into a ring */
 
@@ -264,16 +258,16 @@ static void *fetcher(void *arg)
     struct stream *s = arg; const char *e = getenv("HASSMIC_RADIO_BACKOFF_MS"); int unit = e ? atoi(e) : 1000, fails = 0;
     static const int wait[] = { 1, 2, 4, 8, 16, 16, 16 };
     while (!stop_is(&s->stop)) {
-        long long from = now_ms(), had = s->got; int rc = fetch_once(s);
+        long long from = limit_now(), had = s->got; int rc = fetch_once(s);
         if (stop_is(&s->stop)) break;
         pthread_mutex_lock(&s->m);
-        int sound = s->sound; if (s->got > had && (!s->live || now_ms() - from > 20LL * unit)) fails = 0;       /* (a file came nearer to its end) */
+        int sound = s->sound; if (s->got > had && (!s->live || limit_now() - from > 20LL * unit)) fails = 0;       /* (a file came nearer to its end) */
         if (rc || fails >= (sound ? (int)(sizeof wait / sizeof *wait) : 1)) { s->over = 1; s->ended = rc == 1; pthread_cond_broadcast(&s->c); pthread_mutex_unlock(&s->m); break; }
         s->dropped = 1; pthread_cond_broadcast(&s->c);
         pthread_mutex_unlock(&s->m);
         LOGT(LOG_MUSIC, "radio: it dropped, connecting again in %d s\n", wait[fails]);
-        long long until = now_ms() + (long long)wait[fails++] * unit;
-        while (!stop_is(&s->stop) && now_ms() < until) usleep(unit < 1000 ? 5000 : 100000);
+        long long until = limit_now() + (long long)wait[fails++] * unit;
+        while (!stop_is(&s->stop) && limit_now() < until) usleep(unit < 1000 ? 5000 : 100000);
     }
     atomic_fetch_sub(&fetchers, 1);
     stream_free(s);
@@ -284,7 +278,7 @@ static struct stream *stream_open(const struct tune *t_, int live)
     struct stream *s; pthread_t t; pthread_attr_t a;
     for (int i = 0; i < 40 && atomic_load(&fetchers) > 3; i++) usleep(100000);          /* those that hang in a name's lookup */
     if (atomic_load(&fetchers) > 3 || !(s = calloc(1, sizeof *s))) return NULL;
-    pthread_mutex_init(&s->m, NULL); cond_mono(&s->c); atomic_store(&s->refs, 2);
+    pthread_mutex_init(&s->m, NULL); mono_cond(&s->c); atomic_store(&s->refs, 2);
     snprintf(s->url, sizeof s->url, "%s", t_->url); s->live = live; s->piece = -1; s->away = !getenv("HASSMIC_RADIO_DIRECTORY"); if (!live) s->tail = t_->at.byte;
     s->ring = malloc(RING);
     pthread_attr_init(&a); pthread_attr_setdetachstate(&a, PTHREAD_CREATE_DETACHED); pthread_attr_setstacksize(&a, 256 * 1024);
@@ -381,7 +375,7 @@ static int play_made(struct player *p, const struct tune *t, const struct tune_s
  * stopped into WHY; T->at goes along */
 static int play(struct player *p, struct tune *t, const struct tune_source *of, unsigned gen, char *why, size_t cap)
 {
-    const struct place from = t->at; long long upto = from.byte, base = -1, kept = now_ms(); double ms = 0; int last = 0;
+    const struct place from = t->at; long long upto = from.byte, base = -1, kept = limit_now(); double ms = 0; int last = 0;
     struct stream *s = stream_open(t, of->live); int played = 0, filling = 1, kind = 0; long long first = 0, dry = 0; size_t silent = 0;
     if (!s) { snprintf(why, cap, "too many connections still end; try again in a minute"); return 0; }
     p->n = 0; p->aac = NULL; stretch_begin(&p->voice, STRETCH_RATE, 2); p->still = !of->live; p->dark = p->wakes = of->wakes; p->g = p->wakes || duck_active() ? 0 : 1;
@@ -391,23 +385,23 @@ static int play(struct player *p, struct tune *t, const struct tune_source *of, 
         if (!s->over && (filling || !s->n)) wait_ms(&s->c, &s->m, 100);
         if (!kind && s->kind) { kind = s->kind; mp3dec_init(&p->mp3); if (kind == K_AAC && !(p->aac = aac_stream_open())) { snprintf(s->why, sizeof s->why, "it sends AAC, which this Echo cannot play"); pthread_mutex_unlock(&s->m); break; } }
         over = s->over; dropped = s->dropped;
-        if (s->n && !first) first = now_ms();
+        if (s->n && !first) first = limit_now();
         /* a second and a half of it before the first sound, and again after it ran dry: the network's hiccups */
-        if (filling && s->n && (s->n > 48 * 1024 || now_ms() - first > 1500 || over)) filling = 0;
+        if (filling && s->n && (s->n > 48 * 1024 || limit_now() - first > 1500 || over)) filling = 0;
         if (!filling)
             while (want && s->n) { size_t k = s->n < want ? s->n : want; if (k > RING - s->head) k = RING - s->head; memcpy(p->in + p->n, s->ring + s->head, k); p->n += k; want -= k; got += k; s->head = (s->head + k) % RING; s->n -= k; }
         if (got) pthread_cond_broadcast(&s->c);
         size_t left = s->n; int ended = s->ended; upto = s->tail - (long long)s->n; t->at.size = s->size;
         pthread_mutex_unlock(&s->m);
         if (!filling && !left && !got) {                /* ran dry */
-            if (!dry) dry = now_ms();
+            if (!dry) dry = limit_now();
             if (over && ended && p->n && !last) last = 1;           /* what the decoder held back for want of more */
             else if (over) { if (ended && played) { played = 2; stretch_end(&p->voice, voice_out, p); } break; }
-            else if (now_ms() - dry > 400) { filling = 1; first = 0; }
+            else if (limit_now() - dry > 400) { filling = 1; first = 0; }
         }
         if (filling || (!got && !last)) {
             if (over && filling && !left) break;
-            if (played && dry && now_ms() - dry > 1500) { state_set(gen, PLAYER_AGAIN); out_close(p); }
+            if (played && dry && limit_now() - dry > 1500) { state_set(gen, PLAYER_AGAIN); out_close(p); }
             else if (played && dropped && !left) state_set(gen, PLAYER_AGAIN);
             continue;
         }
@@ -435,7 +429,7 @@ static int play(struct player *p, struct tune *t, const struct tune_source *of, 
                 ms += frames * 1000.0 / rate; t->at.ms = from.ms + (long long)ms; t->at.byte = upto - (long long)p->n;
                 if (ms > 1000) t->at.rate = (int)((double)(t->at.byte - base) * 1000 / ms);
                 placed(gen, t);
-                if (of->left && now_ms() - kept > 60000) { kept = now_ms(); of->left(t, 0); }          /* (a power cut) */
+                if (of->left && limit_now() - kept > 60000) { kept = limit_now(); of->left(t, 0); }          /* (a power cut) */
             }
             if (of->live ? out(p, p->pcm, frames, ch, rate, gen) : out_voice(p, frames, ch, rate, gen)) { snprintf(why, cap, "the speaker is not free"); goto end; }
         }
@@ -502,7 +496,7 @@ static void *player(void *arg)
         }
         /* one that never played: the next that was found, unless it was asked for by itself */
         if (!played && of->live && ++R.tries < TRY_MAX && R.tries < R.n) { R.at = (R.at + R.dir + R.n) % R.n; pthread_mutex_unlock(&R.lock); log_why("it does not play, the next one", why, st.url); continue; }
-        R.want = 0; R.state = PLAYER_FAILED; snprintf(R.why, sizeof R.why, "%s", why); R.paused_at = played ? now_ms() : 0;        /* (the button tries again) */
+        R.want = 0; R.state = PLAYER_FAILED; snprintf(R.why, sizeof R.why, "%s", why); R.paused_at = played ? limit_now() : 0;        /* (the button tries again) */
         pthread_cond_broadcast(&R.cond);
         pthread_mutex_unlock(&R.lock);
         log_why("given up", why, st.url);
@@ -523,7 +517,7 @@ static int halt(int state, long long paused_at)     /* 1: it was on */
 static int go_on(void)                              /* it was paused not long ago */
 {
     pthread_mutex_lock(&R.lock);
-    int ok = !R.want && R.n && !R.of->wakes && R.paused_at && now_ms() - R.paused_at < RESUME_MS;
+    int ok = !R.want && R.n && !R.of->wakes && R.paused_at && limit_now() - R.paused_at < RESUME_MS;
     if (ok) go_locked();
     pthread_mutex_unlock(&R.lock);
     return ok;
@@ -532,13 +526,13 @@ static int go_on(void)                              /* it was paused not long ag
 static void src_pause(void)
 {
     int call = call_claimed() != CALL_NOBODY;
-    if (halt(call ? PLAYER_PAUSED : PLAYER_OFF, call ? now_ms() : 0)) { pthread_mutex_lock(&R.lock); R.after_call = call; pthread_mutex_unlock(&R.lock); }
+    if (halt(call ? PLAYER_PAUSED : PLAYER_OFF, call ? limit_now() : 0)) { pthread_mutex_lock(&R.lock); R.after_call = call; pthread_mutex_unlock(&R.lock); }
     else if (!call) { pthread_mutex_lock(&R.lock); R.paused_at = 0; if (R.state == PLAYER_PAUSED) R.state = PLAYER_OFF; pthread_mutex_unlock(&R.lock); }        /* the button is the other's now */
 }
 static int src_stop(void)
 {
     pthread_mutex_lock(&R.lock); R.after_call = 0; pthread_mutex_unlock(&R.lock);
-    return halt(PLAYER_PAUSED, now_ms());
+    return halt(PLAYER_PAUSED, limit_now());
 }
 static int src_button(int resume) { return resume ? go_on() : src_stop(); }
 static int src_skip(int dir)
@@ -575,7 +569,7 @@ int player_settled(int ms, const struct limit *l, struct tune *s, char *why, siz
 {
     long long until = limit_end(l, ms); int r = 0;
     pthread_mutex_lock(&R.lock);
-    while (R.want && R.state == PLAYER_TUNING && now_ms() < until && !limit_stopped(l)) wait_ms(&R.cond, &R.lock, 100);
+    while (R.want && R.state == PLAYER_TUNING && limit_now() < until && !limit_stopped(l)) wait_ms(&R.cond, &R.lock, 100);
     if (R.state == PLAYER_PLAYING) r = 1; else if (R.state == PLAYER_FAILED) { r = -1; snprintf(why, cap, "%s", R.why); }
     if (R.n) *s = R.list[R.at];
     pthread_mutex_unlock(&R.lock);
@@ -620,7 +614,7 @@ int player_begin(void)
     static const struct music_source src = { "radio", src_pause, src_stop, src_button, src_skip, src_volume, src_unyield };
     pthread_t t;
     if (atomic_load(&begun)) return 0;
-    cond_mono(&R.cond);
+    mono_cond(&R.cond);
     if ((R.src = music_register(&src)) < 0 || pthread_create(&t, NULL, player, NULL)) { fprintf(stderr, "radio: not started\n"); return -1; }
     pthread_detach(t);
     atomic_store(&begun, 1);

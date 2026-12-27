@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "direct_limit.h"
+#include "monocond.h"
 
 #define WHOLE_MAX (1024 * 1024)
 #define REST_MS 200                         /* the answer is there: the end of the request that far, so that its connection can be used again */
@@ -67,9 +68,9 @@ static void *request(void *arg)
 
 struct ai_along *ai_along(const struct ai_way *way, const struct post *p, const struct buf *body)
 {
-    struct ai_along *c = calloc(1, sizeof *c); pthread_condattr_t a;
+    struct ai_along *c = calloc(1, sizeof *c);
     if (!c) return NULL;
-    pthread_condattr_init(&a); pthread_condattr_setclock(&a, CLOCK_MONOTONIC); pthread_cond_init(&c->moved, &a); pthread_condattr_destroy(&a); pthread_mutex_init(&c->mu, NULL);
+    mono_cond(&c->moved); pthread_mutex_init(&c->mu, NULL);
     c->way = way; c->p = *p; c->body = body; c->at = limit_now(); c->p.stop = &c->stop; c->p.data = came; c->p.arg = c;
     c->threaded = !pthread_create(&c->thread, NULL, request, c);
     if (!c->threaded) request(c);           /* (then the whole answer is waited for) */
@@ -77,9 +78,7 @@ struct ai_along *ai_along(const struct ai_way *way, const struct post *p, const 
 }
 static void until(struct ai_along *c, int ms)       /* mu held.  Something moves, or MS pass */
 {
-    struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t);
-    t.tv_sec += ms / 1000; t.tv_nsec += ms % 1000 * 1000000L; if (t.tv_nsec >= 1000000000) { t.tv_sec++; t.tv_nsec -= 1000000000; }
-    pthread_cond_timedwait(&c->moved, &c->mu, &t);
+    struct timespec t = mono_in(ms); pthread_cond_timedwait(&c->moved, &c->mu, &t);
 }
 int ai_look(struct ai_along *c, struct buf *text, int *sure, long *silent_ms, int ms)
 {

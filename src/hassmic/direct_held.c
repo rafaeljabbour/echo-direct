@@ -17,6 +17,7 @@
 #include <time.h>
 #include "direct_limit.h"
 #include "direct_mcp.h"
+#include "monocond.h"
 
 #define ASKS 8                              /* requests under way at once, to all programs */
 #define WAIT_MS 30000                       /* a wait; tests: HASSMIC_HELD_WAIT_MS */
@@ -26,8 +27,7 @@
 enum { FREE, ASKED, TAKEN, ANSWERED, LEFT };      /* LEFT: taken by a program that is ours no more, so no answer will come */
 static struct ask { char name[64]; int id, state; const char *body; struct buf answer; } asks[ASKS];
 static struct seat { char name[64]; unsigned turn; int waits; long long seen; } seats[MCP_CONNS];     /* seen: when its last wait ended, 0 never */
-static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER; static pthread_cond_t changed; static pthread_once_t once = PTHREAD_ONCE_INIT;
-static void init(void) { pthread_condattr_t a; pthread_condattr_init(&a); pthread_condattr_setclock(&a, CLOCK_MONOTONIC); pthread_cond_init(&changed, &a); pthread_condattr_destroy(&a); }
+static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER; MONO_COND(changed)
 
 static void nap(long long until)            /* (lock) until something changes, UNTIL at the latest, and never longer than LOOK_MS */
 {
@@ -45,7 +45,7 @@ static int there(const struct seat *s) { return s && (s->waits || (s->seen && li
 
 int held_sit(const char *name, unsigned *turn)
 {
-    pthread_once(&once, init); pthread_mutex_lock(&lock);
+    pthread_mutex_lock(&lock);
     struct seat *s = name[0] ? seat_of(name, 1) : NULL; int back = s && !there(s);
     if (s) { *turn = ++s->turn; s->waits = 1; pthread_cond_broadcast(&changed); } else *turn = 0;
     pthread_mutex_unlock(&lock);
@@ -81,7 +81,7 @@ int held_there(const char *name) { pthread_mutex_lock(&lock); int is = there(sea
 
 void held_end(const char *name)
 {
-    pthread_once(&once, init); pthread_mutex_lock(&lock);
+    pthread_mutex_lock(&lock);
     struct seat *s = seat_of(name, 0);
     if (s) { unsigned turn = s->turn + 1; memset(s, 0, sizeof *s); s->turn = turn; }      /* (its wait ends, and what is asked of it sees that it is gone) */
     for (int i = 0; i < ASKS; i++) if (asks[i].state == TAKEN && !strcmp(asks[i].name, name)) asks[i].state = LEFT;
@@ -92,7 +92,7 @@ void held_end(const char *name)
 int held_ask(const char *name, const char *body, int id, long long end, const volatile int *stop, struct buf *out, int *sent, char *why, size_t cap)
 {
     struct ask *a = NULL; int rc = -1;
-    pthread_once(&once, init); pthread_mutex_lock(&lock);
+    pthread_mutex_lock(&lock);
     for (int i = 0; i < ASKS && !a; i++) if (asks[i].state == FREE) a = &asks[i];
     if (!there(seat_of(name, 0))) snprintf(why, cap, "it is not connected to the Echo at the moment");
     else if (!a) snprintf(why, cap, "too much is asked of the connected programs at once");

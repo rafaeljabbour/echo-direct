@@ -22,6 +22,7 @@
 #include "direct_stretch.h"
 #include "hash.h"
 #include "logread.h"
+#include "monocond.h"
 #include "tls.h"
 #include "ws.h"
 
@@ -47,8 +48,7 @@ struct block { struct block *next; int16_t pcm[PLAY_BLOCK]; };
 struct turn { char item[100], q[1000], a[3000]; struct buf did; };      /* item: which utterance of the user's, "" the service has no names for them; did: tools_did */
 
 static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
-static pthread_cond_t moved, mic_more, job_more;    /* anything the owner or a waiting live_talk looks at; the sender's; the tools' */
-static pthread_once_t once = PTHREAD_ONCE_INIT;
+MONO_COND(moved) MONO_COND(mic_more) MONO_COND(job_more)     /* anything the owner or a waiting live_talk looks at; the sender's; the tools' */
 static struct {
     int phase, try, id, ready, failed; volatile int stop; const char *why; struct fault fault;
     const struct live_service *sv; struct ws ws; int wired;     /* the connection stands: it may be hung up */
@@ -68,19 +68,7 @@ static struct {
 } s;
 static char job_now[100];                               /* mu: the tool that runs */
 
-static void begin_once(void)
-{
-    pthread_condattr_t a; pthread_condattr_init(&a); pthread_condattr_setclock(&a, CLOCK_MONOTONIC);    /* (the wall clock may jump meanwhile) */
-    pthread_cond_init(&moved, &a); pthread_cond_init(&mic_more, &a); pthread_cond_init(&job_more, &a);
-    pthread_condattr_destroy(&a);
-}
-static void wait_ms(pthread_cond_t *c, long long ms)    /* mu held */
-{
-    struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t);
-    t.tv_sec += (time_t)(ms / 1000); t.tv_nsec += (long)(ms % 1000) * 1000000;
-    if (t.tv_nsec >= 1000000000) { t.tv_sec++; t.tv_nsec -= 1000000000; }
-    pthread_cond_timedwait(c, &mu, &t);
-}
+static void wait_ms(pthread_cond_t *c, long ms) { struct timespec t = mono_in(ms); pthread_cond_timedwait(c, &mu, &t); }     /* mu held */
 static long long limit(const char *env, long long ms) { const char *e = getenv(env); return e ? atoll(e) : ms; }     /* (the tests are in a hurry) */
 
 /* ---------------------------------------------------------------- the sample rates */
@@ -606,7 +594,6 @@ static int busy(struct fault *f, enum own why) { char s[240]; return fault_is(f,
 static int take(const struct live_ask *a, int try, struct fault *f)      /* TRY: the page's test, which gives way to a conversation */
 {
     const struct live_service *sv = NULL; int rc = 0;
-    pthread_once(&once, begin_once);
     memset(f, 0, sizeof *f);
     for (size_t i = 0; i < sizeof services / sizeof *services; i++) if (!strcmp(services[i]->id, a->service)) sv = services[i];
     if (!sv) return fault_is(f, 400, "no such live service");

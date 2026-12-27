@@ -394,7 +394,7 @@ static void turn_here(const struct json *j)
 {
     char *q = wire_string(j, json_get(j, 0, "q")), *a = wire_string(j, json_get(j, 0, "a")); struct buf did = { 0 }; int d = json_get(j, 0, "did");
     if (d >= 0 && json_type(j, d) == J_ARR) { wire_raw(&did, j, d); if (did.p && did.n > 1) did.p[did.n - 1] = 0; }
-    if (q && a && !did.bad) direct_turn(q, did.p ? did.p + 1 : NULL, a, json_bool(j, json_get(j, 0, "home"), 0));
+    if (q && a && !did.bad) talk_remember(q, did.p ? did.p + 1 : NULL, a, json_bool(j, json_get(j, 0, "home"), 0));
     free(q); free(a); buf_free(&did);
 }
 static int take_here(const struct json *j, int (*keep)(const char *json, char *err, size_t cap), char *no, size_t cap)

@@ -144,25 +144,25 @@ long long home_ms;                   /* what the one at home needed last.  The w
 __thread struct hear_took hear_took;
 /* The service of an entry for listening or speaking, as the month's numbers name it: no address */
 const char *speech_name(int o, char out[20]) { char u[256]; return at_home(o) ? strcpy(out, "home") : catalog_at(NULL, service_url(&conf, o, u, sizeof u), NULL, out); }
+/* The request's words from O's service, and how long it took and how it went */
+static enum trouble hear_with(int o, const int16_t *pcm, size_t n, char *text, size_t cap)
+{
+    const long long began = limit_now(); enum trouble t = transcribe(o, pcm, n, text, cap); const long ms = (long)(limit_now() - began);
+    if (t == T_CUT) return t;
+    if (at_home(o)) home_ms = ms;
+    if (!t) { hear_took.ms = ms; speech_name(o, hear_took.by); if (wire_up_ms) usage_took(USAGE_UPLOAD, hear_took.by, wire_up_ms); }
+    health_went(HEAR, o, t);
+    return t;
+}
 /* The request's words from the first service that has them; *USED the one that did */
 enum trouble ask_hear(const int16_t *pcm, size_t n, char *text, size_t cap, int *used)
 {
-    int then, o = service_of(HEAR, &then); enum trouble t;
-    long long began = limit_now();
-    ask_hurry = then >= 0; t = transcribe(o, pcm, n, text, cap); ask_hurry = 0; *used = o;
-    if (t == T_CUT) return t;
-    if (at_home(o)) home_ms = limit_now() - began;
-    if (!t) { hear_took.ms = (long)(limit_now() - began); speech_name(o, hear_took.by); if (wire_up_ms) usage_took(USAGE_UPLOAD, hear_took.by, wire_up_ms); }
-    health_went(HEAR, o, t);
-    if (t && then >= 0) {
-        fprintf(stderr, "direct: listening: the other service instead\n");
-        began = limit_now();
-        enum trouble u = transcribe(then, pcm, n, text, cap); *used = then;
-        if (!u) { hear_took.ms = (long)(limit_now() - began); speech_name(then, hear_took.by); if (wire_up_ms) usage_took(USAGE_UPLOAD, hear_took.by, wire_up_ms); }
-        if (u != T_CUT) health_went(HEAR, then, u);
-        if (!u || u == T_CUT) return u;
-    }
-    return t;
+    int then, o = service_of(HEAR, &then); enum trouble t, u;
+    ask_hurry = then >= 0; t = hear_with(o, pcm, n, text, cap); ask_hurry = 0; *used = o;
+    if (!t || t == T_CUT || then < 0) return t;
+    fprintf(stderr, "direct: listening: the other service instead\n");
+    u = hear_with(then, pcm, n, text, cap); *used = then;
+    return !u || u == T_CUT ? u : t;
 }
 
 /* ---------------------------------------------------------------- words to an answer */

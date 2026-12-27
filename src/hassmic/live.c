@@ -41,6 +41,7 @@ static const struct live_service *const services[] = { &live_gemini, &live_opena
 #define LONGEST_MS (10 * 60 * 1000)
 #define WORDS_MS 600                        /* no more words for so long: the user has said them all */
 #define JOBS 16                             /* tools waiting to run; what is asked for beyond them is refused */
+#define REFUSED 256                         /* ...so many of them wait to be told so, and still more get no answer */
 
 enum { OFF, SETUP, TALK };
 struct job { char id[100], name[80]; char *args; int last, gone; unsigned turn; };      /* args NULL: refused; the turn it is for */
@@ -330,7 +331,7 @@ void live_heard(const char *words, const char *item)
 void live_tool(const char *id, const char *name, const char *args)
 {
     pthread_mutex_lock(&mu);
-    struct job *more = s.stop ? NULL : realloc(s.job, (size_t)(s.jobs + 1) * sizeof *more);
+    struct job *more = s.stop || s.jobs == JOBS + REFUSED ? NULL : realloc(s.job, (size_t)(s.jobs + 1) * sizeof *more);
     if (more) {
         struct job *j = &more[s.jobs]; s.job = more; memset(j, 0, sizeof *j); j->turn = s.turns;
         snprintf(j->id, sizeof j->id, "%s", id); snprintf(j->name, sizeof j->name, "%s", name);

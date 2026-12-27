@@ -21,6 +21,10 @@ int main(void)
         live_heard(many, ""); CHECK(strlen(s.words) > sizeof s.words - 4 && whole(s.words));
     }
 
+    again();                                /* one tool takes its time, and the service asks for more and more */
+    for (int i = 0; i < 2000; i++) { char id[20]; snprintf(id, sizeof id, "%d", i); live_tool(id, "x", ""); if (i % 2) live_tools_go(); }
+    int run = 0; for (int i = 0; i < s.jobs; i++) run += s.job[i].args != NULL;
+    CHECK(run == JOBS && s.jobs > 4 * JOBS && s.jobs < 1000 && s.given == s.jobs && s.job[s.jobs - 1].last && !strcmp(s.job[JOBS].id, "16"));
     pthread_mutex_lock(&mu); reset(); pthread_mutex_unlock(&mu);
     puts("direct_live: ok");
     return 0;

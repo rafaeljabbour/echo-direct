@@ -567,7 +567,7 @@ UNIT := $(MBEDTLS_INC) src/hassmic/hash.c src/hassmic/ws.c src/hassmic/tls.c bui
 UNIT_TESTS := hash http roots ws noise ble_crypto micgain micend wakeauto afemeta wordtail scorebias stopcheck wakealign wifimotion wifirssi ultrasound ambtemp jack spkgain tz apcountry geo statefile ledq micdenoise earsup dha_jwt a2dp_codecs cvsd msbc scoaudio \
 	sbc web_crypto web_tar web_soundpack web_matrix web_loudness ring_pack mww blueprint_dropin buttons buttons_privacy buttons_grab afe_parcel lux ring_band ringlive ringviz sounds wifictl ringbar volcurve band_map setup_wipe setup_fixed firmware kiosk backlight avahi hasslink stockreset ledc alexaoff trial setup_answer \
 	screen ui touch json pb uninstall_boot sysinstall_aligners resample mixsteer tsguard playclose fork_release plugrun plugmsg hmplugin plugin_store plugin_broker plugin_index logread ha_names call dropin web_browse web_rows web_wall netio \
-	zb_crypto notice triage esphome_version wiki web_peer_labels web_contrast web_direct helper_speech helper_install direct_podcast direct_radio direct_shared direct_spoken direct_own catalog add_service ical
+	zb_crypto notice triage esphome_version third_party wiki web_peer_labels web_contrast web_direct helper_speech helper_install direct_podcast direct_radio direct_shared direct_spoken direct_own catalog add_service ical
 unit: $(addprefix unit-,$(UNIT_TESTS))
 unit-list:                              # CI splits make unit by these
 	@echo $(UNIT_TESTS)
@@ -921,6 +921,9 @@ unit-wiki:
 # tools/esphome-version.py (the ESPHome release DeviceInfoResponse names, esphome_api.h) against a stand-in GitHub
 unit-esphome_version:
 	python3 tests/unit/esphome_version_test.py
+# a newer version of the code of others in src/third_party (tools/third-party.py), against a stand-in GitHub
+unit-third_party:
+	python3 tests/unit/third_party_test.py
 unit-ring_pack:
 	if command -v node >/dev/null; then node tests/unit/ring_pack_test.js; else echo "ring packs: node missing, skipped"; fi
 unit-mww:

@@ -1,5 +1,7 @@
 # Once a month: did something change elsewhere that hassmic has a copy of?  A newer ESPHome release to name, or one that
-# changed the protocol (src/hassmic/esphome_api.h); Mozilla's list of root certificates (src/third_party/cacert.pem).
+# changed the protocol (src/hassmic/esphome_api.h); Mozilla's list of root certificates (src/third_party/cacert.pem);
+# a newer version of the code of others that is built in (src/third_party/: Mbed TLS, the audio decoders, ...), which
+# is how a fault mended there is heard of here.
 # A tool decides for each; while it says so (exit 3) one issue labelled `tracking` (no triage automation) holds its
 # words, edited in place, never a second.  Nothing is committed from here: the maintainer runs the tool (DEVELOPMENT.md
 # "ESPHome version", "Root certificates").
@@ -31,6 +33,8 @@ jobs:
             title: 'ESPHome protocol: a newer release to look at'
           - tool: tools/cacert.py
             title: 'Root certificates: a newer list to take'
+          - tool: tools/third-party.py
+            title: 'Code of others: a newer version to look at'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
         with:
@@ -38,6 +42,7 @@ jobs:
             tools
             src/hassmic/esphome_api.h
             src/third_party/cacert.pem
+            src/third_party/mbedtls/VERSION
           sparse-checkout-cone-mode: false
           persist-credentials: false
       - name: Look

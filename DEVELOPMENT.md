@@ -523,6 +523,22 @@ make unit-roots                    # our services' certificates against it, toda
 `.github/workflows/versions.yml` asks every month too and keeps one issue labelled `tracking` ("Root certificates: a newer
 list to take") while the lists differ. The build takes nothing from the network.
 
+### Code of others
+
+`src/third_party/` holds copies, unchanged, of what hassmic is built with. A fault mended by its authors is mended on the
+Echos only once the copy is replaced, and no one tells us of it. `tools/third-party.py` has the list (what we have of
+each, by release, tag or commit) and asks GitHub for anything newer:
+
+```sh
+tools/third-party.py               # what is newer and what changed there (exit 3: something)
+```
+
+`.github/workflows/versions.yml` runs it every month too ("Code of others: a newer version to look at"). To take one:
+its files from that release or commit, unchanged (Mbed TLS: `tools/mbedtls-vendor.sh`), its line in the tool, the
+tests. To leave one, name it in the line's last place: nothing is said until there is a newer one. The stock libraries
+that hassmic links on the Echo (libopus, zlib and Amazon's own) are the firmware's and as old as it: nothing here
+replaces them.
+
 ## Debugging on the device
 
 - Log: `/data/local/hassmic/boot.log`. State (API key, Bluetooth keys, Sendspin, settings): `/data/local/hassmic/state/`.

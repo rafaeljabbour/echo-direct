@@ -53,8 +53,7 @@ To go back to the original, run `DEVICE=<model> scripts/ota-push.sh <the Echo's 
 
 1. Open `http://<the Echo's address>:28931/`, the address the setup showed, on a phone or PC in the same network.
 2. To log in, press the Echo's action button, the one with the dot. On an Echo Show press both volume keys together, briefly.
-3. Press **Set up…**, choose a service, make a key there and paste it. For a first try take Gemini: its free tier needs no billing. Its limits: you must be 18 or
-   older, and Google may use what you say there.
+3. Press **Set up…**, choose a service, make a key there and paste it. For a first try, Gemini has a free tier that needs no billing.
 
 | Service | What it costs | Also needs |
 |---|---|---|
@@ -63,9 +62,10 @@ To go back to the original, run `DEVICE=<model> scripts/ota-push.sh <the Echo's 
 | Claude | by use, apart from a Claude subscription ([Max, Ultra and Team include some](direct.md#what-a-question-costs)) | a speech service: OpenAI, Gemini or [your own computer](helper.md) |
 | Your own server | nothing | the same |
 
-Where you pay, a question costs [about half a cent](direct.md#what-a-question-costs). Set a spending limit at the service. Google's terms are for users of
-[18 or older](https://ai.google.dev/gemini-api/terms), not for an app that children are likely to use, and allow only the paid tier for apps offered to people in
-the EEA, Switzerland or the UK; [the other services' terms](direct.md#setting-it-up).
+Where you pay, a question costs [about half a cent](direct.md#what-a-question-costs). Set a spending limit at the service.
+
+Google's and Anthropic's terms say that their keys are not for consumer use, and Google wants you to be 18 or older:
+[what the terms say](direct.md#setting-it-up).
 
 ## Say something
 

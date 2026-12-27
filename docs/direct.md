@@ -13,8 +13,8 @@ The Echo answers by itself, without Home Assistant or a PC. New here? Start with
 
 1. Open `http://<the Echo's address>:28931/` and press **Set up…**.
 2. Paste a [Gemini key](https://aistudio.google.com/apikey) or an [OpenAI key](https://platform.openai.com/api-keys). One key does it all:
-   hearing you, thinking and speaking. Claude also needs a speech service: OpenAI, Gemini or [your own computer](helper.md). For a first try take Gemini: its
-   [free tier](#what-a-question-costs) needs no billing. Its limits: you must be 18 or older, and Google may use what you say there.
+   hearing you, thinking and speaking. Claude also needs a speech service: OpenAI, Gemini or [your own computer](helper.md). For a first try, Gemini
+   has a [free tier](#what-a-question-costs): Google may use what you say there.
 3. The Echo tests it and says **Ready**.
 
 The rest is on the **AI** page:
@@ -34,6 +34,9 @@ The rest is on the **AI** page:
 - **Another wake word, or "Alexa" for your language**, is on the **Wake word** page: tap it under **Word**. Amazon's other words come with
   **Download from Amazon** on the Wake word files page. If a word's model does not load, "Alexa" listens and the page says so. More: [Wake words](wiki/Wake-words.md).
 - **Switch to Home Assistant** lets Home Assistant answer instead.
+
+**What the services' terms say.** [Google's](https://ai.google.dev/gemini-api/terms) and [Anthropic's](https://www.anthropic.com/legal/commercial-terms) say that keys are for developers and
+businesses, "not for consumer use". Read them and decide for yourself. (Read on 2026-12-27.)
 
 **Age limits.** Google wants users of its API to be [18 or older](https://ai.google.dev/gemini-api/terms), and no use in a service that people under 18 are likely to use.
 OpenAI wants [a parent's consent](https://openai.com/policies/services-agreement/) for minors, [more safeguards](https://developers.openai.com/api/docs/guides/safety-checks/under-18-api-guidance) in what serves them,

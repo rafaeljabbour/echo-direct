@@ -8,6 +8,12 @@ What changed for people using the Echo, newest first. Details and measurements a
   looked through it afterwards for things to remember, could find it in the past conversations, and carried out the routines set there. Now only an AI at home gets any of it.
   The price: while one of your AIs is in the cloud, nothing is noticed by itself in a conversation with the one at home. What you ask to be remembered still goes to every AI.
 
+## 2026-12-27 — Three small faults
+
+- **Two AIs whose own voices the speech service does not have** each asked for theirs again at every change of AI, a failed request before each answer. Each is now found out once, per service.
+- **A Test of a live conversation on the settings page that a request cut off** left the old result standing. It is done again when the request is through, and a conversation always goes before a Test.
+- **A request given up in the instant its live conversation began** could leave the conversation open. It is ended.
+
 ## 2026-12-27 — What a web page says is gone with its question
 
 - **Text from a connected service or a calendar no longer stays in the conversation.** It was sent along with your next questions for five minutes, where the AI had every tool again, so a web page could

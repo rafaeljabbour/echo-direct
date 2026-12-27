@@ -442,7 +442,8 @@ static void go_live(unsigned run, int route, const char *first, const int16_t *p
     enum trouble t = with_names(LIVE, route, live_as, &(struct opening){ first, pcm, n, 0 });
     if (!t) {
         health_noted(T_NONE, name); did_go((struct use){ "live", route }, T_NONE, 0);
-        pthread_mutex_lock(&core_lock); if (run == run_gen) core_pipeline_finish(); pthread_mutex_unlock(&core_lock);
+        pthread_mutex_lock(&core_lock); int gone = run != run_gen; if (!gone) core_pipeline_finish(); pthread_mutex_unlock(&core_lock);
+        if (gone) live_stop("given up");            /* dropped in the moment it began, when drop() could not cancel it any more */
         return;
     }
     if (t == T_CUT || !mine(run)) return;

@@ -66,10 +66,7 @@
 
 int direct_speech(const char *where)
 {
-    char p[300], w[16];
-    if (strcmp(where, "home") && strcmp(where, "cloud") && strcmp(where, "saved")) return -1;
-    state_path(p, sizeof p, "speech"); snprintf(w, sizeof w, "%s\n", where);
-    return statefile_write(p, 0644, w, strlen(w)) ? -1 : 0;
+    return strcmp(where, "home") && strcmp(where, "cloud") && strcmp(where, "saved") ? -1 : speech_wish_keep(where);
 }
 
 /* ---------------------------------------------------------------- the status */

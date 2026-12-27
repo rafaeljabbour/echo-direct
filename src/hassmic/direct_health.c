@@ -113,6 +113,11 @@ int speech_wish(void)                /* 1 home, 0 cloud, -1 as saved */
     if ((f = fopen(p, "r"))) { if (!fgets(w, sizeof w, f)) w[0] = 0; fclose(f); }
     return !strncmp(w, "home", 4) ? 1 : !strncmp(w, "cloud", 5) ? 0 : -1;
 }
+int speech_wish_keep(const char *where)
+{
+    char p[300], w[16]; state_path(p, sizeof p, "speech"); snprintf(w, sizeof w, "%s\n", where);
+    return statefile_write(p, 0644, w, strlen(w)) ? -1 : 0;
+}
 int is_down(int o)
 {
     char u[256]; int is = 0; service_url(&conf, o, u, sizeof u);
@@ -162,13 +167,11 @@ int health_rests(const char *u)
 }
 static int speech_use(const char *where, char *out, size_t cap)
 {
-    char p[300], w[16];
     if (where) {
         int want = !strcmp(where, "home"), ok = 1;
         for (int i = 0; i < 2; i++) { int a = json_get(&conf, 0, part_names[i]), b = json_get(&conf, a, "backup"); ok &= at_home(a) == want || (b >= 0 && at_home(b) == want); }
         if (!ok) { snprintf(out, cap, "no %s speech service is set up for both listening and speaking; it can be added on the AI page", where); return -1; }
-        state_path(p, sizeof p, "speech"); snprintf(w, sizeof w, "%s\n", where);
-        if (statefile_write(p, 0644, w, strlen(w))) { snprintf(out, cap, "it could not be saved"); return -1; }
+        if (speech_wish_keep(where)) { snprintf(out, cap, "it could not be saved"); return -1; }
         pthread_mutex_lock(&note_lock); memset(down, 0, sizeof down); pthread_mutex_unlock(&note_lock);      /* asked for by name: tried at once */
     }
     int x, l = at_home(service_of(HEAR, &x)), s = at_home(service_of(SAY, &x));

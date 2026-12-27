@@ -35,6 +35,7 @@ int  health_tidy(int route, int is);               /* an AI at a server that may
 
 /* Listening and speaking each have a service and may have a second one, which stands in when the first fails */
 int  speech_wish(void);                     /* which the user asked for: 1 home, 0 cloud, -1 as saved */
+int  speech_wish_keep(const char *where);   /* "home", "cloud" or "saved" from now on (state/speech).  0, or -1: not written */
 int  choice_of(int part, int *then);        /* PART's services as the user wants them: the first's token, the other's in *THEN (-1 none) */
 int  service_of(int part, int *then);       /* the same in the order to try them: one that failed comes second */
 int  is_down(int o);

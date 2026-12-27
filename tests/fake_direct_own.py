@@ -134,6 +134,48 @@ def household(port):
     finally: e.proc.kill(); os.unlink(zones)
 
 
+class Weather(dict):
+    """The weather service's stand-in, as Echo.lists: FOUND[name, language] is what its place search finds (language None: asked without one), and
+    every forecast is the same.  searched, forecast: the requests"""
+    def __init__(self, found): self.found, self.searched, self.forecast = found, [], []
+    def __contains__(self, path): return path.startswith("/weather/")
+    def get(self, path, default=None):
+        import urllib.parse; u = urllib.parse.urlparse(path); q = dict(urllib.parse.parse_qsl(u.query))
+        if path not in self: return default
+        if u.path == "/weather/search": self.searched.append(q); return {"results": self.found.get((q["name"], q.get("language")), [])}
+        self.forecast.append(q); return {"current": {"temperature_2m": 3, "weather_code": 1}, "daily": {"time": [], "weather_code": [], "temperature_2m_max": [], "temperature_2m_min": []}}
+town = lambda name, country, cc, lat=48.2085: {"name": name, "country": country, "country_code": cc, "latitude": lat, "longitude": 16.3721}
+VIENNA, WIEN_US, NEW_YORK = town("Wien", "\u00d6sterreich", "AT"), town("Wien", "United States", "US", 39.6), town("New York", "Vereinigte Staaten", "US", 40.7)
+
+
+def places(port):
+    """A place is asked for in the household's language, and degrees are those of the home"""
+    zones = tempfile.mktemp(suffix=".tzdata"); build_tzdata(zones); e = Abroad(port, language="", HASSMIC_TZDATA=zones)
+    w = e.lists = Weather({("Wien", "xx"): [VIENNA, WIEN_US], ("Wien", None): [WIEN_US], ("New York", "xx"): [NEW_YORK], ("New York", None): [NEW_YORK]})
+    def weather(**args):
+        """the AI asks for it: what it is told, and how the forecast was asked for"""
+        e.script[:] = [use("get_weather", **args), text("Fine.")]; told = e.ask("The weather?")[0][1]["messages"][-1]["content"][0]["content"]; return json.loads(told if type(told) is str else told[0]["text"]), w.forecast[-1]
+    def home(**conf):
+        e.stop(); e.conf = {k: v for k, v in e.conf.items() if k in ("listen", "speak", "routes")} | conf; e.configure(); e.env["HASSMIC_WEATHER"] = e.at("weather"); e.start()
+        if conf.get("language", "en") != "en": e.ready(60)
+    imperial = lambda q: (q.get("temperature_unit"), q.get("wind_speed_unit")) == ("fahrenheit", "mph")
+    try:
+        home(place="Wien", zone="Europe/Vienna", language="xx-AT"); told, q = weather()
+        assert told["country"] == "\u00d6sterreich" and w.searched[-1] == {"count": "5", "name": "Wien", "language": "xx"} and not imperial(q) and q["latitude"] == "48.2085", (told, w.searched, q)
+        yield "the home town in the household's language: its Wien is in Austria"
+        told, q = weather(place="New York"); assert told["place"] == "New York" and not imperial(q) and "temperature_unit" not in q, (told, q)
+        yield "New York asked from Vienna: in degrees Celsius"
+        home(place="Springfield", zone="America/Chicago"); told, q = weather(place="Wien"); assert told["country"] == "United States" and "language" not in w.searched[-1] and imperial(q), (told, w.searched[-1], q)
+        home(place="Springfield", zone="America/Chicago", language="xx"); told, q = weather(place="Wien"); assert told["country"] == "\u00d6sterreich" and imperial(q), (told, q)
+        yield "and Vienna asked from the United States: in Fahrenheit and miles"
+        home(place="Wien"); told, q = weather(); assert told["country"] == "United States" and imperial(q); told, q = weather(place="Wien, AT"); assert "error" not in told and imperial(q), told
+        yield "a home that never said where it is: as the place has them, as before"
+        home(place="Wien", zone="Europe/Vienna"); e.stop(); e.conf["listen"]["language"] = "x&y=1"; e.configure(); e.start(); e.ready(60); told, q = weather(); assert "language" not in w.searched[-1] and all(c.isalnum() or c in "=&" for c in "&".join(f"{k}={v}" for k, v in w.searched[-1].items())), w.searched[-1]
+        yield "a language that is none does not get into the address"
+    except BaseException: print(e.log()[-3000:]); raise
+    finally: e.proc.kill(); os.unlink(zones)
+
+
 def listing(port):
     """No sentence outside the list: nothing that speaks is given a text of the source"""
     speaks = re.compile(r"\b(?:reply|speak|plans_say|tools_aloud|tell_end)\s*\((?:[^;\"]|\"\")*\"[^\"]*[A-Za-z]{2}|\btell\s*\(\s*\"|\.text = \""); made = re.compile(r"\bsnprintf\((?:sorry|words|all)\b[^;]*?,\s*\"[^\"]*[A-Za-z]{3}")
@@ -145,4 +187,4 @@ def listing(port):
 
 
 Abroad.read_config = lambda self: open(self.f("config")).read()
-if __name__ == "__main__": play([everything, broken, which, listing, household], 27000)
+if __name__ == "__main__": play([everything, broken, which, listing, household, places], 27000)

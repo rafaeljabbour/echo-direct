@@ -6,6 +6,7 @@
 #include "direct_player.h"
 #include "json.h"
 
+void radio_home(char cc[3], char *town, size_t cap);        /* where the Echo is, as the AI page has it: the country of its time zone ("" not known) and the town */
 void radio_begin(void);                     /* direct mode starts: the player (asleep until a station is asked for) */
 /* the AIs' tool "radio" (direct_tools.c): the arguments A of J, what came of it into B as JSON.  L: the question's limit */
 void radio_tool(const struct json *j, int a, const struct limit *l, struct buf *b);

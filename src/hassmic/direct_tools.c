@@ -258,6 +258,9 @@ static void no(struct buf *b, const char *why) { puts_(b, "{\"error\":"); put_js
 
 /* ---------------------------------------------------------------- the weather: open-meteo.com, free and without a key */
 
+/* Its two servers, the forecast's or the place search's; HASSMIC_WEATHER: one on this machine that stands in for both (tests/fake_direct_home.py) */
+static const char *weather_at(int forecast) { const char *e = getenv("HASSMIC_WEATHER"); return e && *e ? e : forecast ? "https://api.open-meteo.com/v1" : "https://geocoding-api.open-meteo.com/v1"; }
+
 #define WEB_MAX (64 * 1024)
 static int keep(void *arg, const void *d, size_t n) { struct buf *b = arg; if (b->n + n > WEB_MAX) return 1; put(b, d, n); return b->bad; }
 static int fetch(const char *url, const struct limit *l, struct buf *out, struct json *j)
@@ -291,12 +294,15 @@ static void weather_card(const struct json *j, const char *place)
 }
 static void get_weather(const struct json *a, int args, const char *home, const struct limit *l, struct buf *b)
 {
-    char place[120], name[120], country[80], *comma; struct buf u = { 0 }, o = { 0 }; struct json j = { 0 };
+    char place[120], name[120], country[80], cc[3], town[4], in[20], *comma; struct buf u = { 0 }, o = { 0 }; struct json j = { 0 };
     text_of(a, json_get(a, args, "place"), place, sizeof place);
     if (!place[0]) snprintf(place, sizeof place, "%s", home);
     if (!place[0]) { no(b, "the speaker does not know where it is: say that its town can be saved on the AI page, then ask which town is meant"); return; }
     if ((comma = strchr(place, ','))) *comma = 0;       /* "Toronto, Canada": the search knows the town alone */
-    puts_(&u, "https://geocoding-api.open-meteo.com/v1/search?count=5&name="); url_word(&u, place);
+    /* asked in the household's language: its "Wien" is Vienna, and without one a Wien in the United States.  The search takes two letters */
+    own_language(in); in[strcspn(in, "-")] = 0;
+    putf(&u, "%s/search?count=5&name=", weather_at(0)); url_word(&u, place);
+    if (strlen(in) == 2 && isalpha((unsigned char)in[0]) && isalpha((unsigned char)in[1])) putf(&u, "&language=%c%c", tolower((unsigned char)in[0]), tolower((unsigned char)in[1]));
     if (fetch(u.p, l, &o, &j)) { no(b, "the weather service cannot be reached"); goto out; }
     int all = json_get(&j, 0, "results"), hit = json_first(&j, all);
     if (hit < 0) { no(b, "no such place was found"); goto out; }
@@ -307,9 +313,11 @@ static void get_weather(const struct json *a, int args, const char *home, const 
     }
     double lat = json_num(&j, json_get(&j, hit, "latitude"), 0), lon = json_num(&j, json_get(&j, hit, "longitude"), 0);
     json_str(&j, json_get(&j, hit, "name"), name, sizeof name); json_str(&j, json_get(&j, hit, "country"), country, sizeof country);
-    int us = json_streq(&j, json_get(&j, hit, "country_code"), "US");
+    /* degrees and speeds as at home, wherever the place is; a home that never said where it is: as that place has them */
+    radio_home(cc, town, sizeof town);
+    int us = cc[0] ? !strcmp(cc, "US") : json_streq(&j, json_get(&j, hit, "country_code"), "US");
     json_free(&j); memset(&j, 0, sizeof j); buf_free(&o); buf_free(&u);
-    putf(&u, "https://api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f&timezone=auto&forecast_days=8%s", lat, lon, us ? "&temperature_unit=fahrenheit&wind_speed_unit=mph" : "");
+    putf(&u, "%s/forecast?latitude=%.4f&longitude=%.4f&timezone=auto&forecast_days=8%s", weather_at(1), lat, lon, us ? "&temperature_unit=fahrenheit&wind_speed_unit=mph" : "");
     puts_(&u, "&current=temperature_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m&hourly=temperature_2m,precipitation_probability&forecast_hours=48"
               "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset");
     if (fetch(u.p, l, &o, &j)) { no(b, "the weather service cannot be reached"); goto out; }

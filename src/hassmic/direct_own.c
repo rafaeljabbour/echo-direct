@@ -149,6 +149,7 @@ int own_take(const char *language, const char *answer)
     json_free(&j);
     return n;
 }
+void own_language(char out[20]) { pthread_mutex_lock(&lock); memcpy(out, spoken_now, sizeof spoken_now); pthread_mutex_unlock(&lock); }
 void own_put(struct buf *b, int failed)
 {
     pthread_mutex_lock(&lock);

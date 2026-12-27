@@ -14,6 +14,9 @@ enum own { OWN_NONE,
  * Too long, it is cut between two letters.  "" for OWN_NONE.  Any thread, any lock held */
 const char *own_say(char *out, size_t cap, enum own what, const char *a, const char *b);
 
+/* its language of now into OUT, "" English */
+void own_language(char out[20]);
+
 /* LANGUAGE is spoken from now on, a code such as "es" or "pt-BR"; "" and "en...": English.  How many sentences are still to be translated */
 int  own_want(const char *language);
 /* For an AI: ABOUT is what it is told, LIST at most MOST of those sentences, LANGUAGE theirs.  How many, 0: none is missing */

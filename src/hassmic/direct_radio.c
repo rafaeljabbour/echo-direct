@@ -97,7 +97,7 @@ static void load(void)
 }
 
 /* where the Echo is, for stations near by: the town and the country of the time zone, both from the AI page (direct.json) */
-static void home(char cc[3], char *town, size_t cap)
+void radio_home(char cc[3], char *town, size_t cap)
 {
     size_t n; char *t = read_file("direct.json", 1 << 18, &n), zone[80] = ""; struct json j = { 0 };
     cc[0] = town[0] = 0;
@@ -268,7 +268,7 @@ static int find(const char *words, const char *kind, const char *cc, struct tune
     struct want *w = malloc(sizeof *w); struct found *f = calloc(1, sizeof *f); char t[100], town[60], sig[100] = ""; int bad = 0, asked = 0, n = -1;
     struct limit l = { question ? question->stop : NULL, limit_end(question, 12000) };
     if (!w || !f) goto out;
-    want_of(w, words, kind); home(w->cc, town, sizeof town); fold(town, w->town, sizeof w->town);
+    want_of(w, words, kind); radio_home(w->cc, town, sizeof town); fold(town, w->town, sizeof w->town);
     if (cc[0]) snprintf(w->cc, sizeof w->cc, "%s", cc);
     if (!w->s.n) { n = 0; goto out; }
     snprintf(t, sizeof t, "%.99s", words); one_line(t); for (char *c = t; *c; c++) *c = (char)tolower((unsigned char)*c);

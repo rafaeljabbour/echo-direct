@@ -332,6 +332,10 @@ def main():
         refuse[0] = (3000, f"no such key: {KEY}"); t = tried(); assert t["said"] == "no such key: " + "*" * len(KEY), t        # it quotes the key: neither here nor in the log
         ask("Talk to buddy"); until(lambda: spoken(), "the reason aloud"); until(lambda: "no such key: ***" in text(), "the reason in the log"); assert KEY not in text() and KEY not in json.dumps(get()); refuse[0] = None
         until(lambda: sessions[-1].over, "the test's connection closed"); assert KEY not in json.dumps(get()) and get()["routes"][1]["live"]["voice"] == "Kore"
+        was = get()["routes"][1]["live_tried"]["what"]; assert was not in ("none", "trying"), was; refuse[0] = False; n = len(sessions); assert post(b"test live-1")[0] == 200
+        cut = until(lambda: len(sessions) > n and sessions[-1].got and sessions[-1], "the test under way"); refuse[0] = None; ask("Buddy, what's new?"); until(lambda: spoken(), "the request has its answer"); assert cut.over
+        until(lambda: get()["routes"][1]["live_tried"]["what"] not in ("trying", was), "the test's result all the same", 15); assert get()["routes"][1]["live_tried"]["what"] == "none", get()["routes"][1]["live_tried"]; time.sleep(0.8 * SLOW)
+        print("ok   a test that a request cut off is done again when the request is through")
         save = lambda c: post(lambda ctr: b"save " + b.seal2(ctr, json.dumps({"rev": json.loads(b.call("GET", "/api/direct")[2])["rev"], **c}).encode()).hex().encode()); keep = json.loads(json.dumps(conf))
         for e in (*keep["routes"], keep["listen"], keep["speak"]): e.pop("key", None)
         words = {w["name"]: w["id"] for w in get()["wake"]}; assert len(words) >= 3, words

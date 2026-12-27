@@ -48,7 +48,7 @@ static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t moved, mic_more, job_more;    /* anything the owner or a waiting live_talk looks at; the sender's; the tools' */
 static pthread_once_t once = PTHREAD_ONCE_INIT;
 static struct {
-    int phase, id, ready, failed; volatile int stop; const char *why; struct fault fault;
+    int phase, try, id, ready, failed; volatile int stop; const char *why; struct fault fault;
     const struct live_service *sv; struct ws ws; int wired;     /* the connection stands: it may be hung up */
     char name[80], place[100], key[400]; void (*over)(const char *, long, const struct fault *); void (*kept)(const char *, const char *, const char *);
     int16_t *mic; size_t mic_at, mic_n; unsigned lost;
@@ -597,7 +597,7 @@ static void *owner(void *arg)
 
 /* This conversation's turn: one before it has a moment to end */
 static int busy(struct fault *f, enum own why) { char s[240]; return fault_is(f, FAULT_BUSY, own_say(s, sizeof s, why, NULL, NULL)); }
-static int take(const struct live_ask *a, struct fault *f)
+static int take(const struct live_ask *a, int try, struct fault *f)      /* TRY: the page's test, which gives way to a conversation */
 {
     const struct live_service *sv = NULL; int rc = 0;
     pthread_once(&once, begin_once);
@@ -605,11 +605,12 @@ static int take(const struct live_ask *a, struct fault *f)
     for (size_t i = 0; i < sizeof services / sizeof *services; i++) if (!strcmp(services[i]->id, a->service)) sv = services[i];
     if (!sv) return fault_is(f, 400, "no such live service");
     pthread_mutex_lock(&mu);
+    if (s.try && !try) halt("given up");
     for (long long until = tls_now_ms() + 5000; s.phase != OFF && tls_now_ms() < until; ) wait_ms(&moved, 100);
     if (s.phase != OFF) rc = busy(f, OWN_LIVE_ENDING);
     else if (!(s.mic = malloc(MIC_MAX * 2))) { reset(); rc = fault_is(f, 503, "no memory"); }
     else {
-        s.phase = SETUP; s.id++; s.sv = sv; s.over = a->over; s.kept = a->kept; s.ws.fd = -1;
+        s.phase = SETUP; s.try = try; s.id++; s.sv = sv; s.over = a->over; s.kept = a->kept; s.ws.fd = -1;
         snprintf(s.name, sizeof s.name, "%s", a->name); snprintf(s.place, sizeof s.place, "%s", a->place); s.home = a->home; snprintf(s.key, sizeof s.key, "%s", a->key);
         rate_init(&mic_rate, RATE, sv->rate_in); rate_init(&play_rate, sv->rate_out, RATE);
     }
@@ -649,7 +650,7 @@ static int give_back(struct fault *f)      /* what was taken, after a failure or
 
 int live_try(const struct live_ask *a, struct fault *f)
 {
-    if (take(a, f)) return -1;
+    if (take(a, 1, f)) return -1;
     int rc = reach(a, f);
     give_back(rc ? f : &(struct fault){ 0 });
     return rc;
@@ -658,7 +659,7 @@ int live_talk(const struct live_ask *a, const volatile int *stop, struct fault *
 {
     pthread_t t; int gen, go;
     if (call_claimed() != CALL_NOBODY && call_claimed() != CALL_TALK) { memset(f, 0, sizeof *f); return busy(f, OWN_LIVE_IN_CALL); }
-    if (take(a, f)) return -1;
+    if (take(a, 0, f)) return -1;
     if (stop_is(stop)) live_cancel();
     if (reach(a, f)) return give_back(f);
     if (a->first) {

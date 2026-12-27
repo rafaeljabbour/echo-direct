@@ -92,7 +92,8 @@ static void try_next(void)
     while (i < n && (use_id_of(u[i], id), memcmp(id, want, sizeof id))) i++;
     if (i < n) {
         fault_said[0] = 0;
-        clock_gettime(CLOCK_MONOTONIC, &a); enum trouble t = try_one(u[i]); clock_gettime(CLOCK_MONOTONIC, &b);
+        enum trouble t; int again = 3;      /* a live service's test gives way to a request, which says nothing of the service: once more then */
+        do { clock_gettime(CLOCK_MONOTONIC, &a); t = try_one(u[i]); clock_gettime(CLOCK_MONOTONIC, &b); } while (t == T_CUT && again--);
         did_go(u[i], t, (long)((b.tv_sec - a.tv_sec) * 1000 + (b.tv_nsec - a.tv_nsec) / 1000000));
         if (!t) {                           /* the last trouble was its own: over */
             if (!strcmp(u[i].as, "listen") || !strcmp(u[i].as, "speak")) snprintf(who, sizeof who, "%s", u[i].as[0] == 'l' ? "Listening" : "Speaking");

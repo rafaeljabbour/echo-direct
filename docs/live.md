@@ -68,7 +68,7 @@ the AI interrupts itself, too high and it cannot be interrupted. `HASSMIC_DROPIN
 **Tools are the ones direct mode has**, each list written in the provider's style; `end_conversation` is there for conversations only. A provider may refuse a connected service's tool, and with it the whole
 conversation: then it is connected once more without those, and they stay out until they change. **Test** offers the same tools, so it finds the same trouble.
 
-**One memory.** A conversation is told direct mode's last questions and answers of five minutes in its instructions. When it ends, its own last six turns are added, from the
+**One memory.** A conversation is told direct mode's last questions and answers of half an hour in its instructions. When it ends, its own last six turns are added, from the
 providers' transcripts, with what the tools told. A question without an answer is left out, and an answer that was talked over is cut about where the sound was.
 
 ## The flow

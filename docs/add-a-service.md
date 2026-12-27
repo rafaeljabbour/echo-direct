@@ -1,11 +1,13 @@
 # Add a service
 
 A service hears, thinks, speaks or talks live. What there is to know of it is an entry in [`catalog.json`](../catalog.json). The Echo and its
-settings page read it there, and no other place knows a service's name or address. Code is needed only for a service that speaks a language of its own.
+settings page read it there, and no other place knows a service's address. Code is needed for a service that speaks a language of its own, and for one
+that hears and is to be told names (below).
 
 ## One that speaks OpenAI's: only data
 
-Most do: OpenRouter, Groq, Mistral, xAI, DeepSeek and Together are nothing but such an entry.
+Most do: OpenRouter, xAI and DeepSeek are nothing but such an entry, and so are Groq, Mistral and Together but for one thing: how a service that hears is
+told the names of the home is a row in [`speech.c`](../src/hassmic/speech.c). Without one it hears as well, and is not told them.
 
 ```json
 "groq": {

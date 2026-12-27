@@ -64,6 +64,9 @@ def main():
         echo.until(lambda: "The news: nothing happened." in echo.said(), "the routine's answer"); told = json.loads(echo.asked()[2]["messages"][-1]["content"][0]["content"])
         assert shut(told) and "say nothing of it" in told["error"] and notes() == ["The user likes tea."], told
         yield "a routine that reads such text: refused alike, and told to say nothing of what nobody asked for"
+        # ------------------------------------------------------------ a model that takes no tools of connected services
+        fail[1] = 1; echo.idle(); n = len(calls); [[a]], said = rounds(use("house__unlock")); assert a == {"error": "there is no such tool"} and len(calls) == n and said == "Done.", (a, calls)
+        fail.clear(); yield "an AI that was not given the connected services' tools cannot use one by its name"
         # ------------------------------------------------------------ a calendar that sends the Echo elsewhere
         echo.stop(); echo.write("direct-calendars", "".join(f"{name}\thttp://{host}:{server.server_port}/{echo.at(name + '.ics')}\n" for name, host in (("Far", "198.51.100.9"), ("Near", "127.0.0.1"))))
         echo.lists["/Near.ics"] = echo.lists["/Far.ics"] = echo.lists["/cal.ics"]; echo.fetched.clear(); echo.start(); [[a]], _ = rounds(use("calendar"))

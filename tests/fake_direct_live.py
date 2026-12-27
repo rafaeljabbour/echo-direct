@@ -344,7 +344,9 @@ def main():
         refused(0, {"on": True, "service": WHICH}, "cannot talk live"); refused(1, {"on": True, "service": "nobody"}, "cannot talk live"); refused(1, {"on": True, "service": WHICH, "voice": "a b"}, "not a live voice")
         # a connected service's tool that the provider refuses: without them, and remembered
         house["tools"].append("bad"); assert post(b"test connection-0")[0] == 200; until(lambda: any(t["name"] == "bad" for c in get()["connections"] for t in c["tools"]), "the new tool")
-        n = len(sessions); s = talk(); has = lambda s: any("__" in t["name"] for t in s.setup()[1]); assert len(sessions) == n + 2 and has(sessions[-2]) and not has(s) and "House" in sessions[-2].setup()[0] and "House" not in s.setup()[0]; m = ended(); proc.send_signal(signal.SIGUSR2); over(s, "the button", m)
+        n = len(sessions); s = talk(); has = lambda s: any("__" in t["name"] for t in s.setup()[1]); assert len(sessions) == n + 2 and has(sessions[-2]) and not has(s) and "House" in sessions[-2].setup()[0] and "House" not in s.setup()[0]
+        c = house["calls"]; s.tool(("say", {"message": "Nobody asked."}), (names[-1], {})); r = until(lambda: len(s.told()) == 2 and s.told(), "what it was not given"); assert all("no such tool" in str(x[2]) for x in r) and house["calls"] == c, r       # a program's tool, and a connected service's
+        m = ended(); proc.send_signal(signal.SIGUSR2); over(s, "the button", m)
         assert tried()["what"] == "none" and len(sessions) == n + 3 and not has(sessions[-1]); house["tools"].pop(); assert post(b"test connection-0")[0] == 200; until(lambda: not any(t["name"] == "bad" for c in get()["connections"] for t in c["tools"]), "it is gone")
         n = len(sessions); assert tried()["what"] == "none" and len(sessions) == n + 1 and has(sessions[-1]); keep["connections"][0]["keep"] = "connection-0"; del keep["connections"][0]["key"]
         print("ok   'test live' offers what a conversation does; tools the provider refuses are left out, until they change")

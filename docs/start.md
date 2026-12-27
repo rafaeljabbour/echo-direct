@@ -69,6 +69,8 @@ On the **AI** page:
 - **Who answers**: add a second AI with a name, such as "smart", and say "Alexa, smart, ...".
 - **Connections**: [Home Assistant, web search or a calendar](direct.md#connections).
 
+Children or guests in the house? Holding the action button for 10 seconds erases everything. **Voice** > **Action button** switches that off.
+
 Press **Add a note** under the Echo's name and write its room, "Kitchen". Your other Echos call it that.
 
 ## A second Echo

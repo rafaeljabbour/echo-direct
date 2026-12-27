@@ -96,6 +96,7 @@ set up [from Windows](docs/WINDOWS.md) too, and one that runs the original `hass
 | "play rain for an hour", "stop in 30 minutes" | sounds to sleep by, made on the Echo; the timer is for any music |
 | "play Kind of Blue in the kitchen", "play it here too" | your own music, if you have Music Assistant |
 | "turn off the kitchen lights", "open Netflix on the TV" | through Home Assistant or another MCP server, if you connect one |
+| "allow 47", "what are my agents doing?" | Claude Code or Codex on your computer asks in the room and takes tasks by voice ([how](docs/wiki/Coding-agents.md)) |
 | "drop in on the kitchen" | you talk to whoever is there |
 | "tell everyone that dinner is ready" | your other Echos say it aloud |
 | "is it dark in here?", "tell me if something moves" | the Echo's own sensors |

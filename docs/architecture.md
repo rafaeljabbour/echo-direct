@@ -89,13 +89,13 @@ One request passes through these. Each header says in a line or two what its fil
 
 | File | Does | Its state, and the rule for it |
 |---|---|---|
-| `proto_direct.c` | the run: what the body asks, as jobs for one worker; the live glue, learning, the Echo's own sentences | `gen`, the job, the microphone's sound: `core_lock`. `direct_run.h` declares what the others need of it |
-| `direct_ask.c` | one question: sound to words, words to an answer, an answer to sound, each with its second try | none of a question but thread-locals of the thread that asks (`question_end`, `stopper`, `hurry`); what a model does not take: `note_lock` |
+| `proto_direct.c` | the run: what the body asks, as jobs for one worker; the live glue, learning, the Echo's own sentences | `run_gen`, the job, the microphone's sound: `core_lock`. `direct_run.h` declares what the others need of it |
+| `direct_ask.c` | one question: sound to words, words to an answer, an answer to sound, each with its second try | none of a question but thread-locals of the thread that asks (`question_end`, `stopper`, `ask_hurry`); what a model does not take: `note_lock` |
 | `direct_reply.c` | says a text through the speaker while it is written, and knows what was heard | one `struct telling` a reply, its caller's; the worker's |
 | `direct_talk.c` | what was said lately, and what waits to be learned | the turns: `turn_lock` |
 | `direct_health.c` | what is known of each service: how it did last, which comes first, what it is called now | `tried_lock` and `note_lock`, each held for one small step; `state/direct-tried` |
 | `direct_conf.c` | what the settings say, and whether this start is in direct mode | this thread's copy of `direct.json` (`conf`): no lock, never shared |
-| `direct_fault.c` | why there was no answer, and what a refusal's words are about (`fault_wants`) | one table; the service's own words in the thread-local `said` |
+| `direct_fault.c` | why there was no answer, and what a refusal's words are about (`fault_wants`) | one table; the service's own words in the thread-local `fault_said` |
 | `direct_page.c` | all that the settings page asks: the save, the Tests, the status | `save_lock`; the queue of Tests (`tried_lock`) and their thread |
 | `direct_wire.c`, `direct_buf.c`, `direct_limit.h` | what goes over the line to a service; text that grows; patience and the clock | the open lines: their own lock |
 
@@ -118,7 +118,7 @@ it on purpose.
 | MCP connections, radio and podcast, sensors' alerts | their own | each with a lock of its own |
 | `hassmic`'s own: capture, playback, web | always | call `start`, `audio`, `end`, `stop` and `cancel` with `core_lock` held; the page and the program API come on web threads |
 
-**Whose turn it is** is one number, `gen` (`proto_direct.c`), under `core_lock`: every new request and every stop makes it one more. What
+**Whose turn it is** is one number, `run_gen` (`proto_direct.c`), under `core_lock`: every new request and every stop makes it one more. What
 comes back late (words heard early, a draft, an answer's sound, a color of the ring) carries the number it began with
 and is dropped when the number has moved on. Stopping is a flag: every stop sets it, the worker clears it when it takes
 the next piece of work up, and the end of a request leaves it clear only while the words heard at a pause still stand.

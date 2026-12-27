@@ -23,15 +23,15 @@ struct telling {
     struct speech s; struct buf words, marks; size_t before, at;
 };
 
-enum tell { GROWS, SURE, BROKEN, ALL };     /* what is given is: the beginning, and a tool may be used after it; the beginning of the answer; all that came of it; the whole */
+enum tell { TELL_GROWS, TELL_SURE, TELL_BROKEN, TELL_ALL };     /* what is given is: the beginning, and a tool may be used after it; the beginning of the answer; all that came of it; the whole */
 
-int  tell(struct telling *w, const char *written, enum tell how);       /* what of WRITTEN may be said now and was not yet.  1: nothing more of it will be said */
+int  tell_more(struct telling *w, const char *written, enum tell how);       /* what of WRITTEN may be said now and was not yet.  1: nothing more of it will be said */
 void tell_anew(struct telling *w);          /* what comes next is another text */
-int  told(const struct telling *w), spent(const struct telling *w);     /* something of it was said; nothing more of it will be */
+int  tell_began(const struct telling *w), tell_over(const struct telling *w);     /* something of it was said; nothing more of it will be */
 /* The end of it: A is the whole of what was written last, NULL: nothing came of it, and SORRY is said instead.  1: something was
  * spoken, and the run ends with the playback.  LISTEN: when it ends in a question the user is heard without the wake word.
  * *HEARD, when given: what the user heard of it, "" nothing; to be freed, NULL: no memory */
 int  tell_end(struct telling *w, const char *a, const char *sorry, int listen, char **heard);
-int  speak(unsigned run, const char *words);        /* WORDS, all at once, in the run RUN.  1: something was spoken */
-int  reply(unsigned run, const char *text);         /* the same as the answer to a request, whose words go to the Show's screen too */
+int  reply_speak(unsigned run, const char *words);        /* WORDS, all at once, in the run RUN.  1: something was spoken */
+int  reply_say(unsigned run, const char *text);         /* the same as the answer to a request, whose words go to the Show's screen too */
 #endif

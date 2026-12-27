@@ -129,7 +129,7 @@ void fuzz_no_shows(void) { pthread_mutex_lock(&P.lock); P.n = 0; pthread_mutex_u
 
 #elif PART == 6         /* ---------------------------------------------- what is known of each service */
 #include "../../src/hassmic/direct_health.c"
-void fuzz_healthy(void) { ntried = 0; memset(down, 0, sizeof down); voice_gone[0] = 0; memset(&took, 0, sizeof took); memset(&note, 0, sizeof note); }
+void fuzz_healthy(void) { ntried = 0; memset(down, 0, sizeof down); voice_gone[0] = 0; memset(&names_took, 0, sizeof names_took); memset(&health_note, 0, sizeof health_note); }
 
 #elif PART == 7         /* ---------------------------------------------- what a model does not take */
 #include "../../src/hassmic/direct_ask.c"
@@ -274,8 +274,8 @@ static void k_think(int which, char *arg)
     struct buf did = { 0 }; enum trouble why; (void)arg;
     question_end = limit_now() + 100000; stop_run = 0;
     for (int i = 0; i < 3 && next_piece < npieces; i++) {                 /* one question after the other: what was said and done goes along */
-        struct telling w = { .run = gen + 1 };
-        char *a = think(route_no((which + i * (which / 4)) % 4), "What time is it?", 1, &did, which < 8 ? NULL : &w, &why);
+        struct telling w = { .run = run_gen + 1 };
+        char *a = ask_think(route_no((which + i * (which / 4)) % 4), "What time is it?", 1, &did, which < 8 ? NULL : &w, &why);
         if (which >= 8) { char *h; tell_end(&w, a, "Sorry.", 0, &h); free(h); }
         if (a) { spoke("What time is it?", did.bad ? NULL : did.p, a); usage_add(a, 1, 0); }
         is_json("what was done", &did, "[", "]"); free(a);

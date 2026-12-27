@@ -1,6 +1,6 @@
 /* What the AIs of direct mode can do on the Echo itself, without another computer: the time, timers, alarms, reminders, the
  * weather, the volume, and which speech services are used.  The AI asks for a tool by name with JSON arguments and is
- * told in JSON what came of it (direct_ask.c think). */
+ * told in JSON what came of it (direct_ask.c ask_think). */
 #include <ctype.h>
 #include <math.h>
 #include <pthread.h>

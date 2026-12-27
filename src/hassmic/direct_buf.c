@@ -72,7 +72,7 @@ void text_of(const struct json *j, int t, char *out, size_t cap)
 }
 
 /* OBJ's KEY, or DEF where it has none */
-const char *field(const struct json *j, int obj, const char *key, const char *def, char *out, size_t cap)
+const char *field_str(const struct json *j, int obj, const char *key, const char *def, char *out, size_t cap)
 {
     if (obj < 0 || !json_str(j, json_get(j, obj, key), out, cap) || !out[0]) snprintf(out, cap, "%s", def);
     return out;

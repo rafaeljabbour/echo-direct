@@ -144,6 +144,18 @@ async def main():
         check(("alexa", "Computer Alexa") in avail and active == ["hey_jarvis"], f"Home Assistant: the new name, the page's pick: {avail}, {active}")
         await ha.set_voice_assistant_configuration(["alexa"]); await asyncio.sleep(0.6)
         check(mww(b)["active"] == "alexa", "picked in Home Assistant: active on the page")
+        # the page's own wake word choice (web.c wake_api, tests/fake_web_wake.py) is the same pick, whichever the engine
+        wk = lambda: json.loads(b.call("GET", "/api/wake")[2])["words"]
+        check(sorted((w["id"], w["name"], w["on"]) for w in wk()) == [("alexa", "Computer Alexa", True), ("hey_jarvis", "Hey Jarvis", False)] and not any("lang" in w for w in wk()),
+              f"the Wake word choice lists microWakeWord's models, by their names: {wk()}")
+        st, _, body = b.call("POST", "/api/wake/use", b"hey_jarvis"); await asyncio.sleep(0.6)
+        check(st == 200 and mww(b)["active"] == "hey_jarvis" and [w["id"] for w in wk() if w["on"]] == ["hey_jarvis"] and open(os.path.join(state, "mww_word")).read().split() == ["hey_jarvis"],
+              f"picked there: active on the models' card too, kept: {mww(b)['active']}")
+        st, _, body = b.call("POST", "/api/mww/use/alexa"); await asyncio.sleep(0.6)
+        check(st == 200 and [w["id"] for w in wk() if w["on"]] == ["alexa"], "picked with the model's Use: the Wake word choice shows it")
+        try: await ha.disconnect()
+        except Exception: pass
+        ha, avail, active = await ha_config()
 
         # a second wake word (Home Assistant's "Wake word 2"): "Alexa" beside "Hey Jarvis", heard in its own slot, and the
         # run names it, so Home Assistant runs "Assistant 2"

@@ -319,6 +319,8 @@ input[type=range]::-moz-range-thumb { width: 20px; height: 20px; border-radius: 
 /* choices worth weighing: small cards to pick from, their pros and cons folded away below */
 .mode-pick { display: grid; gap: 10px; margin-top: 6px; flex: 1; min-width: 0; }
 .modes { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.modes.words { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }     /* the wake words: short, so side by side */
+.mode.fixed { cursor: default; }
 .mode { border: 1px solid var(--line-2); border-radius: 12px; padding: 11px 13px; background: var(--surface); cursor: pointer; min-width: 0;
         display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 0 9px; align-items: start; transition: border-color .12s, background .12s; }
 .mode:hover { border-color: color-mix(in srgb, var(--accent) 35%, var(--line-2)); }

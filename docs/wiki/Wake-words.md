@@ -5,10 +5,10 @@ ends. What happens after the wake word (the tone, how a request ends, "Alexa, st
 [Talking to your Echo](Talking-to-your-Echo.md).
 
 > [!TIP]
-> **The short version.** Keep Amazon's engine: it hears best. Pick the word in Home Assistant, with the "Wake word"
-> select on the Echo's device page. For a word other than "Alexa", or "Alexa" in your own language, use
-> **Download from Amazon** on the settings page. Check that **Language you speak** says the language you speak at
-> home.
+> **The short version.** Keep Amazon's engine: it hears best. Pick the word on the settings page, under **Wake word ›
+> Word**, or with the "Wake word" select on the Echo's device page in Home Assistant: both are the same choice. For a
+> word other than "Alexa", or "Alexa" in your own language, use **Download from Amazon** on the settings page. Check
+> that **Language you speak** says the language you speak at home.
 
 - [The three engines](#the-three-engines)
 - [Amazon's wake words](#amazons-wake-words)
@@ -50,8 +50,14 @@ other languages) only Amazon hands out. To get them:
 - `scripts/artifacts.sh` from the PC is the old way, kept as a fallback. It registers the Echo to an Amazon account in
   the Alexa app for a few minutes and undoes that afterwards.
 
-Then pick the word in Home Assistant, with the **Wake word** select on the Echo's device page. The same word in two
-languages shows with its language and region: "Computer (de-DE)", "Computer (en-US)".
+Then pick the word. On the settings page, **Wake word › Word** shows every word on the Echo with its language
+("Alexa, German (Germany)"), and a tap picks it. In Home Assistant, the **Wake word** select on the Echo's device page
+does the same; there the same word in two languages shows with its language and region: "Computer (de-DE)", "Computer
+(en-US)". It is one choice: each shows what the other picked, and the Echo keeps it over restarts and updates.
+
+**A word that cannot be used never leaves the Echo deaf.** If the picked word's model does not load, or is no longer
+on the Echo, the firmware's "Alexa" listens instead, and the Wake word page and the Overview say which word failed.
+Download it again, or pick another word.
 
 Only the word you picked wakes the Echo. Amazon's English (US) "Computer", "Amazon" and "Ziggy" are one model that
 also knows the others and "Hey Disney", but the Echo answers only to the one picked.
@@ -63,8 +69,9 @@ the same time, as a Home Assistant Voice Preview Edition does. ESPHome connectio
 
 - **Each word starts its own assistant**: "Assistant" and "Assistant 2" on the Echo's device page. So "Alexa" can
   run one assistant and "Computer" another.
-- Both words come from the engine that runs, and you pick both in Home Assistant. With microWakeWord the settings
-  page marks the second one, and its **Use** button goes back to one word.
+- Both words come from the engine that runs. You pick the second in Home Assistant; the settings page marks it
+  "Wake word 2", and a tap on another word there changes only the first. With microWakeWord the models' card marks
+  the second one too, and its **Use** button goes back to one word.
 - **"No wake word"** in "Wake word 2" goes back to one word.
 - The action button starts the first word's assistant.
 - With [several Echos](Several-Echos.md) each word is settled on its own, and "Alexa, stop" works after either word.
@@ -289,8 +296,8 @@ Good to know:
   **Requests and wake words in detail** on), with no sound and no light. Switch on **Features › Wake word events**
   and Home Assistant gets a `near_miss` event for each, so you can count them. microWakeWord has no near misses.
 - **German (and other non-English) speakers saying "Alexa":** the firmware's "Alexa" is Amazon's US English model.
-  Amazon's model for your language hears you better: **Download from Amazon** on the settings page, then pick it in
-  Home Assistant's "Wake word" select. On one Echo in a German household, near misses went from 12 % to 3.5 % of the
+  Amazon's model for your language hears you better: **Download from Amazon** on the settings page, then pick it
+  under **Wake word › Word** ("Alexa, German (Germany)"). On one Echo in a German household, near misses went from 12 % to 3.5 % of the
   times the wake word was said ([issue #254](https://github.com/Gamer92000/echo-dot-assist/issues/254)).
 - **microWakeWord** hears much worse than Amazon's engine, above all from across the room and over music.
 - **Home Assistant's engine** hears nothing while Home Assistant is down or the Echo is muted.

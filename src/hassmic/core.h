@@ -199,6 +199,9 @@ int  core_wake_word(int set);                    /* index of the (first) active 
 int  core_wake_active(int *list);                /* the active ones' indexes, the first first: count (1 or 2) */
 int  core_wake_set(const int *list, int n);      /* these active (duplicates and bad indexes dropped, at most 2): -1 if
                                                     none is left (nothing changes) */
+const char *core_wake_lost(int *gone);           /* lock held: the id of a pick the Echo does not listen for, "" none: it did not load, or
+                                                  * (*gone) is no longer on the Echo, and Amazon's first word listens in its place */
+int  core_wake_loading(void);                    /* a pick is not loaded yet: what listens, and core_wake_lost, are still the old pick's */
 int  core_wake_max(void);                        /* how many may listen at once */
 const char *core_wake_phrase(void);              /* the name of the one that started the run (the button: the first) */
 const char *core_wake_id(void);                  /* its model id ("" when no wake word heard yet); lock held */

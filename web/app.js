@@ -205,7 +205,7 @@ const PAGES = [
   { id: 'overview', title: 'Overview', icon: 'home', always: true, intro: 'How this Echo is doing, and what you reach for most.' },
   { id: 'ai', title: 'AI', icon: 'talk', always: true, intro: 'The Echo can ask Claude, OpenAI, Gemini or a server of your own by itself. A name said after the wake word picks which one.' },
   { id: 'voice', title: 'Voice', icon: 'mic', nav: 'This Echo', groups: ['Voice'], intro: 'How the Echo hears you, and how it sounds when it does.' },
-  { id: 'wake', title: 'Wake word', icon: 'ear', nav: 'This Echo', groups: ['Wake word'], intro: 'Which engine listens for the wake word. Home Assistant picks the wake word itself, from the engine\'s list (the satellite\'s "Wake word" select), and a second one in "Wake word 2" if you like: each starts its own assistant ("Assistant", "Assistant 2").' },
+  { id: 'wake', title: 'Wake word', icon: 'ear', nav: 'This Echo', groups: ['Wake word'], intro: 'Which word wakes the Echo, and which engine listens for it. Home Assistant\'s "Wake word" select is the same choice, and a second word in its "Wake word 2" starts an assistant of its own ("Assistant 2").' },
   { id: 'sound', title: 'Sound', icon: 'speaker', nav: 'This Echo', groups: ['Sound'], intro: 'How the Echo\'s speaker sounds. The equalizer is Amazon\'s own, applied to everything the Echo plays: replies, timers, music, Bluetooth.' },
   { id: 'lights', title: 'Lights', icon: 'sun', nav: 'This Echo', groups: ['Lights'], intro: 'The light ring. It shows listening, thinking, speaking, errors and mute whatever you set here.' },
   { id: 'screen', title: 'Screen', icon: 'screen', nav: 'This Echo', when: () => !!state.screen, intro: 'The Echo Show\'s screen: what it shows when nothing else does, and the band of light along its bottom. Pull down from the top edge of the screen for the drawer: home, the face, music, Do not disturb, screen off and the volume.' },
@@ -872,6 +872,7 @@ async function load() {
   }
   $('app').classList.remove('hidden');            // before render(): a hidden page has no widths to place cards by, nothing to scroll to
   render();
+  if (wakeBox) getWake().catch(() => {});                                // the wake word, as Home Assistant may have picked
   if (mwwBox) getMww().catch(() => {});                                  // the engine and its models, as Home Assistant may have picked
   if (clipBox && !clipBusy) getClips().catch(() => {});                  // new clips, and outcomes Home Assistant told since
   if (plgBox && plgShown()) getPlugins().catch(() => {});      // plugins.js
@@ -1459,6 +1460,7 @@ const PAGE_BUILD = {
   ai: (el) => buildDirect(el),                            // direct.js
   voice: (el, list) => { el.append(flow(settingCards(list.filter((s) => !soundSwitch(s.name) || s.name === 'wake_sound'), 'voice'))); el.append(h('div', { class: 'ringd' }, soundsCard(), packsCard())); },   // laid out as lights' ring designs
   wake: (el, list) => {
+    el.append(wakeWordsCard());
     if (state.direct) el.append(directWakeCard());         // direct_home.js: Home Assistant's select has it otherwise
     const clipSet = list.find((x) => x.name === 'wake_clips');
     el.append(flow([...settingCards(list.filter((x) => x !== clipSet), 'wake'), clipSet ? clipsCard(clipSet) : null].filter(Boolean)));
@@ -1680,6 +1682,7 @@ const FINDABLE = [
   ['Radio', 'ai', 'dir-card-radio', 'stations internet music favorites favourites', () => state.direct],
   ['Switch to Home Assistant', 'ai', 'dir-card-switch', 'mode esphome', () => state.direct],
   ['Wake word', 'wake', 'wake-word', 'alexa echo computer name', () => state.direct],
+  ['Wake word', 'wake', 'wake-word', 'alexa echo computer name language'],
   ['Compare and copy settings', 'compare', '', 'matrix sync differences other echos same'],
   ['Your Echos', 'echos', '', 'network arbitration key pairing'],
   ['Download from Amazon', 'models', 'davs', 'wake words whisper sound detection model'],
@@ -1992,6 +1995,65 @@ function drawOvEchos() {
       d.echo && d.logged && !d.error ? idButton(d.echo, name) : null, d.echo ? d.echo.base + '/' : null);
     }),
     list.length ? null : h('p', { class: 'help ov-none' }, `No other Echo yet. ${noOthers('on the Echos page')}`)].filter(Boolean));
+}
+
+// ---------------------------------------------------------------- Wake word: which word wakes the Echo (web.c wake_api)
+
+// The words the engine that listens has, a choice each (as the engine's own choices below it); a tap picks the one
+// that wakes the Echo.  It is the pick of Home Assistant's "Wake word" select (main.c core_wake_set): one setting, and
+// each shows what the other set.  A second word (Home Assistant's "Wake word 2") stays, and is picked there.  A pick
+// the Echo cannot listen for (its model did not load, or is gone) is named, with the word that stands in
+let wakeBox = null, wakeWords = null, wakeBusy = '';
+const langNames = (() => { try { return new Intl.DisplayNames(['en'], { type: 'language', languageDisplay: 'standard' }); } catch (e) { return null; } })();
+const langName = (code) => { try { return (langNames && langNames.of(code)) || code; } catch (e) { return code; } };
+// Amazon's words say their language in words: "Computer (de-DE)" (how Home Assistant's select tells two sets of one
+// name apart) reads "Computer", "German (Germany)"
+const wakeBare = (w) => (w.lang ? w.name.replace(/ \([a-zA-Z-]+\)$/, '') : w.name);
+const wakeTitle = (w) => (w.lang ? `${wakeBare(w)}, ${langName(w.lang)}` : w.name);
+// the firmware's own first, then by word and language: Home Assistant's order is the folders', which says nothing
+const wakeOrder = (a, b) => (b.own || 0) - (a.own || 0) || wakeTitle(a).localeCompare(wakeTitle(b));
+
+async function getWake() { wakeWords = (await echo.call('GET', '/api/wake')).json(); renderWakeWords(); }
+function wakeWordsCard() { wakeBox = h('div', { class: 'card hidden', id: 'wake-word' }); renderWakeWords(); return wakeBox; }
+async function wakeUse(w) {
+  if (wakeBusy) return;
+  wakeBusy = w.id; renderWakeWords();
+  try {
+    await echo.call('POST', '/api/wake/use', w.id);
+    // said once the engine has loaded it: a model that does not load leaves another word listening, and the card says which
+    for (let i = 0; i < 20; i++) { await getWake(); if (!wakeWords.loading) break; await new Promise((r) => setTimeout(r, 300)); }
+    const ok = wakeWords.words.some((x) => x.id === w.id && x.on);
+    toast(ok ? `The Echo listens for \u201c${wakeTitle(w)}\u201d now` : `\u201c${wakeTitle(w)}\u201d did not load`);
+  } catch (e) { toast(errText(e)); }
+  wakeBusy = ''; await getWake().catch(() => {});
+  if (mwwBox) getMww().catch(() => {});
+}
+function renderWakeWords() {
+  if (!wakeBox) return;
+  const words = [...((wakeWords || {}).words || [])].sort(wakeOrder), lost = (wakeWords || {}).lost, amazon = words.some((w) => w.lang);
+  wakeBox.classList.toggle('hidden', !words.length);          // none: Home Assistant listens, and the word is picked there
+  if (!words.length) return;
+  const first = words.find((w) => w.on && !w.second) || words[0], was = lost && words.find((w) => w.id === lost.id);
+  const files = () => h('a', { href: '#/models/davs' }, 'Download\u00a0from\u00a0Amazon');
+  const warn = !lost ? null : callout('warn', h('p', {}, h('b', {}, lost.gone ? `\u201c${lost.id}\u201d is no longer on this Echo. ` : `\u201c${was ? wakeTitle(was) : lost.id}\u201d did not load. `),
+    `The Echo listens for \u201c${wakeTitle(first)}\u201d instead. `, amazon ? ['Get it again with ', files(), ', or pick another word.'] : 'Pick another word.'));
+  const cards = words.map((w) => {
+    const on = w.on && !w.second, fixed = w.second || !!wakeBusy;       // the second word is Home Assistant's to pick
+    const pick = () => { if (!on && !fixed) wakeUse(w); };
+    return h('div', { class: 'mode' + (on ? ' on' : '') + (w.second ? ' fixed' : ''), role: 'radio', tabindex: '0', 'aria-checked': String(on), 'aria-disabled': String(!!w.second), 'data-k': `wake ${w.id}`, onclick: pick,
+      onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } } },
+      wakeBusy === w.id ? h('span', { class: 'spin' }) : h('span', { class: 'radio' }),
+      h('div', { class: 'mode-body' },
+        h('div', { class: 'mode-head' }, h('b', {}, wakeBare(w)),
+          w.second ? h('span', { class: 'badge' }, 'Wake word 2') : lost && !lost.gone && lost.id === w.id ? h('span', { class: 'badge bad' }, 'Did not load') : null),
+        w.lang ? h('p', { class: 'mode-sub' }, langName(w.lang) + (w.own ? ' \u00b7 came with the Echo' : '')) : null));
+  });
+  keepFocus(wakeBox, () => wakeBox.replaceChildren(h('div', { class: 'sub-head' }, 'Word'), h('div', { class: 'row wide' },
+    h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, 'Wake word'),
+      h('p', { class: 'help' }, 'What you say to wake the Echo. Home Assistant\'s \u201cWake word\u201d select is the same choice.')),
+    ...[warn].filter(Boolean),
+    h('div', { class: 'ctl' }, h('div', { class: 'mode-pick' }, h('div', { class: 'modes words', role: 'radiogroup', 'aria-label': 'Wake word' }, cards),
+      amazon ? h('p', { class: 'help' }, 'More words (Echo, Computer, \u2026) and \u201cAlexa\u201d for your language: ', files(), '.') : null)))));
 }
 
 // ---------------------------------------------------------------- Wake word: microWakeWord's models (mww_store.c)

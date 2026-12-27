@@ -1587,6 +1587,12 @@ static void state_json(int fd, const struct req *r, const uint8_t me[32])
     { char sw[400], sj[500]; if (pf_revoked_stale(sw, sizeof sw)) { jesc(sj, sizeof sj, sw); n = app(o, n, cap, "%s\"%s\"", w++ ? "," : "", sj); } }
     { const struct core_wake_word *l; if (core_local_wake && !direct_running() && core_wake_engine(-1) == WAKE_AMAZON && core_wake_words(&l) <= 1)
         n = app(o, n, cap, "%s\"Wake words: only Alexa. Amazon's others (Echo, Computer, ...) come with Download from Amazon (Wake word files page), or copy them from another Echo\"", w++ ? "," : ""); }
+    /* a picked wake word the Echo cannot listen for: another one does, and the owner should know which */
+    { int gone; const struct core_wake_word *l; const char *lost = core_local_wake ? core_wake_lost(&gone) : "";
+      if (lost[0] && core_wake_words(&l)) {
+          char lj[140], fj[140]; jesc(lj, sizeof lj, lost); jesc(fj, sizeof fj, l[core_wake_word(-1)].name);
+          n = app(o, n, cap, "%s\"Wake word: %s %s, so the Echo listens for %s instead (Wake word page)\"", w++ ? "," : "", lj, gone ? "is no longer on this Echo" : "did not load", fj);
+      } }
     pthread_mutex_unlock(&core_lock);
     float t = diag_soc_temp(), cpu = diag_cpu();
     /* "button": what a press of the action button would serve now (none, login, adb, plugin), whether this browser
@@ -1693,6 +1699,57 @@ static void artifact_api(int fd, struct req *r)
     else if (write && sscanf(r->path, "/api/artifact/chunk/%79[^/]/%159[^/]/%ld", id, file, &a) == 3) { unslash(file); rc = art_chunk(id, file, a, r->body, r->blen, err, sizeof err); }
     else if (write && sscanf(r->path, "/api/artifact/commit/%79[^/]", id) == 1) rc = art_commit(id, err, sizeof err);
     else if (write && !strcmp(r->path, "/api/artifact/install")) rc = art_install(err, sizeof err);
+    else snprintf(err, sizeof err, "not found");
+    if (!rc) { respond_sjson(fd, r, 200, "{\"ok\":true}"); return; }
+    jesc(ej, sizeof ej, err); snprintf(o, sizeof o, "{\"error\":\"%s\"}", ej);
+    respond_sjson(fd, r, 400, o);
+}
+
+/* /api/wake       GET   {"words":[{"id","name","lang","own","on","second"}],"lost":{"id","gone"},"loading"}: the wake words of the engine
+ *                        that listens, in Home Assistant's order.  lang: an Amazon word's language and region ("de-DE";
+ *                        the firmware's own, "own", is US English), not there for the other engines' words.  on: the Echo
+ *                        listens for it; second: as Home Assistant's "Wake word 2".  lost: a pick the Echo does not
+ *                        listen for, because it did not load or (gone) is no longer here: the first word stands in.
+ *                        loading: a pick is being loaded, and "on" and "lost" are not its outcome yet
+ * /api/wake/use   POST  an id: that word wakes the Echo.  The pick Home Assistant's "Wake word" select sets
+ *                        (core_wake_set, state/wake_word): one setting, whoever sets it.  A second word stays
+ * Signed. */
+static void wake_api(int fd, struct req *r)
+{
+    char err[200] = "", o[300], ej[260]; int rc = -1, write = !strcmp(r->method, "POST");
+    if (!signed_ok(r, write)) { respond_json(fd, 401, "{\"error\":\"not logged in\"}"); return; }
+    if (!write && !strcmp(r->path, "/api/wake")) {
+        const struct core_wake_word *w; int act[CORE_WAKE_ACTIVE_MAX], gone; char ij[140], nj[140];
+        size_t cap = 8192, n = 0; char *t = malloc(cap);        /* 16 words at most, some 300 bytes each */
+        if (!t) { respond_sjson(fd, r, 503, "{\"error\":\"no memory\"}"); return; }
+        pthread_mutex_lock(&core_lock);
+        int k = core_local_wake ? core_wake_words(&w) : 0, na = k ? core_wake_active(act) : 0;
+        /* (a plugin's word that is asked for and not up yet reads "on" too: the engine's warning says what is wrong) */
+        n = app(t, n, cap, "{\"words\":[");
+        for (int i = 0; i < k; i++) {
+            const char *dash = strchr(w[i].id, '-');
+            jesc(ij, sizeof ij, w[i].id); jesc(nj, sizeof nj, w[i].name);
+            n = app(t, n, cap, "%s{\"id\":\"%s\",\"name\":\"%s\"", i ? "," : "", ij, nj);
+            if (wake_is_vendor(w[i].manifest)) { jesc(ij, sizeof ij, dash ? dash + 1 : "en-US"); n = app(t, n, cap, ",\"lang\":\"%s\"", ij); }
+            if (!strcmp(w[i].manifest, board.wake_manifest)) n = app(t, n, cap, ",\"own\":true");
+            n = app(t, n, cap, ",\"on\":%s,\"second\":%s}", (na > 0 && act[0] == i) || (na > 1 && act[1] == i) ? "true" : "false", na > 1 && act[1] == i ? "true" : "false");
+        }
+        n = app(t, n, cap, "]");
+        if (k && core_wake_lost(&gone)[0]) { jesc(ij, sizeof ij, core_wake_lost(NULL)); n = app(t, n, cap, ",\"lost\":{\"id\":\"%s\",\"gone\":%s}", ij, gone ? "true" : "false"); }
+        pthread_mutex_unlock(&core_lock);
+        n = app(t, n, cap, "%s}", core_wake_loading() ? ",\"loading\":true" : "");
+        respond_s(fd, r, 200, "application/json", NULL, t, n); free(t); return;
+    }
+    if (write && !strcmp(r->path, "/api/wake/use")) {
+        pthread_mutex_lock(&core_lock);
+        const struct core_wake_word *w; int k = core_local_wake ? core_wake_words(&w) : 0, i, act[CORE_WAKE_ACTIVE_MAX], na = k ? core_wake_active(act) : 0;
+        for (i = 0; i < k && strcmp(w[i].id, r->body ? r->body : ""); i++) ;
+        if (!core_local_wake) snprintf(err, sizeof err, "Home Assistant listens for the wake word here: pick it there");
+        else if (i == k) snprintf(err, sizeof err, "no such wake word on this Echo");
+        else if (na > 1 && act[1] == i) snprintf(err, sizeof err, "the Echo listens for it already, as its second wake word");
+        else { core_wake_set((int[]){ i, na > 1 ? act[1] : i }, 2); core_entities_changed(); rc = 0; }      /* Home Assistant's select reads the pick on reconnect */
+        pthread_mutex_unlock(&core_lock);
+    }
     else snprintf(err, sizeof err, "not found");
     if (!rc) { respond_sjson(fd, r, 200, "{\"ok\":true}"); return; }
     jesc(ej, sizeof ej, err); snprintf(o, sizeof o, "{\"error\":\"%s\"}", ej);
@@ -4412,6 +4469,7 @@ static void handle(struct conn *c)
     else if (!strncmp(r.path, "/api/artifact", 13)) artifact_api(fd, &r);
     else if (!strncmp(r.path, "/api/davs", 9)) davs_api(fd, &r);
     else if (!strncmp(r.path, "/api/mww", 8)) mww_api(fd, &r);
+    else if (!strcmp(r.path, "/api/wake") || !strncmp(r.path, "/api/wake/", 10)) wake_api(fd, &r);
     /* The revocation list this Echo keeps, for the other Echos of its network (plugin_fetch.c member_fetch; 5.6):
      * the index's public list with the index key's signature, which every reader checks itself.  Only to a member
      * (the network's key, a ticket this Echo told lately, a nonce once: pf_revoked_serve); anyone else, and a member's

@@ -86,6 +86,7 @@ TESTS = [
     ("bt-reconnect", [PY, "tests/fake_bt_reconnect.py"]),
     ("unit", ["make", "-s", "-j4", "unit"]),
     ("mww", [PY, "tests/fake_web_mww.py"]),
+    ("wake-page", [PY, "tests/fake_web_wake.py"]),
     ("plugins", [PY, "tests/fake_plugins.py"]),
     ("plugins-ha", [PY, "tests/fake_plugins_ha.py"]),
     ("plugins-fetch", [PY, "tests/fake_plugins_fetch.py"]),

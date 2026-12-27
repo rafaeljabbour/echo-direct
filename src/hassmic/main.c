@@ -614,9 +614,15 @@ int core_wake_engine_forced(void) { return wake_cmdline_remote; }
 static int wake_next = -1;                          /* asked for, takes effect with the restart */
 static const char *wake_refused = "";
 static atomic_int wake_switch;                      /* capture thread: load the active ones */
+static atomic_int wake_loading;                     /* ... and it is at it */
 static char wake_loaded[WAKE_SLOTS][64];            /* under core_lock: the names of the ones loaded, by slot ("": none) */
 static char wake_loaded_id[WAKE_SLOTS][64];         /* under core_lock: their ids ("alexa-de-DE"), as stopcheck_floor knows them */
 static char wake_phrase[64];                        /* under core_lock: the one that started the run ("": the first) */
+/* under core_lock: a pick the Echo does not listen for ("": none), and whether it is gone from the Echo (else it did
+ * not load).  Amazon's first word listens in its place and the page says so (web.c), until the pick loads or another
+ * word is picked */
+static char wake_lost[64]; static int wake_lost_gone;
+static void wake_lost_set(const char *id, int gone) { snprintf(wake_lost, sizeof wake_lost, "%s", id); wake_lost_gone = gone; }
 
 static const char *models_dir(void) { const char *e = getenv("HASSMIC_MODELS"); return e ? e : "/data/local/hassmic/models"; }
 static const char *wake_word_path(void)
@@ -746,9 +752,12 @@ static void wake_words_scan(void)
         if (shared[i] && dash) snprintf(wake_words[i].name + k, sizeof wake_words[i].name - k, " (%.20s)", dash + 1);
     }
     wake_act[0] = def; n_act = 1;
+    if (wake_lost_gone) wake_lost[0] = 0;
     if ((f = fopen(wake_word_path(), "r"))) {       /* the first, then the second if there is one */
         for (int k = 0; k < WAKE_SLOTS && fscanf(f, "%63s", saved) == 1; k++) {
             int i = wake_word_find(saved);
+            /* (Amazon's sets only: a plugin lists its words one by one as it checks them, so one not listed yet is not gone) */
+            if (i < 0 && wake_listed == WAKE_AMAZON) { fprintf(stderr, "wake word: %s is no longer on this Echo, %s listens\n", saved, wake_words[wake_act[0]].name); wake_lost_set(saved, 1); }
             if (i < 0) continue;
             if (!k) wake_act[0] = i; else if (i != wake_act[0]) wake_act[n_act++] = i;
         }
@@ -762,6 +771,8 @@ static void wake_words_scan(void)
 }
 
 int core_wake_words(const struct core_wake_word **list) { *list = wake_words; return n_wake_words; }
+const char *core_wake_lost(int *gone) { if (gone) *gone = wake_lost_gone; return wake_lost; }
+int core_wake_loading(void) { return atomic_load(&wake_switch) || atomic_load(&wake_loading); }
 const char *core_wake_refused(void) { return wake_refused; }
 
 /* lock held.  The list is new: Home Assistant reads it on its next connection, so the link is closed (as when a
@@ -1011,7 +1022,9 @@ int core_wake_set(const int *list, int n)
     if (!k) return -1;
     /* Home Assistant sends the ids in the order its selects were last set, not by select: the first stays first */
     for (int i = 1; i < k; i++) if (a[i] == wake_act[0]) { a[i] = a[0]; a[0] = wake_act[0]; }
-    if (k == n_act && !memcmp(a, wake_act, sizeof a[0] * (size_t)k)) return 0;
+    int same = k == n_act && !memcmp(a, wake_act, sizeof a[0] * (size_t)k);
+    if (same && !wake_lost[0]) return 0;
+    if (same || a[0] != wake_act[0]) wake_lost[0] = 0;     /* another first word, or the one that stood in picked: it is the pick now, and saved */
     memcpy(wake_act, a, sizeof a[0] * (size_t)k); n_act = k;
     wake_phrase[0] = 0;
     wake_save();
@@ -1022,7 +1035,7 @@ int core_wake_set(const int *list, int n)
 
 int core_wake_word(int set)
 {
-    if (set >= 0 && set < n_wake_words && (set != wake_act[0] || n_act > 1)) core_wake_set(&set, 1);
+    if (set >= 0 && set < n_wake_words && (set != wake_act[0] || n_act > 1 || wake_lost[0])) core_wake_set(&set, 1);
     return wake_act[0];
 }
 
@@ -4985,11 +4998,15 @@ static void wake_load_second(void)
     int have = n_act > 1; const char *mark = wake_mark(); struct core_wake_word w; if (have) w = wake_words[wake_act[1]];
     pthread_mutex_unlock(&core_lock);
     if (!have) return;
-    if (wake_open_retry(1, &w) == 0) { log_marked_f(mark, "wake word: second \"%s\"", w.name); return; }
+    if (wake_open_retry(1, &w) == 0) {
+        log_marked_f(mark, "wake word: second \"%s\"", w.name);
+        pthread_mutex_lock(&core_lock); if (!strcmp(wake_lost, w.id)) wake_lost[0] = 0; pthread_mutex_unlock(&core_lock);
+        return;
+    }
     /* (a plugin's "plugin:<id>/<word>", a model's folder: as the words are) */
     log_marked_f(mark, "wake word: cannot load %s, the first one listens alone", w.manifest);
     pthread_mutex_lock(&core_lock);
-    if (n_act > 1 && !strcmp(wake_words[wake_act[1]].manifest, w.manifest)) n_act = 1;
+    if (n_act > 1 && !strcmp(wake_words[wake_act[1]].manifest, w.manifest)) { n_act = 1; wake_lost_set(w.id, 0); }
     pthread_mutex_unlock(&core_lock);
 }
 
@@ -5008,8 +5025,10 @@ static void wake_load(void)
         if (none || wake_open_word(0, &w)) fprintf(stderr, "wake word: the plugin %s does not listen%s: no wake word until it does\n", wake_plug, none ? " (it has no wake word yet)" : "");
         else log_sealed("wake word: \"%s\" asked of the plugin %s", w.name, wake_plug);
     } else
-    if (wake_open_retry(0, &w) == 0) log_marked_f(mark, "wake word: now \"%s\"", w.name);
-    else {
+    if (wake_open_retry(0, &w) == 0) {
+        log_marked_f(mark, "wake word: now \"%s\"", w.name);
+        pthread_mutex_lock(&core_lock); if (!strcmp(wake_lost, w.id)) wake_lost[0] = 0; pthread_mutex_unlock(&core_lock);
+    } else {
         /* A model deleted while it loaded is not a broken one: the page's delete removes its files, then rescans, and a
          * load between the two fell back to Amazon's engine with other models still there (two deleted one after the
          * other: the second was the pick the first left; CI, fake_web_mww.py).  The delete let finish, the list read
@@ -5030,11 +5049,13 @@ static void wake_load(void)
         }
         if (wake_engine == WAKE_MWW) {          /* lists anew and raises wake_switch: the next round loads Amazon's pick */
             log_marked_f(mark, "wake word: cannot load %s, back to Amazon's engine", w.manifest);
+            wake_lost_set(w.id, 0);
             settings_set("wake_engine", "amazon", e, sizeof e);
             pthread_mutex_unlock(&core_lock);
             return;
         }
         log_marked_f(mark, "wake word: cannot load %s, back to Alexa", w.manifest);
+        wake_lost_set(w.id, 0);
         wake_act[0] = 0; n_act = 1; struct core_wake_word first = wake_words[0];
         pthread_mutex_unlock(&core_lock);
         wake_open_word(0, &first);
@@ -5123,7 +5144,11 @@ static void *capture_thread(void *arg)
         }
         if (dump) fwrite(pcm, 1, n, dump);
 
-        if (core_local_wake && atomic_exchange(&wake_switch, 0)) wake_load();     /* another wake word, engine or model */
+        if (core_local_wake && atomic_load(&wake_switch)) {     /* another wake word, engine or model */
+            atomic_store(&wake_loading, 1); atomic_store(&wake_switch, 0);       /* (in this order: core_wake_loading never reads "done" in between) */
+            wake_load();
+            atomic_store(&wake_loading, 0);
+        }
         if (core_local_wake) { ring_put(pcm, n / 2); wake_feed(pcm, n / 2); wakeclip_feed(ring, RING_SAMPLES, ring_n); stop_check_feed(); }
         if (atomic_load(&sound_want) != sound_running) {           /* Home Assistant switched sound detection */
             if (!sound_running) {
@@ -5429,10 +5454,11 @@ int main(int argc, char **argv)
         }
         if (!ok && wake_engine == WAKE_MWW) {       /* settings_load() switches back to it, and wake_load() off for good */
             log_marked_f(wake_mark(), "cannot load microWakeWord model %s, Amazon's engine", wake_words[wake_act[0]].manifest);     /* (its path has the owner's id in it) */
+            wake_lost_set(wake_words[wake_act[0]].id, 0);
             wake_engine = WAKE_AMAZON; wake_words_scan();
             ok = wake_open_word(0, &wake_words[wake_act[0]]) == 0;
         }
-        if (!ok && (wake_act[0] == 0 || (fprintf(stderr, "cannot load wake word model %s, trying Alexa\n", wake_words[wake_act[0]].manifest), wake_act[0] = 0, n_act = 1,
+        if (!ok && (wake_act[0] == 0 || (fprintf(stderr, "cannot load wake word model %s, trying Alexa\n", wake_words[wake_act[0]].manifest), wake_lost_set(wake_words[wake_act[0]].id, 0), wake_act[0] = 0, n_act = 1,
                                          wake_open_word(0, &wake_words[0]) < 0))) {
             fprintf(stderr, "cannot load wake word model %s\n", wake_words[wake_act[0]].manifest); return 1;
         }

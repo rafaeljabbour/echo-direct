@@ -298,10 +298,11 @@ int live_cut(char *item, size_t cap)
     if (item) snprintf(item, cap, "%s", s.item);
     if (!s.stop) said_cut(left);
     play_clear(); s.active = tls_now_ms();
+    int at = left <= 0 ? -1 : heard > 0 ? (int)(heard * 10 * s.speed / RATE) : 0;     /* (of the service's own, at any speed) */
     pthread_cond_broadcast(&moved);
     pthread_mutex_unlock(&mu);
     if (left > 0) LOGT(LOG_REQUESTS, "direct: live: talked over, %lld ms not said\n", left * 1000 / RATE);
-    return left <= 0 ? -1 : heard > 0 ? (int)(heard * 10 * s.speed / RATE) : 0;       /* (of the service's own, at any speed) */
+    return at;
 }
 
 void live_talker(int on, const char *item)

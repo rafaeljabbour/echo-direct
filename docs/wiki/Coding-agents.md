@@ -9,11 +9,12 @@ the room, tells you when it is done, and takes a task from you by voice.
 2. Paste the line it shows into a terminal on the computer where your coding agent runs, and answer its one question.
 3. The Echo says *"Your coding agents can reach you here now."*, and its page shows **Connected** with the computer's name.
 
-Start your coding agent anew after it. If the computer asks whether Python may be reached from the network, allow it for
-private networks. The Echo has to be in [direct mode](../direct.md) with an AI set up, in the same network as the computer.
+Start your coding agent anew after it. The Echo has to be in [direct mode](../direct.md) with an AI set up, where the
+computer can reach it.
 
 The line puts a small program, the desk, into `.echo-desk` in your home folder. It runs without a window and starts with
-the computer. `desk remove` in that folder takes all of it off again.
+the computer. It goes to the Echo by itself, so nothing has to be opened on the computer, and it works inside WSL too.
+`desk remove` in that folder takes all of it off again.
 
 ## What you can say
 
@@ -82,11 +83,11 @@ How it is protected, and what leaves the house: [Security](../SECURITY.md#coding
 
 - **The Echo says nothing when an agent waits.** You touched the keyboard in the last minute, the Echo is on
   **Do not disturb**, or the coding agent was started before you connected it.
-- **The agents speak, but "allow 47" does nothing.** The Echo cannot reach the computer: **AI** > **Connections** shows
-  it with "no answer". Allow Python in the computer's firewall, for private networks. A coding agent inside WSL is
-  reached only when WSL shares the computer's network (mirrored mode).
-- **The Echo has a new address.** Press **Connect a coding agent…** again and paste the new line. A new address of the
-  computer needs nothing.
+- **The page says "Off or away now".** The computer is off, asleep or in another network. Back again, it is there
+  within a minute, by itself. If it stays away though it is on, it was connected before 28 December 2026: press
+  **Connect a coding agent…** and paste the new line.
+- **The Echo has a new address.** The desk finds it by its name, within some minutes. Where the computer cannot look
+  up such names, as inside WSL, press **Connect a coding agent…** again and paste the new line.
 - **"Done" is not said.** One agent of the project still counts as working: one that set itself a time to go on never
   is done, and one that was ended hard counts for half an hour.
 - **The Echo says that the number is wrong.** Say it again as you heard it. After the third wrong one, answer at your
@@ -97,4 +98,5 @@ How it is protected, and what leaves the house: [Security](../SECURITY.md#coding
 ## Which coding agents
 
 Claude Code works: tried with the real one on Windows. Codex is built from its documentation and not run yet; it wants
-you to trust the new hooks once, under `/hooks`. The setup is tried on Windows and Linux, and written but not tried on macOS.
+you to trust the new hooks once, under `/hooks`. The setup is tried on Windows, Linux and inside WSL, and written but
+not tried on macOS.

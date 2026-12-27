@@ -25,7 +25,7 @@ behind `struct proto`, [`core.h`](../src/hassmic/core.h)).
 | Other Echos | [`direct_peers.c`](../src/hassmic/direct_peers.c) |
 | Radio, podcasts, sleep sounds, Music Assistant | [`direct_radio.c`](../src/hassmic/direct_radio.c), [`direct_podcast.c`](../src/hassmic/direct_podcast.c), [`direct_noise.c`](../src/hassmic/direct_noise.c), [`direct_music.c`](../src/hassmic/direct_music.c) |
 | Connections and calendars | [`direct_mcp.c`](../src/hassmic/direct_mcp.c), [`direct_calendar.c`](../src/hassmic/direct_calendar.c) |
-| Other programs | [`direct_serve.c`](../src/hassmic/direct_serve.c) |
+| Other programs | [`direct_serve.c`](../src/hassmic/direct_serve.c), and those that lend tools of their own: [`direct_held.c`](../src/hassmic/direct_held.c) |
 | Live conversations | [live.md](live.md) |
 
 ## Settings and state

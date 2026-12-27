@@ -10,6 +10,7 @@ const CONN_TROUBLE = { ...Object.fromEntries(Object.entries(DIR_TROUBLE).map(([k
 const connAll = (d = dir) => (d && d.connections) || [];
 const connSame = (a, b) => a.replace(/\/+$/, '') === b.replace(/\/+$/, '');
 const connIsHa = (url) => /\/api\/mcp(\/|$)/.test(url);
+const connIsHeld = (url) => url.startsWith('held:');        // a program that connected itself and comes to the Echo (direct_held.c): it has no address
 // What the Echo does itself: Home Assistant's own way of it only confuses an AI.  Off at first, its switches are there
 const CONN_HA_OFF = ['intent__HassCancelAllTimers', 'HassCancelAllTimers', 'llm__GetDateTime', 'GetDateTime'];
 // Web search: Exa's MCP server, whose search and reading need no key, up to a limit of theirs (https://exa.ai/docs/get-started/exa-mcp)
@@ -47,9 +48,9 @@ function connRow(c, i) {
   const on = h('input', { type: 'checkbox', id: `conn-on-${i}`, role: 'switch', 'aria-label': `Use ${c.title}` });
   on.checked = c.on; on.onchange = () => connChange((l) => { l[i].on = on.checked; }, `${c.title} ${on.checked ? 'on' : 'off'}`, at);
   return [h('div', { class: 'row info' },
-    h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, h('span', {}, c.title), c.on ? dirBadge(how) : h('span', { class: 'badge' }, 'Off')), h('div', { class: 'row-val' }, h('span', { class: 'row-val-sub' }, c.url), tools), connResult(c)),
+    h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, h('span', {}, c.title), c.on ? dirBadge(how) : h('span', { class: 'badge' }, 'Off')), h('div', { class: 'row-val' }, h('span', { class: 'row-val-sub' }, connIsHeld(c.url) ? 'A program that connected itself' : c.url), tools), connResult(c)),
     h('div', { class: 'ctl btns' }, dirUntrusted(how) && certBtn(`conn test ${i}`, c.url) || h('button', { id: `conn-test-${i}`, 'data-k': `conn test ${i}`, disabled: c.busy ? '' : null, 'aria-label': `Test ${c.title}`, onclick: () => connTest(i) }, 'Test'),
-      h('button', { id: `conn-change-${i}`, 'data-k': `conn change ${i}`, 'aria-label': `Change ${c.title}`, onclick: () => (connIsHa(c.url) ? connHaForm : connForm)(i) }, 'Change…'), h('label', { class: 'switch' }, on, h('span'))))]
+      connIsHeld(c.url) ? null : h('button', { id: `conn-change-${i}`, 'data-k': `conn change ${i}`, 'aria-label': `Change ${c.title}`, onclick: () => (connIsHa(c.url) ? connHaForm : connForm)(i) }, 'Change…'), h('label', { class: 'switch' }, on, h('span'))))]
     .concat(open ? connTools(c, i) : []);
 }
 // What came of the last look at it: the reason in words, and what to do
@@ -233,15 +234,16 @@ async function serveOff() {
   try { await dirPost('serve off'); toast('Other programs cannot use the Echo any more'); } catch (e) { toast(errText(e)); }
 }
 
-// ---------------------------------------------------------------- a coding agent on a computer (desk/): its program connects itself, both ways
+// ---------------------------------------------------------------- a coding agent on a computer (desk/): its program connects itself, and comes to the Echo for what is asked of it
 
 const agentHow = () => h('a', { href: 'https://github.com/rafaeljabbour/echo-direct/blob/main/docs/wiki/Coding-agents.md', target: '_blank', rel: 'noopener' }, 'What it can do');
 // What is pasted on the computer, [where, the line]: it fetches the program of this Echo's own version (SRC) and runs it with a code that works once
 const agentLines = (src, at, code) => [
   ['On Windows, in PowerShell', `powershell -NoProfile -c "& ([scriptblock]::Create((irm ${src}/desk/connect.ps1))) ${src} ${at} ${code}"`],
   ['On macOS or Linux, in a terminal', `curl -fsSL ${src}/desk/connect.sh | sh -s -- ${src} ${at} ${code}`]];
-const agentRow = () => { const all = dir.programs || [], src = dir.update.source; return h('div', { class: 'row info', id: 'dir-card-agents' },
-  h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, 'Coding agents'), all.length ? h('div', { class: 'row-val' }, `Connected: ${all.join(', ')}`) : null,
+const agentRow = () => { const all = dir.programs || [], here = all.filter((n) => dir.there.includes(n)), away = all.filter((n) => !here.includes(n)), src = dir.update.source; return h('div', { class: 'row info', id: 'dir-card-agents' },
+  h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, 'Coding agents'),
+    all.length ? h('div', { class: 'row-val' }, [here.length ? `Connected: ${here.join(', ')}` : '', away.length ? `Off or away now: ${away.join(', ')}` : ''].filter(Boolean).join('. ')) : null,
     h('p', { class: 'help' }, 'Claude Code or Codex on your computer asks in this room when it needs you, says when it is done, and takes a task by voice. ', agentHow(),
       src ? null : ' This Echo runs a version that is not published, so it has no line to connect one.')),
   h('div', { class: 'ctl btns' }, all.map((name) => dirBtn(`agent off ${name}`, all.length > 1 ? `Disconnect ${name}…` : 'Disconnect…', () => agentOff(name), { 'aria-label': `Disconnect ${name}` })),

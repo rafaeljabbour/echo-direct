@@ -1037,7 +1037,8 @@ alarms and reminders, a routine among what it deletes.
 ### Coding agents
 
 **AI** > **Coding agents** connects a computer both ways: it gets a token as above, and the Echo's AIs get its tools,
-as with a service under **Connections** ([Coding agents](wiki/Coding-agents.md)).
+as with a service under **Connections** ([Coding agents](wiki/Coding-agents.md)). The computer goes to the Echo for
+both. The Echo never goes to the computer.
 
 - **The code.** The button makes one of 128 random bits, for a browser that is logged in only. It works once and for
   ten minutes, a new one ends the one before, and the Echo keeps its hash, in memory. Somebody in your network
@@ -1047,9 +1048,13 @@ as with a service under **Connections** ([Coding agents](wiki/Coding-agents.md))
   from, so nobody can swap it later. Where the computer has no Python, it fetches one with uv, whose release is
   checked against a checksum that the same commit holds. It shows what it would change, and changes nothing
   without your yes at the keyboard.
-- **The tokens.** Each computer has its own, and **Disconnect** ends that one alone. The computer keeps them in
-  `.echo-desk/desk.json`, readable for you only. The Echo takes the computer's address from the request itself, and
-  a computer can move only its own connection. Like the page's token they cross your network unencrypted.
+- **The token.** Each computer has its own, and **Disconnect** ends that one alone, at once. The computer keeps it in
+  `.echo-desk/desk.json`, readable for you only. Like the page's token it crosses your network unencrypted. It goes
+  to the Echo's address alone, and should that address change, to the device that answers to the Echo's name in
+  your network.
+- **No open port.** The program on the computer listens for the computer itself only, for the coding agent's
+  messages. It waits at the Echo for what an AI asks of it. Each computer holds one place there, a wait ends after
+  half a minute, and what is not answered within some seconds is given up, so a computer cannot hold the Echo up.
 - **A voice** can allow only a command on your own list, once, and start a task only in a project you named, each
   with a number that the Echo said aloud a moment before. That number is never given to an AI, so nothing an AI
   read can allow or start anything. Three wrong numbers end it for ten minutes. Whoever hears the number can say it.

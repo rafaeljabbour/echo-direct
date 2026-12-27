@@ -31,6 +31,12 @@ What changed for people using the Echo, newest first. Details and measurements a
   answer found in the past conversations, and for what a coding agent sets.
 - **Your lists work as before.** A marked item is read aloud, taken off and added to like any other, and it is yours again once you say it anew or type it on the page.
   The price: "what is on my list, and turn off the lamp" leaves the lamp on when the list holds such an item and the AI reads the list first. It tells you to ask for the lamp by itself.
+## 2026-12-27 — Coding agents connect without a firewall question
+
+- **The computer goes to the Echo, and nothing has to be opened on it.** Until now the Echo went to the computer, so Windows asked whether Python may be reached from the network, and with the wrong answer
+  "allow 47" did nothing. That question is gone. A coding agent inside WSL, behind a firewall or on a guest network works the same way.
+- **The page shows whether the computer is there now**, or off or away. It comes back by itself after the Echo restarts or the computer wakes, and finds an Echo that got a new address by its name.
+- **A computer connected before this version** keeps speaking in the room, and is asked from the room only where that worked before. Press **Connect a coding agent…** and paste the new line once.
 
 ## 2026-12-27 — Wake up to the radio
 

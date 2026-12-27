@@ -157,6 +157,10 @@ the next piece of work up, and the end of a request leaves it clear only while t
 **Out: the Echo uses other services** (built, `direct_mcp.c`). It already works as a gateway: the AI is given the tools, and
 only the Echo holds the token. What is missing is signing in, for services without a fixed token.
 
+**A service that cannot be reached, but reaches the Echo** (built, `direct_held.c`): a program on a computer behind a firewall, such as
+the desk of the coding agents. It waits at `/mcp` for what is asked of it, and answers with a request of its own. It is a transport
+behind `direct_mcp.c`: its connection has an address that begins with `held:`, and nothing else knows.
+
 **In: other programs use the Echo** (built, `direct_serve.c`). The Echo offers its own tools at `/mcp`: say something, set a timer, play,
 announce. Claude Code, T3 Code or a script can use it. Off until switched on, with a token of its own, because
 whoever has it can speak in the room. Two things are not on offer: Drop In, which would open the microphones, and the tools of the services

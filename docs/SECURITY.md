@@ -1058,6 +1058,18 @@ both. The Echo never goes to the computer.
   from, so nobody can swap it later. Where the computer has no Python, it fetches one with uv, whose release is
   checked against a checksum that the same commit holds. It shows what it would change, and changes nothing
   without your yes at the keyboard.
+- **Its updates.** The desk on the computer brings itself to the Echo's version, and two have to agree before anything
+  runs. The Echo names a release and the checksum of the program in it; both are built into its signed software, and the
+  desk believes them only in an answer that proves the key. The project's releases on GitHub give the file, over
+  HTTPS, by the name of the release. The Echo names no address: the desk has it from the line you pasted. The new
+  program is tried first, and never replaces a newer one, or one you changed.
+  - *Somebody in your network without the key* gains nothing. They can hold an update up, as they can hold up anything.
+  - *Somebody who took over the Echo, or has its key,* cannot bring a program of their own to the computer: only one that
+    the project released, newer than the one there. They can keep updates away. For the rest it is as before: they can hand
+    tasks to the projects you named, answer your agents, and put another line on the page for you to paste.
+  - *Somebody who can change the project's releases on GitHub, but cannot sign the Echo's software,* gains nothing here:
+    the checksum differs. Whoever can do both can reach the computer, without a line being pasted. That is new, and it is
+    the trust the Echo's own updates have. To do without, take the `program` part out of `.echo-desk/desk.json`.
 - **The key.** The computer does what the Echo's answers say, and that can be a task for a coding agent. So each
   answer has to prove that the Echo sent it. The computer and the Echo share a key, which both make of the code and
   which is never sent. Every request carries a sum that only the key gives, over what is sent, a count and a random

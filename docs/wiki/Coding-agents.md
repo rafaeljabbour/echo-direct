@@ -16,6 +16,9 @@ The line puts a small program, the desk, into `.echo-desk` in your home folder. 
 the computer. It goes to the Echo by itself, so nothing has to be opened on the computer, and it works inside WSL too.
 `desk remove` in that folder takes all of it off again.
 
+**It updates itself.** When the Echo has a new version, the desk brings itself to the same one, once no agent has worked or
+asked for ten minutes. It never goes back to an older version, and it leaves your settings and your coding agent's as they are.
+
 ## What you can say
 
 | The Echo says, or you say | What happens |
@@ -110,6 +113,7 @@ How it is protected, and what leaves the house: [Security](../SECURITY.md#coding
 | `wait_s` | 90 | How long an answer is waited for. After that it is left to the screen, or to the agent that asked. |
 | `settle_s` | 30 | Seconds without work in a project before "done" is said. |
 | `read_back` | `true` | Whether the Echo reads aloud what an agent wrote. |
+| `quiet_s` | 600 | Seconds without anything from an agent before the desk updates itself. |
 
 ## When something goes wrong
 
@@ -120,8 +124,9 @@ How it is protected, and what leaves the house: [Security](../SECURITY.md#coding
   **Disconnect** was pressed: press **Connect a coding agent…** and paste the new line.
 - **The Echo has a new address.** The desk finds it by its name, within some minutes. Where the computer cannot look
   up such names, as inside WSL, press **Connect a coding agent…** again and paste the new line.
-- **`desk say` is an "invalid choice".** The desk was connected before 28 December 2026: update the Echo, press
-  **Connect a coding agent…** and paste the new line.
+- **The page says that the program on a computer is older**, or `desk say` is an "invalid choice". It was connected before
+  28 December 2026, somebody changed its `desk.py` by hand, or the new version did not work there (`desk.log` says why).
+  Press **Connect another…** and paste the line there once more.
 - **"Done" is not said.** One agent of the project still counts as working: one that set itself a time to go on never
   is done, and one that was ended hard counts for half an hour.
 - **The Echo says that the number is wrong.** Say it again as you heard it. After the third wrong one, answer at your

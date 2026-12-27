@@ -2,12 +2,20 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-28 — The program on your computer updates itself
+
+- **After an update of the Echo, the desk on your computer follows by itself.** That is the small program that connects your coding agents. There is nothing to press or paste.
+  It waits until no agent works or asks, tries the new version beside the old one, and changes over only when the new one has reached the Echo.
+- **One last time by hand:** a computer that you connected before this version needs **Connect another…** and the pasted line once more. The Echo's page tells you which one.
+- **Only a published release gets in.** The desk fetches it from the project's releases on GitHub, and takes it only if it is the very file that your Echo's signed software knows. A desk you changed yourself is left alone.
+- Tried on Windows with a pretend Echo. Not tried on macOS.
+
 ## 2026-12-27 — Your coding agent asks you out loud
 
 - **An agent can tell you something, or ask, by itself.** *"The agent in shop asks: Which database shall I use? Postgres or SQLite?"* Say "Alexa, answer shop: SQLite", and it goes on with your words.
   For the agent it is one command, `desk ask`, and `desk say` to only tell you something. Both are quiet while you are at the computer, and one question at a time is in the room.
 - **An answer is words, never a permission.** It reaches the agent marked as said by somebody in the room, and a command still waits for its number.
-- Press **Connect a coding agent…** once more after the update, to get the desk that knows it. Tried with spoken answers at a real Echo.
+- Tried with spoken answers at a real Echo.
 
 ## 2026-12-27 — "Five more minutes" is only today
 

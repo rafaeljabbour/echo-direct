@@ -34,8 +34,8 @@ static int refused(struct fault *f)
 /* It has no usual voice: the first of those that every account has */
 static int any_voice(const struct speech_ask *a, char voice[64], struct fault *f)
 {
-    char base[256]; size_t n = strlen(a->base), c = strlen(HERE); struct buf out = { 0 }; struct json j = { 0 };
-    snprintf(base, sizeof base, "%.*s", (int)(n >= c && !strcmp(a->base + n - c, HERE) ? n - c : n), a->base);
+    char base[256]; struct buf out = { 0 }; struct json j = { 0 };
+    base_without(a->base, HERE, base);
     if (wire_post(&(struct post){ .base = base, .path = "/v2/voices?page_size=1&voice_type=default", .auth = AUTH, .key = a->key, .headers = none,
                                   .connect_s = a->connect_s, .total_s = a->silent_s, .stop = a->stop }, NULL, &out, f)) { buf_free(&out); return refused(f); }
     voice[0] = 0;

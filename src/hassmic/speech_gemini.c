@@ -13,8 +13,7 @@ static const char *const headers[] = { "Content-Type: application/json", NULL };
 /* The address of its own API, and MODEL's METHOD there */
 static void place(const char *at, const char *model, const char *method, char base[256], char path[200])
 {
-    size_t n = strlen(at), c = strlen(GEMINI_CUT);
-    snprintf(base, 256, "%.*s", (int)(n >= c && !strcmp(at + n - c, GEMINI_CUT) ? n - c : n), at);
+    base_without(at, GEMINI_CUT, base);
     snprintf(path, 200, "/%s%s:%s", strncmp(model, "models/", 7) ? "models/" : "", model, method);
 }
 /* Why it gave nothing, "" where it does not say */

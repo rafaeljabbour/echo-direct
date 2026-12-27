@@ -229,3 +229,4 @@ void tool_put(struct buf *b, enum tool_style s, const char *name, const char *ab
     puts_(b, as[s].open); put_json(b, name); puts_(b, ",\"description\":"); puts_(b, about);
     puts_(b, as[s].params); puts_(b, params); puts_(b, as[s].close);
 }
+void base_without(const char *at, const char *cut, char out[256]) { size_t n = strlen(at), c = strlen(cut); snprintf(out, 256, "%.*s", (int)(n >= c && !strcmp(at + n - c, cut) ? n - c : n), at); }

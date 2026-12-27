@@ -77,9 +77,8 @@ static int parse(const struct buf *b, const struct model_list *l, struct model *
 }
 static int get(const struct job *a, const struct model_list *how, struct model **m)
 {
-    static const volatile int never = 0; char base[256]; struct fault f; struct buf out = { 0 }; size_t l = strlen(a->base), c = how->cut ? strlen(how->cut) : 0;
-    if (l < c || strcmp(a->base + l - c, how->cut ? how->cut : "")) c = 0;
-    snprintf(base, sizeof base, "%.*s", (int)(l - c), a->base);
+    static const volatile int never = 0; char base[256]; struct fault f; struct buf out = { 0 };
+    base_without(a->base, how->cut ? how->cut : "", base);
     int n = wire_post(&(struct post){ .base = base, .path = how->path, .auth = how->auth, .key = a->key, .headers = how->headers, .connect_s = 8, .total_s = 30, .stop = &never }, NULL, &out, &f) ? 0 : parse(&out, how, m);
     buf_free(&out);
     return n;

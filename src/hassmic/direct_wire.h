@@ -45,6 +45,7 @@ char *wire_text(const struct json *j, int t);           /* the same as a string 
 
 #define GEMINI_AUTH "x-goog-api-key: %s"
 #define GEMINI_CUT "/openai"                /* its own API is at the address of its OpenAI-style one without this */
+void base_without(const char *at, const char *cut, char out[256]);      /* the address AT without CUT, where it ends so */
 
 /* OpenAI's Realtime API, for a conversation as for a voice */
 #define OPENAI_AUTH "Authorization: Bearer %s"

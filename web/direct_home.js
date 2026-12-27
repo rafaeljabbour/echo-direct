@@ -1,7 +1,6 @@
 // Overview in direct mode: ready or not and why, who answers to which name, where speech is worked out, alarms, timers,
 // reminders and routines, the lists (direct_lists.js), the last trouble, and what to try.  What it shows is GET /api/direct (direct.js dirRefresh) and the page's
-// state; the countdowns run here between two answers.  And the wake word's card on the Wake word page: picking the word is
-// Home Assistant's select in the other modes.
+// state; the countdowns run here between two answers.
 
 let homeBox = null, homeTick = null, homeAsked = false, homeSig = '';
 
@@ -242,21 +241,6 @@ function directHomePaint() {
 // How hard the Echo works, on the System page
 let homeLoad = null;
 function loadRow() { homeLoad = h('div', { class: 'row-val' }); return infoRow('Processor', 'How busy it is, and how warm', null, null, null, homeLoad); }
-
-// ---------------------------------------------------------------- the Wake word page: which word
-
-let wakeWordBox = null;
-function directWakeCard() { wakeWordBox = h('div', { id: 'wake-word' }); directWakePaint(); return wakeWordBox; }
-function directWakePaint() {
-  if (!wakeWordBox) return;
-  const words = (dir && dir.wake) || [], on = words.filter((w) => w.on).map((w) => w.id);
-  const pick = async (id) => { try { await dirPost(`wake ${id}`); toast(`The Echo listens for “${homeWake()}” now`); } catch (e) { toast(errText(e)); } };
-  const sel = h('select', { id: 'wake-pick', 'data-k': 'wake', disabled: words.length < 2, onchange: () => pick(sel.value) }, words.filter((w) => !w.live).map((w) => h('option', { value: w.id }, w.name)));
-  if (on.length) sel.value = on[0];
-  const amazon = settingValue('wake_engine') === undefined || settingValue('wake_engine') === 'amazon';
-  keepFocus(wakeWordBox, () => wakeWordBox.replaceChildren(titled('Wake word', h('div', { class: 'row val' }, h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, h('label', { for: 'wake-pick' }, 'The Echo listens for')),
-    h('p', { class: 'help' }, !dir ? 'Reading…' : words.some((x) => x.live) ? `Say this word first, then your question. “${words.find((x) => x.live).name}” starts a live conversation (AI page)` : words.length > 1 ? 'Say this word first, then your question' : amazon ? ['This is the only one on the Echo. Amazon\'s others (Echo, Computer, …) come with ', h('a', { href: '#/models/davs' }, 'Download from Amazon'), '.'] : 'This is the only one its engine has.')), h('div', { class: 'ctl' }, sel)))));
-}
 
 // ---------------------------------------------------------------- Music Assistant's pairing token (the Music page)
 

@@ -2,6 +2,13 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-27 — Pick the wake word on the page, in your language
+
+- **Tap the word that wakes the Echo.** The Wake word page lists every word on the Echo with its language, such as "Alexa, German (Germany)" or "Computer, English (United States)". Amazon's model for your language hears you better than the US English one the Echo comes with; get it with **Download from Amazon**.
+- With Home Assistant it is the same choice as its "Wake word" select: each shows what the other picked. It stays over restarts and updates.
+- **Never a deaf Echo.** If a word's model does not load, or is no longer on the Echo, "Alexa" listens instead, and the Wake word page and the Overview say which word failed.
+- Tried on pretend Echos with stand-in models; Amazon's real models need a real Echo.
+
 ## 2026-12-27 — A routine minds its own business
 
 - **What you planned is done by itself, whatever was just spoken of.** A routine used to come with the last minutes' conversation. On a real Echo "How warm is it outside?" at its time also started an audiobook, because somebody had

@@ -27,7 +27,6 @@ char *direct_give(void);                    /* ours to all other Echos: peers_gi
 int  direct_try(const char *what);          /* "listen", "speak" (or either with "-backup"), a route's number, "live-" and that or "connection-" and its number, tried in the background: direct_status
                                                has the outcome.  -1: there is no such entry */
 int  direct_speech(const char *where);      /* "home", "cloud" or "saved": which speech service comes first.  0, or -1 */
-int  direct_wake(const char *id);           /* the wake word to listen for, by its id in direct_status.  0, -1: none of that id, -2: it is the live conversations' */
 int  direct_connect(int direct);            /* direct mode or Home Assistant from the next start, and that start now.  -1 not
                                                written, -2 no AI set up yet */
 void direct_unlearn(void);                  /* what people said and no AI looked through yet is let go, also where one is at it: everything is to be forgotten, or nothing learned.  Before what is known goes */

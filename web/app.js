@@ -1461,7 +1461,6 @@ const PAGE_BUILD = {
   voice: (el, list) => { el.append(flow(settingCards(list.filter((s) => !soundSwitch(s.name) || s.name === 'wake_sound'), 'voice'))); el.append(h('div', { class: 'ringd' }, soundsCard(), packsCard())); },   // laid out as lights' ring designs
   wake: (el, list) => {
     el.append(wakeWordsCard());
-    if (state.direct) el.append(directWakeCard());         // direct_home.js: Home Assistant's select has it otherwise
     const clipSet = list.find((x) => x.name === 'wake_clips');
     el.append(flow([...settingCards(list.filter((x) => x !== clipSet), 'wake'), clipSet ? clipsCard(clipSet) : null].filter(Boolean)));
     buildWake(el);
@@ -1681,7 +1680,6 @@ const FINDABLE = [
   ['Connections', 'ai', 'dir-card-connect', 'home assistant devices lights mcp tools calendar google outlook icloud', () => state.direct],
   ['Radio', 'ai', 'dir-card-radio', 'stations internet music favorites favourites', () => state.direct],
   ['Switch to Home Assistant', 'ai', 'dir-card-switch', 'mode esphome', () => state.direct],
-  ['Wake word', 'wake', 'wake-word', 'alexa echo computer name', () => state.direct],
   ['Wake word', 'wake', 'wake-word', 'alexa echo computer name language'],
   ['Compare and copy settings', 'compare', '', 'matrix sync differences other echos same'],
   ['Your Echos', 'echos', '', 'network arbitration key pairing'],
@@ -2038,19 +2036,19 @@ function renderWakeWords() {
   const warn = !lost ? null : callout('warn', h('p', {}, h('b', {}, lost.gone ? `\u201c${lost.id}\u201d is no longer on this Echo. ` : `\u201c${was ? wakeTitle(was) : lost.id}\u201d did not load. `),
     `The Echo listens for \u201c${wakeTitle(first)}\u201d instead. `, amazon ? ['Get it again with ', files(), ', or pick another word.'] : 'Pick another word.'));
   const cards = words.map((w) => {
-    const on = w.on && !w.second, fixed = w.second || !!wakeBusy;       // the second word is Home Assistant's to pick
+    const on = w.on && !w.second, fixed = w.second || !!wakeBusy;       // the second word is Home Assistant's to pick (in direct mode the AI page's: it starts a live conversation)
     const pick = () => { if (!on && !fixed) wakeUse(w); };
     return h('div', { class: 'mode' + (on ? ' on' : '') + (w.second ? ' fixed' : ''), role: 'radio', tabindex: '0', 'aria-checked': String(on), 'aria-disabled': String(!!w.second), 'data-k': `wake ${w.id}`, onclick: pick,
       onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } } },
       wakeBusy === w.id ? h('span', { class: 'spin' }) : h('span', { class: 'radio' }),
       h('div', { class: 'mode-body' },
         h('div', { class: 'mode-head' }, h('b', {}, wakeBare(w)),
-          w.second ? h('span', { class: 'badge' }, 'Wake word 2') : lost && !lost.gone && lost.id === w.id ? h('span', { class: 'badge bad' }, 'Did not load') : null),
+          w.second ? h('span', { class: 'badge' }, state.direct ? 'Starts a live conversation' : 'Wake word 2') : lost && !lost.gone && lost.id === w.id ? h('span', { class: 'badge bad' }, 'Did not load') : null),
         w.lang ? h('p', { class: 'mode-sub' }, langName(w.lang) + (w.own ? ' \u00b7 came with the Echo' : '')) : null));
   });
   keepFocus(wakeBox, () => wakeBox.replaceChildren(h('div', { class: 'sub-head' }, 'Word'), h('div', { class: 'row wide' },
     h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, 'Wake word'),
-      h('p', { class: 'help' }, 'What you say to wake the Echo. Home Assistant\'s \u201cWake word\u201d select is the same choice.')),
+      h('p', { class: 'help' }, state.direct ? 'What you say to wake the Echo, before your question.' : 'What you say to wake the Echo. Home Assistant\'s \u201cWake word\u201d select is the same choice.')),
     ...[warn].filter(Boolean),
     h('div', { class: 'ctl' }, h('div', { class: 'mode-pick' }, h('div', { class: 'modes words', role: 'radiogroup', 'aria-label': 'Wake word' }, cards),
       amazon ? h('p', { class: 'help' }, 'More words (Echo, Computer, \u2026) and \u201cAlexa\u201d for your language: ', files(), '.') : null)))));

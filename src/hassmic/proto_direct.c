@@ -738,15 +738,7 @@ void wake_apply(void)
     pthread_mutex_unlock(&core_lock);
 }
 
-/* The wake word: Home Assistant's select picks it in the other modes, here the page does */
-int direct_wake(const char *id)
-{
-    pthread_mutex_lock(&core_lock);
-    int i = word_at(id), k = word_at(live_word), rc = i < 0 ? -1 : i == k ? -2 : 0;
-    if (!rc) { if (k >= 0) core_wake_set((int[]){ i, k }, 2); else core_wake_word(i); }
-    pthread_mutex_unlock(&core_lock);
-    return rc;
-}
+/* (which word wakes the Echo is the page's shared choice, web.c wake_api: it keeps this second one) */
 void status_wake(struct buf *b)
 {
     const struct core_wake_word *w; int act[CORE_WAKE_ACTIVE_MAX];

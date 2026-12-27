@@ -358,7 +358,10 @@ def main():
         print("ok   'test live' offers what a conversation does; tools the provider refuses are left out, until they change")
         first = next(w["id"] for w in get()["wake"] if w["on"]); other = next(w["id"] for w in get()["wake"] if not w["on"])
         keep["routes"][1]["live"]["wake"] = other; n = len(sessions); st, d = save(keep); assert len(sessions) == n and st == 200 and [w["id"] for w in d["wake"] if w["on"]] == [first] and [w["id"] for w in d["wake"] if w.get("live")] == [other], d
-        assert KEY in [k["key"] for k in json.load(open(f("direct.json")))["keys"]] and post(b"wake " + other.encode())[0] == 400
+        use = lambda word: b.call("POST", "/api/wake/use", word.encode())[0]; on = lambda: ([w["id"] for w in get()["wake"] if w["on"]], [w["id"] for w in get()["wake"] if w.get("live")])
+        assert KEY in [k["key"] for k in json.load(open(f("direct.json")))["keys"]] and use(other) == 400 and on() == ([first], [other]), on()      # (the live word is not the word for questions as well)
+        third = next(w["id"] for w in get()["wake"] if w["id"] not in (first, other)); assert use(third) == 200 and on() == ([third], [other]), on()     # another word for questions: the live one stays beside it
+        assert use(first) == 200 and on() == ([first], [other]), on()
         print("ok   the page: tried without a word spoken, saved with its key kept, what makes no sense refused")
         # ------------------------------------------------------------ its own wake word, always live
         until(lambda: "trying" not in json.dumps(get()), "what that save tests")

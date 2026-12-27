@@ -42,7 +42,8 @@ def main():
     write("direct-usage", "2020-01\n9 0 Haiku\n")
     try:
         proc = run("direct"); b = Browser(WEB); kept = lambda: [x["number"] for x in json.loads(word("direct-timers.json"))]
-        for body in (b"cancel 1", b"cancel 0", b"wake alexa", b"pairing"): assert req(WEB, "POST", "/api/direct", body)[0] == 401
+        for body in (b"cancel 1", b"cancel 0", b"pairing"): assert req(WEB, "POST", "/api/direct", body)[0] == 401
+        assert req(WEB, "POST", "/api/wake/use", b"alexa")[0] == 401
         assert req(WEB, "GET", "/api/direct")[0] == 401 and kept() == [1, 2, 3, 4], "unsigned: let in"
         stranger = b.headers("POST", "/api/direct", b"cancel 1"); assert req(WEB, "POST", "/api/direct", b"cancel 1", stranger)[0] == 401 and kept() == [1, 2, 3, 4], "a browser nobody approved: let in"
         assert b.login_with_button(proc), "no login"
@@ -74,9 +75,11 @@ def main():
         a = post(b"speech home")[1]; assert (a["hears"], a["speaks"]) == ("home", "cloud"), a
         print("ok   where speech goes now: as set, and after another wish")
         w = d["wake"]; assert w and all(x["id"] and x["name"] for x in w) and sum(x["on"] for x in w) == 1, w
-        other = next((x["id"] for x in w if not x["on"]), w[0]["id"]); st, a = post(b"wake " + other.encode()); assert st == 200 and [x["id"] for x in a["wake"] if x["on"]] == [other], a
-        for bad in (b"wake ", b"wake nobody", b"wake ../x", b"wake " + b"x" * 900): st, a = post(bad); assert st == 400 and a["error"] and [x["id"] for x in get()["wake"] if x["on"]] == [other], (bad, a)
-        print(f"ok   the wake word is picked here ({len(w)} to pick from); an unknown one is refused")
+        def use(word): st, _, out = b.call("POST", "/api/wake/use", word); return st, json.loads(out)      # the page's choice for every mode (web.c wake_api, tests/fake_web_wake.py)
+        other = next((x["id"] for x in w if not x["on"]), w[0]["id"]); st, a = use(other.encode()); assert st == 200 and [x["id"] for x in get()["wake"] if x["on"]] == [other], a
+        for bad in (b"", b"nobody", b"../x", b"x" * 900): st, a = use(bad); assert st == 400 and a["error"] and [x["id"] for x in get()["wake"] if x["on"]] == [other], (bad, a)
+        assert post(b"wake " + other.encode())[0] == 400, "a second way to pick the wake word"
+        print(f"ok   the wake word picked on the Wake word page ({len(w)} to pick from) is the one here; an unknown one is refused")
         st, a = post(b"pairing"); sealed, nonce = bytes.fromhex(a["pairing"]["sealed"]), bytes.fromhex(a["pairing"]["nonce"])
         token = b.seal2(b.ctr, sealed, b"hassmic seal back 3", nonce).decode(); logged = re.search(r"pairing token (SP:0\S+)", word("log"))[1]
         assert st == 200 and token == logged and token not in json.dumps(a) and b"SP:0" not in sealed, "not the token, or in clear"

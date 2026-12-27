@@ -15,7 +15,6 @@
  *   "update look" | "update install"   the newest version on the channel "Online updates" (update.c): "update" of GET has how it goes
  *   "disconnect"      the phones connected by Bluetooth let go (a2dp_leave_now)
  *   "copy"            all that "save" sets goes to the other Echos of the network, sealed -> peers_give()
- *   "wake <id>"       the wake word ("wake" of GET)
  *   "pairing"         this Echo's Sendspin pairing token, for Music Assistant, as a secret; direct mode only: with Home Assistant that
  *                     hands it over (proto_esphome.c)
  *   "learn on" | "learn off"   the AI keeps facts by itself once a conversation is over ("learns")
@@ -283,11 +282,6 @@ static void serve_program(const char *ask, struct direct_done *d)
     else if (serve_forget(ask + 13)) REFUSE(d, "it is gone already");
     if (!d->err[0]) fprintf(stderr, "web: %s\n", d->name ? "a program may connect itself to this Echo, within ten minutes" : "a program that connected itself was let go");
 }
-static void wake(const char *ask, struct direct_done *d)
-{
-    int rc = direct_wake(ask + 5);
-    if (rc) REFUSE(d, rc == -2 ? "that word starts a live conversation: choose another one for that first" : "this Echo has no such wake word");
-}
 static void connect_to(const char *ask, struct direct_done *d)
 {
     int rc = direct_connect(ask[8] == 'd');
@@ -302,7 +296,7 @@ static const struct kind { const char *words; void (*run)(const char *ask, struc
     { "learn on", learn, ALONE }, { "learn off", learn, ALONE }, { "past on", past, ALONE }, { "past off", past, ALONE }, { "past forget", past, ALONE },
     { "calendar add ", calendar, SEALED }, { "calendar remove ", uncalendar, MORE }, { "trust ", trust, MORE }, { "untrust ", trust, MORE },
     { "update look", update, ALONE }, { "update install", update, ALONE }, { "copy", copy, ALONE }, { "disconnect", disconnect, ALONE },
-    { "pairing", pairing, ALONE }, { "serve on", serve, ALONE }, { "serve off", serve, ALONE }, { "serve code", serve_program, ALONE }, { "serve forget ", serve_program, MORE }, { "wake ", wake, MORE },
+    { "pairing", pairing, ALONE }, { "serve on", serve, ALONE }, { "serve off", serve, ALONE }, { "serve code", serve_program, ALONE }, { "serve forget ", serve_program, MORE },
     { "connect direct", connect_to, ALONE }, { "connect ha", connect_to, ALONE },
 };
 static const struct kind *kind_of(const char *ask)

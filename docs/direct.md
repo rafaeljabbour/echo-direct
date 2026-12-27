@@ -30,6 +30,8 @@ The rest is on the **AI** page:
   speech" change which comes first.
 - **Your place** is for the weather. **Instructions** say how the AIs talk, in your own words.
 - **A model or voice that was retired** is replaced by a similar one of the same service, and the page says so.
+- **Another wake word, or "Alexa" for your language**, is on the **Wake word** page: tap it under **Word**. Amazon's other words come with
+  **Download from Amazon** on the Wake word files page. If a word's model does not load, "Alexa" listens and the page says so. More: [Wake words](wiki/Wake-words.md).
 - **Switch to Home Assistant** lets Home Assistant answer instead.
 
 **Age limits.** Google wants users of its API to be [18 or older](https://ai.google.dev/gemini-api/terms), and no use in a service that people under 18 are likely to use.

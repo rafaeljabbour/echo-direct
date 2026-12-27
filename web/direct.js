@@ -653,7 +653,7 @@ const dirMore = () => [
 ];
 
 function dirPaint() {
-  directHomePaint(); directWakePaint();                    // direct_home.js
+  directHomePaint();                    // direct_home.js
   if (!dirBox || !dir) return;
   // nothing new: nothing drawn anew, or a color being picked would lose its box every 15 s
   const t = dir.trouble, sig = JSON.stringify([{ ...dir, timers: 0, trouble: t && { ...t, ago_s: dirAgo(t.ago_s) } }, Object.values(dirLists).map((l) => l.voices)]);

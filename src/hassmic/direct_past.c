@@ -39,8 +39,9 @@ static void lines(void (*each)(void *arg, const char *line, const struct json *j
 int past_on(void) { char p[300]; state_path(p, sizeof p, "direct-past-off"); return access(p, F_OK) != 0; }
 #define ASIDES 10
 #define ASIDE_MS (24 * 3600 * 1000LL)
-static struct aside { const char *kind; char text[TEXT + 1]; long long at; int home, outside; } aside[ASIDES]; static int asides;       /* the oldest first; at: limit_now().  lock */
-static int empty(void) { char p[300]; asides = 0; state_path(p, sizeof p, "direct-past"); count = 0; oldest = 0; return unlink(p) && !access(p, F_OK) ? -1 : 0; }
+static struct aside { char kind[24], text[TEXT + 1], *more; long long at; int home, outside; } aside[ASIDES]; static int asides;       /* the oldest first; at: limit_now().  lock */
+static void aside_drop(void) { free(aside[0].more); memmove(aside, aside + 1, sizeof *aside * (size_t)--asides); }       /* the oldest */
+static int empty(void) { char p[300]; while (asides) aside_drop(); state_path(p, sizeof p, "direct-past"); count = 0; oldest = 0; return unlink(p) && !access(p, F_OK) ? -1 : 0; }
 int past_switch(int on)
 {
     char p[300]; state_path(p, sizeof p, "direct-past-off");
@@ -76,12 +77,12 @@ static void shorten(char t[TEXT + 1], const char *s)
     memcpy(t, s, n); t[n] = 0;
 }
 static void put_text(struct buf *b, const char *s) { char t[TEXT + 1]; shorten(t, s); put_json(b, t); }
-void past_aside(const char *kind, const char *text, int home, int outside)
+void past_aside(const char *kind, const char *text, const char *more, int home, int outside)
 {
     pthread_mutex_lock(&lock);
     if (past_on()) {
-        if (asides == ASIDES) memmove(aside, aside + 1, sizeof *aside * (size_t)--asides);
-        struct aside *x = &aside[asides++]; *x = (struct aside){ .kind = kind, .at = limit_now(), .home = home, .outside = outside }; shorten(x->text, text);
+        if (asides == ASIDES) aside_drop();
+        struct aside *x = &aside[asides++]; *x = (struct aside){ .more = more ? strdup(more) : NULL, .at = limit_now(), .home = home, .outside = outside }; snprintf(x->kind, sizeof x->kind, "%s", kind); shorten(x->text, text);
     }
     pthread_mutex_unlock(&lock);
 }
@@ -95,7 +96,7 @@ static void put_asides(struct tool_call *c)
         const struct aside *x = &aside[i];
         if (now - x->at > ASIDE_MS || !talk_may(x->home, c->home)) continue;
         local_time(time(NULL) - (time_t)((now - x->at) / 1000), &tm); strftime(when, sizeof when, "%A %Y-%m-%d %H:%M", &tm);
-        putf(b, "%s{\"when\":\"%s\",\"kind\":\"%s\",\"text\":", n++ ? "," : "", when, x->kind); put_json(b, x->text); puts_(b, "}"); c->outside |= x->outside;
+        putf(b, "%s{\"when\":\"%s\",\"kind\":\"%s\",\"text\":", n++ ? "," : "", when, x->kind); put_json(b, x->text); if (x->more) puts_(b, x->more); puts_(b, "}"); c->outside |= x->outside;
     }
     pthread_mutex_unlock(&lock);
     puts_(b, "]");

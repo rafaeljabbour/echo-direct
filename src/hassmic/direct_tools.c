@@ -191,7 +191,7 @@ static const struct tool { const char *name, *about, *params; int users, (*when)
     { "phone_setup", "For when the user wants something sent to their phone, or the phone to ring: neither works yet, and this tells how to set it up.", NO_PARAMS, ASKS | FOR_LIVE, phone_unset, 0, .run = phone_setup_tool },
     { "past_conversations", "Looks up what the people here and you, or another AI of this speaker, said to each other in the last 30 days, here or at another Echo of the home: the twenty that fit best. Only when the user comes back to something you do not see "
       "(\"what was that restaurant you told me about yesterday?\"). What it was then may have changed since. It also has what each speaker said or rang for by itself in the last day (reminders, timers, announcements, routines): "
-      "for \"what was that?\", \"what did I miss?\", \"did you remind me?\".",
+      "for \"what was that?\", \"what did I miss?\", \"did you remind me?\", \"did my morning routine work?\".",
       "{\"type\":\"object\",\"properties\":{\"search\":{\"type\":\"string\",\"description\":\"A few words that were probably said, in the language it was said in, such as: restaurant dinner pizza. Leave out for the newest\"},"
       "\"days\":{\"type\":\"integer\",\"description\":\"From how many days ago on: 0 today, 1 since yesterday, up to 30\"}}}", ASKS | FOR_LIVE, past_on, 2, .run = past_tool },
     { "notice", "Keeps the lasting facts of a conversation, each one by itself. Most conversations have none: then the list is empty.",
@@ -508,9 +508,32 @@ char *tools_answer(const char *name, const struct json *j, int a)
     if (s && !s[strspn(s, " \n\t")]) { free(s); s = NULL; }
     return s;
 }
+static int is_failed(const struct json *j, int t) { return json_type(j, t) == J_OBJ && (json_get(j, t, "error") >= 0 || json_bool(j, json_get(j, t, "failed"), 0)); }
+/* TOLD says that it was not done; of what was asked of several Echos ("here", and each room): at none of them */
+static int told_failed(const char *told)
+{
+    struct json j = { 0 }; int n = 0, bad = 0;
+    if (!told || json_parse(&j, told, strlen(told)) || json_type(&j, 0) != J_OBJ) { json_free(&j); return 0; }
+    if (is_failed(&j, 0)) bad = n = 1;
+    else for (int k = json_first(&j, 0); k >= 0; k = json_next(&j, 0, json_next(&j, 0, k))) { n++; bad += is_failed(&j, json_next(&j, 0, k)); }
+    json_free(&j);
+    return n && bad == n;
+}
 void tools_did(struct buf *did, const char *name, const struct tool_call *c, const char *told)
 {
     const struct json *const j = c->j; const int a = c->a; puts_(did, did->n ? ",{\"name\":" : "{\"name\":"); put_json(did, name); puts_(did, ",\"args\":");
     if (json_type(j, a) == J_OBJ) put(did, j->s + j->t[a].start, (size_t)(j->t[a].end - j->t[a].start)); else puts_(did, "{}");
-    puts_(did, ",\"told\":"); put_json(did, told ? told : ""); puts_(did, c->after ? ",\"after\":true" : ""); puts_(did, c->outside ? ",\"outside\":true}" : "}");
+    puts_(did, ",\"told\":"); put_json(did, told ? told : ""); puts_(did, c->failed || told_failed(told) ? ",\"failed\":true" : ""); puts_(did, c->after ? ",\"after\":true" : ""); puts_(did, c->outside ? ",\"outside\":true}" : "}");
+}
+int tools_steps(const char *did, struct buf *b)
+{
+    struct buf all = { 0 }; struct json j = { 0 }; int n = 0, failed = 0;
+    puts_(&all, "["); puts_(&all, did ? did : ""); puts_(&all, "]"); puts_(b, ",\"steps\":[");
+    if (!all.bad && !json_parse(&j, all.p, all.n)) JSON_EACH(&j, 0, k) {
+        const int bad = json_bool(&j, json_get(&j, k, "failed"), 0); char *name = wire_string(&j, json_get(&j, k, "name")), why[300] = "";
+        puts_(b, n++ ? ",{\"tool\":" : "{\"tool\":"); put_json(b, name ? name : ""); puts_(b, bad ? ",\"failed\":" : ",\"worked\":true}"); free(name);
+        if (bad) { failed++; json_str(&j, json_get(&j, k, "told"), why, sizeof why); put_json(b, why); puts_(b, "}"); }
+    }
+    puts_(b, "]"); json_free(&j); buf_free(&all);
+    return failed;
 }

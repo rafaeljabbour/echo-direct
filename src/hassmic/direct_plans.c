@@ -54,17 +54,18 @@ static const char *const days[] = { "sun", "mon", "tue", "wed", "thu", "fri", "s
  * was due while the Echo was off; 0: always.  words: what is said, with the text (timed: its time) in its place; none: the text as it is.
  * called: what is said before it rings, of one that the user gave a name.  as: what the Echo's own is called when somebody asks what that was.  silent: without a voice it is not
  * rung for either.  late: what is said in the place of `words` SAID_LATE_S after its time or later, with that time.  keeps: without a voice it rings once and stays, and is said when
- * there is one again, until it is late_s old.  label: its words are no sentence to say but what it is for, a word or two that the tools call "label" */
+ * there is one again, until it is late_s old.  left: when it was due and was not carried out, whole or in part, this is said in its place, with its time: `unsaid` until then, for LEFT_S.  label: its words are no sentence to say but what it is for, a word or two that the tools call "label" */
 enum { NO_RING, RINGS_ONCE, RINGS_ON };     /* both stay here until the ring was ended.  Once: a restart ends it too, and nothing waits for it.  On: it rings on after one */
 #define SAID_LATE_S 300
 #define LABEL 60                            /* bytes of one */
 #define AGAIN_S 600                         /* a reminder until it is done: said again so much later, */
 #define SAID_MOST 5                         /* so many times in all; as long after the last one it is given up */
+#define LEFT_S (12 * 3600)                  /* so long somebody is told that a routine was not carried out; it can be asked for later (past_aside) */
 #define UNSAID_S 60                         /* no voice: the next try so much later, twice as long after each, a quarter of an hour at most */
-static const struct kind { const char *name; int rings, ring_s, on_s, late_s, timed; enum own words, called; const char *as; int silent; enum own late; int keeps, label; } kinds[] = {
+static const struct kind { const char *name; int rings, ring_s, on_s, late_s, timed; enum own words, called; const char *as; int silent; enum own late; int keeps, label; enum own left; } kinds[] = {
     [ITEM_TIMER] = { "timer", .rings = RINGS_ONCE, .late_s = 12 * 3600, .called = OWN_TIMER_DONE, .label = 1 },
     [ITEM_REMINDER] = { "reminder", .late_s = 12 * 3600, .words = OWN_REMINDER, .late = OWN_REMINDER_LATE, .keeps = 1 },
-    [ITEM_ROUTINE] = { "routine", .late_s = 15 * 60 },               /* what belongs to the morning is not done at noon */
+    [ITEM_ROUTINE] = { "routine", .late_s = 15 * 60, .left = OWN_PLANNED_LEFT },       /* what belongs to the morning is not done at noon */
     [ITEM_ALARM] = { "alarm", .rings = RINGS_ON, .ring_s = 10 * 60, .on_s = 3600, .late_s = 12 * 3600, .timed = 1,       /* later than that it wakes nobody in time any more; an hour as a clock radio (Sony's ICF-C1) */
                      .words = OWN_ALARM_MISSED, .called = OWN_ALARM_NAME, .label = 1 },
     [ITEM_ALERT] = { .words = OWN_TWICE, .as = "alert" },
@@ -83,16 +84,26 @@ static struct plans_hooks hook;
 static int own(const struct item *t) { return kinds[t->kind].name != NULL; }
 static int owns(void) { int n = 0; for (int i = 0; i < nitems; i++) n += own(&items[i]); return n; }
 
-/* It is said, or rings now.  Of a routine only its answer is kept, by who has that (proto_direct.c) */
-static void aside(const struct item *t, int missed_) { const struct kind *k = &kinds[t->kind]; if (t->kind != ITEM_ROUTINE) past_aside(missed_ ? "missed alarm" : k->name ? k->name : k->as, t->text, t->home, t->outside); }
+/* It is said, or rings now, or was MISSED_: that with its time.  Of a routine that was carried out its answer is kept, by who has that (proto_direct.c) */
+static void when(struct buf *b, time_t t);
+static void aside(const struct item *t, int missed_)
+{
+    const struct kind *k = &kinds[t->kind]; char kind[24]; struct buf more = { 0 };
+    snprintf(kind, sizeof kind, "%s%s", missed_ ? "missed " : "", k->name ? k->name : k->as);
+    if (missed_) { puts_(&more, ",\"its_time\":"); when(&more, t->snoozed ? t->snoozed : t->due); puts_(&more, ",\"why\":\"the speaker was off or busy then, or did not know the time\""); }
+    past_aside(kind, t->text, more.bad ? NULL : more.p, t->home, t->outside); buf_free(&more);
+}
 
 static time_t at(const struct item *t) { return t->snoozed ? t->snoozed : t->due; }
 static int missed(const struct item *t, time_t now) { const struct kind *k = &kinds[t->kind]; return k->rings && k->words && !t->began && now - at(t) > k->ring_s; }
 static int one_rings(void) { int n = 0; for (int i = 0; i < nitems; i++) n |= items[i].rings && kinds[items[i].kind].rings == RINGS_ON; return n; }
 /* T rings, or was told to ring again a little later.  What is said of it then is said of this ring: it ends or moves, and what comes again stays as it was set */
 static int in_its_ring(const struct item *t) { return t->rings || t->snoozed; }
+static int hushed(void) { pthread_mutex_lock(&core_lock); int on = core_dnd(-1); pthread_mutex_unlock(&core_lock); return on; }
+/* T was not carried out, and that is still to be told: nobody is woken for it */
+static int is_left(const struct item *t) { return kinds[t->kind].left && t->unsaid; }
 /* T has its time and waits to be said.  What the user planned waits for an alarm that rings: nobody is told the weather before they are awake */
-static int to_say(const struct item *t, time_t now) { return at(t) <= now && t->later <= now && (!kinds[t->kind].rings || missed(t, now)) && !(own(t) && one_rings()); }
+static int to_say(const struct item *t, time_t now) { return at(t) <= now && t->later <= now && (!kinds[t->kind].rings || missed(t, now)) && !(own(t) && one_rings()) && !(is_left(t) && hushed()); }
 
 static struct repeat weekly(int set) { return (struct repeat){ .unit = REPEAT_WEEKS, .every = 1, .days = set }; }
 static void again(struct buf *b, const struct repeat *r) { puts_(b, "\""); if (r->unit) repeat_put(b, r); else puts_(b, "once"); puts_(b, "\""); }     /* as set_reminder takes it */
@@ -243,7 +254,15 @@ static void *watch(void *arg)
                 if (!on) { over(i--, now); changed = 1; }
                 continue;
             }
-            const struct kind *k = &kinds[t.kind]; int late = t.began ? now - t.began >= k->on_s : k->late_s && now - at(&t) > k->late_s;
+            const struct kind *k = &kinds[t.kind];
+            if (k->left && (t.unsaid || now - at(&t) > k->late_s)) {      /* not carried out: its newest time counts, which may be for now */
+                int minute = t.minute; time_t due = t.due, next;
+                while ((next = repeat_next(&t.again, due, &minute, due, 0)) != (time_t)-1 && next <= now) due = next;
+                if (due != t.due) { items[i].due = t.due = due; items[i].minute = minute; items[i].unsaid = t.unsaid = items[i].tries = 0; items[i].later = t.later = 0; changed = 1; }
+                if (!t.unsaid && now - due > k->late_s) { fprintf(stderr, "direct: a %s was due long ago: left out\n", k->name); items[i].unsaid = t.unsaid = changed = 1; aside(&t, 1); }
+                if (t.unsaid) { if (now - due > LEFT_S) over(i--, now), changed = 1; else waits |= to_say(&t, now); continue; }
+            }
+            int late = t.began ? now - t.began >= k->on_s : k->late_s && now - at(&t) > k->late_s;
             if (!late && t.said >= SAID_MOST) { phone_not_done(t.text); over(i--, now); changed = 1; continue; }
             if (!late && t.unsaid && t.again.unit) {       /* its next time came while it waits for a voice: it rings for that one, and that one will be said */
                 int minute = t.minute; const time_t next = repeat_next(&t.again, t.due, &minute, t.due, 0);
@@ -261,7 +280,7 @@ static void *watch(void *arg)
                 continue;
             }
             changed = 1;
-            if (late) over(i--, now); else { items[i].rings = 1; aside(&t, 0); }
+            if (late) { if (!t.unsaid && !t.began) aside(&t, 1); over(i--, now); } else { items[i].rings = 1; aside(&t, 0); }
             pthread_mutex_lock(&core_lock);
             if (late) core_timer_cancelled(id); else core_timer_finished(id, t.text, t.total);
             pthread_mutex_unlock(&core_lock);
@@ -300,24 +319,25 @@ int plans_next(char *words, size_t cap, enum item_kind *kind, int *home)
     if (t) {
         char then[40]; struct tm tm; local_time(at(t), &tm); strftime(then, sizeof then, "%H:%M", &tm); const struct kind *k = &kinds[t->kind];
         n = t->number; *kind = t->kind; *home = t->home;
-        if (k->late && now - at(t) >= SAID_LATE_S) own_say(words, cap, k->late, then, t->text);
+        if (is_left(t)) { own_say(words, cap, k->left, then, t->text); *kind = ITEM_NOTE; }
+        else if (k->late && now - at(t) >= SAID_LATE_S) own_say(words, cap, k->late, then, t->text);
         else if (k->words) own_say(words, cap, k->words, k->timed ? then : t->text, NULL); else snprintf(words, cap, "%s", t->text);
     }
     pthread_mutex_unlock(&items_lock);
     return n;
 }
 /* (Saying it took a moment: one that was moved to later meanwhile, or cancelled and its number given to a new one, has its time still to come) */
-void plans_said(int number, int aloud)
+void plans_said(int number, enum plans_end how)
 {
-    time_t now = time(NULL);
+    time_t now = time(NULL); const int aloud = how == PLANS_SAID;
     pthread_mutex_lock(&items_lock);
     for (int i = 0; i < nitems; i++) if (items[i].number == number && at(&items[i]) <= now) {
-        struct item t = items[i]; char id[24]; item_id(&t, id); const int stays = !aloud && kinds[t.kind].keeps;
+        struct item t = items[i]; char id[24]; item_id(&t, id); const int stays = !aloud && (kinds[t.kind].keeps || how == PLANS_LEFT || is_left(&t));
         if (stays) { items[i].later = now + ((time_t)patience(UNSAID_S) / 1000 << (t.tries < 4 ? t.tries : 4)); items[i].tries++; items[i].unsaid = 1; if (!t.unsaid) save(); }
         else if (t.until_done) { items[i].snoozed = now + AGAIN_S; items[i].said++; items[i].unsaid = items[i].tries = 0; items[i].later = 0; save(); }
         else { over(i, now); if (own(&t)) save(); }
-        if (!t.unsaid && !t.said) aside(&t, kinds[t.kind].rings);     /* (what rings is only said when it was missed; what rang for its words is known since) */
-        if (!aloud && !kinds[t.kind].silent && !t.unsaid) { pthread_mutex_lock(&core_lock); core_timer_finished(id, t.text, 0); pthread_mutex_unlock(&core_lock); }
+        if (!t.unsaid && !t.said && t.kind != ITEM_ROUTINE) aside(&t, kinds[t.kind].rings);     /* (what rings is only said when it was missed; what rang for its words is known since) */
+        if (!aloud && !kinds[t.kind].silent && !t.unsaid && !(how == PLANS_LEFT && hushed())) { pthread_mutex_lock(&core_lock); core_timer_finished(id, t.text, 0); pthread_mutex_unlock(&core_lock); }
         break;
     }
     pthread_mutex_unlock(&items_lock);
@@ -351,7 +371,7 @@ static void list_put(struct tool_call *c, const char *kind, int but)
         struct item *t = &items[i]; long left = at(t) > now ? (long)(at(t) - now) : 0;
         putf(b, "%s{\"number\":%d,\"kind\":\"%s\",\"text\":", n++ ? "," : "", t->number, kinds[t->kind].name); put_json(b, t->text); c->outside |= t->outside;
         puts_(b, ",\"at\":"); when(b, at(t));
-        if (t->rings) puts_(b, ",\"rings_now\":true"); else if (t->until_done && t->snoozed) puts_(b, ",\"waits_for_done\":true"); else if (t->snoozed) puts_(b, ",\"snoozed\":true"); else if (t->unsaid) puts_(b, ",\"rang_and_not_said_yet\":true");
+        if (t->rings) puts_(b, ",\"rings_now\":true"); else if (t->until_done && t->snoozed) puts_(b, ",\"waits_for_done\":true"); else if (t->snoozed) puts_(b, ",\"snoozed\":true"); else if (is_left(t)) puts_(b, ",\"was_not_carried_out\":true"); else if (t->unsaid) puts_(b, ",\"rang_and_not_said_yet\":true");
         if (t->until_done) puts_(b, ",\"until_done\":true");
         if (t->with.id[0]) { puts_(b, ",\"wakes_with\":"); put_json(b, t->with.name); }
         if (t->kind) { puts_(b, ",\"repeat\":"); again(b, &t->again); puts_(b, "}"); }

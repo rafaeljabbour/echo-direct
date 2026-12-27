@@ -34,4 +34,6 @@ int  tools_run_asked(const char *name, struct tool_call *c);
  * JSON array, {name, args, told}, commas between.  An AI that sees its earlier answers without them takes them for guesses.  C as tools_run left it: its
  * marks "outside" and "after" go along, the conversation keeps such text for its own question only (direct_talk.c talk_remember) */
 void tools_did(struct buf *did, const char *name, const struct tool_call *c, const char *told);
+/* How each step of DID ended, for whoever asks later: a member "steps" for an object in B.  How many failed: told {"error"}, a connected service's {"failed":true}, or C's `failed` */
+int  tools_steps(const char *did, struct buf *b);
 #endif

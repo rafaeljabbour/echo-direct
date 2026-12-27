@@ -269,7 +269,7 @@ void peers_say(const char *name, const char *text, struct tool_call *c)
 {
     char room[96]; struct buf q = { 0 }; web_note(room, sizeof room);
     puts_(&q, "\"do\":\"say\",\"from\":"); put_json(&q, room); puts_(&q, ",\"text\":"); put_json(&q, text); put_from(&q, c);
-    c->as_asked = tell(name, &q, c->l, "said_at", c->b);
+    c->as_asked = tell(name, &q, c->l, "said_at", c->b); c->failed = !c->as_asked;
     buf_free(&q);
 }
 static void put_tool(struct buf *q, const char *tool, const struct tool_call *c)

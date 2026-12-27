@@ -229,6 +229,8 @@ same times, file and place in the queue of things to say; a reminder is read out
   order. Every new tool and every connected service works in routines at once. A builder with steps was planned first; it would have been a second,
   weaker language beside the user's own.
 - **The price:** it needs an AI and costs one question. When the AI is down, the Echo says so and what was planned.
+- **Its steps are the AI's tool calls**, and `carry_out` (`proto_direct.c`) is the one place that knows how each ended (`tools_steps`). The AI tells what failed, since only it knows what a step was for. The
+  Echo has a sentence of its own where the AI has none. What nobody was told yet stays in `direct_plans.c` as `unsaid`, and is said once there is a voice and no Do not disturb.
 - **Open:** other things that start one, such as a phrase ("good morning") or movement. They are new ways into the same request.
 
 ## Releases

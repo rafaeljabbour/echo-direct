@@ -49,6 +49,7 @@ OWN(ALARM_MISSED, "Sorry, I missed your alarm at {time}. I was off then, or did 
 OWN(REMINDER, "Here's your reminder: {reminder}. Again: {reminder}.")
 OWN(REMINDER_LATE, "Your reminder from {time}: {reminder}. Again: {reminder}.")
 OWN(PLANNED, "You had planned for now: {request}")
+OWN(PLANNED_LEFT, "I couldn't do all that you had planned for {time}: {request}")
 /* told unasked, and on the phone.  "may have": the detector is mistaken now and then, and nothing checks it */
 OWN(TWICE, "{message} Again: {message}")
 OWN(SMOKE, "I may have heard a smoke or carbon monoxide alarm. Please check.")

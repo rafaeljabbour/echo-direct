@@ -381,10 +381,10 @@ def routines(port):
         at = time.strftime("%Y-%m-%dT%H:%M", time.localtime(time.time() + 7200)); script[:] = [lambda: use("set_reminder", text="Tell me the weather.", at=at, repeat="daily", carry_out=True)]
         echo.ask("Every day at this time, tell me the weather."); t = echo.page()["timers"]; assert [(x["kind"], x["repeat"], x["text"]) for x in t] == [("routine", "FREQ=DAILY", "Tell me the weather.")], t
         yield "one is set by voice, and is on the page"
-        script[:] = [lambda: use("set_volume", how="to", amount=30, scale="percent")]; again(plan(2, "Tell me the weather."), plan(3600, "Good morning.", 2))
+        script[:] = [lambda: use("set_volume", how="to", amount=30, scale="percent")]; again(plan(2, "Tell me the weather."))
         echo.until(echo.said, "its answer"); a = echo.asked(); assert echo.said() == ["Sunny."] and len(a) == 2 and last(a[0]).endswith(" Tell me the weather.") and "get_weather" in [t["name"] for t in a[0]["tools"]] and used(a[1], "set_volume") == 1 and not any(s[0] == "heard" for s in echo.seen), echo.seen
-        time.sleep(1.5); assert len(echo.said()) == 1 and all(22 < s / 3600 + 0.1 < 25.1 for s in left().values()) and len(left()) == 2, left()
-        yield "its time comes: the AI does it, once, and its answer is said; one that is an hour late waits for tomorrow"      # (a day is 23 or 25 hours where the clocks change)
+        time.sleep(1.5); assert len(echo.said()) == 1 and all(22 < s / 3600 + 0.1 < 25.1 for s in left().values()) and len(left()) == 1, left()
+        yield "its time comes: the AI does it, once, and its answer is said"      # (a day is 23 or 25 hours where the clocks change)
         asked, _ = echo.ask("And tomorrow?"); m = asked[0]["messages"]; assert m[0]["content"] == "Tell me the weather." and m[-2]["content"] == "Sunny.", m
         yield "the next question knows of it"
         script[:] = [lambda: BUSY]; again(plan(2, "Tell me the weather.", repeat=0)); echo.until(echo.said, "why not")
@@ -401,6 +401,46 @@ def routines(port):
         assert "Tell me the weather. rings" in echo.log()
         yield "no voice: it rings instead"
     except BaseException: print(echo.log()[-3000:]); raise
+    finally: echo.proc.kill()
+
+
+def undone(port):
+    """A routine of which something was not done: who is told what, when, and what is known of it later"""
+    script = []; echo = Echo(port, lambda service, j: script.pop(0) if script else text(""), HASSMIC_DIRECT_PATIENCE="10")
+    WORDS = "Turn it up and play jazz."; plan = lambda ago, words=WORDS, n=1, repeat=0, kind=2: {"number": n, "reminder": kind, "repeat": repeat, "total": 0, "due": int(time.time()) - ago, "text": words}
+    kept = lambda: echo.read("direct-timers.json"); LEFT = lambda t: time.strftime("I couldn't do all that you had planned for %H:%M: ", time.localtime(t["due"])) + t["text"]
+    def again(*plans): echo.stop(); echo.seen.clear(); open(echo.f("log"), "w").close(); echo.write("direct-timers.json", json.dumps(plans)); echo.start(); back()
+    def back(): echo.browser = Browser(port + 1, echo.browser.sk); assert echo.browser.login() == "approved"
+    def over(): echo.until(lambda: kept() == [], "that it is over"); time.sleep(1.5)
+    def known():
+        script[:] = [use("past_conversations"), text("So it was.")]; asked, _ = echo.ask("Did my routine work?")
+        return json.loads(asked[1]["messages"][-1]["content"][0]["content"])["here"]["said_by_itself"]
+    def quiet(on): st, _, out = echo.browser.call("POST", "/api/set", b"do_not_disturb=" + (b"on" if on else b"off") + b"\n"); assert st == 200, out
+    fails, works = use("cancel_timer", number=99, kind="timer", times="all"), use("set_volume", how="to", amount=30, scale="percent")
+    try:
+        echo.page(); script[:] = [fails, works]; again(plan(1)); over(); assert echo.said() == [f"You had planned for now: {WORDS} I started on that, but couldn't finish."] and used(echo.asked()[-1], "set_volume") == 1, echo.said()
+        x = known()[0]; assert x["kind"] == "routine" and x["request"] == WORDS and x["steps"][0] == {"tool": "cancel_timer", "failed": '{"error":"there is none of that kind with that number"}'} and x["steps"][1] == {"tool": "set_volume", "worked": True}, x
+        yield "a step fails and its AI says nothing of it: the next one is done, the Echo says once that it is not all, and how each step ended is known later"
+        script[:] = [fails, works, text("There was no timer; it is louder now.")]; again(plan(1)); over(); assert echo.said() == ["There was no timer; it is louder now."], echo.said()
+        script[:] = [works]; again(plan(1)); over(); assert not echo.said() and "rings" not in echo.log(), echo.said()
+        yield "the AI says what failed: nothing is added; all is well: no notice"
+        script[:] = [works, BUSY]; again(plan(1)); over(); a = echo.said(); assert len(a) == 1 and a[0].startswith("Haiku is having trouble") and a[0].endswith(f"You had planned for now: {WORDS} I started on that, but couldn't finish."), a
+        yield "the AI is gone after the first step: why, what it was, and that it was begun"
+        ai, = echo.conf["routes"]; url = ai["url"]; ai["url"] = "https://203.0.113.9"; echo.configure(); again({**plan(1), "home": 1}); over(); ai["url"] = url; echo.configure(); assert echo.said() == [f"You had planned for now: {WORDS} Sorry, I can't help with that."] and not echo.asked() and "rings" not in echo.log(), echo.said()
+        yield "one for an AI at home, and there is none any more: said, and no other AI gets its words"
+        t = plan(3600); script[:] = []; again(t, plan(3700, "Good morning.", 2, repeat=1), plan(13 * 3600, "take the pills", 3, kind=1)); echo.until(lambda: len(echo.said()) == 2, "what was left out"); time.sleep(1.5)
+        assert echo.said() == [LEFT({**t, "due": t["due"] - 100, "text": "Good morning."}), LEFT(t)] and not echo.asked() and [k["text"] for k in kept()] == ["Good morning."] and kept()[0]["due"] > time.time(), (echo.said(), kept())
+        x = known(); assert sorted((k["kind"], k["text"]) for k in x) == [("missed reminder", "take the pills"), ("missed routine", "Good morning."), ("missed routine", WORDS)] and all("its_time" in k for k in x), x
+        yield "the Echo was off at its time: said once, with the time, and it is not done late; what is too old to be said can be asked for"
+        again(); quiet(True); script[:] = [BUSY]; t = plan(1); again(t); echo.until(echo.asked, "the routine"); time.sleep(3)
+        assert not echo.said() and "rings" not in echo.log() and kept()[0]["unsaid"] == 1, (echo.said(), kept())
+        t = kept()[0]; echo.stop(); echo.start(); back(); time.sleep(2); assert not echo.said() and len(echo.asked()) == 1, echo.said()
+        quiet(False); echo.until(echo.said, "what was not done"); over(); assert echo.said() == [LEFT(t)] and len(echo.asked()) == 1, echo.said()
+        yield "do not disturb: nobody is woken for it, by voice or by a ring; it is said when that is over, also after a restart"
+        echo.down = (503, {}); t = plan(1); again(t); echo.until(lambda: "jazz. rings" in echo.log(), "the ring"); time.sleep(8); assert echo.log().count("jazz. rings") == 1 and kept(), kept()
+        echo.down = None; echo.seen.clear(); echo.until(lambda: LEFT(t) in echo.said(), "what was not done", 45); over(); assert not echo.asked() and echo.log().count("jazz. rings") == 1, echo.seen
+        yield "no AI and no voice: it rings once, and is said once there is a voice again"
+    except BaseException: print(echo.log()[-4000:]); raise
     finally: echo.proc.kill()
 
 
@@ -619,4 +659,4 @@ def play(scenes, first_port):
     print("PASS")
 
 
-if __name__ == "__main__": play([done, unsure, slow, slowly, refused, asks, clock, reminders, routines, back, certificate, moved, button, heard, itself, numbers, mute], 26300)
+if __name__ == "__main__": play([done, unsure, slow, slowly, refused, asks, clock, reminders, routines, undone, back, certificate, moved, button, heard, itself, numbers, mute], 26300)

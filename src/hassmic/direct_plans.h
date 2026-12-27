@@ -13,7 +13,10 @@ void plans_start(const struct plans_hooks *h);
 enum item_kind { ITEM_TIMER, ITEM_REMINDER, ITEM_ROUTINE, ITEM_ALARM, ITEM_ALERT, ITEM_NOTE, ITEM_ANNOUNCED, ITEM_PROGRAM };      /* (the first four as numbers in state/) */
 void plans_say(enum item_kind kind, const char *text, int home, int outside);      /* HOME: an AI at home gave the words; OUTSIDE: after text from outside, or a program did (direct_call.h) */
 int  plans_next(char *words, size_t cap, enum item_kind *kind, int *home);      /* what is to be said (a routine: asked) now: its number, 0 nothing.  It stays until plans_said.  *HOME: its words come from an AI at home */
-void plans_said(int number, int aloud);             /* it was; not ALOUD: there is no voice, so it rings, and a reminder stays until one says it */
+enum plans_end { PLANS_MUTE, PLANS_SAID, PLANS_LEFT };
+/* It was SAID, a routine: carried out.  MUTE: there is no voice, so it rings, and a reminder stays until one says it.  LEFT: a routine was not carried out, or not all of it, and
+ * nobody was told yet: it stays, and that is said once there is a voice and no do not disturb */
+void plans_said(int number, enum plans_end how);
 /* The tools of the AIs.  plans_reminder: or a routine, which is for an AI at home where one gave its words; plans_change: the time, days or words of one that is there */
 tool_fn plans_timer, plans_reminder, plans_alarm, plans_change, plans_list, plans_ringing, plans_cancel_tool;
 /* The settings page's (direct_page.c /api/direct), no lock held.  In Home Assistant mode there are none */

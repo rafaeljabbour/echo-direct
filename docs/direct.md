@@ -92,6 +92,7 @@ Just ask; the AI picks the tool.
 - **A reminder until it is done**, if you ask for that: it is said again every ten minutes, five times at most, until you say "Alexa, I've done it". One that repeats begins anew the next time. "Stop" only ends the sentence. This is no medical device: do not rely on it for medicine you must not miss.
 - **Repeats:** on days of the week, every other week, on a day of the month ("the 31st" is the last day of a shorter month), on the first Monday or the last Friday, every year, or every few hours, with an end if you name one. The least is 30 minutes. **Plan something…** on the Overview sets all of these but the hours and the end: say those.
 - **A routine** is a request kept for later: say it, or press **Plan something…** on the Overview. It is carried out by itself, whatever was just spoken of, and each time costs what a question costs. One that you set through an [AI at home](#an-ai-at-home) is carried out by an AI at home. If the Echo cannot run it within 15 minutes, it is left out until its next time.
+- **When a routine did not work**, you are told once: by the AI, which says what failed and does the rest, or by the Echo, if it was off or had no AI. In **Do not disturb** the Echo waits with that until it is over, twelve hours at most. Ask "did my morning routine work?" to hear how it went.
 - **When the answer is a question**, just answer: no wake word. To switch that off, add "Never end with a question" to the **Instructions**.
 - **Stop it** with "stop" or the button, or say the wake word and ask something else. A wake word that nobody meant, from the TV or the Echo's own voice, costs you nothing: when no words follow, it goes on with the sentence that was cut. After about ten minutes it stops by itself and says that there is more: "go on" continues.
 
@@ -166,7 +167,7 @@ leave out health, money and passwords. It does not know who spoke, so what a gue
 
 **Past conversations** stay on the Echo for 30 days, up to 600 questions. The AI looks something up in them only when you ask: "what was that restaurant you told me about yesterday?"
 
-**"What was that?"** or "what did I miss?" tells the last ten things an Echo said or rang for by itself: reminders, timers, announcements, routines, what a coding agent said. They are kept for a day, in memory only, and go with the past conversations.
+**"What was that?"** or "what did I miss?" tells the last ten things an Echo said or rang for by itself: reminders, timers, announcements, routines, what a coding agent said. It also knows how each step of a routine ended, and what was missed. They are kept for a day, in memory only, and go with the past conversations.
 
 Noticing and past conversations are on at first, each with a switch under **What the AIs remember**. Switching off past conversations deletes them.
 

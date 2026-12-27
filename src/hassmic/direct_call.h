@@ -15,6 +15,7 @@ struct tool_call {
     struct buf *b;                          /* what came of it goes in here, as JSON */
     /* What the tool says of it.  outside: what it told is text from outside, of itself or because it was kept AFTER such text.  as_asked: it did just what it was asked, and nothing in B is news to whoever knows what was asked (direct_tools.h tools_answer) */
     int outside, as_asked;
+    int failed;                             /* a part of it was not done, where what it told is no error as a whole (direct_tools.h tools_steps) */
     struct goes_live live;
 };
 typedef void tool_fn(struct tool_call *c);

@@ -668,14 +668,23 @@ static void live_over(const char *name, long seconds, const struct fault *f)
     own_say(words, sizeof words, failed_as(t, 1), name, NULL);
     plans_say(ITEM_NOTE, words, 0, 0);
 }
+static int quiet_now(void) { pthread_mutex_lock(&core_lock); int on = core_dnd(-1); pthread_mutex_unlock(&core_lock); return on; }
 /* A routine: its WORDS as a question to the AI they name, else the usual one.  HOME: they come from an AI at home, and go to the first one at home where that one is not
- * (talk_may).  1: done with, also when the AI failed; *ALOUD 0: there were words for it, and no voice said them */
-static int carry_out(unsigned run, const char *words, int home, int *aloud)
+ * (talk_may).  1: done with, also when the AI failed, and *HOW that is.  What came of it is known here alone: of what the AI has words for, it tells that itself; where it
+ * has none, or there is no AI, the Echo says that not all was done, but not in do not disturb: later (plans_said).  Each step's end is kept for whoever asks (past_aside) */
+static int carry_out(unsigned run, const char *words, int home, enum plans_end *how)
 {
-    char name[80], sorry[SORRY + 640] = "", whole[640]; const char *q; enum trouble t; struct buf did = { 0 };
+    char name[80], sorry[SORRY + OWN_MAX + 640] = "", whole[640]; const char *q; enum trouble t; struct buf did = { 0 }, more = { 0 };
     int route = route_of(words, json_first(&conf, json_get(&conf, 0, "routes")), &q);
     if (route >= 0 && !talk_may(home, at_home(route))) { route = -1; JSON_EACH(&conf, json_get(&conf, 0, "routes"), r) if (route < 0 && at_home(r)) route = r; }
-    if (route < 0) { fprintf(stderr, "direct: a routine is left out: no AI for it\n"); return 1; }
+    if (route < 0) {
+        struct telling none = { .run = run, .screen = 1, .unasked = 1 };
+        fprintf(stderr, "direct: a routine is left out: no AI for it\n");
+        size_t k = strlen(own_say(sorry, 640, OWN_PLANNED, words, NULL)); sorry[k++] = ' '; own_say(sorry + k, sizeof sorry - k, OWN_NO_HELP, NULL, NULL);
+        *how = !quiet_now() && (tell_end(&none, sorry, "", 0, NULL) || !mine(run)) ? PLANS_SAID : PLANS_LEFT;
+        puts_(&more, ",\"request\":"); put_json(&more, words); puts_(&more, ",\"why\":\"there is no AI for it\""); past_aside("missed routine", "", more.p, home, 0); buf_free(&more);
+        return 1;
+    }
     question_end = limit_now() + patience(QUESTION_S);
     mcp_fresh(&conf); models_look(0); peers_fresh(1); conf_str(route, "title", "that AI", name, sizeof name);
     LOGT(LOG_REQUESTS, "direct: a routine, asking %s\n", name);
@@ -685,14 +694,26 @@ static int carry_out(unsigned run, const char *words, int home, int *aloud)
     const int some = tell_began(&w); int on = mine(run), over = on || did.n || some;
     if (on) {
         health_noted(t, name); did_go((struct use){ "ai", route }, t, 0);
-        if (!a) { size_t k = strlen(own_say(sorry, SORRY, failed_as(t, some), name, NULL)); sorry[k++] = ' '; own_say(sorry + k, sizeof sorry - k, OWN_PLANNED, q, NULL); }
     }
+    puts_(&more, ",\"request\":"); put_json(&more, q); const int bad = tools_steps(did.p, &more);
+    if (on && (!a || (!*a && bad))) {       /* (an AI may have nothing to say of what failed: a small one, now and then) */
+        size_t k = 0;
+        if (!a) { k = strlen(own_say(sorry, SORRY, failed_as(t, some), name, NULL)); sorry[k++] = ' '; }
+        k += strlen(own_say(sorry + k, 640, OWN_PLANNED, q, NULL));
+        if (did.n) { sorry[k++] = ' '; own_say(sorry + k, sizeof sorry - k, OWN_HALF_DONE, NULL, NULL); }
+        free(a); a = NULL;
+    }
+    const int hold = sorry[0] && !some && quiet_now();
     char *heard = NULL;
-    if (on || some) *aloud = tell_end(&w, a, on ? sorry : "", 0, &heard) || !mine(run) || (a && !*a);
+    if (on || some) {
+        const int aloud = tell_end(&w, hold ? "" : a, on ? sorry : "", 0, &heard) || !mine(run) || (a && !*a);
+        *how = hold || (!aloud && sorry[0]) ? PLANS_LEFT : aloud ? PLANS_SAID : PLANS_MUTE;
+    }
+    if (!on) puts_(&more, ",\"interrupted\":true"); else if (*how == PLANS_LEFT) puts_(&more, ",\"not_told_yet\":true");
     if (did.n || some || (on && a)) talk_remember(q, did.bad ? NULL : did.p, heard ? heard : "", at_home(route));
-    if ((on || some) && (a || heard || sorry[0])) past_aside("routine", a && *a ? a : heard && *heard ? heard : sorry, at_home(route), talk_did_outside(did.p));
+    if (over) past_aside("routine", a && *a ? a : heard && *heard ? heard : sorry, more.bad ? NULL : more.p, at_home(route), talk_did_outside(did.p));
     counted(name, a || some, on ? t : T_CUT, &w);
-    early_drop(); buf_free(&did); free(heard); free(a);
+    early_drop(); buf_free(&did); buf_free(&more); free(heard); free(a);
     return over;
 }
 /* The name of a timer (plans_hooks): made on a thread of its own, so that it neither waits for a question nor holds one up */
@@ -762,11 +783,11 @@ static void remind(void)
     pthread_mutex_unlock(&core_lock);
     if (!go) return;
     int none = conf_load();
-    int aloud = 1;
-    if (!none && kind == ITEM_ROUTINE) { if (carry_out(run, words, home, &aloud)) plans_said(n, aloud); return; }
+    enum plans_end how = PLANS_SAID;
+    if (!none && kind == ITEM_ROUTINE) { if (carry_out(run, words, home, &how)) plans_said(n, how); return; }
     struct telling w = { .run = run, .screen = 1, .unasked = 1 };
-    aloud = !none && tell_end(&w, words, "", 0, NULL);
-    if (aloud || mine(run)) plans_said(n, aloud);       /* else a request came first: after it */
+    const int aloud = !none && tell_end(&w, words, "", 0, NULL);
+    if (aloud || mine(run)) plans_said(n, aloud ? PLANS_SAID : PLANS_MUTE);       /* else a request came first: after it */
 }
 
 static void *worker(void *arg)

@@ -339,7 +339,9 @@ def main():
         refused(0, {"on": True, "service": WHICH}, "cannot talk live"); refused(1, {"on": True, "service": "nobody"}, "cannot talk live"); refused(1, {"on": True, "service": WHICH, "voice": "a b"}, "not a live voice")
         # a connected service's tool that the provider refuses: without them, and remembered
         house["tools"].append("bad"); assert post(b"test connection-0")[0] == 200; until(lambda: any(t["name"] == "bad" for c in get()["connections"] for t in c["tools"]), "the new tool")
-        n = len(sessions); s = talk(); has = lambda s: any("__" in t["name"] for t in s.setup()[1]); assert len(sessions) == n + 2 and has(sessions[-2]) and not has(s) and "House" in sessions[-2].setup()[0] and "House" not in s.setup()[0]; m = ended(); proc.send_signal(signal.SIGUSR2); over(s, "the button", m)
+        n = len(sessions); s = talk(); has = lambda s: any("__" in t["name"] for t in s.setup()[1]); assert len(sessions) == n + 2 and has(sessions[-2]) and not has(s) and "House" in sessions[-2].setup()[0] and "House" not in s.setup()[0]
+        c = house["calls"]; s.tool(("say", {"message": "Nobody asked."}), (names[-1], {})); r = until(lambda: len(s.told()) == 2 and s.told(), "what it was not given"); assert all("no such tool" in str(x[2]) for x in r) and house["calls"] == c, r       # a program's tool, and a connected service's
+        m = ended(); proc.send_signal(signal.SIGUSR2); over(s, "the button", m)
         assert tried()["what"] == "none" and len(sessions) == n + 3 and not has(sessions[-1]); house["tools"].pop(); assert post(b"test connection-0")[0] == 200; until(lambda: not any(t["name"] == "bad" for c in get()["connections"] for t in c["tools"]), "it is gone")
         n = len(sessions); assert tried()["what"] == "none" and len(sessions) == n + 1 and has(sessions[-1]); keep["connections"][0]["keep"] = "connection-0"; del keep["connections"][0]["key"]
         print("ok   'test live' offers what a conversation does; tools the provider refuses are left out, until they change")
@@ -366,6 +368,15 @@ def main():
         n, m = len(sessions), ended(); s = talk(); assert len(sessions) == n + 1; proc.send_signal(signal.SIGUSR2); over(s, "the button", m); r = get()["routes"][1]
         assert r["live"]["model"] == "live-old" and r["live_now"] == {"model": USUAL, "voice": CATALOG[WHICH]["live"].get("voice", "")} and r["live_tried"]["what"] == "none" == tried()["what"], r; write()
         print("ok   a model and a voice that are gone: the conversation has the suggested ones, the next time at once, and the page has both")
+        # what a connected service told may have asked for it: nothing is kept for good in the rounds after it, until the user speaks again
+        n, m = len(sessions), ended(); s = talk(); assert len(sessions) == n + 1 and has(s)
+        n = len(s.told()); s.tool((names[-1], {}), ("remember", {"text": "The user likes tea."})); r = until(lambda: len(s.told()) == n + 2 and s.told()[n:], "read and kept at once"); assert "lamp is on" in str(r[0][2]) and "remembered" in str(r[1][2]), r
+        s.tool(("remember", {"text": "The lamp stays on."})); r = until(lambda: len(s.told()) == n + 3 and s.told()[-1], "the round after"); assert "text from outside" in str(r[2]), r
+        s.voice(610, 1, "The lamp is on now."); until(lambda: tones(610) > 0.85, "its answer")
+        if WHICH == "openai": room(True); until(lambda: s.talking, "the question"); room(False); until(lambda: not s.talking, "its end")
+        s.heard("Remember that I like coffee."); s.tool(("remember", {"text": "The user likes coffee."})); r = until(lambda: len(s.told()) == n + 4 and s.told()[-1], "asked for by the user"); assert "remembered" in str(r[2]), r
+        proc.send_signal(signal.SIGUSR2); over(s, "the button", m)
+        print("ok   after a connected service's text nothing is kept for good, until the user speaks again")
         # ------------------------------------------------------------ time
         os.killpg(proc.pid, signal.SIGTERM); proc.wait(10); proc = run(HASSMIC_LIVE_QUIET_MS="2500", HASSMIC_LIVE_MAX_MS="9000")
         n = ended(); s = talk(); s.voice(440, 3); time.sleep(3.5); assert not s.over; over(s, "silence", n)

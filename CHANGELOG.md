@@ -2,6 +2,23 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-26 — A calendar on the internet cannot send the Echo to a server at home
+
+- A calendar's address may lead on to another one, and the Echo follows. From a server on the internet it no longer follows to an address in your home network. A calendar that you keep at home is
+  read as before.
+
+## 2026-12-26 — Other programs: no routines, lists, Bluetooth pairing or speech service
+
+- **A program that uses the Echo with its token can no longer set a routine or change one.** A routine asks one of your AIs later, with all its tools and nobody near, so the token was worth more than
+  the page said. Your lists, Bluetooth pairing and the choice of where speech is processed are not offered to programs any more either. Saying something, timers, alarms, reminders, radio, volume and
+  the weather are as before.
+
+## 2026-12-26 — Text from outside cannot make an AI change something for good
+
+- **What a connected service or a calendar says can no longer make an AI keep a note, set a routine or change your speech service.** Such text is written by others, and an AI may take a request in it for
+  yours. From then on in that question, the Echo refuses those tools and the tools of other connected services, and the AI asks you to say it again. Timers, plain reminders, lists and your phone work as
+  before, and the next question is free again. What is left is in [SECURITY.md](docs/SECURITY.md#direct-mode-what-an-ai-reads).
+
 ## 2026-12-26 — "Play rain for an hour"
 
 - **Sounds to sleep by, without Home Assistant: white, pink and brown noise, rain and the sea.** "Play rain", "white noise for an hour", "next". The Echo makes them itself, so they never repeat, need no

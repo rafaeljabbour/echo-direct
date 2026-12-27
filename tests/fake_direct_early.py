@@ -163,12 +163,15 @@ def softly(port):
     """The last word is said softly, after the pause at which the words were found out"""
     echo = Echo(port, lambda service, j: text("Fine."))
     try:
+        echo.stop(); echo.write("config", "even_volume=off\nwake_sound=off\nlog_requests=on\n"); echo.start()
         echo.room(False); echo.proc.send_signal(signal.SIGUSR1); time.sleep(0.4)
         loud = lambda i: 9000 if i < 24000 else 2250 if 25280 <= i < 33280 else 0          # 12 dB less
         echo.sound(lambda i: loud(i) * math.sin(i * 0.15))
         echo.until(echo.said, "an answer"); wav = heard(echo)[-1][2].partition(b"WAVE")[2].partition(b"data")[2][4:]; pcm = array.array("h", wav[:len(wav) // 320 * 320])
         level = [math.sqrt(sum(x * x for x in pcm[i:i + 160]) / 160) for i in range(0, len(pcm) - 159, 160)]; top = max(level); soft = sum(top / 8 < x < top / 2.5 for x in level)
         assert soft >= 45, (soft, [int(x) for x in level]); yield "a last word said softly goes to the speech service too"
+        why = re.search(r"do not count: something was heard after it \((\d+) dB over the quietest tenth of a second, \d+ ms (?:after|before) it, (\d+) dB under the talker\)", echo.log()); assert why and int(why[1]) > 4 and 10 <= int(why[2]) <= 14, echo.log()[-600:]
+        yield f"and the log says how loud it was: {why[1]} dB over the room, {why[2]} dB under the talker"
     except BaseException: print(echo.log()[-3000:]); raise
     finally: echo.proc.kill()
 

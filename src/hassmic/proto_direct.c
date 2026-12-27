@@ -8,6 +8,7 @@
  * counts runs: a worker whose run was given up meanwhile finds another number and drops what it has. */
 #include <errno.h>
 #include <ctype.h>
+#include <math.h>
 #include <pthread.h>
 #include <stdarg.h>
 #include <stdatomic.h>
@@ -250,19 +251,25 @@ static void early_words(const int16_t *pcm, size_t n, int follow)
  * loudest tenth of a second is no more than 4 dB above the quietest one since the pause began.  Not of the whole: the gain goes up while somebody speaks lower than
  * the wake word was said, and the room's noise with it (micgain.c; 6 dB lower: 25 of 77 early words were lost by that).  What is digital silence tells nothing of the
  * room: the Echo put it there itself.  On 240 spoken sentences with a room's noise under them: 97 % of the early words still
- * count, and of the softer last words that came after them, 14 dB down, two in three are found */
-static int hushed(const int16_t *pcm, size_t from, size_t n)
+ * count, and of the softer last words that came after them, 14 dB down, two in three are found.  HOW, for the log: how loud what was heard after it was, over the
+ * room and under the talker, and whether it began or ended there.  (A real Echo dropped the early words of 55 spoken requests in 118, 2026-12-27, and none of them
+ * had a word after the pause: whether that was the room or the loudspeaker that said them, only these numbers can tell) */
+static int hushed(const int16_t *pcm, size_t from, size_t n, char how[120])
 {
-    enum { STEP = MIC_RATE / 100, TENTH = 10 }; double step[TENTH] = { 0 }, sum, low = 1e18, high = 0;
+    enum { STEP = MIC_RATE / 100, TENTH = 10 }; double step[TENTH] = { 0 }, sum, low = 1e18, high = 0, top = 1; size_t low_at = 0, high_at = 0;
     if (from + STEP * TENTH > n) from = n < STEP * TENTH ? 0 : n - STEP * TENTH;
     for (size_t k = 0; (k + 1) * STEP <= n; k++) {
         double p = 0; for (size_t i = k * STEP; i < (k + 1) * STEP; i++) p += (double)pcm[i] * pcm[i];
         step[k % TENTH] = p; if (k + 1 < TENTH) continue;
         int heard = 1; sum = 0; for (int i = 0; i < TENTH; i++) { sum += step[i]; heard &= step[i] > 0; }
-        if (heard && sum < low && (k + 1 - TENTH + PAUSE) * STEP >= from) low = sum;
-        if ((k + 1 - TENTH) * STEP >= from && sum > high) high = sum;
+        if (sum > top) top = sum;
+        if (heard && sum < low && (k + 1 - TENTH + PAUSE) * STEP >= from) { low = sum; low_at = k; }
+        if ((k + 1 - TENTH) * STEP >= from && sum > high) { high = sum; high_at = k; }
     }
-    return high <= 2.5 * (low + STEP * TENTH);       /* (one unit each: hardly more than digital silence) */
+    low += STEP * TENTH;                    /* (one unit each: hardly more than digital silence) */
+    snprintf(how, 120, "%.0f dB over the quietest tenth of a second, %zu ms %s it, %.0f dB under the talker", 10 * log10(high / low + 1e-9), (high_at > low_at ? high_at - low_at : low_at - high_at) * 10,
+             high_at > low_at ? "after" : "before", 10 * log10(top / (high + 1)));
+    return high <= 2.5 * low;
 }
 
 /* ---------------------------------------------------------------- an answer's times, who heard it too, and what is learned of it */
@@ -776,7 +783,8 @@ static void *worker(void *arg)
         long long late = limit_now() - run_pace.end; if (late > 1000) fprintf(stderr, "direct: slow: begun %lld ms after the end of the request, busy with %s until then\n", late, with);
         run_pace.late = late > 1000;
         if (quiet) near.n = 0; else if (!follow) peers_heard(&near);
-        if (known && !hushed((const int16_t *)pcm.p, draft.n, pcm.n / 2)) { known = 0; LOGT(LOG_REQUESTS, "direct: the words found out at the pause do not count: something was heard after it\n"); }
+        char how[120];
+        if (known && !hushed((const int16_t *)pcm.p, draft.n, pcm.n / 2, how)) { known = 0; LOGT(LOG_REQUESTS, "direct: the words found out at the pause do not count: something was heard after it (%s)\n", how); }
         wordless = 0;
         if (what == JOB_ANSWER) { answer(run, (const int16_t *)pcm.p, pcm.n / 2, word, known, follow); early_drop(); speaker = 0; }
         if (wordless) { pthread_mutex_lock(&core_lock); cut_goes(run); pthread_mutex_unlock(&core_lock); }

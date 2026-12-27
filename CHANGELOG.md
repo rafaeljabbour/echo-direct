@@ -5,6 +5,7 @@ What changed for people using the Echo, newest first. Details and measurements a
 ## 2026-12-27 — Your coding agents, told apart
 
 - **A task by voice could reach the wrong project** when two folders had the same name, such as `client/app` and `server/app`. The Echo calls them "client app" and "server app" now, and asks which one you mean when you say only "app". Your list of projects stays as it is.
+- **"Done" is said although something still runs.** An agent that left a server running, or set itself a time to go on, was never done, and kept the Echo silent about the others in its project. Now you hear "is done for now, and something it started still runs", and it takes a task at once. What Claude Code reports was checked with the real one on Windows.
 
 ## 2026-12-27 — Small things
 

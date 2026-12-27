@@ -166,8 +166,31 @@ def the_list_of_projects(r):
     r.said.clear(); r.begins("b", r.at("link")); r.stops("b", r.at("link")); r.hears("The agent in weblog is done.")
 
 
+SERVER, HELPER, LOOP = {"id": "1", "type": "shell", "status": "running", "command": "npm run dev"}, {"id": "2", "type": "subagent", "status": "running"}, {"id": "3", "schedule": "*/5 * * * *", "recurring": True, "prompt": "check the build"}
+
+
+def done_though_something_runs(r):
+    """what an agent left running does not make it work: it is done for now, once, holds nobody up, and a task given then does not wait for a stop that is over"""
+    shop, blog = r.folder("shop"), r.folder("blog"); r.settings(shop); r.begins("a", shop); r.stops("a", shop, "It is up.", tasks=[SERVER]); assert r.hears("shop") == "The agent in shop is done for now, and something it started still runs."
+    assert re.search(r"The agent in shop finished for now at \d\d:\d\d, and something it started still runs\. The user can ask what it said\.", r.now()[0]) and "works" not in r.now()[0], r.now()
+    r.says("work", project="shop", task="fix it"); r.says("answer", decision="allow", number=r.number("For the agent in shop, I understood")); assert r.started()["task"] == "fix it"; r.hears("The agent in shop is done.")
+    r.begins("a", blog); r.begins("b", blog); r.stops("b", blog, tasks=[{"id": "9", "type": "teammate"}]); assert "blog" not in str(r.said); r.stops("a", blog); assert r.hears("blog") == "The 2 agents in blog are done for now, and something they started still runs."
+    r.said.clear(); r.begins("a", blog); r.stops("a", blog, tasks=[SERVER, HELPER]); assert r.silent(), r.said      # (its subagent wakes it)
+    r.begins("a", blog); r.stops("a", blog); assert r.hears("blog") == "The agent in blog is done."
+
+
+def one_that_comes_back_by_the_clock(r):
+    """an agent with a time set is done for now, and is not told of anew each time the clock wakes it, but is when its user had it do something, and when no time is set any more"""
+    shop = r.folder("shop"); r.settings(shop); r.begins("a", shop, prompt="/loop 5m check the build"); r.stops("a", shop, crons=[LOOP]); assert r.hears("shop") == "The agent in shop is done for now, and it goes on by itself at a set time."; r.said.clear()
+    r.begins("a", shop, prompt="check the build"); r.stops("a", shop, tasks=[HELPER], crons=[LOOP]); r.begins("a", shop, prompt="<the helper's report>"); r.stops("a", shop, tasks=[SERVER], crons=[LOOP]); assert r.silent(), r.said
+    r.sessions(("a", shop, "busy")); r.says("work", project="shop", task="fix it"); assert r.number("For the agent in shop, I understood"); r.says("answer", decision="deny"); r.said.clear()
+    r.begins("a", shop, prompt="and the README"); r.stops("a", shop, crons=[LOOP]); r.hears("done for now"); r.said.clear()
+    r.begins("a", shop, prompt="check the build"); r.stops("a", shop); assert r.hears("shop") == "The agent in shop is done."
+
+
 SCENES = [done_is_of_a_project, a_number_allows, a_task_starts_by_its_number, a_task_for_one_that_works, one_question_for_all_that_want_the_same, stopped_for_a_reason, what_did_it_say,
-          a_task_goes_to_its_folder, a_name_that_becomes_two, each_folder_is_asked_for_alone, names, the_list_of_projects]
+          a_task_goes_to_its_folder, a_name_that_becomes_two, each_folder_is_asked_for_alone, names, the_list_of_projects,
+          done_though_something_runs, one_that_comes_back_by_the_clock]
 
 
 def main():

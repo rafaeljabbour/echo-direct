@@ -35,6 +35,7 @@ agent's settings it changes its own lines only, where a new version needs others
 | *"The agent in shop asks you something. That waits at your screen."* | Its question window is open, or its plan waits. A voice can answer some of them, [if you let it](#its-question-window). |
 | *"The agent in shop stopped: its limit is reached."* | It did not finish. You hear why, once for a project. |
 | *"The agent in shop is done."* | Nothing works in that project any more. |
+| *"The agent in shop is done for now, and something it started still runs."* | Its turn is over, and a server or a build it started goes on. If that ends and the agent goes on with it, you hear "done" again. |
 | *"The agent in shop asks: Postgres or SQLite? Say: answer shop, and then your answer."* | The agent asked [by itself](#an-agent-that-speaks-by-itself). |
 | "Alexa, answer shop: SQLite" | The agent gets your words and goes on. |
 | "Alexa, what did it say?" | The Echo reads a sentence or two of what the agent wrote last. |
@@ -48,7 +49,7 @@ agent's settings it changes its own lines only, where a new version needs others
   desk cannot tell, and always asks.
 - **Many agents at once keep the room quiet.** A project is a repository with its worktrees. You hear one question at a
   time, and "done" once for a project, when nothing has worked there for half a minute. An agent that only pauses for
-  its subagents is not done.
+  its subagents is not done. One that set itself a time, such as with `/loop`, is done for now: you hear that once, not each time it wakes.
 - **"What are my agents doing?" also knows the agents you started before you connected the computer.** For Claude Code the
   desk reads `claude agents --json`, Claude Code's own list, when you ask, and once a minute for [the clock](#on-the-clock-of-an-echo-show) while one waits or works. Codex has no such list here: there the desk goes by
   what the agent told it last, and says since when it waits. So it does with an older Claude Code, or where the list takes
@@ -205,8 +206,8 @@ A setting that is not in the file yet is added as a line of its own, for example
   `desk.log` says when Claude Code's list could not be read. Then only agents that were started after you connected the
   computer are known. Where `claude` is on the PATH of your terminal only, put its whole path into `desk.json`:
   `"tools": {"claude": {"command": ["/path/to/claude"]}}`.
-- **"Done" is not said.** One agent of the project still counts as working: one that set itself a time to go on never
-  is done, and one that was ended hard counts for half an hour.
+- **"Done" is not said.** One agent of the project still counts as working: one that waits for its subagents, or one that
+  was ended hard, which counts for half an hour.
 - **A project has a longer name than before**, such as "client app". The desk knows of another folder called `app`: see [Tasks by voice](#tasks-by-voice).
 - **The Echo says that the number is wrong.** Say it again as you heard it. After the third wrong one, answer at your
   screen, or wait ten minutes.

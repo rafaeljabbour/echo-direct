@@ -153,6 +153,7 @@ aioesphomeapi, wyoming, aiosendspin, noiseprotocol, aiohttp):
 .venv/bin/python tests/fake_web.py            # settings page: login by button, signatures, export/import, HA in step;
                                              # one wait for the button and the time after each, after a press that served
                                              # nothing and over a restart (one_wait), the asks' count, files that are none
+.venv/bin/python tests/fake_web_conns.py      # the page's connections: silent, dripping, opened ahead, a slow phone and upload
 .venv/bin/python tests/fake_web_artifacts.py  # models copied Echo to Echo through the page, root's installer, after a restart
 .venv/bin/python tests/fake_web_ring.py       # light ring designs: library, assignments, apply with the test as root,
                                              # the turned files -G makes, what plays, root failing, caps
@@ -646,7 +647,7 @@ No model `#ifdef`s in shared code: new differences become a board field, a `devi
   `arbitration_mode` (`arb_mode`, in `state/config`): `hassmic` (default, the above) or `kiosk`: Kiosk Satellite's
   protocol reimplemented from `docs/kiosk-arbitration.md` (JSON claims on UDP 2330, three copies, loudness only from
   `main.c` `kiosk_score` + `arbitration_offset` dB, `arbitration_window` ±ms, no key, no priority, always waits); the beacon flags it (1 quiet +
-  2 kiosk). The socket belongs to arb's loop thread. `HASSMIC_ARB_SCALE` (tests, `PACE()`): the network's own timers
+  2 kiosk; 8 muted: quiet while the microphones are off, `arb_mute_tell`: muted in software not while a timer rings, it hears then; a change said three times, `beacon_news`; messages to every member ask `arb_heard`, not `arb_peers`). The socket belongs to arb's loop thread. `HASSMIC_ARB_SCALE` (tests, `PACE()`): the network's own timers
   (beacons, discovery, tags, handoff, pairing) at that fraction; rounds and the window keep theirs. Page: two cards with pros and cons (`HELP.arbitration_mode.modes`).
 - **Music**: `sendspin.c` (Music Assistant Sendspin player over `ws.c`/`noise.c`/`net.c`/`hash.c`, decodes via
   `dr_flac`/`minimp3`/libopus; in sync by a rate of its own, `resample.c`: a PI servo on the error steering a cubic

@@ -432,7 +432,7 @@ const HELP = {
     status: () => {
       const a = state.arbitration, w = a && a.window; if (!w || a.mode === 'kiosk') return null;
       const p = (...t) => h('p', { class: 'f-model' }, ...t);
-      const ours = (a.members || []).filter((m) => m.arbitrates && m.mode !== 'kiosk');
+      const ours = (a.members || []).filter((m) => m.arbitrates && !m.muted && m.mode !== 'kiosk');
       if (!ours.length) return p('No other Echo settles wake words with this one right now: it answers at once.');
       // never close in the rounds kept: the estimate (arb.c "Rivals") has none of them waited for after two rounds
       const apart = ours.filter((m) => m.rounds >= 2 && m.close === 0).map((m) => peerLabel(m.node));
@@ -860,8 +860,10 @@ async function identify(e, name) {
 
 async function load() {
   state = await (await echo.call('GET', '/api/state')).json();
-  // updated meanwhile (online update, push): this page is the old version's, its header the old number
-  if (state.device.version !== echo.hello.version) { location.reload(); return; }
+  // updated meanwhile (online update, push): this page is the old version's, its header the old number.  Hello does not
+  // tell the version: until the first state has, another start than hello's may be an update
+  if (echo.hello.version ? state.device.version !== echo.hello.version : state.device.start !== echo.hello.start) { location.reload(); return; }
+  echo.hello.version = state.device.version;
   echo.hello.start = state.device.start;          // restarted meanwhile (Home Assistant's button): waitBack's baseline
   if (state.device.name !== echo.hello.name || state.device.node !== echo.hello.node || (state.device.note || '') !== (echo.hello.note || '')) {
     // renamed (hassmic.conf NAME), or the note changed in another browser
@@ -2647,7 +2649,7 @@ async function probe(base) {
       ({ values: d.values, ring: d.ring } = await valuesOf(d.echo)); d.logged = true;
       rediff(d);
       // what its settings are (another model has some this one has not) and how it is doing
-      try { d.state = (await d.echo.call('GET', '/api/state')).json(); } catch (e) { d.state = null; }
+      try { d.state = (await d.echo.call('GET', '/api/state')).json(); Object.assign(d.echo.hello, d.state.device); } catch (e) { d.state = null; }    // hello says less to a page under another name (web.c hello_for)
       try { d.arts = (await d.echo.call('GET', '/api/artifacts')).json(); } catch (e) { d.arts = null; }
     };
     try { await read(); } catch (e) {
@@ -2732,6 +2734,7 @@ function drawDevices() {
     meta.push(netBadge(r));
     if (r && r.member && r.arbitrates === false) meta.push(h('span', { class: 'badge', title: 'It answers every wake word itself' }, 'Arbitration off'));
     else if (r && r.member && r.mode === 'kiosk') meta.push(h('span', { class: 'badge', title: 'It settles wake words the Kiosk Satellite way' }, 'Kiosk Satellite mode'));
+    if (r && r.member && r.muted) meta.push(h('span', { class: 'badge', title: 'It answers no wake word, so the other Echos do not wait for it' }, 'Muted'));
     const login = d.echo && d.logged && !d.error ? h('div', { class: 'echo-acts' }, idButton(d.echo, name))
       : d.echo && !d.logged && !d.error ? h('button', { class: 'small primary', disabled: !!d.asking, onclick: () => loginOther(d) }, icon('key'), d.asking ? 'Press its button…' : 'Log in') : null;
     devBox.append(h('div', { class: 'echo' }, h('span', { class: 'mini-puck' + (r && r.member ? ' on' : '') }),

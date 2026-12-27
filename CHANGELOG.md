@@ -2,6 +2,26 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-27 — The settings page stays reachable when connections hang
+
+- **Connections that send nothing, or only a byte now and then, no longer keep the settings page away.** The Echo serves
+  eight at a time, and hanging ones could hold all of them. Each request now has a time limit, long enough for a big file
+  over bad Wi-Fi, and when all eight are taken, the one whose time is up first makes room.
+
+## 2026-12-27 — The Echo tells less before you log in
+
+- **The software version is only told after login, and other web pages get less.** Before a login the Echo has to say
+  who it is, so that the login page works. Any web page open in your browser could read that too, with the note
+  ("Kitchen"), the model and the list of your Echos. It now gets only the name and what a login needs.
+- If you open the settings page under a name of your own (a proxy, your router's name for the Echo), it shows the notes
+  of your other Echos only once you are logged in to them.
+
+## 2026-12-27 — Several Echos: a muted one no longer slows down the others
+
+- **Nobody waits for a muted Echo any more.** An Echo whose microphones are off answers no wake word, but the
+  others still waited for its word on who answers, up to half a second. It now tells them when its microphones go off and when
+  they are back on. The Echos page shows it as "Muted".
+
 ## 2026-12-26 — Your coding agent asks in the room
 
 - **Claude Code or Codex asks in the room when it needs you, and says when it is done.** "The agent in shop wants to run npm test. Say: allow 47, or deny." A small program on your computer, the desk, stands between

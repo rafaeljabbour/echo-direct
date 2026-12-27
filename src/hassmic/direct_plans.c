@@ -513,7 +513,7 @@ void plans_items(struct buf *b)
         struct item *t = &items[i];
         putf(b, "%s{\"number\":%d,\"kind\":\"%s\",\"rings\":%s,\"snoozed\":%s,\"total_s\":%u,\"left_s\":%lld,\"repeat\":", n++ ? "," : "", t->number, kinds[t->kind].name,
              t->rings ? "true" : "false", t->snoozed && !t->rings ? "true" : "false", t->total, at(t) > now ? (long long)(at(t) - now) : 0LL);
-        again(b, t->days); puts_(b, ",\"text\":");
+        again(b, t->days); puts_(b, ",\"with\":"); put_json(b, t->with.name); puts_(b, ",\"text\":");
         put_json(b, t->text); puts_(b, "}");
     }
     puts_(b, "]");

@@ -279,7 +279,7 @@ def radio(port):
     e = Waker(port, "plays")
     try:
         at = time.strftime("%Y-%m-%dT%H:%M", time.localtime(time.time() + 7200)); a = e.say("Wake me with CBC.", "set_alarm", at=at, play="CBC Radio One"); assert a["set"] and a["wakes_with"] == "CBC Radio One", a
-        assert e.left()[0]["with"]["url"].endswith("/live") and e.say("What is set?", "list_timers")["timers_and_reminders"][0]["wakes_with"] == "CBC Radio One" and not e.station.played
+        assert e.left()[0]["with"]["url"].endswith("/live") and e.say("What is set?", "list_timers")["timers_and_reminders"][0]["wakes_with"] == e.page()["timers"][0]["with"] == "CBC Radio One" and not e.station.played
         a = e.say("Later.", "change_timer", kind="alarm", at=time.strftime("%Y-%m-%dT%H:%M", time.localtime(time.time() + 9000))); assert a["changed"] and e.left()[0]["with"]["name"] == "CBC Radio One", a
         a = e.say("Wake me with that.", "set_alarm", at=at, play="xyzzy"); assert a["set"] and "tone" in a["wakes_with"] and "no station" in a["why"] and len(e.left()) == 2 and "with" not in e.left()[1], a
         yield "found when it is set, its name told then, and kept when the time changes; one that is not there: an alarm all the same, and it says so"

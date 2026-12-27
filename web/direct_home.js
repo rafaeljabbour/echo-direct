@@ -129,7 +129,7 @@ function homeTimers() {
   const list = [...dir.timers].sort((a, b) => a.left_s - b.left_s), signs = { timer: 'timer', alarm: 'alarm', reminder: 'bell', routine: 'refresh' }, clock = (t) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   return titled('Alarms, timers and reminders', ...list.map((t) => {
     const end = dirAt + t.left_s * 1000, timer = t.kind === 'timer', name = t.text ? big(t.text) + (timer ? ' timer' : '') : big(t.kind);
-    const when = t.rings ? 'It rings now' : t.snoozed ? `Snoozed, rings again at ${clock(end)}` : timer ? `rings at ${clock(end)}` : homeWhen(end, t.repeat);
+    const when = t.rings ? 'It rings now' : t.snoozed ? `Snoozed, rings again at ${clock(end)}` : timer ? `rings at ${clock(end)}` : homeWhen(end, t.repeat) + (t.with ? `, with ${t.with}` : '');
     return h('div', { class: `row info home-timer${t.rings ? ' rings' : ''}`, 'data-end': String(end) }, h('span', { class: 'home-kind' }, icon(signs[t.kind])), h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, name),
       h('div', { class: 'row-val' }, timer ? h('span', { class: 'home-left', 'data-end': String(end) }, homeLeft((end - Date.now()) / 1000)) : null, h('span', { class: 'row-val-sub' }, when))),
       h('div', { class: 'ctl btns' }, t.rings ? [h('button', { class: 'small', 'data-k': 'snooze', onclick: () => doIt('ring snooze', 'It rings again in nine minutes') }, 'Snooze'), h('button', { class: 'small primary', 'data-k': 'stop', onclick: () => doIt('ring stop', 'Stopped') }, 'Stop')]

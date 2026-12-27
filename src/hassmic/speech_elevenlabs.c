@@ -1,5 +1,5 @@
 /* ElevenLabs, both ways (elevenlabs.io/docs/api-reference: text-to-speech/stream, speech-to-text/convert, voices/search, models/list and
- * eleven-api/resources/errors, read 2026-12-26; not tried with a key yet).  The sound comes as it is made, as bare samples at the rate we play */
+ * eleven-api/resources/errors, read 2026-12-26, and tried with a key on an Echo Show 8 that day: the first sound of a sentence after 0.15 to 0.28 s).  The sound comes as it is made, as bare samples at the rate we play */
 #include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>

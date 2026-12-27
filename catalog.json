@@ -50,7 +50,7 @@
     "elevenlabs": {
       "name": "ElevenLabs", "url": "https://api.elevenlabs.io/v1", "more": true,
       "keys": "https://elevenlabs.io/app/developers/api-keys", "list": "https://elevenlabs.io/docs/overview/models",
-      "note": "Its free plan has about 20 minutes of speaking a month, for private use, and not the voices of its Voice Library.",
+      "note": "Let the key use Text to Speech and Speech to Text, and read Voices and Models. The free plan has about 20 minutes of speaking a month, for private use, and not the voices of its Voice Library.",
       "listen": { "model": "scribe_v3" },
       "speak": { "model": "eleven_flash_v2_5", "models": ["eleven_flash_v2_5", "eleven_multilingual_v2"], "voice": "JBFqnCBsd6RMkjVDRZzb", "voices": [] }
     },
@@ -63,7 +63,7 @@
     "groq": {
       "name": "Groq", "title": "Groq", "names": "groq, grok", "api": "openai", "url": "https://api.groq.com/openai/v1", "effort": "low", "more": true,
       "keys": "https://console.groq.com/keys", "list": "https://console.groq.com/docs/models",
-      "note": "It runs open models very fast. Its free tier has small limits.",
+      "note": "It runs open models very fast. Its free tier takes about one question a minute.",
       "think": { "model": "openai/gpt-oss-120b", "models": ["openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b"] },
       "listen": { "model": "whisper-large-v3-turbo" }
     },

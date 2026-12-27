@@ -6,8 +6,8 @@ What changed for people using the Echo, newest first. Details and measurements a
 
 - **OpenRouter, Groq, Mistral, Grok, DeepSeek and Together AI are in the list of services**, under "More services". Pick one and paste its key: address, model and names are filled in. The first choices stay
   ChatGPT, Claude and Gemini. Groq, Mistral and Together also turn your voice into words with the same key.
-- **ElevenLabs can speak and listen.** You choose its voices by their names, also one for each AI. All of this was built from the services' documentation and tested against stand-ins, **not with a real key yet**: press
-  **Test** after you set one up.
+- **ElevenLabs can speak and listen**, and it is quick: on an Echo Show 8 the first sound of a sentence came after 0.15 to 0.28 seconds. You choose its voices by their names, also one for each AI.
+- ElevenLabs and Groq were tried with real keys on December 26. **The others were built from their documentation** and tested against stand-ins only: press **Test** after you set one up. Groq's free tier takes about one question a minute.
 - For your own server, the form says which port Ollama, LM Studio, llama.cpp and vLLM usually have.
 - For developers: a service that speaks OpenAI's language is now only an entry in a data file, and a new voice is one file: [Add a service](docs/add-a-service.md).
 

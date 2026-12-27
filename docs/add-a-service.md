@@ -11,7 +11,7 @@ Most do: OpenRouter, Groq, Mistral, xAI, DeepSeek and Together are nothing but s
 "groq": {
   "name": "Groq", "title": "Groq", "names": "groq", "api": "openai", "url": "https://api.groq.com/openai/v1", "effort": "low", "more": true,
   "keys": "https://console.groq.com/keys", "list": "https://console.groq.com/docs/models",
-  "note": "It runs open models very fast. Its free tier has small limits.",
+  "note": "It runs open models very fast. Its free tier takes about one question a minute.",
   "think": { "model": "openai/gpt-oss-120b", "models": ["openai/gpt-oss-120b", "openai/gpt-oss-20b"] },
   "listen": { "model": "whisper-large-v3-turbo" }
 }

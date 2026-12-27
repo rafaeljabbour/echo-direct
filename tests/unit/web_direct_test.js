@@ -110,7 +110,8 @@ async function main() {
   // an AI with a voice of its own says so, and what comes of it when the service does not have it; a save keeps it
   assert.match(aiRow({ voices: { [OPENAI]: 'two' } }), /OpenAI.* · voice two/); assert.doesNotMatch(aiRow({ voices: { [HOME]: 'two' } }), /voice two/);
   assert.deepEqual(JSON.parse(run('JSON.stringify(dirConfig(dir))')).routes[0].voices, { [HOME]: 'two' });
-  ctx.d = all(ai(works, { voices: { [OPENAI]: 'two' } }), part(works), part(works), { voice_gone: 'two' }); assert.match(run('dir = d; dirAiRow(dir.routes[0], 0).text'), /does not have the voice “two”, so ChatGPT speaks with the usual one/);
+  ctx.d = all(ai(works, { voices: { [OPENAI]: 'two' } }), part(works), part(works), { voices_gone: [[HOME, 'two'], [OPENAI, 'one'], [OPENAI, 'two']] }); assert.match(run('dir = d; dirAiRow(dir.routes[0], 0).text'), /does not have the voice “two”, so ChatGPT speaks with the usual one/);
+  ctx.d = all(ai(works, { voices: { [OPENAI]: 'two' } }), part(works), part(works), { voices_gone: [[HOME, 'two']] }); assert.doesNotMatch(run('dir = d; dirAiRow(dir.routes[0], 0).text'), /does not have the voice/);
   // which service an address is, and which need no other: the Echo knows that
   ctx.g = { url: `${GEMINI}/` }; assert.equal(run("dirServiceOf(g, 'think')"), 'gemini'); assert.equal(run("dirServiceOf({}, 'think')"), 'openai'); assert.equal(run("dirServiceOf({ api: 'anthropic' }, 'think')"), 'anthropic');
   assert.equal(run("dirServiceOf({ ...g, api: 'anthropic' }, 'think')"), 'other'); assert.equal(run(`dirServiceOf({ url: '${HOME}' }, 'think')`), 'other');

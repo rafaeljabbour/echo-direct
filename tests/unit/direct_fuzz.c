@@ -129,7 +129,7 @@ void fuzz_no_shows(void) { pthread_mutex_lock(&P.lock); P.n = 0; pthread_mutex_u
 
 #elif PART == 6         /* ---------------------------------------------- what is known of each service */
 #include "../../src/hassmic/direct_health.c"
-void fuzz_healthy(void) { ntried = 0; memset(down, 0, sizeof down); voice_gone[0] = 0; memset(&names_took, 0, sizeof names_took); memset(&health_note, 0, sizeof health_note); }
+void fuzz_healthy(void) { ntried = 0; memset(down, 0, sizeof down); memset(voice_gone, 0, sizeof voice_gone); memset(&names_took, 0, sizeof names_took); memset(&health_note, 0, sizeof health_note); }
 
 #elif PART == 7         /* ---------------------------------------------- what a model does not take */
 #include "../../src/hassmic/direct_ask.c"

@@ -249,7 +249,7 @@ write:
     if (statefile_write(p, 0600, b.p, b.n)) { snprintf(err, cap, "could not be saved: %s", strerror(errno)); goto out; }
     fprintf(stderr, "direct: settings saved, %d AI%s\n", n, n == 1 ? "" : "s");
     if (first) { pthread_mutex_lock(&core_lock); settings_first_direct(); pthread_mutex_unlock(&core_lock); }
-    pthread_mutex_lock(&note_lock); health_note.what = T_NONE; voice_gone[0] = 0; pthread_mutex_unlock(&note_lock);      /* it may be what was just put right */
+    pthread_mutex_lock(&note_lock); health_note.what = T_NONE; memset(voice_gone, 0, sizeof voice_gone); pthread_mutex_unlock(&note_lock);      /* it may be what was just put right */
     if (!conf_load()) { try_changed(old, nold); zone_tell(); own_set(); if (direct_running()) { mcp_fresh(&conf); models_look(1); wake_apply(); } }
     rc = 0;
 out:

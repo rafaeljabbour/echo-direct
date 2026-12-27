@@ -49,8 +49,9 @@ struct names names_now(int part, int o);    /* what O's service is asked for now
 extern const int part_does[];                    /* by part: what a model must do to stand in (direct_models.h) */
 void model_lasting(const char *base, const char *like, int part, char model[100]);       /* MODEL, or another like LIKE when its last day has come */
 extern __thread int speaker;                /* the route of the AI that answers on this thread; 0: the Echo speaks for itself */
-extern char voice_gone[64];                 /* note_lock: an AI's own voice that its service refused */
+#define VOICES_GONE 8
+extern struct voice_gone { char at[256], voice[64]; } voice_gone[VOICES_GONE];     /* note_lock: an AI's own voice that the service at AT refused */
 int  own_voice(int o, char voice[64]);      /* into VOICE the one that `speaker` has of its own at O's service: 1, or 0 and VOICE stays */
-void voice_went(const char *voice);
+void voice_went(int o, const char *voice);
 void names_forget(int part, int o);         /* a test asks for what is set, whatever was refused before */
 #endif

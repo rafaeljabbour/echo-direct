@@ -229,16 +229,27 @@ struct names names_now(int part, int o)
 /* Into VOICE, the one that the AI that answers now has of its own at O's service ("voices" in its route: address, voice).  0, and
  * VOICE stays: it has none, or the service refused it, and then it speaks with the usual one until the next save */
 __thread int speaker;                /* that AI's route; 0: the Echo speaks for itself */
-char voice_gone[64];                 /* note_lock */
+struct voice_gone voice_gone[VOICES_GONE];      /* note_lock: each is a voice at one service; the oldest gives way */
+static int gone_at(const char *at, const char *voice)       /* note_lock */
+{
+    for (int i = 0; i < VOICES_GONE; i++) if (voice_gone[i].voice[0] && !strcmp(voice_gone[i].voice, voice) && !strcmp(voice_gone[i].at, at)) return i;
+    return -1;
+}
 int own_voice(int o, char voice[64])
 {
     char at[256], own[64]; int gone;
     if (!conf_str(json_get(&conf, speaker, "voices"), service_url(&conf, o, at, sizeof at), "", own, sizeof own)[0]) return 0;
-    pthread_mutex_lock(&note_lock); gone = !strcmp(own, voice_gone); pthread_mutex_unlock(&note_lock);
+    pthread_mutex_lock(&note_lock); gone = gone_at(at, own) >= 0; pthread_mutex_unlock(&note_lock);
     if (!gone) memcpy(voice, own, sizeof own);
     return !gone;
 }
-void voice_went(const char *voice) { pthread_mutex_lock(&note_lock); snprintf(voice_gone, sizeof voice_gone, "%s", voice); pthread_mutex_unlock(&note_lock); }
+void voice_went(int o, const char *voice)
+{
+    static int next; char at[256]; service_url(&conf, o, at, sizeof at);
+    pthread_mutex_lock(&note_lock);
+    if (gone_at(at, voice) < 0) { struct voice_gone *g = &voice_gone[next++ % VOICES_GONE]; snprintf(g->at, sizeof g->at, "%s", at); snprintf(g->voice, sizeof g->voice, "%s", voice); }
+    pthread_mutex_unlock(&note_lock);
+}
 void names_forget(int part, int o)   /* a test asks for what is set, whatever was refused before */
 {
     use_id id; use_id_of((struct use){ part_names[part], o }, id);

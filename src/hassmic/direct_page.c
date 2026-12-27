@@ -166,7 +166,9 @@ char *direct_status(void)
         snprintf(v, sizeof v, "{\"ago_s\":%ld", (long)(mono() - health_note.at)); puts_(&b, v);
         put_pair(&b, "what", troubles[health_note.what].id); put_pair(&b, "who", health_note.who); put_pair(&b, "said", health_note.said); puts_(&b, "}");
     }
-    put_pair(&b, "voice_gone", voice_gone);
+    puts_(&b, ",\"voices_gone\":[");         /* each [the service's address, the voice] */
+    for (int i = 0, some = 0; i < VOICES_GONE; i++) if (voice_gone[i].voice[0]) { puts_(&b, some++ ? ",[" : "["); put_json(&b, voice_gone[i].at); puts_(&b, ","); put_json(&b, voice_gone[i].voice); puts_(&b, "]"); }
+    puts_(&b, "]");
     pthread_mutex_unlock(&note_lock);
     puts_(&b, "}");
     conf_free();

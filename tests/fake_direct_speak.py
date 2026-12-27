@@ -223,10 +223,15 @@ def voices(port):
     try:
         assert ask("Hello?") == ["zoe"] and ask("Second, hello?") == ["max"] and ask("Hello?") == ["zoe"]
         yield "one AI with its own voice, the other with the usual one, over the connection that was made early"
-        d = echo.page(); assert d["routes"][0]["voices"] == {s.url: "zoe"} and "voices" not in d["routes"][1] and d["speak"]["now"]["voice"] == "max" and d["speak"]["tried"]["what"] == "none" and not d["voice_gone"], d
+        d = echo.page(); assert d["routes"][0]["voices"] == {s.url: "zoe"} and "voices" not in d["routes"][1] and d["speak"]["now"]["voice"] == "max" and d["speak"]["tried"]["what"] == "none" and not d["voices_gone"], d
         yield "the page has it, and what it says of Speaking stays as it is"
-        s.voices.discard("zoe"); ask("Hello?"); echo.until(lambda: s.sessions[-1].got and at()[-1] == "max", "the usual voice after the refusal"); assert ask("Hello?") == ["max"]; d = echo.page(); assert d["voice_gone"] == "zoe" and d["speak"]["now"]["voice"] == "max" and d["speak"]["tried"]["what"] == "none", d
+        s.voices.discard("zoe"); ask("Hello?"); echo.until(lambda: s.sessions[-1].got and at()[-1] == "max", "the usual voice after the refusal"); assert ask("Hello?") == ["max"]; d = echo.page(); assert d["voices_gone"] == [[s.url, "zoe"]] and d["speak"]["now"]["voice"] == "max" and d["speak"]["tried"]["what"] == "none", d
         yield "a voice the service does not have any more: the usual one, found out once, and the page knows"
+        B["voices"] = {s.url: "kim"}; echo.configure()
+        for words in ("Hello?", "Second, hello?"): ask(words); echo.until(lambda: s.sessions[-1].got and at()[-1] == "max", "the usual voice after the refusal")
+        assert ask("Hello?") == ["max"] and ask("Second, hello?") == ["max"] and ask("Hello?") == ["max"], [x.got[0]["session"]["audio"]["output"].get("voice") for x in s.sessions]
+        d = echo.page(); assert sorted(d["voices_gone"]) == [[s.url, "kim"], [s.url, "zoe"]], d["voices_gone"]
+        yield "two AIs whose voices are both gone: each is found out once, not again at every change of AI"
         B["voices"] = {s.url: "max", echo.at("tts"): "second-9"}; echo.conf["listen"] = {"url": echo.at("stt"), "key": "K"}; echo.conf["speak"] = {"backup": {"url": echo.at("tts"), "key": "K-tts", "voice": "usual-9"}}; echo.configure(); s.off(); echo.again()
         said = lambda words: (echo.ask(words), [i[2]["voice"] for i in echo.seen if i[0] == "said" and i[1] == "tts"])[1]
         assert said("Second, hello?") == ["second-9"] and said("Hello?") == ["usual-9"], echo.seen
@@ -359,7 +364,7 @@ def elevenlabs(port):
         d = echo.until(lambda: (x := echo.page("/api/direct-models")[s.url]) and not x["reading"] and x, "its lists")
         assert d["models"] == [{"id": usual["model"], "title": "Eleven Flash v2.5", "does": ["speak"]}, {"id": "eleven_v9", "title": "Eleven v9", "does": ["speak"]}, {"id": "eleven_sts", "title": "Voice changer", "does": []}] and d["voices"] == [{"id": i, "title": n} for i, n in s.voices.items()], d
         yield "its models and its voices, by their names"
-        echo.conf["routes"][0]["voices"] = {s.url: "library1"}; echo.configure(); s.asked.clear(); echo.ask("Hello?"); d = echo.page(); assert said() == [(usual["model"], "library1"), (usual["model"], usual["voice"])] and d["voice_gone"] == "library1" and d["speak"]["tried"]["what"] == "none", (s.asked, d["speak"])
+        echo.conf["routes"][0]["voices"] = {s.url: "library1"}; echo.configure(); s.asked.clear(); echo.ask("Hello?"); d = echo.page(); assert said() == [(usual["model"], "library1"), (usual["model"], usual["voice"])] and d["voices_gone"] == [[s.url, "library1"]] and d["speak"]["tried"]["what"] == "none", (s.asked, d["speak"])
         yield "an AI's own voice that it does not have: the usual one"
         echo.conf["routes"][0].pop("voices"); echo.conf["speak"] = {**at, "voice": "a/../b", "model": "gone_1"}; echo.configure(); gone = s.voices.pop(usual["voice"]); s.asked.clear(); echo.ask("Hello?")
         assert [v for _, v in said()][-1] == "EXAVITQu4vr4xnSDxMaL" and said()[-1][0] == usual["model"] and not any("/" in v for _, v in said()) and ("voices", {"page_size": "1", "voice_type": "default"}) in s.asked, s.asked; d = echo.page()["speak"]; assert d["now"] == {"model": usual["model"], "voice": ""} and d["tried"]["what"] == "none", d

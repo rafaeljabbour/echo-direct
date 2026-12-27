@@ -97,7 +97,7 @@ enum trouble with_names(int part, int o, enum trouble (*one)(int o, const struct
             if (!found) break;
             models++; memcpy(n.model, next, sizeof n.model);
             memcpy(own.model, next, sizeof own.model);
-        } else if (t == T_REFUSED && owns && ((fault_wants(fault_said) & WANTS_VOICE) || strstr(fault_said, own.voice))) { voice_went(own.voice); owns = 0; }
+        } else if (t == T_REFUSED && owns && ((fault_wants(fault_said) & WANTS_VOICE) || strstr(fault_said, own.voice))) { voice_went(o, own.voice); owns = 0; }
         else if (t == T_REFUSED && !owns && n.voice[0] && ((fault_wants(fault_said) & WANTS_VOICE) || strstr(fault_said, n.voice))) snprintf(n.voice, sizeof n.voice, "%s", strcmp(n.voice, usual.voice) ? usual.voice : "");
         else break;
         const struct names *now = owns ? &own : &n;

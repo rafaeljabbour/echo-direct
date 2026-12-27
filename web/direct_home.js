@@ -76,7 +76,7 @@ function homeStatus() {
     bad.map(([what, how, to], i) => h('div', { class: 'row info' }, h('div', { class: 'row-t' }, i ? h('div', { class: 'row-label' }, what) : null, h('p', { class: 'help' }, how)), to ? h('div', { class: 'ctl' }, typeof to === 'string' ? h('a', { class: 'home-go', href: to }, 'Look') : dirBtn('set up', 'Set up…', to, { class: 'primary' })) : null)),
     updNew() ? row('Update', `Version ${dir.update.latest} is ready`, dir.update.busy ? `Installing: ${dir.update.percent} %` : [dir.update.failed ? [big(dir.update.failed), h('br', {})] : null, updNotes()], dir.update.busy ? null : updBtn('update', 'Install…', { class: 'primary' })) : null,
     named.length ? row('Others answer by name', dirAnd(named.map((x) => `“${x.names[0]}”`)), `Say it first: “${homeWake()}, ${named[0].names[0]}, …”`) : null,
-    dir.hears && !bad.length ? row('Your speech is handled', both ? where[dir.hears] : `Hearing: ${where[dir.hears].toLowerCase()} · Speaking: ${where[dir.speaks].toLowerCase()}`,
+    dir.hears && !bad.length ? row('Your speech is handled', both ? where[dir.hears] : `Listening: ${where[dir.hears].toLowerCase()} · Speaking: ${where[dir.speaks].toLowerCase()}`,
       (stands ? 'The service that comes first did not answer lately, so the second one stands in. ' : '')
       + (both && dir.hears === 'home' ? 'Your voice stays in your home. The words of a question go to the AI that answers.' : both ? 'The sound of your question goes to an online service, after the wake word only.' : 'After the wake word only.')) : null,
     month && !bad.length ? row('Answers this month', month[0] || month[1], month[0] && month[1]) : null,
@@ -224,7 +224,7 @@ function directHomePaint() {
   keepFocus(homeBox.tiles, () => homeBox.tiles.replaceChildren(...[
     tile('wifi', 'Wi-Fi', w && w.ssid ? w.ssid : 'Not known yet', (w && w.ip) || location.hostname, '#/system/wifi'),
     tile('sliders', 'Software', state.device.version, updNew() ? `Version ${dir.update.latest} is ready` : settingValue('online_updates') === 'off' ? 'It does not look for new versions' : 'Looks for new versions by itself', '#/system/online_updates'),
-    used.length ? tile('talk', 'This month', [asked || !talked ? n(asked, 'question') : null, talked ? `${n(talked, 'minute')} live` : null].filter(Boolean).join(', '), used.length > 1 ? used.map((x) => `${x.name} ${[x.questions || null, x.live_s >= 30 ? `${Math.round(x.live_s / 60)} min` : null].filter(Boolean).join(' + ')}`).join(' · ') : used[0].name, '#/ai') : null].filter(Boolean)));
+    used.length ? tile('talk', 'This month', [asked || !talked ? n(asked, 'question') : null, talked ? `${n(talked, 'minute')} live` : null].filter(Boolean).join(', '), used.length > 1 ? used.map((x) => `${x.name} ${[x.questions || null, x.live_s >= 30 ? `${Math.round(x.live_s / 60)} min` : null].filter(Boolean).join(' + ')}`).join(' · ') : used[0].name) : null].filter(Boolean)));
   if (homeLoad) homeLoad.textContent = [d.cpu !== null ? `${d.cpu} % busy` : null, d.soc_temp !== null ? `${Math.round(d.soc_temp)} °C` : null].filter(Boolean).join(' · ') || 'Not known';
   ovEchos.classList.toggle('hidden', !others.size);
   if (others.size) keepFocus(ovEchos, drawOvEchos);

@@ -12,8 +12,9 @@ The Echo answers by itself, without Home Assistant or a PC. New here? Start with
 ## Setting it up
 
 1. Open `http://<the Echo's address>:28931/` and press **Set up…**.
-2. Paste an [OpenAI key](https://platform.openai.com/api-keys) or a [Gemini key](https://aistudio.google.com/apikey). One key does it all:
-   hearing you, thinking and speaking. Claude also needs a speech service: OpenAI, Gemini or [your own computer](helper.md).
+2. Paste a [Gemini key](https://aistudio.google.com/apikey) or an [OpenAI key](https://platform.openai.com/api-keys). One key does it all:
+   hearing you, thinking and speaking. Claude also needs a speech service: OpenAI, Gemini or [your own computer](helper.md). For a first try take Gemini: its
+   [free tier](#what-a-question-costs) needs no billing. Its limits: you must be 18 or older, and Google may use what you say there.
 3. The Echo tests it and says **Ready**.
 
 The rest is on the **AI** page:
@@ -54,7 +55,8 @@ the AI or the service that speaks), it says which; ask "why are you slow?" for a
 when you ask it how the Echo is doing.
 
 **Free:** Gemini has a free tier. It ends at a number of requests a day (300 for listening, on 2026-12-26), and Google may use what is sent there
-[to improve its products](https://ai.google.dev/gemini-api/docs/pricing). With billing switched on it does not.
+[to improve its products](https://ai.google.dev/gemini-api/docs/pricing). With billing switched on it does not. For apps offered to people in the EEA,
+Switzerland or the UK, [Google's terms](https://ai.google.dev/gemini-api/terms) allow only the paid tier.
 
 ## What it can do
 

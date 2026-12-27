@@ -53,17 +53,19 @@ To go back to the original, run `DEVICE=<model> scripts/ota-push.sh <the Echo's 
 
 1. Open `http://<the Echo's address>:28931/`, the address the setup showed, on a phone or PC in the same network.
 2. To log in, press the Echo's action button, the one with the dot. On an Echo Show press both volume keys together, briefly.
-3. Press **Set up…**, choose a service, make a key there and paste it.
+3. Press **Set up…**, choose a service, make a key there and paste it. For a first try take Gemini: its free tier needs no billing. Its limits: you must be 18 or
+   older, and Google may use what you say there.
 
 | Service | What it costs | Also needs |
 |---|---|---|
-| Gemini | [a free tier](https://ai.google.dev/gemini-api/docs/pricing) with a daily limit; Google may use what you say there to improve its products | nothing |
+| Gemini | [a free tier](https://ai.google.dev/gemini-api/docs/pricing) with a daily limit; what you say there may be used to improve Google's products, and people may read it | nothing |
 | OpenAI | by use, apart from ChatGPT ([Pro and Business include some](direct.md#what-a-question-costs)): set up billing there first | nothing |
 | Claude | by use, apart from a Claude subscription ([Max, Ultra and Team include some](direct.md#what-a-question-costs)) | a speech service: OpenAI, Gemini or [your own computer](helper.md) |
 | Your own server | nothing | the same |
 
 Where you pay, a question costs [about half a cent](direct.md#what-a-question-costs). Set a spending limit at the service. Google's terms are for users of
-[18 or older](https://ai.google.dev/gemini-api/terms), and not for an app that children are likely to use; [the other services' terms](direct.md#setting-it-up).
+[18 or older](https://ai.google.dev/gemini-api/terms), not for an app that children are likely to use, and allow only the paid tier for apps offered to people in
+the EEA, Switzerland or the UK; [the other services' terms](direct.md#setting-it-up).
 
 ## Say something
 

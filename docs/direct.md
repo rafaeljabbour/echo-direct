@@ -187,7 +187,7 @@ Keep them all on the same version. We have tried two, an Echo 2 and an Echo Show
 "Play some jazz radio", "play CBC Radio One", "next station", "save this station". No account: the stations come from the free directory [Radio Browser](https://www.radio-browser.info).
 Favorites and a search are under **Radio & podcasts** on the AI page.
 
-It plays MP3, which most stations send, and AAC if the Echo's own software can. Some broadcasters' own streams (HLS, Ogg, Opus, FLAC) do not play, and some stations are blocked outside their country.
+It plays MP3, which most stations send, and AAC if the Echo's own software can. Then the stations of the BBC and other broadcasters that send HLS play too. Ogg, Opus, FLAC and television do not play, and some stations are blocked outside their country.
 
 ## Podcasts
 

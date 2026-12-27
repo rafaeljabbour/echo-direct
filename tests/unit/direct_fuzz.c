@@ -61,13 +61,17 @@ void fuzz_live(int which, const char *text, size_t n)
 }
 
 #elif PART == 2         /* ---------------------------------------------- a radio station */
+#include <unistd.h>
+#define usleep(us) ((void)(us))             /* (between two lists: nothing is waited for here) */
+#include "../../src/hassmic/direct_hls.c"
+#undef usleep
 #include "../../src/hassmic/direct_player.c"
 
 /* "Name: value" lines, an empty one, then the stream: what it is, what a playlist names, and its frames until there are no more */
 void fuzz_radio(const char *text, size_t n, int live)
 {
     struct stream *s = calloc(1, sizeof *s); struct player *p = calloc(1, sizeof *p); size_t at = 0; char line[300], *next = malloc(HTTP_URL_MAX);
-    s->ring = malloc(RING); pthread_mutex_init(&s->m, NULL); cond_mono(&s->c); atomic_store(&s->refs, 1); s->live = live; snprintf(s->from, sizeof s->from, "https://radio.example/a/list.m3u");
+    s->ring = malloc(RING); pthread_mutex_init(&s->m, NULL); cond_mono(&s->c); atomic_store(&s->refs, 1); s->live = live; s->away = 1; s->piece = -1; snprintf(s->from, sizeof s->from, "https://radio.example/a/list.m3u");
     on_field(s, "", "");
     if (!text) { snprintf(s->url, sizeof s->url, "https://radio.example/a/list.m3u"); fetch_once(s); }
     while (at < n) {

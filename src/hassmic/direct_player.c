@@ -2,7 +2,7 @@
  * (direct_noise.c), which are made here.
  *
  * What plays: MP3, decoded by the minimp3 that plays Home Assistant's media (proto_esphome.c), and AAC in ADTS frames,
- * by the firmware's FFmpeg where it is there (a2dp_codecs.c).  Not HLS (a playlist of short files), Ogg, FLAC, video.
+ * by the firmware's FFmpeg where it is there (a2dp_codecs.c); a station's also out of a list of short files (HLS, direct_hls.c).  Not Ogg, FLAC, video.
  *
  * Threads: the player sleeps until something is wanted; while it plays, a thread of its own fetches it into a bounded
  * ring.  Stopped, there is no connection and nothing runs.  A station is live: a pause ends the connection, and going on
@@ -27,6 +27,7 @@
 #include "call.h"
 #include "core.h"
 #include "direct_buf.h"
+#include "direct_hls.h"
 #include "direct_player.h"
 #include "duck.h"
 #include "http.h"
@@ -69,12 +70,12 @@ enum { K_UNKNOWN, K_MP3, K_AAC, K_LIST };
 struct stream {
     atomic_int refs; volatile int stop;
     pthread_mutex_t m; pthread_cond_t c;
-    int live;
+    int live; long long piece;              /* piece: of a station in HLS, the file that comes next (hls_run) */
     uint8_t *ring; size_t head, n;          /* m */
     long long tail, size;                   /* m.  a file's: the byte that comes next into the ring, and how many it has (0: not known) */
     int kind, over, ended, dropped, sound;  /* m.  over: nothing more comes, WHY says why, or it ENDED; dropped: between two connections; sound: the player heard some */
     char why[160];
-    char url[HTTP_URL_MAX], from[HTTP_URL_MAX];
+    char url[HTTP_URL_MAX], from[HTTP_URL_MAX]; int away;
     /* the fetcher's own, of the answer that runs */
     int status, ok, type, metaint, until_meta, meta, bad; long long got, skip;      /* skip: bytes that are not for us: a tag, or what was heard already */
     uint8_t first[4096]; size_t nfirst; int decided;
@@ -216,6 +217,17 @@ static int list_first(const struct stream *s, char *out, size_t cap)
     return -1;
 }
 
+static int hls_sound(void *arg, const uint8_t *p, size_t n) { struct stream *s = arg; return audio(s, p, n) || s->decided == K_LIST; }
+/* its list is at FROM.  As fetch_once */
+static int hls_once(struct stream *s)
+{
+    on_field(s, "", ""); s->decided = K_UNKNOWN; s->nfirst = 0; s->skip = 0;
+    int rc = hls_run(s->from, &s->piece, &(struct hls_to){ .stop = &s->stop, .agent = AGENT, .away = s->away, .sound = hls_sound, .arg = s }, s->why, sizeof s->why);
+    if (rc != HLS_OVER) return rc;
+    snprintf(s->why, sizeof s->why, "it sends a kind of audio the Echo cannot play");
+    return -1;
+}
+
 /* Connects until told to stop: 0 it dropped (try again), 1 all of it came, -1 it will never play (WHY) */
 static int fetch_once(struct stream *s)
 {
@@ -225,7 +237,7 @@ static int fetch_once(struct stream *s)
     for (int hop = 0; !stop_is(&s->stop); hop++) {
         snprintf(part, sizeof part, "Range: bytes=%lld-", s->tail);
         s->from[0] = 0; s->status = 0; s->ok = 0; s->bad = 0; s->decided = K_UNKNOWN; s->nfirst = 0; s->list.n = 0;
-        struct http r = { .url = url, .agent = AGENT, .headers = !s->live && s->tail ? parts : NULL, .redirects = 10, .verify = 1, .away = !getenv("HASSMIC_RADIO_DIRECTORY"), .icy = s->live, .connect_s = 6, .low_s = 15, .low_bytes = 1,
+        struct http r = { .url = url, .agent = AGENT, .headers = !s->live && s->tail ? parts : NULL, .redirects = 10, .verify = 1, .away = s->away, .icy = s->live, .connect_s = 6, .low_s = 15, .low_bytes = 1,
                           .stop = &s->stop, .head = on_head, .data = on_data, .field = on_field, .arg = s, .from = s->from, .from_cap = HTTP_URL_MAX };
         int h = http_run(&r, err, sizeof err);
         if (stop_is(&s->stop)) break;
@@ -236,7 +248,8 @@ static int fetch_once(struct stream *s)
         if (!s->live && h == HTTP_OK && s->ok && s->decided && s->decided != K_LIST) { rc = 1; break; }
         if (s->decided != K_LIST) { snprintf(s->why, sizeof s->why, h == HTTP_FAILED ? "no connection (%.120s)" : "it ended", err); rc = 0; break; }
         int l = hop < 3 ? list_first(s, url, HTTP_URL_MAX) : -1;
-        if (l) { snprintf(s->why, sizeof s->why, l == -2 ? "it sends a kind of stream the Echo cannot play (HLS)" : "its playlist names no station"); break; }
+        if (l == -2 && s->live) { rc = hls_once(s); break; }
+        if (l) { snprintf(s->why, sizeof s->why, l == -2 ? "it sends a kind of file the Echo cannot play (HLS)" : "its playlist names no station"); break; }
     }
     free(url);
     return rc;
@@ -270,7 +283,7 @@ static struct stream *stream_open(const struct tune *t_, int live)
     for (int i = 0; i < 40 && atomic_load(&fetchers) > 3; i++) usleep(100000);          /* those that hang in a name's lookup */
     if (atomic_load(&fetchers) > 3 || !(s = calloc(1, sizeof *s))) return NULL;
     pthread_mutex_init(&s->m, NULL); cond_mono(&s->c); atomic_store(&s->refs, 2);
-    snprintf(s->url, sizeof s->url, "%s", t_->url); s->live = live; if (!live) s->tail = t_->at.byte;
+    snprintf(s->url, sizeof s->url, "%s", t_->url); s->live = live; s->piece = -1; s->away = !getenv("HASSMIC_RADIO_DIRECTORY"); if (!live) s->tail = t_->at.byte;
     s->ring = malloc(RING);
     pthread_attr_init(&a); pthread_attr_setdetachstate(&a, PTHREAD_CREATE_DETACHED); pthread_attr_setstacksize(&a, 256 * 1024);
     atomic_fetch_add(&fetchers, 1);

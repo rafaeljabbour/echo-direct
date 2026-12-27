@@ -2,6 +2,13 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-27 — BBC Radio 4 plays
+
+- **"Play BBC Radio 4" plays**, and so do most stations that send their sound as a list of short files (HLS), as the BBC and many other broadcasters do. The Echo left them out until now: 139 of the
+  1,000 most played stations send that, and 118 of them now play (measured on a PC, with the same decoder that the Echo has).
+- They work like any other station: favorites, "next", waking up with one. A lost file or a list that stops for a moment is bridged, and after a longer break the Echo connects again.
+- They need the Echo's own AAC software. Where it has none, these stations are still left out of the search. Television and encrypted stations are not played.
+
 ## 2026-12-27 — What a web page had the AI keep is not taken for yours
 
 - **A web page can no longer get at your home in two steps.** A page, a calendar entry or a connected service's answer could tell the AI to put a sentence on a list, or to make it a

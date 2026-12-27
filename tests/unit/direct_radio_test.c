@@ -33,6 +33,7 @@ void musiclight_feed(const int16_t *p, size_t n, int c, unsigned r, long long d)
 int clock_zone_country(const char *z, char cc[3]) { (void)z; strcpy(cc, "CA"); return 1; }
 void log_private(const char *f, ...) { (void)f; }
 const char *log_unnamed(char *b, size_t cap, const char *t, const char *n) { (void)n; snprintf(b, cap, "%s", t); return b; }
+void http_line_drop(struct http_line *l) { (void)l; }
 int statefile_write(const char *p, mode_t m, const void *d, size_t n) { (void)p; (void)m; (void)d; (void)n; return 0; }
 int aac_stream_usable(void) { return 0; }
 struct aac_stream *aac_stream_open(void) { return NULL; }

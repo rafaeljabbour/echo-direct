@@ -221,10 +221,12 @@ static void take(struct found *f, const struct want *w, const struct json *j)
         struct tune *s = &h.s;
         json_str(j, json_get(j, k, "stationuuid"), s->id, sizeof s->id); json_str(j, json_get(j, k, "name"), s->name, sizeof s->name); one_line(s->name);
         json_str(j, json_get(j, k, "codec"), s->codec, sizeof s->codec); json_str(j, json_get(j, k, "countrycode"), s->cc, sizeof s->cc);
-        int u = json_get(j, k, "url_resolved"); struct jtok *t = u >= 0 ? &j->t[u] : NULL;
+        /* an HLS station's own address: where that led once is often one listener's, for a day */
+        const int hls = json_int(j, json_get(j, k, "hls"), 0) != 0;
+        int u = json_get(j, k, hls ? "url" : "url_resolved"); struct jtok *t = u >= 0 ? &j->t[u] : NULL;
         if (!t || t->end - t->start < 8) u = json_get(j, k, "url"), t = u >= 0 ? &j->t[u] : NULL;
         if (!t || t->end - t->start >= (int)sizeof s->url || !json_str(j, u, s->url, sizeof s->url)) continue;
-        if (!uuid(s->id) || !s->name[0] || !playable(s->codec) || json_int(j, json_get(j, k, "hls"), 0) || !json_bool(j, json_get(j, k, "lastcheckok"), 1)) continue;
+        if (!uuid(s->id) || !s->name[0] || !playable(s->codec) || (hls && !aac_stream_usable()) || !json_bool(j, json_get(j, k, "lastcheckok"), 1)) continue;
         if (strncmp(s->url, "http://", 7) && strncmp(s->url, "https://", 8)) continue;
         if (strspn(s->cc, "ABCDEFGHIJKLMNOPQRSTUVWXYZ") != 2) s->cc[0] = 0;
         for (char *c = s->codec; *c; c++) if (!isalnum((unsigned char)*c) && *c != '+') *c = 0;

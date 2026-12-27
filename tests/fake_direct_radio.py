@@ -2,8 +2,8 @@
 """Internet radio and podcasts in direct mode (src/hassmic/direct_radio.c, direct_podcast.c) on build/hassmic-host against a stand-in of the directory
 (Radio Browser, Podcast Index, LibriVox), of the stations and of the shows: a station found and played, stopped, ducked under a request and heard again, a drop
 and the way back, a dead station and what plays instead, what cannot be played, other music, the page's side; a podcast
-found, its newest episode, its place over a question, a stop and a restart, back and forward, older and newer, its end; a book from its first chapter on; sounds to sleep by, made on the Echo, and the sleep timer.
-Its parts run side by side, an Echo each; ONLY=voice, music, trouble, refused, page, podcast, shows, odd, book, chapters, bedtime or sounds: that one, ONLY=look: an Echo to look at the
+found, its newest episode, its place over a question, a stop and a restart, back and forward, older and newer, its end; a book from its first chapter on; stations in HLS and their faults; sounds to sleep by, made on the Echo, and the sleep timer.
+Its parts run side by side, an Echo each; ONLY=voice, music, trouble, refused, page, podcast, shows, odd, book, chapters, bedtime, sounds or hls: that one, ONLY=look: an Echo to look at the
 page's card with, for a minute."""
 import array, email.utils, json, math, os, select, signal, struct, subprocess, sys, tempfile, threading, time, urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -11,7 +11,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from webclient import Browser, microphone, req, wait, wait_port
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PARTS = ("voice", "music", "trouble", "refused", "page", "podcast", "shows", "odd", "book", "chapters", "bedtime", "sounds", "look"); ONLY = os.environ.get("ONLY", "")
+PARTS = ("voice", "music", "trouble", "refused", "page", "podcast", "shows", "odd", "book", "chapters", "bedtime", "sounds", "hls", "look"); ONLY = os.environ.get("ONLY", "")
 PORT = 26240 + 2 * PARTS.index(ONLY or "look"); WEB = PORT + 1
 SPEECH = array.array("h", (int(6000 * math.sin(i * 0.1)) for i in range(24000))).tobytes()     # 1 s at 24 kHz
 MP3 = open(f"{ROOT}/testdata/sine440_24k.mp3", "rb").read()                 # 1 s
@@ -50,6 +50,38 @@ def feed(name, at):
     return [head] + [one(i) for i in order] + [b"</channel></rss>"]
 
 
+# A station in HLS: files of 24 AAC frames (or a second of MP3), a list of the newest three.  `hls` is what happens to it
+AAC_FILE = 24 * 1024 / 24000
+hls = {"files": [], "asked": [], "lost": set(), "gone": False, "stands": 0, "skip": 0, "lists": 0}
+
+
+def packets(pid, data, first=True):
+    """DATA in MPEG-TS packets"""
+    out = b""
+    while data:
+        k, data = data[:184], data[184:]
+        fill = 184 - len(k); head = bytes([0x47, (0x40 if first else 0) | pid >> 8, pid & 255, 0x30 if fill else 0x10])
+        out += head + (bytes([fill - 1]) + (b"\0" + b"\xff" * (fill - 2) if fill > 1 else b"") if fill else b"") + k; first = False
+    return out
+
+
+def mpegts(sound, kind=0x0f, more=b""):
+    pat = b"\0\0\xb0\x0d\0\1\xc1\0\0\0\1\xe1\0crc!"; body = b"\0\1\xc1\0\0\xe1\1\xf0\0" + bytes([kind]) + b"\xe1\1\xf0\0" + more + b"crc!"
+    pes = b"".join(packets(0x101, b"\0\0\1\xc0\0\0\x80\x80\5\1\2\3\4\5" + sound[i:i + 2000]) for i in range(0, len(sound), 2000))
+    return packets(0, pat) + packets(0x100, b"\0\2" + bytes([0xb0, len(body)]) + body) + pes
+
+
+def aac(n):                                                 # one file: 64 kbit/s, which no list of frames says otherwise than by their headers
+    size = 341; return b"".join(bytes([0xff, 0xf1, 0x58, 0x80 | size >> 11, size >> 3 & 255, (size & 7) << 5 | 0x1f, 0xfc]) + bytes([n & 255]) * (size - 7) for _ in range(24))
+
+
+def hls_list(kind):
+    if hls["stands"] > time.time(): n = hls["last"]
+    else: n = hls["last"] = int(time.time() / AAC_FILE) % 1000000 + hls["skip"]
+    odd = {"key": '#EXT-X-KEY:METHOD=AES-128,URI="k"\n', "map": '#EXT-X-MAP:URI="init.mp4"\n'}.get(kind, "")
+    return (f"#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:{n - 2}\n{odd}" + "".join(f"#EXTINF:{AAC_FILE},\n{kind}-{i}.ts?token=T{n}\n" for i in range(n - 2, n + 1)) + ("#EXT-X-ENDLIST\n" if kind == "end" else "")).encode()
+
+
 def uid(n): return f"00000000-0000-4000-8000-{n:012d}"
 
 
@@ -60,12 +92,15 @@ def stations(at):
             s(2, "CBC Radio One Windsor", "/live/windsor", countrycode="CA", clickcount=900, tags="news"),
             s(3, "Smooth Jazz World", "/live/smooth", tags="jazz,smooth jazz", clickcount=5000),
             s(4, " JAZZ.FM91\n", "/list.pls", countrycode="CA", state="Toronto, Ontario", tags="jazz", clickcount=400),
-            s(5, "Jazz Vidéo", "/live/x.m3u8", hls=1, tags="jazz", clickcount=9000),
+            s(5, "Jazz Vidéo", "/h/ts.m3u8", hls=1, codec="AAC", tags="jazz", clickcount=9000),
             s(6, "Jazz in FLAC", "/live/flac", codec="FLAC", tags="jazz", clickcount=9000),
             s(7, "Dead Air", "/gone", clickcount=9000), s(8, "Dead Air Two", "/live/dead2", clickcount=10),
             s(9, "Ogg Only", "/ogg"), s(10, "Ogg Page", "/html"), s(11, "Hidden Playlist", "/hls.m3u8"),
             s(12, "Radio Çédille", "/live/titles", countrycode="FR"), s(13, "Flaky FM", "/live/flaky"), s(14, "Short Lived", "/live/short"),
-            s(15, "Bad Address", "file:///etc/passwd"), s(16, "Around And Around", "/loop.m3u")]
+            s(15, "Bad Address", "file:///etc/passwd"), s(16, "Around And Around", "/loop.m3u"),
+            {**s(17, "Radio Four", "/h/master.m3u8", hls=1, codec="AAC", clickcount=700), "url_resolved": at + "/h/ts.m3u8?token=OLD"},
+            s(18, "Packed Radio", "/h/packed.m3u8", hls=1, codec="AAC+"), s(19, "Layer Three", "/h/mp3.m3u8", hls=1),
+            *(s(20 + i, name, f"/h/{kind}.m3u8", hls=1, codec="AAC") for i, (name, kind) in enumerate((("Locked Radio", "key"), ("Boxed Radio", "map"), ("Seen Radio", "tv"), ("Old Recording", "end"), ("Empty Air", "none"))))]
 
 
 class Web(BaseHTTPRequestHandler):
@@ -128,11 +163,27 @@ class Web(BaseHTTPRequestHandler):
         if u.path == "/list.pls": return self.answer(200, b"[playlist]\r\nNumberOfEntries=1\r\nFile1=/moved\r\nTitle1=x\r\n", "audio/x-scpls")
         if u.path == "/moved": self.send_response(302); self.send_header("Location", "/live/jazz91"); self.end_headers(); return
         if u.path == "/loop.m3u": return self.answer(200, b"#EXTM3U\n#EXTINF:-1,x\nloop.m3u\n", "audio/x-mpegurl")
-        if u.path == "/hls.m3u8": return self.answer(200, b"#EXTM3U\n#EXT-X-TARGETDURATION:10\n#EXTINF:10,\na.ts\n", "application/vnd.apple.mpegurl")
+        if u.path == "/hls.m3u8": return self.answer(200, b"#EXTM3U\n#EXT-X-TARGETDURATION:10\n#EXT-X-MAP:URI=\"i\"\n#EXTINF:10,\na.m4s\n", "application/vnd.apple.mpegurl")
+        if u.path.startswith("/h/"): return self.hls(u.path[3:], u.query)
         if u.path == "/html": return self.answer(200, b"<html>" + b"no radio here " * 800, "text/html")
         if u.path == "/ogg": return self.answer(200, b"OggS" + bytes(20000), "application/ogg")
         if u.path in ("/gone", "/live/dead2") : return self.answer(404, b"")
         self.stream(u.path[6:])
+
+    def hls(self, name, query):
+        kind = name.split(".")[0].split("-")[0]
+        if hls["gone"]: return self.answer(503, b"")
+        if name == "master.m3u8":
+            hls["lists"] += 1
+            v = lambda kbps, to, more="": f"#EXT-X-STREAM-INF:BANDWIDTH={kbps}000{more}\n{to}\n"
+            return self.answer(200, ("#EXTM3U\n" + v(48, "low.m3u8") + v(230, "tv.m3u8", ',CODECS="avc1.42C01E,mp4a.40.2",RESOLUTION=416x234') + v(128, "moved.m3u8", ',CODECS="mp4a.40.2"') + v(320, "high.m3u8")).encode(), "application/vnd.apple.mpegurl")
+        if name == "moved.m3u8": self.send_response(302); self.send_header("Location", "/h/ts.m3u8?session=1"); self.end_headers(); return
+        if name.endswith(".m3u8"): return self.answer(200, hls_list(kind), "application/x-mpegURL")
+        n = int(name.split("-")[1][:-3]); hls["asked"].append(n)
+        if kind == "none" or n in hls["lost"]: return self.answer(404, b"")
+        hls["files"].append(n)
+        out = {"packed": b"ID3\4\0\0\0\0\0\x3f" + b"\xff\xfb\x90\x44" * 15 + b"\0\0\0" + aac(n), "mp3": mpegts(MP3, 3), "tv": mpegts(aac(n), more=b"\x1b\xe1\2\xf0\0")}
+        self.answer(200, out.get(kind) or mpegts(aac(n)), "video/mp2t")
 
     def episode(self, name):
         rng = self.headers.get("Range"); a = int(rng[6:].split("-")[0]) if rng else 0; parts.append((name, a)); out = FILE[:TAG + 3 * len(MP3)] if name.startswith("quick") else FILE[:TAG + state_of.get("chapter", 120) * len(MP3)] if name.startswith(("treasure", "true", "short-t")) else FILE
@@ -191,6 +242,7 @@ class Echo:
     def run(self):
         env = dict(os.environ, HASSMIC_STATE=self.dir, HASSMIC_PLAY=self.f("play"), HASSMIC_CAP=self.f("cap"), HASSMIC_CLOCK_FROM=self.f("clock-from"), HASSMIC_RADIO_MUSIC=self.f("radio"),
                    HASSMIC_RADIO_DIRECTORY=f"http://127.0.0.1:9,{self.at}", HASSMIC_RADIO_BACKOFF_MS="60", HASSMIC_PODCAST_DIRECTORY=f"{self.at}/podcasts?term=", HASSMIC_BOOK_DIRECTORY=f"{self.at}/books?title=%5E", HASSMIC_FAKE_SOURCE=self.f("other"), HASSMIC_TZDATA=self.f("tzdata"), HASSMIC_LOG_TOPICS="all")
+        if ONLY == "hls": env["LD_LIBRARY_PATH"] = f"{ROOT}/build/fakeff"           # an Echo whose firmware decodes AAC
         self.p = subprocess.Popen([f"{ROOT}/build/hassmic-host", "-P", "direct", "-p", str(PORT), "-n", "Test Echo", "-B", "-W", str(WEB), "-z", "0"], env=env, stderr=open(self.f("log"), "a"), start_new_session=True)
         wait_port(PORT, secs=20); time.sleep(0.3)
 
@@ -274,9 +326,9 @@ def trouble(e):
 
 
 def refused(e):
-    for what, words in (("Ogg Only", "cannot play"), ("Ogg Page", "cannot play"), ("Hidden Playlist", "HLS"), ("Around And Around", "playlist")):
+    for what, words in (("Ogg Only", "cannot play"), ("Ogg Page", "cannot play"), ("Hidden Playlist", "cannot play"), ("Around And Around", "playlist")):
         a = e.tool("Try.", action="play", search=what); assert "does not play" in a["error"] and words in a["error"], (what, a)
-    for what in ("Jazz in FLAC", "Jazz Vidéo", "Bad Address"):
+    for what in ("Jazz in FLAC", "Jazz Vidéo", "Radio Four", "Layer Three", "Bad Address"):         # (HLS: this Echo has no AAC)
         a = e.tool("Try.", action="play", search=what); assert a.get("station") not in (what,), (what, a); e.tool("No more radio.", action="stop")
     print("ok   what the Echo cannot play is not chosen; what turns out so is said")
     assert not listening; e.tool("Smooth.", action="play", search="Smooth Jazz World"); e.tool("A timer.", "set_timer", seconds=3, label="tea")
@@ -459,6 +511,27 @@ def sounds(e):
     print("ok   the sleep timer: of whatever plays, also what is played after it; it fades out, ends on time, and is over then")
 
 
+def hls_part(e):
+    def once(): f = hls["files"]; assert f == sorted(set(f)), f; return f          # none twice, none before another
+    a = e.tool("Play Radio Four.", action="play", search="Radio Four", kind="name"); assert a == {"station": "Radio Four", "country": "GB", "playing": True}, a
+    e.grows(); f = e.f("direct-radio.json"); kept = until(lambda: os.path.exists(f) and json.load(open(f))["last"], "kept"); assert kept["url"].endswith("/h/master.m3u8"), kept
+    until(lambda: len(once()) > 7, "it goes on", 12); assert once() == list(range(hls["files"][0], hls["files"][-1] + 1)) and hls["lists"] < 3 and e.level() > 1000, hls
+    print("ok   a station in HLS: the list that fits, through a redirect, its files in order; its own address is kept")
+
+    n = hls["last"]; hls["lost"] = {n + 2}; until(lambda: hls["files"][-1] > n + 4, "over the lost file", 12); assert hls["asked"].count(n + 2) == 2 and n + 2 not in once(), hls
+    hls["stands"] = time.time() + 4; time.sleep(4); assert "connecting again" not in e.text(); n = hls["files"][-1]; until(lambda: hls["files"][-1] > n + 1, "the list moves again"); once(); e.grows()
+    print("ok   a lost file is asked for again, then left out; a list that stands still is waited for")
+    hls["gone"] = True; until(lambda: "connecting again" in e.text(), "the drop", 15); hls["gone"] = False; n = hls["files"][-1]; until(lambda: hls["files"][-1] > n + 1, "the way back", 15); once(); e.grows()
+    hls["files"].clear(); hls["skip"] = -5000; until(lambda: len(once()) > 3, "it counts anew", 15); e.grows()
+    print("ok   connected again after a drop, and nothing heard twice; a station that counts anew goes on")
+    a = e.tool("Stop the radio.", action="stop"); assert a == {"stopped": True}, a; time.sleep(1); n = len(hls["asked"]); time.sleep(2); assert len(hls["asked"]) == n and e.silent(), "it still asks"
+    for name in ("Packed Radio", "Layer Three"): a = e.tool("Play.", action="play", search=name); assert a.get("station") == name and a["playing"] is True, a; e.grows()
+    print("ok   stopped it asks for nothing; plain AAC behind a tag, MP3")
+    for name, words in (("Locked Radio", "encrypted"), ("Boxed Radio", "cannot play"), ("Seen Radio", "television"), ("Old Recording", "recording"), ("Empty Air", "404")):
+        a = e.tool("Try.", action="play", search=name); assert "does not play" in a["error"] and words in a["error"], (name, a)
+    print("ok   what is encrypted, MP4, television, a recording or empty: said so")
+
+
 def main():
     if not ONLY:
         runs = [subprocess.Popen([sys.executable, os.path.abspath(__file__)], env=dict(os.environ, ONLY=part), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True) for part in PARTS[:-1]]
@@ -474,7 +547,7 @@ def main():
                 if e.text().count("login waits") > e.text().count("login approved"): e.p.send_signal(signal.SIGUSR2)
                 time.sleep(0.5)
             return
-        {"voice": voice, "music": music, "trouble": trouble, "refused": refused, "page": page, "podcast": podcast, "shows": shows, "odd": odd, "book": book, "chapters": chapters, "bedtime": bedtime, "sounds": sounds}[ONLY](e)
+        {"voice": voice, "music": music, "trouble": trouble, "refused": refused, "page": page, "podcast": podcast, "shows": shows, "odd": odd, "book": book, "chapters": chapters, "bedtime": bedtime, "sounds": sounds, "hls": hls_part}[ONLY](e)
         text = e.text(); assert not any(k in text for k in ("K-stt", "K-tts", "K-claude")), "a key in the log"
     except BaseException:
         print("".join(open(e.f("log")).readlines()[-50:]), file=sys.stderr); raise

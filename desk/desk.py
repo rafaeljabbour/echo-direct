@@ -97,6 +97,7 @@ working, rested, at_screen, asked = {}, {}, set(), []                # working: 
                                                                     # since "done" was said there, with what is said of it, and when the project was last heard of.  at_screen: (project, session, agent) that the room was told of, and
                                                                     # that wait at a screen.  asked: the questions for the room, the one that is said and those behind it
 added = {}                                                   # by project: a task for an agent that works, started by its number, until that agent stops and gets it (hand_over)
+used = []                                                   # the numbers that were said last (numbers_for)
 still = {}                                                   # by session: one that stopped and left something (LEFT), with the prompts it has set a time for, until it works again
 stopped = {}                                                # by project: when an agent there last stopped for a reason that is not its user's, and why, until that is said
 counting = threading.Lock(); echo = {"start": "-", "count": 0}       # what goes with each request to the Echo: post
@@ -559,9 +560,9 @@ def gone(sock, w={}):
 
 
 def numbers_for(w, many=1):
-    """A new number for W to be said aloud, or as MANY as it has choices"""
+    """A new number for W to be said aloud, or as MANY as it has choices.  None of the last ones: what is said a moment too late must not hit what is asked by then"""
     with lock:
-        w["numbers"] = secrets.SystemRandom().sample([n for n in range(10, 100) if n not in waiting], many); waiting.update(dict.fromkeys(w["numbers"], w))
+        w["numbers"] = secrets.SystemRandom().sample([n for n in range(10, 100) if n not in waiting and n not in used], many); waiting.update(dict.fromkeys(w["numbers"], w)); used.extend(w["numbers"]); del used[:-40]
     return w["numbers"]
 
 

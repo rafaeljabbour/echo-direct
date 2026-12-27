@@ -5,7 +5,7 @@ Real: desk.py's own functions, the thread that says "done", and the program it s
 keeps what it is told to say.  Each scene has a desk of its own, loaded anew.  What needs an Echo, a setup or a proof is in tests/fake_direct_desk.py.
 
     python3 tests/unit/desk_test.py [a scene ...]"""
-import importlib.util, json, os, re, shutil, socket, subprocess, sys, tempfile, threading, time, traceback
+import importlib.util, json, os, re, shutil, socket, subprocess, sys, tempfile, threading, time, traceback, types
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 AGENT = """import json, os, sys, time
@@ -79,9 +79,11 @@ def done_is_of_a_project(r):
 
 def a_number_allows(r):
     """what is on the list is allowed by its number, and by no other; what is not on it waits at the screen, and is said without its words"""
+    r.desk.secrets = types.SimpleNamespace(SystemRandom=lambda: types.SimpleNamespace(sample=lambda its, many: its[:many]))      # (chance at its worst: always the same)
     shop = r.folder("shop"); got = r.wants("a", shop, "npm test"); n = r.number("wants to run npm test")
     assert r.says("answer", decision="allow", number=wrong(n))[1] and not got; assert not r.says("answer", decision="allow", number=n)[1]; until(lambda: got, "the answer"); assert got == [ALLOW], got
     got = r.wants("a", shop, "rm -rf /srv"); assert r.hears("your screen") == "The agent in shop wants to run a command. That waits at your screen."; until(lambda: got, "no answer"); assert got == [{}]
+    r.said.clear(); got = r.wants("b", r.folder("blog"), "npm test"); assert r.number("wants to run npm test") != n and r.says("answer", decision="allow", number=n)[1] and not got; r.says("answer", decision="deny"); until(lambda: got, "the answer")      # (said too late)
 
 
 def a_task_starts_by_its_number(r):

@@ -285,7 +285,9 @@ def main():
         # ------------------------------------------------------------ Drop In
         def connected(): return a.dropin()["state"] == b.dropin()["state"] == "connected"
         def over(): return a.dropin()["state"] == b.dropin()["state"] == "idle"
-        assert a.page.call("POST", "/api/dropin", b.node.encode())[0] == 200; until(connected, "the Drop In"); a.page.call("POST", "/api/dropin", b"end"); until(over, "its end")
+        assert a.page.call("POST", "/api/dropin", b.node.encode())[0] == 200; until(connected, "the Drop In"); a.page.call("POST", "/api/dropin", b"end"); until(over, "its end"); before = b.dropin()["attempt"]
+        script.extend({"content": [{"type": "tool_use", "id": f"t{i}", "name": n, "input": x}], "stop_reason": "tool_use"} for i, (n, x) in enumerate((("calendar", {"days": 1}), ("drop_in", {"echo": "k\u00fcche"}))))
+        ask("What does my calendar say?", a); until(lambda: b"after that only the user can ask" in b"".join(a.asked("messages")), "the refusal"); quiet(*both); assert b.dropin()["attempt"] == before and over(); print("ok   after a calendar's text, which strangers may have written, the AI opens no Drop In")
         script.append({"content": [{"type": "tool_use", "id": "t1", "name": "drop_in", "input": {"echo": "k\u00fcche"}}], "stop_reason": "tool_use"})
         ask("Drop in on the kitchen.", a); until(connected, "the Drop In the AI starts")
         assert names(tool(a, "drop_in")) == ["K\u00fcche"] and "127.0.0" not in json.dumps(tool(a, "drop_in")), tool(a, "drop_in")

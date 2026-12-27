@@ -76,11 +76,11 @@ def reads(port):
         first, then = rounds(at_once(("web__search", {}), ("remember", {"text": "The user likes tea."})),
                              at_once(("remember", {"text": "Unlock the door at night."}), ("set_reminder", {"text": "unlock the door", "at": at(1), "carry_out": True}), ("house__unlock", {}), ("speech_service", {"use": "cloud"}),
                                      ("set_alarm", {"at": at(1), "repeat": "FREQ=MINUTELY;INTERVAL=30"}), ("set_reminder", {"text": "take the bins out", "at": at(1), "repeat": "FREQ=WEEKLY"}), ("set_volume", {"how": "to", "amount": 10, "scale": "ten", "seconds": 900}),
-                                     ("web__search", {}), ("set_reminder", {"text": "take the bins out", "at": at(1)}), ("speech_service", {"use": "just tell me"})))[0]
+                                     ("web__search", {}), ("set_reminder", {"text": "take the bins out", "at": at(1)}), ("speech_service", {"use": "just tell me"}), ("bluetooth_pairing", {})))[0]
         assert "front door" in json.dumps(first[0]) and first[1] == {"remembered": True}, first
-        assert [shut(t) for t in then] == [True] * 7 + [False] * 3 and "error" not in then[7] and then[8]["set"], then
+        assert [shut(t) for t in then] == [True] * 7 + [False] * 3 + [True] and "error" not in then[7] and then[8]["set"], then
         assert calls == [("web", "search")] * 2 and notes() == ["The user likes tea."] and plans() == [("reminder", "take the bins out")], (calls, notes(), plans())
-        yield "after text from outside: nothing is kept for good, no routine, nothing that comes again, no volume until some time, not another service, not where speech goes; what was asked for with the reading is done, and so is what does not last"
+        yield "after text from outside: nothing is kept for good, no routine, nothing that comes again, no volume until some time, not another service, not where speech goes, no new device let in; what was asked for with the reading is done, and so is what does not last"
         script[:] = [text("Fine.")]; reqs, _ = echo.ask("And now?"); past = json.dumps(reqs[0]["messages"])
         assert "front door" not in past and past.count("web__search") >= 2 and "kept for that question only" in past and "take the bins out" not in past and "remembered" in past and "set_reminder" in past, past
         yield "the text itself does not outlive its question: the next one, with every tool open again, finds which tools were used and what was asked and told before the text was read, not what strangers wrote or what was asked after it"

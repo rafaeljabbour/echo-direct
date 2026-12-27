@@ -982,9 +982,10 @@ is in a calendar. Such text can ask the AI for something, and an AI may do it. A
 not to; that is no limit. The limit is in the tools (`direct_tools.c` `tools_run`):
 
 - Once such text came back in a question, the AI can no longer keep or forget a note, set a routine or give one other
-  words, set anything that comes again by itself, change where speech is processed, start a live conversation, or use the tools of another connected service than the one the text came
+  words, set anything that comes again by itself, change where speech is processed, start a live conversation, make a call, open a Drop In to another of your Echos, let a new Bluetooth device pair, or use the tools of another connected service than the one the text came
   from. It is told to ask the user to say it again. What it asked for together with the reading is still done, since
   it could not have seen the text yet.
+- What is over in a moment stays open: a timer, music, the volume, an announcement on your other Echos. So such text could at worst have them say something.
 - This holds until the next question, and the text does not get there. Of a tool that told such text, the conversation keeps that it was asked and for what; of a
   tool that the AI asked for after it, only that it was used (`direct_talk.c` `talk_remember`). The next question has every tool again, and nothing from outside to obey.
 - **What the AI keeps after such text is such text** (`after` and `outside` in `direct_call.h`). An item it then puts on a list, the words of a reminder, the name of a timer or an

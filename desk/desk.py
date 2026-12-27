@@ -190,8 +190,9 @@ def speaker(method, params, key=None, timeout=8, url=None, nonce=None):
 
 
 def say(message):
-    """True: the speaker took it.  False: it is off, cannot be reached, or on do not disturb, and then nobody is asked by voice"""
-    try: out = speaker("tools/call", {"name": "say", "arguments": {"message": message[:300]}}); why = out["content"][0]["text"] if out["isError"] else ""
+    """True: the speaker took it.  False: it is off, cannot be reached, or on do not disturb, and then nobody is asked by voice.  The
+    Echo proves itself first: in another network something else has that address, and a project's name is not for it"""
+    try: speaker("ping", {}); out = speaker("tools/call", {"name": "say", "arguments": {"message": message[:300]}}); why = out["content"][0]["text"] if out["isError"] else ""
     except (OSError, KeyError, ValueError) as e: why = repr(e)
     log("the speaker did not say it:", why) if why else log("said in the room")
     return not why
@@ -721,7 +722,7 @@ def yes(question):
 
 def connect(args):
     """All of the setup, from the line that the Echo's page gives: what changes is shown, asked for once, and done"""
-    at, code = (args.what + ["", ""])[:2]; at = re.sub(r"^\w+://|/.*$", "", at); at = at if ":" in at else at + ":28931"
+    at, code = (args.what + [os.environ.pop("DESK_CODE", ""), ""])[:2]; at = re.sub(r"^\w+://|/.*$", "", at); at = at if ":" in at else at + ":28931"
     if not code: sys.exit("desk: connect takes the Echo's address and the code from its page (AI > Coding agents)")
     path = args.config; old = json.load(open(path, encoding="utf-8")) if os.path.exists(path) else {}
     conf = {"port": DEFAULTS["port"], "hook_key": secrets.token_hex(16), **old, "speaker": {"url": f"http://{at}/mcp"}}
@@ -798,7 +799,7 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser(description="Your coding agents and the Echo in the room. docs/wiki/Coding-agents.md")
     ap.add_argument("-c", "--config", default=os.path.join(HOME, "desk.json"), help="the desk's settings (default: %(default)s)")
     ap.add_argument("command", nargs="?", default="run", choices=["run", "connect", "remove", "work", "hook"])
-    ap.add_argument("what", nargs="*", help="connect: the Echo's address and the code of its page. work: the folders of projects, or off. hook: the tool")
+    ap.add_argument("what", nargs="*", help="connect: the Echo's address, with the code of its page in DESK_CODE, where nobody else on this computer can read it. work: the folders of projects, or off. hook: the tool")
     ap.add_argument("--hooks", action="append", default=[], metavar="TOOL=FILE", help="connect, remove: another settings file for a tool's hooks, such as one project's")
     ap.add_argument("--tool", default="claude", choices=list(TOOLS), help="work: whose agent works there (default: %(default)s)")
     ap.add_argument("--wait", type=int, default=20, help=argparse.SUPPRESS)

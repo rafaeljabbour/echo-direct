@@ -34,5 +34,6 @@ if (-not $py) {
     & "$dir\uv\uv.exe" python install -q --no-cache --no-bin --no-registry 3.13
     $py = (& "$dir\uv\uv.exe" python find --managed-python --no-project 3.13 | Out-String).Trim()
 }
-& $py "$dir\desk.py" connect $at $code
+$env:DESK_CODE = $code          # (not as an argument, which others on this computer might read while its question stands)
+& $py "$dir\desk.py" connect $at
 exit $LASTEXITCODE

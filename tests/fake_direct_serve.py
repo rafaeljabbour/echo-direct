@@ -106,6 +106,7 @@ def main():
         no, r = call("say", message='The "build" is done.'); assert not no and r["said"]; echo.until(lambda: echo.said() == ['The "build" is done.'], "it said aloud")
         assert call("say", message="")[0] and call("say", message="x" * 301)[0] and call("say")[0]
         no, r = call("set_timer", seconds=600, label="build"); assert not no and [t["text"] for t in echo.page()["timers"]] == ["build"], r; assert "build" in json.dumps(call("list_timers")[1])
+        at = time.strftime("%Y-%m-%dT%H:%M", time.localtime(time.time() + 7200)); no, r = call("set_reminder", text="tea", at=at, repeat="FREQ=MINUTELY;INTERVAL=30"); assert no and "a program cannot" in r["error"] and len(echo.page()["timers"]) == 1, r
         no, r = call("speaker_state"); assert not no and set(r["works"] + r["not_used_yet"]) == {"Haiku: answers", "home: listening", "home: speaking"}, r
         yield "it says something, sets a timer, and tells of a mistake as one"
         echo.idle(); echo.seen.clear(); st, a = home_assistant(token, None); assert st == 200 and not a["result"]["isError"], a; echo.until(lambda: echo.said() == ["The washing machine is done."], "it said aloud")
@@ -214,6 +215,8 @@ def main():
         was = token; token = switch("on"); assert Signed(http_, again)(hello)[0] == 200 and http_(body=hello, Authorization=f"Bearer {was}")[0] == 401, "a new token of the page ends no program's key"
         echo.again(); assert old("ping")[0] == 200 and Signed(http_, again)(hello)[0] == 200
         assert not switch("off")["serves"] and theirs() == {} and switch("code") and echo.page()["serves"] and echo.page()["programs"] == [] and Signed(http_, again)(hello)[0] == 401
+        echo.stop(); house = {"title": "House", "url": "http://127.0.0.1:9/mcp", "key": "T-house"}; echo.conf["connections"] = [house]; echo.configure(); echo.start()
+        st, a, _ = connect(switch("code"), title="House"); assert "a connection of that name already" in a["error"]["message"] and echo.page()["programs"] == [] and theirs()["House"]["url"] == house["url"] and "T-house" in open(echo.f("direct.json")).read(), a
         yield "off lets all of them go; and a code switches it on"
         token = switch("on"); echo.again(); was = token; assert old("ping")[0] == 200; token = switch("on"); assert old("ping")[0] == 200 and http_(body=hello, Authorization=f"Bearer {was}")[0] == 401
         assert not switch("off")["serves"] and old("ping")[0] == 404 and not os.path.exists(echo.f("direct-serve"))

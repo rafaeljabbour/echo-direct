@@ -166,7 +166,7 @@ static int sign(struct served *q, int status, const struct buf *out)        /* S
 static int proven(struct served *q, char name[64], struct buf *out)
 {
     char at[20], count[24], nonce[36], sent[36], all[KEPT], *end; uint8_t key[32], mac[16], want[16]; int who = 0;
-    if (sscanf(q->proof, "%19s %23s %35s %35s", at, count, nonce, sent) != 4 || strlen(nonce) != 32 || strlen(sent) != 32 || unhex(mac, nonce, 16) || unhex(mac, sent, 16)) return 0;
+    if (sscanf(q->proof, "%19s %23s %35s %35s", at, count, nonce, sent) != 4 || strspn(count, "0123456789") != strlen(count) || strlen(nonce) != 32 || strlen(sent) != 32 || unhex(mac, nonce, 16) || unhex(mac, sent, 16)) return 0;
     const char *const part[] = { "hassmic program ask 1", at, count, nonce }; size_t n = strlen(q->body);
     kept(all);
     EACH_LINE(all, l) if (l[64] == OWN && !unhex(key, l, 32)) {

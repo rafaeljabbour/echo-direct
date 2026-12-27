@@ -31,7 +31,7 @@ static void init(void) { pthread_condattr_t a; pthread_condattr_init(&a); pthrea
 
 static void nap(long long until)            /* (lock) until something changes, UNTIL at the latest, and never longer than LOOK_MS */
 {
-    long long now = limit_now(), t = until < now + LOOK_MS ? until : now + LOOK_MS; struct timespec ts = { t / 1000, t % 1000 * 1000000 };
+    long long now = limit_now(), t = until < now + LOOK_MS ? until : now + LOOK_MS; struct timespec ts = { (time_t)(t / 1000), (long)(t % 1000 * 1000000) };
     if (t > now) pthread_cond_timedwait(&changed, &lock, &ts);
 }
 static struct seat *seat_of(const char *name, int make)     /* (lock) */

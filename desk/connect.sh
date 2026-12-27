@@ -33,7 +33,8 @@ if [ -z "$py" ]; then
     py=$("$home/uv" python find --managed-python --no-project 3.13)
 fi
 
+export DESK_CODE="$code"         # (not as an argument, which every user of this computer could read while the question stands)
 # Its one question is answered at the keyboard, also when this script itself came through a pipe.  No keyboard: no answer, and nothing changes
-if [ -t 0 ]; then exec "$py" "$home/desk.py" connect "$at" "$code"; fi
-if (: </dev/tty) 2>/dev/null; then exec "$py" "$home/desk.py" connect "$at" "$code" </dev/tty; fi
-exec "$py" "$home/desk.py" connect "$at" "$code" </dev/null
+if [ -t 0 ]; then exec "$py" "$home/desk.py" connect "$at"; fi
+if (: </dev/tty) 2>/dev/null; then exec "$py" "$home/desk.py" connect "$at" </dev/tty; fi
+exec "$py" "$home/desk.py" connect "$at" </dev/null

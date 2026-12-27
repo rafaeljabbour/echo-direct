@@ -982,7 +982,7 @@ is in a calendar. Such text can ask the AI for something, and an AI may do it. A
 not to; that is no limit. The limit is in the tools (`direct_tools.c` `tools_run`):
 
 - Once such text came back in a question, the AI can no longer keep or forget a note, set a routine or give one other
-  words, change where speech is processed, or use the tools of another connected service than the one the text came
+  words, set anything that comes again by itself, change where speech is processed, or use the tools of another connected service than the one the text came
   from. It is told to ask the user to say it again. What it asked for together with the reading is still done, since
   it could not have seen the text yet.
 - This holds until the next question, and the text does not get there. Of a tool that told such text, the conversation keeps that it was asked and for what; of a
@@ -1002,7 +1002,7 @@ together, both are done. A file from before the mark reads as unmarked, and an E
 
 What can still happen:
 
-- The text can make the AI **say** anything, send a text to your phone, set a timer, an alarm or a plain reminder, add
+- The text can make the AI **say** anything, send a text to your phone, set a timer, an alarm or a plain reminder for once, add
   to a list or empty it, play something, or use more tools of the same connected service. A service that controls your home can so
   be made to switch something by what one of its own devices or entities is named.
 - The AI's own answer stays in the conversation for five minutes, as you heard it. A text that got the AI to say something aloud can so reach the next question in the AI's
@@ -1030,7 +1030,7 @@ addresses.
 
 **A program with the token** (`/mcp`, **Other programs**) gets fewer tools than an AI you speak to, and none that
 lasts: it can set no routine and change none, since a routine asks an AI that has every tool, later and with nobody
-near. It has no memory, lists, phone, Drop In, Bluetooth pairing, no say in where speech is processed and no tools of
+near, and no alarm or reminder that comes again. It has no memory, lists, phone, Drop In, Bluetooth pairing, no say in where speech is processed and no tools of
 connected services. It can still speak in the room, play something, change the volume, and set and delete timers,
 alarms and reminders, a routine among what it deletes.
 
@@ -1043,7 +1043,7 @@ both. The Echo never goes to the computer.
 - **The code.** The button makes one of 128 random bits, for a browser that is logged in only. It works once and for
   ten minutes, a new one ends the one before, and the Echo keeps its hash, in memory. Somebody in your network
   without it gets nothing, and it cannot be guessed. It reaches the page sealed for your browser and the computer by
-  your hand, and is never sent from there: the computer proves that it has it. A web page in a browser cannot use
+  your hand, and is never sent from there: the computer proves that it has it. A program with a code takes no other connection's place, whatever it calls itself. A web page in a browser cannot use
   it: the Echo refuses every request that a page sends there.
 - **The line.** It fetches the program from GitHub over HTTPS, from the very commit the Echo's software was built
   from, so nobody can swap it later. Where the computer has no Python, it fetches one with uv, whose release is
@@ -1054,7 +1054,7 @@ both. The Echo never goes to the computer.
   which is never sent. Every request carries a sum that only the key gives, over what is sent, a count and a random
   value; the Echo's answer carries one over that random value and what it answers. A laptop in another network,
   where something else has the Echo's address or name, sends nothing that can be used, takes no answer, says so
-  once in its log and tries again later. A request or answer that somebody recorded is worth nothing a second time,
+  once in its log and tries again later. What an agent asks, with the project's name, is sent only where the Echo proved itself a moment before. A request or answer that somebody recorded is worth nothing a second time,
   also after the Echo restarted, and one that was changed or cut is dropped.
 - **What that does not hide.** The traffic is not encrypted: somebody in your network can read what is asked and
   answered, a task or the name of a project, as with the page's token. They cannot change it or add to it.

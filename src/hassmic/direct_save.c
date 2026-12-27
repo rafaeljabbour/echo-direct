@@ -268,16 +268,17 @@ int direct_save(const char *text, char *err, size_t cap) { return save_alone(tex
 int direct_take(const char *text, char *err, size_t cap) { return save_alone(text, 1, err, cap); }
 
 /* The connection of a program that made itself one (direct_serve.c): the saved one of TITLE gets this address, and has no key; where there is
- * none it is added, if ADD.  No address: it goes.  All else stays as it is saved, and where it has the address already nothing is written: its
+ * none it is added, if ADD.  One that is no program is left alone, with its key.  No address: it goes.  All else stays as it is saved, and where it has the address already nothing is written: its
  * tools are read anew */
 int direct_connection(const char *title, const char *url, int add, char *err, size_t cap)
 {
-    struct buf b = { 0 }; int n = 0, found = 0, there = -1, rc = -1;
+    struct buf b = { 0 }; int n = 0, found = 0, there = -1, other = 0, rc = -1; char was[256];
     pthread_mutex_lock(&save_lock);
     if (conf_load()) conf_free();
     puts_(&b, "{\"connections\":[");
     JSON_EACH(&conf, json_get(&conf, 0, "connections"), o) {
         int same = json_streq(&conf, json_get(&conf, o, "title"), title);
+        if (same && strncmp(json_str(&conf, json_get(&conf, o, "url"), was, sizeof was) ? was : "", HELD_URL, strlen(HELD_URL))) other = 1;
         if (same && (!url || found++)) continue;
         if (same && json_streq(&conf, json_get(&conf, o, "url"), url)) there = n;
         if (n++) puts_(&b, ",");
@@ -291,7 +292,8 @@ int direct_connection(const char *title, const char *url, int add, char *err, si
     }
     if (url && !found && add) { puts_(&b, n ? ",{\"title\":" : "{\"title\":"); put_json(&b, title); put_pair(&b, "url", url); puts_(&b, "}"); }
     puts_(&b, "]}");
-    if (url && !found && !add) snprintf(err, cap, "its connection is gone: connect again with a code from the settings page");
+    if (other) snprintf(err, cap, "the Echo has a connection of that name already, which is no program: rename one of the two");
+    else if (url && !found && !add) snprintf(err, cap, "its connection is gone: connect again with a code from the settings page");
     else if (b.bad) snprintf(err, cap, "out of memory");
     else if (there >= 0) { rc = 0; mcp_try(&conf, there); }
     else rc = save(b.p, 1, err, cap);

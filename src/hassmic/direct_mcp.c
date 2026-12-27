@@ -553,7 +553,7 @@ void mcp_tell(const struct json *conf, struct buf *b, int up, int some)
     for (int i = 0; i < nconns; i++) {
         char what[100]; const struct conn *c = &conns[i];
         if (!c->on || (up ? !c->up : c->why == OK || c->why == CUT)) continue;
-        snprintf(what, sizeof what, "%s: connection", c->title); puts_(b, some++ ? "," : "");
+        snprintf(what, sizeof what, "%.80s: connection", c->title); puts_(b, some++ ? "," : "");
         if (up) put_json(b, what); else { puts_(b, "["); put_json(b, what); puts_(b, ","); put_json(b, outcome[c->why]); puts_(b, "]"); }
     }
     pthread_mutex_unlock(&lock);

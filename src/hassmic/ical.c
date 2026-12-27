@@ -45,11 +45,12 @@ static long day_at(long long t) { return (long)(t >= 0 ? t / DAY : -((-t + DAY -
 
 /* ---------------------------------------------------------------- rules */
 
+static int on_mday(const struct rule *r, long d, long last, int mday) { for (int i = 0; i < r->nmdays; i++) if (r->mdays[i] == mday || (r->mdays[i] < 0 && last - d + 1 == -r->mdays[i])) return 1; return 0; }     /* LAST: the month's */
 /* D is one the rule names inside its month, or its year (FIRST to LAST) */
 static int named(const struct rule *r, long d, long first, long last, int mday, int mday0)
 {
     int ok = !r->ndays;
-    if (r->nmdays) { int hit = 0; for (int i = 0; i < r->nmdays; i++) hit |= r->mdays[i] == mday || (r->mdays[i] < 0 && last - d + 1 == -r->mdays[i]); if (!hit) return 0; }
+    if (r->nmdays) { if (!on_mday(r, d, last, mday)) return 0; }
     else if (!r->ndays) return mday == mday0;
     for (int i = 0; i < r->ndays; i++) if (r->days[i].wday == wday_of(d)) ok |= !r->days[i].nth || r->days[i].nth == (d - first) / 7 + 1 || -r->days[i].nth == (last - d) / 7 + 1;
     return ok;
@@ -68,7 +69,7 @@ static int on_day(struct ical *c, const struct rule *r, long start, long d)
     if (r->freq == 'D' || r->freq == 'W') {
         if (r->freq == 'W' && !r->ndays) return wd == wday_of(start);
         for (int i = 0; i < r->ndays; i++) hit |= r->days[i].wday == wd;
-        if (hit && r->nmdays) hit = named(&(struct rule){ .nmdays = r->nmdays, .mdays = { r->mdays[0] } }, d, 0, day_of(y + m / 12, m % 12 + 1, 1) - 1, md, 0) || memchr(r->mdays, md, (size_t)r->nmdays) != NULL;
+        if (hit && r->nmdays) hit = on_mday(r, d, day_of(y + m / 12, m % 12 + 1, 1) - 1, md);
         return hit;
     }
     date_of(start, &y0, &m0, &md0);

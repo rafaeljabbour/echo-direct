@@ -90,6 +90,10 @@ int main(void)
         if (!which) assert(ical_each(c, at(2026, 1, 1), at(2027, 1, 1), NULL, each, NULL) == -1);
         ical_free(c); free(big); assert(clock() - began < 20 * CLOCKS_PER_SEC);
     }
+    /* every day that a daily rule names by its place in the month, the last one too wherever it stands in the list */
+    static const char ends[] = HEAD EVENT("UID:e\r\nSUMMARY:Rent\r\nDTSTART;VALUE=DATE:20260115\r\nRRULE:FREQ=DAILY;BYMONTHDAY=15,-1") "END:VCALENDAR\r\n";
+    c = read_all(ends, sizeof ends - 1, 1000, &kept); assert(kept == 1);
+    is(on(c, at(2026, 2, 1), at(2026, 3, 1), NULL), "02-15 00:00 all day 02-16 00:00 Rent\n02-28 00:00 all day 03-01 00:00 Rent\n"); ical_free(c);
     /* rubbish: nothing breaks (the sanitizers watch), and nothing takes forever */
     srand(1); char *t = malloc(sizeof family);
     for (int i = 0; i < 500; i++) {

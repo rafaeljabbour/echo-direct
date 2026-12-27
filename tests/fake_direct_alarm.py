@@ -202,7 +202,7 @@ def skip(port):
 
 def shown(port):
     """The line under the clock of an Echo with a screen (screen_alarm): which alarm it is told of; its screen's program is fake_screen.py's"""
-    tmp = tempfile.mkdtemp() + "/"; os.environ["HASSMIC"] = f"{ROOT}/build/hassmic-host-screen"; os.mkfifo(tmp + "fifo")
+    tmp = tempfile.mkdtemp() + "/"; os.environ["HASSMIC"] = f"{ROOT}/build/hassmic-host-screen"; os.mkfifo(tmp + "fifo"); open(tmp + "log", "wb").close()      # (read before the program writes it)
     with open(tmp + "ui.sh", "w") as f: f.write(f"#!/bin/sh\nexec {sys.executable} {ROOT}/tests/fake_screen.py --ui {tmp}\n")
     os.chmod(tmp + "ui.sh", 0o755); script = []
     e = Clock(port, lambda service, j: script.pop(0) if script else text("Fine."), HASSMIC_SCREEN=tmp + "ui.sh", FAKE_UI_LOG=tmp + "log", FAKE_UI_FIFO=tmp + "fifo", HASSMIC_SCREEN_READY_MS="5000")

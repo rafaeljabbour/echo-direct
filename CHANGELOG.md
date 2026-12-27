@@ -6,10 +6,10 @@ What changed for people using the Echo, newest first. Details and measurements a
 
 - **"Parle avec Gemini" or "Lass uns reden" starts a live conversation**, and so does any other way to say it. Until now it took one of a few English phrases, and anything else was an ordinary question.
   Your AI understands the wish now, as it does everything else you say. If you also say what about, that is not lost.
-- **It opens about a second later than "talk to Gemini" did**, since the AI is asked first: 0.8 to 1.3 seconds with pretend services as fast as the real ones. The sound at its start tells you that it listens.
+- **It opens a second or two later than "talk to Gemini" did**, since the AI is asked first: on a real Echo 2, 1.6 to 2.2 seconds after it had understood the words. The sound at its start tells you that it listens.
   The wake word of its own and **Always** are as fast as before.
 - **"Let's talk" goes to the AI you ask**, if it can talk live, else to the first that can. Name one that cannot, and your AI tells you so.
-- Tried with pretend AIs, not with the real ones yet.
+- Tried aloud on a real Echo 2 in German, French and Spanish, with Gemini and ChatGPT. "Tell me about the moon" stayed a question.
 
 ## 2026-12-27 — A reminder until it is done
 
@@ -17,11 +17,11 @@ What changed for people using the Echo, newest first. Details and measurements a
   One that repeats begins anew the next time. All other reminders are said once, as before.
 - **Nobody answered?** With [your phone](docs/direct.md#your-phone) set up and **Tell me when nobody stops an alarm or a timer** switched on, a text comes ten minutes after the last time.
 - It goes on after a restart, and the Overview shows "Not done yet". It is no medical device: do not rely on it for medicine you must not miss.
-- Tried with a pretend Echo, not yet aloud on a real one.
+- Tried aloud on a real Echo 2: set, and ended with "I took it". That it comes back every ten minutes, and the text to the phone, with a pretend Echo.
 
 ## 2026-12-27 — "What is the next step?" after ten minutes
 
-- **A conversation is kept for half an hour**, not five minutes. Asked for the next step of a recipe ten minutes later, a real Echo 2 no longer knew what was cooking. So more of what was said goes along with a question that comes late.
+- **A conversation is kept for half an hour**, not five minutes. Asked for the next step of a recipe ten minutes later, a real Echo 2 no longer knew what was cooking; now it does. So more of what was said goes along with a question that comes late.
 
 ## 2026-12-27 — Quiet until seven
 
@@ -29,7 +29,7 @@ What changed for people using the Echo, newest first. Details and measurements a
 - **Whoever changes the volume meanwhile wins**, by button, voice, the settings page or Home Assistant. A restart changes nothing.
 - **Timers and alarms ring as loud as before.** The Overview says until when it is quiet.
 - Until now the AI had to plan a request for later: it set the volume back even after you had changed it, and said so aloud.
-- Tried on a PC with a pretend Echo, not on a real one yet. An Echo that plays on a Bluetooth speaker does not do it: there the volume is the speaker's, and the AI tells you.
+- Tried aloud: a real Echo 2 went quiet for a minute, and had a real Echo Show do so. An Echo that plays on a Bluetooth speaker does not do it: there the volume is the speaker's, and the AI tells you.
 
 ## 2026-12-27 — A space in the folder's name is fine
 
@@ -48,7 +48,7 @@ What changed for people using the Echo, newest first. Details and measurements a
 ## 2026-12-27 — The next alarm on the Show's clock
 
 - **A small bell and "06:30" under the date** of the clock that an Echo Show shows when idle, with the day if the alarm is more than a day off. No alarm, no line. After "no alarm tomorrow" it shows the one that really rings next.
-- Tried on a PC with the Echo's own drawing code, not on a real Show yet.
+- Runs on a real Echo Show 8 without a fault. How it looks there was only seen in pictures, made on a PC by the Echo's own drawing code.
 
 ## 2026-12-27 — Before you start
 

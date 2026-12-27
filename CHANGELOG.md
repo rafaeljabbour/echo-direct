@@ -2,6 +2,15 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-26 — More services to choose from
+
+- **OpenRouter, Groq, Mistral, Grok, DeepSeek and Together AI are in the list of services**, under "More services". Pick one and paste its key: address, model and names are filled in. The first choices stay
+  ChatGPT, Claude and Gemini. Groq, Mistral and Together also turn your voice into words with the same key.
+- **ElevenLabs can speak and listen.** You choose its voices by their names, also one for each AI. All of this was built from the services' documentation and tested against stand-ins, **not with a real key yet**: press
+  **Test** after you set one up.
+- For your own server, the form says which port Ollama, LM Studio, llama.cpp and vLLM usually have.
+- For developers: a service that speaks OpenAI's language is now only an entry in a data file, and a new voice is one file: [Add a service](docs/add-a-service.md).
+
 ## 2026-12-26 — "Alexa, louder" in one breath
 
 - **A short command said while the wake sound still plays is answered now.** Without Home Assistant, the Echo could not tell it from the echo of its own sound and dropped it: six seconds later it stopped

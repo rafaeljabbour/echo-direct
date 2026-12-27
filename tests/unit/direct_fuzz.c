@@ -249,11 +249,11 @@ static const volatile int never;
 static struct limit soon(void) { return (struct limit){ &never, limit_now() + 5000 }; }
 static const char settings[] =
     "{\"version\":1,\"listen\":{\"api\":\"openai\"},\"speak\":{\"api\":\"openai\"},\"place\":\"Springfield\",\"routes\":["
-    "{\"title\":\"A\",\"names\":[\"a\"],\"api\":\"openai\",\"url\":\"" OPENAI "\",\"model\":\"m-1\",\"live\":{\"on\":true,\"service\":\"openai\"}},"
+    "{\"title\":\"A\",\"names\":[\"a\"],\"api\":\"openai\",\"url\":\"https://api.openai.com/v1\",\"model\":\"m-1\",\"live\":{\"on\":true,\"service\":\"openai\"}},"
     "{\"title\":\"B\",\"names\":[\"b\"],\"api\":\"anthropic\",\"model\":\"m-1\"},"
-    "{\"title\":\"C\",\"names\":[\"c\"],\"api\":\"openai\",\"url\":\"" GEMINI "\",\"model\":\"m-1\",\"live\":{\"on\":true,\"service\":\"gemini\"}},"
+    "{\"title\":\"C\",\"names\":[\"c\"],\"api\":\"openai\",\"url\":\"https://generativelanguage.googleapis.com/v1beta/openai\",\"model\":\"m-1\",\"live\":{\"on\":true,\"service\":\"gemini\"}},"
     "{\"title\":\"D\",\"names\":[\"d\"],\"api\":\"openai\",\"url\":\"https://ai.example/v1\",\"model\":\"m-1\"}],"
-    "\"keys\":[{\"url\":\"" OPENAI "\",\"key\":\"invented-key-1\"},{\"url\":\"https://api.anthropic.com/v1\",\"key\":\"invented-key-2\"},{\"url\":\"" GEMINI "\",\"key\":\"invented-key-3\"}],"
+    "\"keys\":[{\"url\":\"https://api.openai.com/v1\",\"key\":\"invented-key-1\"},{\"url\":\"https://api.anthropic.com/v1\",\"key\":\"invented-key-2\"},{\"url\":\"https://generativelanguage.googleapis.com/v1beta/openai\",\"key\":\"invented-key-3\"}],"
     "\"connections\":[]}\n";
 static char token[SERVE_TOKEN];
 static void write_settings(void) { char p[300]; state_path(p, sizeof p, "direct.json"); FILE *f = fopen(p, "w"); if (!f) abort(); fputs(settings, f); fclose(f); }

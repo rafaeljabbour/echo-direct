@@ -2,12 +2,12 @@
 """The ways to ask an AI (src/hassmic/ai_*.c), on build/hassmic-host against a stand-in of each: Claude's Messages, OpenAI's Responses, and
 Chat Completions, which the others have.  What the Echo does is the same in all of them, so the scenes are too.  Each has an Echo of its own,
 and they run at the same time: `fake_direct_ai.py [scene ...]`."""
-import json, os, sys, threading, time
+import json, os, re, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from fake_direct_faults import Echo, play
 
-THINKS = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../catalog.json")))["services"]["openai"]["think"]["model"]
+SERVICES = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../catalog.json")))["services"]; THINKS = SERVICES["openai"]["think"]["model"]
 THOUGHT = "gAAAA-its-thought"                               # what a model wants to see again, unread, with the tools it used
 
 
@@ -260,4 +260,59 @@ def gemini(port):
     finally: e.stop()
 
 
-if __name__ == "__main__": play([gemini, thoughts, room(Messages), room(Chat), *(s for way in (Messages, Responses, Chat) for s in scenes(way))], 26500)
+def data(port):
+    """The services that are only an entry in catalog.json, each as strict as its documentation says (read 2026-12-26)"""
+    S = {i: s for i, s in SERVICES.items() if "think" in s and i not in ("openai", "anthropic", "gemini")}; what = {}; no = lambda status, words, **more: (status, {"error": {"message": words, "type": "invalid_request_error", **more}})
+    def groq(j):                                            # console.groq.com/docs/reasoning
+        if j.get("reasoning_effort") not in ("low", "medium", "high"): return no(400, "`reasoning_effort` must be one of `low`, `medium`, or `high`")
+    def mistral(j):                                         # mistral-common, validator.py
+        if any(not re.fullmatch("[a-zA-Z0-9]{9}", c["id"]) for m in j["messages"] for c in m.get("tool_calls", [])): return 400, {"object": "error", "message": "Tool call id has to be a-z, A-Z, 0-9, with a length of 9.", "type": "invalid_request_error", "code": 3280}
+    def deepseek(j):                                        # api-docs.deepseek.com/guides/thinking_mode
+        if j.get("reasoning_effort") != "none" and any(m.get("tool_calls") and "reasoning_content" not in m for m in j["messages"]): return no(400, "The `reasoning_content` in the thinking mode must be passed back to the API.")
+    strict = {"groq": groq, "mistral": mistral, "deepseek": deepseek}
+    def brain(service, j):
+        if service in what: return what.pop(service)
+        assert j["model"] == S[service]["think"]["model"] and j["tools"] and "stream" not in j or j["stream"], j
+        if bad := strict.get(service, lambda j: None)(j): return bad
+        used = [m for m in j["messages"] if m["role"] == "tool"]; asks = j["messages"][-1]["role"] == "user" and "egg" in j["messages"][-1]["content"]
+        m = Chat.use(("Ab3dE6gH9", "set_timer", {"seconds": 600, "label": "egg"})) if asks else Chat.say(f"{service} here, {len(used)}."); del used; m["choices"][0]["message"] |= {"reasoning_content": "Hm.", "reasoning": "Hm."}; return m
+    e = Echo(port, brain, lambda at: [{"title": i, "names": [i], "api": "openai", "url": at(i), "model": "", "key": f"K-{i}"} for i in S]); url = e.at
+    try:
+        e.stop(); e.env |= {f"HASSMIC_{i.upper()}": url(i) for i in S}; e.lists = {f"/{i}/models": {"object": "list", "data": [{"id": S[i]["think"]["model"], "name": "Its Name"}]} for i in S}
+        e.lists["/mistral/models"] = {"object": "list", "data": [{"id": "m-chat", "name": "m-chat", "capabilities": {"completion_chat": True, "audio_transcription": False, "audio_speech": False}}, {"id": "m-ear", "capabilities": {"completion_chat": False, "audio_transcription": True, "audio_speech": False}}]}
+        e.lists["/together/models"] = [{"id": "t-1", "object": "model", "display_name": "T One"}]; e.start()
+        for i in S:
+            asked, said = e.ask(f"{i}, an egg timer, please."); assert said.startswith(f"{i} here, ") and len(asked) == 2 and "Hm" not in said, (i, said, len(asked)); efforts = {r.get("reasoning_effort") for r in asked}; assert efforts == {S[i].get("effort")}, (i, efforts)
+            yield f"{i}: its usual model and effort, a tool, and what the ones before it did, by address and key alone"
+        d = e.until(lambda: (x := e.page("/api/direct-models")) and not any(l["reading"] for l in x.values()) and x, "the lists")
+        assert d[url("openrouter")]["models"][0]["title"] == "Its Name" and d[url("mistral")]["models"] == [{"id": "m-chat", "does": ["think"]}, {"id": "m-ear", "does": ["listen"]}] and d[url("together")]["models"] == [{"id": "t-1", "title": "T One"}], d
+        assert all(dict((p, h) for p, h in e.fetched)[f"/{i}/models"]["Authorization"] == f"Bearer K-{i}" for i in S); yield "their lists: names, what each model is for, and one without a frame"
+        page = e.page()["services"]; assert {i: s for i, s in page.items()} == {i: {**s, **({"url": url(i)} if i in S else {})} for i, s in SERVICES.items()}; yield "the page gets all that catalog.json says of them"
+        how = lambda i: next(r["tried"] for r in e.page()["routes"] if r["title"] == i)
+        # (Mistral has no page on its errors: these are as its servers are known to answer)
+        for i, answer, want in (("openrouter", (200, {"error": {"code": 502, "message": "Provider returned error", "metadata": {}}}), "down"), ("openrouter", (402, {"error": {"code": 402, "message": "Insufficient credits"}}), "credit"), ("xai", (400, {"code": "Client specified an invalid argument", "error": "Incorrect API key provided: K-x***"}), "key"),
+                                ("mistral", (401, {"message": "Unauthorized", "request_id": "r"}), "key"), ("mistral", (400, {"object": "error", "message": "Invalid model: x", "type": "invalid_model", "code": "1500"}), "refused"), ("deepseek", (402, {"error": {"message": "Insufficient Balance", "type": "unknown_error"}}), "credit"),
+                                ("groq", (429, {"error": {"message": "Rate limit reached for model", "type": "tokens", "code": "rate_limit_exceeded"}}), "busy")):
+            what[i] = answer; e.ask(f"{i}, hello?"); t = how(i); assert t["what"] == want and t["said"][:12] in json.dumps(answer[1]) and t["said"], (i, want, t)
+            yield f"{i}: what went wrong ({want}) in its own words"
+        next(r for r in e.conf["routes"] if r["title"] == "deepseek")["effort"] = "high"; e.configure(); asked, said = e.ask("deepseek, an egg timer, please."); assert said.startswith("deepseek here") and [r.get("reasoning_effort") for r in asked][-1] == "none", (said, [r.get("reasoning_effort") for r in asked])
+        yield "deepseek told to think: it wants its thoughts back with a tool, so the question goes on without them"
+        e.conf["listen"] = {"url": url("groq")}; e.conf["keys"] = [{"url": url("groq"), "key": "K-groq"}]; e.conf["listen"]["language"] = "de"; e.configure(); e.ask("groq, hello?"); h = next(s[2] for s in e.seen if s[0] == "heard")
+        assert S["groq"]["listen"]["model"].encode() in h and b'name="language"\r\n\r\nde' in h, h[:600]; yield "listening too, where the catalog says that it does"
+    except BaseException: print(e.log()[-3000:]); raise
+    finally: e.proc.kill()
+
+
+def home(port):
+    """Servers at home, by address alone: what each adds to its answer is not said"""
+    told = {"ollama": {"reasoning": "Hm."}, "lmstudio": {"reasoning_content": "Hm.", "tool_calls": []}, "llamacpp": {"reasoning_content": "Hm.", "function_call": None}, "vllm": {"reasoning": "Hm.", "reasoning_content": None, "refusal": None, "annotations": None, "audio": None, "tool_calls": []}}
+    e = Echo(port, lambda service, j: {"choices": [{"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": f"This is {service}.", **told[service.split("/")[0]]}}]}, lambda at: [{"title": i, "names": [i], "api": "openai", "url": at(i), "model": "m:8b"} for i in told])
+    try:
+        for i in told: asked, said = e.ask(f"{i}, hello?"); assert said == f"This is {i}." and asked[0]["model"] == "m:8b" and "reasoning_effort" not in asked[0], (said, asked[0])
+        yield "Ollama, LM Studio, llama.cpp and vLLM: a model by its name, no key, and only the answer is said"
+        assert e.page()["services"]["other"] == SERVICES["other"] and all(r["goes_to"] == e.at(r["title"]) for r in e.page()["routes"])
+    except BaseException: print(e.log()[-3000:]); raise
+    finally: e.proc.kill()
+
+
+if __name__ == "__main__": play([gemini, data, home, thoughts, room(Messages), room(Chat), *(s for way in (Messages, Responses, Chat) for s in scenes(way))], 26500)

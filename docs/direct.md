@@ -634,10 +634,10 @@ would have come at once, so there is one place that decides what an answer means
 while the voice speaks. A server that answers at once although a stream was asked for is read as always; one that refuses a stream is asked again without. Which service has which is said once, in [`ai.c`](../src/hassmic/ai.c).
 
 **How a text becomes sound** is one file for each kind of interface, `speech_<way>.c`, behind three functions (`struct speech_way`,
-[`speech.h`](../src/hassmic/speech.h)): get ready, say this, give up. There are three: `speech_http.c` for `/audio/speech`,
-`speech_realtime.c` for OpenAI, which ends `/audio/speech` on January 6, 2027, and `speech_gemini.c`. **How sound becomes words** is one function
-(`speech_hear`) in the same files. Which service has which is one table in [`speech.c`](../src/hassmic/speech.c). Another is one file and one line
-there, and the settings page offers it once it is named in `DIR_SERVICE` ([`direct.js`](../web/direct.js)).
+[`speech.h`](../src/hassmic/speech.h)): get ready, say this, give up. Only the second must be there. There are four: `speech_http.c` for `/audio/speech`,
+`speech_realtime.c` for OpenAI, which ends `/audio/speech` on January 6, 2027, `speech_gemini.c` and `speech_elevenlabs.c`. **How sound becomes words** is one function
+(`speech_hear`) in the same files. Which service has which is one table in [`speech.c`](../src/hassmic/speech.c). Another is one file, one line
+there and its entry in `catalog.json`: [Add a service](add-a-service.md).
 
 **How an answer is said** (`struct telling` in [`proto_direct.c`](../src/hassmic/proto_direct.c)): what a model thought is taken out where the answer is read
 (`ai_chat.c`, for servers that leave it in the text), so nothing after that sees it. [`direct_spoken.c`](../src/hassmic/direct_spoken.c) turns the written text into spoken text just before the voice, for
@@ -652,15 +652,16 @@ languages order their words otherwise. No translation is shipped: [`direct_own.c
 have the same tone. What comes back is not trusted: a sentence with a place lost or made up, a `%`, bytes that are no UTF-8 or far too many of them stays in English, alone. A translation is kept
 with the English it was made from, so a changed sentence is translated anew. To add one, add a line to the list; a new kind of place is explained to the AI in `own_task()`.
 
-**No name of a model or a voice is in the code** (`make unit-catalog` looks). The suggested ones are in
-[`catalog.json`](../catalog.json); any other works by its name alone. To suggest a new model, change that file: Echos in direct mode
+**No name of a model or a voice and no address of a service is in the code** (`make unit-catalog` looks). They are in
+[`catalog.json`](../catalog.json), with all else there is to know of a service, and many services are nothing more than an entry there
+([Add a service](add-a-service.md)). Any other model works by its name alone. To suggest a new model, change that file: Echos in direct mode
 read it from the default branch within a day (a fork's Echos from the fork, as its updates). `HASSMIC_CATALOG` is another address for tests.
-Only what this version has as well is taken from it: the same `version`, services and jobs, and names of plain characters. If anything of
+Only what this version has as well is taken from it: the same `version`, services and jobs, and names of plain characters. Addresses, links and notes stay this version's. If anything of
 that is missing or odd, all of it is left out, and the last good one stays (`state/catalog.json`, else the built-in one). So the worst a
 wrong file can do is to suggest a name that a service does not have. Raise `version` only for a form that older Echos would misread; they
 then keep the names they have.
 
-Each service's own list (its address and form are in [`ai.c`](../src/hassmic/ai.c), the reading in
+Each service's own list (its form is in [`ai.c`](../src/hassmic/ai.c), or [`speech.c`](../src/hassmic/speech.c) for one that only hears and speaks, the reading in
 [`direct_models.c`](../src/hassmic/direct_models.c)) is read in the background, never while somebody waits. A model past its last day, or
 one the service refuses, gives way to the one on the list whose name is most like the suggested one. For thinking it has to be called
 the same as the chosen one but for the version, else the suggested one is taken: another word in the name may stand for a dearer model.

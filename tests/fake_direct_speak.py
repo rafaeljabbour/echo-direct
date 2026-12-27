@@ -314,4 +314,65 @@ def gemini(port):
     finally: echo.proc.kill()
 
 
-if __name__ == "__main__": play([says, cut, broken, names, voices, gemini], 26340)
+ELEVEN = json.load(open(f"{ROOT}/catalog.json"))["services"]["elevenlabs"]
+class ElevenLabs(Service):
+    """As its documentation has it (elevenlabs.io/docs/api-reference, read 2026-12-26).  voices: {id: name}; refuse: (status, code, message) for
+    the next texts; gate: the sound's second half waits for it"""
+    key = "K-eleven-1"
+    def __init__(self):
+        self.voice, self.asked, self.refuse, self.gate = tone(0.5), [], None, None; self.voices = {ELEVEN["speak"]["voice"]: "George", "EXAVITQu4vr4xnSDxMaL": "Sarah"}
+        self.serve([web.post("/v1/text-to-speech/{voice}/stream", self.say), web.post("/v1/speech-to-text", self.hear), web.get("/v1/models", self.list), web.get("/v2/voices", self.list_voices)]); self.url = f"http://{CLOUD}:{self.port}/v1"
+    def no(self, status, code, message): return web.json_response({"detail": {"type": "x", "code": code, "message": message, "status": code, "request_id": "r1", "param": None}}, status=status)
+    def mine(self, req): assert req.headers["xi-api-key"] == self.key and "Authorization" not in req.headers, req.headers
+    async def list(self, req):
+        self.mine(req); return web.json_response([{"model_id": m, "name": n, "can_do_text_to_speech": t, "languages": [{"language_id": "en", "name": "English"}]} for m, n, t in ((ELEVEN["speak"]["model"], "Eleven Flash v2.5", True), ("eleven_v9", "Eleven v9", True), ("eleven_sts", "Voice changer", False))])
+    async def list_voices(self, req):
+        self.mine(req); self.asked.append(("voices", dict(req.query))); return web.json_response({"voices": [{"voice_id": i, "name": n, "category": "premade"} for i, n in self.voices.items()][:int(req.query["page_size"])], "has_more": False, "total_count": 2, "next_page_token": None})
+    async def hear(self, req):
+        self.mine(req); d = {}
+        async for p in await req.multipart(): d[p.name] = bytes(await p.read()) if p.filename else (await p.read()).decode()
+        self.echo.seen.append(("heard", "eleven", d, now()))
+        if d["model_id"] != ELEVEN["listen"]["model"]: return self.no(400, "unsupported_model", f"'{d['model_id']}' is not a valid model_id.")
+        return web.json_response({"language_code": "deu", "language_probability": 0.98, "text": self.echo.words, "words": []})
+    async def say(self, req):
+        self.mine(req); j = await req.json(); voice = req.match_info["voice"]; assert set(j) == {"text", "model_id"} and dict(req.query) == {"output_format": "pcm_24000"}, (j, req.query); self.asked.append((j["model_id"], voice))
+        if self.refuse: return self.no(*self.refuse)
+        if voice not in self.voices: return self.no(404, "voice_not_found", f"A voice with voice_id '{voice}' was not found.")
+        if not j["model_id"].startswith("eleven_"): return self.no(400, "unsupported_model", f"Model '{j['model_id']}' does not exist.")
+        self.echo.seen.append(("said", "eleven", {"input": j["text"], "voice": voice}, now())); r = web.StreamResponse(headers={"Content-Type": "audio/pcm"}); await r.prepare(req)
+        for i in range(0, len(self.voice), 4801):               # odd pieces: samples cut in two
+            while self.gate and i >= len(self.voice) // 2 and not self.gate.is_set(): await asyncio.sleep(0.02)
+            await r.write(self.voice[i:i + 4801])
+        return r
+
+
+def elevenlabs(port):
+    """ElevenLabs hears and speaks, another service thinks"""
+    s = ElevenLabs(); echo = Echo(port, lambda service, j: text("It is \"4\".\nEasy."), HASSMIC_ELEVENLABS=s.url); s.echo = echo; at = {"url": s.url}; usual = ELEVEN["speak"]
+    echo.conf.update(listen={**at, "language": "de"}, speak=at, keys=[{**at, "key": s.key}, {"url": echo.at("claude"), "key": "K-claude"}, {"url": echo.at("tts"), "key": "K-tts"}]); echo.configure(); said = lambda: [x for x in s.asked if x[0] != "voices"]
+    try:
+        s.gate = threading.Event(); echo.begin("Was ist zwei plus zwei?"); heard(echo, s.voice[:9600], "the first sound, before there is more"); s.gate.set(); heard(echo, s.voice)
+        [h] = [i[2] for i in echo.seen if i[0] == "heard"]; assert echo.said() == ["It is \"4\". Easy."] and said() == [(usual["model"], usual["voice"])], (echo.said(), s.asked)
+        assert h.pop("file")[:4] == b"RIFF" and h == {"model_id": ELEVEN["listen"]["model"], "language_code": "de", "tag_audio_events": "false"}, h
+        yield "one key hears in the language that is set and speaks; the first sound does not wait for the rest"
+        echo.conf["listen"] = {"url": echo.at("stt")}; echo.configure()
+        d = echo.until(lambda: (x := echo.page("/api/direct-models")[s.url]) and not x["reading"] and x, "its lists")
+        assert d["models"] == [{"id": usual["model"], "title": "Eleven Flash v2.5", "does": ["speak"]}, {"id": "eleven_v9", "title": "Eleven v9", "does": ["speak"]}, {"id": "eleven_sts", "title": "Voice changer", "does": []}] and d["voices"] == [{"id": i, "title": n} for i, n in s.voices.items()], d
+        yield "its models and its voices, by their names"
+        echo.conf["routes"][0]["voices"] = {s.url: "library1"}; echo.configure(); s.asked.clear(); echo.ask("Hello?"); d = echo.page(); assert said() == [(usual["model"], "library1"), (usual["model"], usual["voice"])] and d["voice_gone"] == "library1" and d["speak"]["tried"]["what"] == "none", (s.asked, d["speak"])
+        yield "an AI's own voice that it does not have: the usual one"
+        echo.conf["routes"][0].pop("voices"); echo.conf["speak"] = {**at, "voice": "a/../b", "model": "gone_1"}; echo.configure(); gone = s.voices.pop(usual["voice"]); s.asked.clear(); echo.ask("Hello?")
+        assert [v for _, v in said()][-1] == "EXAVITQu4vr4xnSDxMaL" and said()[-1][0] == usual["model"] and not any("/" in v for _, v in said()) and ("voices", {"page_size": "1", "voice_type": "default"}) in s.asked, s.asked; d = echo.page()["speak"]; assert d["now"] == {"model": usual["model"], "voice": ""} and d["tried"]["what"] == "none", d
+        yield "neither the model, nor the voice, nor the usual one is there: the usual model, and the first voice that everybody has"
+        s.voices[usual["voice"]] = gone; free = "Free users cannot use library voices via the API. Please upgrade your subscription to use this voice."
+        for name, no, want in (("a wrong key", (401, "invalid_api_key", "Invalid API key"), "key"), ("no credit", (402, "insufficient_credits", "You have 3 credits remaining, while 20 are required."), "credit"), ("the older word for it", (401, "quota_exceeded", "This request exceeds your quota."), "credit"),
+                               ("too many at once", (429, "concurrent_limit_exceeded", "Too many concurrent requests."), "busy"), ("trouble of its own", (500, "internal_error", "Something went wrong."), "down"), ("a plan without that voice", (403, "subscription_required", free), "refused")):
+            echo.conf["speak"] = dict(at); echo.conf["place"] = name; echo.configure(); s.refuse = no; echo.begin("Hello?"); echo.until(lambda: how(echo)[0] == ("Speaking", want), f"{name}: on the page as {want}"); assert no[2][:30] in how(echo)[1]["tried"]["said"], how(echo)
+            echo.conf["speak"]["backup"] = {"url": echo.at("tts")}; echo.configure(); _, words = echo.ask("Hello?"); assert words == "It is \"4\". Easy." and echo.seen[-1][1] == "tts", echo.seen[-1]
+            s.refuse = None; yield f"{name}: the page says so, and a second service speaks"
+        assert s.key not in echo.log() and s.key not in json.dumps(echo.page())
+    except BaseException: print(echo.log()[-3000:]); raise
+    finally: echo.proc.kill()
+
+
+if __name__ == "__main__": play([says, cut, broken, names, voices, gemini, elevenlabs], 26340)

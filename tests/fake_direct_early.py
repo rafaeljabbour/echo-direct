@@ -113,6 +113,9 @@ def lines(port):
         yield "an AI by its name elsewhere: connected as soon as the words are known, before the question is over"
         assert standing(), "closed at once"; opened, over = question("Do it."); assert len(opened) == 1 and len(over) == 3, (opened, over)
         yield "nobody talks: they are closed, and made again for the next question"
+        far = echo.serve(); servers.append(far); echo.conf["speak"]["url"] = echo.at("tts", server=far); echo.configure(); echo.ask("Hello?")      # (its list as well)
+        opened, over = question("Do it."); at = {s: (p, t) for s, p, t in over}; assert len(opened) == 2 and at["tts"][0] != at["stt"][0] and opened[at["tts"][0]] < at["stt"][1], (opened, over)
+        yield "the voice elsewhere: connected while the user speaks, too"
     except BaseException: print(echo.log()[-3000:]); raise
     finally: echo.proc.kill()
 

@@ -53,8 +53,8 @@ static int put_job(struct buf *b, const struct json *j, int job)
     return 0;
 }
 /* The N bytes at S written anew into B, from what the built-in one has as well and nothing else: its version, its services, their jobs, and
- * for these names of plain characters.  0, or -1: something of that is odd.  So the worst that a wrong file can do is to suggest
- * a name that a service does not have */
+ * for these names of plain characters.  What is no job (an address, a link, a note) stays the built-in one's.  0, or -1: something of that is odd.  So
+ * the worst that a wrong file can do is to suggest a name that a service does not have: a key goes nowhere else for it */
 static int checked(const char *s, size_t n, struct buf *b)
 {
     struct json j = { 0 }, own = { 0 }; int rc = -1, k = 0;
@@ -72,6 +72,7 @@ static int checked(const char *s, size_t n, struct buf *b)
             v = json_next(&own, jobs, w); json_str(&own, w, job, sizeof job);
             if (m++) puts_(b, ",");
             put_json(b, job); puts_(b, ":");
+            if (json_type(&own, v) != J_OBJ) { wire_raw(b, &own, v); continue; }
             int new = json_get(&j, json_get(&j, its, service), job);        /* (a job that it does not have stays as it is here) */
             if (put_job(b, new < 0 ? &own : &j, new < 0 ? v : new)) goto out;
         }
@@ -102,20 +103,63 @@ static void load(void)                      /* the last good one, else the built
         fclose(f); buf_free(&b);
     }
 }
-static int job_of(const char *service, const char *job) { load(); return all.t ? json_get(&all, json_get(&all, json_get(&all, 0, "services"), service), job) : -1; }
+static int services(void) { load(); return all.t ? json_get(&all, 0, "services") : -1; }     /* lock held, as for the next two */
+static const char *stand_in(const char *service)
+{
+    char name[40]; int n = snprintf(name, sizeof name, "HASSMIC_%s", service);
+    for (int i = 0; i < n && i < (int)sizeof name; i++) name[i] = (char)toupper((unsigned char)name[i]);
+    return getenv(name);
+}
+static int is_at(int s, const char *service, const char *base)
+{
+    const char *e = stand_in(service);
+    return json_streq(&all, json_get(&all, s, "url"), base) || (e && !strcmp(e, base));
+}
+const char *catalog_at(const char *api, const char *base, const char *job, char out[20])
+{
+    pthread_mutex_lock(&lock);
+    int top = services(), found = 0;
+    for (int k = json_first(&all, top), s; k >= 0 && !found; k = json_next(&all, top, s)) {
+        s = json_next(&all, top, k); json_str(&all, k, out, 20);
+        int as = json_get(&all, s, "api");
+        found = is_at(s, out, base) && (!api || as < 0 || json_streq(&all, as, api)) && (!job || json_get(&all, s, job) >= 0);
+    }
+    pthread_mutex_unlock(&lock);
+    if (!found) strcpy(out, "other");
+    return out;
+}
 const char *catalog_name(const char *service, const char *job, const char *what, char *out, size_t cap)
 {
     pthread_mutex_lock(&lock);
-    int o = job_of(service, job); out[0] = 0;
+    int o = json_get(&all, services(), service); out[0] = 0;
+    if (job) o = json_get(&all, o, job);
     if (o >= 0) json_str(&all, json_get(&all, o, what), out, cap);
     pthread_mutex_unlock(&lock);
     return out;
 }
-void catalog_put(struct buf *b, const char *service, const char *job)
+const char *catalog_url(const char *service, char *out, size_t cap)
+{
+    const char *e = stand_in(service);
+    if (e) snprintf(out, cap, "%s", e); else catalog_name(service, NULL, "url", out, cap);
+    return out;
+}
+void catalog_put(struct buf *b)
 {
     pthread_mutex_lock(&lock);
-    int o = job_of(service, job);
-    if (o >= 0) put(b, all.s + all.t[o].start, (size_t)(all.t[o].end - all.t[o].start)); else puts_(b, "{}");
+    int top = services(), n = 0; char id[20]; const char *e;
+    puts_(b, "{");
+    for (int k = json_first(&all, top), s; k >= 0; k = json_next(&all, top, s)) {
+        s = json_next(&all, top, k); json_str(&all, k, id, sizeof id); e = stand_in(id);
+        puts_(b, n++ ? "," : ""); put_json(b, id); puts_(b, ":");
+        if (!e) { wire_raw(b, &all, s); continue; }
+        puts_(b, "{\"url\":"); put_json(b, e);
+        for (int f = json_first(&all, s), v; f >= 0; f = json_next(&all, s, v)) {
+            v = json_next(&all, s, f); if (json_streq(&all, f, "url")) continue;
+            puts_(b, ","); wire_raw(b, &all, f); puts_(b, ":"); wire_raw(b, &all, v);
+        }
+        puts_(b, "}");
+    }
+    puts_(b, "}");
     pthread_mutex_unlock(&lock);
 }
 

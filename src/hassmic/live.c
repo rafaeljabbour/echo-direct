@@ -17,7 +17,6 @@
 #include <time.h>
 #include "call.h"
 #include "core.h"
-#include "direct_catalog.h"
 #include "direct_mcp.h"
 #include "hash.h"
 #include "logread.h"
@@ -159,14 +158,6 @@ const char *live_named(const char *service)
 {
     for (size_t i = 0; i < sizeof services / sizeof *services; i++) if (!strcmp(services[i]->id, service)) return services[i]->called;
     return NULL;
-}
-void live_services(struct buf *b)
-{
-    for (size_t i = 0; i < sizeof services / sizeof *services; i++) {
-        const struct live_service *v = services[i];
-        puts_(b, i ? ",{\"id\":" : "[{\"id\":"); put_json(b, v->id); puts_(b, ",\"live\":"); catalog_put(b, v->id, "live"); puts_(b, "}");
-    }
-    puts_(b, "]");
 }
 
 /* ---------------------------------------------------------------- what the provider's file calls */

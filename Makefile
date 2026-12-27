@@ -567,7 +567,7 @@ UNIT := $(MBEDTLS_INC) src/hassmic/hash.c src/hassmic/ws.c src/hassmic/tls.c bui
 UNIT_TESTS := hash http roots ws noise ble_crypto micgain micend wakeauto afemeta wordtail scorebias stopcheck wakealign wifimotion wifirssi ultrasound ambtemp jack spkgain tz apcountry geo statefile ledq micdenoise earsup dha_jwt a2dp_codecs cvsd msbc scoaudio \
 	sbc web_crypto web_tar web_soundpack web_matrix web_loudness ring_pack mww blueprint_dropin buttons buttons_privacy buttons_grab afe_parcel lux ring_band ringlive ringviz sounds wifictl ringbar volcurve band_map setup_wipe setup_fixed firmware kiosk backlight avahi hasslink stockreset ledc alexaoff trial setup_answer \
 	screen ui touch json pb uninstall_boot sysinstall_aligners resample mixsteer tsguard playclose fork_release plugrun plugmsg hmplugin plugin_store plugin_broker plugin_index logread ha_names call dropin web_browse web_rows web_wall netio \
-	zb_crypto notice triage esphome_version wiki web_peer_labels web_contrast web_direct helper_speech direct_podcast direct_radio direct_shared direct_spoken direct_own catalog ical
+	zb_crypto notice triage esphome_version wiki web_peer_labels web_contrast web_direct helper_speech direct_podcast direct_radio direct_shared direct_spoken direct_own catalog add_service ical
 unit: $(addprefix unit-,$(UNIT_TESTS))
 unit-list:                              # CI splits make unit by these
 	@echo $(UNIT_TESTS)
@@ -874,6 +874,14 @@ unit-web_peer_labels:
 	if command -v node >/dev/null; then node tests/unit/web_peer_labels_test.js; else echo "web peer labels: node missing, skipped"; fi
 unit-catalog:
 	python3 tests/unit/catalog_test.py
+# the smallest voice, as docs/add-a-service.md has it, in an Echo of its own: every other part is build/hassmic-host's
+build/example/speech.c: tests/unit/add_service_test.py docs/add-a-service.md src/hassmic/speech.c catalog.json
+	python3 tests/unit/add_service_test.py prepare
+build/hassmic-example: build/example/speech.c $(filter-out %/speech.o %/catalog.o,$(call host_obj,$(HASSMIC) $(HOST_PC))) build/libmbedtls-host$(SAN_TAG).a
+	python3 tools/embed_json.py build/example/catalog.c catalog_json build/example/catalog.json
+	cc -O2 -Wall -Wextra $(DEFS) $(SAN_FLAGS) -Isrc/include -Isdk -Isrc/hassmic $(MBEDTLS_INC) build/example/speech.c build/example/speech_example.c build/example/catalog.c $(filter %.o,$^) -o $@ build/libmbedtls-host$(SAN_TAG).a -lpthread -lm -ldl -lopus -lz
+unit-add_service: build/hassmic-example
+	.venv/bin/python tests/unit/add_service_test.py
 unit-web_direct:
 	if command -v node >/dev/null; then node tests/unit/web_direct_test.js; else echo "web direct: node missing, skipped"; fi
 # the page's timer sound level (web/loudness.js) against BS.1770, and main.c's ring beep at Alexa's level

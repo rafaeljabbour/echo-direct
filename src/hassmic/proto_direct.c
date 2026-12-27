@@ -165,7 +165,8 @@ static const char *conf_str(int obj, const char *key, const char *def, char *out
 /* where OBJ's requests go, without the slash at its end */
 static const char *service_url(const struct json *j, int obj, char *out, size_t cap)
 {
-    { char api[24]; field(j, obj, "url", ai_url(field(j, obj, "api", "openai", api, sizeof api)), out, cap); }
+    char api[24], usual[256]; field(j, obj, "api", "openai", api, sizeof api);
+    field(j, obj, "url", catalog_url(strcmp(api, "anthropic") ? "openai" : api, usual, sizeof usual), out, cap);
     for (size_t l = strlen(out); l && out[l - 1] == '/'; ) out[--l] = 0;
     return out;
 }
@@ -240,17 +241,21 @@ static const char *service_key(int o, char *out, size_t cap)
 
 static const struct ai_service *ai_of(int o) { char u[256], api[24]; service_url(&conf, o, u, sizeof u); return ai_at(conf_str(o, "api", "openai", api, sizeof api), u); }
 static const struct speech_service *speech_of(int o) { char u[256]; return speech_at(service_url(&conf, o, u, sizeof u)); }
+/* Where its models are listed: as for the AIs there, unless it is a service for speech alone */
+static const struct model_list *list_of(int o) { const struct model_list *l = speech_of(o)->list; return l ? l : ai_of(o)->list; }
+/* O's service in catalog.json, "other": none that has PART there */
+static const char *id_in_catalog(int part, int o, char out[20]) { char u[256], api[24]; return catalog_at(conf_str(o, "api", "openai", api, sizeof api), service_url(&conf, o, u, sizeof u), jobs[part], out); }
 /* Where O says what it is asked for as PART: a conversation has a place of its own in its AI's entry */
 static int entry_of(int part, int o) { return part == LIVE ? json_get(&conf, o, "live") : o; }
 /* The catalog's suggestion for it: WHAT is "model" or "voice" */
 static const char *usual_of(int part, int o, const char *what, char *out, size_t cap)
 {
     char id[20];
-    if (part == LIVE) conf_str(entry_of(part, o), "service", "", id, sizeof id); else snprintf(id, sizeof id, "%s", part == THINK ? ai_of(o)->id : speech_of(o)->id);
+    if (part == LIVE) conf_str(entry_of(part, o), "service", "", id, sizeof id); else id_in_catalog(part, o, id);
     return catalog_name(id, jobs[part], what, out, cap);
 }
 /* It is for that very service, not for any that is made alike */
-static int its_own(int part, int o) { return part == LIVE || (part == THINK ? ai_of(o)->base : speech_of(o)->base) != NULL; }
+static int its_own(int part, int o) { char id[20]; return part == LIVE || strcmp(id_in_catalog(part, o, id), "other"); }
 
 /* ---------------------------------------------------------------- which AI: the request's first word */
 
@@ -347,7 +352,7 @@ static enum trouble trouble_from(int status, const char *code)
 {
     if (status == 402 || !strcmp(code, "insufficient_quota") || !strcmp(code, "billing_hard_limit_reached") || strcasestr(said, "credit balance") ||
         strcasestr(said, "usage limits") || strcasestr(said, "exceeded your current quota") || (status == 429 && strcasestr(said, "billing"))) return T_CREDIT;
-    if (status == 401 || status == 403 || !strcmp(code, "invalid_api_key") || strcasestr(said, "api key not valid") || strcasestr(said, "invalid api key")) return T_KEY;
+    if (status == 401 || status == 403 || !strcmp(code, "invalid_api_key") || strcasestr(said, "api key not valid") || strcasestr(said, "invalid api key") || strcasestr(said, "incorrect api key")) return T_KEY;
     if (status == 429 || strstr(code, "rate_limit")) return T_BUSY;
     /* longer than the model takes: llama.cpp, Ollama, LM Studio, vLLM, OpenAI; Claude; Gemini (their words, read 2026-12) */
     if (strcasestr(said, "context length") || strcasestr(said, "context size") || strcasestr(said, "context window") || strcasestr(said, "prompt is too long") || strcasestr(said, "input token count")) return T_ROOM;
@@ -359,6 +364,7 @@ static enum trouble trouble_of(int status, const struct buf *b)
     struct json j = { 0 }; char code[64] = ""; said[0] = 0;
     if (b->p && !json_parse(&j, b->p, b->n)) {
         int o = json_type(&j, 0) == J_ARR ? json_first(&j, 0) : 0, e = json_get(&j, o, "error");
+        if (e < 0 && (e = json_get(&j, o, "detail")) < 0) e = o;       /* (Mistral and older vLLMs have it without a frame, servers made with FastAPI call that "detail") */
         if (json_type(&j, e) == J_STR) json_str(&j, e, said, sizeof said);
         else { field(&j, e, "message", "", said, sizeof said); field(&j, e, "code", "", code, sizeof code); }
     }
@@ -573,6 +579,7 @@ static void look_ahead(int follow)
     if (conf_load()) return;
     wire_ready(service_url(&conf, service_of(HEAR, &then), at, sizeof at), stopper);
     ready_for("", follow);
+    int say = service_of(SAY, &then); if (!speech_of(say)->way->open) wire_ready(service_url(&conf, say, at, sizeof at), stopper);
     for (int i = 0; i < 2; i++) { int b, a = choice_of(i, &b); if (b >= 0 && (at_home(a) || is_down(a))) service_url(&conf, a, u[i], sizeof u[i]); }
     for (int i = 0; i < 2; i++) {
         if (!u[i][0] || (i && !strcmp(u[0], u[1])) || rests(u[i])) continue;
@@ -714,7 +721,7 @@ static enum trouble with_names(int part, int o, enum trouble (*one)(int o, const
     char seen[MODELS_TRIED][100], base[256], key[KEY_MAX], why[sizeof said]; int models = 1, owns = part == SAY && own_voice(o, own.voice);
     memcpy(seen[0], n.model, sizeof seen[0]);
     enum trouble t = one(o, owns ? &own : &n, arg), first = t; snprintf(why, sizeof why, "%s", said);
-    if (t == T_MODEL) { models_want(service_url(&conf, o, base, sizeof base), ai_of(o)->list, service_key(o, key, sizeof key), 1); crypto_wipe(key, sizeof key); }     /* (for the next time) */
+    if (t == T_MODEL) { models_want(service_url(&conf, o, base, sizeof base), list_of(o), service_key(o, key, sizeof key), 1); crypto_wipe(key, sizeof key); }     /* (for the next time) */
     for (;;) {
         if (t == T_MODEL && models < MODELS_TRIED) {
             char *next = seen[models]; int found = 0, last = 0;
@@ -746,7 +753,7 @@ static void models_look(int fresh)
     if (!clock_synced()) return;            /* (no certificate is valid yet) */
     if (direct_running()) catalog_want();
     for (int i = 0; i < n; i++)
-        if (strcmp(u[i].as, "live") && (service_key(u[i].o, key, sizeof key)[0] || conf_str(u[i].o, "url", "", base, sizeof base)[0])) models_want(service_url(&conf, u[i].o, base, sizeof base), ai_of(u[i].o)->list, key, fresh);
+        if (strcmp(u[i].as, "live") && (service_key(u[i].o, key, sizeof key)[0] || conf_str(u[i].o, "url", "", base, sizeof base)[0])) models_want(service_url(&conf, u[i].o, base, sizeof base), list_of(u[i].o), key, fresh);
     crypto_wipe(key, sizeof key);
 }
 
@@ -760,7 +767,7 @@ static enum trouble transcribe_as(int o, const struct names *names, void *arg)
     do {
         const struct hear_ask a = { .base = base, .key = key, .model = names->model, .language = lang, .language_as = s->language[no & NO_LANGUAGE ? 1 : 0],
                                     .connect_s = hurry ? 2 : 8, .total_s = time_for(base), .stop = stopper, .pcm = h->pcm, .n = h->n, .rate = RATE };
-        said[0] = 0; t = s->hear(&a, h->text, h->cap, &f) ? failed_with("speech to text", &f, NULL) : T_NONE;
+        said[0] = 0; t = (s->hear ? s->hear(&a, h->text, h->cap, &f) : fault_is(&f, 400, "it only speaks")) ? failed_with("speech to text", &f, NULL) : T_NONE;
         if (!t && again) spare_it(u, no);
         again = t == T_REFUSED && lang[0] && !again && strcasestr(said, "language");      /* older models take it by its older name, or not at all */
         if (again) no ^= NO_LANGUAGE;
@@ -988,10 +995,11 @@ struct question { const char *q; enum tool_user who; int earlier; const char *ab
 static enum trouble think_as(int route, const struct names *names, void *arg)
 {
     struct question *of = arg; const char *q = of->q, *model = names->model; int earlier = of->earlier; struct buf *did = of->did; enum trouble why = T_ODD;
-    char base[256], key[KEY_MAX], effort[16], place[100], *answer = NULL; struct buf talk = { 0 }, about = { 0 }, tools = { 0 };
+    char base[256], key[KEY_MAX], effort[16], usual[16], id[20], place[100], *answer = NULL; struct buf talk = { 0 }, about = { 0 }, tools = { 0 };
     const struct ai_service *at = ai_of(route); const struct ai_way *way = at->way;
     int no = of->who ? spared((struct use){ "ai", route }) : NO_TOOLS, learned = 0, hands = of->who == FOR_TURN, lent = 0, past = 0;
-    service_url(&conf, route, base, sizeof base); service_key(route, key, sizeof key); conf_str(route, "effort", at->effort, effort, sizeof effort);
+    service_url(&conf, route, base, sizeof base); service_key(route, key, sizeof key); catalog_name(id_in_catalog(THINK, route, id), NULL, "effort", usual, sizeof usual);
+    conf_str(route, "effort", usual[0] ? usual : at->effort, effort, sizeof effort);
     conf_str(0, "place", "", place, sizeof place);
     for (int round = 0, more = 1, anew = 1; more && round <= ROUNDS; round++) {
         struct buf b = { 0 }, out = { 0 }; struct json j = { 0 }; struct ai_said s = { 0 };
@@ -1005,7 +1013,7 @@ static enum trouble think_as(int route, const struct names *names, void *arg)
             if (!(no & NO_TOOLS)) { tools_list(&tools, way->tools, of->who); if (hands && !(no & NO_HANDS)) lent = mcp_list(&tools, way->tools); }
             past = begin_talk(&talk, way, earlier, !(no & NO_TOOLS), q, did);
         }
-        const int along = of->tell && !(no & NO_ALONG) && (at->base || !way->mixes || tidy(route, -1));
+        const int along = of->tell && !(no & NO_ALONG) && (at->id || !way->mixes || tidy(route, -1));
         way->body(&b, &(struct ai_ask){ .model = model, .effort = e, .about = about.p ? about.p : "", .talk = &talk, .tools = &tools, .last = round == ROUNDS, .most = of->most, .along = along });      /* (the last time it says what came of it) */
         b.bad |= talk.bad | about.bad | tools.bad; more = 0;
         why = along ? ask_along(of->tell, model, way, base, key, &b, !tools.n || round == ROUNDS, &out) : ask(model, base, way->path, way->auth, key, way->headers, &b, &out);
@@ -1025,9 +1033,11 @@ static enum trouble think_as(int route, const struct names *names, void *arg)
         } else if (!why) {
             why = T_ODD;
             if (learned) { spare_it((struct use){ "ai", route }, no); learned = 0; }
-            if (out.p && !json_parse(&j, out.p, out.n)) way->read(&j, &s);
+            const int whole = out.p && !json_parse(&j, out.p, out.n), wrong = json_get(&j, 0, "error");
+            if (whole && json_type(&j, wrong) == J_OBJ) { long long n = json_int(&j, json_get(&j, wrong, "code"), 500); why = trouble_of(n >= 400 && n < 600 ? (int)n : 500, &out); }      /* (OpenRouter: the maker behind it failed, with a 200) */
+            else if (whole) way->read(&j, &s);
             of->read = s.read;
-            if (way->mixes && !at->base && s.text.n && (s.mixed || !s.cut)) tidy(route, !s.mixed);      /* (one cut short may be all thoughts) */
+            if (way->mixes && !at->id && s.text.n && (s.mixed || !s.cut)) tidy(route, !s.mixed);      /* (one cut short may be all thoughts) */
             if (of->tell && (s.n || s.refused || s.mixed)) tell_anew(of->tell);      /* what was said of it stays said, the rest falls away */
             if (of->most || (s.n && of->try_)) answer = strdup("");
             else if (along && spent(of->tell)) answer = strdup("");        /* (nobody hears it) */
@@ -2011,7 +2021,7 @@ static enum trouble try_room(int o, struct question a)
 /* Whether it answers; one whose room we do not know, with all that a question brings along */
 static enum trouble try_ai(int o)
 {
-    struct buf did = { 0 }; const int unknown = !ai_of(o)->base; enum trouble t = T_NONE;
+    struct buf did = { 0 }; const int unknown = !ai_of(o)->id; enum trouble t = T_NONE;
     struct question a = { .q = "Say hello in one short sentence.", .who = unknown ? FOR_TURN : 0, .did = &did, .try_ = 1 };
     if (unknown && direct_running()) mcp_fresh(&conf);
     if (unknown) t = try_room(o, a);
@@ -2227,7 +2237,7 @@ char *direct_status(void)
         if (k >= 0) { puts_(&b, ",\"backup\":"); status_service(&b, (struct use){ parts[i], k }); puts_(&b, at_home(k) ? ",\"home\":true}" : ",\"home\":false}"); }
         puts_(&b, "}");
     }
-    puts_(&b, ",\"speech_services\":"); speech_services(&b);
+    puts_(&b, ",\"services\":"); catalog_put(&b);
     /* where the next request's speech goes, a service that is down now left out: as service_of() will choose */
     for (int i = 0; i < 2; i++) { int x; put_pair(&b, i ? "speaks" : "hears", any ? at_home(service_of(i, &x)) ? "home" : "cloud" : ""); }
     puts_(&b, ",\"notes\":"); notes_put(&b); puts_(&b, notes_learning(-1) ? ",\"learns\":true,\"past\":" : ",\"learns\":false,\"past\":"); past_put(&b); puts_(&b, ",\"lists\":"); lists_put(&b); puts_(&b, ",\"calendars\":"); calendars_put(&b); puts_(&b, ",\"certs\":"); certs_put(&b); peers_fresh(1); puts_(&b, ",\"echos\":["); peers_names(&b); puts_(&b, "],\"update\":"); put_update(&b); puts_(&b, ",\"usage\":"); usage_put(&b); puts_(&b, ",\"timers\":"); plans_items(&b); status_wake(&b);
@@ -2242,7 +2252,7 @@ char *direct_status(void)
         JSON_EACH(&conf, json_get(&conf, r, "names"), t) if (json_str(&conf, t, v, 64)) { if (k++) puts_(&b, ","); put_json(&b, v); }
         puts_(&b, "]}");
     }
-    puts_(&b, "],\"ai_services\":"); ai_services(&b); puts_(&b, ",\"live_services\":"); live_services(&b);
+    puts_(&b, "]");
     puts_(&b, ",\"connections\":"); mcp_status(&conf, &b);
     puts_(&b, ",\"trouble\":");
     pthread_mutex_lock(&note_lock);
@@ -2265,11 +2275,11 @@ char *direct_models(void)
     if (n) models_look(0);
     puts_(&b, "{");
     for (int i = 0, old; i < n; i++) {
-        const struct ai_service *s = ai_of(u[i].o); service_url(&conf, u[i].o, at, sizeof at);
+        service_url(&conf, u[i].o, at, sizeof at);
         for (old = 0; old < i && strcmp(service_url(&conf, u[old].o, was, sizeof was), at); ) old++;
         if (old < i) continue;
         if (k++) puts_(&b, ",");
-        put_json(&b, s->base ? s->id : at); puts_(&b, ":"); models_put(&b, at);
+        put_json(&b, at); puts_(&b, ":"); models_put(&b, at);
     }
     puts_(&b, "}");
     conf_free();

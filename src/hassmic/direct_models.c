@@ -15,7 +15,7 @@
 #define MOST 2000
 
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;        /* a leaf */
-static struct list { char base[256]; struct model *m; int n, reading; long long until; } lists[16]; static int turn;       /* (as many as the settings may name) */
+static struct list { char base[256]; struct model *m, *v; int n, nv, reading; long long until; } lists[16]; static int turn;       /* (as many as the settings may name) */
 
 static struct list *list_of(const char *base) { for (size_t i = 0; i < sizeof lists / sizeof *lists; i++) if (base[0] && !strcmp(lists[i].base, base)) return &lists[i]; return NULL; }     /* lock held */
 
@@ -43,45 +43,59 @@ static long long day_of(const char *s)      /* "2026-09-21T..." in seconds, 0 no
     t.tm_year -= 1900; t.tm_mon--;
     return (long long)timegm(&t);
 }
-/* OpenAI's list and those made after it, Claude's and Gemini's */
-static int parse(const struct buf *b, const char *before, struct model **out)
+/* What services say with a yes or a no: Mistral in "capabilities", ElevenLabs with the model */
+static int able(const struct json *j, int k)
+{
+    static const struct { const char *what; int does; } says[] = { { "completion_chat", DOES_THINK }, { "audio_transcription", DOES_LISTEN }, { "audio_speech", DOES_SPEAK }, { "can_do_text_to_speech", DOES_SPEAK } };
+    int in = json_get(j, k, "capabilities"), does = 0;
+    for (size_t i = 0; i < sizeof says / sizeof *says; i++) { int t = json_get(j, json_type(j, in) == J_OBJ ? in : k, says[i].what); if (t >= 0) does |= json_bool(j, t, 0) ? says[i].does : DOES_OTHER; }
+    return does;
+}
+/* OpenAI's list and those made after it, Claude's and Gemini's, or a bare one */
+static int parse(const struct buf *b, const struct model_list *l, struct model **out)
 {
     struct json j = { 0 }; int n = 0; struct model *m = NULL; char s[40];
-    if (b->p && !json_parse(&j, b->p, b->n) && (m = calloc(MOST, sizeof *m)))
-        JSON_EACH(&j, either(&j, 0, "data", "models"), k) {
+    if (b->p && !json_parse(&j, b->p, b->n) && (m = calloc(MOST, sizeof *m))) {
+        int all = json_type(&j, 0) == J_ARR ? 0 : either(&j, 0, "data", "models"); if (all < 0) all = json_get(&j, 0, "voices");
+        JSON_EACH(&j, all, k) {
             if (n == MOST) break;
             struct model *x = &m[n];
-            if (name_of(&j, either(&j, k, "id", "name"), before, x->id, sizeof x->id)) continue;
-            json_str(&j, either(&j, k, "display_name", "displayName"), x->title, sizeof x->title);
+            int id = l->id ? json_get(&j, k, l->id) : either(&j, k, "id", "name"), title = either(&j, k, "display_name", "displayName"), name = json_get(&j, k, "name");
+            if (name_of(&j, id, l->before, x->id, sizeof x->id)) continue;
+            json_str(&j, title < 0 && name != id ? name : title, x->title, sizeof x->title); if (!strcmp(x->title, x->id)) x->title[0] = 0;
             json_str(&j, either(&j, k, "shutdown_date", "retires_at"), x->ends, sizeof x->ends); x->stays = json_get(&j, k, "retires_at") >= 0;
             x->created = json_str(&j, json_get(&j, k, "created_at"), s, sizeof s) ? day_of(s) : json_int(&j, json_get(&j, k, "created"), 0);
+            x->does = able(&j, k);
             JSON_EACH(&j, json_get(&j, k, "supportedGenerationMethods"), w) x->does |= json_streq(&j, w, "generateContent") ? DOES_THINK : json_streq(&j, w, "bidiGenerateContent") ? DOES_LIVE : DOES_OTHER;
             n++;
         }
+    }
     json_free(&j);
     if (n) { struct model *less = realloc(m, (size_t)n * sizeof *m); *out = less ? less : m; } else free(m);
     return n;
 }
-static int get(const struct job *a, const char *path, struct buf *out)
+static int get(const struct job *a, const struct model_list *how, struct model **m)
 {
-    static const volatile int never = 0; char base[256]; struct fault f; size_t l = strlen(a->base), c = a->l->cut ? strlen(a->l->cut) : 0;
-    if (l < c || strcmp(a->base + l - c, a->l->cut ? a->l->cut : "")) c = 0;
+    static const volatile int never = 0; char base[256]; struct fault f; struct buf out = { 0 }; size_t l = strlen(a->base), c = how->cut ? strlen(how->cut) : 0;
+    if (l < c || strcmp(a->base + l - c, how->cut ? how->cut : "")) c = 0;
     snprintf(base, sizeof base, "%.*s", (int)(l - c), a->base);
-    return wire_post(&(struct post){ .base = base, .path = path, .auth = a->l->auth, .key = a->key, .headers = a->l->headers, .connect_s = 8, .total_s = 30, .stop = &never }, NULL, out, &f);
+    int n = wire_post(&(struct post){ .base = base, .path = how->path, .auth = how->auth, .key = a->key, .headers = how->headers, .connect_s = 8, .total_s = 30, .stop = &never }, NULL, &out, &f) ? 0 : parse(&out, how, m);
+    buf_free(&out);
+    return n;
 }
 static void *reader(void *arg)
 {
-    struct job *a = arg; struct buf out = { 0 }; struct model *m = NULL;
-    int n = get(a, a->l->path, &out) ? 0 : parse(&out, a->l->before, &m);
-    buf_free(&out);
+    struct job *a = arg; struct model *m = NULL, *v = NULL;
+    int n = get(a, a->l, &m), nv = a->l->voices ? get(a, a->l->voices, &v) : 0;
     pthread_mutex_lock(&lock);
     struct list *l = list_of(a->base);
     if (l) {
         l->reading = 0; l->until = limit_now() + (n ? FRESH_MS : AGAIN_MS);
         if (n) { free(l->m); l->m = m; l->n = n; m = NULL; }       /* (else what was known stays) */
+        if (nv) { free(l->v); l->v = v; l->nv = nv; v = NULL; }
     }
     pthread_mutex_unlock(&lock);
-    free(m); crypto_wipe(a, sizeof *a); free(a);
+    free(m); free(v); crypto_wipe(a, sizeof *a); free(a);
     return NULL;
 }
 void models_want(const char *base, const struct model_list *how, const char *key, int fresh)
@@ -91,7 +105,7 @@ void models_want(const char *base, const struct model_list *how, const char *key
     struct list *l = list_of(base);
     if (!l) {
         l = &lists[turn++ % (int)(sizeof lists / sizeof *lists)];
-        free(l->m); memset(l, 0, sizeof *l); snprintf(l->base, sizeof l->base, "%s", base);
+        free(l->m); free(l->v); memset(l, 0, sizeof *l); snprintf(l->base, sizeof l->base, "%s", base);
     }
     if (!l->reading && (fresh || l->until <= limit_now()) && (a = calloc(1, sizeof *a))) {
         snprintf(a->base, sizeof a->base, "%s", base); a->l = how; snprintf(a->key, sizeof a->key, "%s", key);
@@ -122,10 +136,21 @@ void models_put(struct buf *b, const char *base)
         if (m->title[0]) { puts_(b, ",\"title\":"); put_json(b, m->title); }
         if (m->ends[0] && !past(m)) { puts_(b, ",\"ends\":"); put_json(b, m->ends); }
         if (m->created) putf(b, ",\"created\":%lld", m->created);
-        if (m->does) putf(b, ",\"does\":[%s%s%s]", m->does & DOES_THINK ? "\"think\"" : "", (m->does & (DOES_THINK | DOES_LIVE)) == (DOES_THINK | DOES_LIVE) ? "," : "", m->does & DOES_LIVE ? "\"live\"" : "");
+        if (m->does) {
+            static const struct { int does; const char *job; } jobs[] = { { DOES_THINK, "think" }, { DOES_LIVE, "live" }, { DOES_LISTEN, "listen" }, { DOES_SPEAK, "speak" } };
+            puts_(b, ",\"does\":[");
+            for (size_t w = 0, any = 0; w < sizeof jobs / sizeof *jobs; w++) if (m->does & jobs[w].does) { puts_(b, any++ ? "," : ""); put_json(b, jobs[w].job); }
+            puts_(b, "]");
+        }
         puts_(b, "}");
     }
-    puts_(b, "]}");
+    puts_(b, "]");
+    for (int i = 0; l && i < l->nv; i++) {
+        puts_(b, i ? ",{\"id\":" : ",\"voices\":[{\"id\":"); put_json(b, l->v[i].id);
+        if (l->v[i].title[0]) { puts_(b, ",\"title\":"); put_json(b, l->v[i].title); }
+        puts_(b, "}");
+    }
+    puts_(b, l && l->nv ? "]}" : "}");
     pthread_mutex_unlock(&lock);
 }
 int models_get(const char *base, struct model **out)

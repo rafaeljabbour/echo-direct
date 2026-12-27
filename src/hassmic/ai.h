@@ -46,15 +46,13 @@ struct ai_way {
 };
 #define CLAUDE_VERSION "anthropic-version: 2026-10-21"      /* of its API */
 struct ai_service {
-    const char *id;                         /* its name in catalog.json */
-    const char *api, *base;                 /* what the settings say it speaks, "anthropic" or "openai"; its address, NULL: any other that speaks so */
+    const char *id;                         /* its name in catalog.json, which has its address; NULL: any other that speaks so */
+    const char *api;                        /* what the settings say it speaks, "anthropic" or "openai" */
     const struct ai_way *way;
-    const char *effort, *least;             /* the usual effort, "" the model's own; the one for a model that refuses it */
+    const char *effort, *least;             /* the usual effort where the catalog says none, "" the model's own; the one for a model that refuses it */
     const struct model_list *list;
 };
 const struct ai_service *ai_at(const char *api, const char *base);     /* never NULL */
-void ai_services(struct buf *b);            /* for the settings page: [{id, goes_to, think}], those with an address */
-const char *ai_url(const char *api);        /* where that is, unless the settings say */
 
 /* for the ways, and the same in all of them */
 void ai_message(struct buf *talk, const char *role, const char *text);

@@ -110,7 +110,7 @@ static const struct tool { const char *name, *about, *params; int users, (*when)
       "\"times\":{\"type\":\"string\",\"enum\":[\"all\",\"next\"],\"description\":\"next: only the next time, and it goes on after that\"}},\"required\":[\"number\",\"kind\",\"times\"]}", 0, NULL, 1, .run = plans_cancel_tool },
     { "get_weather", "The weather, sunrise and sunset, and what time it is, here or in another town: now, by the hour for the next 48 hours, and by the day for a week from today.",
       "{\"type\":\"object\",\"properties\":{\"place\":{\"type\":\"string\",\"description\":\"A town or city. Leave out for the user's home\"}}}", 0, NULL, 0, .ask_near = get_weather },
-    { "set_volume", "Changes how loud this speaker is.",
+    { "set_volume", "Changes how loud this speaker is. To mute it is 0, and to unmute the volume before, which the result and speaker_state give as was.",
       "{\"type\":\"object\",\"properties\":{\"how\":{\"type\":\"string\",\"enum\":[\"to\",\"up_by\",\"down_by\"]},"
       "\"amount\":{\"type\":\"number\",\"description\":\"The number as the user said it. For a bit louder or quieter: up_by or down_by 1\"},"
       "\"scale\":{\"type\":\"string\",\"enum\":[\"0 to 10\",\"percent\"],\"description\":\"What that number is on. Speakers are commonly told 0 to 10; percent when the user says so, or for a number over 10\"}},"

@@ -34,6 +34,8 @@ the computer. `desk remove` in that folder takes all of it off again.
 - **Many agents at once keep the room quiet.** A project is a repository with its worktrees. You hear one question at a
   time, and "done" once for a project, when nothing has worked there for half a minute. An agent that only pauses for
   its subagents is not done.
+- **An app that starts Claude Code for you**, such as T3 Code, is heard too. Where it lets the agent do everything without
+  asking, you only hear that it is done.
 
 ## Tasks by voice
 

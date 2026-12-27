@@ -247,16 +247,21 @@ const agentRow = () => { const all = dir.programs || [], src = dir.update.source
   h('div', { class: 'ctl btns' }, all.map((name) => dirBtn(`agent off ${name}`, all.length > 1 ? `Disconnect ${name}…` : 'Disconnect…', () => agentOff(name), { 'aria-label': `Disconnect ${name}` })),
     src ? dirBtn('agent on', all.length ? 'Connect another…' : 'Connect a coding agent…', agentOn) : null)); };
 async function agentOn() {
-  let code;
+  let code, m, n = /Mac|iPhone|iPad|Linux|X11/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent) ? 1 : 0;
   try { code = await dirSecret('serve code', 'code'); } catch (e) { toast(errText(e)); return; }
   const had = JSON.stringify(dir.programs), lines = agentLines(dir.update.source, echoAt(), code), status = h('p', { class: 'help dir-test', role: 'status' }, 'Waiting for the computer…');
-  const m = dirCopy('Connect a coding agent', /Windows/.test(navigator.userAgent) ? lines : lines.reverse(),
-    'Paste this line into a terminal on the computer where your coding agent runs. It shows what it adds to the agent’s settings and asks before it changes anything.');
-  m.body.append(h('p', { class: 'help' }, 'The line works once, within ten minutes. After it the computer can make this Echo speak, and the AIs here can hand it tasks: “Other programs” is switched on for that.'), status);
+  const show = () => {                // one line at a time: that of the system this page is seen on, and the other one a click away
+    if (m) m.dlg.close();
+    m = dirCopy('Connect a coding agent', [lines[n]], 'Paste this line into a terminal on the computer where your coding agent runs. It shows what it adds to the agent’s settings and asks before it changes anything.');
+    m.body.append(status, h('p', { class: 'help' }, 'The line works once, within ten minutes. After it the computer can make this Echo speak, and the AIs here can hand it tasks: “Other programs” is switched on for that.'),
+      h('p', { class: 'help' }, h('button', { type: 'button', class: 'small', onclick: () => { n = 1 - n; show(); } }, n ? 'Show the line for Windows' : 'Show the line for macOS or Linux')));
+  };
+  show();
   while (m.dlg.open) {
     await new Promise((f) => setTimeout(f, 2000)); await dirRefresh();
     if (JSON.stringify(dir.programs) === had) continue;
     const name = dir.programs[dir.programs.length - 1]; status.className = 'help dir-test ok'; status.replaceChildren(h('b', {}, `Connected: ${name}`)); toast(`${name} is connected`);
+    status.scrollIntoView({ block: 'nearest' });
     return;
   }
 }

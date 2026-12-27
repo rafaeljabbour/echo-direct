@@ -606,7 +606,7 @@ int mcp_names(struct buf *b)
     pthread_mutex_lock(&lock);
     for (int i = 0; i < nconns; i++) if (conns[i].on && conns[i].up) {
         puts_(b, n++ ? "," : ""); put_json(b, conns[i].title);
-        for (int k = 0; k < conns[i].n; k++) if (conns[i].tool[k].given && conns[i].tool[k].names) { puts_(b, ","); puts_(b, conns[i].tool[k].names); n++; }
+        for (int k = 0; k < conns[i].n; k++) if (conns[i].tool[k].given && conns[i].tool[k].names && !strncmp(conns[i].l.url, HELD_URL, strlen(HELD_URL))) { puts_(b, ","); puts_(b, conns[i].tool[k].names); n++; }
     }
     pthread_mutex_unlock(&lock);
     return n;

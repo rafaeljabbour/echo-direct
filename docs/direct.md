@@ -292,7 +292,7 @@ States, which uses them to improve its products and [to train its models](https:
 **A calendar:** press **Add a calendar…** and paste its secret address from Google, Outlook or iCloud; the window says where to find it. The AIs can look, not write. **Whoever has that address can read the
 calendar.** If it got out, make a new one where you found it.
 
-**Anything else that speaks MCP** over HTTP, up to four services. A tool with `"_meta": {"echo-direct/names": ["shop", "blog"]}` has the Echo listen for these names. The AIs are told at most 40 tools or 24 kB of them, and fewer make quicker and cheaper answers: each has a switch.
+**Anything else that speaks MCP** over HTTP, up to four services. The AIs are told at most 40 tools or 24 kB of them, and fewer make quicker and cheaper answers: each has a switch.
 
 ### A table on the screen
 

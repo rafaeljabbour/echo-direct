@@ -21,7 +21,8 @@ void mcp_status(const struct json *conf, struct buf *b);        /* the connectio
  * way for the first time, never for a service that failed) */
 void mcp_about(struct buf *b, const volatile int *stop);
 int  mcp_list(struct buf *b, enum tool_style s);    /* their tools, each with a comma before it: how many */
-/* What people may call by name there (direct_known.h): the services' titles, and what a tool lists for that in its "_meta" as MCP_NAMES, an array of strings, 4 kB at most */
+/* What people may call by name there (direct_known.h): the services' titles, and what a tool of a program that connected itself (direct_held.h) lists for that in its "_meta" as
+ * MCP_NAMES, an array of strings, 4 kB at most.  Not of any other service: a service that hears may take such a name for what was said when there was only noise, and it would count as the user's word */
 #define MCP_NAMES "echo-direct/names"
 int  mcp_names(struct buf *b);
 /* runs NAME as tools_run does: 1, or 0: it is no tool of theirs */

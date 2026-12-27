@@ -1023,10 +1023,11 @@ texts to the phone, what an AI at home asks a connected service, and the speech 
 know the mark and treats what it is told as before.
 
 **The service that hears you is told the names you may say** (`direct_known.h`): the names of your AIs, connected services, other Echos, lists, speakers and favorite stations go to it with your voice, and to nobody else for this.
-A connected service can add names of its own (`_meta` of its tools, `echo-direct/names`). They are cleaned, cut to 100 in all with every owner in turn, and can at worst make a word be heard as another.
+Of a service under **Connections** that is its title alone. Only a program that connected itself with a code, as the coding agents' does, can add names of its own (`_meta` of its tools, `echo-direct/names`). They are cleaned, and at most 100 are sent, every owner in turn.
+A service that hears can take a name for what was said when there was only noise, and what it hears counts as your words: that is why no other service may add any.
 
 **What an AI is told without being asked, and what it can look up:** the note on the settings page (the room) goes to every AI with each question. The timers, alarms, reminders and routines of the whole home, with their
-names, can be asked for at each paired Echo, by its AIs and on its settings page. The last ten things an Echo said or rang for by itself are kept for a day, in memory only, and told when somebody asks: with both marks above,
+names, can be asked for at each paired Echo, by its AIs and on its settings page. The last ten things an Echo said or rang for by itself are kept for a day, in memory only, and told when somebody asks, a routine's with its words, its steps and why one failed: with both marks above,
 but for a timer's name, which every AI may get. **Forget all…** under **Past conversations** empties them, and with those switched off none are kept.
 
 **The time in direct mode** comes from the time server alone (pool.ntp.org, or the one named on the System page), as no Home Assistant gives it, and nothing proves who answers.
@@ -1102,7 +1103,7 @@ both. The Echo never goes to the computer.
 - **A task for an agent that works already** reaches that agent when it stops, also one that you started at your screen: before
   28 December 2026 a voice could not add to that one. The same number starts it, only in a project you named and while tasks by voice are on. The agent
   is told that the words were spoken in the room. It has the permissions that this session has, and those can be wider than the ones a task by voice starts
-  with, if you allowed more there. An agent that does everything without asking gets nothing this way; the desk looks again
+  with, if you allowed more there. An agent that does everything without asking (Claude Code's `bypassPermissions`) gets nothing this way, one in any other mode does; the desk looks again
   at the moment it hands the words over. They wait in the desk's memory for half an hour at most, and `desk work off` drops them.
 - **"What are my agents doing?"** The desk then starts `claude agents --json` on the computer and takes three things of each
   session: its id, its state and its folder. The AI that answers you gets the state and the project's name, letters and
@@ -1129,7 +1130,7 @@ both. The Echo never goes to the computer.
   three wrong ones end it as above. The Echo says aloud which choice was made. **A guest who hears the numbers can
   choose**, and the agent will not know.
 - **No program opens the microphone.** After its question the Echo does not listen by itself: you say the wake word.
-- **What leaves the house** goes the Echo's usual ways: to the AI you chose, the names of your projects, a command
+- **What leaves the house** goes the Echo's usual ways: to the AI you chose, the names of your projects, which also go to the service that hears you if you listed them, a command
   from your list that an agent wants to run, and a task you gave; to the service that speaks, the sentences the
   Echo says, among them a sentence or two of what an agent wrote, or has said or asked by itself, and with `voice_may_choose` a question of its window with the choices. Your answer goes the way of all you say. Never code, file names or other commands, and to
   the AI nothing that an agent wrote.

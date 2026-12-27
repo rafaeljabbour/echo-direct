@@ -49,6 +49,7 @@
 #define HERE "here"
 #define REQUIRED "\"required\":["
 #define PROPERTIES "{\"type\":\"object\",\"properties\":{"        /* every PARAMS begins with it */
+#define NO_PARAMS PROPERTIES "}}"
 #define AT "\"at\":{\"type\":\"string\",\"description\":\"Local date and time, YYYY-MM-DDTHH:MM, worked out from what the user said and the current time. Ask when they gave no time\"},"
 #define INSTEAD "Use change_timer when they correct or move one. If also_set in the result holds the one that this was to replace, delete that with cancel_timer."
 #define REPEAT "\"repeat\":{\"type\":\"string\",\"description\":\"How it comes again, as the RRULE of a calendar: FREQ=DAILY, or FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR, or FREQ=WEEKLY;INTERVAL=2;BYDAY=TU (every other Tuesday), " \
@@ -98,7 +99,7 @@ static const struct tool { const char *name, *about, *params; int users, (*when)
       "you are then given text as a request, with your tools. Otherwise text is only read out\"},"
       AT REPEAT "},\"required\":[\"text\",\"at\"]}", 0, NULL, 1, .kept = plans_reminder, .lasts = a_routine },
     { "list_timers", "All running timers and coming alarms, reminders and routines in the home, with their numbers and the time left: those of this speaker, and by its name those of each other one. "
-      "An error at a name: that one could not be asked, so what is set there is not known; say so. To change or cancel one there, give its name as echo.", "{\"type\":\"object\",\"properties\":{}}", 0, NULL, 2, .tell = plans_list },
+      "An error at a name: that one could not be asked, so what is set there is not known; say so. To change or cancel one there, give its name as echo.", NO_PARAMS, 0, NULL, 2, .tell = plans_list },
     { "change_timer", "Changes a timer, an alarm, a reminder or a routine that is set: more or less time, another time, another repeat, other words. For \"five more minutes\", \"no, make it eight\". "
       "What you leave out stays as it is: do not ask for it.",
       "{\"type\":\"object\",\"properties\":{\"kind\":{\"type\":\"string\",\"enum\":[\"timer\",\"alarm\",\"reminder\",\"routine\"]},"
@@ -141,13 +142,13 @@ static const struct tool { const char *name, *about, *params; int users, (*when)
       "\"kind\":{\"type\":\"string\",\"enum\":[\"song\",\"album\",\"artist\",\"playlist\",\"genre\"]},"
       "\"room\":{\"type\":\"string\",\"enum\":[" ROOMS "],\"description\":\"Leave out for this speaker\"},"
       "\"from\":{\"type\":\"string\",\"description\":\"For add_room and move: the room it plays in, if the user names it\"}},\"required\":[\"do\"]}", 0, mass_up, 0, .ask = music_tool, .instead = "HassMediaSearchAndPlay" },
-    { "bluetooth_pairing", "Lets a phone or computer nearby pair with this speaker for a few minutes, to play its music here, or for its calls where Phone calls over Bluetooth is on.", "{\"type\":\"object\",\"properties\":{}}", FOR_TURN | FOR_LIVE, NULL, 1, .tell = bluetooth_pairing },
-    { "bluetooth_disconnect", "Disconnects the phones and computers connected to this speaker by Bluetooth. They stay paired and can connect again from their own Bluetooth settings.", "{\"type\":\"object\",\"properties\":{}}", 0, NULL, 1, .tell = bluetooth_disconnect },
+    { "bluetooth_pairing", "Lets a phone or computer nearby pair with this speaker for a few minutes, to play its music here, or for its calls where Phone calls over Bluetooth is on.", NO_PARAMS, FOR_TURN | FOR_LIVE, NULL, 1, .tell = bluetooth_pairing },
+    { "bluetooth_disconnect", "Disconnects the phones and computers connected to this speaker by Bluetooth. They stay paired and can connect again from their own Bluetooth settings.", NO_PARAMS, 0, NULL, 1, .tell = bluetooth_disconnect },
     { "room_sense", "What this speaker notices around it: how bright it is (lux: below 5 dark, 50 dim, 300 a lit room, 1000 and more daylight), whether something "
       "moves now or when it last did, the sounds it recognised lately (smoke or CO alarm, breaking glass, barking, a crying baby, snoring, coughing, running water, "
       "beeping appliances), the temperature and its Wi-Fi signal. Motion is not presence: Wi-Fi motion sees movement between the speaker and the router, also behind walls, misses "
       "people who sit still and is sometimes wrong, so never say that somebody is or is not there. It hears no sounds while it plays something itself. For a sense that is "
-      "switched off or missing, say so and how to switch it on; do not guess.", "{\"type\":\"object\",\"properties\":{}}", 0, NULL, 1, .tell = sense_room },
+      "switched off or missing, say so and how to switch it on; do not guess.", NO_PARAMS, 0, NULL, 1, .tell = sense_room },
     { "notify_on_motion", "Tells the user once, aloud and on the phone if that is set up, when something next starts to move. Needs a motion sensor that is on. "
       "Not a burglar alarm: say so if it is asked for as one.",
       "{\"type\":\"object\",\"properties\":{\"hours\":{\"type\":\"integer\",\"description\":\"How long to watch, 1 to 24, usually 8; 0 stops watching\"},"
@@ -177,7 +178,7 @@ static const struct tool { const char *name, *about, *params; int users, (*when)
       "The number is one you remember, or one that the user says: you know no others, so ask for it and never guess. The result calling: say only whom and the number of the result.",
       "{\"type\":\"object\",\"properties\":{\"number\":{\"type\":\"string\",\"description\":\"Its digits, with a + before them only if the user or your memory has it\"},"
       "\"said_back\":{\"type\":\"boolean\",\"description\":\"true only when you read this number to the user, digit by digit, and they said yes to it. Not needed for one you were asked to remember\"}},\"required\":[\"number\"]}", FOR_TURN, phone_connected, 0, .run = call, .lasts = always, .asked = 1 },
-    { "phone_setup", "For when the user wants something sent to their phone, or the phone to ring: neither works yet, and this tells how to set it up.", "{\"type\":\"object\",\"properties\":{}}", FOR_TURN | FOR_LIVE, phone_unset, 0, .tell = phone_setup_tool },
+    { "phone_setup", "For when the user wants something sent to their phone, or the phone to ring: neither works yet, and this tells how to set it up.", NO_PARAMS, FOR_TURN | FOR_LIVE, phone_unset, 0, .tell = phone_setup_tool },
     { "past_conversations", "Looks up what the people here and you, or another AI of this speaker, said to each other in the last 30 days, here or at another Echo of the home: the twenty that fit best. Only when the user comes back to something you do not see "
       "(\"what was that restaurant you told me about yesterday?\"). What it was then may have changed since. It also has what each speaker said or rang for by itself in the last day (reminders, timers, announcements, routines): "
       "for \"what was that?\", \"what did I miss?\", \"did you remind me?\".",
@@ -191,8 +192,8 @@ static const struct tool { const char *name, *about, *params; int users, (*when)
       "service. Changes both listening and the voice, from the next sentence on. Only when the user asks for it.",
       "{\"type\":\"object\",\"properties\":{\"use\":{\"type\":\"string\",\"enum\":[\"home\",\"cloud\",\"just tell me\"]}},\"required\":[\"use\"]}", FOR_TURN | FOR_LIVE, NULL, 0, .run = speech_service, .lasts = another },
     { "speaker_state", "How you, this speaker, are doing: address of the settings page, version and updates, microphone, volume, night mode, which services work or fail, how many questions were answered this month, how fast, and which part of the wait takes how long. "
-      "Only for questions about the speaker itself (\"is everything all right with you?\", \"what is not working?\").", "{\"type\":\"object\",\"properties\":{}}", 0, NULL, 0, .tell = speaker_state },
-    { "end_conversation", "Ends this live conversation. Say goodbye before you use it: nothing is heard after it.", "{\"type\":\"object\",\"properties\":{}}", FOR_LIVE, NULL, 0, .tell = live_goodbye },
+      "Only for questions about the speaker itself (\"is everything all right with you?\", \"what is not working?\").", NO_PARAMS, 0, NULL, 0, .tell = speaker_state },
+    { "end_conversation", "Ends this live conversation. Say goodbye before you use it: nothing is heard after it.", NO_PARAMS, FOR_LIVE, NULL, 0, .tell = live_goodbye },
     { "say", "Says a message aloud at this speaker, once, as soon as it is not busy. Write it in the language of those who hear it, as they should be told.",
       "{\"type\":\"object\",\"properties\":{\"message\":{\"type\":\"string\",\"description\":\"At most 300 letters\"}},\"required\":[\"message\"]}", FOR_PROGRAM, NULL, 0, .run = say },
     /* These two name the other Echos themselves.  No Drop In from a live conversation: that is a call itself (call.h).  Nor by a program: it opens the

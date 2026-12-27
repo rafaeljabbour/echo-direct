@@ -93,7 +93,7 @@ void fuzz_radio(const char *text, size_t n, int live)
         if (!used) used = p->n < sizeof p->in ? p->n : p->n / 2;
         if (used > p->n) used = p->n;
         memmove(p->in, p->in + used, p->n - used); p->n -= used;
-        if (frames) { p->rate = rate; out(p, frames, ch, rate, 0); }
+        if (frames) { p->rate = rate; if (s->live) out(p, p->pcm, frames, ch, rate, 0); else out_voice(p, frames, ch, rate, 0); }
     }
     free(p); free(next); stream_free(s);
 }
@@ -110,7 +110,7 @@ static void *plays(void *arg)
     }
     return NULL;
 }
-void fuzz_radio_ready(void) { pthread_t t; cond_mono(&R.cond); R.src = 0; pthread_create(&t, NULL, plays, NULL); atomic_store(&begun, 1); }
+void fuzz_radio_ready(void) { pthread_t t; if (speed_set(150)) abort(); /* (an episode's sound goes through direct_stretch.c) */ cond_mono(&R.cond); R.src = 0; pthread_create(&t, NULL, plays, NULL); atomic_store(&begun, 1); }
 
 #elif PART == 3         /* ---------------------------------------------- the other Echos: what was taken once is known until its time is over, and there is room for 32 */
 #include "../../src/hassmic/direct_peers.c"

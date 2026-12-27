@@ -7,7 +7,7 @@
 
 #define STRETCH_MIN 50                      /* percent of the speed it was spoken at */
 #define STRETCH_MAX 250
-#define STRETCH_RATE 48000                  /* the most there may be; two channels likewise */
+#define STRETCH_RATE 48000                  /* the most it can bend, from 8000 on, one channel or two; a file with more (96 kHz) passes as it is */
 #define STRETCH_HOP(rate) ((rate) * 15 / 1000)
 #define STRETCH_ROOM 4096                   /* frames: STRETCH_NEEDS of the highest rate, and some that are new */
 struct stretch {

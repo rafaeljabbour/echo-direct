@@ -68,6 +68,9 @@ int main(void)
     for (size_t few = 0; few < 1500; few += 7) { voice(24000, few, 200); run(24000, few, 200, 100); assert(got <= few && (!few || got)); }      /* less than one piece of it: it is heard all the same */
     for (int i = 0; i < 48000; i++) in[i] = i / 50 % 2 ? 32767 : -32768;
     run(24000, 48000, 85, 1000); for (size_t i = 0; i < got; i++) assert(out[i] >= -32768);        /* (UBSan: nothing overflows) */
+    static const int more[][2] = { { 96000, 2 }, { 88200, 1 }, { 48000, 6 }, { 4000, 1 }, { 0, 1 } };          /* what it cannot bend passes, and nothing is written out of place */
+    for (size_t i = 0; i < sizeof more / sizeof *more; i++) { ch = more[i][1]; run(more[i][0], 48000, 150, 1024); assert(got == 48000 && !memcmp(in, out, got * (size_t)ch * 2)); }
+    ch = 1;
     puts("ok   normal speed is the sound itself; silence, a word of a few samples, the loudest there is");
 
     voice(24000, 96000, 150); got = 0; stretch_begin(&s, 24000, 1); double due = 0;

@@ -337,7 +337,6 @@ static int out(struct player *p, const int16_t *pcm, unsigned frames, unsigned c
 static int voice_out(void *arg, const int16_t *pcm, size_t frames) { struct player *p = arg; return out(p, pcm, (unsigned)frames, (unsigned)p->voice.ch, (unsigned)p->voice.rate, p->gen); }
 static int out_voice(struct player *p, unsigned frames, unsigned ch, unsigned rate, unsigned gen)
 {
-    if (ch > 2) return out(p, p->pcm, frames, ch, rate, gen);
     p->gen = gen;
     if (p->voice.rate != (int)rate || p->voice.ch != (int)ch) { if (stretch_end(&p->voice, voice_out, p)) return -1; stretch_begin(&p->voice, (int)rate, (int)ch); }
     return stretch_put(&p->voice, p->pcm, frames, speed_now(), voice_out, p);

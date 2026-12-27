@@ -8,7 +8,8 @@
 void stretch_begin(struct stretch *s, int rate, int ch)
 {
     s->rate = rate; s->ch = ch; s->n = s->next = 0; s->want = 0;
-    s->hop = STRETCH_HOP(rate); s->reach = rate / 100; s->step = rate / 8000 ? rate / 8000 : 1;       /* (10 ms to each side: a whole period of a voice of 50 Hz) */
+    const int can = ch >= 1 && ch <= 2 && rate >= 8000 && rate <= STRETCH_RATE;
+    s->hop = can ? STRETCH_HOP(rate) : 0; s->reach = rate / 100; s->step = rate / 8000 ? rate / 8000 : 1;       /* (10 ms to each side: a whole period of a voice of 50 Hz) */
     for (int i = 0; i < s->hop; i++) s->in[i] = (float)(0.5 - 0.5 * cos(M_PI * (i + 0.5) / s->hop));
 }
 /* How well what is at AT goes on from `next`, by every STEPth frame: the correlation, squared, for the loudness of what is there */
@@ -48,7 +49,7 @@ int stretch_end(struct stretch *s, stretch_out *out, void *arg)
 int stretch_put(struct stretch *s, const int16_t *pcm, size_t frames, int percent, stretch_out *out, void *arg)
 {
     int rc = 0; percent = percent < STRETCH_MIN ? STRETCH_MIN : percent > STRETCH_MAX ? STRETCH_MAX : percent;
-    if (percent == 100) return (rc = stretch_end(s, out, arg)) || !frames ? rc : out(arg, pcm, frames);
+    if (percent == 100 || !s->hop) return (rc = stretch_end(s, out, arg)) || !frames ? rc : out(arg, pcm, frames);
     while (frames && !rc) {
         const int k = frames < (size_t)(STRETCH_ROOM - s->n) ? (int)frames : STRETCH_ROOM - s->n;
         memcpy(s->pcm + s->n * s->ch, pcm, (size_t)(k * s->ch) * 2);

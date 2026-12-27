@@ -18,6 +18,8 @@
 #include "call.h"
 #include "core.h"
 #include "direct_mcp.h"
+#include "direct_speed.h"
+#include "direct_stretch.h"
 #include "hash.h"
 #include "logread.h"
 #include "tls.h"
@@ -53,7 +55,7 @@ static struct {
     char name[80], place[100], key[400]; void (*over)(const char *, long, const struct fault *); void (*kept)(const char *, const char *, const char *);
     int16_t *mic; size_t mic_at, mic_n; unsigned lost;
     struct block *play, *play_end; size_t play_at, play_to, play_n;     /* the next sample in the first block, the room in the last, how many there are */
-    int play_full; long long play_got;                  /* PLAY_MAX was reached: nothing more until all is played or cut; when the last of it came */
+    int play_full, speed; struct stretch bend; long long play_got;                  /* PLAY_MAX was reached: nothing more until all is played or cut; at what speed it is heard (direct_speed.h); when the last of it came */
     int gen, loud; uint32_t seq;                        /* call.c's media; the last frame given to it was no silence; how many were */
     char item[100]; long long item_in;                  /* the utterance that came last, its samples so far */
     long long began, active; int talker;                /* when somebody last said or did something; the user speaks now */
@@ -188,7 +190,7 @@ void live_failed(int status, const char *code, const char *said)
 static void play_clear(void)
 {
     while (s.play) { struct block *b = s.play; s.play = b->next; free(b); }
-    s.play_end = NULL; s.play_n = 0; s.play_full = 0;
+    s.play_end = NULL; s.play_n = 0; s.play_full = 0; stretch_begin(&s.bend, RATE, 1);
 }
 static size_t play_put(const int16_t *pcm, size_t n)        /* how many of them were taken */
 {
@@ -206,6 +208,8 @@ static size_t play_put(const int16_t *pcm, size_t n)        /* how many of them 
     }
     return at;
 }
+struct taken { size_t k, in; };
+static int play_bent(void *arg, const int16_t *pcm, size_t n) { struct taken *t = arg; t->k += n; t->in += play_put(pcm, n); return 0; }
 static void play_take(int16_t *out, size_t n)               /* n: no more than there are */
 {
     while (n) {
@@ -277,13 +281,14 @@ void live_voice(const char *b64, size_t n, const char *item)
     uint8_t *raw = malloc(n / 4 * 3 + 4); long got = raw ? b64_decode(b64, n, raw, n / 4 * 3 + 4) : -1; size_t k = got > 4 ? (size_t)got / 2 : 0;
     int16_t *pcm = k ? malloc(rate_max(&play_rate, k) * 2) : NULL;      /* (Gemini begins with pieces of a sample or two of nothing) */
     k = pcm ? rate_run(&play_rate, (const int16_t *)raw, k, pcm) : 0;
+    const int speed = speed_now();
     pthread_mutex_lock(&mu);
     if (!s.stop) {
-        int other = strcmp(s.item, item);
+        struct taken t = { 0, 0 }; int other = strcmp(s.item, item);
         if (other) { snprintf(s.item, sizeof s.item, "%s", item); s.item_in = 0; }
         if (k && (other || !s.voiced)) { s.voiced = 1; s.cut = 0; s.part_of = s.turns; s.part = s.part_in = 0; }
-        size_t in = play_put(pcm, k);
-        s.item_in += (long long)in; s.part_in += (long long)in; s.part += (long long)k;
+        s.speed = speed; if (k) stretch_put(&s.bend, pcm, k, speed, play_bent, &t);
+        s.item_in += (long long)t.in; s.part_in += (long long)t.in; s.part += (long long)t.k;
         s.words_done = 1; s.play_got = s.active = tls_now_ms();
         pthread_cond_broadcast(&moved);
     }
@@ -308,7 +313,7 @@ int live_cut(char *item, size_t cap)
     pthread_cond_broadcast(&moved);
     pthread_mutex_unlock(&mu);
     if (left > 0) LOGT(LOG_REQUESTS, "direct: live: talked over, %lld ms not said\n", left * 1000 / RATE);
-    return left <= 0 ? -1 : heard > 0 ? (int)(heard * 1000 / RATE) : 0;
+    return left <= 0 ? -1 : heard > 0 ? (int)(heard * 10 * s.speed / RATE) : 0;       /* (of the service's own, at any speed) */
 }
 
 void live_talker(int on, const char *item)
@@ -509,6 +514,7 @@ static void *hands(void *arg)
 static int next_frame(int16_t *f)
 {
     pthread_mutex_lock(&mu);
+    if (s.play_n < FRAME && tls_now_ms() - s.play_got > 60) stretch_end(&s.bend, play_bent, &(struct taken){ 0, 0 });       /* the last of it */
     size_t n = s.play_n < FRAME ? s.play_n : FRAME; int give = 0;
     if (n == FRAME || (n && tls_now_ms() - s.play_got > 60)) {
         memset(f, 0, FRAME * 2); play_take(f, n); s.loud = 1; give = 1;
@@ -612,7 +618,7 @@ static int take(const struct live_ask *a, int try, struct fault *f)      /* TRY:
     else {
         s.phase = SETUP; s.try = try; s.id++; s.sv = sv; s.over = a->over; s.kept = a->kept; s.ws.fd = -1;
         snprintf(s.name, sizeof s.name, "%s", a->name); snprintf(s.place, sizeof s.place, "%s", a->place); s.home = a->home; snprintf(s.key, sizeof s.key, "%s", a->key);
-        rate_init(&mic_rate, RATE, sv->rate_in); rate_init(&play_rate, sv->rate_out, RATE);
+        rate_init(&mic_rate, RATE, sv->rate_in); rate_init(&play_rate, sv->rate_out, RATE); stretch_begin(&s.bend, RATE, 1);
     }
     pthread_mutex_unlock(&mu);
     return rc;

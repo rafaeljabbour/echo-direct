@@ -238,6 +238,13 @@ def main():
         s.voice(760, 320); until(lambda: re.search(r"live: 30[01] s of an answer wait already", text()), "more than there is room for", 20); a = tones(760); n = len(s.got); room(True); until(lambda: s.talking, "talking over it"); time.sleep(0.3); b = tones(760); time.sleep(0.7); assert tones(760) - b < 0.1, (a, b, tones(760))
         room(False); until(lambda: not s.talking, "the silence"); s.voice(590, 1); until(lambda: tones(590) > 0.85, "the next answer")
         print("ok   more of an answer than there is room for: what the service says next is heard all the same")
+        # ------------------------------------------------------------ another speed (direct_speed.c), in the middle of it
+        def speed(percent): n = len(s.told()); s.tool(("set_speed", {"how": "to", "percent": percent})); until(lambda: len(s.told()) > n, "the tool's answer"); assert s.told()[-1][2] == {"speed_percent": percent}, s.told()
+        speed(150); s.voice(470, 3); until(lambda: tones(470) > 1.9, "the answer"); time.sleep(0.5); assert 1.9 < tones(470) <= 2.1, tones(470)
+        speed(200); a = tones(620); s.voice(620, 60); until(lambda: tones(620) > 1, "a long one"); n = len(s.got); room(True); until(lambda: s.talking, "talking over it"); room(False); time.sleep(0.7 * SLOW); b = tones(620)
+        if WHICH == "openai": [c] = [j for j in s.got[n:] if j["type"] == "conversation.item.truncate"]; assert abs(c["audio_end_ms"] / 1000 - 2 * b) < 0.8, (c, b)
+        until(lambda: not s.talking, "the silence"); speed(100); s.voice(830, 1); until(lambda: tones(830) > 0.85, "the next answer"); time.sleep(0.4); assert tones(830) <= 1.05, tones(830); del s.got[:]
+        print("ok   faster in the middle of it: as long as it should be, at its pitch" + (", and the service is told how much of its own sound was heard" if WHICH == "openai" else ""))
         # ------------------------------------------------------------ tools
         s.tool(("set_timer", {"seconds": 300, "label": "tea"}), ("list_timers", {})); r = until(lambda: len(s.told()) == 2 and s.told(), "the tools' answers")
         assert r[0][0] == "f0" and r[0][2]["started"] and r[1][0] == "f1" and r[1][2]["timers_and_reminders"][0]["text"] == "tea", r

@@ -53,6 +53,7 @@
 #include "direct_plans.h"
 #include "direct_run.h"
 #include "direct_serve.h"
+#include "direct_speed.h"
 #include "direct_trust.h"
 #include "direct_try.h"
 #include "direct_usage.h"
@@ -136,6 +137,7 @@ char *direct_status(void)
     puts_(&b, ",\"own\":"); own_put(&b, stuck);
     puts_(&b, ",\"serves\":"); puts_(&b, serve_on() ? "true" : "false"); puts_(&b, ",\"programs\":"); serve_programs(&b, 0); puts_(&b, ",\"there\":"); serve_programs(&b, 1); putf(&b, ",\"joined\":%d", serve_joined());
     put_pair(&b, "wish", speech_wish() == 1 ? "home" : speech_wish() == 0 ? "cloud" : "");
+    speed_put(&b);
     for (int i = 0; i < 2; i++) {
         int o = any ? json_get(&conf, 0, part_names[i]) : -1, k = any ? json_get(&conf, o, "backup") : -1;
         puts_(&b, i ? ",\"speak\":" : ",\"listen\":"); status_service(&b, (struct use){ part_names[i], o }); puts_(&b, at_home(o) ? ",\"home\":true" : ",\"home\":false");
@@ -208,6 +210,11 @@ static void test(const char *ask, struct direct_done *d)
     else if (sscanf(what, "calendar-%d", &i) == 1 ? calendar_try(i) : direct_try(what)) REFUSE(d, "there is nothing like that to test, or it is being tested");
 }
 static void speech(const char *ask, struct direct_done *d) { char what[20]; if (sscanf(ask, "speech %19s", what) != 1 || direct_speech(what)) REFUSE(d, BAD); }
+static void speed(const char *ask, struct direct_done *d)
+{
+    const char *n = ask + 6;
+    if (!*n || strspn(n, "0123456789") != strlen(n) || strlen(n) > 3 || speed_set(atoi(n))) REFUSE(d, "there is no such speed, or it could not be saved");
+}
 static void plan(const char *ask, struct direct_done *d) { plans_page(ask + 5, d->err, sizeof d->err); }
 static void cancel(const char *ask, struct direct_done *d)
 {
@@ -282,7 +289,7 @@ static void connect_to(const char *ask, struct direct_done *d)
 
 enum { ALONE, MORE, SEALED };       /* the words are the whole request; more comes after them; and that is sealed */
 static const struct kind { const char *words; void (*run)(const char *ask, struct direct_done *d); int then; } kinds[] = {
-    { "save ", save_sent, SEALED }, { "test", test, MORE }, { "speech", speech, MORE },
+    { "save ", save_sent, SEALED }, { "test", test, MORE }, { "speech", speech, MORE }, { "speed ", speed, MORE },
     { "plan ", plan, MORE }, { "cancel ", cancel, MORE }, { "ring stop", ring, ALONE }, { "ring snooze", ring, ALONE },
     { "remember ", remember, MORE }, { "forget", forget, MORE }, { "list ", list, MORE },
     { "learn on", learn, ALONE }, { "learn off", learn, ALONE }, { "past on", past, ALONE }, { "past off", past, ALONE }, { "past forget", past, ALONE },

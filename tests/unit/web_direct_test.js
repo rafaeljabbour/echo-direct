@@ -39,6 +39,10 @@ async function main() {
   const refused = look(all(ai(works), part(is('key')), part(null)));
   assert.equal(refused.cls, 'bad'); assert.match(refused.text, /^The service that hears you did not accept its key\./); assert.equal(refused.act, 'Change…');
   assert.equal(look(all(ai(is('unreachable')), part(works), part(works))).act, 'Test again');
+  // the speed: a step of the Echo's, or by voice something between two of them; saved as the step it was moved to
+  const speedRow = (speed) => { ctx.d = { speed, speeds: [50, 85, 100, 130, 250] }; run("have(d)"); run(`row = null; { const plain = h; h = (tag, a, ...k) => Object.assign(plain(tag, a, ...k), a, { style: { setProperty() {} }, setAttribute(n, v) { this[n] = v; } }); row = dirSpeedRow(); h = plain; }`);
+    const [r, out] = ctx.row.kids[1].kids[0].kids; return { r, says: out.textContent, spoken: r['aria-valuetext'] }; };
+  ctx.row = null; assert.deepEqual([100, 85, 120].map((v) => { const x = speedRow(v); return [x.r.value, x.says, x.spoken]; }), [[2, 'Normal', 'Normal'], [1, '0.85×', '0.85×'], [3, '1.2×', '1.2×']]);
   // a second speech service that works stands in for the first; one that failed as well does not
   const first = part(is('unreachable'), { url: HOME, goes_to: HOME });
   assert.equal(look(all(ai(works), { ...first, backup: part(works) }, part(works))).title, 'Ready');

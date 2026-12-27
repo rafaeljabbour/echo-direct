@@ -43,6 +43,7 @@
 #include "direct_notes.h"
 #include "direct_own.h"
 #include "direct_past.h"
+#include "direct_speed.h"
 #include "direct_spoken.h"
 #include "direct_talk.h"
 #include "update.h"
@@ -587,6 +588,7 @@ static int name_voice(const char *text, struct buf *pcm)
         if (t && then >= 0) { pcm->n = 0; t = ask_voice(then, text, name_data, pcm); }
     }
     conf_free();
+    if (!t) speed_voice(pcm, SPEECH_RATE);
     return t ? -1 : 0;
 }
 static int name_first(const struct buf *pcm)

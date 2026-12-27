@@ -6,7 +6,7 @@ they run at the same time: `fake_direct_speak.py [scene ...]`."""
 import array, asyncio, base64, json, math, os, re, signal, sys, threading, time
 from aiohttp import WSMsgType, web
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from fake_direct_faults import CLOUD, ROOT, Echo, now, play, text
+from fake_direct_faults import CLOUD, ROOT, Echo, now, play, text, use
 
 CATALOG = json.load(open(f"{ROOT}/catalog.json"))["services"]["openai"]; HEARS, SAYS, VOICE = CATALOG["listen"]["model"], CATALOG["speak"]["model"], CATALOG["speak"]["voice"]
 tone = lambda secs, hz=400: array.array("h", (int(6000 * math.sin(2 * math.pi * hz * i / 24000)) for i in range(int(secs * 24000)))).tobytes()
@@ -380,4 +380,41 @@ def elevenlabs(port):
     finally: echo.proc.kill()
 
 
-if __name__ == "__main__": play([says, cut, broken, names, voices, gemini, elevenlabs], 26340)
+def pitch(pcm, rate=24000):
+    """how often a second it comes up through zero, where it is loud"""
+    a = array.array("h", pcm); a = a[len(a) // 5:len(a) * 4 // 5]; return sum(x < 0 <= y for x, y in zip(a, a[1:])) * rate / len(a)
+
+
+def speed(port):
+    """One speed for the voice (direct_speed.c), by voice and on the page"""
+    s, echo = scene(port); s.voice = tone(2); whole = len(s.voice); script = []
+    echo.brain = lambda service, j: script.pop(0) if script else text("Fine.")
+    def length(words="Hello?"):
+        """how long the answer to WORDS was heard, by what it was; its pitch is the voice's"""
+        n = len(played(echo)); echo.ask(words); last = [0, now()]
+        def still(): m = len(played(echo)); last[:] = last if m == last[0] else [m, now()]; return m > n and now() - last[1] > 0.5
+        echo.until(still, "the end of the answer"); pcm = played(echo)[n:]; assert abs(pitch(pcm) - 400) < 8, pitch(pcm); return len(pcm) / whole
+    def tell(**how):
+        script[:] = [use("set_speed", **how), text("Fine.")]; x = length("Another speed."); return json.loads(echo.asked()[1]["messages"][-1]["content"][0]["content"]), x
+    near = lambda x, percent: abs(x - 100 / percent) < 0.03
+    try:
+        n = len(played(echo)); assert near(length(), 100) and played(echo)[n:] == s.voice; yield "as it was spoken: not a sample is changed"
+        d, x = tell(how="slower"); assert d == {"speed_percent": 85} and near(x, 85), (d, x); d, x = tell(how="slower"); assert d == {"speed_percent": 70} and near(x, 70), (d, x)
+        yield "\"speak slower\", twice: the answer to it is slower already, at the same pitch"
+        d, x = tell(how="to", percent=150); assert d == {"speed_percent": 150} and near(x, 150), (d, x); d, x = tell(how="to", percent=900); assert "percent 50 to 250" in d["error"] and near(x, 150), (d, x)
+        d, x = tell(how="quickly"); assert "error" in d, d; d, x = tell(how="to", percent=250); d, x = tell(how="faster"); assert d == {"speed_percent": 250, "note": "it was that already"} and near(x, 250), (d, x)
+        yield "one and a half times; none that there is not; no faster than the fastest"
+        post = lambda ask: echo.browser.call("POST", "/api/direct", ask); d = echo.page(); assert d["speed"] == 250 and 100 in d["speeds"] and d["speeds"] == sorted(d["speeds"]), d
+        assert json.loads(post(b"speed 200")[2])["speed"] == 200 and near(length(), 200); assert [post(b)[0] for b in (b"speed 20", b"speed", b"speed fast", b"speed 1000", b"speed -100")] == [400] * 5 and echo.page()["speed"] == 200
+        echo.again(); assert echo.page()["speed"] == 200 and near(length(), 200); yield "on the page; kept over a restart"
+        # what was heard of an answer that is cut: 40 words of 12 s, at twice the speed, for 3 s
+        words = " ".join(f"word{i}" for i in range(40)) + "."; s.voice = tone(12); echo.brain = lambda service, j: text(words)
+        n = len(played(echo)); echo.ask("A long one."); echo.until(lambda: len(played(echo)) - n > 3 * 48000, "three seconds of it"); echo.button(); echo.brain = lambda service, j: text("Fine."); s.voice = tone(0.25)
+        asked, _ = echo.ask("Go on."); had = len(next(m for m in reversed(asked[0]["messages"]) if m["role"] == "assistant")["content"].split()); assert 15 <= had <= 27, had
+        yield f"cut after 3 of its 6 s at twice the speed: {had} of 40 words count as heard, the half that was"
+        d, _ = echo.browser.call("POST", "/api/direct", b"speed 100"), 0; n = len(played(echo)); echo.ask("Hello?"); heard(echo, s.voice); yield "and back"
+    except BaseException: print(echo.log()[-3000:]); raise
+    finally: echo.proc.kill()
+
+
+if __name__ == "__main__": play([says, cut, broken, names, voices, gemini, elevenlabs, speed], 26340)

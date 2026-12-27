@@ -145,9 +145,11 @@ def main():
         d_ = use(a, "list_timers", echo="here"); assert not d_["timers_and_reminders"], d_
         d_ = use(a, "set_volume", echo="K\u00fcche", how="to", percent=33); assert d_ == {"volume": 33}, d_; d_ = use(a, "set_volume", how="up_by", percent=0); assert d_["volume"] != 33, d_
         d_ = use(a, "set_volume", echo="K\u00fcche"); assert "how is" in d_["error"], d_
+        fast = lambda e: json.loads(e.page.call("GET", "/api/direct")[2])["speed"]; d_ = use(a, "set_speed", echo="K\u00fcche", how="slower"); assert d_ == {"speed_percent": 85} and (fast(a), fast(b)) == (100, 85), (d_, fast(a), fast(b))
+        d_ = use(a, "set_speed", echo="K\u00fcche", how="normal"); assert d_ == {"speed_percent": 100} == {"speed_percent": fast(b)}, d_
         d_ = use(a, "cancel_timer", echo="K\u00fcche", number=0); assert "error" not in d_ and not timers(b), d_
         d_ = use(a, "set_timer", echo="Attic", seconds=60); assert "not there" in d_["error"] and not timers(a), d_
-        print("ok   timers, the volume and the rest at the other Echo, by its room; what is wrong comes back in words")
+        print("ok   timers, the volume, the speed and the rest at the other Echo, by its room; what is wrong comes back in words")
         # ------------------------------------------------------------ the AI page's settings, taken over there
         kept = lambda e: json.load(open(os.path.join(e.dir, "direct.json"))); page = lambda e, body=None: json.loads(e.page.call("POST" if body else "GET", "/api/direct", *([body] if body else []))[2])
         mine, theirs = kept(a), kept(b); assert page(a)["echos"] == ["K\u00fcche"] and page(b)["echos"] == ["Living room"], page(a)["echos"]

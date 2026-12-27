@@ -10,7 +10,9 @@
 #include "direct_health.h"
 #include "direct_limit.h"
 #include "direct_run.h"
+#include "direct_speed.h"
 #include "direct_spoken.h"
+#include "direct_stretch.h"
 #include "http.h"
 #include "logread.h"
 #include "screen.h"
@@ -18,6 +20,12 @@
 
 #define ALOUD_S 600                         /* of one answer.  An AI may write for an hour, and a voice in an empty room costs money: a story for the evening is shorter */
 
+static struct stretch bent;                  /* the worker's: the piece that is being said */
+static int to_speaker(void *arg, const int16_t *pcm, size_t frames)
+{
+    struct speech *s = arg; atomic_fetch_add(&s->sent, frames * 2); core_tts_data(pcm, frames * 2);
+    return 0;
+}
 static int speech_data(void *arg, const void *d, size_t n)
 {
     struct speech *s = arg; const char *p = d;
@@ -33,10 +41,10 @@ static int speech_data(void *arg, const void *d, size_t n)
     }
     if (core_tts_flushing()) return 1;      /* the wake word or the button cut it */
     if (s->more) LOGT(LOG_REQUESTS, "direct: the next piece of it comes with %zu ms still to play\n", core_tts_queued() / (SPEECH_RATE * 2 / 1000));
-    s->more = 0; atomic_fetch_add(&s->sent, n);
-    if (s->odd && n) { char w[2] = { s->half, *p++ }; n--; s->odd = 0; core_tts_data(w, 2); }     /* a sample over two pieces */
+    s->more = 0;
+    if (s->odd && n) { char w[2] = { s->half, *p++ }; n--; s->odd = 0; int16_t one; memcpy(&one, w, 2); stretch_put(&bent, &one, 1, s->speed, to_speaker, s); }     /* a sample over two pieces */
     if (n & 1) { s->half = p[n - 1]; s->odd = 1; n--; }
-    if (n) core_tts_data(p, n);
+    if (n) stretch_put(&bent, (const int16_t *)(const void *)p, n / 2, s->speed, to_speaker, s);
     /* half a minute ahead at most: the server waits meanwhile */
     while (core_tts_queued() > 30 * SPEECH_RATE * 2 && !stop_is(&stop_run) && !core_tts_flushing()) nanosleep(&(struct timespec){ 0, 50000000 }, NULL);
     return 0;
@@ -82,14 +90,14 @@ static enum trouble say_piece(int o, const char *text, struct speech *s, size_t 
     size_t most = speech_of(o)->most; enum trouble t; const size_t before = atomic_load(&s->sent); char base[256]; service_url(&conf, o, base, sizeof base);
     if (!strcmp(base, takes_less.base) && takes_less.most < most) most = takes_less.most;
     for (;;) {
-        *n = spoken_piece(text, most); s->odd = 0;
+        *n = spoken_piece(text, most); s->odd = 0; stretch_begin(&bent, SPEECH_RATE, 1);
         char *piece = strndup(text, *n); if (!piece) { snprintf(fault_said, sizeof fault_said, "no memory"); return T_DOWN; }
         t = ask_voice(o, piece, speech_data, s); free(piece);
         if (t != T_REFUSED || atomic_load(&s->sent) > before || *n < 200 || !(fault_wants(fault_said) & WANTS_SHORTER)) break;
         snprintf(takes_less.base, sizeof takes_less.base, "%s", base); takes_less.most = most = *n / 2;
         fprintf(stderr, "direct: text to speech: too long, once more with %zu bytes\n", most);
     }
-    if (t != T_CUT) health_went(SAY, o, t);
+    if (t != T_CUT) { stretch_end(&bent, to_speaker, s); health_went(SAY, o, t); }
     return t;
 }
 
@@ -106,7 +114,8 @@ static size_t heard_of(const char *text, const struct mark *mark, size_t n, size
     return spoken_words(text, was.text + (size_t)((double)(heard - was.sound) * pace));
 }
 
-static double pace_text = 15.0 / (SPEECH_RATE * 2);      /* bytes of text for a byte of sound, as it was last.  The worker's */
+static double pace_text = 15.0 / (SPEECH_RATE * 2);      /* bytes of text for a byte of sound, as it was last, at the speed PACE_SPEED.  The worker's */
+static int pace_speed = 100;
 #define FIRST_LEAST 60                      /* bytes, four seconds of English: the least that is said of an answer that is not all there.  What plays has to bridge the wait for the next piece */
 #define ASIDE_LEAST 200                     /* the same while a tool may still be used.  What an AI says before it uses one is a sentence or two ("Let me look at your
                                              * calendar"), and that is not the answer; what goes on for longer is */
@@ -124,6 +133,7 @@ void tell_anew(struct telling *w) { w->before = w->words.n; w->at = 0; told_scre
 static void tell_piece(struct telling *w, const char *text)
 {
     size_t before = atomic_load(&w->s.sent), n = 0; const int gap = !w->at || strchr(" \n", text[w->at - 1]);
+    if ((w->s.speed = speed_now()) != pace_speed) { pace_text *= (double)w->s.speed / pace_speed; pace_speed = w->s.speed; told_screen(w, before); }
     if (!w->on) {
         w->on = 1; w->s.gen = w->run; w->s.screen = w->screen; told_screen(w, 0); w->o = service_of(SAY, &w->then); run_pace.thought = limit_now();
         w->hears = !pthread_create(&w->ear, NULL, listening, &w->s);

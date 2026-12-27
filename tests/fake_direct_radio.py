@@ -3,7 +3,7 @@
 (Radio Browser, Podcast Index, LibriVox), of the stations and of the shows: a station found and played, stopped, ducked under a request and heard again, a drop
 and the way back, a dead station and what plays instead, what cannot be played, other music, the page's side; a podcast
 found, its newest episode, its place over a question, a stop and a restart, back and forward, older and newer, its end; a book from its first chapter on; stations in HLS and their faults; sounds to sleep by, made on the Echo, and the sleep timer.
-Its parts run side by side, an Echo each; ONLY=voice, music, trouble, refused, page, podcast, shows, odd, book, chapters, bedtime, sounds or hls: that one, ONLY=look: an Echo to look at the
+Its parts run side by side, an Echo each; ONLY=voice, music, trouble, refused, page, podcast, shows, odd, book, chapters, bedtime, sounds, hls or speed: that one, ONLY=look: an Echo to look at the
 page's card with, for a minute."""
 import array, email.utils, json, math, os, select, signal, struct, subprocess, sys, tempfile, threading, time, urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -11,7 +11,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from webclient import Browser, microphone, req, wait, wait_port
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PARTS = ("voice", "music", "trouble", "refused", "page", "podcast", "shows", "odd", "book", "chapters", "bedtime", "sounds", "hls", "look"); ONLY = os.environ.get("ONLY", "")
+PARTS = ("voice", "music", "trouble", "refused", "page", "podcast", "shows", "odd", "book", "chapters", "bedtime", "sounds", "hls", "speed", "look"); ONLY = os.environ.get("ONLY", "")
 PORT = 26240 + 2 * PARTS.index(ONLY or "look"); WEB = PORT + 1
 SPEECH = array.array("h", (int(6000 * math.sin(i * 0.1)) for i in range(24000))).tobytes()     # 1 s at 24 kHz
 MP3 = open(f"{ROOT}/testdata/sine440_24k.mp3", "rb").read()                 # 1 s
@@ -368,6 +368,20 @@ def page(e):
     print("ok   favourites: kept, played by their names without a search, one that moved found again")
 
 
+def speed(e):
+    """An episode at twice its speed (direct_speed.c): its place is one in the file, however fast that is heard"""
+    b = Browser(WEB); assert b.login_with_button(e.p), "no login"
+    at = lambda: json.loads(b.call("GET", "/api/direct-radio")[2])["podcast"]["at"]; do = lambda path, ask: b.call("POST", path, ask.encode())[0] == 200
+    def heard(secs):                                        # so many seconds of the episode go by: how many of sound that took, and its pitch
+        a = at(); until(lambda: at() > a, "the next second"); a, n = at(), e.heard(); until(lambda: at() >= a + secs, f"{secs} s of it", 20); n = e.heard() - n
+        d = array.array("h", open(e.f("radio"), "rb").read()[-96000 // 4 * 4:])[::2]; return n / 96000, sum(x < 0 <= y for x, y in zip(d, d[1:])) * 24000 / len(d)
+    assert do("/api/direct", "speed 200"); e.tool("The Daily.", wait=False, action="play", kind="podcast", search="The Daily New York Times"); e.grows()
+    n, hz = heard(8); assert abs(n - 4) < 0.7 and abs(hz - 440) < 6, (n, hz); assert do("/api/direct", "speed 50"); time.sleep(0.5); n, hz = heard(3); assert abs(n - 6) < 1.2 and abs(hz - 440) < 6, (n, hz)
+    print("ok   an episode at twice and at half its speed, changed while it plays: the pitch stays, its place counts its own seconds")
+    assert do("/api/direct", "speed 250") and do("/api/direct-radio", "seek 60"); until(lambda: at() >= 62, "a minute on"); a = at(); assert do("/api/direct-radio", "seek -30"); x = at(); assert a - 31 <= x <= a - 25, (a, x)
+    assert do("/api/direct-radio", "seek 75"); until(lambda: json.loads(b.call("GET", "/api/direct-radio")[2])["state"] == "off", "its end", 30); until(lambda: e.silent(), "the end", 10); print("ok   back thirty seconds are thirty of the episode; it comes to its end")
+
+
 def secs(clock): v = 0; [v := v * 60 + int(x) for x in clock.split(":")]; return v
 def kept(e): f = e.f("direct-podcasts.json"); return json.load(open(f)) if os.path.exists(f) else []
 
@@ -547,7 +561,7 @@ def main():
                 if e.text().count("login waits") > e.text().count("login approved"): e.p.send_signal(signal.SIGUSR2)
                 time.sleep(0.5)
             return
-        {"voice": voice, "music": music, "trouble": trouble, "refused": refused, "page": page, "podcast": podcast, "shows": shows, "odd": odd, "book": book, "chapters": chapters, "bedtime": bedtime, "sounds": sounds, "hls": hls_part}[ONLY](e)
+        {"voice": voice, "music": music, "trouble": trouble, "refused": refused, "page": page, "podcast": podcast, "shows": shows, "odd": odd, "book": book, "chapters": chapters, "bedtime": bedtime, "sounds": sounds, "hls": hls_part, "speed": speed}[ONLY](e)
         text = e.text(); assert not any(k in text for k in ("K-stt", "K-tts", "K-claude")), "a key in the log"
     except BaseException:
         print("".join(open(e.f("log")).readlines()[-50:]), file=sys.stderr); raise

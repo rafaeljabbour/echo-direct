@@ -29,6 +29,8 @@
 #include "direct_buf.h"
 #include "direct_hls.h"
 #include "direct_player.h"
+#include "direct_speed.h"
+#include "direct_stretch.h"
 #include "duck.h"
 #include "http.h"
 #include "logread.h"
@@ -310,19 +312,19 @@ static void state_set(unsigned gen, int state)
     if (R.gen == gen && R.want && R.state != state) { R.state = state; pthread_cond_broadcast(&R.cond); }
     pthread_mutex_unlock(&R.lock);
 }
-struct player { uint8_t in[16384]; size_t n; mp3dec_t mp3; struct aac_stream *aac; int16_t pcm[8192], st[8192]; float g; unsigned rate; int open, still, dark, wakes; };       /* still: silent under the assistant, not only quieter; dark: the ring does not dance to it; wakes: tune_source.wakes */
+struct player { struct stretch voice; unsigned gen; uint8_t in[16384]; size_t n; mp3dec_t mp3; struct aac_stream *aac; int16_t pcm[8192], st[8192]; float g; unsigned rate; int open, still, dark, wakes; };       /* still: silent under the assistant, not only quieter; dark: the ring does not dance to it; wakes: tune_source.wakes */
 
 static int stops(const struct player *p, unsigned gen) { return stale(gen) || (p->wakes && core_ring_music(0) < 0); }
 static void out_close(struct player *p) { if (p->open) radio_close(); p->open = 0; }
-static int out(struct player *p, unsigned frames, unsigned ch, unsigned rate, unsigned gen)       /* nonzero: no output */
+static int out(struct player *p, const int16_t *pcm, unsigned frames, unsigned ch, unsigned rate, unsigned gen)       /* nonzero: no output */
 {
     if (p->still) while (p->g == 0 && duck_active() && !stale(gen)) { out_close(p); usleep(20000); }
     if (p->open && p->rate != rate) out_close(p);
     if (!p->open) { if (radio_open(rate, 2)) return -1; p->open = 1; p->rate = rate; if (!p->still) p->g = p->wakes ? 0 : duck_gain(); }
     float to = p->wakes ? core_ring_music(0) : p->still && duck_active() ? 0 : duck_gain();
-    int16_t *o = p->pcm; int sound = 0;
-    if (p->wakes) { for (unsigned i = 0; i < frames * ch && !sound; i++) sound = abs(o[i]) >= SOUND_MIN; if (to < 0) to = 0; }
-    if (ch != 2) { for (unsigned i = 0; i < frames; i++) p->st[2 * i] = p->st[2 * i + 1] = p->pcm[i * ch]; o = p->st; }
+    int16_t *o = p->st; int sound = 0;
+    for (unsigned i = 0; i < frames; i++) { o[2 * i] = pcm[i * ch]; o[2 * i + 1] = pcm[i * ch + (ch == 2)]; }
+    if (p->wakes) { for (unsigned i = 0; i < frames * 2 && !sound; i++) sound = abs(o[i]) >= SOUND_MIN; if (to < 0) to = 0; }
     music_duck(o, frames, rate, &p->g, to);
     while (radio_queued_us() > 120000 && !stops(p, gen)) usleep(5000);         /* a little ahead only: a pause and the duck are heard at once */
     if (stops(p, gen)) return 0;
@@ -330,6 +332,15 @@ static int out(struct player *p, unsigned frames, unsigned ch, unsigned rate, un
     if (radio_write(o, frames * 4) < 0) return -1;
     if (sound) core_ring_music(1);
     return 0;
+}
+/* An episode's or a chapter's sound at the speed that is set (direct_speed.h).  Its place is counted before this, so it is one in the file, however fast that is heard */
+static int voice_out(void *arg, const int16_t *pcm, size_t frames) { struct player *p = arg; return out(p, pcm, (unsigned)frames, (unsigned)p->voice.ch, (unsigned)p->voice.rate, p->gen); }
+static int out_voice(struct player *p, unsigned frames, unsigned ch, unsigned rate, unsigned gen)
+{
+    if (ch > 2) return out(p, p->pcm, frames, ch, rate, gen);
+    p->gen = gen;
+    if (p->voice.rate != (int)rate || p->voice.ch != (int)ch) { if (stretch_end(&p->voice, voice_out, p)) return -1; stretch_begin(&p->voice, (int)rate, (int)ch); }
+    return stretch_put(&p->voice, p->pcm, frames, speed_now(), voice_out, p);
 }
 /* one frame of what is in p->in: how many bytes of it are done with (0: more is needed), *FRAMES of sound */
 static size_t decode(struct player *p, int kind, unsigned *frames, unsigned *ch, unsigned *rate)
@@ -362,7 +373,7 @@ static int play_made(struct player *p, const struct tune *t, const struct tune_s
     p->still = p->wakes = 0; p->dark = 1; p->g = duck_gain();
     for (int first = 1; !stale(gen); first = 0) {
         of->make(t, first, p->pcm, AT_ONCE);
-        if (out(p, AT_ONCE, 1, NOISE_RATE, gen)) { snprintf(why, cap, "the speaker is not free"); break; }
+        if (out(p, p->pcm, AT_ONCE, 1, NOISE_RATE, gen)) { snprintf(why, cap, "the speaker is not free"); break; }
         if (!played) { played = 1; core_music(R.src, 1); sounded(gen); state_set(gen, PLAYER_PLAYING); }
     }
     return played;
@@ -374,7 +385,7 @@ static int play(struct player *p, struct tune *t, const struct tune_source *of, 
     const struct place from = t->at; long long upto = from.byte, base = -1, kept = now_ms(); double ms = 0; int last = 0;
     struct stream *s = stream_open(t, of->live); int played = 0, filling = 1, kind = 0; long long first = 0, dry = 0; size_t silent = 0;
     if (!s) { snprintf(why, cap, "too many connections still end; try again in a minute"); return 0; }
-    p->n = 0; p->aac = NULL; p->still = !of->live; p->dark = p->wakes = of->wakes; p->g = p->wakes || duck_active() ? 0 : 1;
+    p->n = 0; p->aac = NULL; stretch_begin(&p->voice, STRETCH_RATE, 2); p->still = !of->live; p->dark = p->wakes = of->wakes; p->g = p->wakes || duck_active() ? 0 : 1;
     while (!stops(p, gen)) {
         size_t want = sizeof p->in - p->n, got = 0; int over, dropped;
         pthread_mutex_lock(&s->m);
@@ -392,7 +403,7 @@ static int play(struct player *p, struct tune *t, const struct tune_source *of, 
         if (!filling && !left && !got) {                /* ran dry */
             if (!dry) dry = now_ms();
             if (over && ended && p->n && !last) last = 1;           /* what the decoder held back for want of more */
-            else if (over) { if (ended && played) played = 2; break; }
+            else if (over) { if (ended && played) { played = 2; stretch_end(&p->voice, voice_out, p); } break; }
             else if (now_ms() - dry > 400) { filling = 1; first = 0; }
         }
         if (filling || (!got && !last)) {
@@ -427,7 +438,7 @@ static int play(struct player *p, struct tune *t, const struct tune_source *of, 
                 placed(gen, t);
                 if (of->left && now_ms() - kept > 60000) { kept = now_ms(); of->left(t, 0); }          /* (a power cut) */
             }
-            if (out(p, frames, ch, rate, gen)) { snprintf(why, cap, "the speaker is not free"); goto end; }
+            if (of->live ? out(p, p->pcm, frames, ch, rate, gen) : out_voice(p, frames, ch, rate, gen)) { snprintf(why, cap, "the speaker is not free"); goto end; }
         }
         if (silent >= NOTHING_AFTER) { snprintf(why, cap, "there is no sound the Echo can play in it"); goto end; }
     }

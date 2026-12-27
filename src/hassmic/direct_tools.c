@@ -27,6 +27,7 @@
 #include "direct_player.h"
 #include "direct_radio.h"
 #include "direct_sense.h"
+#include "direct_speed.h"
 #include "direct_talk.h"
 #include "direct_tools.h"
 #include "direct_usage.h"
@@ -111,6 +112,10 @@ static const struct tool { const char *name, *about, *params; int users, (*when)
     { "set_volume", "Changes how loud this speaker is.",
       "{\"type\":\"object\",\"properties\":{\"how\":{\"type\":\"string\",\"enum\":[\"to\",\"up_by\",\"down_by\"]},"
       "\"percent\":{\"type\":\"integer\",\"description\":\"0 to 100. For a bit louder or quieter: up_by or down_by 10\"}},\"required\":[\"how\",\"percent\"]}", 0, NULL, 1, .run = set_volume },
+    { "set_speed", "Changes how fast this speaker talks, at its natural pitch: your voice, podcasts and audiobooks, all at one speed, until it is changed again. Music and radio stay as they are. "
+      "Your next words are at the new speed already.",
+      "{\"type\":\"object\",\"properties\":{\"how\":{\"type\":\"string\",\"enum\":[\"slower\",\"faster\",\"normal\",\"to\"],\"description\":\"slower, faster: a step each time\"},"
+      "\"percent\":{\"type\":\"integer\",\"description\":\"Only for to: 50 to 250. 100 is normal, one and a half times is 150\"}},\"required\":[\"how\"]}", 0, NULL, 1, .run = speed_tool },
     { "radio", "Internet radio, podcasts, audiobooks and sounds to sleep by on this speaker, by itself: finds a station by its name, a kind of music or a place, or a podcast or a book by its name, and plays it. It has no single songs "
       "or albums. The books are old enough to be free to all, read by volunteers; a chapter's end begins the next. Say what plays in one short sentence, as the result gives it. \"play\" without search goes on with the last station. "
       "For \"the news\", play the news podcast you remember as the user's. If you remember none, name one or two that come hourly where they live, ask which, and remember it.",
@@ -426,7 +431,7 @@ static void speaker_state(struct buf *b)
     puts_(b, "{\"address\":"); put_json(b, url[0] ? url : "not known");
     puts_(b, ",\"version\":"); put_json(b, VERSION); puts_(b, ",\"newer_version\":"); put_json(b, update_newer(&u) ? u.latest : u.url[0] ? "none" : "not looked yet");
     if (u.failed) { puts_(b, ",\"update_failed\":"); put_json(b, u.summary); }
-    putf(b, ",\"microphone\":\"%s\",\"volume\":%d,\"do_not_disturb\":\"%s\",\"night_mode\":\"%s\",\"phone\":\"%s\",", muted ? "off" : "on", v, dnd ? "on" : "off",
+    putf(b, ",\"microphone\":\"%s\",\"volume\":%d,\"speed_percent\":%d,\"do_not_disturb\":\"%s\",\"night_mode\":\"%s\",\"phone\":\"%s\",", muted ? "off" : "on", v, speed_now(), dnd ? "on" : "off",
          settings_night_active() ? "on now" : "not now", phone_set() ? "set up" : "not set up");
     hook.services(b); puts_(b, ",\"this_month\":"); usage_counts(b, 0); puts_(b, "}");
 }

@@ -530,6 +530,20 @@ function dirSpeechRow(what, second) {
     h('div', { class: 'ctl btns' }, second && ready ? dirBtn(`swap ${what}`, 'Use first', swap) : null, ready ? dirUntrusted(s.tried) && certBtn(`test ${slot}`, s.goes_to) || dirBtn(`test ${slot}`, 'Test', () => dirTry(slot), { 'aria-label': `Test ${name.toLowerCase()}` }) : null,
       dirBtn(`change ${slot}`, ready ? 'Change…' : second ? 'Add…' : 'Set up…', () => dirSpeechForm(what, second), { 'aria-label': `${ready ? 'Change' : second ? 'Add' : 'Set up'} ${name.toLowerCase()}${second ? ', backup service' : ''}`, disabled: second && !dirReady(dir[what]) })));
 }
+// How fast the voice, podcasts and books are heard (direct_speed.c).  The steps are the Echo's; by voice it may be between two of them
+let dirSpeedSoon = 0;
+function dirSpeedRow() {
+  const at = dir, near = at.speeds.reduce((a, v, i) => (Math.abs(v - at.speed) < Math.abs(at.speeds[a] - at.speed) ? i : a), 0), last = at.speeds.length - 1;
+  const r = h('input', { type: 'range', id: 'dir-speed', 'data-k': 'speed', min: 0, max: last, step: 1, value: near, 'aria-label': 'Speaking speed' }), out = h('output', { for: 'dir-speed' });
+  const paint = (v) => { out.textContent = v === 100 ? 'Normal' : `${v / 100}×`; r.setAttribute('aria-valuetext', out.textContent); r.style.setProperty('--p', `${r.value / last * 100}%`); };
+  r.oninput = () => paint(at.speeds[r.value]);
+  const save = async () => { try { await dirPost(`speed ${at.speeds[r.value]}`); } catch (e) { toast(errText(e)); r.value = near; paint(at.speed); } };
+  r.onchange = () => { clearTimeout(dirSpeedSoon); dirSpeedSoon = setTimeout(save, 300); };          // (an arrow key held down is one change, not ten)
+  paint(at.speed);
+  return h('div', { class: 'row val' },
+    h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, 'Speaking speed'), h('p', { class: 'help' }, 'For the voice, podcasts and audiobooks. Or say “speak slower”.')),
+    h('div', { class: 'ctl' }, h('div', { class: 'slider' }, r, out)));
+}
 // Which of the two the voice asked for ("use the cloud voice"), and the ring's colors for them
 function dirWishRow() {
   const both = ['listen', 'speak'].some((w) => dir[w].backup && dir[w].backup.home !== dir[w].home);
@@ -618,7 +632,7 @@ const dirCopyRow = () => h('div', { class: 'row info beside', id: 'dir-card-copy
 
 // The parts of the page after "Who answers": the rows that are always there, then what is folded, by its group
 const DIR_GROUPS = [
-  { id: 'speech', title: 'Hearing and speaking', rows: () => [dirSpeechRow('listen'), dirSpeechRow('speak'), dirWishRow()] },
+  { id: 'speech', title: 'Hearing and speaking', rows: () => [dirSpeechRow('listen'), dirSpeechRow('speak'), dirSpeedRow(), dirWishRow()] },
   { id: 'knows', title: 'What the AIs know', rows: () => [dirPlaceRow(), dirPromptRow()] },
   { id: 'does', title: 'What the Echo can do', rows: () => [dirScreenRow()] },
   { id: 'beyond', title: 'Other Echos and programs', rows: () => [dir.echos.length ? dirCopyRow() : null, agentRow(), serveRow(), dir.direct ? dirMode() : null] },

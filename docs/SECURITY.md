@@ -1078,9 +1078,15 @@ both. The Echo never goes to the computer.
 - **A voice** can allow only a command on your own list, once, and start a task only in a project you named, each
   with a number that the Echo said aloud a moment before. That number is never given to an AI, so nothing an AI
   read can allow or start anything. Three wrong numbers end it for ten minutes. Whoever hears the number can say it.
+- **An agent's question** (`desk ask`) is answered in words, without a number: by whoever is in the room, while that
+  question stands. The words go to that agent alone, marked as said by somebody in the room and as no permission.
+  They cannot allow a command, start a task or change a setting: the desk keeps them apart from what waits for a
+  number. An AI that something it read talked into it could pass on words of its own while a question stands. What
+  an agent makes of words is up to it, so its own permission settings are the limit, as they are for all it reads.
+- **No program opens the microphone.** After its question the Echo does not listen by itself: you say the wake word.
 - **What leaves the house** goes the Echo's usual ways: to the AI you chose, the names of your projects, a command
   from your list that an agent wants to run, and a task you gave; to the service that speaks, the sentences the
-  Echo says, among them a sentence or two of what an agent wrote. Never code, file names or other commands, and to
+  Echo says, among them a sentence or two of what an agent wrote, or has said or asked by itself. Your answer goes the way of all you say. Never code, file names or other commands, and to
   the AI nothing that an agent wrote.
 
 ## Drop In

@@ -2,6 +2,13 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-27 — Your coding agent asks you out loud
+
+- **An agent can tell you something, or ask, by itself.** *"The agent in shop asks: Which database shall I use? Postgres or SQLite?"* Say "Alexa, answer shop: SQLite", and it goes on with your words.
+  For the agent it is one command, `desk ask`, and `desk say` to only tell you something. Both are quiet while you are at the computer, and one question at a time is in the room.
+- **An answer is words, never a permission.** It reaches the agent marked as said by somebody in the room, and a command still waits for its number.
+- Press **Connect a coding agent…** once more after the update, to get the desk that knows it. Tried with a pretend Echo; not yet with a voice at a real one.
+
 ## 2026-12-27 — "Five more minutes" is only today
 
 - **"Five more minutes" and "turn off the alarm" are about the ring you hear.** Said while your weekday alarm rang, they could move it for good, or delete it: tomorrow nobody woke you.

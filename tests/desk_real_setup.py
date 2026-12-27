@@ -52,6 +52,7 @@ class Echo(http.server.BaseHTTPRequestHandler):
         elif who and method is None and "result" in j:      # its answer, as a request of its own
             if "tools" in j["result"]: Echo.tools[who] = sorted(t["name"] for t in j["result"]["tools"])
             Echo.answers[j.get("id")] = j["result"]
+        elif who and method == "ping": r = {}
         elif who and method == "disconnect": Echo.keys.pop(who); r = {}
         elif who and method == "tools/call": Echo.said.append(p["arguments"]["message"]); log("THE ECHO SAYS:", repr(Echo.said[-1])); r = {"content": [{"type": "text", "text": "{\"said\":true}"}], "isError": False}
         if method not in (None, "wait") and status != 409: Echo.calls.append((who, method, p))
@@ -131,7 +132,7 @@ def main(fetch_python):
         assert shown.count("[y/N]") == 1 and f"Connected. The Echo's page shows it: {name}." in shown and "has not reached" not in shown and "Traceback" not in shown, shown
         assert ("no Python here" in shown) == fetch_python and bytes.fromhex(c["speaker"]["key"]) == Echo.keys[name] and set(c["speaker"]) == {"url", "key", "name"} and Echo.calls[0] == (name, "connect", {"title": name}) and "token" not in c and "listen" not in c, Echo.calls
         assert s["model"] == "m" and s["hooks"]["Stop"][0]["hooks"][0]["url"] == f"http://127.0.0.1:{c['port']}/hook/claude/{c['hook_key']}" and json.load(open(at("claude", "settings.json.before-desk"))) == mine, s
-        assert until(lambda: Echo.tools.get(name) == ["agents", "answer", "said"], "the Echo reading the desk's tools") and "Your coding agents can reach you here now." in Echo.said and desk({}) == {"read": True}
+        assert until(lambda: Echo.tools.get(name) == ["agents", "answer", "reply", "said"], "the Echo reading the desk's tools") and "Your coding agents can reach you here now." in Echo.said and desk({}) == {"read": True}
         assert Echo.ask(name, "tools/call", {"name": "agents", "arguments": {}})["content"][0]["text"] == "No agent waits or works, and none finished lately."
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as u: u.connect(("192.0.2.1", 9)); out = u.getsockname()[0]      # (sends nothing: the address this computer has towards the world)
         lan = sorted(a for a in {out, *(i[4][0] for i in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET))} if not a.startswith("127.")); log("this computer's addresses in its networks:", len(lan))
@@ -150,8 +151,12 @@ def main(fetch_python):
         assert "listening on 127.0.0.1:" in open(os.path.join(own, "desk.log")).read()
         yield "it runs without a window or a terminal, and what starts it with the computer starts it: " + ("the Run key, with pythonw" if WINDOWS else "the user's systemd" if systemd else "autostart")
         n = len(Echo.calls); out = subprocess.run([launcher, "work", at("shop")], capture_output=True, text=True, env=env, timeout=60).stdout; assert "Work by voice is on" in out, out
-        until(lambda: Echo.tools.get(name) == ["agents", "answer", "said", "stop", "work"], "the Echo reading the desk's tools anew", 30); assert (name, "notifications/tools/list_changed", {}) in Echo.calls[n:], Echo.calls[n:]
-        yield "a project for work by voice, added while it runs: the desk reads its settings anew and has the Echo read its tools again"
+        until(lambda: Echo.tools.get(name) == ["agents", "answer", "reply", "said", "stop", "work"], "the Echo reading the desk's tools anew", 30); assert (name, "notifications/tools/list_changed", {}) in Echo.calls[n:], Echo.calls[n:]
+        away = json.load(open(conf)); away["away_after_s"] = None; json.dump(away, open(conf, "w")); time.sleep(4)      # (whoever sits at this keyboard)
+        shell = [r"C:\Program Files\Git\bin\bash.exe"] if WINDOWS else ["sh"]
+        if os.path.exists(shell[0]) or not WINDOWS:
+            r = subprocess.run([*shell, "-c", f"'{launcher.replace('.cmd', '.sh').replace(os.sep, '/')}' say 'It is 100% done & dusted, for \"the café\"'"], cwd=at("shop"), capture_output=True, text=True, env=env, timeout=60); assert r.returncode == 0 and Echo.said[-1] == 'The agent in shop says: It is 100% done & dusted, for "the café".', (r, Echo.said)
+        yield "a project for work by voice, added while it runs: the desk reads its settings anew and has the Echo read its tools again; and an agent's own shell says something with the desk"
         r = subprocess.run([launcher, "remove"], input="y\n", capture_output=True, text=True, env=env, timeout=60); out = r.stdout + r.stderr; assert out.count("[y/N]") == 1 and "Done." in out, out
         assert json.load(open(at("claude", "settings.json"))) == mine and starts() is None and (name, "disconnect", {}) in Echo.calls and not Echo.keys and until(lambda: desk({}) is None, "the desk's end")
         yield "remove: asked once; the hooks are out, the desk has ended and starts no more, and the Echo has let it go"

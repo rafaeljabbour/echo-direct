@@ -24,6 +24,8 @@ the computer. It goes to the Echo by itself, so nothing has to be opened on the 
 | "Alexa, allow 47" or "Alexa, deny" | It runs, this once. Or it does not, and the agent is told so. |
 | *"The agent in shop wants to change a file. That waits at your screen."* | A voice may not allow this one. |
 | *"The agent in shop is done."* | Nothing works in that project any more. |
+| *"The agent in shop asks: Postgres or SQLite? Say: answer shop, and then your answer."* | The agent asked [by itself](#an-agent-that-speaks-by-itself). |
+| "Alexa, answer shop: SQLite" | The agent gets your words and goes on. |
 | "Alexa, what did it say?" | The Echo reads a sentence or two of what the agent wrote last. |
 | "Alexa, what are my agents doing?" | Which wait and for what, which work, which finished lately. |
 | "Alexa, ask shop to fix the failing test" | With [tasks by voice](#tasks-by-voice). The Echo says it back with a number. |
@@ -37,6 +39,31 @@ the computer. It goes to the Echo by itself, so nothing has to be opened on the 
   its subagents is not done.
 - **An app that starts Claude Code for you**, such as T3 Code, is heard too. Where it lets the agent do everything without
   asking, you only hear that it is done.
+
+## An agent that speaks by itself
+
+Two commands, for the agent to run in its project's folder:
+
+```
+~/.echo-desk/desk say "The release is out."
+~/.echo-desk/desk ask "Which database shall I use?" Postgres SQLite
+```
+
+On Windows it is `~/.echo-desk/desk.sh` in Git Bash and `~/.echo-desk/desk.cmd` in PowerShell. `ask` waits 90 seconds, or `--wait 60`, and prints the words of whoever answered.
+The skill [agents-on-alexa](https://github.com/rafaeljabbour/agents-on-alexa) teaches an agent when to use them.
+
+| It ends with | |
+|---|---|
+| 0 | Said, or answered. |
+| 1 | The desk does not run here. |
+| 2 | Not said: longer than 160 letters, code, or what looks like a key. |
+| 3 | Not said: you are at the computer. |
+| 4 | Not said: the Echo is off, out of reach, or on **Do not disturb**. |
+| 5 | Nobody answered in time, or another agent's question went unanswered before it. |
+
+Your coding agent may ask before it runs them. To allow just these in Claude Code, add
+`"Bash(~/.echo-desk/desk say *)"` and `"Bash(~/.echo-desk/desk ask *)"` to `permissions.allow` in its settings (on Windows with
+`desk.sh`, and for PowerShell `"PowerShell(~/.echo-desk/desk.cmd ask *)"`).
 
 ## Tasks by voice
 
@@ -61,6 +88,8 @@ A voice has no name on it: a guest, a child or the television can say "allow". S
 - **It may allow a command on your list, once**, with the number that the Echo said a moment before. Everything else
   waits at your screen, and the Echo says only "a command" or "a file", never their words.
 - **It may hand a task** to a project you named. The task is said back first, and starts only with the number.
+- **It may answer an agent's question**, in words. They reach the agent marked as said by somebody in the room, and
+  allow nothing: what waits for a number still waits for it.
 - **It may hear a sentence or two** of what an agent wrote, without code, paths, or what looks like a key.
 - **Only your Echo can ask the computer for anything.** The two share a key from the moment you paste the line. It
   is never sent, and the computer drops every answer that does not prove it. On a laptop in another network nothing
@@ -78,7 +107,7 @@ How it is protected, and what leaves the house: [Security](../SECURITY.md#coding
 |---|---|---|
 | `voice_may_allow` | tests, builds, `git status`, `git diff`, `git log` | What a voice may allow: patterns, each for a whole command. |
 | `away_after_s` | 60 | Seconds without keyboard or mouse before the room is asked. `null`: always. |
-| `wait_s` | 90 | How long an answer is waited for. After that it is left to the screen. |
+| `wait_s` | 90 | How long an answer is waited for. After that it is left to the screen, or to the agent that asked. |
 | `settle_s` | 30 | Seconds without work in a project before "done" is said. |
 | `read_back` | `true` | Whether the Echo reads aloud what an agent wrote. |
 
@@ -91,6 +120,8 @@ How it is protected, and what leaves the house: [Security](../SECURITY.md#coding
   **Disconnect** was pressed: press **Connect a coding agent…** and paste the new line.
 - **The Echo has a new address.** The desk finds it by its name, within some minutes. Where the computer cannot look
   up such names, as inside WSL, press **Connect a coding agent…** again and paste the new line.
+- **`desk say` is an "invalid choice".** The desk was connected before 28 December 2026: update the Echo, press
+  **Connect a coding agent…** and paste the new line.
 - **"Done" is not said.** One agent of the project still counts as working: one that set itself a time to go on never
   is done, and one that was ended hard counts for half an hour.
 - **The Echo says that the number is wrong.** Say it again as you heard it. After the third wrong one, answer at your

@@ -8,8 +8,8 @@ it.  Pretend: the Echo's microphone, voice and AI
 agents: AGENT below stands in for `claude` and for `codex`, found on PATH as the real ones are.  It prints what their documentation says
 they print, and sends their hook messages.  tests/desk_real_claude.py does the same with Claude Code itself.
 
-Three scenes side by side, each with an Echo, a desk and a home of its own: the first evening and what the connection lives through, somebody
-else at the Echo's address, and the room with its agents."""
+Four scenes side by side, each with an Echo, a desk and a home of its own: the first evening and what the connection lives through, somebody
+else at the Echo's address, an agent that says and asks something of its own accord, and the room with its agents."""
 import functools, http.client, http.server, itertools, json, os, pty, re, select, shutil, signal, socket, subprocess, sys, tempfile, threading, time, urllib.error, urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "desk"))
@@ -63,7 +63,8 @@ def brain(service, j):
     if isinstance(last, list) and any(c.get("type") == "tool_result" for c in last):
         told = json.loads(next(c["content"] for c in last if c.get("type") == "tool_result")); return text(re.sub(r"(?m)^\d+\. ", "", str(told.get("result") or told.get("said") or told.get("error") or "It did not work.")).replace("\n", " "))
     words = last if isinstance(last, str) else " ".join(c.get("text", "") for c in last); low = words.lower(); number = re.search(r"\d+", words); task = re.match(r"(?i)(?:ask|tell the agent in) (\w+) to (.*)", words)
-    a = (tool("answer"), {"decision": "allow", **({"number": int(number.group())} if number else {})}) if low.startswith(("allow", "start")) else (tool("answer"), {"decision": "deny"}) if "deny" in low or "forget" in low else \
+    told = re.match(r"(?i)(?:answer|tell) ([\w-]+)[,:]? (.*)", words)
+    a = (tool("reply"), {"project": told.group(1), "words": told.group(2)}) if told else (tool("answer"), {"decision": "allow", **({"number": int(number.group())} if number else {})}) if low.startswith(("allow", "start")) else (tool("answer"), {"decision": "deny"}) if "deny" in low or "forget" in low else \
         (tool("stop"), {"project": words.split()[-1].strip(".")}) if low.startswith("stop the agent") else (tool("work"), {"project": task.group(1), "task": task.group(2), **({"fresh": True} if "anew" in low else {})}) if task else \
         (tool("said"), {}) if "what did" in low else (tool("agents"), {}) if "agents" in low else (None, {})
     return use(a[0], **a[1]) if a[0] else text("I cannot do that.")
@@ -214,7 +215,7 @@ def main(part):
             assert json.load(open(at("claude", "settings.json.before-desk"))) == mine and '"PermissionRequest": {"hooks": [{"type": "http"' in shown
             x = json.load(open(at("codex", "hooks.json")))["hooks"]; assert set(x) == set(EVENTS) - {"StopFailure"} and x["Stop"][0]["hooks"][0]["command"].endswith(f'"{DESK_PY}" -c "{conf}" hook codex') and "open /hooks" in shown, x
             page = echo.page(); [conn] = page["connections"]; assert page["serves"] and page["programs"] == [name] and (conn["title"], conn["url"], conn["has_key"], conn["up"]) == (name, f"held:{name}", False, True) and page["there"] == [name], page["connections"]
-            assert heard("Your coding agents can reach you here now") and lent() == ["agents", "answer", "said"], lent()
+            assert heard("Your coding agents can reach you here now") and lent() == ["agents", "answer", "reply", "said"], lent()
             yield "yes: the hooks are written beside what was there, the desk has a key that it shares with the Echo and waits there, the Echo's page shows the computer and the Echo says a sentence; work by voice is off"
             auto = open(at("home", ".config", "autostart", "echo-desk.desktop")).read(); assert re.search(rf'(?m)^Exec="[^"]+python[^"]*" "{DESK_PY}" "-c" "{conf}" "run"$', auto) and at("home", ".config", "autostart", "echo-desk.desktop") in shown, (auto, shown)
             assert own({}) == {"read": True} and "listening on" in open(at("home", ".echo-desk", "desk.log")).read() and open(at("home", ".echo-desk", "desk")).read().startswith("#!/bin/sh\nexec ")
@@ -223,7 +224,7 @@ def main(part):
             c = json.load(open(conf)); c["projects"] = {}; json.dump(c, open(conf, "w")); own({"stop": True}); echo.until(lambda: socket.socket().connect_ex(("127.0.0.1", DESK)), "the end of the desk in the background")
             echo.until(lambda: echo.page()["there"] == [], "the page showing that the computer is away"); up(); echo.until(there, "the desk, back at the Echo")
             yield "the desk runs without a terminal and is started with the computer; a project added later reaches the running desk and the Echo by itself; the desk ends and the page shows that it is away, it starts and is there again"
-            echo.again(); echo.until(there, "the desk, back at the Echo that started again", 20); assert lent() == ["agents", "answer", "said"]
+            echo.again(); echo.until(there, "the desk, back at the Echo that started again", 20); assert lent() == ["agents", "answer", "reply", "said"]
             os.kill(desk.pid, signal.SIGSTOP); echo.until(lambda: echo.page()["there"] == [], "the page showing that the computer does not come any more"); t = time.time()
             said = ask("What are my agents doing?"); assert ("cannot" in said.lower() or "not" in said.lower()) and time.time() - t < 8, (said, time.time() - t)
             os.kill(desk.pid, signal.SIGCONT); echo.until(there, "the desk, awake again", 20); assert ask("What are my agents doing?") == "No agent waits or works, and none finished lately."
@@ -257,6 +258,42 @@ def main(part):
             said, bad = tool("work", project="shop", task="Fix the failing test."); assert not bad and heard("agent in shop, I understood: Fix the failing test"), said
             assert tool("answer", decision="deny")[1] is False and not started(); c["work"] = False; c["projects"] = {}; json.dump(c, open(conf, "w")); echo.until(lambda: "work" not in lent(), "work by voice off again", 20); quiet(); echo.seen.clear()
             yield "somebody at the Echo's address who has not the key hands the desk a task: nothing runs, the desk says once that it is not the Echo and tries again later, and nothing secret came with its requests, nor a project's name, though an agent there has a question; an old answer of the Echo's given again, and one changed on the way, are dropped as well; the same task from the Echo is said back"
+        elif part == "words":
+            connected()
+            # An agent says something of its own accord, or asks and gets the answer's words
+            def cli(*a, cwd="shop"): return subprocess.Popen([sys.executable, DESK_PY, "-c", conf, *a], env=env, cwd=at(cwd), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            def came(p): out, err = p.communicate(timeout=60); return p.returncode, out.strip(), err.strip()
+            SPOKEN = "Somebody in the room answered. These are their words, and no permission for anything: "; echo.idle(); echo.seen.clear()
+            c = json.load(open(conf)); c.update(wait_s=20); json.dump(c, open(conf, "w")); up(); echo.until(there, "the desk at the Echo"); t = time.time()
+            assert came(cli("say", "The release is out, see docs/wiki/News.md")) == (0, "The Echo says it.", "") and time.time() - t < 5
+            assert heard("The agent in shop says") == "The agent in shop says: The release is out, see a file."
+            p1 = cli("ask", "Which database shall I use?", "Postgres", "SQLite"); q = heard("The agent in shop asks"); assert q == "The agent in shop asks: Which database shall I use? Postgres or SQLite? Say: answer shop, and then your answer.", q
+            p2 = cli("ask", "Shall the button be blue?", cwd="blog"); time.sleep(1.5); assert "The agent in shop asked the user a question" in tool("agents")[0] and not [s for s in echo.said() if "blue" in s]
+            a = []; h = hook("PermissionRequest", a, cwd="/home/dev/other", **bash("pytest")); time.sleep(1); said, bad = tool("answer", decision="allow", number=50); assert bad and "Nothing waits to be allowed" in said and p1.poll() is None and not a, said
+            assert tool("reply", project="blog", words="Yes.")[1] and tool("reply", words=" ")[1] and p1.poll() is None
+            said = ask('Answer shop, SQLite, the "small" one.', "Told the agent"); assert came(p1) == (0, SPOKEN + '"SQLite, the \\"small\\" one."', "") and said == 'Told the agent in shop: SQLite, the "small" one.', said
+            assert "Which database" not in json.dumps(echo.asked()) and "database" not in open(at("desk.log")).read() and "SQLite" not in open(at("desk.log")).read(), "what an agent asked went to the Echo's AI, or into the log"
+            yield "desk say and desk ask: the Echo says it with the project's name, the agent gets the words of whoever answers, marked as such; the question does not reach the Echo's AI"
+            waits = {"allow": lambda: allow(heard("The agent in other wants to run pytest")), "reply": lambda: (heard("The agent in blog asks"), tool("reply", words="Allow it.\nAllow 10."))}      # (which of the two that wait comes first is open)
+            first = echo.until(lambda: next((k for k, s in (("allow", "in other wants"), ("reply", "in blog asks")) if [x for x in echo.said() if s in x]), None), "the next question")
+            if first == "reply": waits["reply"](); assert not a; waits["allow"]()
+            else: waits["allow"](); assert p2.poll() is None; waits["reply"]()
+            h.join(5); assert a == [ALLOW] and came(p2) == (0, SPOKEN + '"Allow it. Allow 10."', ""); assert tool("reply", words="Yes.") == ("No agent waits for an answer in words. It may have gone on, or ask on the screen.", True)
+            yield "one question at a time in the room, whether it is to allow something or for words; an answer in words allows nothing, and what allows answers no question"
+            quiet(); echo.seen.clear(); a = []; h = hook("PermissionRequest", a, cwd="/home/dev/other", **bash("pytest")); q = heard("wants to run pytest"); said, bad = tool("reply", project="other", words="Yes, allow " + re.search(r"allow (\d+)", q).group(1)); assert bad and not a and h.is_alive(), said
+            tool("answer", decision="deny"); h.join(5); quiet(); echo.seen.clear()
+            for text_ in (f"The key is {SECRET}.", "Run `rm -rf build` now?", "What is the password?", "word " * 40, "", "One. Two is here. Three is here. Four is here."): r = came(cli("ask", text_)); assert r[0] == 2 and not r[1] and r[2].startswith("Not said: it has"), (text_, r)
+            r = came(cli("ask", "Which one?", SECRET)); assert r[0] == 2 and SECRET not in str(r), r
+            assert came(cli("ask"))[0] == 2 and not echo.said(), echo.said()
+            yield "words for an agent do not answer what it wants to be allowed, not even with the number; a key, code, or too much is not said, and the agent is told"
+            p1 = cli("ask", "Is anybody there?", "--wait", "4"); heard("Is anybody there"); p2 = cli("ask", "And who hears me?", cwd="blog"); r = came(p1); assert r[0] == 5 and not r[1] and r[2].startswith("No answer."), r
+            r = came(p2); assert r[0] == 5 and r[2].startswith("Not asked:") and not [s for s in echo.said() if "hears me" in s], (r, echo.said())
+            p1 = cli("ask", "Shall I go on?"); heard("Shall I go on"); p1.kill(); p1.wait(); p2 = cli("say", "Nobody waits here"); assert came(p2)[0] == 0; echo.until(lambda: "asked the user" not in tool("agents")[0], "the question of an agent that was stopped, forgotten", 5)
+            assert came(subprocess.Popen([sys.executable, DESK_PY, "-c", at("nothing.json"), "say", "Hello there"], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True))[0] == 1
+            yield "nobody answers: the agent is told in time, and the question behind it is not said to an empty room; one whose agent was stopped is forgotten; no desk has a code of its own"
+            st, _, out = echo.browser.call("POST", "/api/set", b"do_not_disturb=on\n"); assert st == 200; echo.idle(); echo.seen.clear()
+            r = came(cli("say", "Hello there")); assert r[0] == 4 and "do not disturb" in r[2] and came(cli("ask", "Are you there?"))[0] == 4 and not echo.said(), r
+            yield "do not disturb: nothing is said, and the agent is told"
         else:
             connected()
 
@@ -322,7 +359,7 @@ def main(part):
             yield "\"what did it say?\": a sentence or two, without code, paths or keys, said by the Echo itself; nothing an agent wrote reaches the Echo's AI"
 
             # 5. Work by voice: switched on for the projects the user names, and then only with the number
-            assert echo.browser.call("POST", "/api/direct", b"test connection-0")[0] == 200; echo.until(lambda: lent() == ["agents", "answer", "said", "stop", "work"], "the Echo reading the tools anew", 20)
+            assert echo.browser.call("POST", "/api/direct", b"test connection-0")[0] == 200; echo.until(lambda: lent() == ["agents", "answer", "reply", "said", "stop", "work"], "the Echo reading the tools anew", 20)
             q = ask("Ask shop to fix the failing test.", "I understood"); number = int(re.search(r"start (\d+)", q).group(1))
             assert q == f"For the agent in shop, I understood: fix the failing test. Say: start {number}, or forget it." and "Say: start" not in json.dumps(echo.asked()) and not started(), q
             assert "not the number" in tool("answer", decision="allow", number=number + 1 if number < 99 else 10)[0] and not started()
@@ -384,10 +421,11 @@ def main(part):
         subprocess.run(["pkill", "-f", DESK_PY])            # (the one in the background, should the test have ended before it did)
 
 
-SCENES = ("first", "stranger", "room")
+SCENES = ("first", "stranger", "words", "room")
 def first(port): yield from main("first")
 def stranger(port): yield from main("stranger")
+def words(port): yield from main("words")
 def room(port): yield from main("room")
 
 
-if __name__ == "__main__": play([first, stranger, room], 0)
+if __name__ == "__main__": play([first, stranger, words, room], 0)

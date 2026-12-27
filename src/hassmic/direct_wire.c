@@ -10,13 +10,6 @@
 
 #define ANSWER_MAX (1024 * 1024)
 
-const char *openai_url(void) { const char *e = getenv("HASSMIC_OPENAI"); return e ? e : OPENAI; }
-const char *wire_known(const char *base)
-{
-    const char *e = getenv("HASSMIC_GEMINI");
-    return !strcmp(base, openai_url()) ? OPENAI : e && !strcmp(base, e) ? GEMINI : base;
-}
-
 int fault_is(struct fault *f, int status, const char *said) { f->status = status; snprintf(f->said, sizeof f->said, "%s", said); return -1; }
 
 /* Connections that stand open for the next request of the same question: getting one, with its handshake, takes longer than all that the Echo does

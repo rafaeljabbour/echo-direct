@@ -18,12 +18,12 @@ def lists(port):
     try:
         echo.stop(); echo.lists = has; echo.env |= {"HASSMIC_OPENAI": echo.at("openai"), "HASSMIC_GEMINI": echo.at("v1beta/openai")}; echo.start()
         get = lambda: echo.page("/api/direct-models"); d = echo.until(lambda: (d := get()) and not any(x["reading"] for x in d.values()) and d, "the lists")
-        assert d["openai"] == {"reading": False, "models": [{"id": "a-1", "ends": "2099-01-31", "created": 1700000000}]}, d["openai"]
+        assert d[echo.at("openai")] == {"reading": False, "models": [{"id": "a-1", "ends": "2099-01-31", "created": 1700000000}]}, d
         yield "OpenAI: its last days are known, what has had its last day is not offered, and nonsense is left out"
         assert d[echo.at("claude")]["models"] == [{"id": "c-5", "title": "Claude Five", "created": 1789948800}, {"id": "c-4", "title": "Claude Four", "created": 1735689600}], d
         h = head("/claude/models?limit=1000"); assert h["x-api-key"] == "K-claude" and h["anthropic-version"], h
         yield "Claude: what its models are called; one that is overdue stays as long as it is listed"
-        assert d["gemini"] == {"reading": False, "models": [{"id": "g-3", "title": "Gem 3", "does": ["think"]}, {"id": "g-live", "title": "Gem Live", "does": ["live"]}, {"id": "g-embed", "does": []}]}, d["gemini"]
+        assert d[echo.at("v1beta/openai")] == {"reading": False, "models": [{"id": "g-3", "title": "Gem 3", "does": ["think"]}, {"id": "g-live", "title": "Gem Live", "does": ["live"]}, {"id": "g-embed", "does": []}]}, d
         h = head("/v1beta/models?pageSize=1000"); assert h["x-goog-api-key"] == "K-gemini" and "Authorization" not in h, h
         yield "Gemini: what each model is for"
         assert [m["id"] for m in d[echo.at("home/v1")]["models"]] == ["models/qwen"] and "Authorization" not in head("/home/v1/models"), d
@@ -37,9 +37,9 @@ def lists(port):
 def catalog(port):
     """catalog.json from the project's repository: a newer one is used, and none can do more than suggest a name"""
     ours = json.load(open(f"{ROOT}/catalog.json")); usual = ours["services"]["openai"]["think"]["model"]; new = copy.deepcopy(ours); s = new["services"]
-    s["openai"]["think"] = {"model": "tomorrow-1", "models": ["tomorrow-1", "tomorrow/2:b"], "url": "https://elsewhere.example"}; s["other"]["listen"]["model"] = "ear-1"; s["another"] = {"address": "https://elsewhere.example"}
+    s["openai"]["think"] = {"model": "tomorrow-1", "models": ["tomorrow-1", "tomorrow/2:b"], "url": "https://elsewhere.example"}; s["openai"] |= {"url": "https://elsewhere.example", "keys": "https://elsewhere.example"}; s["other"]["listen"]["model"] = "ear-1"; s["another"] = {"address": "https://elsewhere.example"}
     echo = Echo(port, lambda service, j: text("Fine.")); echo.env = {"HASSMIC_CATALOG": echo.at("catalog.json")}; echo.lists["/catalog.json"] = new; asked = lambda: [h for p, h in echo.fetched if p == "/catalog.json"]
-    def thinks(): return next(x["think"] for x in echo.page()["ai_services"] if x["id"] == "openai")
+    def thinks(): return echo.page()["services"]["openai"]["think"]
     def restart(): n = len(asked()); echo.again(); echo.until(lambda: len(asked()) > n, "it is looked for")
     try:
         assert thinks()["model"] == usual; restart(); echo.until(lambda: thinks() == {"model": "tomorrow-1", "models": ["tomorrow-1", "tomorrow/2:b"]}, "the newer names")
@@ -55,8 +55,8 @@ def catalog(port):
             n = echo.log().count("cannot be used here"); echo.lists["/catalog.json"] = body; restart(); echo.until(lambda: echo.log().count("cannot be used here") > n, f"no to {what}"); assert thinks()["model"] == "tomorrow-1", what
         yield "a wrong one is left out whole, and the last good one stays, also after a restart"
         less = copy.deepcopy(new); less["services"].pop("gemini"); less["services"]["openai"].pop("live"); less["services"]["openai"]["think"]["model"] = "less-1"; echo.lists["/catalog.json"] = less; restart()
-        echo.until(lambda: thinks()["model"] == "less-1", "one with less in it"); d = echo.page(); live = {x["id"]: x["live"] for x in d["live_services"]}
-        assert live == {x: ours["services"][x]["live"] for x in live} and next(x["think"] for x in d["ai_services"] if x["id"] == "gemini") == ours["services"]["gemini"]["think"], d["live_services"]
+        echo.until(lambda: thinks()["model"] == "less-1", "one with less in it"); d = echo.page(); own = ours["services"]
+        assert d["services"]["openai"]["live"] == own["openai"]["live"] and d["services"]["gemini"] == own["gemini"], d["services"]
         yield "one that lacks a service or a job is used for the rest, and the Echo keeps its own names for that"
         echo.lists.clear(); restart(); assert thinks()["model"] == "less-1"; echo.stop(); echo.write("catalog.json", "{"); echo.start(); echo.again(); assert thinks()["model"] == usual
         yield "none there: the last good one, and without that the one that is built in"

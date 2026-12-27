@@ -37,14 +37,8 @@ char *wire_lines(const struct json *j, int t);          /* the same with its lin
 void wire_raw(struct buf *b, const struct json *j, int t);      /* a value of J as it was written, "null" for none */
 char *wire_text(const struct json *j, int t);           /* the same as a string to be freed */
 
-/* Two services that are more than an AI.  Theirs is an address that an entry has none of, or the one of their OpenAI-style API;
- * the tests have stand-ins: HASSMIC_OPENAI, HASSMIC_GEMINI */
-#define OPENAI "https://api.openai.com/v1"
-#define GEMINI "https://generativelanguage.googleapis.com/v1beta/openai"
 #define GEMINI_AUTH "x-goog-api-key: %s"
-#define GEMINI_CUT "/openai"                /* its own API is at that address without this */
-const char *openai_url(void);              /* OPENAI, or its stand-in */
-const char *wire_known(const char *base);  /* BASE, for a stand-in what it stands for */
+#define GEMINI_CUT "/openai"                /* its own API is at the address of its OpenAI-style one without this */
 
 /* OpenAI's Realtime API, for a conversation as for a voice */
 #define OPENAI_AUTH "Authorization: Bearer %s"

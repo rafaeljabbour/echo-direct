@@ -13,32 +13,22 @@ static const struct model_list
     list_claude = { .path = "/models?limit=1000", .auth = "x-api-key: %s", .headers = (const char *const[]){ CLAUDE_VERSION, 0 } },
     list_gemini = { .cut = GEMINI_CUT, .path = "/models?pageSize=1000", .before = "models/", .auth = GEMINI_AUTH, .headers = (const char *const[]){ 0 } };
 
-/* Low effort where the service knows it: Gemini 3.8 Flash answered in 1.9 s with it and in 3.2 s when left to itself (2026-12-26, medians).  Of others nobody
+/* The services with a way, a list or habits of their own.  All others are a row at the end and an entry in catalog.json.  Low effort where the service knows it: Gemini 3.8 Flash answered in 1.9 s with it and in 3.2 s when left to itself (2026-12-26, medians).  Of others nobody
  * knows, and "none" there because OpenAI's models, reached over somebody else, take tools only so */
 static const struct ai_service services[] = {
-    { "openai", "openai", OPENAI, &ai_responses, "low", "", &list_openai },
-    { "anthropic", "anthropic", "https://api.anthropic.com/v1", &ai_messages, "low", "", &list_claude },
-    { "gemini", "openai", GEMINI, &ai_chat, "low", "", &list_gemini },
-    { "other", "openai", NULL, &ai_chat, "", "none", &list_openai },          /* others that say they are as OpenAI are as it was first */
-    { "other", "anthropic", NULL, &ai_messages, "low", "", &list_claude },
+    { "openai", "openai", &ai_responses, "low", "", &list_openai },
+    { "anthropic", "anthropic", &ai_messages, "low", "", &list_claude },
+    { "gemini", "openai", &ai_chat, "low", "", &list_gemini },
+    { NULL, "openai", &ai_chat, "", "none", &list_openai },          /* others that say they are as OpenAI are as it was first */
+    { NULL, "anthropic", &ai_messages, "low", "", &list_claude },
 };
-#define SERVICES (sizeof services / sizeof *services)
-
-const char *ai_url(const char *api) { return !strcmp(api, "anthropic") ? services[1].base : openai_url(); }
 const struct ai_service *ai_at(const char *api, const char *base)
 {
-    size_t i = 0; base = wire_known(base);
+    size_t i = 0; char id[20];
     if (strcmp(api, "anthropic")) api = "openai";
-    while (strcmp(services[i].api, api) || (services[i].base && strcmp(services[i].base, base))) i++;
+    catalog_at(api, base, "think", id);
+    while (strcmp(services[i].api, api) || (services[i].id && strcmp(services[i].id, id))) i++;
     return &services[i];
-}
-void ai_services(struct buf *b)
-{
-    for (size_t i = 0; i < SERVICES && services[i].base; i++) {
-        puts_(b, i ? ",{\"id\":" : "[{\"id\":"); put_json(b, services[i].id); puts_(b, ",\"goes_to\":"); put_json(b, services[i].base);
-        puts_(b, ",\"think\":"); catalog_put(b, services[i].id, "think"); puts_(b, "}");
-    }
-    puts_(b, "]");
 }
 
 void ai_free(struct ai_said *s)

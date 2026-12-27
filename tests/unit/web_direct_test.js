@@ -21,10 +21,15 @@ const run = (code) => vm.runInContext(code, ctx), look = (d) => { ctx.d = d; ret
 
 const works = { what: 'none', ms: 0, said: '' }, is = (what) => ({ what, ms: 0, said: 'its words' });
 const ai = (tried, more) => ({ title: 'ChatGPT', api: 'openai', model: 'm', now: { model: 'm' }, names: [], has_key: true, goes_to: OPENAI, tried, ...more });
-const SPEECH = [{ goes_to: OPENAI, listen: { model: 'hears-1' }, speak: { model: 'says-1', voice: 'one', voices: ['one', 'two'] } }, { goes_to: GEMINI, listen: { model: 'hears-2' }, speak: { model: 'says-2', voices: ['star'] } }, { goes_to: '', listen: { model: 'hears-0' }, speak: { model: 'says-0', voice: 'zero' } }];
-const THINK = [{ id: 'openai', goes_to: OPENAI, think: { model: 'thinks-1', models: ['thinks-1'] } }, { id: 'gemini', goes_to: GEMINI, think: { model: 'thinks-2' } }];
+const SERVICES = {
+  openai: { name: 'OpenAI (ChatGPT)', title: 'ChatGPT', names: 'chatgpt', api: 'openai', url: OPENAI, keys: 'k', think: { model: 'thinks-1' }, listen: { model: 'hears-1' }, speak: { model: 'says-1', voice: 'one', voices: ['one', 'two'] } },
+  anthropic: { name: 'Claude (Anthropic)', title: 'Claude', names: 'claude', api: 'anthropic', url: 'https://api.anthropic.com/v1', think: { model: 'thinks-3' } },
+  gemini: { name: 'Gemini (Google)', title: 'Gemini', names: 'gemini', api: 'openai', url: GEMINI, free: true, think: { model: 'thinks-2' }, listen: { model: 'hears-2' }, speak: { model: 'says-2', voices: ['star'] } },
+  voices: { name: 'Voices', url: 'https://voices.example/v1', more: true, listen: { model: 'hears-4' }, speak: { model: 'says-4', voice: 'x1', voices: [] } },
+  many: { name: 'Many (of all)', title: 'Many', names: 'many', api: 'openai', url: 'https://many.example/v1', more: true, free: true, think: { model: 'thinks-5' } },
+  other: { name: 'Your own', api: 'openai', listen: { model: 'hears-0' }, speak: { model: 'says-0', voice: 'zero' } } };
 const part = (tried, more) => ({ has_key: true, goes_to: OPENAI, tried, ...more });
-const all = (r, l, s, more) => ({ direct: true, routes: r ? [r] : [], listen: l, speak: s, trouble: null, speech_services: SPEECH, ai_services: THINK, live_services: [], echos: [], notes: [], calendars: [], update: { channel: 'off' }, learns: true, past: { on: true, count: 0 }, wake: [], zone: 'UTC', ...more });
+const all = (r, l, s, more) => ({ direct: true, routes: r ? [r] : [], listen: l, speak: s, trouble: null, services: SERVICES, echos: [], notes: [], calendars: [], update: { channel: 'off' }, learns: true, past: { on: true, count: 0 }, wake: [], zone: 'UTC', ...more });
 
 async function main() {
   // Overview says "Ready" only when all three worked
@@ -100,14 +105,27 @@ async function main() {
   assert.deepEqual(JSON.parse(run('JSON.stringify(dirConfig(dir))')).routes[0].voices, { [HOME]: 'two' });
   ctx.d = all(ai(works, { voices: { [OPENAI]: 'two' } }), part(works), part(works), { voice_gone: 'two' }); assert.match(run('dir = d; dirAiRow(dir.routes[0], 0).text'), /does not have the voice “two”, so ChatGPT speaks with the usual one/);
   // which service an address is, and which need no other: the Echo knows that
-  ctx.g = { url: `${GEMINI}/` }; assert.equal(run('dirServiceOf(g)'), 'gemini'); assert.equal(run('dirServiceOf({})'), 'openai'); assert.equal(run("dirServiceOf({ api: 'anthropic' })"), 'anthropic');
-  assert.equal(run("dirServiceOf({ ...g, api: 'anthropic' })"), 'other'); assert.equal(run(`dirServiceOf({ url: '${HOME}' })`), 'other');
-  assert.match(run('dirOneKey()'), /^One OpenAI or Gemini key does all three.* With Claude you also need/); assert.equal(run('dirPlaceOf({ url: g.url })'), 'In the cloud · Gemini'); assert.equal(run('dirPlaceOf({})'), 'In the cloud · OpenAI');
+  ctx.g = { url: `${GEMINI}/` }; assert.equal(run("dirServiceOf(g, 'think')"), 'gemini'); assert.equal(run("dirServiceOf({}, 'think')"), 'openai'); assert.equal(run("dirServiceOf({ api: 'anthropic' }, 'think')"), 'anthropic');
+  assert.equal(run("dirServiceOf({ ...g, api: 'anthropic' }, 'think')"), 'other'); assert.equal(run(`dirServiceOf({ url: '${HOME}' }, 'think')`), 'other');
+  assert.match(run('dirOneKey()'), /^One OpenAI or Gemini key does all three.* With Claude you also need/); assert.equal(run("dirPlaceOf({ url: g.url }, 'speak')"), 'In the cloud · Gemini'); assert.equal(run("dirPlaceOf({}, 'speak')"), 'In the cloud · OpenAI');
   assert.equal(run("dirSuggests('speak', { url: g.url.slice(0, -1) }).model"), 'says-2');
   assert.equal(run("dirSuggests('speak', {}).model"), 'says-1'); assert.equal(run("dirSuggests('speak', { url: 'http://192.168.1.20:8790/v1' }).model"), 'says-0');
 
-  // a new AI gets what the Echo suggests for its service, wherever that has it from
-  for (const [id, model] of [['openai', 'thinks-1'], ['gemini', 'thinks-2'], ['other', undefined]]) assert.equal(run(`dirThinks('${id}').model`), model, id);
+  // the few to begin with are named in what the page says, and all are in the list for what they do
+  assert.deepEqual([run("dirFew('think')"), run("dirFor('think')"), run("dirFor('speak')")].map((l) => [...l]), [['openai', 'anthropic', 'gemini'], ['openai', 'anthropic', 'gemini', 'many'], ['openai', 'gemini', 'voices']]);
+  const list = (job) => { const s = run(`dirPickService('${job}')`), texts = (l) => l.filter(Boolean).map((o) => (o.tag === 'optgroup' ? [o.attrs.label, ...o.kids.map((x) => x.attrs.value)] : o.attrs.value)); return texts(s.kids); };
+  assert.deepEqual(list('think'), ['openai', 'anthropic', 'gemini', ['More services', 'many'], 'other']); assert.deepEqual(list('listen'), ['openai', 'gemini', ['More services', 'voices'], 'other']);
+  // one that does not think is not called by its name where an AI is, and what else its key does is what it does
+  assert.equal(run("dirServiceOf({ url: 'https://voices.example/v1' }, 'think')"), 'other'); assert.equal(run("dirServiceOf({ url: 'https://voices.example/v1' }, 'speak')"), 'voices');
+  assert.deepEqual(['openai', 'voices', 'many'].map((id) => run(`dirJobs(dir.services.${id})`)), ['The same key does listening, thinking and speaking.', 'The same key does listening and speaking.', '']);
+  // an address that its api has anyway is not saved: it would count as set up without a key
+  assert.deepEqual(['openai', 'anthropic', 'many'].map((id) => run(`dirUrl('${id}')`)), ['', '', 'https://many.example/v1']);
+  // voices that the service names itself: by their names, wherever one is shown
+  run("dirLists = { 'https://voices.example/v1': { models: [], voices: [{ id: 'x1', title: 'George' }, { id: 'x2', title: 'Sarah' }] } }"); const V = { url: 'https://voices.example/v1', goes_to: 'https://voices.example/v1' };
+  const voices = (id, l) => { ctx.l = l; const o = run(`dirVoices(dir.services.${id}.speak, l)`); return [o.first, o.near].map((x) => Array.from(x, (v) => v.title || v.id)); };
+  assert.deepEqual(voices('voices', [{ id: 'x1', title: 'George' }, { id: 'x2', title: 'Sarah' }]), [[], ['George', 'Sarah']]); assert.deepEqual(voices('voices', undefined), [[], []]); assert.deepEqual(voices('openai', undefined), [['one', 'two'], []]); assert.deepEqual(voices('other', undefined), [['zero'], []]);
+  assert.match(row({ ...V, now: { model: 'says-4', voice: 'x1' } }), /Voices · says-4 · George/); assert.match(row({ ...V, voice: 'gone', now: { model: 'says-4', voice: 'x2' } }), /The Echo uses “Sarah” instead/); run('dirLists = {}');
+  assert.match(row({ ...V, now: { model: 'says-4', voice: 'x1' } }), /says-4 · x1/);
 
   // what is offered: ours as far as the service has them, then what else fits, the newest first; of a long list only what is called as ours
   const offers = (job, ours, models) => { ctx.a = [job, ours, models]; const o = run('dirOffers(...a)'); return [o.first, o.near, o.rest].map((l) => Array.from(l, (m) => m.id)); };
@@ -117,6 +135,9 @@ async function main() {
   assert.deepEqual(offers('think', ['ada-6-sun'], [...many, ...ids('ada-6-sun', 'ada-7-sun', 'ada-7-sun-2027-01-01', 'ada-7-sun-audio', 'ada-8-sun')]).slice(0, 2), [['ada-6-sun'], ['ada-8-sun', 'ada-7-sun']]);
   assert.equal(offers('think', ['ada-6-sun'], [...many, ...ids('ada-6-sun', 'ada-7-sun-audio')])[2].length, 31);
   assert.deepEqual(offers('live', ['ada-live-1'], [{ id: 'ada-9', does: ['think'] }, { id: 'ada-live-1', does: ['live'] }, { id: 'ada-talk-2', does: ['live'] }]), [['ada-live-1'], ['ada-talk-2'], ['ada-9']]);
+  // where the service says which are for speech, only those; where it says that of none, all
+  const tells = [{ id: 'v-1', does: ['speak'] }, { id: 'v-2', does: ['speak'] }, { id: 'v-3', does: [] }];
+  assert.deepEqual(offers('speak', ['v-1'], tells), [['v-1'], ['v-2'], ['v-3']]); assert.deepEqual(offers('listen', ['ear-1'], tells)[1], []); assert.deepEqual(offers('listen', ['ear-1'], [{ id: 'g-2', does: ['think'] }, { id: 'g-3' }])[1], ['g-3', 'g-2']);
   assert.deepEqual(offers('think', [], [{ id: 'b-3.5' }, { id: 'b-10' }, { id: 'b-4' }])[1], ['b-10', 'b-4', 'b-3.5']);
 
   // on which days something comes again, as one says it, and when that is

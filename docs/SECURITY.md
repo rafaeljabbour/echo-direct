@@ -1087,8 +1087,12 @@ both. The Echo never goes to the computer.
 - **No open port.** The program on the computer listens for the computer itself only, for the coding agent's
   messages. It waits at the Echo for what an AI asks of it. Each computer holds one place there, a wait ends after
   half a minute, and what is not answered within some seconds is given up, so a computer cannot hold the Echo up.
-  **On a computer that several people use**, another user's program can take that port before the desk does, and then
-  answers your coding agent in its place. Do without the desk there.
+- **Who answers your coding agent is proven.** For each event the agent starts a small command, which goes to the desk.
+  The two share a key, in `desk.json`, that is never sent and is not in the agent's settings. The desk proves first that
+  it has the key, and only then is it told what the agent asks. Its answer carries a sum that only the key gives, over a
+  new random number of each side, the event and the answer. **On a computer that several people use**, another user's
+  program can still take the desk's port before the desk does. It learns nothing and can allow nothing: your agent asks
+  at your screen, as without the desk. A program that runs as you can read the key, as it can read all that is yours.
 - **A voice** can allow only a command on your own list, once, and start a task only in a project you named, each
   with a number that the Echo said aloud a moment before. That number is never given to an AI, so nothing an AI
   read can allow or start anything. Three wrong numbers end it for ten minutes. Whoever hears the number can say it.

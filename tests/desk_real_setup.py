@@ -17,15 +17,14 @@ without a screen: this test is the app that shows the window.
 Nothing of yours is changed.  The coding tool's settings are in a temp folder, and what starts the desk has a name of its own (echo-desk-test),
 taken out at the end.  On Windows the home folder is a temp folder too.  On
 Linux it is your own, because the user's systemd reads its units there: ~/.echo-desk must not exist yet, and is deleted at the end."""
-import functools, hashlib, hmac, http.server, json, os, re, secrets, shutil, socket, subprocess, sys, tempfile, threading, time, urllib.request
+import functools, hashlib, hmac, http.server, json, os, re, secrets, shutil, socket, subprocess, sys, tempfile, threading, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); WINDOWS = os.name == "nt"
+sys.path.insert(0, os.path.join(ROOT, "desk"))
+from desk import proof, through
 ECHO, DESK, SOURCE, MODEL, NAME = 27471, 27472, 27473, 27474, "echo-desk-test"
 T0 = time.time()
 def log(*words): print(f"{time.time() - T0:6.1f}s ", *words, flush=True)
-
-
-def proof(key, *parts): return hashlib.blake2b(b"\n".join(p if isinstance(p, bytes) else str(p).encode() for p in parts), key=key, digest_size=16).hexdigest()
 
 
 class Echo(http.server.BaseHTTPRequestHandler):
@@ -162,7 +161,7 @@ def main(fetch_python):
         Echo.code = "echo_" + secrets.token_hex(16)
         return f'powershell -NoProfile -c "& ([scriptblock]::Create((irm {src}/desk/connect.ps1))) {src} 127.0.0.1:{ECHO} {Echo.code}"' if WINDOWS else f"curl -fsSL {src}/desk/connect.sh | sh -s -- {src} 127.0.0.1:{ECHO} {Echo.code}"
     def desk(what):
-        try: c = json.load(open(conf)); return json.load(urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{c['port']}/hook/desk/{c['hook_key']}", json.dumps(what).encode()), timeout=3))
+        try: return json.loads(through(json.load(open(conf)), "desk", json.dumps(what).encode(), 3))
         except (OSError, ValueError, KeyError): return None
     def starts():
         """What starts the desk with the computer: the command, or None"""
@@ -180,7 +179,7 @@ def main(fetch_python):
         shown = pasted(line(), "y\n", env); log("what the terminal showed:\n" + shown); c = json.load(open(conf)); s = json.load(open(at("claude", "settings.json")))
         assert shown.count("[y/N]") == 1 and f"Connected. The Echo's page shows it: {name}." in shown and "has not reached" not in shown and "Traceback" not in shown, shown
         assert ("no Python here" in shown) == fetch_python and bytes.fromhex(c["speaker"]["key"]) == Echo.keys[name] and set(c["speaker"]) == {"url", "key", "name"} and Echo.calls[0] == (name, "connect", {"title": name}) and "token" not in c and "listen" not in c, Echo.calls
-        assert s["model"] == "m" and s["hooks"]["Stop"][0]["hooks"][0]["url"] == f"http://127.0.0.1:{c['port']}/hook/claude/{c['hook_key']}" and json.load(open(at("claude", "settings.json.before-desk"))) == mine, s
+        assert s["model"] == "m" and s["hooks"]["Stop"][0]["hooks"][0]["args"] == ["-I", os.path.join(own, "desk.py"), "-c", conf, "hook", "claude"] and "pythonw" not in s["hooks"]["Stop"][0]["hooks"][0]["command"] and json.load(open(at("claude", "settings.json.before-desk"))) == mine, s
         assert until(lambda: Echo.tools.get(name) == ["agents", "answer", "reply", "said"], "the Echo reading the desk's tools") and "Your coding agents can reach you here now." in Echo.said and desk({}) == {"read": True}
         assert Echo.ask(name, "tools/call", {"name": "agents", "arguments": {}})["content"][0]["text"] == "No agent waits or works, and none finished lately."
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as u: u.connect(("192.0.2.1", 9)); out = u.getsockname()[0]      # (sends nothing: the address this computer has towards the world)
@@ -201,9 +200,9 @@ def main(fetch_python):
         yield "it runs without a window or a terminal, and what starts it with the computer starts it: " + ("the Run key, with pythonw" if WINDOWS else "the user's systemd" if systemd else "autostart")
         assert c["program"]["source"] == f"http://127.0.0.1:{SOURCE}/r" and c["program"]["sha256"] == hashlib.sha256(open(os.path.join(own, "desk.py"), "rb").read()).hexdigest(), c["program"]
         c = json.load(open(conf)); c.update(quiet_s=0, settle_s=1); json.dump(c, open(conf, "w")); logged = lambda what: what in open(os.path.join(own, "desk.log"), encoding="utf-8").read()
-        Echo.offer = {"desk": released("2027.01.01.000001", but="raise SystemExit('no good')")}; until(lambda: logged("it does not work on this computer: no good"), "the broken desk being tried"); assert desk({}) == {"read": True}
-        Echo.offer = {"desk": released("2027.01.01.000002")}; until(lambda: (desk({}) or {}).get("is") == "2027.01.01.000002" and desk({})["read"], "the newer desk at the Echo"); assert logged("and starts anew")
-        assert sorted(f for f in os.listdir(own) if f.startswith("desk.py")) == ["desk.py", "desk.py.before"] and starts() == how and json.load(open(conf))["program"]["version"] == "2027.01.01.000002", os.listdir(own)
+        Echo.offer = {"desk": released("2026.12.01.000001", but="raise SystemExit('no good')")}; until(lambda: logged("it does not work on this computer: no good"), "the broken desk being tried"); assert desk({}) == {"read": True}
+        Echo.offer = {"desk": released("2026.12.01.000002")}; until(lambda: (desk({}) or {}).get("is") == "2026.12.01.000002" and desk({})["read"], "the newer desk at the Echo"); assert logged("and starts anew")
+        assert sorted(f for f in os.listdir(own) if f.startswith("desk.py")) == ["desk.py", "desk.py.before"] and starts() == how and json.load(open(conf))["program"]["version"] == "2026.12.01.000002", os.listdir(own)
         if WINDOWS: assert shows() == ["pythonw.exe"], shows()
         elif systemd: assert st("is-active") == "active"
         yield "the Echo has a newer desk: one that does not work here is not taken and the old one goes on; the next one is, by itself, in the background as before"

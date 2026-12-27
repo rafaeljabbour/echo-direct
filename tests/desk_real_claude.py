@@ -54,7 +54,7 @@ def main():
     try:
         version = subprocess.run([claude, "--version"], capture_output=True, text=True).stdout.strip(); log("Claude Code", version)
         Echo.code = "echo_" + "c" * 32; r = run("connect", f"127.0.0.1:{SPEAKER}", Echo.code, "--hooks", f"claude={settings}", input="y\n"); assert "Connected." in r.stdout and "has not reached" not in r.stdout, r.stdout + r.stderr
-        heard("Your coding agents can reach you here now", 0, 30); hooks = json.load(open(settings))["hooks"]; assert set(hooks) == {"PermissionRequest", "PostToolUse", "UserPromptSubmit", "Stop", "StopFailure", "Interrupt", "SessionEnd"} and hooks["Stop"][0]["hooks"][0]["type"] == "http", hooks
+        heard("Your coding agents can reach you here now", 0, 30); hooks = json.load(open(settings))["hooks"]; assert set(hooks) == {"PermissionRequest", "PostToolUse", "UserPromptSubmit", "Stop", "StopFailure", "Interrupt", "SessionEnd"} and hooks["Stop"][0]["hooks"][0]["type"] == "command", hooks
         yield "connect: the hooks are written into the project's settings, the desk runs in the background, and the speaker says its sentence"
 
         out = run("work", shop).stdout; assert "Work by voice is on" in out, out      # (nothing of the user's own settings: this is a test; and the room is asked whoever sits at this keyboard)

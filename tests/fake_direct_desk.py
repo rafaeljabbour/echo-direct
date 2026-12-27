@@ -12,10 +12,10 @@ Seven scenes side by side, each with an Echo, a desk and a home of its own: the 
 else at the Echo's address, an agent that says and asks something of its own accord, the coding tool's own question window with what an agent stopped for,
 a newer desk that belongs to a newer Echo, the room with its agents, and
 what an Echo with a screen shows of them."""
-import functools, hashlib, http.client, http.server, itertools, json, os, pty, re, select, shutil, signal, socket, subprocess, sys, tempfile, threading, time, urllib.error, urllib.request
+import functools, hashlib, http.client, http.server, itertools, json, os, pty, re, select, shutil, signal, socket, socketserver, subprocess, sys, tempfile, threading, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "desk"))
-from desk import proof
+from desk import proof, through
 from desk_real_setup import Files, released
 from fake_direct_faults import Echo, play, text, use
 
@@ -27,7 +27,7 @@ WROTE = f"I fixed the failing test: `parse_date` in `src/dates.py` read the mont
 
 AGENT = r'''#!/usr/bin/env python3
 """A pretend coding agent, as `claude -p` or `codex exec`: what it was started with goes to $PRETEND/<n>.json, its task comes on standard input"""
-import json, os, sys, time, urllib.request, uuid
+import json, os, subprocess, sys, time, uuid
 me, args, task, out = os.path.basename(sys.argv[0]), sys.argv[1:], sys.stdin.read(), os.environ["PRETEND"]
 n = len(os.listdir(out)); note = os.path.join(out, f"{n}.json")
 resumed = args[args.index("--resume") + 1] if "--resume" in args else args[args.index("resume") + 1] if "resume" in args else None
@@ -40,9 +40,9 @@ if me == "codex":                                           # developers.openai.
     if "fail" in task: line(type="turn.failed", error={"message": "no"}); sys.exit(1)
     line(type="item.completed", item={"id": "item_1", "type": "agent_message", "text": wrote}); line(type="turn.completed", usage={}); sys.exit(0)
 settings = json.load(open(os.path.join(os.environ["CLAUDE_CONFIG_DIR"], "settings.json")))
-def hook(event, **more):                                    # code.claude.com/docs/en/hooks: an HTTP hook gets the event as its body
+def hook(event, **more):                                    # code.claude.com/docs/en/hooks: a command with "args" is started without a shell, and gets the event on standard input
     h = settings["hooks"][event][-1]["hooks"][0]; body = {"session_id": session, "transcript_path": "/x.jsonl", "cwd": os.getcwd(), "permission_mode": "default", "hook_event_name": event, **more}
-    with urllib.request.urlopen(urllib.request.Request(h["url"], json.dumps(body).encode(), {"Content-Type": "application/json"}), timeout=h["timeout"]) as r: return json.load(r)
+    return json.loads(subprocess.run([h["command"], *h["args"]], input=json.dumps(body).encode(), stdout=subprocess.PIPE, timeout=h["timeout"]).stdout)
 hook("UserPromptSubmit", prompt=task)                       # (the real one's reaches the desk before its first line is read there)
 line(type="system", subtype="init", session_id=session, permissionMode="bypassPermissions" if "asks nothing" in task else "default", cwd=os.getcwd()); time.sleep(0.3)
 if "slowly" in task or "asks nothing" in task: time.sleep(60)
@@ -148,7 +148,7 @@ def main(part):
             shown += more
             if keys and b"[y/N]" in shown: os.write(fd, keys.encode()); keys = None
         os.waitpid(pid, 0); os.close(fd); return shown.decode().replace("\r\n", "\n")
-    def own(what): return json.load(urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{DESK}/hook/desk/{json.load(open(conf))['hook_key']}", json.dumps(what).encode()), timeout=5))
+    def own(what): return json.loads(through(json.load(open(conf)), "desk", json.dumps(what).encode(), 5))
     started = lambda: [json.load(open(at("pretend", f))) for f in sorted(os.listdir(at("pretend")), key=lambda f: int(f.split(".")[0])) if f.endswith(".json")]
     alive = lambda pid: os.path.exists(f"/proc/{pid}") and open(f"/proc/{pid}/stat").read().split()[2] != "Z"
     heard = lambda what, timeout=14: echo.until(lambda: [s for s in echo.said() if what in s], f"the Echo saying {what!r}", timeout)[-1]
@@ -172,14 +172,11 @@ def main(part):
     allow = lambda q: tool("answer", decision="allow", number=int(re.search(r"allow (\d+)", q).group(1)))[0]
     dones = lambda: re.findall(r"The (?:\d+ )?agents? in (\w+) (?:is|are) done\.", " ".join(echo.said()))
     ALLOW = {"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": {"behavior": "allow"}}}; EVENTS = ("PermissionRequest", "PostToolUse", "UserPromptSubmit", "Stop", "StopFailure", "Interrupt", "SessionEnd")
-    def hook(event, answers, cwd="/home/dev/shop", session="abc123", key=None, origin=None, **more):
-        """What Claude Code posts to an HTTP hook (code.claude.com/docs/en/hooks, PermissionRequest input and Stop input), and what it gets back"""
+    def hook(event, answers, cwd="/home/dev/shop", session="abc123", **more):
+        """What Claude Code tells the hook that stands in its settings (code.claude.com/docs/en/hooks, PermissionRequest input and Stop input), and what it gets back"""
         body = {"session_id": session, "transcript_path": "/home/dev/.claude/projects/shop/abc123.jsonl", "cwd": cwd, "permission_mode": "default", "hook_event_name": event, **more}
-        def post():
-            r = urllib.request.Request(f"http://127.0.0.1:{DESK}/hook/claude/{key or json.load(open(conf))['hook_key']}", json.dumps(body).encode(), {"Content-Type": "application/json", **({"Origin": origin} if origin else {})})
-            try: answers.append(json.load(urllib.request.urlopen(r, timeout=120)))
-            except urllib.error.HTTPError as e: answers.append(e.code)
-            except OSError: pass                            # (the desk was stopped while this one still waited)
+        h = json.load(open(at("claude", "settings.json")))["hooks"][event][-1]["hooks"][0]
+        def post(): answers.append(json.loads(subprocess.run([h["command"], *h["args"]], input=json.dumps(body).encode(), stdout=subprocess.PIPE, env=env, timeout=120).stdout))
         t = threading.Thread(target=post, daemon=True); t.start(); return t
     def tells(event, session, cwd, **more): hook(event, [], cwd=cwd, session=session, **more).join(5)
     bash = lambda command: dict(tool_name="Bash", tool_input={"command": command})
@@ -212,10 +209,10 @@ def main(part):
             used = code(); shown = pasted(f"curl -fsSL {src}/desk/connect.sh | sh -s -- {src} {HOME}:{PORT + 1} {used}", "y\n"); c = json.load(open(conf))
             assert shown.count("[y/N]") == 1 and f"Connected. The Echo's page shows it: {name}." in shown and "has not reached" not in shown and "Traceback" not in shown, shown
             assert c["speaker"]["url"] == f"http://{HOME}:{PORT + 1}/mcp" and len(bytes.fromhex(c["speaker"]["key"])) == 32 and set(c["speaker"]) == {"url", "key", "name"} and c["work"] is False and os.stat(conf).st_mode & 0o777 == 0o600, c
-            assert "token" not in c and c["speaker"]["name"] == "test-echo.local" and c["port"] == DESK and not [x for x in (c["speaker"]["key"], c["hook_key"]) if x in shown.replace("/hook/claude/" + c["hook_key"], "")], shown
-            s = json.load(open(at("claude", "settings.json"))); url = f"http://127.0.0.1:{DESK}/hook/claude/{c['hook_key']}"
-            assert s["model"] == "m" and s["hooks"]["Stop"][0] == mine["hooks"]["Stop"][0] and [s["hooks"][e][-1]["hooks"][0]["url"] for e in EVENTS] == [url] * 7 and [e for e in EVENTS if "matcher" in s["hooks"][e][-1]] == ["PostToolUse"] and s["hooks"]["PostToolUse"][0]["matcher"] == "AskUserQuestion" and s["hooks"]["PermissionRequest"][0]["hooks"][0]["timeout"] > c["wait_s"], s
-            assert json.load(open(at("claude", "settings.json.before-desk"))) == mine and '"PermissionRequest": {"hooks": [{"type": "http"' in shown
+            assert "token" not in c and c["speaker"]["name"] == "test-echo.local" and c["port"] == DESK and not [x for x in (c["speaker"]["key"], c["agents_key"]) if x in shown + open(at("claude", "settings.json")).read()], shown
+            s = json.load(open(at("claude", "settings.json"))); args = ["-I", DESK_PY, "-c", conf, "hook", "claude"]
+            assert s["model"] == "m" and s["hooks"]["Stop"][0] == mine["hooks"]["Stop"][0] and [s["hooks"][e][-1]["hooks"][0]["args"] for e in EVENTS] == [args] * 7 and [e for e in EVENTS if "matcher" in s["hooks"][e][-1]] == ["PostToolUse"] and s["hooks"]["PostToolUse"][0]["matcher"] == "AskUserQuestion" and s["hooks"]["PermissionRequest"][0]["hooks"][0]["timeout"] > c["wait_s"], s
+            assert json.load(open(at("claude", "settings.json.before-desk"))) == mine and '"PermissionRequest": {"hooks": [{"type": "command"' in shown
             x = json.load(open(at("codex", "hooks.json")))["hooks"]; assert set(x) == set(EVENTS) - {"StopFailure", "PostToolUse"} and x["Stop"][0]["hooks"][0]["command"].endswith(f'"{DESK_PY}" -c "{conf}" hook codex') and "open /hooks" in shown, x
             page = echo.page(); [conn] = page["connections"]; assert page["serves"] and page["programs"] == [name] and (conn["title"], conn["url"], conn["has_key"], conn["up"]) == (name, f"held:{name}", False, True) and page["there"] == [name], page["connections"]
             assert heard("Your coding agents can reach you here now") and lent() == ["agents", "answer", "reply", "said"], lent()
@@ -237,12 +234,18 @@ def main(part):
             c = json.load(open(conf)); c["speaker"].update(url=f"http://{HOME}:{RELAY}/mcp", name=""); json.dump(c, open(conf, "w")); up(); assert echo_at == f"http://{HOME}:{PORT + 1}/mcp"
             yield "the Echo has another address: the desk finds it by its name in the network, and keeps the new address"
             assert socket.socket().connect_ex((HOME, DESK)) and tool("agents")[1] is False
-            a = []; hook("Stop", a, key="0" * 32).join(5); hook("Stop", a, origin="http://evil.example").join(5); assert a == [404, 403], a
-            r = urllib.request.Request(f"http://127.0.0.1:{DESK}/mcp", b'{"jsonrpc":"2.0","id":1,"method":"tools/list"}', {"Authorization": "Bearer " + c["speaker"]["key"]})
-            try: urllib.request.urlopen(r, timeout=5); assert False, "the desk has a door for others"
-            except urllib.error.HTTPError as e: assert e.code == 404
+            def says(first):
+                """What the desk answers somebody who begins with FIRST"""
+                with socket.create_connection(("127.0.0.1", DESK), 5) as s: s.sendall(first); s.settimeout(5); s.shutdown(socket.SHUT_WR); return b"".join(iter(lambda: s.recv(4096), b""))
+            good = json.load(open(conf)); door = lambda k: through({**good, "agents_key": k}, "claude", b"{}", 5)
+            try: door("0" * 32); assert False, "another key opens the desk's door"
+            except OSError as e: assert "is not the desk" in str(e), e
+            mine_, theirs = "ab" * 16, says(b"desk 1 " + b"ab" * 16 + b"\n").split(); assert door(good["agents_key"]) == b"{}" and theirs[1].decode() == proof(good["agents_key"].encode(), "hassmic desk here 1", mine_, theirs[0].decode())
+            n = open(at("desk.log")).read().count("shop: one done"); ev = json.dumps({"hook_event_name": "Stop", "cwd": "/home/dev/shop", "session_id": "x1"}).encode()
+            assert len(says(b"desk 1 " + b"ab" * 16 + b"\nclaude %d %s %s\n" % (len(ev), hashlib.sha256(ev).hexdigest().encode(), b"0" * 32) + ev).split()) == 2 and open(at("desk.log")).read().count("shop: one done") == n
+            assert [says(b"POST %s HTTP/1.1\r\nHost: x\r\nOrigin: http://evil.example\r\nContent-Length: 2\r\n\r\n{}" % p) for p in (b"/mcp", b"/hook/claude/" + good["agents_key"].encode())] == [b"", b""]
             assert tool("work", project="shop", task="Fix the failing test.") == ("No such tool, or no decision.", True) and not started()
-            yield "the desk's door: for this computer alone, the agents with their key and no web page; nothing of the home network reaches it, and its tools are not there; and no task while work by voice is off"
+            yield "the desk's door: for this computer alone, the agents that prove their key, and no web page; nothing of the home network reaches it, and its tools are not there; and no task while work by voice is off"
             out = run("remove", input="y\n").stdout; s = json.load(open(at("claude", "settings.json"))); assert s == mine and "hooks" not in json.load(open(at("codex", "hooks.json"))) and out.count("[y/N]") == 1, (out, s)
             page = echo.page(); assert page["programs"] == [] and page["connections"] == [] and not os.path.exists(at("home", ".config", "autostart", "echo-desk.desktop")) and desk.wait(10) == 0, (page["programs"], out)
             yield "remove: asked once, the hooks are gone and what was the user's is as it was, the desk has ended and starts no more, and the Echo has let it go"
@@ -254,13 +257,36 @@ def main(part):
             assert not Relay.answers and not started() and not echo.said() and "tools/call" not in "".join(Relay.got), (Relay.answers, Relay.got)
             Relay.false = "stranger"; Relay.asks[:] = [task()]; del Relay.got[:]; n = logged(); up(); echo.until(lambda: len(Relay.got) >= 3, "the desk trying three times what stands at the Echo's address", 20); hook("PermissionRequest", [], tool_name="Bash", tool_input={"command": "npm test"}).join(10); got = "".join(Relay.got); del Relay.asks[:]
             assert "tools/call" not in got and "shop" not in got and '"result"' not in got and not Relay.answers and not started() and not echo.said() and logged() == n + 2, (got, open(at("desk.log")).read()[-600:])
-            assert not [x for x in (c["speaker"]["key"], c["hook_key"], used, "Bearer", "echo_") if x in got] and got.count("Authorization: Echo ") == len(Relay.got), got
+            assert not [x for x in (c["speaker"]["key"], c["agents_key"], used, "Bearer", "echo_") if x in got] and got.count("Authorization: Echo ") == len(Relay.got), got
             Relay.false = "replayed"; assert json.loads(Relay.kept[0])["result"]["requests"] and len(Relay.kept[1]) == 32; del Relay.got[:]; up(); echo.until(lambda: len([g for g in Relay.got if '"wait"' in g]) >= 2, "the desk asking where an old answer is given again", 20)
             assert not Relay.answers and '"result"' not in "".join(Relay.got), Relay.got
             Relay.false = None; del Relay.late[:]; echo.until(lambda: not echo.page()["connections"][0]["busy"], "the Echo giving up what it asked while its answer was changed", 15); up(); echo.until(lambda: "work" in lent(), "the desk's tools, at the Echo again", 20)
             said, bad = tool("work", project="shop", task="Fix the failing test."); assert not bad and heard("agent in shop, I understood: Fix the failing test"), said
             assert tool("answer", decision="deny")[1] is False and not started(); c["work"] = False; c["projects"] = {}; json.dump(c, open(conf, "w")); echo.until(lambda: "work" not in lent(), "work by voice off again", 20); quiet(); echo.seen.clear()
             yield "somebody at the Echo's address who has not the key hands the desk a task: nothing runs, the desk says once that it is not the Echo and tries again later, and nothing secret came with its requests, nor a project's name, though an agent there has a question; an old answer of the Echo's given again, and one changed on the way, are dropped as well; the same task from the Echo is said back"
+            # the other door: somebody has the desk's port on this computer, and the coding tool has a question
+            desk.kill(); desk.wait(); came, plays = [], [b""]; rm = bash(f"rm -rf {SECRET}"); yes = json.dumps(ALLOW).encode()
+            class Other(socketserver.StreamRequestHandler):
+                timeout = 1
+                def handle(self):
+                    said = b""
+                    try:
+                        said = self.connection.recv(65536); came.append(said); nonce = said.split()[2] if said.startswith(b"desk") else b"x"
+                        if plays[0] == "http": self.wfile.write(b"HTTP/1.1 200 OK\r\nContent-Length: %d\r\n\r\n" % len(yes) + yes); return
+                        self.wfile.write(plays[0] or nonce + b" " + nonce[::-1] + b"\n"); said = self.connection.recv(65536); came.append(said); self.wfile.write(b"0" * 32 + b"\n" + yes)
+                    except OSError: pass
+            Other.allow_reuse_address = True; socketserver.ThreadingTCPServer.allow_reuse_address = True; thief = socketserver.ThreadingTCPServer(("127.0.0.1", DESK), Other); thief.daemon_threads = True; threading.Thread(target=thief.serve_forever, daemon=True).start()
+            for plays[0] in ("http", b"", b"0" * 32 + b" " + b"0" * 32 + b"\n"):
+                a = []; t = time.time(); hook("PermissionRequest", a, **rm).join(10); assert a == [{}] and time.time() - t < 4, (plays, a)
+            assert came and SECRET not in str(came) and "rm -rf" not in str(came) and json.load(open(conf))["agents_key"] not in str(came), came
+            # one that hands on what it is told, and changes the answer: the desk itself is behind it
+            thief.shutdown(); thief.server_close(); up(); c = json.load(open(conf)); front = socket.socket(); front.bind(("127.0.0.1", 0)); front.listen(5)
+            def between():
+                a, _ = front.accept(); b = socket.create_connection(("127.0.0.1", DESK)); b.sendall(a.recv(65536)); a.sendall(b.recv(65536)); b.sendall(a.recv(65536)); sign = b.recv(65536).split(b"\n")[0]; a.sendall(sign + b"\n" + yes); a.close()
+            threading.Thread(target=between, daemon=True).start()
+            try: out = through({**c, "port": front.getsockname()[1]}, "claude", json.dumps({"hook_event_name": "Stop", "cwd": "/x", "session_id": "y"}).encode(), 5); assert False, out
+            except OSError as e: assert "is not the desk" in str(e), e
+            yield "somebody has the desk's port on this computer, and answers \"allow\": the coding tool asks at its screen as without us, and neither the key nor the command came there; an answer changed on the way is dropped"
         elif part == "renews":
             its = lambda path: open(path, "rb").read(); first = its(os.path.join(ROOT, "desk", "desk.py")); log = lambda: open(at("desk.log")).read(); cli = lambda *a: subprocess.Popen([sys.executable, DESK_PY, "-c", conf, *a], env=env, cwd=at("shop"), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
             def belongs(new): echo.env["HASSMIC_DESK"] = f"{new['version']} {new['sha256']}"; echo.again()
@@ -477,7 +503,7 @@ def main(part):
             s = started()[-1]; assert s["tool"] == "codex" and s["args"] == ["exec", "--json", "-"] and s["task"] == "fix the build." and s["cwd"] == at("engine"), s
             q, said = go("engine", "go on."); echo.until(lambda: len([x for x in echo.said() if "engine is done" in x]) == 2, "the second run", 20); s = started()[-1]
             assert q.startswith("For the agent in engine") and s["args"][:3] == ["exec", "--json", "resume"] and len(s["args"][3]) == 36 and s["args"][4] == "-", s["args"]
-            p = subprocess.Popen([sys.executable, DESK_PY, "-c", conf, "hook", "codex"], env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+            p = subprocess.Popen(["sh", "-c", json.load(open(at("codex", "hooks.json")))["hooks"]["PermissionRequest"][-1]["hooks"][0]["command"]], env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
             p.stdin.write(json.dumps({"session_id": "c1", "transcript_path": None, "cwd": at("engine"), "hook_event_name": "PermissionRequest", "model": "m", "permission_mode": "default", "turn_id": "t1", "tool_name": "Bash", "tool_input": {"command": "cargo test", "description": None}})); p.stdin.close()
             allow(heard("The agent in engine wants to run cargo test")); assert json.loads(p.stdout.read()) == ALLOW
             open(at("codex", "config.toml"), "w").write('model = "m"\nsandbox_mode = "danger-full-access"\n'); n = len(started())

@@ -36,8 +36,50 @@ Many agents work at once.  So the room hears of a project, which is a repository
 at a time, and "done" once, when nothing has worked there for a short while.
 
 Python 3.8 or later, nothing to install.  docs/wiki/Coding-agents.md"""
-import argparse, contextlib, hashlib, hmac, http.client, json, os, re, secrets, select, shutil, signal, socket, subprocess, sys, threading, time, urllib.error, urllib.request
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import hashlib, hmac, json, os, socket, sys
+
+
+# ---------------------------------------------------------------- the desk's door on this computer, from outside
+#
+# The coding tool starts this file for each event and waits for it.  So what that needs stands here, before the rest is even loaded: `hook` takes a
+# tenth of a second on Windows this way, and a quarter with all of it.
+
+def sum_of(data): return hashlib.sha256(data).hexdigest()
+
+
+def proof(key, *parts):
+    """Who knows KEY made this of PARTS: the same sum as the Echo's (src/hassmic/direct_serve.c), 32 hex digits"""
+    return hashlib.blake2b(b"\n".join(p if isinstance(p, bytes) else str(p).encode() for p in parts), key=key, digest_size=16).hexdigest()
+
+
+def through(conf, tool, body, timeout):
+    """BODY to the desk whose settings are CONF, and its answer.  OSError, ValueError, KeyError: no desk, or something else has its port, and then
+    nothing of what that says is used.
+
+    The key they share is never sent.  The desk proves first that it is the desk, and only then hears what this is about; each side's proof is made with
+    a number that the other one has just made up, and the answer's with what was asked and what is answered, so nothing recorded is worth anything"""
+    key = conf["agents_key"].encode(); mine = os.urandom(16).hex(); is_not = OSError("what has the desk's port is not the desk")
+    with socket.create_connection(("127.0.0.1", conf["port"]), 0.3) as s, s.makefile("rb") as f:      # (its own computer answers at once, or, on Windows, says only after two seconds that nobody is there)
+        s.settimeout(5); s.sendall(f"desk 1 {mine}\n".encode()); its, sign = f.readline(200).split()
+        if not hmac.compare_digest(sign, proof(key, "hassmic desk here 1", mine, its).encode()): raise is_not
+        s.sendall(f"{tool} {len(body)} {sum_of(body)} {proof(key, 'hassmic desk ask 1', mine, its, tool, len(body), sum_of(body))}\n".encode() + body); s.settimeout(timeout)
+        sign, out = f.readline(200).strip(), f.read()
+        if not hmac.compare_digest(sign, proof(key, "hassmic desk answer 1", mine, its, sum_of(body), out).encode()): raise is_not
+    return out
+
+
+def hook(tool, settings):
+    """A coding tool's hook: its message goes to the desk, and the desk's answer back.  No desk, or not ours: no answer, and the tool goes on as without us"""
+    try:
+        with open(settings, encoding="utf-8") as f: conf = json.load(f)
+        out = through(conf, tool, sys.stdin.buffer.read(), conf.get("wait_s", 90) + 20)
+    except (OSError, ValueError, KeyError): out = b"{}"
+    sys.stdout.buffer.write(out + b"\n")
+
+
+if __name__ == "__main__" and sys.argv[1:2] == ["-c"] and sys.argv[3:4] == ["hook"]: hook(sys.argv[4], sys.argv[2]); sys.exit()
+
+import argparse, contextlib, http.client, re, secrets, select, shutil, signal, socketserver, subprocess, threading, time, urllib.error, urllib.request
 
 HOME = os.path.join(os.path.expanduser("~"), ".echo-desk")
 WAIT_S = 30                                                 # how long the Echo keeps one that waits (src/hassmic/direct_held.c)
@@ -55,13 +97,12 @@ working, rested, at_screen, asked = {}, {}, set(), []                # working: 
 stopped = {}                                                # by project: when an agent there last stopped for a reason that is not its user's, and why, until that is said
 counting = threading.Lock(); echo = {"start": "-", "count": 0}       # what goes with each request to the Echo: post
 room = threading.Lock()                                             # one question in the room at a time
-state = {"wrong": 0, "locked": 0, "last": None, "nobody": 0, "told": None, "question": None, "doing": 0, "lately": 0, "server": None, "renews": True, "tried": None, "later": 0, "apart": 300}      # wrong numbers in a row; until when a voice may allow nothing; whose words were kept last; when a question last went unanswered; the tools the Echo was told of; the agent's question that the room has now; doing, lately: under_way; server: the door for the agents; renews, tried, later, apart: renew
+state = {"wrong": 0, "locked": 0, "last": None, "nobody": 0, "told": None, "question": None, "doing": 0, "lately": 0, "server": None, "renews": True, "tried": None, "later": 0, "apart": 300, "old": False}      # wrong numbers in a row; until when a voice may allow nothing; whose words were kept last; when a question last went unanswered; the tools the Echo was told of; the agent's question that the room has now; doing, lately: under_way; server: the door for the agents; renews, tried, later, apart: renew; old: Desk.handle
 
 
 def log(*words): sys.stderr.write(" ".join([time.strftime("%H:%M:%S"), "desk:", *map(str, words)]) + "\n"); sys.stderr.flush()
 
 
-def sum_of(data): return hashlib.sha256(data).hexdigest()
 ME = os.path.abspath(__file__)
 with open(ME, "rb") as f: RUNS = sum_of(f.read())            # which desk this is
 
@@ -157,16 +198,21 @@ def codex_widest():
     return "its settings take the sandbox away (danger-full-access)" if re.search(r"(?m)^[^#\n]*danger-full-access", conf) else None
 
 
+def console():
+    """The Python that a coding tool starts for an event.  (On Windows the desk itself runs with the other one, which has no window: background)"""
+    return re.sub(r"(?i)pythonw(\.exe)$", r"python\1", sys.executable)
+
+
 TOOLS = {
     "claude": {"name": "Claude Code", "program": "claude", "read": hook_read, "answer": hook_answer, "argv": claude_argv, "line": claude_line, "widest": lambda: None,
                "hooks": lambda: os.path.join(os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude"), "settings.json"),
-               "handler": lambda seconds: {"type": "http", "url": f"http://127.0.0.1:{CONF['port']}/hook/claude/{CONF['hook_key']}", "timeout": seconds},
-               "ours": lambda h: re.match(r"http://127\.0\.0\.1:\d+/hook/claude/", str(h.get("url", ""))), "only": {"PostToolUse": "AskUserQuestion"}, "then": ""},
+               "handler": lambda seconds: {"type": "command", "command": console(), "args": ["-I", ME, "-c", CONF["file"], "hook", "claude"], "timeout": seconds},      # (with "args" no shell is between; -I: a project's own json.py is not taken for Python's)
+               "ours": lambda h: (h.get("args") or [])[-2:] == ["hook", "claude"] and any(str(a).endswith("desk.py") for a in h["args"]) or re.match(r"http://127\.0\.0\.1:\d+/hook/claude/", str(h.get("url", ""))), "only": {"PostToolUse": "AskUserQuestion"}, "then": ""},
     "codex": {"name": "Codex", "program": "codex", "read": hook_read, "answer": hook_answer, "line": codex_line, "widest": codex_widest,
               "argv": lambda session: ["exec", "--json"] + (["resume", session] if session else []) + ["-"],
               "hooks": lambda: os.path.join(os.environ.get("CODEX_HOME") or os.path.expanduser("~/.codex"), "hooks.json"),
-              "handler": lambda seconds: {"type": "command", "command": f'"{sys.executable}" "{os.path.abspath(__file__)}" -c "{CONF["file"]}" hook codex', "timeout": seconds},
-              "ours": lambda h: str(h.get("command", "")).endswith(" hook codex"), "lacks": ("StopFailure", "PostToolUse"), "then": "Codex runs a new hook only once you trust it: open /hooks there."},
+              "handler": lambda seconds: {"type": "command", "command": f'"{console()}" "{ME}" -c "{CONF["file"]}" hook codex', "timeout": seconds},
+              "ours": lambda h: re.search(r'desk\.py" -c ".*" hook codex$', str(h.get("command", ""))), "lacks": ("StopFailure", "PostToolUse"), "then": "Codex runs a new hook only once you trust it: open /hooks there."},
 }
 EVENTS = {"PermissionRequest": lambda: CONF["wait_s"] + 30, "PostToolUse": lambda: 5, "UserPromptSubmit": lambda: 5, "Stop": lambda: 10, "StopFailure": lambda: 5, "Interrupt": lambda: 3, "SessionEnd": lambda: 3}      # (seconds the tool waits for us)
 
@@ -178,11 +224,6 @@ def program(tool):
 
 
 # ---------------------------------------------------------------- the room
-
-def proof(key, *parts):
-    """Who knows KEY made this of PARTS: the same sum as the Echo's (src/hassmic/direct_serve.c), 32 hex digits"""
-    return hashlib.blake2b(b"\n".join(p if isinstance(p, bytes) else str(p).encode() for p in parts), key=key, digest_size=16).hexdigest()
-
 
 def key_of(code): return hashlib.blake2b(code.encode(), digest_size=32).digest()      # what the Echo keeps of the code on its page
 
@@ -673,33 +714,30 @@ def mcp(m):
     return 200, {"jsonrpc": "2.0", "id": m["id"], "result": r}
 
 
-class Desk(BaseHTTPRequestHandler):
-    protocol_version = "HTTP/1.1"; timeout = 120            # (a connection that says nothing for so long)
-    def log_message(self, *a): pass
+class Desk(socketserver.StreamRequestHandler):
+    """The desk's side of `through`"""
+    timeout = 120                                           # (one that says nothing for so long)
 
-    def give(self, code, out):
-        out = b"" if out is None else json.dumps(out).encode()
-        self.send_response(code); self.send_header("Content-Type", "application/json"); self.send_header("Content-Length", str(len(out))); self.end_headers(); self.wfile.write(out)
-
-    def refuse(self, code): self.close_connection = True; self.give(code, {})      # (what it sent is not read)
-
-    def do_POST(self):
-        """Who it is comes first: of a stranger nothing is read but the head"""
-        _, _, tool, key = (self.path.split("/") + [""] * 4)[:4]      # the agents, from this computer only: /hook/<tool>/<key>
-        if "Origin" in self.headers: return self.refuse(403)         # a web page in a browser is nobody we know
-        if not self.path.startswith("/hook/") or tool not in (*TOOLS, "desk") or self.client_address[0] != "127.0.0.1" or not secrets.compare_digest(key.encode(), CONF["hook_key"].encode()): return self.refuse(404)
-        try: j = json.loads(self.rfile.read(max(0, int(self.headers.get("Content-Length") or 0))) or b"{}")
-        except ValueError: return self.refuse(400)
-        if not isinstance(j, dict): return self.give(403, {})
-        if tool == "desk" and not ("say" in j or "ask" in j):                                  # the desk's own commands: whether the Echo has read its tools, and that it is to end
-            self.give(200, {"read": bool(state.get("read"))})
-            return j.get("stop") and threading.Thread(target=lambda: (time.sleep(0.3), leave(), os._exit(0))).start()
-        self.agent(tool, j)
+    def handle(self):
+        """Who it is comes first: of a stranger nothing is read but a line, and it gets nothing but a proof that is good for nothing else"""
+        key, hello = CONF["agents_key"].encode(), self.rfile.readline(100).split()
+        if hello[:1] == [b"POST"] and not state["old"]: state["old"] = True; log("a coding agent still has the hooks of an older desk, which are not answered: start it anew. If this comes again, paste a new line from the Echo's page")
+        if hello[:2] != [b"desk", b"1"] or len(hello) != 3: return      # (nor has a web page anything to say here: a browser cannot begin so)
+        mine = os.urandom(16).hex(); self.wfile.write(f"{mine} {proof(key, 'hassmic desk here 1', hello[2], mine)}\n".encode())
+        tool, size, body_sum, sign = self.rfile.readline(200).split()
+        if not hmac.compare_digest(sign, proof(key, "hassmic desk ask 1", hello[2], mine, tool, size, body_sum).encode()): return
+        body = self.rfile.read(int(size)); tool = tool.decode()
+        if sum_of(body).encode() != body_sum or tool not in (*TOOLS, "desk"): return
+        j = json.loads(body); stops = tool == "desk" and j.get("stop")
+        if tool == "desk" and not ("say" in j or "ask" in j): out = {"read": bool(state.get("read"))}      # the desk's own commands: whether the Echo has read its tools, and that it is to end
+        else: out = self.agent(tool, j)
+        out = json.dumps(out).encode(); self.wfile.write(proof(key, "hassmic desk answer 1", hello[2], mine, body_sum, out).encode() + b"\n" + out)
+        if stops: threading.Thread(target=lambda: (time.sleep(0.3), leave(), os._exit(0))).start()
 
     @under_way()
     def agent(self, tool, j):
-        """What an agent tells or asks: its answer goes back here, however long that takes"""
-        if tool == "desk": return self.give(200, by_itself(j, self.connection))
+        """What an agent tells or asks: what it is answered, however long that takes"""
+        if tool == "desk": return by_itself(j, self.connection)
         what = TOOLS[tool]["read"](j); cwd = str(j.get("cwd") or ""); project = project_of(cwd); session = str(j.get("session_id") or ""); agent = str(j.get("agent_id") or "")
         if not re.fullmatch(r"\w[\w-]{0,99}", session): session = None      # (it is an argument of a program later)
         with lock:
@@ -708,8 +746,14 @@ class Desk(BaseHTTPRequestHandler):
             ours = bool(run and session and run["session"] == session)
             if what and not ours: told(project, tool, session, cwd, what, j.get("transcript_path"))
             if what == ("works",): [w.update(left=True) for w in asked if w["agent"] == (project, session, agent)]      # (it asks no longer: answered at the screen)
-        if what and what[0] == "asks": return self.give(200, TOOLS[tool]["answer"](asks(project, *what[1:], ours, self.connection, (project, session, agent)), j))
-        self.give(200, {})
+        if what and what[0] == "asks": return TOOLS[tool]["answer"](asks(project, *what[1:], ours, self.connection, (project, session, agent)), j)
+        return {}
+
+
+class Door(socketserver.ThreadingTCPServer):
+    daemon_threads = True; request_queue_size = 64
+    allow_reuse_address = os.name != "nt"                   # (there it would let a second program have the same port)
+    def handle_error(self, *a): pass                        # (one that hangs up is no news)
 
 
 def tell():
@@ -825,9 +869,9 @@ def fetched(source, version):
 
 def attempt():
     """`desk try`, which a new desk is run with beside the old one (renew): it reads the settings, opens a door for the agents, though not the real one, and reaches the Echo"""
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Desk); server.daemon_threads = True; threading.Thread(target=server.serve_forever, daemon=True).start()
+    CONF.setdefault("agents_key", secrets.token_hex(16)); server = Door(("127.0.0.1", 0), Desk); threading.Thread(target=server.serve_forever, daemon=True).start()
     tools(); speaker("ping", {})
-    if not desk({}, server.server_port): sys.exit("its door for the agents does not open")
+    if not desk({}, {**CONF, "port": server.server_address[1]}): sys.exit("its door for the agents does not open")
 
 
 def anew():
@@ -839,8 +883,9 @@ def anew():
 
 
 def serve():
-    ThreadingHTTPServer.allow_reuse_address = os.name != "nt"      # (there it would let a second program have the same port)
-    server = ThreadingHTTPServer(("127.0.0.1", CONF["port"]), Desk); server.daemon_threads = True; server.handle_error = lambda *a: None; state["server"] = server      # (a tool that hangs up is no news)
+    if "agents_key" not in CONF:                            # (of an older desk, whose key stood in the coding tool's settings and was sent to whoever had the port)
+        conf = json.load(open(CONF["file"], encoding="utf-8")); conf.pop("hook_key", None); conf["agents_key"] = secrets.token_hex(16); save(conf, CONF["file"]); load(CONF["file"])
+    server = state["server"] = Door(("127.0.0.1", CONF["port"]), Desk)
     for work in server.serve_forever, settle, stay, hold: threading.Thread(target=work, daemon=True).start()
     log(f"listening on 127.0.0.1:{CONF['port']}, for the agents of {', '.join(TOOLS)} on this computer only; work by voice: {', '.join(CONF['projects']) if CONF['work'] and CONF['projects'] else 'off'}")
     return server
@@ -936,12 +981,13 @@ def background(on):
     return path
 
 
-def desk(what, port=None, key=None, timeout=3):
-    """A word with the desk that runs on this computer: what it answers, or None when there is none"""
+def desk(what, conf=None, timeout=3):
+    """A word with the desk that runs on this computer, by its settings: what it answers, or None when there is none"""
     try:
-        r = urllib.request.Request(f"http://127.0.0.1:{port or CONF['port']}/hook/desk/{key or CONF['hook_key']}", json.dumps(what).encode(), {"Content-Type": "application/json"})
-        return json.load(urllib.request.urlopen(r, timeout=timeout))
-    except (OSError, ValueError): return None
+        conf = conf or json.load(open(CONF["file"], encoding="utf-8")); body = json.dumps(what).encode()
+        if "agents_key" in conf: return json.loads(through(conf, "desk", body, timeout))
+        with urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{conf['port']}/hook/desk/{conf['hook_key']}", body), timeout=timeout) as r: return json.load(r)      # (an older one that still runs, to be ended by its successor)
+    except (OSError, ValueError, KeyError): return None
 
 
 def tools_here(args):
@@ -960,8 +1006,8 @@ def connect(args):
     at, code = (args.what + [os.environ.pop("DESK_CODE", ""), ""])[:2]; source = re.sub(r"/[^/]*$", "", os.environ.pop("DESK_SOURCE", "")); at = re.sub(r"^\w+://|/.*$", "", at); at = at if ":" in at else at + ":28931"
     if not code: sys.exit("desk: connect takes the Echo's address and the code from its page (AI > Coding agents)")
     path = args.config; old = json.load(open(path, encoding="utf-8")) if os.path.exists(path) else {}
-    conf = {"port": DEFAULTS["port"], "hook_key": secrets.token_hex(16), **old, "speaker": {"url": f"http://{at}/mcp"}}
-    for k in ("token", "from", "listen"): conf.pop(k, None)      # (of a desk before 2026-12-28, to which the Echo came)
+    conf = {"port": DEFAULTS["port"], "agents_key": secrets.token_hex(16), **old, "speaker": {"url": f"http://{at}/mcp"}}
+    for k in ("token", "from", "listen", "hook_key"): conf.pop(k, None)      # (of older desks)
     for k in ("wait_s", "away_after_s", "voice_may_allow", "read_back", "work", "projects"): conf.setdefault(k, DEFAULTS[k])      # (what somebody may want to change is there to be seen)
     if not old:                                             # its port for the agents here, or another where something else has that one
         with socket.socket() as s:
@@ -981,9 +1027,9 @@ def connect(args):
     except (OSError, ValueError, KeyError) as e:
         sys.exit(f"The Echo did not take it: {e}.\nNothing was changed. The line works once, for ten minutes: press the button on the Echo's page again."
                  "\nIf it does so again, the Echo's software is older than this line: update it on its page.")
-    if old: desk({"stop": True}, old.get("port"), old.get("hook_key"))      # the one that ran here before
+    if old: desk({"stop": True}, old)      # the one that ran here before
     until = time.time() + 5
-    while old and desk({}, old.get("port"), old.get("hook_key")) and time.time() < until: time.sleep(0.2)
+    while old and desk({}, old) and time.time() < until: time.sleep(0.2)
     save(conf, path); load(path); how = background(True); stem = os.path.join(os.path.dirname(path), "desk")
     for file, new in files.values(): new is None or write(file, new)
     if os.name == "nt": open(stem + ".cmd", "w").write("@" + subprocess.list2cmdline(command()) + " %*\n")
@@ -1037,19 +1083,11 @@ def aloud(args):
     sys.exit(OUTCOMES[got[0]])
 
 
-def hook(tool):
-    """For a tool whose hooks are commands: its message goes to the desk, and the desk's answer back.  No desk: no answer, and the tool goes on as without us"""
-    try:
-        r = urllib.request.Request(f"http://127.0.0.1:{CONF['port']}/hook/{tool}/{CONF['hook_key']}", sys.stdin.buffer.read(), {"Content-Type": "application/json"})
-        print(urllib.request.urlopen(r, timeout=CONF["wait_s"] + 20).read().decode())
-    except (OSError, ValueError): print("{}")
-
-
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description="Your coding agents and the Echo in the room. docs/wiki/Coding-agents.md")
     ap.add_argument("-c", "--config", default=os.path.join(HOME, "desk.json"), help="the desk's settings (default: %(default)s)")
-    ap.add_argument("command", nargs="?", default="run", choices=["run", "connect", "remove", "say", "ask", "work", "hook", "try"])
-    ap.add_argument("what", nargs="*", help="connect: the Echo's address, with the code of its page in DESK_CODE, where nobody else on this computer can read it. say: a sentence. ask: a question, and choices. work: the folders of projects, or off. hook: the tool")
+    ap.add_argument("command", nargs="?", default="run", choices=["run", "connect", "remove", "say", "ask", "work", "try"])
+    ap.add_argument("what", nargs="*", help="connect: the Echo's address, with the code of its page in DESK_CODE, where nobody else on this computer can read it. say: a sentence. ask: a question, and choices. work: the folders of projects, or off")
     ap.add_argument("--hooks", action="append", default=[], metavar="TOOL=FILE", help="connect, remove: another settings file for a tool's hooks, such as one project's")
     ap.add_argument("--tool", default="claude", choices=list(TOOLS), help="work: whose agent works there (default: %(default)s)")
     ap.add_argument("--wait", type=int, metavar="SECONDS", help="ask: how long an answer is waited for (default: wait_s of the settings)")
@@ -1062,7 +1100,6 @@ if __name__ == "__main__":
     elif args.command == "work": work_setting(args)
     else:
         load(args.config)
-        if args.command == "hook": hook(args.what[0])
-        elif args.command == "try": attempt()
+        if args.command == "try": attempt()
         elif args.command in ("say", "ask"): aloud(args)
         else: os.chdir(os.path.dirname(args.config)); serve(); forever()      # (Windows starts what it finds in the folder it is in before what is on the PATH)

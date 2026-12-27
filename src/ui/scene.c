@@ -1033,6 +1033,7 @@ void scene_msg(struct scene *s, const char *line, long long now)
     else if (eq(cmd, "timers")) snprintf(s->timers, sizeof s->timers, "%s", a);
     else if (eq(cmd, "peer")) snprintf(s->peer, sizeof s->peer, "%s", a);
     else if (eq(cmd, "al")) s->alarm_at = atoll(a);
+    else if (eq(cmd, "nt")) { copy_field(s->note, sizeof s->note, &a); copy_field(s->note_quiet, sizeof s->note_quiet, &a); }
     else if (eq(cmd, "lg")) snprintf(s->lang, sizeof s->lang, "%s", eq(a, "-") ? "" : a);
     else if (eq(cmd, "tz")) { if (a[0]) setenv("TZ", a, 1); else unsetenv("TZ"); tzset(); }
     else if (eq(cmd, "ping")) send(s, "pong %.20s", a);             /* hassmic: this UI's main loop goes on */

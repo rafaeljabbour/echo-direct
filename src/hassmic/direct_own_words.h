@@ -71,6 +71,11 @@ OWN(CARD_SNOW, "Snow")
 OWN(CARD_THUNDER, "Thunderstorm")
 OWN(CARD_CALENDAR, "Calendar")
 OWN(CARD_NOTHING, "Nothing there")
+/* the line under its clock (direct_now.c) */
+OWN(NOW_WAITS, "{project} waits for you")
+OWN(NOW_WAIT, "{project} and {number} more wait for you")
+OWN(NOW_WORKS, "{project} is working")
+OWN(NOW_WORK, "{number} are working")
 /* on the phone */
 OWN(PHONE_RING, "Here I am! Your Echo is looking for this phone.")
 OWN(PHONE_WORKS, "It works: your Echo can send messages to this phone.")

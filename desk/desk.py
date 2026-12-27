@@ -86,7 +86,7 @@ HOME = os.path.join(os.path.expanduser("~"), ".echo-desk")
 WAIT_S = 30                                                 # how long the Echo keeps one that waits (src/hassmic/direct_held.c)
 NAME = os.environ.get("DESK_NAME", "echo-desk")             # what starts it with the computer is called so (the tests have a name of their own)
 QUIET = {"creationflags": 0x08000000} if os.name == "nt" else {}      # CREATE_NO_WINDOW: the desk has no window, and what it starts opens none
-DEFAULTS = {"port": 28940, "wait_s": 90, "lock_s": 600, "away_after_s": 60, "settle_s": 30, "silent_s": 1800, "quiet_s": 600, "keep_s": 1800, "work": False, "projects": {}, "hooks": {}, "read_back": True, "tools": {},
+DEFAULTS = {"port": 28940, "wait_s": 90, "lock_s": 600, "away_after_s": 60, "settle_s": 30, "silent_s": 1800, "quiet_s": 600, "keep_s": 1800, "look_s": 60, "work": False, "projects": {}, "hooks": {}, "read_back": True, "tools": {},
             "voice_may_choose": False, "say_what_was_done": False,
             "voice_may_allow": ["npm test", "npm run (test|lint|build)", "pytest", "make( test| check)?", "cargo (test|build|check)", "git (status|diff|log)"]}
 CONF = {}
@@ -99,7 +99,7 @@ added = {}                                                   # by project: a tas
 stopped = {}                                                # by project: when an agent there last stopped for a reason that is not its user's, and why, until that is said
 counting = threading.Lock(); echo = {"start": "-", "count": 0}       # what goes with each request to the Echo: post
 room = threading.Lock()                                             # one question in the room at a time
-state = {"wrong": 0, "locked": 0, "last": None, "nobody": 0, "told": None, "question": None, "doing": 0, "lately": 0, "server": None, "renews": True, "tried": None, "later": 0, "apart": 300, "old": False, "unsaid": None}      # wrong numbers in a row; until when a voice may allow nothing; whose words were kept last; when a question last went unanswered; the tools the Echo was told of; the agent's question that the room has now; doing, lately: under_way; server: the door for the agents; renews, tried, later, apart: renew; old: Desk.handle; unsaid: not_given
+state = {"wrong": 0, "locked": 0, "last": None, "nobody": 0, "told": None, "question": None, "doing": 0, "lately": 0, "server": None, "renews": True, "tried": None, "later": 0, "apart": 300, "old": False, "unsaid": None, "shown": None, "tell": 0}      # wrong numbers in a row; until when a voice may allow nothing; whose words were kept last; when a question last went unanswered; the tools the Echo was told of; the agent's question that the room has now; doing, lately: under_way; server: the door for the agents; renews, tried, later, apart: renew; old: Desk.handle; unsaid: not_given; shown, tell: glance
 
 
 def log(*words): sys.stderr.write(" ".join([time.strftime("%H:%M:%S"), "desk:", *map(str, words)]) + "\n"); sys.stderr.flush()
@@ -606,22 +606,34 @@ STATES = "waits for you", "working", "not known", "idle"    # what comes first i
 SAYS = {"waits for you": ("waits at the screen", "wait at the screen"), "working": ("works", "work"), "not known": ("is open, and what it does is not known", "are open, and what they do is not known"), "idle": ("is open and has nothing to do", "are open and have nothing to do")}
 
 
+def no_list(tool, why, last={}):
+    """Told once, not each minute (glance)"""
+    if why and last.get(tool) != why: log(why)
+    last[tool] = why
+
+
 def listed(tool):
     """The sessions in TOOL's own list: {session: (project, state, what it waits for)}.  None: it has no list, or none that came in time and can be read.  What
     came is data: a state of ours, an id and a folder, of which only the project's name goes on"""
     if "now" not in TOOLS[tool]: return None
     argv, read = TOOLS[tool]["now"]; got = []
     try: proc = without_screen(tool, argv, os.path.dirname(CONF["file"]), stdin=subprocess.DEVNULL)
-    except OSError as e: log(f"no list of the sessions of {tool}: {e}"); return None
+    except OSError as e: no_list(tool, f"no list of the sessions of {tool}: {e}"); return None
     def reads():
         try:
             its = json.loads(proc.communicate()[0])
             if not isinstance(its, list): raise ValueError
-            got.append({str(j.get("sessionId") or j.get("id") or j.get("pid")): (project_of(str(j["cwd"])), *read(j)) for j in its})
-        except (ValueError, KeyError, TypeError, AttributeError): log(f"the list of the sessions of {tool} cannot be read: is it an older version?"); got.append(None)
+            got.append({str(j.get("sessionId") or j.get("id") or j.get("pid")): (project_of(str(j["cwd"])), *read(j)) for j in its}); no_list(tool, None)
+        except (ValueError, KeyError, TypeError, AttributeError): no_list(tool, f"the list of the sessions of {tool} cannot be read: is it an older version?"); got.append(None)
     t = threading.Thread(target=reads, daemon=True); t.start(); t.join(LIST_S)      # (all of it has that time: a .cmd that is ended leaves what it started, and a folder may be on a network drive that is away)
-    if not got: threading.Thread(target=halt, args=({"proc": proc},), daemon=True).start(); log(f"no list of the sessions of {tool} in {LIST_S} s")
+    if not got: threading.Thread(target=halt, args=({"proc": proc},), daemon=True).start(); no_list(tool, f"no list of the sessions of {tool} in {LIST_S} s")
     return got[0] if got else None
+
+
+def by_hooks(p, s, a):
+    """One session as its own hooks told of it"""
+    asks = a["last"][0] == "asks" and written(a["writes"]) < a["at"] + 3      # (it writes again once it goes on)
+    return p, s, "waits for you" if asks else "working", (" with a question" if a["last"][1] == "question" else " for a permission") + time.strftime(", since %H:%M", time.localtime(a["at"])) if asks else ""
 
 
 def sessions_now():
@@ -631,15 +643,42 @@ def sessions_now():
     with lock: told_ = [(p, s, dict(a)) for (p, s), a in working.items()]
     for tool, its in lists.items():
         known = {s or (p, s): (p, a) for p, s, a in told_ if a["tool"] == tool}; home = plain(os.path.dirname(TOOLS[tool]["hooks"]())) + "/"
-        def by_hooks(p, s, a):
-            asks = a["last"][0] == "asks" and written(a["writes"]) < a["at"] + 3      # (it writes again once it goes on)
-            return p, s, "waits for you" if asks else "working", (" with a question" if a["last"][1] == "question" else " for a permission") + time.strftime(", since %H:%M", time.localtime(a["at"])) if asks else ""
         for s, (project, state, wants) in (its or {}).items():
             p, a = known.pop(s, (project, None))
             out.append(by_hooks(p, s, a) if a and state != "waits for you" and (a["last"][0] == "pauses" or a["at"] > began - 1) else (p, s, state, wants))
         for s, (p, a) in known.items():                     # not in the list: it has ended without a word, unless it began just now, or belongs to a profile that is not the list's
             if its is None or a["at"] > began - 5 or not plain(a["writes"]).startswith(home): out.append(by_hooks(p, s, a))
     return out
+
+
+def standing(its):
+    """(lock held) What is so of each project where something waits or works, of the sessions ITS (sessions_now) and of what the desk itself has: where one agent waits
+    and another works, it waits.  And those of ITS that have no line of their own, what waits first"""
+    waits = rows(); said = {w["who"][1] for _, w in waits if "who" in w} | {r["session"] for r in runs.values()}      # (of these there is a line of their own)
+    its = sorted((x for x in its if x[1] not in said), key=lambda x: STATES.index(x[2]))
+    now = {**dict.fromkeys([w["project"] for n, w in waits if n] + ([state["question"]["project"]] if state["question"] else []), "waits for you")}
+    for p, how in [*((p, "working") for p in runs), *((p, how) for p, _, how, _ in its if how != "idle")]: now.setdefault(p, how)
+    return now, its
+
+
+def glance():
+    """The clock of an Echo with a screen has a line of what waits and what works (src/hassmic/direct_now.c): it is told the projects' names when that changes, and all of it
+    anew when it reads our tools, as it does when it or this computer was away.  The hooks say when to look.  What they do not tell, such as a window that was
+    closed, is seen after look_s; while nothing waits or works, nothing is looked for"""
+    knew, at, now = None, 0, {}
+    while True:
+        time.sleep(1)
+        try:
+            with lock: told_ = [(p, s, dict(a)) for (p, s), a in working.items()]
+            its = [by_hooks(*x) for x in told_]
+            with lock: knows = standing(its)[0], sorted((p, str(s), how) for p, s, how, _ in its)
+            if knows != knew or time.time() - at > CONF["look_s"] and (now or knows[0]):
+                its = sessions_now(); knew, at = knows, time.time()
+                with lock: now = {p: how for p, how in standing(its)[0].items() if how in STATES[:2]}
+            if now == state["shown"] or time.time() < state["tell"]: continue
+            state["tell"] = time.time() + CONF["look_s"]; speaker("ping", {})      # (a project's name is for our Echo alone: say.  Not reached: it asks for our tools once it is)
+            state["shown"] = now; post({"jsonrpc": "2.0", "method": "notifications/now", "params": {"waits": [p for p in now if now[p] == STATES[0]][:50], "works": [p for p in now if now[p] == STATES[1]][:50]}}); state["tell"] = 0
+        except (OSError, ValueError, KeyError): state["shown"] = None
 
 
 # ---------------------------------------------------------------- work by voice
@@ -760,13 +799,10 @@ def agents():
     """The tool `agents`: what the AI is told, and the same as a table for a screen, a row for each project.  Where one agent waits and another works, it waits"""
     its = sessions_now()
     with lock:
-        waits = rows(); said = {w["who"][1] for _, w in waits if "who" in w} | {r["session"] for r in runs.values()}      # (of these there is a line of their own)
-        its = sorted((x for x in its if x[1] not in said), key=lambda x: STATES.index(x[2])); lines = [f"{i + 1}. {row(w)}" for i, (_, w) in enumerate(waits)]
+        waits = rows(); now, its = standing(its); lines = [f"{i + 1}. {row(w)}" for i, (_, w) in enumerate(waits)]
         if state["question"]: lines.append(f"The agent in {state['question']['project']} asked the user a question and waits for the answer in words.")
         lines += [f"The agent in {p} works on a task given by voice, since {r['since']}." for p, r in runs.items()]
         if state["unsaid"]: lines.append(state["unsaid"]); state["unsaid"] = None
-        now = {**dict.fromkeys([w["project"] for n, w in waits if n] + ([state["question"]["project"]] if state["question"] else []), "waits for you")}
-        for p, how in [*((p, "working") for p in runs), *((p, how) for p, _, how, _ in its if how != "idle")]: now.setdefault(p, how)
         past = {p: x for p, x in finished.items() if p not in now}; idle = {p: "idle" for p, _, how, _ in its if how == "idle" and p not in now and p not in past}
         alike = [(p, how, wants) for p, _, how, wants in its if how != "idle" or p in idle]
         lines += [(f"The agent in {p} " if alike.count(x) == 1 else f"{alike.count(x)} agents in {p} ") + SAYS[how][alike.count(x) > 1] + wants + "." for x in dict.fromkeys(alike) for p, how, wants in [x]]
@@ -868,7 +904,7 @@ def mcp(m):
     if not isinstance(m, dict) or "id" not in m: return 202, None
     method, p = m.get("method"), m.get("params") if isinstance(m.get("params"), dict) else {}
     if method == "initialize": r = {"protocolVersion": "2025-06-18", "capabilities": {"tools": {}}, "serverInfo": {"name": "desk", "version": "1"}}
-    elif method == "tools/list": r = {"tools": tools()}; state["read"] = True
+    elif method == "tools/list": r = {"tools": tools()}; state.update(read=True, shown=None, tell=0)      # (glance)
     elif method == "tools/call":
         if p.get("name") == "agents": (text, data), bad = agents(), False
         else: (text, bad), data = call(p.get("name"), p.get("arguments") if isinstance(p.get("arguments"), dict) else {}), None
@@ -1060,7 +1096,7 @@ def serve():
         with changed(CONF["file"]) as conf: conf.pop("hook_key", None); conf["agents_key"] = secrets.token_hex(16)
         load(CONF["file"])
     server = state["server"] = Door(("127.0.0.1", CONF["port"]), Desk)
-    for work in server.serve_forever, settle, stay, hold: threading.Thread(target=work, daemon=True).start()
+    for work in server.serve_forever, settle, stay, hold, glance: threading.Thread(target=work, daemon=True).start()
     log(f"listening on 127.0.0.1:{CONF['port']}, for the agents of {', '.join(TOOLS)} on this computer only; work by voice: {', '.join(CONF['projects']) if CONF['work'] and CONF['projects'] else 'off'}")
     return server
 

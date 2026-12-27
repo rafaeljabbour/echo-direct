@@ -33,6 +33,7 @@
 #include "direct_kept.h"
 #include "direct_mcp.h"
 #include "direct_music.h"
+#include "direct_now.h"
 #include "direct_models.h"
 #include "direct_peers.h"
 #include "direct_phone.h"
@@ -780,6 +781,7 @@ static void *worker(void *arg)
             if (pthread_cond_timedwait(&wake_worker, &core_lock, &t)) {
                 int rest = at_rest(); pthread_mutex_unlock(&core_lock);
                 if (rest) { wire_rest(); own_begin(); kept_begin(); }
+                now_show();                 /* (a computer that is away by now: its line goes) */
                 peers_fresh(0); pthread_mutex_lock(&core_lock);
             }
         }

@@ -188,6 +188,7 @@ struct scene {
     int moving, mo_keep, mo_skip;
     int slept;                          /* the drawer's Screen off put the screen out, not on since ("slept", scene_screen) */
     long long alarm_at;                 /* "al": when the next alarm rings (Unix time), 0 none: a line of the clock (face.c) */
+    char note[200], note_quiet[200];    /* "nt": words in that line, the first ones marked */
     char lang[8];                       /* "lg": the language spoken at home, for the date (lang.c); "" English */
     char name[64], timers[256], peer[64], home[96], act[64], web[96];
     /* music as Sendspin tells it (scene.h: mt, mp, mc, art) */

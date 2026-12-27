@@ -38,6 +38,7 @@
 #include "direct_held.h"
 #include "direct_limit.h"
 #include "direct_mcp.h"
+#include "direct_now.h"
 #include "direct_tools.h"
 #include "direct_wire.h"
 #include "json.h"
@@ -97,7 +98,7 @@ int serve_forget(const char *name)
 {
     char err[200];
     if (!name[0] || programs(name) == programs("")) return -1;
-    direct_connection(name, NULL, 0, err, sizeof err); held_end(name);
+    direct_connection(name, NULL, 0, err, sizeof err); held_end(name); now_forget(name);
     return keep(name, NULL);
 }
 int serve_switch(int on, char token[SERVE_TOKEN])
@@ -268,12 +269,12 @@ static int join(const struct served *q, const struct json *j, int params, struct
     return 0;
 }
 /* "wait": what the Echo asks of it meanwhile, as "requests", or none after half a minute.  A program that was away
- * has its tools read anew.  "renews": it keeps itself at the Echo's version; one that does not say so is shown as old.  And its notes and answers, which are MCP's own */
+ * has its tools read anew, and with that it knows that it has to tell anew what is so now ("notifications/now", direct_now.c).  "renews": it keeps itself at the Echo's version; one that does not say so is shown as old.  And its notes and answers, which are MCP's own */
 static int wait_for(const struct served *q, const char *by, const struct json *j, int params, struct buf *r, char *why, size_t cap)
 {
     char url[100]; unsigned turn; held_url(by, url);
     if (!by[0]) { snprintf(why, cap, "only a program that connected itself with a code has a connection of its own"); return -1; }
-    if (held_sit(by, !!json_bool(j, json_get(j, params, "renews"), 0), &turn) && direct_connection(by, url, 0, why, cap)) { held_end(by); return -1; }
+    if (held_sit(by, !!json_bool(j, json_get(j, params, "renews"), 0), &turn)) { now_forget(by); if (direct_connection(by, url, 0, why, cap)) { held_end(by); return -1; } }
     puts_(r, "\"requests\":["); held_wait(by, turn, q->gone, q->arg, r); puts_(r, "]"); put_desk(r);
     return 0;
 }
@@ -282,6 +283,7 @@ static void told(const char *by, const struct json *j, const char *body)
     char url[100], err[200]; long long id = json_int(j, json_get(j, 0, "id"), 0);
     if (!by || !by[0]) return;
     if (json_streq(j, json_get(j, 0, "method"), "notifications/tools/list_changed")) { held_url(by, url); direct_connection(by, url, 0, err, sizeof err); }
+    else if (json_streq(j, json_get(j, 0, "method"), "notifications/now")) now_told(by, j, json_get(j, 0, "params"));
     else if (json_get(j, 0, "method") < 0 && id) held_answer(by, id, body);
 }
 

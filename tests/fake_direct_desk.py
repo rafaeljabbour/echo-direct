@@ -15,6 +15,7 @@ what an Echo with a screen shows of them, what the agents do now, and a task for
 import functools, hashlib, http.client, http.server, itertools, json, os, pty, re, select, shutil, signal, socket, socketserver, subprocess, sys, tempfile, threading, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "desk"))
+import desk as desk_py
 from desk import proof, through
 from desk_real_setup import Files, released
 from fake_direct_faults import Echo, play, text, use
@@ -506,7 +507,8 @@ desk.json.dump = lambda o, f, **k: (note(f), j(o, f, **k)); shutil._USE_CP_SENDF
             assert not echo.said() and "did not get your task, because it was stopped: go on tomorrow." in said and "did not get" not in tool("agents")[0], said
             yield "on do not disturb it is told once when somebody asks what the agents do"
         elif part == "card":
-            connected(); assert echo.browser.call("POST", "/api/set", b"screen_text=on\n")[0] == 200; c = json.load(open(conf)); c.update(settle_s=1); json.dump(c, open(conf, "w")); up(); echo.until(there, "the desk at the Echo"); quiet(); echo.seen.clear()
+            connected(); assert echo.browser.call("POST", "/api/set", b"screen_text=on\n")[0] == 200; c = json.load(open(conf)); c.update(settle_s=1, look_s=2); json.dump(c, open(conf, "w")); up(); echo.until(there, "the desk at the Echo"); quiet(); echo.seen.clear()
+            line = lambda: (re.findall(r"(?<![a-z])nt ([^\n]*)\n", told()) or [None])[-1]; clock = lambda what, timeout=14: echo.until(lambda: line() == what, f"{what!r} under the clock, not {line()!r}", timeout)
             told = lambda: open(at("ui.log"), "rb").read().decode("utf-8", "replace")
             def shown(words):
                 """The card and the answer beside it, for WORDS said in the room"""
@@ -514,10 +516,28 @@ desk.json.dump = lambda o, f, **k: (note(f), j(o, f, **k)); shutil._USE_CP_SENDF
             c, said = shown("What are my agents doing?"); assert said == "No agent waits or works, and none finished lately." and set(c) <= {"cd 0 0 0 7\t\t"}, (c, said)
             tells("Stop", "s1", "/home/dev/api"); heard("The agent in api is done."); tells("StopFailure", "s2", "/home/dev/docs", error="rate_limit"); heard("The agent in docs stopped"); tells("UserPromptSubmit", "s3", "/home/dev/website")
             tells("UserPromptSubmit", "s4", "/home/dev/shop"); a = []; h = hook("PermissionRequest", a, session="s5", **bash("npm test")); q = heard("wants to run npm test"); echo.until(lambda: f"wr {q}\n" in told(), "what the agent asks, on the screen")
+            clock("shop waits for you\twebsite is working")
             c, said = shown("What are my agents doing?"); assert c[-5:] == ["cd 4 0 30 7\tCoding agents\t", "cr 2 7\tshop\twaits for you", "cr 0 7\twebsite\tworking", "cr 0 7\tapi\tdone", "cr 0 7\tdocs\tstopped"], c
             assert said.startswith("The agent in shop waits: it wants to run npm test. The user can allow it") and "The agent in website works." in said and "structured" not in json.dumps(echo.asked()) and "waits for you" not in json.dumps(echo.asked()), said
             allow(q); h.join(5); assert a == [ALLOW]; c, _ = shown("What are my agents doing?"); assert c[-4:-2] == ["cr 0 7\tshop\tworking", "cr 0 7\twebsite\tworking"] or c[-4:-2] == ["cr 0 7\twebsite\tworking", "cr 0 7\tshop\tworking"], c
             yield "on a Show, what the agents do is a card: a row for each project, the one that waits first and marked; what an agent asks stands there word for word; what is said and what the AI is told are as before"
+            # the line under the clock, which nobody has to ask for (direct_now.c)
+            clock("\t2 are working"); n = len(told()); time.sleep(5); assert not re.search(r"(?<![a-z])nt ", told()[n:])
+            tells("Stop", "s4", "/home/dev/shop"); tells("Stop", "s5", "/home/dev/shop"); clock("\twebsite is working")
+            yield "under the clock stands which project waits for its user and what works, without a question; it is told when that changes, and not else"
+            with open(at("pretend") + "-now.json.new", "w") as f: json.dump([{"sessionId": "n1", "cwd": "/home/dev/night", "status": "waiting"}, {"sessionId": "s3", "cwd": "/home/dev/website", "status": "busy"}, {"sessionId": "n2", "cwd": "/home/dev/day", "status": "idle"}], f)
+            os.replace(at("pretend") + "-now.json.new", at("pretend") + "-now.json"); clock("night waits for you\twebsite is working"); os.remove(at("pretend") + "-now.json"); clock("\twebsite is working")
+            yield "one that no hook tells of is seen in the tool's own list, and one whose window was closed is gone soon"
+            desk.send_signal(signal.SIGSTOP); t = time.time(); clock("\t", 30); assert time.time() - t > 3; desk.send_signal(signal.SIGCONT); clock("\twebsite is working")
+            yield "the computer sleeps, its connection open: the line goes by itself, and is there again when it wakes"
+            desk_py.CONF.update(speaker={**json.load(open(conf))["speaker"], "url": f"http://{HOME}:{PORT + 1}/mcp"}); tell = lambda params: desk_py.post({"jsonrpc": "2.0", "method": "notifications/now", "params": params})
+            desk.send_signal(signal.SIGSTOP)
+            for params in None, 5, [], {"waits": "shop"}, {"waits": [5, None, "", {}], "works": {}}: tell(params); clock("\t", 3); tell({"works": ["x"]}); clock("\tx is working", 3)
+            tell({"waits": ["\u00e9\n\t" + "\u00e9" * 500, *["b"] * 60], "works": ["{number} %s"]}); clock("\u00e9  " + "\u00e9" * 21 + "\u2026 and 60 more wait for you\t{number} %s is working", 3)
+            yield "what a program tells is a stranger's text: other shapes are nothing, and a name is cut and stays a name"
+            desk.kill(); desk.wait(); clock("\t", 30); desk = start(); time.sleep(8); assert line() == "\t"
+            tells("UserPromptSubmit", "s4", "/home/dev/shop"); clock("\tshop is working"); echo.browser.call("POST", "/api/direct", f"serve forget {name}".encode())
+            yield "the desk ends: no line"
         else:
             connected()
 

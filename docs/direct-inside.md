@@ -27,7 +27,7 @@ behind `struct proto`, [`core.h`](../src/hassmic/core.h)).
 | Radio, podcasts, sleep sounds, Music Assistant | [`direct_radio.c`](../src/hassmic/direct_radio.c), [`direct_podcast.c`](../src/hassmic/direct_podcast.c), [`direct_noise.c`](../src/hassmic/direct_noise.c), [`direct_music.c`](../src/hassmic/direct_music.c) |
 | How fast all of it is spoken | [`direct_speed.c`](../src/hassmic/direct_speed.c) (the setting), [`direct_stretch.c`](../src/hassmic/direct_stretch.c) (the sound) |
 | Connections and calendars | [`direct_mcp.c`](../src/hassmic/direct_mcp.c), [`direct_calendar.c`](../src/hassmic/direct_calendar.c) |
-| Other programs | [`direct_serve.c`](../src/hassmic/direct_serve.c), and those that lend tools of their own: [`direct_held.c`](../src/hassmic/direct_held.c) |
+| Other programs | [`direct_serve.c`](../src/hassmic/direct_serve.c), and those that lend tools of their own: [`direct_held.c`](../src/hassmic/direct_held.c), [`direct_now.c`](../src/hassmic/direct_now.c) |
 | Live conversations | [live.md](live.md) |
 
 ## Settings and state
@@ -159,6 +159,9 @@ them and ask again. An answer without the right `Echo-Proof` is not the Echo's, 
   minute. The requests are MCP's own: `tools/list`, `tools/call`. One wait at a time: a newer one ends the one before.
 - sends each answer as a POST of its own, the JSON-RPC response as it is, of at most 16 kB. It gets `202`.
 - sends `notifications/tools/list_changed` when its tools are others, and `disconnect` to leave.
+- may send `notifications/now` with `{"waits": ["shop"], "works": ["blog"]}`, the names of what waits for the user and what works, whenever
+  that changes: an Echo with a screen shows it [on its clock](wiki/Coding-agents.md#on-the-clock-of-an-echo-show). The Echo forgets it when the program
+  was away, so send it anew whenever `tools/list` is asked for. An older Echo ignores it.
 - may use the Echo's own tools the same way, `tools/call` with `say` for one.
 
 While it waits, the page shows it as there. A request that is not answered within some seconds is given up. At most four programs.

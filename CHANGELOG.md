@@ -2,6 +2,14 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-27 — The Show's clock says which agent waits for you
+
+- **"shop waits for you", "2 are working"** under the date of the clock that an Echo Show shows when idle, beside the next alarm. What waits for you has a small orange dot; what works is gray. No agent, no line. Switch the clock on under **Screen** > **When idle**.
+- **Only the names of your projects**, never what an agent wrote or wants to run. In the language you speak.
+- **It goes when your computer sleeps or leaves**, within a minute, and is there again when it is back.
+- The desk on your computer brings itself to this version. Until then there is no line, and all else works as before.
+- Tried on a PC with the Echo's own drawing code and a pretend agent, not on a real Show yet.
+
 ## 2026-12-27 — It knows the names you say
 
 - **"Tell shop to update the README" is less often heard as "tell chat …".** The service that hears you is now told the names your Echo knows: your AIs, the projects of your coding agents, other Echos, lists, speakers and favorite stations.

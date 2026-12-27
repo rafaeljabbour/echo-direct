@@ -50,11 +50,24 @@ agent's settings it changes its own lines only, where a new version needs others
   time, and "done" once for a project, when nothing has worked there for half a minute. An agent that only pauses for
   its subagents is not done.
 - **"What are my agents doing?" also knows the agents you started before you connected the computer.** For Claude Code the
-  desk reads `claude agents --json`, Claude Code's own list, when you ask. Codex has no such list here: there the desk goes by
+  desk reads `claude agents --json`, Claude Code's own list, when you ask, and once a minute for [the clock](#on-the-clock-of-an-echo-show) while one waits or works. Codex has no such list here: there the desk goes by
   what the agent told it last, and says since when it waits. So it does with an older Claude Code, or where the list takes
   longer than two seconds.
 - **An app that starts Claude Code for you**, such as T3 Code, is heard too. Where it lets the agent do everything without
   asking, you only hear that it is done.
+
+## On the clock of an Echo Show
+
+<img src="../img/show-clock-agents.png" width="480" alt="The clock of an Echo Show: the time, the date, and below them an orange dot with 'shop waits for you' and in gray '2 are working'">
+
+The clock of the Echo you connected says at a glance what your agents do. Switch it on under **Screen** > **When idle** >
+[**Clock when idle**](Echo-Show.md#clock-when-idle).
+
+- **A project that waits for you has an orange dot**; what works is gray. No agent waits or works: no line.
+- **Names of projects only**, never what an agent wrote or wants to run. Whoever sees the screen sees the names, on
+  **Do not disturb** too.
+- **It changes a second or two after an agent does.** If you answer or close an agent in its window, it can take a minute.
+- **Your computer sleeps or is away?** The line goes within a minute, and comes back with it.
 
 ## An agent that speaks by itself
 

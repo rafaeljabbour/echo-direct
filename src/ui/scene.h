@@ -64,6 +64,7 @@
  *   ck <on 0|1> <minutes>          the settings "Clock when idle" and "Screen sleeps after" (0 never): the clock across
  *                                  the screen in place of dark, once nothing happened that long (face.c)
  *   al <time>                      when the next alarm rings (Unix time; 0: none): a line under the clock's date
+ *   nt <text><tab><text>           a few words beside that: the first stands out a little, the second does not; both may be empty
  *   mo <moving 0|1> <keeps 0|1> <wakes 0|1>   Wi-Fi motion and "Motion keeps the screen on", "Motion wakes the screen":
  *                                  while it moves no clock (keeps), its start ends the clock (wakes); not in DND
  *   wh <text>, wr <text>, ws <ms|-1>   what was said, the reply (a tab: a new line in it), and how long ago the satellite

@@ -292,7 +292,17 @@ int main(int argc, char **argv)
         at = t + 3 * 86400; snprintf(b, sizeof b, "al %lld", (long long)at); msg("lg de"); msg(b); run(300);
         char d[16]; localtime_r(&at, &tm); snprintf(b, sizeof b, "%s %02d:%02d", ui_day_short(d, sizeof d, tm.tm_wday, "de"), tm.tm_hour, tm.tm_min); assert(drawn_text(b)); msg("lg -");
         snprintf(b, sizeof b, "al %lld", (long long)t - 1); msg(b); run(300); assert(S->n[S->cur] == 3);
-        msg("al 0"); run(300); assert(S->n[S->cur] == 3 && S->saver_on); }
+        msg("al 0"); run(300); assert(S->n[S->cur] == 3 && S->saver_on);
+        /* the words beside it (nt): the marked ones with a dot, the quiet ones, with an alarm or without; too long for the
+         * screen, the quiet ones go and the marked are cut inside it; none: no line, and the clock goes on through all of it */
+        msg("nt shop waits\t2 work"); run(300); assert(S->n[S->cur] == 6 && drawn_text("shop waits") && drawn_text("2 work")); ppm("clock_note", inc);
+        msg("nt \tshop works"); run(300); assert(S->n[S->cur] == 4 && drawn_text("shop works") && !drawn_text("shop waits"));
+        const int bell = 5; snprintf(b, sizeof b, "al %lld", (long long)t + 7200); msg(b); msg("nt shop waits\t2 work"); run(300);
+        assert(S->n[S->cur] == 3 + bell + 1 + 3 && drawn_text("shop waits") && drawn_text("2 work")); ppm("clock_note_alarm", inc);
+        char l[160]; snprintf(l, sizeof l, "nt %.110s\tquiet", "a-name-that-is-longer-than-the-whole-screen-is-wide-and-goes-on-a-name-that-is-longer-than-the-whole-screen-is-wide-and-goes-on"); msg(l); run(300);
+        assert(S->n[S->cur] == 3 + bell + 1 + 2 && !drawn_text("quiet"));
+        for (int i = 0; i < S->n[S->cur]; i++) assert(S->list[S->cur][i].id < 142 || (S->list[S->cur][i].box.x0 >= 0.03f * W && S->list[S->cur][i].box.x1 <= 0.97f * W));
+        msg("al 0"); msg("nt "); run(300); assert(S->n[S->cur] == 3 && S->saver_on); }
     f0 = frames; run(20000);
     printf("clock: %d frames in 20 s\n", frames - f0);
     assert(frames - f0 <= 2);                                   /* a minute's turn at most, not a blink every few s */

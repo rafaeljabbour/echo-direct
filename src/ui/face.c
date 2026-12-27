@@ -287,19 +287,37 @@ static void miniplayer(struct scene *s)
     }
 }
 
-/* "al": the next alarm, a bell and its time as this clock writes times, with AM or PM; the day before it when that is more than a day off */
-static void next_alarm(struct scene *s, time_t now, float y, float px)
+/* The line under the date, as wide as what is in it.  "al": the next alarm, a bell and its time as this clock writes times, with
+ * AM or PM; the day before it when that is more than a day off.  "nt": words beside it, the first ones with a warm dot, for they
+ * are what somebody looks for here.  Without room for all, the quiet ones go, then all of it is a little smaller, then the first are cut */
+static void under_date(struct scene *s, time_t now, float y, float px)
 {
-    char at[16], day[32], b[64]; time_t t = (time_t)s->alarm_at; struct tm tm; localtime_r(&t, &tm);
-    clock_text(s, t, at, sizeof at); if (s->h12) strcat(at, tm.tm_hour < 12 ? " AM" : " PM");
-    if (t - now > 86400) snprintf(b, sizeof b, "%s %s", ui_day_short(day, sizeof day, tm.tm_wday, s->lang), at);
-    else snprintf(b, sizeof b, "%s", at);
-    float bell = 0.8f * px, gap = 0.3f * px, x = (s->w - bell - gap - (float)text_measure(s, b, px, 0)) / 2;
-    icon(s, ID_FACE + 42, IC_BELL, x + bell / 2, y + px / 2, bell / 2, DIM, BG);
-    text(s, ID_FACE + 50, b, px, 0, s->w, x + bell + gap, y, 0, DIM, 255);
+    char at[16], day[32], b[64] = ""; time_t t = (time_t)s->alarm_at; struct tm tm; localtime_r(&t, &tm);
+    if (t > now) {
+        clock_text(s, t, at, sizeof at); if (s->h12) strcat(at, tm.tm_hour < 12 ? " AM" : " PM");
+        if (t - now > 86400) snprintf(b, sizeof b, "%s %s", ui_day_short(day, sizeof day, tm.tm_wday, s->lang), at);
+        else snprintf(b, sizeof b, "%s", at);
+    }
+    const float bell = 0.8f * px, gap = 0.3f * px, apart = 1.1f * px, dot = 0.36f * px, most = 0.92f * s->w;
+    const float alarm = b[0] ? bell + gap + (float)text_measure(s, b, px, 0) : 0, marked = s->note[0] ? dot + gap + (float)text_measure(s, s->note, px, 0) : 0;
+    float quiet = (float)text_measure(s, s->note_quiet, px, 0), w = alarm + (alarm > 0 && marked > 0 ? apart : 0) + marked;
+    if (quiet > 0 && w > 0 && w + apart + quiet > most) quiet = 0;
+    if (quiet > 0) w += (w > 0 ? apart : 0) + quiet;
+    if (w > most && px > 0.057f * s->h) { const float less = fmaxf(px * most / w * 0.99f, 0.056f * s->h); under_date(s, now, y + (px - less) / 2, less); return; }
+    w = fminf(w, most);
+    float x = (s->w - w) / 2; const float end = x + w;
+    if (alarm > 0) {
+        icon(s, ID_FACE + 42, IC_BELL, x + bell / 2, y + px / 2, bell / 2, DIM, BG);
+        text(s, ID_FACE + 50, b, px, 0, s->w, x + bell + gap, y, 0, DIM, 255); x += alarm + apart;
+    }
+    if (marked > 0) {
+        rrect(s, ID_FACE + 51, x, y + (px - dot) / 2, x + dot, y + (px + dot) / 2, dot / 2, ORANGE, 255);
+        text(s, ID_FACE + 52, s->note, px, 0, end - x - dot - gap + 2, x + dot + gap, y, 0, FG, 255); x += marked + apart;
+    }
+    if (quiet > 0) text(s, ID_FACE + 53, s->note_quiet, px, 0, end - x + 2, x, y, 0, DIM, 255);
 }
 
-/* the time as large as the screen takes it, the date under it, then the next alarm, and at the bottom what plays or why it is quiet */
+/* the time as large as the screen takes it, the date under it, then the line with the next alarm, and at the bottom what plays or why it is quiet */
 static void big_clock(struct scene *s, int m)
 {
     float w = s->w, h = s->h; char clk[16], day[64];
@@ -308,16 +326,16 @@ static void big_clock(struct scene *s, int m)
     ui_date(day, sizeof day, &tm, s->lang);
     /* 0.56 of the height fits the Shows' 960 x 454; a narrower screen takes it smaller.  Measured on "88:88" so the
      * digits keep one size all day (a tabular look without a tabular font).  With the music's bar at the bottom
-     * (0.79 of the height down) the clock is a little smaller and higher, or the date touched it; so it is with an
-     * alarm's line and words at the bottom, and higher still, for that line has to fit in between */
-    int player = m == M_IDLE && s->music && (s->title[0] || s->mstate), alarm = s->alarm_at > t, small = player || (alarm && m != M_IDLE);
+     * (0.79 of the height down) the clock is a little smaller and higher, or the date touched it; so it is with
+     * that line and words at the bottom, and higher still, for that line has to fit in between */
+    int player = m == M_IDLE && s->music && (s->title[0] || s->mstate), line = s->alarm_at > t || s->note[0] || s->note_quiet[0], small = player || (line && m != M_IDLE);
     float px = (small ? 0.48f : 0.56f) * h, fit = (float)text_measure(s, "88:88", px, 0);
     if (fit > 0.92f * w) px *= 0.92f * w / fit;
     const struct ui_text *mask = text_mask(s, clk, px, 0, w);
-    float th = mask ? (float)mask->h : px, cy = (small ? alarm ? 0.31f : 0.34f : 0.40f) * h;
+    float th = mask ? (float)mask->h : px, cy = (small ? line ? 0.31f : 0.34f : 0.40f) * h;
     text(s, ID_FACE + 40, clk, px, 0, w, w / 2, cy - th / 2, 1, FG, 255);
     text(s, ID_FACE + 41, day, 0.085f * h, 0, 0.9f * w, w / 2, cy + th / 2 + 0.03f * h, 1, DIM, 255);
-    if (alarm) next_alarm(s, t, cy + th / 2 + 0.137f * h, 0.07f * h);
+    if (line) under_date(s, t, cy + th / 2 + 0.137f * h, 0.07f * h);
     if (m == M_MUTE) text(s, ID_FACE + 10, "Microphone off", U(30), 0, 0.8f * w, w / 2, 0.87f * h - U(15), 1, RED, 255);
     else if (m == M_DND) text(s, ID_FACE + 10, "Do not disturb", U(30), 0, 0.8f * w, w / 2, 0.87f * h - U(15), 1, gfx_scale(VIOLET, 0.8f), 255);
     else if (player) miniplayer(s);

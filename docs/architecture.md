@@ -206,6 +206,7 @@ through it, as only text passes. **Not planned until somebody wants it;** the co
 | Words on the Show's screen | brain, through the door | `screen_words()`, called by direct mode too, and `screen_words_at()`: how far the voice is; not for live conversations |
 | A card on the Show's screen | brain, through the door | `screen_card()`: a title, something big, rows. The tool that found it makes it, never the AI, and does not know whether there is a screen. For a connected service `direct_mcp.c` makes it, of any result whose `structuredContent` is a small table: nothing there knows which service it is |
 | The next alarm on the Show's clock | brain, through the door | `screen_alarm()`: only a time, told by `direct_plans.c`. The screen writes it in its own way and does not know what a plan is |
+| What waits and works at a connected program, beside the alarm | brain, through the door | `screen_note()`: a few words that stand out and a few that do not. `direct_now.c` makes them of the names that a program tells when they change, and only while that program waits at the Echo |
 | Touch buttons for lights and scenes | drawing in the body, contents from the brain | touch works; no screen of this kind yet |
 | Music on several Echos | nothing to build | Music Assistant groups |
 | Routines | brain | at a time, once or again and again: `direct_plans.c`, a row for each kind; by a phrase: something remembered (`direct_notes.c`), which the AI acts on by itself; not yet by what the Echo senses |

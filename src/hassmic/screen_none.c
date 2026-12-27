@@ -31,6 +31,7 @@ int  screen_keep_on(void) { return 0; }
 int  screen_clock(int set) { (void)set; return -1; }
 int  screen_sleep_min(int set) { (void)set; return -1; }
 void screen_alarm(long long at) { (void)at; }
+void screen_note(const char *marked, const char *quiet) { (void)marked; (void)quiet; }
 int  screen_saver(void) { return 0; }
 int  screen_motion_keep(int set) { (void)set; return -1; }
 int  screen_motion_wake(int set) { (void)set; return -1; }

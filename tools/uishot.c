@@ -305,7 +305,20 @@ int main(int argc, char **argv)
       line("lg de"); line("al %lld", (long long)t + 3 * 86400); run(100); png("clock_alarm_day"); line("lg -");
       line("h12 1"); line("al %lld", (long long)t + 3 * 86400 + 6 * 3600); run(100); png("clock_alarm_12h"); line("h12 0"); line("al %lld", (long long)t);
       line("dnd 1"); run(61000); png("clock_alarm_dnd"); line("dnd 0");
-      music_data(); run(61000); png("clock_alarm_music"); line("mx"); line("al 0"); run(61000); }
+      music_data(); run(61000); png("clock_alarm_music"); line("mx"); line("al 0"); run(61000);
+      /* the words beside it (nt): the coding agents (direct_now.c), alone, with an alarm, many, long names, other languages, over other things at the bottom */
+      line("nt shop waits for you\t2 are working"); run(100); png("clock_note");
+      line("nt \tshop is working"); run(100); png("clock_note_quiet");
+      line("nt shop waits for you\t"); run(100); png("clock_note_waits");
+      line("nt shop and 1 more wait for you\t3 are working"); run(100); png("clock_note_five");
+      line("nt customer-relationship-ma\u2026 and 11 more wait for you\t12 are working"); run(100); png("clock_note_long");
+      line("al %lld", (long long)t); line("nt shop waits for you\t2 are working"); run(100); png("clock_note_alarm");
+      line("lg de"); line("al %lld", (long long)t + 3 * 86400); line("nt shop wartet auf dich\t2 arbeiten gerade"); run(100); png("clock_note_alarm_de");
+      line("lg pl"); line("nt sklep-internetowy i jeszcze 2 czekaj\u0105 na Ciebie\tLiczba pracuj\u0105cych: 3"); run(100); png("clock_note_alarm_pl"); line("lg -");
+      line("al %lld", (long long)t + 3 * 86400); line("h12 1"); line("nt customer-relationship-ma\u2026 and 11 more wait for you\t12 are working"); run(100); png("clock_note_alarm_long"); line("h12 0");
+      line("al %lld", (long long)t); line("nt shop waits for you\t2 are working");
+      line("dnd 1"); run(61000); png("clock_note_dnd"); line("dnd 0");
+      music_data(); run(61000); png("clock_note_music"); line("mx"); line("nt "); line("al 0"); run(61000); }
     line("lg ro"); run(61000); png("clock_ro"); line("lg -");        /* the date in the language spoken (lang.c) */
     line("p+ active-start 0"); run(400); png("clock_listening"); line("p- active-start");
     line("ck 0 5"); run(500);

@@ -144,6 +144,8 @@ speak](Wake-words.md#the-language-you-speak)).
   then the face shows as always. Timers on the screen keep it on, whatever this says.
 - **The next alarm** stands under the date, a bell and its time, with the day if it is more than a day off. Only
   [without Home Assistant](../direct.md#alarms), which has no alarms to tell of.
+- **Beside it, your coding agents**: which project waits for you, and what works. Only with
+  [a computer connected](Coding-agents.md#on-the-clock-of-an-echo-show).
 - **The time** is in Home Assistant's time zone, 12-hour where the face's clock is.
 - **What brings the face back**: a touch on the clock (that touch does nothing else), and anything the Echo does: a
   request, a ringing timer (with its **Stop**), a Drop In, the volume, music starting.

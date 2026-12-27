@@ -370,7 +370,10 @@ What made tests unsteady, and what to write instead:
 - a length of time measured on the test's own clock: a busy computer makes it longer. Count what the Echo counts: the
   microphone's sound (`cap_pos`), the output's, the times in its log;
 - the time of day, the weekday, the end of a minute: see "The time of day" below;
-- ports, broadcasts and the internet do not come into it: every test has a network of its own.
+- ports, broadcasts, the internet and the disk do not come into it: every test has a network of its own, and its files are
+  in memory (`TMPDIR`);
+- a look at two things that change one after the other: take the lock under which they do, or count before you ask (the
+  settings page's own question has a thread in hassmic).
 
 **The time of day.** `tests/run.py --at "23:30" <names>` runs tests as if they had begun then, also `"12-31 23:30"` or `"forward 01:50
 Europe/Berlin"` (the day on which the clocks go forward there; `back` too). `tests/clockstep.c` puts the clock of the test and of all it

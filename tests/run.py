@@ -331,8 +331,10 @@ def checkers(tmp):
 def run(name, argv, timeout, logdir, tag=""):
     log = os.path.join(logdir, name + tag + ".log")
     # a temporary folder of its own (TMPDIR, which tempfile and mktemp take): kept as files beside the log if it
-    # fails.  Short, under /tmp: sockets go in there, and a unix socket's path has 108 bytes
-    tmp = tempfile.mkdtemp(prefix=f"hm-{name}-"); at = AT or (clock_at(HOURS[name])[1] if name in HOURS else {})
+    # fails.  In memory: hassmic writes its settings under the core's lock (settings_save), and while others keep the disk
+    # busy the fsync holds up its microphone and its calls, for 0.2 to 0.6 s here and once for 3.3.  Short: sockets go
+    # in there, and a unix socket's path has 108 bytes
+    tmp = tempfile.mkdtemp(prefix=f"hm-{name}-", dir="/dev/shm"); at = AT or (clock_at(HOURS[name])[1] if name in HOURS else {})
     t0 = time.monotonic()
     with open(log, "w") as f:
         f.write("$ " + shlex.join(argv) + "\n"); f.flush()

@@ -6,6 +6,7 @@ What changed for people using the Echo, newest first. Details and measurements a
 
 - **A Windows user called "Anna Smith" can install.** The installer refused any folder with a space in its path. It now stops only if you build the programs on your PC instead of taking the released ones.
 - Tried as a dry run on Windows and Linux, and with a stand-in release, not with an Echo.
+- **A Dot can be taken off from a folder fetched anew**, on a live USB stick after a restart for example. `install-system.sh --uninstall` stopped there for want of a program that the Echo has itself. Tried with a stand-in Echo only.
 
 ## 2026-12-27 — Only the desk answers your coding agent
 

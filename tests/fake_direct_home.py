@@ -18,7 +18,7 @@ def main():
     def brain(service, j):
         got.append((service, j))
         return text("done") if "notice" in tools(j) else script.pop(0) if script else text(ANSWER if service == "home" else "Fine.")
-    echo = Echo(PORT, brain, HASSMIC_DIRECT_PATIENCE="2", routes=lambda at: [{"title": "Haiku", "names": ["haiku"], "api": "anthropic", "url": at("cloud"), "key": "K-c", "model": "m"},
+    echo = Echo(PORT, brain, HASSMIC_DIRECT_PATIENCE="2", routes=lambda at: [{"title": "Haiku", "names": ["haiku"], "api": "anthropic", "url": at("cloud"), "key": "K-c", "model": "m", "live": {"on": True, "service": "gemini"}},
                                                                               {"title": "Llama", "names": ["llama"], "api": "anthropic", "url": at("home"), "key": "K-h", "model": "m"}])
     sent = lambda service: json.dumps([j for s, j in got if s == service]); looks = lambda: [(s, j) for s, j in got if "notice" in tools(j)]
     def look(words, **args): script[:] = [use("past_conversations", **args), text("That.")]; return [x["user"] for x in told(echo.ask(words)[0][1])[-1]["here"]["newest_first"]]
@@ -28,6 +28,9 @@ def main():
         asked, _ = echo.ask("What is the time?"); assert SECRET not in sent("cloud") and ANSWER not in sent("cloud"), asked[0]["messages"]
         asked, _ = echo.ask("Llama, and now?"); m = json.dumps(asked[0]["messages"]); assert SECRET in m and ANSWER in m and "What is the time?" in m, m
         yield "the next question, to the AI in the cloud, comes without what was said to the one at home; that one knows both"
+        script[:] = [use("start_conversation", topic=True), text("With whom?")]; asked, _ = echo.ask("Llama, let us talk about my positive test."); assert "by its name" in told(asked[-1])[-1]["error"], told(asked[-1])
+        assert echo.said()[-1:] == ["With whom?"] and SECRET not in sent("cloud") and "live: " not in echo.log(), (echo.said(), echo.log()[-900:])
+        yield "a wish to talk that names nobody, said to the one at home, opens no conversation with the one in the cloud"
         echo.ask("And then?"); s, j = echo.until(looks, "a look at what was said", 20)[0]; words = j["messages"][-1]["content"]
         assert s == "cloud" and words == "- What is the time?\n- And then?\n" and len(looks()) == 1 and SECRET not in sent("cloud"), (s, words)
         yield "a conversation is over: nobody looks through what was said to the AI at home, as what is noticed goes to every AI"

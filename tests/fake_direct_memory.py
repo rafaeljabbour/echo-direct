@@ -78,9 +78,9 @@ def past(port):
         echo.write("direct-past", "".join(old(1, f"Question {i}?" if i != 300 else "Elephants?") for i in range(600))); echo.again(); ask("One more?"); assert 495 <= echo.page()["past"]["count"] <= 501, echo.page()["past"]
         a = look(search="question"); assert len(a["newest_first"]) == 20 and a["left_out"] > 400 and said(a)[0] == "Question 599?", (said(a), a["left_out"]); a = said(look(search="big elephant")); assert len(a) == 20 and a[-1] == "Elephants?" and "Question 599?" in a, a
         yield "never more than six hundred, and twenty for one look: what has the words, then the newest"
-        assert post(echo, "past forget")[1]["past"] == {"on": True, "count": 0} and not os.path.exists(p); ask("Again?"); assert echo.page()["past"]["count"] == 1
-        assert post(echo, "past off")[1]["past"] == {"on": False, "count": 0} and not os.path.exists(p); ask("Now?"); assert not os.path.exists(p)
-        yield "forgotten at once; switched off, all of it is deleted"
+        assert post(echo, "past forget")[1]["past"] == {"on": True, "count": 0} and not os.path.exists(p); r, _ = ask("Again?"); assert "One more?" not in json.dumps(r[0]["messages"]), r[0]["messages"]; assert echo.page()["past"]["count"] == 1
+        assert post(echo, "past off")[1]["past"] == {"on": False, "count": 0} and not os.path.exists(p); r, _ = ask("Now?"); assert not os.path.exists(p) and "Again?" not in json.dumps(r[0]["messages"]), r[0]["messages"]
+        yield "forgotten at once, by the conversation too; switched off, all of it is deleted"
     except BaseException: print(echo.log()[-3000:]); raise
     finally: echo.proc.kill()
 

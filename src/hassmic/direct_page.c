@@ -65,6 +65,7 @@
 #include "direct_sense.h"
 #include "direct_serve.h"
 #include "direct_speed.h"
+#include "direct_talk.h"
 #include "direct_trust.h"
 #include "direct_try.h"
 #include "direct_usage.h"
@@ -251,7 +252,7 @@ static void learn(const char *ask, struct direct_done *d)
 {
     int on = ask[7] == 'n'; if (notes_learning(on) != on) REFUSE(d, "it could not be saved"); if (!on) direct_unlearn();
 }
-static void past(const char *ask, struct direct_done *d) { if (ask[5] == 'f' ? past_forget() : past_switch(ask[6] == 'n')) REFUSE(d, "it could not be saved"); }
+static void past(const char *ask, struct direct_done *d) { if (ask[5] == 'f' ? past_forget() : past_switch(ask[6] == 'n')) REFUSE(d, "it could not be saved"); if (ask[6] != 'n') talk_forget(); }
 static void calendar(const char *ask, struct direct_done *d) { calendar_add(ask, d->err, sizeof d->err); }
 static void uncalendar(const char *ask, struct direct_done *d) { if (calendar_remove(ask + 16)) REFUSE(d, "it is gone already"); }
 static void trust(const char *ask, struct direct_done *d) { certs_page(ask, d->err, sizeof d->err); }

@@ -80,6 +80,8 @@ static int comes_again(const struct json *j, int a) { char r[8]; return json_str
 static int until_done(const struct json *j, int a) { return json_bool(j, json_get(j, a, "until_done"), 0); }
 static int a_routine(const struct json *j, int a) { return json_bool(j, json_get(j, a, "carry_out"), 0) || until_done(j, a) || comes_again(j, a); }
 static int of_a_routine(const struct json *j, int a) { char kind[12]; return (json_str(j, json_get(j, a, "kind"), kind, sizeof kind) && !strcmp(kind, "routine")) || comes_again(j, a); }
+/* A volume until some time.  (OpenAI's models send "" and 0 for what they mean nothing by) */
+static int has_end(const struct json *j, int a) { char s[4]; return json_int(j, json_get(j, a, "seconds"), 0) || (json_str(j, json_get(j, a, "at"), s, sizeof s) && s[0]); }
 static int another(const struct json *j, int a) { char use[16]; return !json_str(j, json_get(j, a, "use"), use, sizeof use) || strcmp(use, "just tell me"); }
 static const struct tool { const char *name, *about, *params; int users, (*when)(void), there; tool_fn *run; const char *instead; lasts_fn *lasts; int outside, says; } tools[] = {
                                             /* users: enum tool_user, 0 for all but one that learns; FOR_TURN without FOR_PLANNED: somebody there has to ask for it; when: only while this is not 0, NULL always;
@@ -131,7 +133,7 @@ static const struct tool { const char *name, *about, *params; int users, (*when)
       "\"scale\":{\"type\":\"string\",\"enum\":[\"0 to 10\",\"percent\"],\"description\":\"What that number is on. Speakers are commonly told 0 to 10; percent when the user says so, or for a number over 10\"},"
       "\"at\":{\"type\":\"string\",\"description\":\"Only if they say until when: that local date and time, YYYY-MM-DDTHH:MM\"},"
       "\"seconds\":{\"type\":\"integer\",\"description\":\"In place of at, if they say for how long\"}},"
-      "\"required\":[\"how\",\"amount\",\"scale\"]}", 0, NULL, 1, .run = set_volume, .says = 1 },
+      "\"required\":[\"how\",\"amount\",\"scale\"]}", 0, NULL, 1, .run = set_volume, .lasts = has_end, .says = 1 },
     { "set_speed", "Changes how fast this speaker talks, at its natural pitch: your voice, podcasts and audiobooks, all at one speed, until it is changed again. Music and radio stay as they are. "
       "Your next words are at the new speed already.",
       "{\"type\":\"object\",\"properties\":{\"how\":{\"type\":\"string\",\"enum\":[\"slower\",\"faster\",\"normal\",\"to\"],\"description\":\"slower, faster: a step each time\"},"
@@ -349,16 +351,19 @@ static void call(struct tool_call *c)
     if (hfp_dial(n, why, sizeof why)) { put_error(b, why); return; }
     puts_(b, "{\"calling\":"); put_json(b, n); puts_(b, "}");
 }
-/* The run goes over into it once the AI is done (proto_direct.c).  Nobody named: the AI that is asked, else the first that can */
+/* The run goes over into it once the AI is done (proto_direct.c).  Nobody named: the AI that is asked, else the first that can and may hear
+ * what was said to this one: from an AI at home to one in the cloud only by its name (talk_may) */
 static void start_conversation(struct tool_call *c)
 {
-    char with[80]; struct buf called = { 0 }, name = { 0 }; int to = 0; const int routes = json_get(&conf, 0, "routes");
+    char with[80]; struct buf called = { 0 }, name = { 0 }; int to = 0, away = 0; const int routes = json_get(&conf, 0, "routes");
     if (!json_str(c->j, json_get(c->j, c->a, "with"), with, sizeof with)) with[0] = 0;
     if (with[0]) put_json(&name, with); else if (live_of(speaker) >= 0) to = speaker;
     JSON_EACH(&conf, routes, r) if (!to && live_of(r) >= 0) {
+        if (!with[0] && !talk_may(c->home, at_home(r))) { away = 1; continue; }
         called.n = 0; put_called(&called, r); if (!with[0] || (name.p && called.p && strcasestr(called.p, name.p))) to = r;
     }
     buf_free(&called); buf_free(&name);
+    if (!to && away) { put_error(c->b, "only an AI in the cloud talks live here, and you are at home: ask the user which one they want by its name"); return; }
     if (!to) { put_error(c->b, "that AI does not talk live. If it can, the user switches it on under Change at that AI on the settings page"); return; }
     c->live = (struct goes_live){ to, json_bool(c->j, json_get(c->j, c->a, "topic"), 0) }; puts_(c->b, "{\"begins\":true}");
 }
@@ -443,8 +448,6 @@ static void run(const char *name, struct tool_call *c)
 }
 /* The version of the exchange that the repeat R needs (direct_peers.h) */
 static int repeat_needs(const struct json *j, int r) { char s[4]; return json_type(j, r) == J_STR ? (json_str(j, r, s, sizeof s), s[0]) ? 3 : 0 : json_first(j, r) >= 0 ? 2 : 0; }
-/* A volume until some time.  (OpenAI's models send "" and 0 for what they mean nothing by) */
-static int has_end(const struct json *j, int a) { char s[4]; return json_int(j, json_get(j, a, "seconds"), 0) || (json_str(j, json_get(j, a, "at"), s, sizeof s) && s[0]); }
 /* The same, here or at the Echos it is meant for */
 static void run_where(const char *name, struct tool_call *c)
 {

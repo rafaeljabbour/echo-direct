@@ -1005,7 +1005,7 @@ What can still happen:
 - The text can make the AI **say** anything, send a text to your phone, set a timer, an alarm or a plain reminder for once, add
   to a list or empty it, play something, change the volume or the speaking speed (both stay until somebody changes them), or use more tools of the same connected service. A service that controls your home can so
   be made to switch something by what one of its own devices or entities is named.
-- The AI's own answer stays in the conversation for five minutes, as you heard it. A text that got the AI to say something aloud can so reach the next question in the AI's
+- The AI's own answer stays in the conversation for half an hour, as you heard it. A text that got the AI to say something aloud can so reach the next question in the AI's
   words. Marking the answer would close the tools for every follow-up to a web search or a lamp. Such a follow-up could also have a marked item said anew, and so
   take its mark off.
 - A connected service that both reads the web and fetches an address can be told by a page to fetch another one, with what the AI knows in it: more tools of the same service stay open.

@@ -2,6 +2,13 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-27 — What was said at home stays at home, and "forget" is at once
+
+- **"Let's talk", said to an AI on your own server, no longer opens a conversation with one in the cloud.** That one got your words and the microphone. Now it asks you which one you want; name it, and it opens.
+- **"Forget all" and "Past conversations" switched off also end the conversation that is going on.** Its last half hour still went along with the next question.
+- **A text from outside cannot set a volume until some time**: it would have stood above night mode.
+- Since reminders can repeat until they are done, **their words go to your phone, too**, if "Tell me when nobody stops an alarm or a timer" is switched on: with ntfy.sh, that is its server.
+
 ## 2026-12-27 — Start a conversation in any language
 
 - **"Parle avec Gemini" or "Lass uns reden" starts a live conversation**, and so does any other way to say it. Until now it took one of a few English phrases, and anything else was an ordinary question.

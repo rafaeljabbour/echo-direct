@@ -151,9 +151,9 @@ def main():
         d_, = at_others(a); assert d_["echo"] == "K\u00fcche" and [(x["kind"], x["text"]) for x in d_["timers"]] == [("timer", "pasta")] and 500 < d_["timers"][0]["left_s"] <= 600, d_
         assert at_others(b) == [{"echo": "Living room", "timers": []}] and [json.loads(e.page.call("GET", "/api/direct")[2])["known"] for e in both] == [1, 1], at_others(b)
         for _ in range(40): at_others(a)                                                   # (a page asks again and again: that takes no place among what is taken once only)
-        assert use(a, "set_volume", echo="K\u00fcche", how="to", amount=33, scale="percent") == {"volume": 33}
+        assert use(a, "set_volume", echo="K\u00fcche", how="to", amount=33, scale="percent")["volume"] == 33
         print("ok   the home's timers: asked in the other room and on its page, by the room's name")
-        d_ = use(a, "set_volume", echo="K\u00fcche", how="to", amount=33, scale="percent"); assert d_ == {"volume": 33}, d_; d_ = use(a, "set_volume", how="up_by", amount=0, scale="percent"); assert d_["volume"] != 33, d_
+        d_ = use(a, "set_volume", echo="K\u00fcche", how="to", amount=33, scale="percent"); assert d_["volume"] == 33, d_; d_ = use(a, "set_volume", how="up_by", amount=0, scale="percent"); assert d_["volume"] != 33, d_
         d_ = use(a, "set_volume", echo="K\u00fcche"); assert "how is" in d_["error"], d_
         fast = lambda e: json.loads(e.page.call("GET", "/api/direct")[2])["speed"]; d_ = use(a, "set_speed", echo="K\u00fcche", how="slower"); assert d_ == {"speed_percent": 85} and (fast(a), fast(b)) == (100, 85), (d_, fast(a), fast(b))
         d_ = use(a, "set_speed", echo="K\u00fcche", how="normal"); assert d_ == {"speed_percent": 100} == {"speed_percent": fast(b)}, d_

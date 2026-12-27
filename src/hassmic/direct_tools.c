@@ -112,7 +112,7 @@ static const struct tool { const char *name, *about, *params; int users, (*when)
       "{\"type\":\"object\",\"properties\":{\"place\":{\"type\":\"string\",\"description\":\"A town or city. Leave out for the user's home\"}}}", 0, NULL, 0, .ask_near = get_weather },
     { "set_volume", "Changes how loud this speaker is.",
       "{\"type\":\"object\",\"properties\":{\"how\":{\"type\":\"string\",\"enum\":[\"to\",\"up_by\",\"down_by\"]},"
-      "\"amount\":{\"type\":\"integer\",\"description\":\"The number as the user said it. For a bit louder or quieter: up_by or down_by 1\"},"
+      "\"amount\":{\"type\":\"number\",\"description\":\"The number as the user said it. For a bit louder or quieter: up_by or down_by 1\"},"
       "\"scale\":{\"type\":\"string\",\"enum\":[\"0 to 10\",\"percent\"],\"description\":\"What that number is on. Speakers are commonly told 0 to 10; percent when the user says so, or for a number over 10\"}},"
       "\"required\":[\"how\",\"amount\",\"scale\"]}", 0, NULL, 1, .run = set_volume },
     { "set_speed", "Changes how fast this speaker talks, at its natural pitch: your voice, podcasts and audiobooks, all at one speed, until it is changed again. Music and radio stay as they are. "
@@ -259,17 +259,25 @@ void tools_start(const struct tool_hooks *h) { hook = *h; plans_start(&h->plans)
 
 /* ---------------------------------------------------------------- the rest */
 
+/* Each volume is told on the scale the last one was asked in, with the one before it: "eight" is answered with eight, and "unmute" has a level to go back to */
+static int volume_was = -1, volume_tenths;        /* core_lock */
+static void volume_put(struct buf *b, int now, int was, int tenths)
+{
+    putf(b, "\"volume\":%g,\"scale\":\"%s\"", tenths ? now / 10.0 : now, tenths ? "0 to 10" : "percent");
+    if (was >= 0) putf(b, ",\"was\":%g", tenths ? was / 10.0 : was);
+}
 static void set_volume(const struct json *j, int a, struct buf *b)
 {
-    char how[12], scale[12]; long long p = json_int(j, json_get(j, a, "amount"), -1); json_str(j, json_get(j, a, "how"), how, sizeof how); json_str(j, json_get(j, a, "scale"), scale, sizeof scale);
-    if (p >= 0 && p <= 10 && !strcmp(scale, "0 to 10")) p *= 10;
+    char how[12], scale[12]; double p = json_num(j, json_get(j, a, "amount"), -1); json_str(j, json_get(j, a, "how"), how, sizeof how); json_str(j, json_get(j, a, "scale"), scale, sizeof scale);
+    const int tenths = p <= 10 && !strcmp(scale, "0 to 10"); if (tenths) p *= 10;
     int sign = !strcmp(how, "up_by") ? 1 : !strcmp(how, "down_by") ? -1 : 0;
-    if (p < 0 || p > 100 || (!sign && strcmp(how, "to"))) { put_error(b, "how is to, up_by or down_by, and amount 0 to 100"); return; }
+    if (!(p >= 0 && p <= 100) || (!sign && strcmp(how, "to"))) { put_error(b, "how is to, up_by or down_by, and amount 0 to 100"); return; }
     pthread_mutex_lock(&core_lock);
-    long long v = sign ? core_volume() + sign * p : p;
-    core_set_volume(v < 0 ? 0 : v > 100 ? 100 : (int)v); int now = core_volume();
+    const int was = core_volume(), v = (int)(p + 0.5), to = sign ? was + sign * v : v;
+    core_set_volume(to < 0 ? 0 : to > 100 ? 100 : to); const int now = core_volume(); if (now != was) volume_was = was;
+    volume_tenths = tenths;
     pthread_mutex_unlock(&core_lock);
-    putf(b, "{\"volume\":%d}", now);
+    puts_(b, "{"); volume_put(b, now, was, tenths); puts_(b, "}");
 }
 static void music(const struct json *j, int a, struct buf *b)
 {
@@ -369,13 +377,13 @@ static void speech_service(const struct json *j, int a, struct buf *b)
 static void speaker_state(struct buf *b)
 {
     struct update_state u; char url[64]; update_get(&u); web_url(url, sizeof url);
-    pthread_mutex_lock(&core_lock); int muted = core_muted(), v = core_volume(), dnd = core_dnd(-1); pthread_mutex_unlock(&core_lock);
+    pthread_mutex_lock(&core_lock); int muted = core_muted(), v = core_volume(), was = volume_was, tenths = volume_tenths, dnd = core_dnd(-1); pthread_mutex_unlock(&core_lock);
     puts_(b, "{\"address\":"); put_json(b, url[0] ? url : "not known");
     puts_(b, ",\"version\":"); put_json(b, VERSION); puts_(b, ",\"newer_version\":"); put_json(b, update_newer(&u) ? u.latest : u.url[0] ? "none" : "not looked yet");
     if (u.failed) { puts_(b, ",\"update_failed\":"); put_json(b, u.summary); }
-    putf(b, ",\"microphone\":\"%s\",\"volume\":%d,\"speed_percent\":%d,\"do_not_disturb\":\"%s\",\"night_mode\":\"%s\",\"phone\":\"%s\",", muted ? "off" : "on", v, speed_now(), dnd ? "on" : "off",
+    putf(b, ",\"microphone\":\"%s\",\"speed_percent\":%d,\"do_not_disturb\":\"%s\",\"night_mode\":\"%s\",\"phone\":\"%s\",", muted ? "off" : "on", speed_now(), dnd ? "on" : "off",
          settings_night_active() ? "on now" : "not now", phone_set() ? "set up" : "not set up");
-    hook.services(b); puts_(b, ",\"this_month\":"); usage_counts(b, 0); puts_(b, "}");
+    volume_put(b, v, was, tenths); puts_(b, ","); hook.services(b); puts_(b, ",\"this_month\":"); usage_counts(b, 0); puts_(b, "}");
 }
 
 static int run(const char *name, int home, const struct json *j, int a, const char *place, const struct limit *l, struct buf *b)      /* 1: what it told is text from outside */

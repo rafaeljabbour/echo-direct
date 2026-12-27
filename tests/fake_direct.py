@@ -235,7 +235,10 @@ def tools(request, proc, log, state, conf, at):
     assert "/cal/" not in text() and "K-cal" not in text(), "a calendar's address in the log"
     print("ok   tools: the user's calendar, read when it is asked for and then kept a while; one that is not there: the AI is told")
     a = told("claude", "Louder.", "set_volume", {"how": "up_by", "amount": 7, "scale": "percent"}); assert 0 < a["volume"] <= 100, a
-    assert told("claude", "Volume two.", "set_volume", {"how": "to", "amount": 2, "scale": "0 to 10"}) == {"volume": 20} and told("claude", "A bit louder.", "set_volume", {"how": "up_by", "amount": 1, "scale": "0 to 10"}) == {"volume": 30}
+    assert told("claude", "Volume two.", "set_volume", {"how": "to", "amount": 2, "scale": "0 to 10"})["volume"] == 2 and told("claude", "A bit louder.", "set_volume", {"how": "up_by", "amount": 1, "scale": "0 to 10"}) == {"volume": 3, "scale": "0 to 10", "was": 2}
+    told("claude", "45 percent.", "set_volume", {"how": "to", "amount": 45, "scale": "percent"}); assert told("claude", "Mute.", "set_volume", {"how": "to", "amount": 0, "scale": "0 to 10"}) == {"volume": 0, "scale": "0 to 10", "was": 4.5}
+    a = told("claude", "Unmute.", "speaker_state", {}); assert (a["volume"], a["scale"], a["was"]) == (0, "0 to 10", 4.5), a
+    assert told("claude", "Unmute.", "set_volume", {"how": "to", "amount": 4.5, "scale": "0 to 10"})["volume"] == 4.5 and told("claude", "In percent?", "set_volume", {"how": "up_by", "amount": 0, "scale": "percent"}) == {"volume": 45, "scale": "percent", "was": 45}
     assert "how is" in told("claude", "Volume.", "set_volume", {"how": "to"})["error"] and "how is" in told("claude", "Volume.", "set_volume", {"how": "to", "amount": -2**63, "scale": "0 to 10"})["error"]
     f = os.path.join(state, "direct-timers.json"); saved = json.load(open(f)); assert os.stat(f).st_mode & 0o777 == 0o600 and saved[0]["days"] == 127, saved
     print("ok   tools: a reminder by the OpenAI kind of API, listed, kept in state; what makes no sense is refused in words")

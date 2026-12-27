@@ -125,7 +125,7 @@ def a_worktree_is_its_repository(r):
     write(os.path.join(tree, ".git"), "gitdir: " + os.path.relpath(of, tree)); write(os.path.join(of, "gitdir"), os.path.relpath(os.path.join(tree, ".git"), of)); r.desk.root_of.__defaults__[0].clear(); assert str(r.desk.project_of(tree)) == "shop"      # (worktree.useRelativePaths)
     write(os.path.join(other, ".git"), f"gitdir: {shop}/.git/worktrees/gone"); r.desk.root_of.__defaults__[0].clear(); assert str(r.desk.project_of(other)) == "other"
     opened, r.desk.open = [], lambda path, *a, **k: opened.append(path) or open(path, *a, **k)
-    for far in "//192.0.2.1/x", r"\\192.0.2.1\x": write(os.path.join(other, ".git"), f"gitdir: {far}/.git/worktrees/x"); r.desk.root_of.__defaults__[0].clear(); assert str(r.desk.project_of(other)) == "other" and opened.pop() == os.path.join(other, ".git") and not [p for p in opened if "192" in p], opened      # (Windows would sign in there)
+    for far in ["//192.0.2.1/x"] + [r"\\192.0.2.1\x"] * (os.name == "nt"): write(os.path.join(other, ".git"), f"gitdir: {far}/.git/worktrees/x"); r.desk.root_of.__defaults__[0].clear(); assert str(r.desk.project_of(other)) == "other" and opened.pop() == os.path.join(other, ".git") and not [p for p in opened if "192" in p], opened      # (Windows would sign in there)
 
 
 def one_question_for_all_that_want_the_same(r):

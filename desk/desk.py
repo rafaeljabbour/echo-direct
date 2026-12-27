@@ -527,13 +527,15 @@ def stay():
     are others (a project was added).  The settings are read anew when their file changes"""
     told = None; stamp = os.stat(CONF["file"]).st_mtime
     while True:
+        pause = 5
         try:
             if os.stat(CONF["file"]).st_mtime != stamp: stamp = os.stat(CONF["file"]).st_mtime; load(CONF["file"]); log("the settings were read anew")
             with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s: s.connect((CONF["from"], 9)); now = s.getsockname()[0], json.dumps(tools())      # (sends nothing: which of our addresses leads there)
             if now != told and CONF["speaker"]["token"]: speaker("connect", {"port": CONF["port"]}); told = now; state["untold"] = None; log(f"the Echo knows where the desk is: {now[0]}")
-        except (OSError, ValueError, SystemExit) as e:
+        except (OSError, ValueError, SystemExit) as e:                  # (a laptop that is elsewhere: it does not knock at that address all the time)
+            pause = 60
             if state.get("untold") != str(e): state["untold"] = str(e); log("the Echo was not told where the desk is:", e)
-        time.sleep(5)
+        time.sleep(pause)
 
 
 def serve():

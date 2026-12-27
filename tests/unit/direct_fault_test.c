@@ -14,8 +14,8 @@ int clock_synced(void) { return synced; }
 int fault_is(struct fault *f, int status, const char *words) { f->status = status; snprintf(f->said, sizeof f->said, "%s", words); return -1; }
 void log_private(const char *fmt, ...) { va_list a; va_start(a, fmt); vsnprintf(logged, sizeof logged, fmt, a); va_end(a); }
 
-#define IS(got, want) do { enum trouble t_ = (got); if (t_ != (want)) { fprintf(stderr, "%d: %s, said \"%s\"\n", __LINE__, troubles[t_].id, said); abort(); } } while (0)
-#define SAID(words) do { if (strcmp(said, words)) { fprintf(stderr, "%d: said \"%s\"\n", __LINE__, said); abort(); } } while (0)
+#define IS(got, want) do { enum trouble t_ = (got); if (t_ != (want)) { fprintf(stderr, "%d: %s, said \"%s\"\n", __LINE__, troubles[t_].id, fault_said); abort(); } } while (0)
+#define SAID(words) do { if (strcmp(fault_said, words)) { fprintf(stderr, "%d: said \"%s\"\n", __LINE__, fault_said); abort(); } } while (0)
 
 /* A refusal: its status, its body, what it is, and the service's own words in it */
 static const struct { int status; const char *body; enum trouble t; const char *said; } refusals[] = {
@@ -73,9 +73,9 @@ int main(void)
 {
     for (size_t i = 0; i < sizeof refusals / sizeof *refusals; i++) {
         const struct buf b = { .p = (char *)refusals[i].body, .n = strlen(refusals[i].body) };
-        snprintf(said, sizeof said, "of the request before");
+        snprintf(fault_said, sizeof fault_said, "of the request before");
         enum trouble t = trouble_of(refusals[i].status, &b);
-        if (t != refusals[i].t || strcmp(said, refusals[i].said)) { fprintf(stderr, "refusal %zu: %s, said \"%s\"\n", i, troubles[t].id, said); abort(); }
+        if (t != refusals[i].t || strcmp(fault_said, refusals[i].said)) { fprintf(stderr, "refusal %zu: %s, said \"%s\"\n", i, troubles[t].id, fault_said); abort(); }
     }
     IS(trouble_of(500, &(struct buf){ 0 }), T_DOWN); SAID("");       /* no body at all */
 
@@ -93,8 +93,8 @@ int main(void)
     fault_is(&f, 0, "too slow: 30 s"); IS(fault_trouble(&f), T_SLOW);
     fault_is(&f, 0, "its certificate is not valid yet"); IS(fault_trouble(&f), T_CERT);
     synced = 0; IS(fault_trouble(&f), T_CLOCK); synced = 1;      /* by a clock that nobody has set no certificate is valid */
-    memset(f.said, 'x', sizeof f.said - 1); f.said[sizeof f.said - 1] = 0; f.status = 500; IS(fault_trouble(&f), T_DOWN);      /* longer than `said` */
-    if (strlen(said) != sizeof said - 1) abort();
+    memset(f.said, 'x', sizeof f.said - 1); f.said[sizeof f.said - 1] = 0; f.status = 500; IS(fault_trouble(&f), T_DOWN);      /* longer than `fault_said` */
+    if (strlen(fault_said) != sizeof fault_said - 1) abort();
 
     /* for a request: the whole body when there is one, else what the fault has; the service's words go to the log only as private ones */
     fault_is(&f, 429, "cut off he");
@@ -102,7 +102,7 @@ int main(void)
     logged[0] = 0; IS(failed_with("m-1", &f, &(struct buf){ .p = (char *)whole, .n = strlen(whole) }), T_BUSY); SAID("Rate limit reached");
     if (strcmp(logged, "direct: m-1 said: Rate limit reached")) abort();
     logged[0] = 0; IS(failed_with("m-1", &f, NULL), T_BUSY); SAID("cut off he");
-    fault_is(&f, FAULT_CUT, ""); snprintf(said, sizeof said, "before"); logged[0] = 0; IS(failed_with("m-1", &f, NULL), T_CUT); SAID("");
+    fault_is(&f, FAULT_CUT, ""); snprintf(fault_said, sizeof fault_said, "before"); logged[0] = 0; IS(failed_with("m-1", &f, NULL), T_CUT); SAID("");
     fault_is(&f, 0, "nobody there"); IS(failed_with("m-1", &f, &(struct buf){ .p = (char *)whole, .n = strlen(whole) }), T_REACH);
     if (logged[0]) abort();
 

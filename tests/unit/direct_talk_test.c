@@ -30,7 +30,7 @@ static void ask(int i, size_t did)           /* a turn with so many bytes of wha
 {
     char q[40], *d = malloc(did + 1); snprintf(q, sizeof q, "question %d", i);
     memset(d, 'd', did); d[did] = 0; if (did >= 2) d[0] = d[did - 1] = '"';
-    remember(q, d, "An answer."); free(d);
+    talk_remember(q, d, "An answer."); free(d);
 }
 
 int main(void)
@@ -38,8 +38,8 @@ int main(void)
     struct buf talk = { 0 }, done = { 0 }, words = { 0 }; char name[80]; int n; volatile int stop = 0;
 
     /* a turn is one once something was said or done, and neither side of it is empty */
-    remember("What?", NULL, ""); remember("What?", "", ""); CHECK(!turns && !all()[0]);
-    remember("", NULL, "Hello."); CHECK(turns == 1 && !strcmp(turn[0].q, "(not understood)") && !turn[0].did[0]);
+    talk_remember("What?", NULL, ""); talk_remember("What?", "", ""); CHECK(!turns && !all()[0]);
+    talk_remember("", NULL, "Hello."); CHECK(turns == 1 && !strcmp(turn[0].q, "(not understood)") && !turn[0].did[0]);
     direct_turn("Lights on", "{\"name\":\"light\",\"args\":{\"on\":true},\"told\":\"done\"}", ""); CHECK(turns == 2 && !strcmp(turn[1].a, "(interrupted before anything was said)"));
     CHECK(strstr(all(), "[{\"user\":\"(not understood)\",\"you\":\"Hello.\"},{\"user\":\"Lights on\",\"you\":\"(interrupted before anything was said)\",\"your_tools\":[{\"name\":\"light\",\"args\":{\"on\":true},\"told\":\"done\"}]}]"));
 
@@ -66,13 +66,13 @@ int main(void)
 
     /* a live conversation gets the beginning of a long answer, cut between two letters and not within one */
     char a[1200]; memset(a, 'a', sizeof a); a[sizeof a - 1] = 0; memcpy(a + 998, "\xc3\xa9", 2);
-    remember("Tell me a story", NULL, a); const char *t = strstr(all(), "\"you\":\""); CHECK(t && strspn(t + 7, "a") == 998 && t[7 + 998] == '"');
+    talk_remember("Tell me a story", NULL, a); const char *t = strstr(all(), "\"you\":\""); CHECK(t && strspn(t + 7, "a") == 998 && t[7 + 998] == '"');
     talk_forget();
 
     /* people's words wait where the user wants that, and for five minutes after the last of them */
-    learns = 0; learn_from("My dog is called Rex"); CHECK(!unread());
-    learns = 1; talks_to("Buddy"); learn_from(""); CHECK(!unread());
-    learn_from("My dog is called Rex"); CHECK(unread() && !over()); ahead += 290; CHECK(!over()); ahead += 20; CHECK(over());
+    learns = 0; learn_from("My dog is called Rex"); CHECK(!talk_unread());
+    learns = 1; talks_to("Buddy"); learn_from(""); CHECK(!talk_unread());
+    learn_from("My dog is called Rex"); CHECK(talk_unread() && !talk_over()); ahead += 290; CHECK(!talk_over()); ahead += 20; CHECK(talk_over());
     /* an AI looks through a copy.  What it notices is kept while it looks; what came meanwhile stays for the next time */
     CHECK(!strcmp(direct_noticed("too early", 0, &n), "the user does not want this to be kept") && !noticed[0]);
     learn_take(name, sizeof name, &words, &stop); CHECK(!strcmp(name, "Buddy") && !strcmp(words.p, "- My dog is called Rex\n"));
@@ -80,13 +80,13 @@ int main(void)
     learn_from("I work nights"); learn_done(1, words.n); CHECK(!strcmp(to_learn.p, "- I work nights\n") && !stop);
     CHECK(direct_noticed("too late", 0, &n) != NULL);
     /* cut or refused: they stay, and each try waits twice as long as the one before */
-    words.n = 0; CHECK(!over()); ahead += 310; CHECK(over());
-    learn_take(name, sizeof name, &words, &stop); learn_done(0, words.n); CHECK(unread() && !over()); ahead += 310; CHECK(over());
-    learn_take(name, sizeof name, &words, &stop); learn_done(0, words.n); ahead += 590; CHECK(!over()); ahead += 20; CHECK(over());
+    words.n = 0; CHECK(!talk_over()); ahead += 310; CHECK(talk_over());
+    learn_take(name, sizeof name, &words, &stop); learn_done(0, words.n); CHECK(talk_unread() && !talk_over()); ahead += 310; CHECK(talk_over());
+    learn_take(name, sizeof name, &words, &stop); learn_done(0, words.n); ahead += 590; CHECK(!talk_over()); ahead += 20; CHECK(talk_over());
     /* the user wants nothing learned: the words go, the one that looks is ended and keeps nothing, and what is said after that is not lost with them */
-    words.n = 0; learn_take(name, sizeof name, &words, &stop); direct_unlearn(); CHECK(stop == 1 && !unread() && direct_noticed("late", 0, &n) != NULL);
+    words.n = 0; learn_take(name, sizeof name, &words, &stop); direct_unlearn(); CHECK(stop == 1 && !talk_unread() && direct_noticed("late", 0, &n) != NULL);
     learn_from("I like tea"); learn_done(1, words.n); CHECK(!strcmp(to_learn.p, "- I like tea\n"));
-    direct_unlearn(); CHECK(!unread());
+    direct_unlearn(); CHECK(!talk_unread());
     /* 6,000 bytes: the oldest lines go, whole */
     for (int i = 0; i < 200; i++) { char q[60]; snprintf(q, sizeof q, "sentence %03d, which is about fifty bytes long ....", i); learn_from(q); }
     CHECK(to_learn.n <= LEARN_MAX && to_learn.n > LEARN_MAX - 60 && !strncmp(to_learn.p, "- sentence ", 11) && strstr(to_learn.p, "- sentence 199,"));

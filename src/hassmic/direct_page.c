@@ -85,17 +85,17 @@ static int fresh_id(char id[17])            /* a word nothing had before: 0, or 
 static int put_service(struct buf *b, const struct json *j, int obj, const char *who, struct buf *own, char *err, size_t cap)
 {
     char url[256], model[100], key[KEY_MAX], label[20] = ""; int mine = json_get(j, obj, "own"), typed;
-    if (take(j, obj, "url", 1, url, sizeof url) || (url[0] && strncmp(url, "http://", 7) && strncmp(url, "https://", 8)) || strpbrk(url, "@?#")) {
+    if (conf_take(j, obj, "url", 1, url, sizeof url) || (url[0] && strncmp(url, "http://", 7) && strncmp(url, "https://", 8)) || strpbrk(url, "@?#")) {
         snprintf(err, cap, "%s: the address must start with https:// or http://", who); return -1; }
     if (!strncmp(url, "http://", 7) && !direct_home_url(url)) {     /* (as a calendar's and the phone's: direct_calendar.c, direct_phone.c) */
         snprintf(err, cap, "%s: an address outside your home network must start with https://, or everybody on the way could read the key and what is said", who); return -1; }
-    if (take(j, obj, "model", 1, model, sizeof model)) { snprintf(err, cap, "%s: that is not a model's name", who); return -1; }
-    if (take(j, obj, "key", 1, key, KEY_MAX)) { snprintf(err, cap, "%s: that is not a key", who); return -1; }
+    if (conf_take(j, obj, "model", 1, model, sizeof model)) { snprintf(err, cap, "%s: that is not a model's name", who); return -1; }
+    if (conf_take(j, obj, "key", 1, key, KEY_MAX)) { snprintf(err, cap, "%s: that is not a key", who); return -1; }
     if (url[0]) put_pair(b, "url", url);
     if (model[0]) put_pair(b, "model", model);
     if (!own || mine < 0) return 0;
     service_url(j, obj, url, sizeof url); typed = key[0] != 0;
-    if (typed ? fresh_id(label) : take(j, obj, "own", 1, label, sizeof label) || (!own_key(j, label, url, key, sizeof key) && !own_key(&conf, label, url, key, sizeof key))) {
+    if (typed ? fresh_id(label) : conf_take(j, obj, "own", 1, label, sizeof label) || (!own_key(j, label, url, key, sizeof key) && !own_key(&conf, label, url, key, sizeof key))) {
         snprintf(err, cap, "%s: its own key has to be typed again", who); return -1; }
     put_pair(b, "own", label);
     puts_(own, ",{\"url\":"); put_json(own, url); put_pair(own, "own", label); put_pair(own, "key", key); puts_(own, "}");
@@ -106,7 +106,7 @@ static int put_service(struct buf *b, const struct json *j, int obj, const char 
 /* The keys of all that J uses: the one it brings, else the one the Echo has for that address, and OWN.  Others are forgotten */
 static void put_keys(struct buf *b, const struct json *j, const struct buf *own)
 {
-    char url[256], had[256], key[KEY_MAX]; struct use u[USES]; int n = 0, k = 0, all = uses(j, u);
+    char url[256], had[256], key[KEY_MAX]; struct use u[USES]; int n = 0, k = 0, all = conf_uses(j, u);
     for (int i = 0; i < all; i++) if (json_get(j, u[i].o, "own") < 0) u[n++] = u[i];
     puts_(b, ",\"keys\":[");
     for (int i = 0, old; i < n; i++) {
@@ -125,7 +125,7 @@ static void put_keys(struct buf *b, const struct json *j, const struct buf *own)
 static int put_live(struct buf *b, const struct json *j, int l, const char *who, const char *api, int *wakes, char *err, size_t cap)
 {
     static const char *const key[] = { "service", "model", "voice", "wake" }; char v[4][100]; int on = json_bool(j, json_get(j, l, "on"), 0);
-    for (int i = 0; i < 4; i++) if (take(j, l, key[i], 1, v[i], i == 1 ? 100 : 64)) { snprintf(err, cap, "%s: that is not a live %s", who, i == 3 ? "wake word" : key[i]); return -1; }
+    for (int i = 0; i < 4; i++) if (conf_take(j, l, key[i], 1, v[i], i == 1 ? 100 : 64)) { snprintf(err, cap, "%s: that is not a live %s", who, i == 3 ? "wake word" : key[i]); return -1; }
     if (!strcmp(api, "anthropic") || !live_named(v[0])) { snprintf(err, cap, "%s cannot talk live", who); return -1; }
     if (on && v[3][0] && ++*wakes > 1) { snprintf(err, cap, "only one AI can have a wake word of its own"); return -1; }
     puts_(b, on ? ",\"live\":{\"on\":true" : ",\"live\":{\"on\":false");
@@ -141,7 +141,7 @@ static int put_voices(struct buf *b, const struct json *j, int o, const char *wh
     char at[256], voice[64]; int n = 0;
     if (json_type(j, o) != J_OBJ) return 0;
     for (int k = json_first(j, o); k >= 0; k = json_next(j, o, json_next(j, o, k))) {
-        if (n == VOICES_MAX || j->t[k].end - j->t[k].start >= (int)sizeof at || !json_str(j, k, at, sizeof at) || strncmp(at, "http", 4) || take(j, o, at, 1, voice, sizeof voice)) { snprintf(err, cap, "%s: that is not a voice", who); return -1; }
+        if (n == VOICES_MAX || j->t[k].end - j->t[k].start >= (int)sizeof at || !json_str(j, k, at, sizeof at) || strncmp(at, "http", 4) || conf_take(j, o, at, 1, voice, sizeof voice)) { snprintf(err, cap, "%s: that is not a voice", who); return -1; }
         if (!voice[0]) continue;
         puts_(b, n++ ? "," : ",\"voices\":{"); put_json(b, at); puts_(b, ":"); put_json(b, voice);
     }
@@ -153,9 +153,9 @@ static int put_voices(struct buf *b, const struct json *j, int o, const char *wh
 static int put_route(struct buf *b, const struct json *j, int r, struct buf *own, char names[][64], int *nn, int *wakes, char *err, size_t cap)
 {
     char title[80], api[16], effort[16]; int k = 0;
-    if (take(j, r, "title", 0, title, sizeof title) || !title[0]) { snprintf(err, cap, "every AI needs a title of at most 79 letters"); return -1; }
-    if (take(j, r, "api", 1, api, sizeof api) || (strcmp(api, "anthropic") && strcmp(api, "openai"))) { snprintf(err, cap, "%s: unknown kind of service", title); return -1; }
-    if (take(j, r, "effort", 1, effort, sizeof effort)) { snprintf(err, cap, "%s: unknown effort", title); return -1; }
+    if (conf_take(j, r, "title", 0, title, sizeof title) || !title[0]) { snprintf(err, cap, "every AI needs a title of at most 79 letters"); return -1; }
+    if (conf_take(j, r, "api", 1, api, sizeof api) || (strcmp(api, "anthropic") && strcmp(api, "openai"))) { snprintf(err, cap, "%s: unknown kind of service", title); return -1; }
+    if (conf_take(j, r, "effort", 1, effort, sizeof effort)) { snprintf(err, cap, "%s: unknown effort", title); return -1; }
     if (json_get(j, r, "model") < 0 || !j->t[json_get(j, r, "model")].end || json_streq(j, json_get(j, r, "model"), "")) { snprintf(err, cap, "%s: which model?", title); return -1; }
     puts_(b, "{\"title\":"); put_json(b, title); put_pair(b, "api", api);
     if (effort[0]) put_pair(b, "effort", effort);
@@ -166,8 +166,8 @@ static int put_route(struct buf *b, const struct json *j, int r, struct buf *own
     JSON_EACH(j, json_get(j, r, "names"), t) {
         char *n = names[*nn];
         if (k == NAMES_MAX) { snprintf(err, cap, "%s: at most %d names", title, NAMES_MAX); return -1; }
-        if (json_type(j, t) != J_STR || j->t[t].end - j->t[t].start > 60 || !json_str(j, t, n, 64) || !*skip(n)) { snprintf(err, cap, "%s: a name must be a word or a few, of at most 60 letters", title); return -1; }
-        for (int i = 0; i < *nn; i++) { const char *a = after(n, names[i]); if (a && !*a) { snprintf(err, cap, "two AIs have the name \"%s\"", n); return -1; } }
+        if (json_type(j, t) != J_STR || j->t[t].end - j->t[t].start > 60 || !json_str(j, t, n, 64) || !*word_start(n)) { snprintf(err, cap, "%s: a name must be a word or a few, of at most 60 letters", title); return -1; }
+        for (int i = 0; i < *nn; i++) { const char *a = after_name(n, names[i]); if (a && !*a) { snprintf(err, cap, "two AIs have the name \"%s\"", n); return -1; } }
         if (k++) puts_(b, ",");
         put_json(b, n); ++*nn;
     }
@@ -181,13 +181,13 @@ static int put_route(struct buf *b, const struct json *j, int r, struct buf *own
 static int put_connection(struct buf *b, const struct json *j, int o, char *err, size_t cap)
 {
     char title[64], url[256], tool[136], key[KEY_MAX], keep_[20], now[256], was[256]; int n = 0;
-    if (take(j, o, "title", 0, title, sizeof title) || !title[0]) { snprintf(err, cap, "every connection needs a title of at most 63 letters"); return -1; }
-    if (take(j, o, "url", 1, url, sizeof url) || !url[0]) { snprintf(err, cap, "%s: which address?", title); return -1; }
+    if (conf_take(j, o, "title", 0, title, sizeof title) || !title[0]) { snprintf(err, cap, "every connection needs a title of at most 63 letters"); return -1; }
+    if (conf_take(j, o, "url", 1, url, sizeof url) || !url[0]) { snprintf(err, cap, "%s: which address?", title); return -1; }
     puts_(b, "{\"title\":"); put_json(b, title); puts_(b, json_bool(j, json_get(j, o, "on"), 1) ? ",\"on\":true" : ",\"on\":false");
     if (put_service(b, j, o, title, NULL, err, cap)) return -1;
-    take(j, o, "key", 1, key, sizeof key);
-    if (!key[0] && !take(j, o, "keep", 1, keep_, sizeof keep_) && !strncmp(keep_, "connection-", 11)) {
-        int e = entry(keep_);
+    conf_take(j, o, "key", 1, key, sizeof key);
+    if (!key[0] && !conf_take(j, o, "keep", 1, keep_, sizeof keep_) && !strncmp(keep_, "connection-", 11)) {
+        int e = conf_entry(keep_);
         if (e >= 0) conf_str(e, "key", "", key, sizeof key);
         if (key[0] && strcmp(service_url(j, o, now, sizeof now), service_url(&conf, e, was, sizeof was))) {
             crypto_wipe(key, sizeof key); snprintf(err, cap, "%s: a new address takes its token again", title); return -1; }
@@ -232,11 +232,11 @@ static int save(const char *text, int theirs, char *err, size_t cap)       /* TH
     state_path(p, sizeof p, "direct.json"); const int first = access(p, F_OK) != 0;
     if (first || conf_load()) conf_free();       /* (it has the keys that stay) */
     /* A save says all of it, so it must have begun with what is saved now: else it would undo what another page changed */
-    if (!theirs && strcmp(conf_str(0, "rev", "", had, sizeof had), field(&j, 0, "rev", "", rev, sizeof rev))) {
+    if (!theirs && strcmp(conf_str(0, "rev", "", had, sizeof had), field_str(&j, 0, "rev", "", rev, sizeof rev))) {
         snprintf(err, cap, "these settings were changed on another page meanwhile, so nothing was saved"); rc = -2; goto out; }
     if (fresh_id(rev)) { snprintf(err, cap, "could not be saved: no random numbers"); goto out; }
-    nold = uses(&conf, u);
-    for (int i = 0; i < nold; i++) id_of(u[i], old[i]);
+    nold = conf_uses(&conf, u);
+    for (int i = 0; i < nold; i++) use_id_of(u[i], old[i]);
     static const char *const who[] = { "Listening", "Speaking" }, *const extra[] = { "language", "voice" };
     puts_(&b, "{\"version\":1"); put_pair(&b, "rev", rev);
     if (json_get(&j, 0, "connections") >= 0 && json_get(&j, 0, "routes") < 0) {        /* these alone: all else stays as it is saved */
@@ -249,13 +249,13 @@ static int save(const char *text, int theirs, char *err, size_t cap)       /* TH
         goto write;
     }
     for (int i = 0; i < 2; i++) {
-        int o = json_get(&j, 0, parts[i]);
-        if (take(&j, o, extra[i], 1, v, sizeof v)) { snprintf(err, cap, "%s: that is not a %s", who[i], extra[i]); goto out; }
-        puts_(&b, ",\""); puts_(&b, parts[i]); puts_(&b, "\":{\"api\":\"openai\"");
+        int o = json_get(&j, 0, part_names[i]);
+        if (conf_take(&j, o, extra[i], 1, v, sizeof v)) { snprintf(err, cap, "%s: that is not a %s", who[i], extra[i]); goto out; }
+        puts_(&b, ",\""); puts_(&b, part_names[i]); puts_(&b, "\":{\"api\":\"openai\"");
         if (v[0]) put_pair(&b, extra[i], v);
         if (put_service(&b, &j, o, who[i], &own, err, cap)) goto out;
         if ((o = json_get(&j, o, "backup")) >= 0) {
-            if (take(&j, o, extra[i], 1, v, sizeof v)) { snprintf(err, cap, "%s: that is not a %s", who[i], extra[i]); goto out; }
+            if (conf_take(&j, o, extra[i], 1, v, sizeof v)) { snprintf(err, cap, "%s: that is not a %s", who[i], extra[i]); goto out; }
             puts_(&b, ",\"backup\":{\"api\":\"openai\"");
             if (v[0]) put_pair(&b, extra[i], v);
             if (put_service(&b, &j, o, who[i], &own, err, cap)) goto out;
@@ -263,14 +263,14 @@ static int save(const char *text, int theirs, char *err, size_t cap)       /* TH
         }
         puts_(&b, "}");
     }
-    if (take(&j, 0, "zone", 1, v, sizeof v) || strspn(v, ZONE_SET) != strlen(v)) { snprintf(err, cap, "that is not a time zone"); goto out; }
+    if (conf_take(&j, 0, "zone", 1, v, sizeof v) || strspn(v, ZONE_SET) != strlen(v)) { snprintf(err, cap, "that is not a time zone"); goto out; }
     if (v[0]) put_pair(&b, "zone", v);
-    if (take(&j, 0, "place", 0, sys, 100)) { snprintf(err, cap, "the town is too long"); goto out; }
+    if (conf_take(&j, 0, "place", 0, sys, 100)) { snprintf(err, cap, "the town is too long"); goto out; }
     if (sys[0]) put_pair(&b, "place", sys);
     int ring = json_get(&j, 0, "ring");
     if (json_type(&j, ring) == J_OBJ) {
         char h[16], c[16];
-        if (take(&j, ring, "home", 1, h, sizeof h) || take(&j, ring, "cloud", 1, c, sizeof c) || !colour_ok(h) || !colour_ok(c)) { snprintf(err, cap, "a colour is written like #00ff40"); goto out; }
+        if (conf_take(&j, ring, "home", 1, h, sizeof h) || conf_take(&j, ring, "cloud", 1, c, sizeof c) || !colour_ok(h) || !colour_ok(c)) { snprintf(err, cap, "a colour is written like #00ff40"); goto out; }
         puts_(&b, ",\"ring\":{\"v\":1"); if (h[0]) put_pair(&b, "home", h);
         if (c[0]) put_pair(&b, "cloud", c);
         puts_(&b, "}");
@@ -295,7 +295,7 @@ write:
     if (statefile_write(p, 0600, b.p, b.n)) { snprintf(err, cap, "could not be saved: %s", strerror(errno)); goto out; }
     fprintf(stderr, "direct: settings saved, %d AI%s\n", n, n == 1 ? "" : "s");
     if (first) { pthread_mutex_lock(&core_lock); settings_first_direct(); pthread_mutex_unlock(&core_lock); }
-    pthread_mutex_lock(&note_lock); note.what = T_NONE; voice_gone[0] = 0; pthread_mutex_unlock(&note_lock);      /* it may be what was just put right */
+    pthread_mutex_lock(&note_lock); health_note.what = T_NONE; voice_gone[0] = 0; pthread_mutex_unlock(&note_lock);      /* it may be what was just put right */
     if (!conf_load()) { try_changed(old, nold); zone_tell(); own_set(); if (direct_running()) { mcp_fresh(&conf); models_look(1); wake_apply(); } }
     rc = 0;
 out:
@@ -339,12 +339,12 @@ static void clock_wait(void)
 static enum trouble try_room(int o, struct question a)
 {
     struct buf longer = { 0 }; enum trouble t; long long first = 0; a.most = 16;
-    if (!(t = with_names(THINK, o, think_as, &a)) && (first = a.read)) {
+    if (!(t = with_names(THINK, o, ask_think_as, &a)) && (first = a.read)) {
         free(a.answer); a.answer = NULL;
         puts_(&longer, a.q); puts_(&longer, " Leave out what follows, it is only to be long:");
-        for (int i = 0; i < 8; i++) { puts_(&longer, " "); puts_(&longer, always); }
+        for (int i = 0; i < 8; i++) { puts_(&longer, " "); puts_(&longer, ask_always); }
         if (!longer.bad) a.q = longer.p;
-        t = with_names(THINK, o, think_as, &a);
+        t = with_names(THINK, o, ask_think_as, &a);
         if (!t && !longer.bad && a.read < first + (long long)longer.n / 8) {        /* (a token is about 4 bytes) */
             fprintf(stderr, "direct: a question is cut: %lld tokens, and %lld with %zu bytes more\n", first, a.read, longer.n); t = T_ROOM;
         }
@@ -360,7 +360,7 @@ static enum trouble try_ai(int o)
     struct question a = { .q = "Say hello in one short sentence.", .who = unknown ? FOR_TURN : 0, .did = &did, .try_ = 1 };
     if (unknown && direct_running()) mcp_fresh(&conf);
     if (unknown) t = try_room(o, a);
-    if (!t) { said[0] = 0; t = with_names(THINK, o, think_as, &a); }
+    if (!t) { fault_said[0] = 0; t = with_names(THINK, o, ask_think_as, &a); }
     free(a.answer); buf_free(&did);
     return t;
 }
@@ -370,11 +370,11 @@ static enum trouble try_one(struct use u)
     enum trouble t = T_ODD; size_t bytes = 0;
     names_forget(part_of(u.as), u.o);
     if (!strcmp(u.as, "listen")) {
-        char text[300]; int16_t *pcm = calloc(RATE, sizeof *pcm);       /* a second of silence: whether it answers, not what it hears */
-        if (pcm) t = transcribe(u.o, pcm, RATE, text, sizeof text);
+        char text[300]; int16_t *pcm = calloc(MIC_RATE, sizeof *pcm);       /* a second of silence: whether it answers, not what it hears */
+        if (pcm) t = transcribe(u.o, pcm, MIC_RATE, text, sizeof text);
         free(pcm);
     } else if (!strcmp(u.as, "speak")) {
-        t = voice_it(u.o, "Hello.", count, &bytes);
+        t = ask_voice(u.o, "Hello.", count, &bytes);
         if (!t && bytes < SPEECH_RATE / 10) t = T_ODD;
     } else if (!strcmp(u.as, "live")) {
         if (direct_running()) mcp_fresh(&conf);         /* with all that a conversation is given */
@@ -386,17 +386,17 @@ static enum trouble try_one(struct use u)
 /* the first of WANTED, by the settings as they are now: it may be in them no longer */
 static void try_next(void)
 {
-    struct timespec a, b; struct use u[USES]; use_id want, id; char who[80]; int n = conf_load() ? 0 : uses(&conf, u), i = 0;
+    struct timespec a, b; struct use u[USES]; use_id want, id; char who[80]; int n = conf_load() ? 0 : conf_uses(&conf, u), i = 0;
     pthread_mutex_lock(&tried_lock); memcpy(want, wanted[0], sizeof want); pthread_mutex_unlock(&tried_lock);
-    while (i < n && (id_of(u[i], id), memcmp(id, want, sizeof id))) i++;
+    while (i < n && (use_id_of(u[i], id), memcmp(id, want, sizeof id))) i++;
     if (i < n) {
-        said[0] = 0;
+        fault_said[0] = 0;
         clock_gettime(CLOCK_MONOTONIC, &a); enum trouble t = try_one(u[i]); clock_gettime(CLOCK_MONOTONIC, &b);
         did_go(u[i], t, (long)((b.tv_sec - a.tv_sec) * 1000 + (b.tv_nsec - a.tv_nsec) / 1000000));
         if (!t) {                           /* the last trouble was its own: over */
             if (!strcmp(u[i].as, "listen") || !strcmp(u[i].as, "speak")) snprintf(who, sizeof who, "%s", u[i].as[0] == 'l' ? "Listening" : "Speaking");
             else conf_str(u[i].o, "title", "that AI", who, sizeof who);
-            pthread_mutex_lock(&note_lock); if (!strcmp(note.who, who)) note.what = T_NONE; pthread_mutex_unlock(&note_lock);
+            pthread_mutex_lock(&note_lock); if (!strcmp(health_note.who, who)) health_note.what = T_NONE; pthread_mutex_unlock(&note_lock);
         }
     }
     conf_free();
@@ -435,9 +435,9 @@ static int want(const use_id id)
  * what the settings had before */
 static void try_changed(use_id *old, int nold)
 {
-    struct use u[USES]; int n = uses(&conf, u); char v[KEY_MAX]; use_id id;
+    struct use u[USES]; int n = conf_uses(&conf, u); char v[KEY_MAX]; use_id id;
     for (int i = 0; i < n; i++) {
-        id_of(u[i], id);
+        use_id_of(u[i], id);
         if (id_in(old, nold, id) >= 0 || (!conf_str(u[i].o, "url", "", v, sizeof v)[0] && !service_key(u[i].o, v, sizeof v)[0]) || (!strcmp(u[i].as, "live") && live_of(u[i].o) < 0)) continue;
         pthread_mutex_lock(&tried_lock); int k = tried_at(id), works = k >= 0 && !tried[k].what; pthread_mutex_unlock(&tried_lock);
         if (!works) want(id);
@@ -447,10 +447,10 @@ static void try_changed(use_id *old, int nold)
 
 int direct_try(const char *what)
 {
-    use_id id; int rc = conf_load(), link = !strncmp(what, "connection-", 11), e = rc || link ? -1 : entry(what);
+    use_id id; int rc = conf_load(), link = !strncmp(what, "connection-", 11), e = rc || link ? -1 : conf_entry(what);
     if (link) rc = rc ? -1 : mcp_try(&conf, atoi(what + 11));
     else if (e < 0) rc = -1;
-    else { id_of((struct use){ !strncmp(what, "live-", 5) ? "live" : !strncmp(what, "listen", 6) ? "listen" : !strncmp(what, "speak", 5) ? "speak" : "ai", e }, id); rc = want(id); }
+    else { use_id_of((struct use){ !strncmp(what, "live-", 5) ? "live" : !strncmp(what, "listen", 6) ? "listen" : !strncmp(what, "speak", 5) ? "speak" : "ai", e }, id); rc = want(id); }
     conf_free();
     return rc;
 }
@@ -468,7 +468,7 @@ int direct_speech(const char *where)
 /* "tried": how U did last, null while nobody knows */
 static void status_tried(struct buf *b, const char *key, struct use u)
 {
-    use_id id; char v[60]; id_of(u, id);
+    use_id id; char v[60]; use_id_of(u, id);
     puts_(b, ",\""); puts_(b, key); puts_(b, "\":");
     pthread_mutex_lock(&tried_lock);
     int i = tried_at(id);
@@ -516,7 +516,7 @@ char *direct_status(void)
     if (access(p, F_OK) || conf_load()) conf_free();
     if (direct_running()) models_look(0);
     puts_(&b, "{\"direct\":"); puts_(&b, direct_running() ? "true" : "false");
-    put_pair(&b, "usual_prompt", prompt);
+    put_pair(&b, "usual_prompt", ask_prompt);
     int any = conf.t != NULL;
     put_pair(&b, "rev", any ? conf_str(0, "rev", "", v, sizeof v) : "");
     put_pair(&b, "prompt", any ? conf_str(0, "prompt", "", v, sizeof v) : "");
@@ -528,9 +528,9 @@ char *direct_status(void)
     puts_(&b, ",\"serves\":"); puts_(&b, serve_on() ? "true" : "false");
     put_pair(&b, "wish", speech_wish() == 1 ? "home" : speech_wish() == 0 ? "cloud" : "");
     for (int i = 0; i < 2; i++) {
-        int o = any ? json_get(&conf, 0, parts[i]) : -1, k = any ? json_get(&conf, o, "backup") : -1;
-        puts_(&b, i ? ",\"speak\":" : ",\"listen\":"); status_service(&b, (struct use){ parts[i], o }); puts_(&b, at_home(o) ? ",\"home\":true" : ",\"home\":false");
-        if (k >= 0) { puts_(&b, ",\"backup\":"); status_service(&b, (struct use){ parts[i], k }); puts_(&b, at_home(k) ? ",\"home\":true}" : ",\"home\":false}"); }
+        int o = any ? json_get(&conf, 0, part_names[i]) : -1, k = any ? json_get(&conf, o, "backup") : -1;
+        puts_(&b, i ? ",\"speak\":" : ",\"listen\":"); status_service(&b, (struct use){ part_names[i], o }); puts_(&b, at_home(o) ? ",\"home\":true" : ",\"home\":false");
+        if (k >= 0) { puts_(&b, ",\"backup\":"); status_service(&b, (struct use){ part_names[i], k }); puts_(&b, at_home(k) ? ",\"home\":true}" : ",\"home\":false}"); }
         puts_(&b, "}");
     }
     puts_(&b, ",\"services\":"); catalog_put(&b);
@@ -552,10 +552,10 @@ char *direct_status(void)
     puts_(&b, ",\"connections\":"); mcp_status(&conf, &b);
     puts_(&b, ",\"trouble\":");
     pthread_mutex_lock(&note_lock);
-    if (note.what == T_NONE) puts_(&b, "null");
+    if (health_note.what == T_NONE) puts_(&b, "null");
     else {
-        snprintf(v, sizeof v, "{\"ago_s\":%ld", (long)(mono() - note.at)); puts_(&b, v);
-        put_pair(&b, "what", troubles[note.what].id); put_pair(&b, "who", note.who); put_pair(&b, "said", note.said); puts_(&b, "}");
+        snprintf(v, sizeof v, "{\"ago_s\":%ld", (long)(mono() - health_note.at)); puts_(&b, v);
+        put_pair(&b, "what", troubles[health_note.what].id); put_pair(&b, "who", health_note.who); put_pair(&b, "said", health_note.said); puts_(&b, "}");
     }
     put_pair(&b, "voice_gone", voice_gone);
     pthread_mutex_unlock(&note_lock);
@@ -567,7 +567,7 @@ char *direct_status(void)
 
 char *direct_models(void)
 {
-    struct buf b = { 0 }; struct use u[USES]; char at[256], was[256]; int n = conf_load() ? 0 : uses(&conf, u), k = 0;
+    struct buf b = { 0 }; struct use u[USES]; char at[256], was[256]; int n = conf_load() ? 0 : conf_uses(&conf, u), k = 0;
     if (n) models_look(0);
     puts_(&b, "{");
     for (int i = 0, old; i < n; i++) {

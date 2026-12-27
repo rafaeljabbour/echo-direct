@@ -4,7 +4,7 @@
  * settings page writes (direct_save, web.c /api/direct) and which is read anew for each request (docs/direct.md).
  *
  * Threads: main.c calls start, audio, end, stop and cancel with core_lock held, so none of them may wait for a server.
- * They leave a job for the one worker thread here, which holds the lock only to look at or change the run.  `gen`
+ * They leave a job for the one worker thread here, which holds the lock only to look at or change the run.  `run_gen`
  * counts runs: a worker whose run was given up meanwhile finds another number and drops what it has. */
 #include <errno.h>
 #include <ctype.h>
@@ -82,7 +82,7 @@ enum { JOB_NONE, JOB_ANSWER, JOB_SILENCE };
 static pthread_cond_t wake_worker;          /* by CLOCK_MONOTONIC: the time of day may be put back meanwhile (direct_start) */
 static int job;
 static int look;                            /* a request began: look_ahead */
-unsigned gen;
+unsigned run_gen;
 static int early_at, early_n, early_on;     /* the talker's frames at the pause whose words are wanted, 0 none; how many in this request; 1: the worker is at it */
 volatile int stop_run;               /* the worker's request under way ends within 250 ms (http.h).  By stop_set and stop_is */
 static volatile int own_stop;               /* the translation under way ends (own_thread) */
@@ -93,7 +93,7 @@ static int by_word;                         /* it began this run */
 static int alone;                           /* it began with the button or the page, which no other Echo hears; what follows goes on from that */
 static int follows;                         /* this run is the answer to a question of the AI's: how many in a row, 0 no */
 
-static void drop(void) { gen++; job = JOB_NONE; mic_open = 0; buf_free(&mic); stop_set(&stop_run, 1); live_cancel(); }
+static void drop(void) { run_gen++; job = JOB_NONE; mic_open = 0; buf_free(&mic); stop_set(&stop_run, 1); live_cancel(); }
 static int early_good(void) { return early_at && early_at == core_talker_heard(); }      /* nothing was said since */
 static long long ended;                     /* when the request did (limit_now) */
 static void submit(int what) { mic_open = 0; job = what; ended = limit_now(); stop_set(&stop_run, !(early_on && early_good())); pthread_cond_signal(&wake_worker); }     /* (all that runs now is look_ahead and early_words) */
@@ -117,15 +117,15 @@ static void audio(const void *pcm, size_t len)
 {
     if (!mic_open) return;
     put(&mic, pcm, len);
-    const size_t n = mic.n / 2, lead = LEAD_IN_MS * RATE / 1000, open = n > lead ? n - lead : 0;       /* open: how long the microphone is */
-    if (by_word && open >= RATE * 3 / 2 && core_talker_heard() < 5) { mic.n = 0; submit(JOB_ANSWER); }     /* that word alone: a conversation, and nothing said yet */
-    else if (open >= (size_t)SILENCE_S * RATE && core_talker_heard() < HEARD_MIN) {
+    const size_t n = mic.n / 2, lead = LEAD_IN_MS * MIC_RATE / 1000, open = n > lead ? n - lead : 0;       /* open: how long the microphone is */
+    if (by_word && open >= MIC_RATE * 3 / 2 && core_talker_heard() < 5) { mic.n = 0; submit(JOB_ANSWER); }     /* that word alone: a conversation, and nothing said yet */
+    else if (open >= (size_t)SILENCE_S * MIC_RATE && core_talker_heard() < HEARD_MIN) {
         /* A short command said under the wake sound ("Alexa, louder") is not counted as the talker's, as it may be that sound's echo: speech to text can tell */
         const int under = core_talker_under(), maybe = core_talker_heard() + under >= HEARD_MIN;
         if (maybe) LOGT(LOG_REQUESTS, "direct: nobody spoke but perhaps under the wake sound (%d ms): written down to see\n", under * 10);
         submit(maybe ? JOB_ANSWER : JOB_SILENCE);
     }
-    else if (n >= (size_t)REQUEST_S * RATE || mic.bad) submit(JOB_ANSWER);
+    else if (n >= (size_t)REQUEST_S * MIC_RATE || mic.bad) submit(JOB_ANSWER);
     else pausing();
 }
 static void end(void) { if (mic_open) submit(JOB_ANSWER); }
@@ -137,7 +137,7 @@ static use_id asker;                        /* the AI that asked last.  The work
 static int route_for(const char *text, int follow, const char **rest)
 {
     int routes = json_get(&conf, 0, "routes"), usual = json_first(&conf, routes); use_id id;
-    if (follow) JSON_EACH(&conf, routes, r) if (id_of((struct use){ "ai", r }, id), !memcmp(id, asker, sizeof id)) usual = r;
+    if (follow) JSON_EACH(&conf, routes, r) if (use_id_of((struct use){ "ai", r }, id), !memcmp(id, asker, sizeof id)) usual = r;
     return route_of(text, usual, rest);
 }
 static void ready_for(const char *text, int follow)
@@ -156,10 +156,10 @@ static void look_ahead(int follow)
     int say = service_of(SAY, &then); if (!speech_of(say)->way->open) wire_ready(service_url(&conf, say, at, sizeof at), stopper);
     for (int i = 0; i < 2; i++) { int b, a = choice_of(i, &b); if (b >= 0 && (at_home(a) || is_down(a))) service_url(&conf, a, u[i], sizeof u[i]); }
     for (int i = 0; i < 2; i++) {
-        if (!u[i][0] || (i && !strcmp(u[0], u[1])) || rests(u[i])) continue;
+        if (!u[i][0] || (i && !strcmp(u[0], u[1])) || health_rests(u[i])) continue;
         long long began = limit_now(); int there = wire_there(u[i], stopper);
         if (!there && *stopper && limit_now() - began < THERE_MS) return;
-        if (mark(u[i], there, 0)) fprintf(stderr, "direct: %s: its service %s\n", parts[i], there ? "answers again" : "does not answer, the other one is asked first");
+        if (health_mark(u[i], there, 0)) fprintf(stderr, "direct: %s: its service %s\n", part_names[i], there ? "answers again" : "does not answer, the other one is asked first");
     }
 }
 /* the ring's colour while the Echo thinks and speaks: where speech goes; -1 the usual look */
@@ -168,7 +168,7 @@ static int colour_of(int home)
     char c[16]; unsigned v; conf_str(json_get(&conf, 0, "ring"), home ? "home" : "cloud", "", c, sizeof c);
     return c[0] == '#' && sscanf(c + 1, "%6x", &v) == 1 ? (int)v : -1;
 }
-void colour(unsigned run, int home) { int c = colour_of(home); pthread_mutex_lock(&core_lock); if (run == gen) core_tint(c); pthread_mutex_unlock(&core_lock); }
+void run_colour(unsigned run, int home) { int c = colour_of(home); pthread_mutex_lock(&core_lock); if (run == run_gen) core_tint(c); pthread_mutex_unlock(&core_lock); }
 
 /* ---------------------------------------------------------------- what the tools are told of the services */
 
@@ -177,15 +177,15 @@ void colour(unsigned run, int home) { int c = colour_of(home); pthread_mutex_loc
 void services_tell(struct buf *b)
 {
     static const char *const list[] = { "\"works\":[", "],\"fails\":[", "],\"not_used_yet\":[" }, *const does[] = { "listening", "speaking", "answers", "live conversation" };
-    struct use u[USES]; int mine = conf_need(), n = conf.t ? uses(&conf, u) : 0;
+    struct use u[USES]; int mine = conf_need(), n = conf.t ? conf_uses(&conf, u) : 0;
     for (int l = 0; l < 3; l++) {
         int some = 0; puts_(b, list[l]);
         for (int i = 0; i < n; i++) {
-            char who[80], what[120], why[OWN_MAX]; use_id id; int part = part_of(u[i].as), speech = part == HEAR || part == SAY; id_of(u[i], id);
+            char who[80], what[120], why[OWN_MAX]; use_id id; int part = part_of(u[i].as), speech = part == HEAR || part == SAY; use_id_of(u[i], id);
             pthread_mutex_lock(&tried_lock); int k = tried_at(id); enum trouble t = k < 0 ? T_NONE : tried[k].what; pthread_mutex_unlock(&tried_lock);
             if (l != (k < 0 ? 2 : t ? 1 : 0)) continue;
             if (speech) snprintf(who, sizeof who, "%s", at_home(u[i].o) ? "home" : speech_of(u[i].o)->id); else conf_str(u[i].o, "title", "that AI", who, sizeof who);
-            snprintf(what, sizeof what, "%s: %s%s", who, does[part], speech && u[i].o != json_get(&conf, 0, parts[part]) ? ", backup" : "");
+            snprintf(what, sizeof what, "%s: %s%s", who, does[part], speech && u[i].o != json_get(&conf, 0, part_names[part]) ? ", backup" : "");
             puts_(b, some++ ? "," : ""); if (l == 1) { puts_(b, "["); put_json(b, what); puts_(b, ","); put_json(b, own_say(why, sizeof why, part == HEAR ? troubles[t].hears : troubles[t].say, who, NULL)); puts_(b, "]"); } else put_json(b, what);
         }
         if (l < 2 && conf.t) mcp_tell(&conf, b, l == 0, some);
@@ -198,11 +198,11 @@ void services_tell(struct buf *b)
 /* The services' lists of models, in the background: about once a day, or FRESH now.  And what is suggested */
 void models_look(int fresh)
 {
-    struct use u[USES]; int n = uses(&conf, u); char base[256], key[KEY_MAX];
+    struct use u[USES]; int n = conf_uses(&conf, u); char base[256], key[KEY_MAX];
     if (!clock_synced()) return;            /* (no certificate is valid yet) */
     if (direct_running()) catalog_want();
     for (int i = 0; i < n; i++)
-        if (strcmp(u[i].as, "live") && (service_key(u[i].o, key, sizeof key)[0] || conf_str(u[i].o, "url", "", base, sizeof base)[0])) models_want(service_url(&conf, u[i].o, base, sizeof base), list_of(u[i].o), key, fresh);
+        if (strcmp(u[i].as, "live") && (service_key(u[i].o, key, sizeof key)[0] || conf_str(u[i].o, "url", "", base, sizeof base)[0])) models_want(service_url(&conf, u[i].o, base, sizeof base), model_list_of(u[i].o), key, fresh);
     crypto_wipe(key, sizeof key);
 }
 
@@ -211,7 +211,7 @@ void models_look(int fresh)
 /* The words so far, found out at a pause while the microphone is open.  When nothing more is said they are the request's, and
  * nobody waited for them; else they are dropped.  The worker's */
 static struct { unsigned gen; int at, used; size_t n; enum trouble t; char text[WORDS_MAX]; } draft;       /* n: how much of the recording it is of */
-static int early_wanted(void) { return mic_open && early_good() && !(draft.gen == gen && draft.at == early_at); }      /* core_lock held */
+static int early_wanted(void) { return mic_open && early_good() && !(draft.gen == run_gen && draft.at == early_at); }      /* core_lock held */
 /* While they are on their way no answer can begin, so the talker may as well go on */
 static int listen_on(void) { return core_talker_quiet() < PAUSE_MAX && early_good() && (early_on || early_wanted()); }
 static void early_words(const int16_t *pcm, size_t n, int follow)
@@ -219,7 +219,7 @@ static void early_words(const int16_t *pcm, size_t n, int follow)
     int then; draft.t = T_CUT; question_end = 0;
     if (!pcm || conf_load() || (at_home(service_of(HEAR, &then)) && home_ms > EARLY_MS)) return;
     mcp_fresh(&conf); models_look(0); peers_fresh(1);       /* (meanwhile) */
-    draft.t = hear(pcm, n, draft.text, sizeof draft.text, &draft.used);
+    draft.t = ask_hear(pcm, n, draft.text, sizeof draft.text, &draft.used);
     if (!draft.t) ready_for(draft.text, follow);
 }
 
@@ -230,7 +230,7 @@ static void early_words(const int16_t *pcm, size_t n, int follow)
  * count, and of the softer last words that came after them, 14 dB down, two in three are found */
 static int hushed(const int16_t *pcm, size_t from, size_t n)
 {
-    enum { STEP = RATE / 100, TENTH = 10 }; double step[TENTH] = { 0 }, sum, low = 1e18, high = 0;
+    enum { STEP = MIC_RATE / 100, TENTH = 10 }; double step[TENTH] = { 0 }, sum, low = 1e18, high = 0;
     if (from + STEP * TENTH > n) from = n < STEP * TENTH ? 0 : n - STEP * TENTH;
     for (size_t k = 0; (k + 1) * STEP <= n; k++) {
         double p = 0; for (size_t i = k * STEP; i < (k + 1) * STEP; i++) p += (double)pcm[i] * pcm[i];
@@ -245,11 +245,11 @@ static int hushed(const int16_t *pcm, size_t from, size_t n)
 /* ---------------------------------------------------------------- an answer's times, who heard it too, and what is learned of it */
 
 /* How long the parts of an answer took, for the log.  The worker's; end 0: nobody waits */
-struct pace pace;
+struct run_pace run_pace;
 
 /* A question of somebody here (no routine), kept in all three memories */
 static struct peers near, live_near;        /* the Echos that heard this conversation's wake word as well: the worker's, and those of the live one */
-static void spoke_near(const struct peers *who, const char *q, const char *did, const char *a) { remember(q, did, a); past_add(q, a); peers_turn(who, q, did, a); learn_from(q); }
+static void spoke_near(const struct peers *who, const char *q, const char *did, const char *a) { talk_remember(q, did, a); past_add(q, a); peers_turn(who, q, did, a); learn_from(q); }
 static void spoke(const char *q, const char *did, const char *a) { spoke_near(&near, q, did, a); }
 static void spoke_live(const char *q, const char *did, const char *a) { spoke_near(&live_near, q, did, a); }
 
@@ -272,7 +272,7 @@ static void learn(void)
         LOGT(LOG_REQUESTS, "direct: a conversation is over, %s looks for what is worth keeping\n", name);
         puts_(&about, what); puts_(&about, "\n\n"); notes_tell(&about); lists_tell(&about);
         a = (struct question){ .q = words.p, .who = FOR_LEARNING, .about = about.p, .did = &did };
-        done = !about.bad && !with_names(THINK, route, think_as, &a);
+        done = !about.bad && !with_names(THINK, route, ask_think_as, &a);
         free(a.answer);
     }
     learn_done(done, words.n);
@@ -310,7 +310,7 @@ static void *own_thread(void *arg)
         route = conf_load() ? -1 : json_first(&conf, json_get(&conf, 0, "routes")); good = 0;
         if (route >= 0 && !about.bad && !list.bad) {
             struct question a = { .q = list.p, .about = about.p, .did = &did };
-            t = with_names(THINK, route, think_as, &a); if (!t && a.answer) good = own_take(language, a.answer);
+            t = with_names(THINK, route, ask_think_as, &a); if (!t && a.answer) good = own_take(language, a.answer);
             fprintf(stderr, "direct: its own sentences in \"%s\": %d of %d translated%s%s\n", language, good, left, t ? ", " : "", t ? troubles[t].id : "");
             free(a.answer);
         }
@@ -347,7 +347,7 @@ static const char *after_any(const char *t, const char *names)
     while (names && *names) {
         size_t n = strcspn(names, ","); const char *a;
         snprintf(one, sizeof one, "%.*s", (int)n, names);
-        if ((a = after(t, one))) return a;
+        if ((a = after_name(t, one))) return a;
         names += n + (names[n] == ',');
     }
     return NULL;
@@ -369,8 +369,8 @@ static int partner_of(const char *text, const char **rest)
     for (int i = 0; i < 2; i++) if ((a = after_any(t, lead)) && *a) t = a;
     if (!(t = after_any(t, with)) || !*t) return -1;
     JSON_EACH(&conf, routes, r) {
-        JSON_EACH(&conf, json_get(&conf, r, "names"), k) if (json_str(&conf, k, name, sizeof name) && (*rest = after(t, name))) return r;
-        if (json_str(&conf, json_get(&conf, r, "title"), name, sizeof name) && (*rest = after(t, name))) return r;
+        JSON_EACH(&conf, json_get(&conf, r, "names"), k) if (json_str(&conf, k, name, sizeof name) && (*rest = after_name(t, name))) return r;
+        if (json_str(&conf, json_get(&conf, r, "title"), name, sizeof name) && (*rest = after_name(t, name))) return r;
     }
     JSON_EACH(&conf, routes, r)
         if (live_of(r) >= 0 && (*rest = after_any(t, live_named(conf_str(live_of(r), "service", "", service, sizeof service))))) return r;
@@ -387,7 +387,7 @@ enum trouble live_as(int route, const struct names *names, void *arg)
     const struct opening *o = arg; struct fault f; enum trouble t; int without = 0;
     char service[20], url[256], key[400], name[80], place[100], hears[100], like[100]; struct buf about = { 0 };
     conf_str(entry_of(LIVE, route), "service", "", service, sizeof service); service_url(&conf, route, url, sizeof url);
-    catalog_name(service, "listen", "model", hears, sizeof hears); memcpy(like, hears, sizeof like); lasting(url, like, HEAR, hears);
+    catalog_name(service, "listen", "model", hears, sizeof hears); memcpy(like, hears, sizeof like); model_lasting(url, like, HEAR, hears);
     told_first(&about); puts_(&about, more); if (!o->try_) put_turns(&about);
     size_t bare = about.n;
     struct live_ask a = { .service = service, .url = url, .key = service_key(route, key, sizeof key), .model = names->model, .voice = names->voice, .hears = hears, .name = conf_str(route, "title", "that AI", name, sizeof name),
@@ -407,8 +407,8 @@ enum trouble live_as(int route, const struct names *names, void *arg)
 
 /* ---------------------------------------------------------------- the worker */
 
-static int mine(unsigned run) { pthread_mutex_lock(&core_lock); int r = run == gen; pthread_mutex_unlock(&core_lock); return r; }
-static void failed(unsigned run) { pthread_mutex_lock(&core_lock); if (run == gen) core_error(); pthread_mutex_unlock(&core_lock); }
+static int mine(unsigned run) { pthread_mutex_lock(&core_lock); int r = run == run_gen; pthread_mutex_unlock(&core_lock); return r; }
+static void failed(unsigned run) { pthread_mutex_lock(&core_lock); if (run == run_gen) core_error(); pthread_mutex_unlock(&core_lock); }
 
 #define SORRY (2 * OWN_MAX)                 /* why something did not work: two sentences of the Echo's own */
 static enum own failed_as(enum trouble t, int begun) { return t == T_REACH && begun ? OWN_AI_BROKE_OFF : troubles[t].say; }
@@ -417,23 +417,23 @@ static void go_live(unsigned run, int route, const char *first, const int16_t *p
 {
     char name[80], sorry[SORRY];
     conf_str(route, "title", "that AI", name, sizeof name);
-    colour(run, at_home(route)); talks_to(name);
+    run_colour(run, at_home(route)); talks_to(name);
     live_near = near;
     enum trouble t = with_names(LIVE, route, live_as, &(struct opening){ first, pcm, n, 0 });
     if (!t) {
-        noted(T_NONE, name); did_go((struct use){ "live", route }, T_NONE, 0);
-        pthread_mutex_lock(&core_lock); if (run == gen) core_pipeline_finish(); pthread_mutex_unlock(&core_lock);
+        health_noted(T_NONE, name); did_go((struct use){ "live", route }, T_NONE, 0);
+        pthread_mutex_lock(&core_lock); if (run == run_gen) core_pipeline_finish(); pthread_mutex_unlock(&core_lock);
         return;
     }
     if (t == T_CUT || !mine(run)) return;
-    if (t == T_HERE) snprintf(sorry, sizeof sorry, "%s", said);
+    if (t == T_HERE) snprintf(sorry, sizeof sorry, "%s", fault_said);
     else {
         fprintf(stderr, "direct: live: no conversation (%s)\n", troubles[t].id);
-        if (said[0]) log_private("direct: live: %s said: %s", name, said);
-        noted(t, name); did_go((struct use){ "live", route }, t, 0);
+        if (fault_said[0]) log_private("direct: live: %s said: %s", name, fault_said);
+        health_noted(t, name); did_go((struct use){ "live", route }, t, 0);
         own_say(sorry, sizeof sorry, troubles[t].say, name, NULL);
     }
-    if (!reply(run, sorry)) failed(run);
+    if (!reply_say(run, sorry)) failed(run);
 }
 
 /* What was said after the live wake word is a "stop" for a ring or the music, and that is done: 1.  Its words are only
@@ -441,11 +441,11 @@ static void go_live(unsigned run, int route, const char *first, const int16_t *p
 static int live_stopped(unsigned run, const int16_t *pcm, size_t n)
 {
     char text[WORDS_MAX]; int used, done = 0;
-    pthread_mutex_lock(&core_lock); int may = run == gen && core_may_stop(); pthread_mutex_unlock(&core_lock);
+    pthread_mutex_lock(&core_lock); int may = run == run_gen && core_may_stop(); pthread_mutex_unlock(&core_lock);
     if (!may || !n) return 0;
-    if (hear(pcm, n, text, sizeof text, &used)) return !mine(run);      /* (nobody knows: to the AI) */
+    if (ask_hear(pcm, n, text, sizeof text, &used)) return !mine(run);      /* (nobody knows: to the AI) */
     pthread_mutex_lock(&core_lock);
-    if (run != gen) done = 1; else if (*skip(text)) done = core_transcript_stop(text);
+    if (run != run_gen) done = 1; else if (*word_start(text)) done = core_transcript_stop(text);
     pthread_mutex_unlock(&core_lock);
     return done;
 }
@@ -455,7 +455,7 @@ static int live_stopped(unsigned run, const int16_t *pcm, size_t n)
 static void answer(unsigned run, const int16_t *pcm, size_t n, int word, int known, int follow)
 {
     char text[WORDS_MAX], name[80], sorry[SORRY] = ""; const char *q; enum trouble t; int used, then;
-    pace.heard = pace.thought = limit_now(); question_end = pace.heard + patience(QUESTION_S);
+    run_pace.heard = run_pace.thought = limit_now(); question_end = run_pace.heard + patience(QUESTION_S);
     if (conf_load()) { failed(run); return; }
     if (word) JSON_EACH(&conf, json_get(&conf, 0, "routes"), r)
         if (conf_str(live_of(r), "wake", "", name, sizeof name)[0]) {
@@ -463,21 +463,21 @@ static void answer(unsigned run, const int16_t *pcm, size_t n, int word, int kno
             if (!live_stopped(run, pcm, n)) go_live(run, r, NULL, pcm, n);
             return;
         }
-    colour(run, at_home(service_of(HEAR, &then)));
+    run_colour(run, at_home(service_of(HEAR, &then)));
     mcp_fresh(&conf); models_look(0); peers_fresh(1);       /* while the words are being found out */
-    if (known) { t = draft.t; used = draft.used; snprintf(text, sizeof text, "%s", draft.text); } else t = hear(pcm, n, text, sizeof text, &used);
-    pace.heard = pace.thought = limit_now();
+    if (known) { t = draft.t; used = draft.used; snprintf(text, sizeof text, "%s", draft.text); } else t = ask_hear(pcm, n, text, sizeof text, &used);
+    run_pace.heard = run_pace.thought = limit_now();
     if (t) {
-        noted(t, "Listening");
+        health_noted(t, "Listening");
         if (t == T_CUT || !mine(run)) return;
         own_say(sorry, sizeof sorry, troubles[t].hears, NULL, NULL);       /* (the voice may be another service) */
-        if (!reply(run, sorry)) failed(run);
+        if (!reply_say(run, sorry)) failed(run);
         return;
     }
-    colour(run, at_home(used));
+    run_colour(run, at_home(used));
     pthread_mutex_lock(&core_lock);
-    int go = run == gen;
-    if (go && !*skip(text)) { core_no_speech(); go = 0; }
+    int go = run == run_gen;
+    if (go && !*word_start(text)) { core_no_speech(); go = 0; }
     else if (go && core_transcript(text)) { screen_words(SCREEN_WORDS_RUN, NULL); go = 0; }     /* "stop": done, and the run is over */
     else if (go) screen_words(SCREEN_WORDS_HEARD, text);
     pthread_mutex_unlock(&core_lock);
@@ -487,7 +487,7 @@ static void answer(unsigned run, const int16_t *pcm, size_t n, int word, int kno
     if (route >= 0 && live_of(route) >= 0) { mcp_fresh(&conf); go_live(run, route, *q ? text : NULL, NULL, 0); return; }
     if (route >= 0 && !*q) {                /* nothing but its name, and it cannot */
         own_say(sorry, sizeof sorry, json_get(&conf, route, "live") >= 0 ? OWN_LIVE_OFF : OWN_LIVE_NOT, conf_str(route, "title", "that AI", name, sizeof name), NULL);
-        if (!reply(run, sorry)) failed(run);
+        if (!reply_say(run, sorry)) failed(run);
         return;
     }
     if (route < 0) route = route_for(text, follow, &q);
@@ -496,16 +496,16 @@ static void answer(unsigned run, const int16_t *pcm, size_t n, int word, int kno
     conf_str(route, "title", "that AI", name, sizeof name);
     LOGT(LOG_REQUESTS, "direct: asking %s\n", name);
     speaker = route; early_open(); talks_to(name);
-    struct buf did = { 0 }; struct telling w = { .run = run, .screen = 1 }; char *a = think(route, q, 1, &did, &w, &t);
+    struct buf did = { 0 }; struct telling w = { .run = run, .screen = 1 }; char *a = ask_think(route, q, 1, &did, &w, &t);
     int on = mine(run);
-    if (on) { noted(t, name); did_go((struct use){ "ai", route }, t, 0); }
+    if (on) { health_noted(t, name); did_go((struct use){ "ai", route }, t, 0); }
     if (on && !a) {
         size_t k = did.n ? strlen(own_say(sorry, OWN_MAX, OWN_HALF_DONE, NULL, NULL)) : 0;
         if (k) sorry[k++] = ' ';
-        own_say(sorry + k, sizeof sorry - k, failed_as(t, told(&w)), name, NULL);
+        own_say(sorry + k, sizeof sorry - k, failed_as(t, tell_began(&w)), name, NULL);
     }
-    char *heard = NULL; const int some = told(&w);
-    if (a || some) id_of((struct use){ "ai", route }, asker);
+    char *heard = NULL; const int some = tell_began(&w);
+    if (a || some) use_id_of((struct use){ "ai", route }, asker);
     if (!tell_end(&w, a, on ? sorry : "", a && follow < ASKS, &heard) && on) failed(run);
     if (did.n || some || (on && a)) spoke(q, did.bad ? NULL : did.p, heard ? heard : "");
     if (a || some) usage_add(name, 1, 0);   /* also one that nobody waited for: it was asked.  (Not before it is said: it is flash) */
@@ -522,8 +522,8 @@ static void live_over(const char *name, long seconds, const struct fault *f)
     char words[400]; enum trouble t = f ? fault_trouble(f) : T_NONE;
     usage_add(name, 0, seconds);
     if (t == T_NONE || t == T_CUT) return;
-    if (said[0]) log_private("direct: live: %s said: %s", name, said);
-    noted(t, name);
+    if (fault_said[0]) log_private("direct: live: %s said: %s", name, fault_said);
+    health_noted(t, name);
     own_say(words, sizeof words, failed_as(t, 1), name, NULL);
     plans_say(ITEM_NOTE, words);
 }
@@ -539,15 +539,15 @@ static int carry_out(unsigned run, const char *words, int *aloud)
     LOGT(LOG_REQUESTS, "direct: a routine, asking %s\n", name);
     snprintf(whole, sizeof whole, "(The user planned this earlier, and now is its time. Do it now and say what there is to say. Nobody can answer, so ask nothing.) %s", q);
     speaker = route; early_open();
-    struct telling w = { .run = run, .screen = 1 }; char *a = think(route, whole, 1, &did, &w, &t);
-    const int some = told(&w); int on = mine(run), over = on || did.n || some;
+    struct telling w = { .run = run, .screen = 1 }; char *a = ask_think(route, whole, 1, &did, &w, &t);
+    const int some = tell_began(&w); int on = mine(run), over = on || did.n || some;
     if (on) {
-        noted(t, name); did_go((struct use){ "ai", route }, t, 0);
+        health_noted(t, name); did_go((struct use){ "ai", route }, t, 0);
         if (!a) { size_t k = strlen(own_say(sorry, SORRY, failed_as(t, some), name, NULL)); sorry[k++] = ' '; own_say(sorry + k, sizeof sorry - k, OWN_PLANNED, q, NULL); }
     }
     char *heard = NULL;
     if (on || some) *aloud = tell_end(&w, a, on ? sorry : "", 0, &heard) || !mine(run) || (a && !*a);
-    if (did.n || some || (on && a)) remember(q, did.bad ? NULL : did.p, heard ? heard : "");
+    if (did.n || some || (on && a)) talk_remember(q, did.bad ? NULL : did.p, heard ? heard : "");
     if (a || some) usage_add(name, 1, 0);
     early_drop(); buf_free(&did); free(heard); free(a);
     return over;
@@ -559,8 +559,8 @@ static int name_voice(const char *text, struct buf *pcm)
 {
     static const int never = 0; enum trouble t = T_ODD; int then = -1, o; stopper = &never;
     if (!conf_load()) {
-        o = service_of(SAY, &then); hurry = then >= 0; t = voice_it(o, text, name_data, pcm); hurry = 0;
-        if (t && then >= 0) { pcm->n = 0; t = voice_it(then, text, name_data, pcm); }
+        o = service_of(SAY, &then); ask_hurry = then >= 0; t = ask_voice(o, text, name_data, pcm); ask_hurry = 0;
+        if (t && then >= 0) { pcm->n = 0; t = ask_voice(then, text, name_data, pcm); }
     }
     conf_free();
     return t ? -1 : 0;
@@ -577,14 +577,14 @@ static void remind(void)
 {
     char words[900]; enum item_kind kind; int n = plans_next(words, sizeof words, &kind);
     pthread_mutex_lock(&core_lock);
-    unsigned run = gen; int go = n && at_rest();
+    unsigned run = run_gen; int go = n && at_rest();
     if (go) { stop_set(&stop_run, 0); own_words = 1; screen_words(SCREEN_WORDS_RUN, NULL); }
     pthread_mutex_unlock(&core_lock);
     if (!go) return;
     int none = conf_load();
     int aloud = 1;
     if (!none && kind == ITEM_ROUTINE) { if (carry_out(run, words, &aloud)) plans_said(n, aloud); return; }
-    aloud = !none && reply(run, words);
+    aloud = !none && reply_say(run, words);
     if (aloud || mine(run)) plans_said(n, aloud);       /* else a request came first: after it */
 }
 
@@ -595,8 +595,8 @@ static void *worker(void *arg)
         peers_fresh(0);
         pthread_mutex_lock(&core_lock);
         int done = 0;                       /* with a conversation */
-        while (!job && !look && !early_wanted() && !(waits && at_rest()) && !(at_rest() && (done = over()))) {
-            struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); t.tv_sec += waits || unread() ? 1 : 10;
+        while (!job && !look && !early_wanted() && !(waits && at_rest()) && !(at_rest() && (done = talk_over()))) {
+            struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); t.tv_sec += waits || talk_unread() ? 1 : 10;
             if (pthread_cond_timedwait(&wake_worker, &core_lock, &t)) {
                 int rest = at_rest(); pthread_mutex_unlock(&core_lock);
                 if (rest) { wire_rest(); own_begin(); }
@@ -606,33 +606,30 @@ static void *worker(void *arg)
         int ahead = look, follow = follows, word = by_word; look = 0;
         if (!job && ahead) { stop_set(&stop_run, 0); pthread_mutex_unlock(&core_lock); with = "looking ahead"; if (!word) look_ahead(follow); continue; }
         if (!job && early_wanted()) {
-            struct buf pcm = { 0 }; put(&pcm, mic.p, mic.n); draft.gen = gen; draft.at = early_at; draft.n = pcm.n / 2; early_on = 1; stop_set(&stop_run, 0); with = "the words at a pause";
+            struct buf pcm = { 0 }; put(&pcm, mic.p, mic.n); draft.gen = run_gen; draft.at = early_at; draft.n = pcm.n / 2; early_on = 1; stop_set(&stop_run, 0); with = "the words at a pause";
             pthread_mutex_unlock(&core_lock); early_words((const int16_t *)pcm.p, pcm.n / 2, follow); buf_free(&pcm);
             pthread_mutex_lock(&core_lock); early_on = 0; pthread_mutex_unlock(&core_lock); continue;
         }
         if (!job && done) { stop_set(&stop_run, 0); with = "learning"; pthread_mutex_unlock(&core_lock); learn(); continue; }
         if (!job) { waits = 0; with = "what it says by itself"; pthread_mutex_unlock(&core_lock); remind(); speaker = 0;
             pthread_mutex_lock(&core_lock); own_words = 0; if (at_rest()) screen_words(SCREEN_WORDS_IDLE, NULL); pthread_mutex_unlock(&core_lock); continue; }
-        int what = job, quiet = alone, known = draft.gen == gen && draft.at && draft.at == core_talker_heard() && draft.t != T_CUT; unsigned run = gen;
-        job = JOB_NONE; stop_set(&stop_run, 0); pace.end = ended;
+        int what = job, quiet = alone, known = draft.gen == run_gen && draft.at && draft.at == core_talker_heard() && draft.t != T_CUT; unsigned run = run_gen;
+        job = JOB_NONE; stop_set(&stop_run, 0); run_pace.end = ended;
         struct buf pcm = mic; memset(&mic, 0, sizeof mic);      /* the next request may begin meanwhile */
         if (what == JOB_SILENCE) core_no_speech();
         else { core_mic_off(); if (core_state() == LISTENING) core_set_state(THINKING); }
         pthread_mutex_unlock(&core_lock);
-        long long late = limit_now() - pace.end; if (late > 1000) fprintf(stderr, "direct: slow: begun %lld ms after the end of the request, busy with %s until then\n", late, with);
+        long long late = limit_now() - run_pace.end; if (late > 1000) fprintf(stderr, "direct: slow: begun %lld ms after the end of the request, busy with %s until then\n", late, with);
         if (quiet) near.n = 0; else if (!follow) peers_heard(&near);
         if (known && !hushed((const int16_t *)pcm.p, draft.n, pcm.n / 2)) { known = 0; LOGT(LOG_REQUESTS, "direct: the words found out at the pause do not count: something was heard after it\n"); }
         if (what == JOB_ANSWER) { answer(run, (const int16_t *)pcm.p, pcm.n / 2, word, known, follow); early_drop(); speaker = 0; }
         buf_free(&pcm);
-        pace.end = 0;
+        run_pace.end = 0;
     }
     return NULL;
 }
 
 /* ---------------------------------------------------------------- the settings page (web.c /api/direct) */
-
-static atomic_int running;                  /* this start is in direct mode */
-int direct_running(void) { return atomic_load(&running); }
 
 /* The time zone, to root's main.sh as clock.c hands it Home Assistant's: here the browser knew it when it saved */
 void zone_tell(void)
@@ -711,7 +708,7 @@ int direct_connect(int direct)
 void direct_start(void)
 {
     pthread_condattr_t a; pthread_condattr_init(&a); pthread_condattr_setclock(&a, CLOCK_MONOTONIC); pthread_cond_init(&wake_worker, &a); pthread_condattr_destroy(&a);
-    atomic_store(&running, 1);
+    direct_runs();
     pthread_t t;
     if (pthread_create(&t, NULL, worker, NULL)) { fprintf(stderr, "direct: not available\n"); return; }
     pthread_detach(t);

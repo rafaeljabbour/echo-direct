@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""An answer is said while the AI still writes it (src/hassmic/ai_along.c, `part` of the ways, ask_along in direct_ask.c, tell in direct_reply.c), on build/hassmic-host against a
+"""An answer is said while the AI still writes it (src/hassmic/ai_along.c, `part` of the ways, ask_along in direct_ask.c, tell_more in direct_reply.c), on build/hassmic-host against a
 stand-in of each kind of service that writes at a real one's pace.  Each scene has an Echo of its own, and they run at the same time:
 `fake_direct_along.py [scene ...]`; `fake_direct_along.py pace` measures how long a question waits for its first sound."""
 import json, os, select, sys, time

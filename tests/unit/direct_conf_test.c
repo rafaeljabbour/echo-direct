@@ -46,7 +46,7 @@ int main(void)
     CHECK(conf_load() == -1 && !conf.t && settings("[1]") == -1 && !conf.t && settings("{\"routes\":") == -1 && !conf.t);
     direct_place(v, sizeof v); CHECK(!v[0]);
     /* nothing set: listening and speaking go to OpenAI all the same, without a key */
-    CHECK(!settings("{}") && uses(&conf, u) == 2 && !strcmp(u[0].as, "listen") && u[0].o == -1 && !strcmp(u[1].as, "speak") && !strcmp(url(-1), OPENAI) && !key(-1)[0]);
+    CHECK(!settings("{}") && conf_uses(&conf, u) == 2 && !strcmp(u[0].as, "listen") && u[0].o == -1 && !strcmp(u[1].as, "speak") && !strcmp(url(-1), OPENAI) && !key(-1)[0]);
 
     CHECK(!settings(
         "{\"version\":1,\"rev\":\"r1\",\"place\":\"Springfield\",\"prompt\":\"\","
@@ -62,7 +62,7 @@ int main(void)
 
     /* all that is asked of a service: each AI, its live conversation where it has one, then listening and speaking with their second ones */
     static const char *const as[] = { "ai", "live", "ai", "live", "ai", "listen", "listen", "speak" }; const int o[] = { smart, smart, claude, claude, home, listen, backup, speak };
-    CHECK(uses(&conf, u) == 8); for (int i = 0; i < 8; i++) CHECK(!strcmp(u[i].as, as[i]) && u[i].o == o[i] && !strcmp(parts[part_of(as[i])], as[i]));
+    CHECK(conf_uses(&conf, u) == 8); for (int i = 0; i < 8; i++) CHECK(!strcmp(u[i].as, as[i]) && u[i].o == o[i] && !strcmp(part_names[part_of(as[i])], as[i]));
     /* where each goes: the catalog's address for its kind, or its own without the slashes at its end */
     CHECK(!strcmp(url(smart), OPENAI) && !strcmp(url(claude), CLAUDE) && !strcmp(url(home), HOME) && !strcmp(url(backup), HOME) && !strcmp(url(listen), OPENAI));
     CHECK(!at_home(smart) && at_home(home) && at_home(backup) && !at_home(speak));
@@ -77,8 +77,8 @@ int main(void)
     CHECK(!strcmp(id_in_catalog(THINK, smart, v), "openai") && !strcmp(id_in_catalog(THINK, home, v), "other") && its_own(THINK, smart) && !its_own(THINK, home) && its_own(LIVE, home));
     CHECK(!strcmp(usual_of(THINK, claude, "model", v, sizeof v), "claude/think/model") && !strcmp(usual_of(HEAR, listen, "model", v, sizeof v), "openai/listen/model"));
     CHECK(entry_of(THINK, claude) == claude && entry_of(LIVE, claude) == json_get(&conf, claude, "live") && !strcmp(usual_of(LIVE, claude, "voice", v, sizeof v), "gemini/live/voice"));
-    CHECK(ai_of(claude) == &ai && !strcmp(ai.api, "anthropic") && speech_of(speak) == &speech && list_of(speak) == &models_ai);
-    speech.list = &models_speech; CHECK(list_of(speak) == &models_speech); speech.list = NULL;
+    CHECK(ai_of(claude) == &ai && !strcmp(ai.api, "anthropic") && speech_of(speak) == &speech && model_list_of(speak) == &models_ai);
+    speech.list = &models_speech; CHECK(model_list_of(speak) == &models_speech); speech.list = NULL;
     /* live conversations count while they are switched on */
     CHECK(live_of(smart) == json_get(&conf, smart, "live") && live_of(claude) == -1 && live_of(home) == -1 && live_flag(smart, "always") && !live_flag(claude, "always") && !live_flag(smart, "nothing"));
 
@@ -90,12 +90,12 @@ int main(void)
     CHECK(names("Home.") == 2 && !strcmp(rest, "Home."));
     CHECK(names("smartphone prices") == 1 && !strcmp(rest, "smartphone prices"));       /* "smart" is not "smartphone" */
     CHECK(names("my friendly dog") == 1 && names("What does Smart say?") == 1 && names("") == 1 && names("ask") == 1 && !strcmp(rest, "ask"));
-    CHECK(!strcmp(after("Smart, tell me", "smart"), "tell me") && !*after("my  FRIEND!", "My friend") && !after("my", "my friend") && !after("anything", "...") && !strcmp(skip(" ... well"), "well"));
+    CHECK(!strcmp(after_name("Smart, tell me", "smart"), "tell me") && !*after_name("my  FRIEND!", "My friend") && !after_name("my", "my friend") && !after_name("anything", "...") && !strcmp(word_start(" ... well"), "well"));
 
     /* what the page calls an entry */
-    CHECK(entry("listen") == listen && entry("speak") == speak && entry("listen-backup") == backup && entry("speak-backup") == -1);
-    CHECK(entry("0") == smart && entry("2") == home && entry("3") == -1 && entry("live-1") == claude && entry("x") == -1 && entry("") == -1);
-    CHECK(entry("connection-0") == json_first(&conf, json_get(&conf, 0, "connections")) && entry("connection-1") == -1);
+    CHECK(conf_entry("listen") == listen && conf_entry("speak") == speak && conf_entry("listen-backup") == backup && conf_entry("speak-backup") == -1);
+    CHECK(conf_entry("0") == smart && conf_entry("2") == home && conf_entry("3") == -1 && conf_entry("live-1") == claude && conf_entry("x") == -1 && conf_entry("") == -1);
+    CHECK(conf_entry("connection-0") == json_first(&conf, json_get(&conf, 0, "connections")) && conf_entry("connection-1") == -1);
 
     /* a thread that may have none loads them, and says so */
     direct_place(v, sizeof v); CHECK(!strcmp(v, "Springfield") && !conf.t);
@@ -117,9 +117,9 @@ int main(void)
     /* what a save takes of what the page sends: a string that fits, on one line; a key, an address or a name without spaces and in ASCII */
     struct json j = { 0 }; static const char sent[] = "{\"a\":\"1234567\",\"b\":\"12345678\",\"c\":null,\"d\":7,\"e\":\"two words\",\"f\":\"two\\tcolumns\",\"g\":\"caf\\u00e9\",\"h\":\"\"}";
     CHECK(!json_parse(&j, sent, strlen(sent)));
-    CHECK(!take(&j, 0, "a", 1, v, 8) && !strcmp(v, "1234567") && take(&j, 0, "b", 1, v, 8) == -1 && !v[0] && !take(&j, 0, "c", 1, v, 8) && !v[0] && !take(&j, 0, "none", 1, v, 8) && !v[0]);
-    CHECK(take(&j, 0, "d", 0, v, 8) == -1 && !take(&j, 0, "e", 0, v, 20) && !strcmp(v, "two words") && take(&j, 0, "e", 1, v, 20) == -1 && !take(&j, 0, "f", 0, v, 20) && !strcmp(v, "two columns"));
-    CHECK(!take(&j, 0, "g", 0, v, 20) && !strcmp(v, "caf\xc3\xa9") && take(&j, 0, "g", 1, v, 20) == -1 && !take(&j, 0, "h", 1, v, 8) && !v[0]);
+    CHECK(!conf_take(&j, 0, "a", 1, v, 8) && !strcmp(v, "1234567") && conf_take(&j, 0, "b", 1, v, 8) == -1 && !v[0] && !conf_take(&j, 0, "c", 1, v, 8) && !v[0] && !conf_take(&j, 0, "none", 1, v, 8) && !v[0]);
+    CHECK(conf_take(&j, 0, "d", 0, v, 8) == -1 && !conf_take(&j, 0, "e", 0, v, 20) && !strcmp(v, "two words") && conf_take(&j, 0, "e", 1, v, 20) == -1 && !conf_take(&j, 0, "f", 0, v, 20) && !strcmp(v, "two columns"));
+    CHECK(!conf_take(&j, 0, "g", 0, v, 20) && !strcmp(v, "caf\xc3\xa9") && conf_take(&j, 0, "g", 1, v, 20) == -1 && !conf_take(&j, 0, "h", 1, v, 8) && !v[0]);
     json_free(&j);
 
     conf_free(); state_path(p, sizeof p, "direct.json"); unlink(p); rmdir(dir);

@@ -2413,7 +2413,7 @@ static void models_api(int fd, struct req *r)
 static void peer_api(int fd, struct req *r)
 {
     struct buf b = { 0 };
-    if (strcmp(r->method, "POST") || peers_answer(r->body, &b)) respond_json(fd, 403, "{\"error\":\"not for this Echo\"}");
+    if (strcmp(r->method, "POST") || peers_answer(r->body, &b, direct_take)) respond_json(fd, 403, "{\"error\":\"not for this Echo\"}");
     else respond(fd, 200, "text/plain", NULL, b.p, b.n);
     buf_free(&b);
 }

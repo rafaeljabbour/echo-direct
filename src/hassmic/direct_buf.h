@@ -14,5 +14,5 @@ void buf_free(struct buf *b);
  * becomes ****, also when only its beginning is there.  A key shorter than 6 is left: it could be any word */
 void mask_key(char *s, size_t n, const char *key);
 void text_of(const struct json *j, int t, char *out, size_t cap);      /* the string T of J as it is kept: on one line */
-const char *field(const struct json *j, int obj, const char *key, const char *def, char *out, size_t cap);     /* OBJ's KEY in J, or DEF where it has none or "" */
+const char *field_str(const struct json *j, int obj, const char *key, const char *def, char *out, size_t cap);     /* OBJ's KEY in J, or DEF where it has none or "" */
 #endif

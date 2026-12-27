@@ -7,7 +7,7 @@
 #include "direct_buf.h"
 
 /* A turn, in turns or live, is remembered once something was said or done for it.  DID: what was done (tools_did), NULL nothing; A: what was said, "" nothing */
-void remember(const char *q, const char *did, const char *a);
+void talk_remember(const char *q, const char *did, const char *a);
 void talk_forget(void);                     /* all turns */
 /* TALK from its start, for WAY's API: with EARLIER the last turns, then Q, and what was DONE for it already; what was done only where the model takes TOOLS.
  * Whether there are turns before Q */
@@ -16,7 +16,7 @@ void put_turns(struct buf *b);              /* the last turns as words for a liv
 
 void talks_to(const char *title);           /* the AI that somebody speaks with now: it will be the one to look through their words */
 void learn_from(const char *q);             /* Q, somebody's own words, waits to be looked through, where the user wants that */
-int  unread(void), over(void);              /* some wait; and for so long that the conversation is over */
+int  talk_unread(void), talk_over(void);              /* some wait; and for so long that the conversation is over */
 /* An AI begins to look through them: a copy into WORDS, its title into NAME.  STOP is set when they are let go meanwhile (direct_unlearn), and ends it.
  * Then learn_done.  DONE: with the first N bytes of them, which go */
 void learn_take(char *name, size_t cap, struct buf *words, volatile int *stop);

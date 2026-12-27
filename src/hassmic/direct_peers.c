@@ -321,18 +321,18 @@ static void turn_here(const struct json *j)
     if (q && a && !did.bad) direct_turn(q, did.p ? did.p + 1 : NULL, a);
     free(q); free(a); buf_free(&did);
 }
-static int take_here(const struct json *j, char *no, size_t cap)
+static int take_here(const struct json *j, int (*keep)(const char *json, char *err, size_t cap), char *no, size_t cap)
 {
     struct buf s = { 0 }; int k = json_get(j, 0, "settings"), rc;
     if (k >= 0) wire_raw(&s, j, k);
     certs_take(j, json_get(j, 0, "certs"));        /* (first: the services are tried as soon as they are there) */
-    rc = direct_take(s.p && !s.bad ? s.p : "", no, cap);
+    rc = keep(s.p && !s.bad ? s.p : "", no, cap);
     if (s.p) crypto_wipe(s.p, s.n);
     buf_free(&s);
     if (!rc) { calendars_take(j, json_get(j, 0, "calendars")); phone_take(j, json_get(j, 0, "phone")); }
     return rc;
 }
-int peers_answer(const char *body, struct buf *out)
+int peers_answer(const char *body, struct buf *out, int (*keep)(const char *json, char *err, size_t cap))
 {
     uint8_t key[32], nonce[NONCE], mine[NONCE]; struct json j = { 0 }; struct buf a = { 0 }; char what[16], to[64], room[96], why[200]; const char *no = NULL; struct shared *s = NULL; int rc = -1;
     if (arb_derive(LABEL, key)) return -1;
@@ -348,7 +348,7 @@ int peers_answer(const char *body, struct buf *out)
     else if (!strcmp(what, "say")) { if (!(no = say_here(&j))) puts_(&a, "{\"said\":true}"); }
     else if (!strcmp(what, "tool")) no = tool_here(&j, &a);
     else if (!strcmp(what, "turn")) { turn_here(&j); puts_(&a, "{\"known\":true}"); }
-    else if (!strcmp(what, "take")) { if (take_here(&j, why, sizeof why)) no = why; else puts_(&a, "{\"taken\":true}"); }
+    else if (!strcmp(what, "take")) { if (take_here(&j, keep, why, sizeof why)) no = why; else puts_(&a, "{\"taken\":true}"); }
     else no = OLDER;
     if (no) { puts_(&a, "{\"no\":"); put_json(&a, no); puts_(&a, "}"); }
     seal(out, key, nonce, &a, mine);

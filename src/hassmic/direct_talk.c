@@ -25,7 +25,7 @@ static void forget(int n)                   /* the N oldest; turn_lock held */
 static void expire(void) { if (turns && mono() - turn_at > patience(FORGET_S) / 1000) forget(turns); }      /* turn_lock held */
 /* A turn, in turns or live, is remembered once something was said or done for it.  DID: what was done, NULL nothing; A: what
  * was said, "" nothing.  Without what was done, an AI asked again does it again */
-void remember(const char *q, const char *did, const char *a)
+void talk_remember(const char *q, const char *did, const char *a)
 {
     if (!a[0] && !(did && did[0])) return;
     if (!q[0]) q = "(not understood)";      /* (neither may be empty: Claude refuses such a message) */
@@ -38,7 +38,7 @@ void remember(const char *q, const char *did, const char *a)
     for (size_t n = 0, i = (size_t)turns; i-- > 0; ) if ((n += strlen(turn[i].did)) > DID_MAX) { forget(i + 1 < (size_t)turns ? (int)i + 1 : (int)i); break; }
     pthread_mutex_unlock(&turn_lock);
 }
-void direct_turn(const char *q, const char *did, const char *a) { remember(q, did, a); }
+void direct_turn(const char *q, const char *did, const char *a) { talk_remember(q, did, a); }
 void talk_forget(void) { pthread_mutex_lock(&turn_lock); forget(turns); pthread_mutex_unlock(&turn_lock); }     /* all turns */
 
 /* DID (tools_did), what was done for turn I, added to TALK, whichever AI did it */
@@ -122,5 +122,5 @@ const char *direct_noticed(const char *text, int replaces, int *number)
     pthread_mutex_lock(&turn_lock); const char *why = looking ? notes_notice(text, replaces, number) : "the user does not want this to be kept"; pthread_mutex_unlock(&turn_lock);
     return why;
 }
-int unread(void) { pthread_mutex_lock(&turn_lock); int yes = to_learn.n != 0; pthread_mutex_unlock(&turn_lock); return yes; }
-int over(void) { pthread_mutex_lock(&turn_lock); int yes = to_learn.n && mono() >= learn_at; pthread_mutex_unlock(&turn_lock); return yes; }
+int talk_unread(void) { pthread_mutex_lock(&turn_lock); int yes = to_learn.n != 0; pthread_mutex_unlock(&turn_lock); return yes; }
+int talk_over(void) { pthread_mutex_lock(&turn_lock); int yes = to_learn.n && mono() >= learn_at; pthread_mutex_unlock(&turn_lock); return yes; }

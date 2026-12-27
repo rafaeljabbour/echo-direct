@@ -23,11 +23,11 @@ static int speech_data(void *arg, const void *d, size_t n)
     struct speech *s = arg; const char *p = d;
     if (!s->began) {
         pthread_mutex_lock(&core_lock);
-        if (s->gen == gen) { core_tts_begin(SPEECH_RATE, 1, 0); s->began = 1; }
+        if (s->gen == run_gen) { core_tts_begin(SPEECH_RATE, 1, 0); s->began = 1; }
         pthread_mutex_unlock(&core_lock);
-        if (pace.end) LOGT(LOG_REQUESTS, "direct: the first sound %lld ms after the request: its words %lld, the answer %lld, the voice %lld\n",
-                           limit_now() - pace.end, pace.heard - pace.end, pace.thought - pace.heard, limit_now() - pace.thought);
-        pace.end = 0;
+        if (run_pace.end) LOGT(LOG_REQUESTS, "direct: the first sound %lld ms after the request: its words %lld, the answer %lld, the voice %lld\n",
+                           limit_now() - run_pace.end, run_pace.heard - run_pace.end, run_pace.thought - run_pace.heard, limit_now() - run_pace.thought);
+        run_pace.end = 0;
         if (!s->began) return 1;
     }
     if (core_tts_flushing()) return 1;      /* the wake word or the button cut it */
@@ -49,8 +49,8 @@ static void *listening(void *arg)
     for (int on = 1; on; ) {
         int all = atomic_load(&s->all); size_t sent = atomic_load(&s->sent), left = core_tts_queued();
         pthread_mutex_lock(&core_lock);
-        s->cut = s->gen != gen || (atomic_load(&s->sent) && core_tts_flushing());
-        if (s->cut && s->gen == gen) stop_set(&stop_run, 1);
+        s->cut = s->gen != run_gen || (atomic_load(&s->sent) && core_tts_flushing());
+        if (s->cut && s->gen == run_gen) stop_set(&stop_run, 1);
         if (!s->cut && sent > left && sent - left > s->heard) s->heard = sent - left;
         long at = s->screen && s->heard && !s->cut ? s->text + ((long)s->heard - s->sound) / s->rate : 0;
         pthread_mutex_unlock(&core_lock);
@@ -82,13 +82,13 @@ static enum trouble say_piece(int o, const char *text, struct speech *s, size_t 
     if (!strcmp(base, takes_less.base) && takes_less.most < most) most = takes_less.most;
     for (;;) {
         *n = spoken_piece(text, most); s->odd = 0;
-        char *piece = strndup(text, *n); if (!piece) { snprintf(said, sizeof said, "no memory"); return T_DOWN; }
-        t = voice_it(o, piece, speech_data, s); free(piece);
-        if (t != T_REFUSED || atomic_load(&s->sent) > before || *n < 200 || !(fault_wants(said) & WANTS_SHORTER)) break;
+        char *piece = strndup(text, *n); if (!piece) { snprintf(fault_said, sizeof fault_said, "no memory"); return T_DOWN; }
+        t = ask_voice(o, piece, speech_data, s); free(piece);
+        if (t != T_REFUSED || atomic_load(&s->sent) > before || *n < 200 || !(fault_wants(fault_said) & WANTS_SHORTER)) break;
         snprintf(takes_less.base, sizeof takes_less.base, "%s", base); takes_less.most = most = *n / 2;
         fprintf(stderr, "direct: text to speech: too long, once more with %zu bytes\n", most);
     }
-    if (t != T_CUT) went(SAY, o, t);
+    if (t != T_CUT) health_went(SAY, o, t);
     return t;
 }
 
@@ -110,8 +110,8 @@ static double pace_text = 15.0 / (SPEECH_RATE * 2);      /* bytes of text for a 
 #define ASIDE_LEAST 200                     /* the same while a tool may still be used.  What an AI says before it uses one is a sentence or two ("Let me look at your
                                              * calendar"), and that is not the answer; what goes on for longer is */
 #define SOON_S 10                           /* so much is left to play: what is written until then can wait, in a larger piece */
-int told(const struct telling *w) { return w->on; }
-int spent(const struct telling *w) { return w->over; }
+int tell_began(const struct telling *w) { return w->on; }
+int tell_over(const struct telling *w) { return w->over; }
 static void told_screen(struct telling *w, size_t sound)
 {
     pthread_mutex_lock(&core_lock); w->s.rate = 1 + (long)(1 / pace_text); w->s.text = (long)w->words.n - (long)w->before; w->s.sound = (long)sound; pthread_mutex_unlock(&core_lock);
@@ -124,18 +124,18 @@ static void tell_piece(struct telling *w, const char *text)
 {
     size_t before = atomic_load(&w->s.sent), n = 0; const int gap = !w->at || strchr(" \n", text[w->at - 1]);
     if (!w->on) {
-        w->on = 1; w->s.gen = w->run; w->s.screen = w->screen; told_screen(w, 0); w->o = service_of(SAY, &w->then); pace.thought = limit_now();
+        w->on = 1; w->s.gen = w->run; w->s.screen = w->screen; told_screen(w, 0); w->o = service_of(SAY, &w->then); run_pace.thought = limit_now();
         w->hears = !pthread_create(&w->ear, NULL, listening, &w->s);
-        if (!at_home(w->o)) colour(w->run, 0);
+        if (!at_home(w->o)) run_colour(w->run, 0);
     }
     question_end = 0;                       /* also why there is no answer is to be heard */
     w->left = before / (SPEECH_RATE * 2 / 1000) >= (size_t)patience(ALOUD_S);
     char more[OWN_MAX]; const char *now = w->left ? own_say(more, sizeof more, OWN_MORE, NULL, NULL) : text + w->at;
     w->s.more = w->words.n > 0;
-    hurry = w->then >= 0; w->t = say_piece(w->o, now, &w->s, &n); hurry = 0;
+    ask_hurry = w->then >= 0; w->t = say_piece(w->o, now, &w->s, &n); ask_hurry = 0;
     if (w->t && w->t != T_CUT && atomic_load(&w->s.sent) == before && w->then >= 0) {
         fprintf(stderr, "direct: speaking: the other service instead\n");
-        colour(w->run, at_home(w->then)); w->o = w->then; w->then = -1;
+        run_colour(w->run, at_home(w->then)); w->o = w->then; w->then = -1;
         w->t = say_piece(w->o, now, &w->s, &n);
     }
     if (!w->left) { if (w->words.n && gap) puts_(&w->words, " "); put(&w->words, now, n); w->at += n; }
@@ -149,19 +149,19 @@ static void tell_screen(struct telling *w, const char *written, int all)
 {
     struct buf b = { 0 };
     if (all) spoken_lines(&b, written); else { size_t n = spoken_lines_so_far(&b, written); if (b.p && !b.bad) b.p[n] = 0; }
-    pthread_mutex_lock(&core_lock); if (w->run == gen) screen_words(SCREEN_WORDS_REPLY, b.n && !b.bad ? b.p : all ? written : ""); pthread_mutex_unlock(&core_lock);
+    pthread_mutex_lock(&core_lock); if (w->run == run_gen) screen_words(SCREEN_WORDS_REPLY, b.n && !b.bad ? b.p : all ? written : ""); pthread_mutex_unlock(&core_lock);
     buf_free(&b);
 }
-int tell(struct telling *w, const char *written, enum tell how)
+int tell_more(struct telling *w, const char *written, enum tell how)
 {
-    struct buf plain = { 0 }; size_t end; const int part = how == GROWS || how == SURE;
+    struct buf plain = { 0 }; size_t end; const int part = how == TELL_GROWS || how == TELL_SURE;
     if (w->over) return 1;
     if (part && w->on && core_tts_queued() > SOON_S * SPEECH_RATE * 2 && strlen(written) < w->at + speech_of(w->o)->most) return 0;
-    if (how == ALL) spoken(&plain, written); else end = spoken_so_far(&plain, written);
-    const char *text = plain.n && !plain.bad ? plain.p : how == ALL && !w->at ? written : "";       /* (nothing but a picture: the voice has a word for it) */
-    if (how == ALL) { end = strlen(text); w->asks = asks(text); } else if (*text) plain.p[end] = 0; else end = 0;
-    const int now = !part || w->on || end >= (how == SURE ? FIRST_LEAST : ASIDE_LEAST);
-    if (w->screen && now && (how == ALL || end > w->at)) tell_screen(w, written, how == ALL);
+    if (how == TELL_ALL) spoken(&plain, written); else end = spoken_so_far(&plain, written);
+    const char *text = plain.n && !plain.bad ? plain.p : how == TELL_ALL && !w->at ? written : "";       /* (nothing but a picture: the voice has a word for it) */
+    if (how == TELL_ALL) { end = strlen(text); w->asks = asks(text); } else if (*text) plain.p[end] = 0; else end = 0;
+    const int now = !part || w->on || end >= (how == TELL_SURE ? FIRST_LEAST : ASIDE_LEAST);
+    if (w->screen && now && (how == TELL_ALL || end > w->at)) tell_screen(w, written, how == TELL_ALL);
     if (now)
         for (int more = 1; more && !w->over && w->at < end; more = !part) {
             w->at += strspn(text + w->at, " \n");
@@ -177,10 +177,10 @@ int tell_end(struct telling *w, const char *a, const char *sorry, int listen, ch
 {
     const char *written = a ? a : sorry; struct speech *s = &w->s;
     if (!a) tell_anew(w);
-    tell(w, written, ALL);
-    if (w->t) noted(w->t, "Speaking");
+    tell_more(w, written, TELL_ALL);
+    if (w->t) health_noted(w->t, "Speaking");
     if (listen && !w->over && s->began && w->asks) {      /* (as Home Assistant's continue_conversation) */
-        pthread_mutex_lock(&core_lock); if (w->run == gen && !core_tts_flushing()) core_restart_after(); pthread_mutex_unlock(&core_lock);
+        pthread_mutex_lock(&core_lock); if (w->run == run_gen && !core_tts_flushing()) core_restart_after(); pthread_mutex_unlock(&core_lock);
     }
     atomic_store(&s->all, 1); if (w->hears) pthread_join(w->ear, NULL);
     if (heard) {
@@ -197,4 +197,4 @@ int tell_end(struct telling *w, const char *a, const char *sorry, int listen, ch
     buf_free(&w->words); buf_free(&w->marks);
     return s->began;
 }
-int reply(unsigned run, const char *text) { struct telling w = { .run = run, .screen = 1 }; return tell_end(&w, text, "", 0, NULL); }
+int reply_say(unsigned run, const char *text) { struct telling w = { .run = run, .screen = 1 }; return tell_end(&w, text, "", 0, NULL); }

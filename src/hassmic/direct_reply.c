@@ -13,6 +13,7 @@
 #include "direct_speed.h"
 #include "direct_spoken.h"
 #include "direct_stretch.h"
+#include "direct_usage.h"
 #include "http.h"
 #include "logread.h"
 #include "screen.h"
@@ -26,6 +27,18 @@ static int to_speaker(void *arg, const int16_t *pcm, size_t frames)
     struct speech *s = arg; atomic_fetch_add(&s->sent, frames * 2); core_tts_data(pcm, frames * 2);
     return 0;
 }
+/* Where the wait for the first sound went, by this thread's question: for the month's numbers (direct_usage.h).  Without an AI the Echo says why there is no answer,
+ * and only the voice's part is one */
+static void parts_took(const struct speech *s, long long now)
+{
+    char name[80]; const long all = (long)(run_pace.heard - run_pace.last), words = hear_took.ms < all ? hear_took.ms : all;
+    if (speaker) {
+        usage_took(USAGE_PAUSE, "", all - words); usage_took(USAGE_WORDS, hear_took.by, words);
+        usage_took(USAGE_ANSWER, conf_str(speaker, "title", "that AI", name, sizeof name), (long)(run_pace.thought - run_pace.heard));
+    }
+    usage_took(USAGE_VOICE, s->by, (long)(now - run_pace.thought));
+}
+
 static int speech_data(void *arg, const void *d, size_t n)
 {
     struct speech *s = arg; const char *p = d;
@@ -33,9 +46,10 @@ static int speech_data(void *arg, const void *d, size_t n)
         pthread_mutex_lock(&core_lock);
         if (s->gen == run_gen) { core_tts_begin(SPEECH_RATE, 1, 0); s->began = 1; }
         pthread_mutex_unlock(&core_lock);
+        atomic_store(&s->at, limit_now());
         if (run_pace.end) LOGT(LOG_REQUESTS, "direct: the first sound %lld ms after the request: its words %lld, the answer %lld, the voice %lld\n",
                            limit_now() - run_pace.end, run_pace.heard - run_pace.end, run_pace.thought - run_pace.heard, limit_now() - run_pace.thought);
-        if (run_pace.end && s->began) run_pace.first = (long)(limit_now() - run_pace.last);
+        if (run_pace.end && s->began) { run_pace.first = (long)(limit_now() - run_pace.last); parts_took(s, limit_now()); }
         run_pace.end = 0;
         if (!s->began) return 1;
     }
@@ -54,9 +68,10 @@ static int speech_data(void *arg, const void *d, size_t n)
  * it is played.  (The end is only pushed after that: with it the mark of the cut is gone) */
 static void *listening(void *arg)
 {
-    struct speech *s = arg;
+    struct speech *s = arg; int took = 0;
     for (int on = 1; on; ) {
         int all = atomic_load(&s->all); size_t sent = atomic_load(&s->sent), left = core_tts_queued();
+        if (!took && sent > left) { took = 1; usage_took(USAGE_SPEAKER, "", (long)(limit_now() - atomic_load(&s->at))); }
         pthread_mutex_lock(&core_lock);
         s->cut = s->gen != run_gen || (atomic_load(&s->sent) && core_tts_flushing());
         if (s->cut && s->gen == run_gen) stop_set(&stop_run, 1);
@@ -90,7 +105,7 @@ static enum trouble say_piece(int o, const char *text, struct speech *s, size_t 
     size_t most = speech_of(o)->most; enum trouble t; const size_t before = atomic_load(&s->sent); char base[256]; service_url(&conf, o, base, sizeof base);
     if (!strcmp(base, takes_less.base) && takes_less.most < most) most = takes_less.most;
     for (;;) {
-        *n = spoken_piece(text, most); s->odd = 0; stretch_begin(&bent, SPEECH_RATE, 1);
+        *n = spoken_piece(text, most); s->odd = 0; s->by = speech_name(o); stretch_begin(&bent, SPEECH_RATE, 1);
         char *piece = strndup(text, *n); if (!piece) { snprintf(fault_said, sizeof fault_said, "no memory"); return T_DOWN; }
         t = ask_voice(o, piece, speech_data, s); free(piece);
         if (t != T_REFUSED || atomic_load(&s->sent) > before || *n < 200 || !(fault_wants(fault_said) & WANTS_SHORTER)) break;

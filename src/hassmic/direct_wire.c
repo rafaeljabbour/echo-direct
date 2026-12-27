@@ -6,6 +6,7 @@
 #include <string.h>
 #include "direct_limit.h"
 #include "http.h"
+#include "logread.h"
 #include "net.h"
 #include "../third_party/monocypher.h"
 
@@ -95,6 +96,8 @@ static int answer_data(void *arg, const void *d, size_t n)
     put(a->out, d, n);
     return a->out->bad;
 }
+#define UP_LEAST 16000                      /* bytes: what is larger is a recording, or a long conversation */
+__thread long wire_up_ms;
 int wire_post(const struct post *p, const struct buf *body, struct buf *out, struct fault *f)
 {
     char url[600], auth[600], err[200] = ""; const char *hdr[6]; int h = 0; struct answer a = { 0, out, p };
@@ -111,6 +114,9 @@ int wire_post(const struct post *p, const struct buf *body, struct buf *out, str
                       .connect_s = p->connect_s, .total_s = p->total_s, .low_s = p->low_s, .low_bytes = p->low_s ? 1 : 0, .stop = p->stop, .head = answer_head, .data = answer_data, .arg = &a };
     int rc = run(p->path, &r, err, sizeof err);
     crypto_wipe(auth, sizeof auth);
+    wire_up_ms = r.how.up_ms;
+    if (r.how.up_ms && r.body_len >= UP_LEAST) LOGT(LOG_REQUESTS, "direct: %.*s: the upload of %zu kB took %ld ms (round trip %ld ms); the answer began %ld ms after the request, %ld of them for a connection\n",
+                                                    (int)strcspn(p->path, "?"), p->path, r.body_len / 1000, r.how.up_ms, r.how.rtt_ms, r.how.first_ms, r.how.connect_ms);
     if (rc == HTTP_OK && r.status >= 200 && r.status < 300) return 0;
     if (rc == HTTP_CANCELLED || rc == HTTP_ENDED) return fault_is(f, FAULT_CUT, "");
     if (rc) return fault_is(f, 0, err);

@@ -51,6 +51,7 @@ struct http {
     int status;                         /* the final response's (0 if none came) */
     struct { int kept, company, again;  /* it went over a connection from before; more were opened beside a slow one; times it was sent anew */
              long connect_ms, first_ms; /* waited for a connection; from the beginning to the answer's head, 0: none came */
+             long up_ms;                /* from the request's first byte until the server's side had acknowledged its last, 0: it never had */
              unsigned resent; long rtt_ms;      /* packets that went twice, and the round trip, as the kernel measured them (TCP_INFO) */
     } how;
     int sent;                           /* 1: a connection stood and the request began to go out, so the server may have acted

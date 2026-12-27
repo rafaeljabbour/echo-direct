@@ -189,7 +189,7 @@ static const struct tool { const char *name, *about, *params; int users, (*when)
     { "speech_service", "Reads or changes where speech is processed: \"home\" is the user's own computer (private, local), \"cloud\" is an online "
       "service. Changes both listening and the voice, from the next sentence on. Only when the user asks for it.",
       "{\"type\":\"object\",\"properties\":{\"use\":{\"type\":\"string\",\"enum\":[\"home\",\"cloud\",\"just tell me\"]}},\"required\":[\"use\"]}", FOR_TURN | FOR_LIVE, NULL, 0, .run = speech_service, .lasts = another },
-    { "speaker_state", "How you, this speaker, are doing: address of the settings page, version and updates, microphone, volume, night mode, which services work or fail, how many questions were answered this month and how fast. "
+    { "speaker_state", "How you, this speaker, are doing: address of the settings page, version and updates, microphone, volume, night mode, which services work or fail, how many questions were answered this month, how fast, and which part of the wait takes how long. "
       "Only for questions about the speaker itself (\"is everything all right with you?\", \"what is not working?\").", "{\"type\":\"object\",\"properties\":{}}", 0, NULL, 0, .tell = speaker_state },
     { "end_conversation", "Ends this live conversation. Say goodbye before you use it: nothing is heard after it.", "{\"type\":\"object\",\"properties\":{}}", FOR_LIVE, NULL, 0, .tell = live_goodbye },
     { "say", "Says a message aloud at this speaker, once, as soon as it is not busy. Write it in the language of those who hear it, as they should be told.",

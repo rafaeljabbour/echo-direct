@@ -9,7 +9,8 @@
 #include "statefile.h"
 
 /* state/direct-usage: the month, then a line for each AI, "<questions> <seconds live> <name>", and those that begin with a word, which an older version
- * does not read: "asked <questions> <not answered> <had to wait>", "first <six counts>", "failed <times> <of them with no answer> <part> <what>" */
+ * does not read: "asked <questions> <not answered> <had to wait>", "first <six counts>", "failed <times> <of them with no answer> <part> <what>",
+ * "took <times> <usual ms> <part> <whose, or nothing>" */
 #define MOST 16
 #define FAILS 48                            /* as many as there are parts and kinds */
 #define CLASSES 6                           /* of the wait for the first word: up to so many ms, and more */
@@ -21,6 +22,10 @@ static struct { long asked, unanswered, waited, first[CLASSES]; } all;
 static struct { char part[12], what[16]; long times, unanswered; } bad[FAILS]; static int bads;
 static const int upto[CLASSES - 1] = { 1500, 2500, 4000, 6000, 10000 };
 static int last[LAST]; static unsigned lasts;       /* how many there ever were */
+/* What each part of the wait usually takes, with each service that did it; by "": the Echo's own.  Not a month's: a service is as fast in the next one.  In their order */
+#define TOOK 24
+static const char *const parts[] = { USAGE_PAUSE, USAGE_UPLOAD, USAGE_WORDS, USAGE_ANSWER, USAGE_VOICE, USAGE_SPEAKER };
+static struct { char part[24], by[80]; long times, usual; } took[TOOK]; static int tooks;
 
 static void state_path(char *out, size_t cap) { const char *d = getenv("HASSMIC_STATE"); snprintf(out, cap, "%s/direct-usage", d ? d : "/data/local/hassmic/state"); }
 
@@ -33,6 +38,7 @@ static void load(void)
     while (fgets(line, sizeof line, f)) {
         long *c = all.first;
         if (n < MOST && sscanf(line, "%ld %ld %79[^\n]", &used[n].questions, &used[n].live_s, used[n].name) == 3) n++;
+        else if (tooks < TOOK && (memset(&took[tooks], 0, sizeof *took), sscanf(line, "took %ld %ld %23s %79[^\n]", &took[tooks].times, &took[tooks].usual, took[tooks].part, took[tooks].by)) >= 3) tooks++;
         else if (bads < FAILS && sscanf(line, "failed %ld %ld %11s %15s", &bad[bads].times, &bad[bads].unanswered, bad[bads].part, bad[bads].what) == 4) bads++;
         else if (sscanf(line, "asked %ld %ld %ld", &all.asked, &all.unanswered, &all.waited) < 1) sscanf(line, "first %ld %ld %ld %ld %ld %ld", c, c + 1, c + 2, c + 3, c + 4, c + 5);
     }
@@ -58,6 +64,7 @@ static void save(void)                      /* lock held */
         puts_(&b, "\n");
     }
     for (int i = 0; i < bads; i++) putf(&b, "failed %ld %ld %s %s\n", bad[i].times, bad[i].unanswered, bad[i].part, bad[i].what);
+    for (int i = 0; i < tooks; i++) putf(&b, "took %ld %ld %s %s\n", took[i].times, took[i].usual, took[i].part, took[i].by);
     state_path(p, sizeof p);
     if (!b.bad) statefile_write(p, 0600, b.p, b.n);
     buf_free(&b);
@@ -104,6 +111,23 @@ void usage_failed(const char *part, const char *what)
     if (this_month()) fail(part, what, 1, 0);
     pthread_mutex_unlock(&lock);
 }
+/* One time moves the usual by a quarter, and counts for three times the usual at most: a service that hung once is not a slow one */
+void usage_took(const char *part, const char *by, long ms)
+{
+    int i = 0, least = 0;
+    if (ms < 0) return;
+    pthread_mutex_lock(&lock);
+    if (this_month()) {
+        while (i < tooks && (strcmp(took[i].part, part) || strcmp(took[i].by, by))) i++;
+        if (i == TOOK) { for (int k = 1; k < TOOK; k++) if (took[k].times < took[least].times) least = k; i = least; }       /* (more than there can be: the least seen makes room) */
+        if (i == tooks || strcmp(took[i].part, part) || strcmp(took[i].by, by)) {
+            memset(&took[i], 0, sizeof *took); snprintf(took[i].part, sizeof took->part, "%s", part); snprintf(took[i].by, sizeof took->by, "%s", by); if (i == tooks) tooks++;
+        }
+        const long u = took[i].usual;
+        took[i].usual = !took[i].times++ ? ms : (3 * u + (ms < 3 * u ? ms : 3 * u) + 2) / 4;
+    }
+    pthread_mutex_unlock(&lock);
+}
 void usage_put(struct buf *b)
 {
     pthread_mutex_lock(&lock);
@@ -137,6 +161,12 @@ void usage_counts(struct buf *b, int each)
         puts_(b, i ? ",{\"part\":" : "{\"part\":"); put_json(b, bad[i].part); puts_(b, ",\"what\":"); put_json(b, bad[i].what);
         putf(b, ",\"times\":%ld,\"unanswered\":%ld}", bad[i].times, bad[i].unanswered);
     }
+    puts_(b, "],\"wait_parts\":[");
+    for (size_t k = 0, some = 0; k < sizeof parts / sizeof *parts; k++)
+        for (int i = 0; i < tooks; i++) if (!strcmp(took[i].part, parts[k])) {
+            puts_(b, some++ ? ",{\"part\":" : "{\"part\":"); put_json(b, took[i].part); if (took[i].by[0]) { puts_(b, ",\"by\":"); put_json(b, took[i].by); }
+            putf(b, ",\"usual_ms\":%ld,\"times\":%ld}", took[i].usual, took[i].times);
+        }
     puts_(b, "]");
     if (each) {
         puts_(b, ",\"first\":["); for (int i = 0; i < CLASSES; i++) putf(b, i ? ",%ld" : "%ld", all.first[i]);

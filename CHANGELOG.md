@@ -2,6 +2,14 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-27 — Where the seconds go
+
+- **The Echo knows which part of an answer takes how long:** the pause until your request counts as over, writing down your words, the AI's first sentence, the voice's first sound, and the speaker.
+  It keeps what each usually takes, for each service by itself. These are numbers only, and they stay on the Echo.
+- **The Overview stays as calm as it was.** "Usually 2.4 seconds to the first word" gets an ending only when one part is more than half of the wait and a second and a half:
+  "most of it waiting for the service that speaks". Ask "why are you slow?" and the AI is told all the parts.
+- For those who read the log: the upload of each recording is a line of its own now, to see what a weak Wi-Fi costs.
+
 ## 2026-12-27 — "What was that?"
 
 - **Ask what the Echo just said, or what you missed.** The last ten things it said or rang for by itself, a reminder, a timer, an announcement, a routine's answer or a coding agent's message, can be told once more,

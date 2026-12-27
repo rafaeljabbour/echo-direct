@@ -72,6 +72,15 @@ async function main() {
   assert.equal(month(1312, 6, [1500, 2500], [lost('speak', 'down', 2), lost('ai', 'busy', 4)]), 'Usually 1.5 to 2.5 seconds to the first word6 of 1,312 questions were not answered, mostly because the AI was too busy.');
   assert.equal(month(30, 1, [0, 1500], [lost('listen', 'credit', 1)]), 'Usually less than 1.5 seconds to the first word1 of 30 questions was not answered, because the service that hears you had no credit left, or reached its spending limit.');
   assert.equal(month(30, 30, [], [lost('ai', 'model', 30)]), '30 of 30 questions were not answered, because the AI did not know the model.'); assert.match(month(30, 0, [10000, 0]), /^Usually more than 10 seconds/);
+  // where the wait goes: nothing is said of it unless one part is more than half of it and a second and a half, and then only which
+  const took = (p, usual_ms, by, times = 40) => ({ part: p, usual_ms, times, ...(by ? { by } : {}) }), usual = [took('end_of_request_pause', 400), took('upload_of_recording', 150, 'openai'), took('speech_to_text', 600, 'openai'), took('speaker_start', 90)];
+  const slow = (ms, ...parts) => { look({ ...ready, month: { questions: 40, unanswered: 0, usual_first_word_ms: [ms, ms], failed: [], wait_parts: [...usual, ...parts] } }); return run('homeStatus().text').split('Answers this month')[1]; };
+  assert.equal(slow(2400, took('ai_first_sentence', 900, 'Haiku'), took('voice_first_sound', 500, 'openai')), 'Usually 2.4 seconds to the first word');
+  assert.equal(slow(3400, took('ai_first_sentence', 1400, 'Haiku'), took('voice_first_sound', 1000, 'openai')), 'Usually 3.4 seconds to the first word', 'no part is half of it');
+  assert.equal(slow(4500, took('ai_first_sentence', 3000, 'Haiku'), took('voice_first_sound', 500, 'openai')), 'Usually 4.5 seconds to the first word, most of it waiting for Haiku');
+  assert.equal(slow(4500, took('ai_first_sentence', 900, 'Haiku'), took('voice_first_sound', 2600, 'openai')), 'Usually 4.5 seconds to the first word, most of it waiting for the service that speaks');
+  assert.equal(slow(2500, took('ai_first_sentence', 900, 'Haiku'), took('ai_first_sentence', 9000, 'Opus', 3), took('voice_first_sound', 500, 'openai')), 'Usually 2.5 seconds to the first word', 'an AI that is seldom asked is not the usual');
+  assert.equal(slow(4500, took('ai_first_sentence', 3000, 'Haiku', 9), took('voice_first_sound', 500, 'openai')), 'Usually 4.5 seconds to the first word', 'too few to say');
   // an install that failed is said where it was pressed
   look({ ...ready, update: { channel: 'release', newer: true, latest: '2027.01.01.000000', url: '', failed: 'download failed: no answer' } }); assert.match(run('homeStatus().text'), /is readyDownload failed: no answer.*Install…/);
   values.mute = true; assert.deepEqual([look(ready).cls, look(ready).title], ['bad', 'Not ready']); delete values.mute; delete values.online_updates; assert.deepEqual([...(look(ready), run('directMark()'))], ['ok', 'Answers directly']);

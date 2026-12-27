@@ -149,6 +149,7 @@ TESTS = [
     ("direct-live-gemini", [PY, "tests/fake_direct_live.py", "gemini"]),
     ("direct-live-openai", [PY, "tests/fake_direct_live.py", "openai"]),
     ("month", [PY, "tests/fake_direct_month.py"]),
+    ("direct-parts", [PY, "tests/fake_direct_parts.py"]),
     ("talk-duplex", [PY, "tests/fake_talk_duplex.py"]),
     ("screen", [PY, "tests/fake_screen.py"]),
     ("screen-9", [PY, "tests/fake_screen.py", "--legacy"]),
@@ -187,7 +188,7 @@ DURATIONS = {
     "sounds": 22, "arb-rounds": 20, "arb-kiosk": 19, "wakesound": 19, "mww": 18, "wake-sound-auto": 18,
     "esphome-buttons": 17, "time": 17, "update": 17, "arb-afe": 16, "direct-alarm-0006": 16, "direct-alarm-0059": 16,
     "direct-alarm-2230": 16, "direct-alarm-2330": 16, "night": 16, "plugins-button": 16, "direct-lossy": 15,
-    "plugins-ha": 14, "timer-sound": 13, "plugins-listen": 12, "talk-duplex": 12, "volumes": 12, "direct-models": 11,
+    "plugins-ha": 14, "direct-parts": 30, "timer-sound": 13, "plugins-listen": 12, "talk-duplex": 12, "volumes": 12, "direct-models": 11,
     "radio": 25, "arb-join": 10, "arb-ring": 10, "davs": 10, "direct-words": 10, "clock-step": 9, "direct-serve": 51, "direct-outside": 32, "direct-home": 45,
     "remote-bargein": 7, "bt-proxy": 6, "direct-update": 6, "ring-designs": 6, "ring-live-acs": 6, "ring": 5,
     "wyoming": 4, "artifacts": 2, "remote-followup": 2, "direct-page": 1, "mww-migrate": 1, "otatool": 1, "overlay": 1

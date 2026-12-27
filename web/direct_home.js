@@ -45,11 +45,20 @@ function directMark() {
   return [cls, ['new', 'bad'].includes(cls) ? title : 'Answers directly'];
 }
 
+// The part of the wait for the first word that stands out, as the end of that sentence: one that is more than half of the wait, and a second and a half.
+// Each part counts with the service that did it most.  '' when none does, which is the usual
+function homeSlow(parts) {
+  const who = { end_of_request_pause: () => 'the end of your request', speech_to_text: () => homeWho('Listening'), ai_first_sentence: (x) => x.by || 'The AI', voice_first_sound: () => homeWho('Speaking') };
+  const each = Object.keys(who).map((p) => parts.filter((x) => x.part === p).sort((a, b) => b.times - a.times)[0]).filter(Boolean);
+  const all = each.reduce((n, x) => n + x.usual_ms, 0), top = each.sort((a, b) => b.usual_ms - a.usual_ms)[0];
+  return top && top.times >= 10 && top.usual_ms >= 1500 && top.usual_ms * 2 > all ? `, most of it waiting for ${who[top.part](top).replace(/^The/, 'the')}` : '';
+}
+
 // How well questions were answered this month: [how soon, what went wrong or null]; null while they are too few to say anything
 function homeMonth() {
   const { questions, unanswered, failed, usual_first_word_ms: [from, to] } = dir.month, s = (ms) => (ms / 1000).toFixed(1).replace(/\.0$/, '');
   if (questions < 20) return null;
-  const soon = from === undefined ? null : `Usually ${from === to ? (from / 1000).toFixed(1) : !from ? `less than ${s(to)}` : !to ? `more than ${s(from)}` : `${s(from)} to ${s(to)}`} seconds to the first word`;
+  const soon = from === undefined ? null : `Usually ${from === to ? (from / 1000).toFixed(1) : !from ? `less than ${s(to)}` : !to ? `more than ${s(from)}` : `${s(from)} to ${s(to)}`} seconds to the first word${homeSlow(dir.month.wait_parts || [])}`;
   const why = failed.filter((x) => x.unanswered).sort((a, b) => b.unanswered - a.unanswered), who = { listen: homeWho('Listening'), speak: homeWho('Speaking'), ai: 'The AI' };
   const did = (x) => `${who[x.part]} ${dirDid(x.what)[1]}`.replace(/^The/, 'the').replace(/ (has|does|shows) /, (_, w) => ` ${{ has: 'had', does: 'did', shows: 'showed' }[w]} `);
   return [soon, why.length ? `${unanswered} of ${questions.toLocaleString()} questions ${unanswered === 1 ? 'was' : 'were'} not answered, ${why.length > 1 ? 'mostly ' : ''}because ${did(why[0])}.` : null];

@@ -136,6 +136,9 @@ static enum trouble transcribe_as(int o, const struct names *names, void *arg)
 enum trouble transcribe(int o, const int16_t *pcm, size_t n, char *text, size_t cap) { return with_names(HEAR, o, transcribe_as, &(struct heard){ pcm, n, text, cap }); }
 
 long long home_ms;                   /* what the one at home needed last.  The worker's */
+__thread struct hear_took hear_took;
+/* The service of an entry for listening or speaking, as the month's numbers name it: no address */
+const char *speech_name(int o) { const char *id = speech_of(o)->id; return at_home(o) ? "home" : id ? id : "other"; }
 /* The request's words from the first service that has them; *USED the one that did */
 enum trouble ask_hear(const int16_t *pcm, size_t n, char *text, size_t cap, int *used)
 {
@@ -144,10 +147,13 @@ enum trouble ask_hear(const int16_t *pcm, size_t n, char *text, size_t cap, int 
     ask_hurry = then >= 0; t = transcribe(o, pcm, n, text, cap); ask_hurry = 0; *used = o;
     if (t == T_CUT) return t;
     if (at_home(o)) home_ms = limit_now() - began;
+    if (!t) { hear_took = (struct hear_took){ (long)(limit_now() - began), speech_name(o) }; if (wire_up_ms) usage_took(USAGE_UPLOAD, hear_took.by, wire_up_ms); }
     health_went(HEAR, o, t);
     if (t && then >= 0) {
         fprintf(stderr, "direct: listening: the other service instead\n");
+        began = limit_now();
         enum trouble u = transcribe(then, pcm, n, text, cap); *used = then;
+        if (!u) { hear_took = (struct hear_took){ (long)(limit_now() - began), speech_name(then) }; if (wire_up_ms) usage_took(USAGE_UPLOAD, hear_took.by, wire_up_ms); }
         if (u != T_CUT) health_went(HEAR, then, u);
         if (!u || u == T_CUT) return u;
     }

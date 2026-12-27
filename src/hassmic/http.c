@@ -29,6 +29,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include <sys/ioctl.h>
+#include <linux/sockios.h>
 #include <sys/socket.h>
 #include <time.h>
 #include <unistd.h>
@@ -162,6 +164,7 @@ struct run {
     struct http *r;
     long long deadline;                 /* the whole's, 0 none */
     long long start;                    /* when it began (the window counts from there) */
+    long long out;                      /* when the request began to go out (how.up_ms counts from there) */
     long long tick;                     /* the newest quarter second in ticks[] */
     long long ticks[TICKS];             /* bytes per quarter second, ring */
     char *err; size_t cap;
@@ -438,6 +441,14 @@ static int overtaken(struct run *x, struct conn *c)
     return got > 0;
 }
 
+/* The request is all there: the server's side has acknowledged every byte of it.  Looked for while its answer is waited for, so known to a slice */
+static void sent_look(struct run *x, const struct conn *c)
+{
+    int left = 1;
+    if (!x->up || x->r->how.up_ms || c->fd < 0 || ioctl(c->fd, SIOCOUTQ, &left) || left) return;
+    x->r->how.up_ms = (long)(tls_now_ms() - x->out) + 1;
+}
+
 /* how the request over C went, once its answer begins or nothing came of it */
 static void note_how(struct run *x, const struct conn *c)
 {
@@ -483,6 +494,7 @@ static int conn_fill(struct run *x, struct conn *c)
     if (c->have == sizeof c->buf) return 1;
     for (;;) {
         if (clocks(x) || overtaken(x, c)) return -1;
+        sent_look(x, c);
         ssize_t r;
         if (c->t) {
             r = tls_read(c->t, c->buf + c->have, sizeof c->buf - c->have, slice(x));
@@ -705,14 +717,14 @@ static int exchange(struct run *x, struct http_line *l, int *kept)
             now_to(l, &u, r->verify);
         }
         r->how.kept = old && !x->took_over; x->took_over = 0; x->to = r->race && r->how.again < COMPANY ? &u : NULL; x->resent = resent_before(c->fd);
-        c->some = 0; x->up = 1; x->start = tls_now_ms(); x->tick = 0; memset(x->ticks, 0, sizeof x->ticks); x->host = u.host; r->sent = 1;
+        c->some = 0; x->up = 1; x->start = x->out = tls_now_ms(); r->how.up_ms = 0; x->tick = 0; memset(x->ticks, 0, sizeof x->ticks); x->host = u.host; r->sent = 1;
         if (send_request(x, c, &u, method, headers, with_body) || read_head(x, c, &a)) {
             if (x->took_over) { r->how.again++; now_to(l, &u, r->verify); continue; }
             note_how(x, c); conn_close(c);
             if (old && !c->some && x->why == HTTP_FAILED && !http_too_slow(err)) continue;       /* it had been closed meanwhile */
             return x->why;
         }
-        note_how(x, c); race_end(&x->race); r->how.first_ms = (long)(tls_now_ms() - began) + 1;
+        sent_look(x, c); note_how(x, c); race_end(&x->race); r->how.first_ms = (long)(tls_now_ms() - began) + 1;
         int redirect = a.status >= 300 && a.status < 400 && a.status != 304 && a.location[0] && r->redirects > 0;
         if (redirect) {
             conn_close(c);

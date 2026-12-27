@@ -44,7 +44,8 @@ With Claude Sonnet 5.6 a question is about 1.1 cents, with Opus 5.6 about 1.9. O
 
 Worked out on 2026-12-26 from the prices of [OpenAI](https://developers.openai.com/api/docs/pricing) and [Claude](https://platform.claude.com/docs/en/about-claude/pricing), not from a bill.
 **This month** on the Overview counts your questions; what you pay is on your account at the service. Set a spending limit there.
-From twenty questions on it also says how long the first word usually takes, and how many questions got no answer and why. These are numbers only, without a word of what was said. They stay on the Echo; an AI gets them
+From twenty questions on it also says how long the first word usually takes, and how many questions got no answer and why. When one part is most of that wait (the service that hears you,
+the AI or the service that speaks), it says which; ask "why are you slow?" for all of them. These are numbers only, without a word of what was said. They stay on the Echo; an AI gets them
 when you ask it how the Echo is doing.
 
 **Free:** Gemini has a free tier. It ends at a number of requests a day (300 for listening, on 2026-12-26), and Google may use what is sent there

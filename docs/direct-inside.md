@@ -38,7 +38,10 @@ new way with the next save. `state/direct-tried` has how each service did last, 
 the result of another key, model or address does not count. Beside it is the model and voice the service took in the place of the ones that are set.
 `state/direct-usage` has this month's questions and seconds of live talk for each AI, counts only, and begins anew with the next month. How well questions were answered is in it too,
 in lines that begin with a word: how many were asked, got no answer and had to wait for the worker; how long the first word took after the user's last, in six classes; and what failed, by part and
-kind. An older version skips those lines. The last 32 waits are in memory. All of it is `month` in `GET /api/direct`, and a part of what the tool `speaker_state` tells an AI that is asked how the Echo is.
+kind; and where that wait usually goes (`took`): the pause until the request counts as over, the words, the AI's first sentence and the voice's first sound, which together are the whole of it, each with
+the service that did it, then the upload of the recording by itself, which is inside the words' time, and how long the speaker took to take the first sound. A usual time moves by a quarter with each
+question, and one that is far off counts for three times the usual, so a service that hung once is not a slow one. They stay over the month's turn. The upload is also a line in the log
+(`the upload of 96 kB took 180 ms`, with Requests' detail on). An older version skips those lines. The last 32 waits are in memory. All of it is `month` in `GET /api/direct`, and a part of what the tool `speaker_state` tells an AI that is asked how the Echo is.
 
 ## Asking an AI
 
@@ -161,6 +164,7 @@ With **Check HTTPS certificates** off, media and Music Assistant take any certif
 | `tests/fake_direct_speak.py` | speaking and listening at OpenAI and Gemini, retired models and voices |
 | `tests/fake_direct_along.py` | answers that are said while they are written, and how soon the Echo begins (`pace`) |
 | `tests/fake_direct_long.py` | long answers, the silence between their pieces, and what counts as said |
+| `tests/fake_direct_parts.py` | where the seconds of a wait go, and an answer that the wake word cut for nothing |
 | `tests/fake_direct_radio.py` | the radio, podcasts, sleep sounds and the sleep timer |
 | `tests/unit/direct_stretch_test.c` | speech at another speed: its length, its pitch, no clicks |
 | `tests/unit/direct_noise_test.c` | ten minutes of each sleep sound: their level and spectrum |

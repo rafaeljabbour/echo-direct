@@ -10,9 +10,11 @@
 #include "direct_fault.h"
 
 /* What is being said.  heard: the bytes of its sound that were played, which `listening` follows; cut: the wake word, the button or "stop" ended it.
+ * by: whose service says the piece under way (speech_name); at: when its first sound went to the speaker, for how long that took to take it.
  * All bytes of sound here are as they are heard, at SPEED (direct_speed.h) */
 struct speech {
     unsigned gen; int began, odd; char half; int more, speed; atomic_size_t sent; atomic_int all; size_t heard; int cut;
+    const char *by; atomic_llong at;
     int screen; long text, sound, rate;      /* (core_lock) for the Show: at that byte of the answer the voice is after that byte of its sound, RATE bytes of sound for one of text */
 };
 

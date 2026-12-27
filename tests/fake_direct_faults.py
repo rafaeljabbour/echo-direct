@@ -516,11 +516,11 @@ def numbers(port):
     echo = Echo(port, lambda service, j: text("Fine.")); down = (529, {"error": {"type": "overloaded_error", "message": "Overloaded"}}); ill = lambda h: (h.send_response(500), h.send_header("Content-Length", "0"), h.end_headers())
     month = lambda: (time.sleep(0.5), echo.page()["month"])[1]; failed = lambda m: {(x["part"], x["what"]): (x["times"], x["unanswered"]) for x in m["failed"]}
     try:
-        assert month() == {"questions": 0, "unanswered": 0, "waited": 0, "usual_first_word_ms": [], "failed": [], "first": [0] * 6, "last": []}, month()
+        assert month() == {"questions": 0, "unanswered": 0, "waited": 0, "usual_first_word_ms": [], "failed": [], "wait_parts": [], "first": [0] * 6, "last": []}, month()
         echo.ask("Zanzibar?"); echo.brain = lambda service, j: (time.sleep(3), text("Quokka."))[1]; echo.ask(); m = month()
         assert (m["questions"], m["unanswered"], m["failed"], sum(m["first"])) == (2, 0, [], 2) and m["last"][0] < 2500 and 3000 < m["last"][1] < 6000 and m["usual_first_word_ms"][0] in (0, 1500, 2500), m
         yield "two questions: both answered, and how long each waited for the first word"
-        echo.begin(); time.sleep(1); echo.button(); time.sleep(2.5); assert month() == m, month()
+        echo.begin(); time.sleep(1); echo.button(); time.sleep(2.5); assert {**month(), "wait_parts": 0} == {**m, "wait_parts": 0}, month()      # (but its upload was one)
         yield "one that the user ends before there is an answer does not count"
         echo.brain = lambda service, j: down; echo.ask(); echo.brain = lambda service, j: text("Fine."); m = month()
         assert (m["questions"], m["unanswered"], len(m["last"])) == (3, 1, 2) and failed(m) == {("ai", "down"): (1, 1)}, m
@@ -531,8 +531,8 @@ def numbers(port):
         echo.conf["speak"] = {"url": "http://127.0.0.1:9/v1", "key": "", "backup": {"url": echo.at("tts"), "key": "K"}}; echo.configure(); echo.ask(); m = month()
         assert (m["questions"], m["unanswered"], len(m["last"])) == (5, 2, 3) and failed(m)["speak", "unreachable"] == (1, 0), m
         yield "the second voice stood in: answered, and the first one's failure is known"
-        kept = open(echo.f("direct-usage")).read(); assert not any(w in kept.lower() for w in ("zanzibar", "quokka", "do it", "http", "k-")) and len(kept) < 300, kept
-        echo.again(); n = month(); assert n == {**m, "last": [], "usual_first_word_ms": n["usual_first_word_ms"]} and n["usual_first_word_ms"], n
+        kept = open(echo.f("direct-usage")).read(); assert not any(w in kept.lower() for w in ("zanzibar", "quokka", "do it", "http", "k-")) and len(kept) < 600, kept
+        echo.again(); n = month(); assert n == {**m, "last": [], "usual_first_word_ms": n["usual_first_word_ms"]} and n["wait_parts"] and n["usual_first_word_ms"], n
         yield "kept over a restart: numbers only, no word of what was said"
     except BaseException: print(echo.log()[-3000:]); raise
     finally: echo.proc.kill()

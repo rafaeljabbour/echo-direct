@@ -30,14 +30,16 @@ If you stop, the same command goes on where you were.
 
 ### From a live USB stick
 
-The stick forgets everything when the PC restarts, the update key too. Plug in a second drive, format it as Ext4 (in Ubuntu: the program **Disks**; it erases the drive),
-and put its place into the command:
+The stick forgets everything when the PC restarts, so finish in one go.
+
+**Not an Echo Show?** You need no second drive: run the command as it is, and press Enter when it warns you. Before you shut down, copy `secrets/update.key` from the
+folder `echo-direct` to another stick. Updates from the Echo's own page work without that file; updating it from a PC does not.
+
+**An Echo Show** takes about 7 GB. Plug in a second drive, format it as Ext4 (in Ubuntu: the program **Disks**; it erases the drive), and put its place into the command:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/rafaeljabbour/echo-direct/main/install.sh | ECHO_DIRECT_DIR=/media/<the drive>/echo-direct bash
 ```
-
-An Echo Show takes about 7 GB there, the others under 1 GB.
 
 ### From echo-dot-assist
 

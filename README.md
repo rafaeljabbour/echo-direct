@@ -1,13 +1,19 @@
-# Echo Direct: Claude, Gemini or ChatGPT on an Amazon Echo
+# Echo Direct: control your coding agents from an Amazon Echo
 
 <a href="https://github.com/rafaeljabbour/echo-direct/releases/latest"><img src="docs/img/echo-direct-loop.webp" width="830" alt="Animation: an Echo on a shelf says 'The agent in shop wants to run npm test. Say: allow 47, or deny.' Somebody in the next room answers 'Alexa, allow 47', and the agent goes on"></a>
 <br><sub>An animation. [With sound, 48 seconds](https://github.com/rafaeljabbour/agents-on-alexa/releases/download/v0.1.0/agents-on-alexa.mp4)</sub>
 
-**Echos have really good hardware, but Alexa's AI is bad. So this keeps the hardware and swaps out the AI: Claude, ChatGPT, Gemini or a model on your own server.**
-You still say "Alexa". The Echo talks to the AI by itself, so no PC has to stay on.
+**Run your coding agents by voice, from across the room.** You say "Alexa", then:
 
-- **Your coding agents can ask you things.** "The agent in shop wants to run npm test. Say: allow 47, or deny." You say "Alexa, allow 47" from the next room.
-  [How it works](docs/wiki/Coding-agents.md), and [a skill](https://github.com/rafaeljabbour/agents-on-alexa) that teaches your agent when to speak up.
+- **"What are my agents doing?"** It tells you who works, who waits for you, and who is done.
+- **"Ask shop to fix the failing test."** It says the task back, and at your "start 31" the agent goes to work. You first name [the projects](docs/wiki/Coding-agents.md#tasks-by-voice) it may do this in.
+- **It speaks up when one is stuck.** "The agent in shop wants to run npm test. Say: allow 47, or deny." You say "Alexa, allow 47".
+
+Tried with Claude Code. Codex should work too, but I haven't tried it. [How it works](docs/wiki/Coding-agents.md), and [a skill](https://github.com/rafaeljabbour/agents-on-alexa) that teaches your agent when to speak up.
+
+**It is a whole voice assistant, too.** Echos have really good hardware, but Alexa's AI is bad. So this keeps the hardware and swaps out the AI: Claude, ChatGPT, Gemini or a model on your own server.
+
+- **The Echo talks to the AI by itself**, with no server in between. It works alone or with Home Assistant.
 - **It does the normal stuff**: timers, alarms, reminders, lists, weather, radio, podcasts. Lights and the rest of your home through Home Assistant.
 - **It still hears you across the room**, over its own music. With several Echos the nearest one answers.
 - **It doesn't talk to Amazon**, and there are no ads. The one exception is a button that downloads extra wake words, if you press it. [What leaves the Echo](docs/direct.md#what-leaves-the-echo).

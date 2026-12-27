@@ -562,7 +562,7 @@ function dirSpeedRow() {
     h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, 'Speaking speed'), h('p', { class: 'help' }, 'For the voice, podcasts and audiobooks. Or say “speak slower”.')),
     h('div', { class: 'ctl' }, h('div', { class: 'slider' }, r, out)));
 }
-// Which of the two the voice asked for ("use the cloud voice"), and the ring's colors for them
+// Which of the two the voice asked for ("use the cloud voice"), with the backup services it chooses between; and the ring's colors for them
 function dirWishRow() {
   const both = ['listen', 'speak'].some((w) => dir[w].backup && dir[w].backup.home !== dir[w].home);
   return both && h('div', { class: 'row info' },
@@ -650,7 +650,7 @@ const dirCopyRow = () => h('div', { class: 'row info beside', id: 'dir-card-copy
 
 // The parts of the page after "Who answers": the rows that are always there, then what is folded, by its group
 const DIR_GROUPS = [
-  { id: 'speech', title: 'Hearing and speaking', rows: () => [dirSpeechRow('listen'), dirSpeechRow('speak'), dirOwnRow(), dirSpeedRow(), dirWishRow()] },
+  { id: 'speech', title: 'Hearing and speaking', rows: () => [dirSpeechRow('listen'), dirSpeechRow('speak'), dirOwnRow(), dirSpeedRow()] },
   { id: 'knows', title: 'What the AIs know', rows: () => [dirPlaceRow(), dirPromptRow()] },
   { id: 'does', title: 'What the Echo can do', rows: () => [dirScreenRow()] },
   { id: 'beyond', title: 'Other Echos and programs', rows: () => [dir.echos.length ? dirCopyRow() : null, agentRow(), serveRow(), dir.direct ? dirMode() : null] },
@@ -658,8 +658,8 @@ const DIR_GROUPS = [
 const dirGroupOf = (id) => dirGroups.find((g) => g.id === id) || dirGroups[dirGroups.length - 1];
 // What is long or seldom touched, folded, each with how it stands: [its group, the fold]
 const dirMore = () => [
-  ['speech', dirFold('backup', 'Backup speech services', false, () => { const b = ['listen', 'speak'].filter((w) => dir[w].backup); return b.length === 2 ? 'For both' : b.length ? `Only for ${b[0]}ing` : 'None'; },
-    (el) => el.append(dirSpeechRow('listen', true), dirSpeechRow('speak', true)))],
+  ['speech', dirFold('backup', 'Backup speech services', false, () => { const b = ['listen', 'speak'].filter((w) => dir[w].backup); return (b.length === 2 ? 'For both' : b.length ? `Only for ${b[0]}ing` : 'None') + (dir.wish ? ` · ${dir.wish} first` : ''); },
+    (el) => el.append(...[dirSpeechRow('listen', true), dirSpeechRow('speak', true), dirWishRow()].filter(Boolean)))],
   ['speech', dirFold('ring', 'Ring colors', false, () => (dir.ring ? h('span', {}, h('i', { class: 'dir-dot', style: `background:${dir.ring.home || 'none'}` }), 'Home ', h('i', { class: 'dir-dot', style: `background:${dir.ring.cloud || 'none'}` }), 'Cloud') : 'The usual ring'), (el) => el.append(dirRingRow()))],
   ['knows', dirFold('notes', 'What the AIs remember', false, () => (dir.notes.length ? `${dir.notes.length} ${dir.notes.length === 1 ? 'thing' : 'things'}` : 'Nothing yet'), (el) => el.append(
     ...dir.notes.map((x) => h('div', { class: 'row info beside' }, h('div', { class: 'row-t' }, h('div', { class: 'row-val' }, x.text), x.noticed ? h('p', { class: 'help' }, 'Noticed in a conversation') : null), h('div', { class: 'ctl btns' }, dirBtn(`forget ${x.number}`, 'Forget', () => dirForget(x), { 'aria-label': `Forget: ${x.text}` })))),

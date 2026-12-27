@@ -5,6 +5,7 @@ What changed for people using the Echo, newest first. Details and measurements a
 ## 2026-12-27 — The settings page, looked at as one whole
 
 - **The language is called a language.** The row that sets what the Echo says by itself is now **Your language**, and the search finds it under "German" or "translate". It finds **Coding agents** too.
+- **"Speech goes first to" is with the backup services** it chooses between, folded under **Backup speech services**. Its heading says when home or cloud was asked for.
 
 ## 2026-12-27 — The Echo knows what your household speaks
 

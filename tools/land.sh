@@ -27,7 +27,8 @@ passes || {
     gh run rerun "$run" -R "$repo" --failed && sleep 20 && passes ||
         { echo "land: CI failed, $to stays as it is: gh run view $run -R $repo --log-failed" >&2; exit 1; }
     echo "land: passed the second time.  To repair, the unsteady ones of the last two weeks:"
-    python3 tools/unsteady.py 14 -R "$repo" || :
+    py=python3; $py -c "" 2> /dev/null || py=python       # (on Windows python3 is not there, or only the Store's stand-in, which fails)
+    $py tools/unsteady.py 14 -R "$repo" || :
 }
 behind || { echo "land: $to moved meanwhile: git rebase origin/$to, then again" >&2; exit 1; }
 git push origin "$c:refs/heads/$to"

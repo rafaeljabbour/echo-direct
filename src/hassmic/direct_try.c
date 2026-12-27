@@ -87,14 +87,14 @@ static enum trouble try_one(struct use u)
 /* the first of WANTED, by the settings as they are now: it may be in them no longer */
 static void try_next(void)
 {
-    struct timespec a, b; struct use u[USES]; use_id want, id; char who[80]; int n = conf_load() ? 0 : conf_uses(&conf, u), i = 0;
+    long long from; struct use u[USES]; use_id want, id; char who[80]; int n = conf_load() ? 0 : conf_uses(&conf, u), i = 0;
     pthread_mutex_lock(&tried_lock); memcpy(want, wanted[0], sizeof want); pthread_mutex_unlock(&tried_lock);
     while (i < n && (use_id_of(u[i], id), memcmp(id, want, sizeof id))) i++;
     if (i < n) {
         fault_said[0] = 0;
         enum trouble t; int again = 3;      /* a live service's test gives way to a request, which says nothing of the service: once more then */
-        do { clock_gettime(CLOCK_MONOTONIC, &a); t = try_one(u[i]); clock_gettime(CLOCK_MONOTONIC, &b); } while (t == T_CUT && again--);
-        did_go(u[i], t, (long)((b.tv_sec - a.tv_sec) * 1000 + (b.tv_nsec - a.tv_nsec) / 1000000));
+        do { from = limit_now(); t = try_one(u[i]); } while (t == T_CUT && again--);
+        did_go(u[i], t, (long)(limit_now() - from));
         if (!t) {                           /* the last trouble was its own: over */
             if (!strcmp(u[i].as, "listen") || !strcmp(u[i].as, "speak")) snprintf(who, sizeof who, "%s", u[i].as[0] == 'l' ? "Listening" : "Speaking");
             else conf_str(u[i].o, "title", "that AI", who, sizeof who);

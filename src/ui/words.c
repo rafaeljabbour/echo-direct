@@ -7,8 +7,8 @@
  *
  * One picture at a time: the words while they show (from speech to text until hold_s after the satellite is idle
  * again; a new request takes them away at once), else what rings, else the running timers (three, the one that ends
- * first on top).  Under them a shade of 75 % black over the whole layer, so they stay readable over whatever the
- * screen shows.  Text is the platform's (android.c: Skia, the system font, every script it covers), wrapped here at
+ * first on top).  Under them a shade over the whole layer, 75 % black, and all of it under an answer or a card,
+ * so they stay readable over whatever the screen shows.  Text is the platform's (android.c: Skia, the system font, every script it covers), wrapped here at
  * spaces by the platform's own widths; what does not fit at the smallest size ends in the platform's ellipsis.
  *
  * Touches: the layer takes none (a SurfaceFlinger layer has no input), but over our own screen (the face, the music)
@@ -46,13 +46,14 @@
 #define PULSE_MS     1200               /* a ringing timer: bright and dim by turns, a whole cycle */
 #define PULSE_LOW    0.45f
 #define SHADE        0xBF000000u        /* 75 % black, premultiplied (the layer is RGBA_8888) */
-#define SHADE_LONG   0xF0000000u        /* 94 %: under a long text the face would be in its way */
+#define SHADE_WORDS  0xFF000000u        /* under an answer or a card nothing shines through: the face would be in their way */
 #define HEARD_LINES  3
 #define MARGIN       0.08f              /* of the height, above and below */
 #define SIZE_MOST    0.14f
 #define SIZE_LEAST   0.09f              /* read from three metres; more of it than fits moves along */
 #define LINE_H       1.05f
 #define ROW_H        1.15f              /* a card's rows, and the smallest of them: a week and a day fit */
+#define ROW_AIR      1.6f               /* few of them stand further apart */
 #define ROW_LEAST    0.0365f            /* (of the width: a Show 8 is less wide for its height) */
 #define ROLL_MS      140                /* how soon a move is mostly done */
 #define SLACK        0.4f               /* of a line may go into the margins before all of it has to move */
@@ -421,13 +422,15 @@ static void card_draw(struct scene *s, struct gfx *g)
     const float room = inner - head; int n = c->n, places; float rs = H * 0.1f, dw = 0;
     while (((places = (int)(room / (rs * ROW_H))) < n + (c->more > 0) || !rows_fit(s, rs, w)) && rs > W * ROW_LEAST) rs = fmaxf(W * ROW_LEAST, rs * 0.95f);
     int more = c->more; if (n + (more > 0) > places) { more += n - (places - 1); n = places - 1; }
+    const float step = clampf(room / (float)(n + (more > 0) > 0 ? n + (more > 0) : 1), rs * ROW_H, rs * ROW_AIR);
     dw = days_width(s, n, rs);
-    for (int i = 0; i < n; i++, y += rs * ROW_H) {
+    for (int i = 0; i < n; i++, y += step) {
         const int done = c->row[i].state == 1, now = c->row[i].state == 2; const uint32_t col = done ? FAINT : now ? CYAN : FG;
         right_text(s, b, sizeof b, c->row[i].right);
-        float rw = b[0] ? width(s, b, strlen(b), rs, 0) : 0, lw = w - dw - rw - (rw > 0 ? rs * 0.5f : 0);
-        if (rw > 0) put_text(s, g, b, strlen(b), rs, 0, w, x + w - rw, y, done ? FAINT : now ? CYAN : DIM, 255);
-        const char *l = c->row[i].left;
+        const char *l = c->row[i].left; const float all = w - dw - rs * 0.5f;
+        /* (both too long: the left one gives way first, down to half) */
+        float rw = b[0] ? fminf(width(s, b, strlen(b), rs, 0), fmaxf(all / 2, all - width(s, l, strlen(l), rs, 0))) : 0, lw = rw > 0 ? all - rw : w - dw;
+        if (rw > 0) put_text(s, g, b, strlen(b), rs, 0, rw, x + w - rw, y, done ? FAINT : now ? CYAN : DIM, 255);
         const float to = put_text(s, g, l, strlen(l), rs, 0, lw, x + dw, y, col, 255);
         if (done) { float m = y + rs * 0.54f; gfx_rrect(g, x + dw, m, x + dw + to, m + fmaxf(2, H * 0.005f), 1, FAINT, 255); }
         if (c->row[i].day < 7 && (!i || c->row[i].day != c->row[i - 1].day)) { ui_day_short(b, sizeof b, c->row[i].day, s->lang); put_text(s, g, b, strlen(b), rs, 0, dw, x, y, now ? CYAN : DIM, 255); }
@@ -496,7 +499,7 @@ static void timers_draw(struct scene *s, struct gfx *g, int ringing)
 void scene_words_draw(struct scene *s, struct gfx *g)
 {
     const int words = s->wd.pic == W_WORDS;
-    const uint32_t shade = words && carded(&s->wd) ? 0xFF000000u : words && s->wd.size <= s->h * SIZE_LEAST ? SHADE_LONG : SHADE;      /* (beside a card half a face would look out) */
+    const uint32_t shade = words && (s->wd.reply[0] || carded(&s->wd)) ? SHADE_WORDS : SHADE;
     for (int y = 0; y < g->h; y++) {                            /* the shade: the layer's own alpha, not a blend */
         uint32_t *row = g->px + (size_t)y * g->stride;
         for (int x = 0; x < g->w; x++) row[x] = shade;

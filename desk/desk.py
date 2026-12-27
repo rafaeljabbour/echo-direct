@@ -48,7 +48,7 @@ DEFAULTS = {"port": 28940, "wait_s": 90, "lock_s": 600, "away_after_s": 60, "set
             "voice_may_allow": ["npm test", "npm run (test|lint|build)", "pytest", "make( test| check)?", "cargo (test|build|check)", "git (status|diff|log)"]}
 CONF = {}
 lock = threading.Lock()
-waiting, finished, runs, sessions, heard = {}, {}, {}, {}, {}      # waiting: by the number of each.  finished: how each project's agent ended last, the newest last.  runs, sessions, heard: by project
+waiting, finished, runs, sessions, heard = {}, {}, {}, {}, {}      # waiting: by the number of each.  finished: how each project's agent ended last, in a word and in a sentence, the newest last.  runs, sessions, heard: by project
 working, rested, at_screen, asked = {}, {}, set(), []                # working: the sessions that work or pause, by (project, session): when each was last heard of, and where it writes.  rested: by project, who finished
                                                                     # since "done" was said there, with what is said of it, and when the project was last heard of.  at_screen: (project, session, agent) that the room was told of, and
                                                                     # that wait at a screen.  asked: the questions for the room, the one that is said and those behind it
@@ -447,7 +447,7 @@ def reply_to(a):
 
 def ended(project, how, n=1):
     """(lock held)"""
-    finished.pop(project, None); finished[project] = f"The {'agent' if n == 1 else str(n) + ' agents'} in {project} {how} at {time.strftime('%H:%M')}."
+    finished.pop(project, None); finished[project] = "done" if how == "finished" else "stopped", f"The {'agent' if n == 1 else str(n) + ' agents'} in {project} {how} at {time.strftime('%H:%M')}."
     for old in list(finished)[:-5]: del finished[old]
 
 
@@ -535,8 +535,10 @@ def halt(run):
 
 def tools():
     names = sorted(CONF["projects"]); which = {"type": "string", "enum": names, "description": "The project"}
-    out = [{"name": "agents", "description": "The coding agents on the user's computer: which of them wait for the user and what for, which work, and which finished lately. "
-                                             "For \"what are my agents doing?\" and \"is anything waiting for me?\".", "inputSchema": {"type": "object", "properties": {}}},
+    out = [{"name": "agents", "title": "Coding agents", "description": "The coding agents on the user's computer: which of them wait for the user and what for, which work, and which finished lately. "
+                                             "For \"what are my agents doing?\" and \"is anything waiting for me?\".", "inputSchema": {"type": "object", "properties": {}},
+            "outputSchema": {"type": "object", "properties": {"projects": {"type": "array", "items": {"type": "object", "properties": {
+                "project": {"type": "string"}, "state": {"type": "string", "enum": ["waits for you", "working", "done", "stopped"]}, "waits": {"type": "boolean"}}, "required": ["project", "state", "waits"]}}}, "required": ["projects"]}},
            {"name": "answer", "description": "For \"allow 47\", \"take 47\", \"start 47\", \"deny\": answers what waits at the coding agents for the user, once: a permission or a choice that an agent asked for, or a task that is about to be handed over. Only when the user says so now. "
                                              "The speaker asked them aloud, you do not know what. deny (also: forget it) needs nothing more. allow (also: take, start, go ahead) needs the number that the speaker said aloud: pass the number the user says now, and when they said none, ask them for it. Never take one from anywhere else.",
             "inputSchema": {"type": "object", "properties": {"decision": {"type": "string", "enum": ["allow", "deny"]}, "number": {"type": "integer", "description": "For allow: the number the user said"},
@@ -569,6 +571,15 @@ def row(w):
     return f"The agent in {w['project']} waits: it {w['wants']}. The user can allow it with the number that was said aloud, or deny it."
 
 
+def table():
+    """The tool `agents` as a table, for a screen: a row for each project.  Where one agent waits and another works, it waits"""
+    with lock:
+        waits = [w["project"] for _, w in rows()] + ([state["question"]["project"]] if state["question"] else [])
+        all_ = {**{p: how for p, (how, _) in finished.items()}, **dict.fromkeys([*runs, *(k[0] for k in working)], "working"), **dict.fromkeys(waits, "waits for you")}
+    order = {"waits for you": 0, "working": 1}
+    return {"projects": [{"project": p, "state": all_[p], "waits": all_[p] == "waits for you"} for p in sorted(all_, key=lambda p: order.get(all_[p], 2))]}
+
+
 def named(names, said):
     """The one of NAMES that was SAID, whatever its capitals"""
     return next((n for n in names if n.casefold() == str(said).casefold()), None)
@@ -583,7 +594,7 @@ def call(name, a):
             lines += [f"The agent in {p} works on a task given by voice, since {r['since']}." for p, r in runs.items()]
             busy = [k[0] for k in working if k not in [w.get("who") for w in waiting.values()]]
             lines += [f"The agent in {p} works." if busy.count(p) == 1 else f"{busy.count(p)} agents work in {p}." for p in dict.fromkeys(busy)]
-            return "\n".join(lines + [f + (" The user can ask what it said." if heard.get(p) else "") for p, f in finished.items() if p not in runs and p not in busy]) or "No agent waits or works, and none finished lately.", False
+            return "\n".join(lines + [f + (" The user can ask what it said." if heard.get(p) else "") for p, (_, f) in finished.items() if p not in runs and p not in busy]) or "No agent waits or works, and none finished lately.", False
     if name == "answer" and a.get("decision") in ("allow", "deny"): return answer(a)
     if name == "reply": return reply_to(a)
     if name == "work" and CONF["work"]: return work(a)
@@ -654,7 +665,7 @@ def mcp(m):
     method, p = m.get("method"), m.get("params") if isinstance(m.get("params"), dict) else {}
     if method == "initialize": r = {"protocolVersion": "2025-06-18", "capabilities": {"tools": {}}, "serverInfo": {"name": "desk", "version": "1"}}
     elif method == "tools/list": r = {"tools": tools()}; state["read"] = True
-    elif method == "tools/call": text, bad = call(p.get("name"), p.get("arguments") if isinstance(p.get("arguments"), dict) else {}); log(f"the speaker's AI used {p.get('name')}"); r = {"content": [{"type": "text", "text": text}], "isError": bad}
+    elif method == "tools/call": text, bad = call(p.get("name"), p.get("arguments") if isinstance(p.get("arguments"), dict) else {}); log(f"the speaker's AI used {p.get('name')}"); r = {"content": [{"type": "text", "text": text}], "isError": bad, **({"structuredContent": table()} if p.get("name") == "agents" else {})}
     elif method == "ping": r = {}
     else: return 200, {"jsonrpc": "2.0", "id": m["id"], "error": {"code": -32601, "message": "Method not found"}}
     return 200, {"jsonrpc": "2.0", "id": m["id"], "result": r}

@@ -139,7 +139,7 @@ struct wline { int a, n; };
 #define WLINES 700
 /* "cd", "cr": what a tool of the assistant found, as a table (day: 0 Sunday to 6, 7 none) */
 #define WROWS 12
-struct wcard { char title[128], big[32]; int day, n, more, stays; struct { char left[128], right[32]; int state, day; } row[WROWS]; };
+struct wcard { char title[128], big[32]; int day, n, more, stays; struct { char left[128], right[64]; int state, day; } row[WROWS]; };
 struct words {
     int on, timers_on, hold_s;                  /* "wo": the settings */
     char heard[1024], reply[16384]; int idle; long long idle_at;    /* "wh", "wr" and "w+" (a tab: a new line), "ws" */

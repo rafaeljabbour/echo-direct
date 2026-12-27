@@ -283,6 +283,18 @@ calendar.** If it got out, make a new one where you found it.
 
 **Anything else that speaks MCP** over HTTP, up to four services. The AIs are told at most 40 tools or 24 kB of them, and fewer make quicker and cheaper answers: each has a switch.
 
+### A table on the screen
+
+For those who write such a service: a tool that also returns a small table as `structuredContent` gets a card on an Echo Show. The AI is told the text in `content`, as before.
+
+```json
+{"content": [{"type": "text", "text": "The front door is open."}],
+ "structuredContent": {"doors": [{"door": "Front", "state": "open", "attention": true}, {"door": "Back", "state": "closed", "attention": false}]}}
+```
+
+One list, of objects with one or two texts or numbers each, shown in the order you write them. A `true` in a row colors it. The names of the fields do not matter. The title is the tool's `title`, else the
+connection's name. Twelve rows, one line each; the card says how many more there are. Any other shape is no card.
+
 ## Other programs
 
 **AI** > **Other programs** > **Switch on…** lets a program use the Echo: speak, set timers, alarms and reminders, play the radio, change the volume, ask the weather and the senses, and announce at
@@ -351,7 +363,7 @@ MCP over Streamable HTTP without sessions, versions 2026-07-28, 2025-11-25, 2025
 
 ## What an Echo Show shows
 
-What you said, the answer and running timers. Beside the answer is a card with the weather, your list or your calendar. Reminders and routines show theirs too. **Speech on screen** switches off words and cards, **Timers on screen** the timers.
+What you said, the answer and running timers. Beside the answer is a card with the weather, your list, your calendar or [what a connected service found](#a-table-on-the-screen). Reminders and routines show theirs too. **Speech on screen** switches off words and cards, **Timers on screen** the timers.
 An Echo that was set up before this came keeps what it had.
 
 ## What direct mode does not do

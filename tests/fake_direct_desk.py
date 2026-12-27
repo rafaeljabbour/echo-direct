@@ -8,9 +8,10 @@ it.  Pretend: the Echo's microphone, voice and AI
 agents: AGENT below stands in for `claude` and for `codex`, found on PATH as the real ones are.  It prints what their documentation says
 they print, and sends their hook messages.  tests/desk_real_claude.py does the same with Claude Code itself.
 
-Five scenes side by side, each with an Echo, a desk and a home of its own: the first evening and what the connection lives through, somebody
+Seven scenes side by side, each with an Echo, a desk and a home of its own: the first evening and what the connection lives through, somebody
 else at the Echo's address, an agent that says and asks something of its own accord, the coding tool's own question window with what an agent stopped for,
-a newer desk that belongs to a newer Echo, and the room with its agents."""
+a newer desk that belongs to a newer Echo, the room with its agents, and
+what an Echo with a screen shows of them."""
 import functools, hashlib, http.client, http.server, itertools, json, os, pty, re, select, shutil, signal, socket, subprocess, sys, tempfile, threading, time, urllib.error, urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "desk"))
@@ -125,7 +126,11 @@ def main(part):
         p = subprocess.Popen([sys.executable, DESK_PY, "-c", conf, *a], env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=open(at("desk.log"), "a"), text=True)
         p.lines = []; threading.Thread(target=lambda: [p.lines.append(l) for l in p.stdout], daemon=True).start(); return p
     src = f"http://{HOME}:{SOURCE}/r/0123abc"; files = http.server.ThreadingHTTPServer((HOME, SOURCE), functools.partial(Files, directory=ROOT))
-    threading.Thread(target=files.serve_forever, daemon=True).start(); echo = Echo(PORT, brain, HASSMIC_UPDATE_SOURCE=src, HASSMIC_HELD_WAIT_MS="1000")
+    threading.Thread(target=files.serve_forever, daemon=True).start(); screen = {}
+    if part == "card":                                      # an Echo with a screen: what its screen's program is told goes to ui.log (fake_screen.py)
+        os.environ["HASSMIC"] = f"{ROOT}/build/hassmic-host-screen"; os.mkfifo(at("ui.fifo")); open(at("ui.sh"), "w").write(f"#!/bin/sh\nexec {sys.executable} {ROOT}/tests/fake_screen.py --ui {tmp}\n"); os.chmod(at("ui.sh"), 0o755)
+        screen = dict(HASSMIC_SCREEN=at("ui.sh"), FAKE_UI_LOG=at("ui.log"), FAKE_UI_FIFO=at("ui.fifo"), HASSMIC_SCREEN_READY_MS="5000")
+    echo = Echo(PORT, brain, HASSMIC_UPDATE_SOURCE=src, HASSMIC_HELD_WAIT_MS="1000", **screen)
     Relay.key = lambda: bytes.fromhex(json.load(open(conf))["speaker"]["key"]); Relay.echo = HOME, PORT + 1
     relay = http.server.ThreadingHTTPServer(("", RELAY), Relay); relay.daemon_threads = True; threading.Thread(target=relay.serve_forever, daemon=True).start(); ids = itertools.count(1)
     def code():
@@ -358,6 +363,19 @@ def main(part):
             set_(say_what_was_done=True)
             for d, words, says in (("d2", WROTE, " I fixed the failing test: parse_date in a file read the month first."), ("d3", f"The key is {SECRET}. It works.", ""), ("d4", "word " * 40 + ".", ""), ("d5", "", "")): done(d, words); assert heard(f"in {d}") == f"The agent in {d} is done.{says}", echo.said()
             yield "with say_what_was_done, the first sentence goes after \"is done\" where it is short and fit to be said; without it, as before"
+        elif part == "card":
+            connected(); assert echo.browser.call("POST", "/api/set", b"screen_text=on\n")[0] == 200; c = json.load(open(conf)); c.update(settle_s=1); json.dump(c, open(conf, "w")); up(); echo.until(there, "the desk at the Echo"); quiet(); echo.seen.clear()
+            told = lambda: open(at("ui.log"), "rb").read().decode("utf-8", "replace")
+            def shown(words):
+                """The card and the answer beside it, for WORDS said in the room"""
+                n = len(told()); said = ask(words); echo.until(lambda: f"wr {said}\n" in told()[n:], "the answer on the screen"); return re.findall(r"c[dr] \d[^\n]*", told()[n:].split(f"wr {said}\n")[0]), said      # (a picture's bytes may come right before a line)
+            c, said = shown("What are my agents doing?"); assert said == "No agent waits or works, and none finished lately." and set(c) <= {"cd 0 0 0 7\t\t"}, (c, said)
+            tells("Stop", "s1", "/home/dev/api"); heard("The agent in api is done."); tells("StopFailure", "s2", "/home/dev/docs", error="rate_limit"); heard("The agent in docs stopped"); tells("UserPromptSubmit", "s3", "/home/dev/website")
+            tells("UserPromptSubmit", "s4", "/home/dev/shop"); a = []; h = hook("PermissionRequest", a, session="s5", **bash("npm test")); q = heard("wants to run npm test"); echo.until(lambda: f"wr {q}\n" in told(), "what the agent asks, on the screen")
+            c, said = shown("What are my agents doing?"); assert c[-5:] == ["cd 4 0 30 7\tCoding agents\t", "cr 2 7\tshop\twaits for you", "cr 0 7\twebsite\tworking", "cr 0 7\tapi\tdone", "cr 0 7\tdocs\tstopped"], c
+            assert said.startswith("The agent in shop waits: it wants to run npm test. The user can allow it") and "The agent in website works." in said and "structured" not in json.dumps(echo.asked()) and "waits for you" not in json.dumps(echo.asked()), said
+            allow(q); h.join(5); assert a == [ALLOW]; c, _ = shown("What are my agents doing?"); assert c[-4:-2] == ["cr 0 7\tshop\tworking", "cr 0 7\twebsite\tworking"] or c[-4:-2] == ["cr 0 7\twebsite\tworking", "cr 0 7\tshop\tworking"], c
+            yield "on a Show, what the agents do is a card: a row for each project, the one that waits first and marked; what an agent asks stands there word for word; what is said and what the AI is told are as before"
         else:
             connected()
 
@@ -485,13 +503,14 @@ def main(part):
         subprocess.run(["pkill", "-f", DESK_PY])            # (the one in the background, should the test have ended before it did)
 
 
-SCENES = ("first", "stranger", "words", "window", "renews", "room")
+SCENES = ("first", "stranger", "words", "window", "renews", "room", "card")
 def first(port): yield from main("first")
 def stranger(port): yield from main("stranger")
 def words(port): yield from main("words")
 def window(port): yield from main("window")
 def renews(port): yield from main("renews")
 def room(port): yield from main("room")
+def card(port): yield from main("card")
 
 
-if __name__ == "__main__": play([first, stranger, words, window, renews, room], 0)
+if __name__ == "__main__": play([first, stranger, words, window, renews, room, card], 0)

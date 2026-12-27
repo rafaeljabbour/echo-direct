@@ -342,6 +342,10 @@ int main(int argc, char **argv)
          "Am Freitag hat Hans Geburtstag, und um acht ist das Konzert. Am Samstag ist Flohmarkt, am Sonntag Brunch."); line("ws -1"); words_png("card_week", 0);
     line("wa 190"); words_png("card_week_later", 0); line("lg -");
     line("wh "); line("wr "); line("ws -1"); line("cd 1 0 30 7\tShopping\t"); line("cr 0 7\teggs\t"); words_png("card_alone", 0);
+    /* the coding agents (desk/desk.py): a connection's table, and what one of them asks aloud */
+    line("cd 4 0 30 7\tCoding agents\t"); line("cr 2 7\tshop\twaits for you"); line("cr 0 7\twebsite\tworking"); line("cr 0 7\tapi\tdone"); line("cr 0 7\tdocs\tstopped");
+    line("wh What are my agents doing?"); line("wr The agent in shop waits for you: it wants to run npm test. The agent in website works."); line("ws -1"); words_png("card_agents", 0);
+    line("cd 0 0 0 7\t\t"); line("wh "); line("wr The agent in shop wants to run npm test. Say: allow 47, or deny."); line("ws -1"); words_png("agent_asks", 0);
     line("cd 0 0 0 7\t\t"); line("wh "); line("wr "); line("ws -1");
     line("tl 3\t299000 600 1 Pizza\t3725000 7200 1 2 h\t1200000 2400 0 Kuchen");
     words_png("timers", 0); words_png("timers_over_app", 1);

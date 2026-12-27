@@ -28,6 +28,7 @@
 #include "http.h"
 #include "logread.h"
 #include "plugin_store.h"
+#include "screen.h"
 #include "../third_party/monocypher.h"
 
 #define REPLY_MAX (512 * 1024)
@@ -247,10 +248,22 @@ static int request(struct link *l, const char *method, const char *tool, const c
 
 /* ---------------------------------------------------------------- a list of tools, checked */
 
-struct tool { char *name, *about, *schema; char ai[64]; int off, given, used_by; };   /* about, schema: JSON, sent on as they are.  ai: its name for the AIs */
+struct tool { char *name, *about, *schema; char ai[64], title[64]; int off, given, used_by; };   /* about, schema: JSON, sent on as they are.  ai: its name for the AIs, title: for people, "" none */
 
 static char *dup_n(const char *s, size_t n) { char *p = malloc(n + 1); if (p) { memcpy(p, s, n); p[n] = 0; } return p; }
 static size_t size_of(const struct json *j, int t) { return (size_t)(j->t[t].end - j->t[t].start); }
+
+/* A stranger's text for a screen: cut to its place and one line.  Control characters, and what ends a line or turns the writing around in Unicode's own ways, are a space;
+ * of several spaces one stays */
+static void cell(const struct json *j, int t, char *out, size_t cap)
+{
+    json_str(j, t, out, cap); char *to = out;
+    for (const unsigned char *c = (const unsigned char *)out; *c; ) {
+        const int odd = c[0] <= ' ' || c[0] == 0x7F ? 1 : c[0] == 0xC2 && c[1] >= 0x80 && c[1] < 0xA0 ? 2 : c[0] == 0xE2 && ((c[1] == 0x80 && c[2] >= 0xA8 && c[2] <= 0xAE) || (c[1] == 0x81 && c[2] >= 0xA6 && c[2] <= 0xA9)) ? 3 : 0;
+        if (!odd) *to++ = (char)*c++; else { c += odd; if (to > out && to[-1] != ' ') *to++ = ' '; }
+    }
+    *to = 0;
+}
 
 /* A JSON string's text (as written, without its quotes) of at most MAX bytes: where to end it, never inside a character or an escape */
 static size_t cut_at(const char *s, size_t n, size_t max)
@@ -367,7 +380,7 @@ static int read_list(struct link *l, struct tool **out, int *n, int *bad, struct
             o->name = strdup(name); o->about = malloc(al + 3);
             if (!o->name || !o->about) { free(o->name); free(o->about); free(o->schema); memset(o, 0, sizeof *o); ++*bad; continue; }
             o->about[0] = '"'; if (al) memcpy(o->about + 1, j->s + j->t[a].start, al);
-            memcpy(o->about + 1 + al, "\"", 2); ++*n;
+            memcpy(o->about + 1 + al, "\"", 2); cell(j, json_get(j, t, "title"), o->title, sizeof o->title); ++*n;
         }
         if (json_type(&r->j, next) != J_STR || page == 19) break;
         buf_free(&was); was = cursor; memset(&cursor, 0, sizeof cursor);
@@ -626,6 +639,29 @@ static void words(const struct reply *r, struct buf *b)
     else if (other) puts_(b, ",\"note\":\"it also gave something that is not text, such as a picture, which this speaker cannot use\"");
 }
 
+/* The same result for a screen, when its data are a small table: "structuredContent" with one list in it, of objects that have one or two texts or numbers each, in
+ * the order they are written, and perhaps a true: that row is marked.  Any other shape is no card, and the AI is told nothing of either */
+static void card(const struct reply *r, const char *title)
+{
+    const struct json *j = &r->j; const int data = json_get(j, r->result, "structuredContent"); int rows = -1; struct screen_card c = { .day = NO_DAY, .stays = 30 };
+    if (json_type(j, data) != J_OBJ) return;
+    for (int k = json_first(j, data), v; k >= 0; k = json_next(j, data, v)) { v = json_next(j, data, k); if (json_type(j, v) == J_ARR) { if (rows >= 0) return; rows = v; } }
+    JSON_EACH(j, rows, o) {
+        struct screen_row row = { .day = NO_DAY }; int cells = 0;
+        if (json_type(j, o) != J_OBJ) return;
+        for (int k = json_first(j, o), v; k >= 0; k = json_next(j, o, v)) {
+            const int ty = json_type(j, v = json_next(j, o, k));
+            if (ty == J_TRUE) row.state = ROW_NOW;
+            else if ((ty != J_STR && ty != J_NUM) || cells == 2) { if (ty != J_FALSE && ty != J_NULL) return; }
+            else if (cells++) cell(j, v, row.right, sizeof row.right); else cell(j, v, row.left, sizeof row.left);
+        }
+        if (!cells) return;
+        if (c.n < SCREEN_ROWS) c.row[c.n++] = row; else c.more++;
+    }
+    if (!c.n) return;
+    snprintf(c.title, sizeof c.title, "%s", title); screen_card(&c);
+}
+
 static void no(struct buf *b, const char *title, const char *why, const char *said)
 {
     puts_(b, "{\"error\":"); put_json(b, why); if (title[0]) put_pair(b, "service", title);
@@ -634,11 +670,11 @@ static void no(struct buf *b, const char *title, const char *why, const char *sa
 }
 int mcp_run(const char *name, const struct json *j, int a, const struct limit *question, struct buf *out)
 {
-    struct link l; char real[136] = "", title[80], *schema = NULL, *more[MIRRORS + 1] = { 0 }; int nm = 0, up = 0, rc; struct reply r = { 0 }; struct buf p = { 0 }; struct json s = { 0 };
+    struct link l; char real[136] = "", title[80], heading[80], *schema = NULL, *more[MIRRORS + 1] = { 0 }; int nm = 0, up = 0, rc; struct reply r = { 0 }; struct buf p = { 0 }; struct json s = { 0 };
     long long end = limit_end(question, CALL_S * 1000);
     pthread_mutex_lock(&lock);
     for (int i = 0; i < nconns && !real[0]; i++) for (int k = 0; k < conns[i].n; k++) if (conns[i].tool[k].given && !strcmp(conns[i].tool[k].ai, name)) {
-        l = conns[i].l; up = conns[i].up; snprintf(real, sizeof real, "%s", conns[i].tool[k].name); memcpy(title, conns[i].title, sizeof title); schema = strdup(conns[i].tool[k].schema); break;
+        l = conns[i].l; up = conns[i].up; snprintf(real, sizeof real, "%s", conns[i].tool[k].name); memcpy(title, conns[i].title, sizeof title); snprintf(heading, sizeof heading, "%s", conns[i].tool[k].title[0] ? conns[i].tool[k].title : title); schema = strdup(conns[i].tool[k].schema); break;
     }
     pthread_mutex_unlock(&lock);
     if (!real[0]) return 0;
@@ -669,6 +705,7 @@ int mcp_run(const char *name, const struct json *j, int a, const struct limit *q
     else {
         int bad = json_bool(&r.j, json_get(&r.j, r.result, "isError"), 0);
         puts_(out, "{\"from\":"); put_json(out, title); puts_(out, bad ? ",\"failed\":true,\"said\":" : ",\"result\":"); words(&r, out); puts_(out, "}");
+        if (!bad) card(&r, heading);
     }
 done:
     for (int i = 0; i < nm; i++) free(more[i]);

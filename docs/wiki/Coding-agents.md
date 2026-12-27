@@ -32,7 +32,7 @@ asked for ten minutes. It never goes back to an older version, and it leaves you
 | *"The agent in shop asks: Postgres or SQLite? Say: answer shop, and then your answer."* | The agent asked [by itself](#an-agent-that-speaks-by-itself). |
 | "Alexa, answer shop: SQLite" | The agent gets your words and goes on. |
 | "Alexa, what did it say?" | The Echo reads a sentence or two of what the agent wrote last. |
-| "Alexa, what are my agents doing?" | Which wait and for what, which work, which finished lately. |
+| "Alexa, what are my agents doing?" | Which wait and for what, which work, which finished lately. An Echo Show also has a card with a row for each project. |
 | "Alexa, ask shop to fix the failing test" | With [tasks by voice](#tasks-by-voice). The Echo says it back with a number. |
 | "Alexa, start 31" | The agent of that project begins. |
 | "Alexa, stop the agent in shop" | It ends, with what it had started. |

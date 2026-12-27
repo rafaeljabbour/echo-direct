@@ -2,6 +2,13 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-27 — What your agents do, at a glance on the Show
+
+- **"What are my agents doing?" shows a card beside the answer**: a row for each project, working, done, stopped or waiting for you. Those that wait for you come first, in color.
+- **Any service you connect can have such a card**, if its tool returns a small table: [how](docs/direct.md#a-table-on-the-screen). What is said stays the same, and Echos without a screen notice nothing.
+- **Easier to read:** a card with few rows spreads them out, and the Echo's eyes no longer shine through an answer.
+- The desk on your computer brings the table with its next update, by itself. Tried on a PC, not on a real Show yet.
+
 ## 2026-12-27 — "Ten minutes" comes sooner
 
 - **A timer, the volume, a list or "stop the radio" is answered without asking the AI a second time.** The AI used to do it, hear what came of it, and only then write "Ten minutes, starting now."

@@ -1151,7 +1151,7 @@ int main(int argc, char **argv)
         k = scene_words(S, now, &a, &nx); assert(k == 2 && a < 0.2f && nx > 0);   /* drawn, fading in */
         scene_words_draw(S, &wg);
         int shade = 0, lit = 0, bar = 0;
-        for (int i = 0; i < W * H; i++) { shade += wb[i] == 0xBF000000u; lit += wb[i] >> 24 == 0xFF; bar += wb[i] == gfx_px(CYAN); }
+        for (int i = 0; i < W * H; i++) { shade += wb[i] == 0xFF000000u; lit += wb[i] >> 24 == 0xFF && wb[i] != 0xFF000000u; bar += wb[i] == gfx_px(CYAN); }
         assert(shade > W * H / 2 && lit > 1000 && bar > 20);          /* the shade, the words over it, the bar by the reply */
         if (shots) ppm("words", wb);
         assert(CACHED("Morgen") && CACHED("Wetter"));

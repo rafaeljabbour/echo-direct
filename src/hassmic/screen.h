@@ -56,7 +56,7 @@ void screen_words_at(size_t bytes);
 #define SCREEN_ROWS 12
 #define NO_DAY 7
 enum { ROW_PLAIN, ROW_DONE, ROW_NOW };
-struct screen_card { char title[96], big[24]; int day, n, more, stays; struct screen_row { char left[96], right[24]; int state, day; } row[SCREEN_ROWS]; };
+struct screen_card { char title[96], big[24]; int day, n, more, stays; struct screen_row { char left[96], right[48]; int state, day; } row[SCREEN_ROWS]; };
 void screen_card(const struct screen_card *c);
 int  screen_words_on(int set);
 int  screen_words_hold(int set);

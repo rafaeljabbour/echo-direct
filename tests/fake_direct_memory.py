@@ -124,7 +124,7 @@ def aside(port):
     """What the Echo said or rang for by itself: "what was that?" (direct_past.c past_aside)"""
     script = []; echo = Echo(port, lambda service, j: script.pop(0) if script else text("A cat walks into a bar."))
     def look(): script[:] = [use("past_conversations", search="elephant"), text("That one.")]; r = echo.ask("What was that?")[0]; echo.idle(); return [(x["kind"], x["text"]) for x in told(r[1])[-1]["here"]["said_by_itself"]]
-    def rings(): echo.until(lambda: not echo.page()["timers"], "the ring"); assert post(echo, "ring stop")[0] in (200, 400)
+    def rings(): echo.until(lambda: all(t["rings"] for t in echo.page()["timers"]), "the ring"); assert post(echo, "ring stop")[0] in (200, 400)
     try:
         now = int(time.time()); echo.stop(); plan = [(1, f"Nothing {i}", -60 + i) for i in range(9)] + [(1, "take the pills", -20), (2, "tell me a joke", -10), (0, "", 12)]
         echo.write("direct-timers.json", json.dumps([{"number": i + 1, "reminder": kind, "total": 60, "due": now + due, "text": words} for i, (kind, words, due) in enumerate(plan)])); echo.start(); rings()

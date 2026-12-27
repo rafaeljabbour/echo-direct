@@ -7,7 +7,7 @@ What changed for people using the Echo, newest first. Details and measurements a
 - **An agent can tell you something, or ask, by itself.** *"The agent in shop asks: Which database shall I use? Postgres or SQLite?"* Say "Alexa, answer shop: SQLite", and it goes on with your words.
   For the agent it is one command, `desk ask`, and `desk say` to only tell you something. Both are quiet while you are at the computer, and one question at a time is in the room.
 - **An answer is words, never a permission.** It reaches the agent marked as said by somebody in the room, and a command still waits for its number.
-- Press **Connect a coding agent…** once more after the update, to get the desk that knows it. Tried with a pretend Echo; not yet with a voice at a real one.
+- Press **Connect a coding agent…** once more after the update, to get the desk that knows it. Tried with spoken answers at a real Echo.
 
 ## 2026-12-27 — "Five more minutes" is only today
 
@@ -19,7 +19,7 @@ What changed for people using the Echo, newest first. Details and measurements a
 - **"Unmute" goes back to the volume before**, and "volume eight" is confirmed as eight, not as eighty percent.
 - **"Take the milk off" with two kinds of milk on the list** gets told which two there are. Before, the Echo said that there was no milk.
 - **"Never mind" may get no answer.** When the AI had nothing to say, the Echo spoke of a fault.
-- Tried on pretend Echos with stand-in AIs. Whether the real ones choose the right tool for these sentences is not measured yet.
+- Tried aloud on a real Echo with Claude: a ringing alarm and a ringing timer, tomorrow's alarm, sunset, Tokyo, what's playing, the lists. With ChatGPT and Gemini not yet.
 
 ## 2026-12-27 — The settings page without eyes, without a mouse
 

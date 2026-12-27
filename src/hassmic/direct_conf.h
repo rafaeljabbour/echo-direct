@@ -5,6 +5,7 @@
 #define DIRECT_CONF_H
 #include <stddef.h>
 #include "ai.h"
+#include "direct_buf.h"
 #include "direct_state.h"
 #include "json.h"
 #include "speech.h"
@@ -47,6 +48,8 @@ int  its_own(int part, int o);              /* that suggestion is for this very 
 const char *word_start(const char *s);            /* S from its first letter or digit on */
 const char *after_name(const char *text, const char *name);         /* TEXT after the words of NAME it begins with (case and punctuation aside), or NULL */
 int  route_of(const char *text, int usual, const char **rest);  /* the route TEXT names, else USUAL; *REST: what is left to ask */
+int  ai_called(struct buf *b, int route);           /* what people call the AI of ROUTE, its title and its names, added to B as JSON strings, commas between and each once: how many */
+int  ai_names(struct buf *b);                       /* the same of all (direct_known.h) */
 int  live_of(int route);                    /* its "live" settings while that is switched on, else -1 */
 int  live_flag(int route, const char *key);
 

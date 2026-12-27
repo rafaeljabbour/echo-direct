@@ -21,6 +21,9 @@ void mcp_status(const struct json *conf, struct buf *b);        /* the connectio
  * way for the first time, never for a service that failed) */
 void mcp_about(struct buf *b, const volatile int *stop);
 int  mcp_list(struct buf *b, enum tool_style s);    /* their tools, each with a comma before it: how many */
+/* What people may call by name there (direct_known.h): the services' titles, and what a tool lists for that in its "_meta" as MCP_NAMES, an array of strings, 4 kB at most */
+#define MCP_NAMES "echo-direct/names"
+int  mcp_names(struct buf *b);
 /* runs NAME as tools_run does: 1, or 0: it is no tool of theirs */
 int  mcp_run(const char *name, const struct json *j, int args, const struct limit *l, struct buf *out);
 unsigned mcp_version(void);                         /* another number after any change to what mcp_list gives */

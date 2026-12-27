@@ -22,7 +22,7 @@ extern __thread int ask_hurry;                  /* another service stands by: th
 
 /* Some take no tools, not those of the connected services, or tools only without reasoning, and refuse the whole request.
  * It is asked again without, and what then worked is known for a while: they learn, and get new settings */
-enum { NO_EFFORT = 1, NO_HANDS = 2, NO_TOOLS = 4, NO_LANGUAGE = 8, NO_ALONG = 16 };     /* the last two: the language as the service's other models want it (speech.h); its answer comes at once */
+enum { NO_EFFORT = 1, NO_HANDS = 2, NO_TOOLS = 4, NO_LANGUAGE = 8, NO_ALONG = 16, NO_NAMES = 32 };     /* the last three: the language as the service's other models want it (speech.h); its answer comes at once; the names that may be said */
 
 int  spared(struct use u);                  /* what U is not given now */
 void spare_it(struct use u, int no);        /* U answered without NO */

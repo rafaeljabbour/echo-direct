@@ -458,7 +458,8 @@ desk.json.dump = lambda o, f, **k: (note(f), j(o, f, **k)); shutil._USE_CP_SENDF
             echo.until(lambda: not [p for p in os.listdir("/proc") if p.isdigit() and os.path.exists(f"/proc/{p}/environ") and b"sleep\x0030" in open(f"/proc/{p}/cmdline", "rb").read() and at("pretend").encode() in open(f"/proc/{p}/environ", "rb").read()], "the end of the list that hung, with what it had started", 5)
             for bad in ("5", "{}", '[{"pid": 5}]', "[1]"): open(listing, "w").write(bad); assert "The agent in farm waits at the screen" in now()[0]
             yield "a list that does not come, or that nobody can read: the answer comes in time all the same, from the hooks, and nothing goes on running"
-            about = lambda: (lambda n: (Relay.asks.append({"jsonrpc": "2.0", "id": n, "method": "tools/list"}), echo.until(lambda: Relay.answers.pop(n, None), "the desk's tools"))[1]["result"]["tools"][0]["description"])(f"test-{next(ids)}")
+            about = lambda: (lambda n: (Relay.asks.append({"jsonrpc": "2.0", "id": n, "method": "tools/list"}), echo.until(lambda: Relay.answers.pop(n, None), "the desk's tools"))[1]["result"]["tools"][0])(f"test-{next(ids)}")
+            tool_ = about; about = lambda: tool_()["description"]; assert "shop" in tool_()["_meta"]["echo-direct/names"] == sorted(json.load(open(conf))["projects"]), tool_()
             assert "switched on" not in about(); run("work", "off"); echo.until(lambda: ".echo-desk/desk work" in about(), "how tasks by voice are switched on, for the AI", 10); assert len(about().encode()) <= 600
             yield "without tasks by voice the AI knows from the desk how they are switched on"
         elif part == "also":

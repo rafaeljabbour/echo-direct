@@ -95,8 +95,12 @@ int speech_gemini_hear(const struct hear_ask *a, char *text, size_t cap, struct 
     if (!b64) { buf_free(&wav); return fault_is(f, 503, "no memory"); }
     b64_encode(wav.p, wav.n, b64, 0, 1); buf_free(&wav);
     puts_(&b, "{\"contents\":[{\"role\":\"user\",\"parts\":[{\"inlineData\":{\"mimeType\":\"audio/wav\",\"data\":\""); puts_(&b, b64); puts_(&b, "\"}}]}]"); free(b64);
-    if (a->language[0] && a->language_as) {
-        puts_(&b, ",\"generationConfig\":{\"audioTranscriptionConfig\":{"); put_json(&b, a->language_as); puts_(&b, ":["); put_json(&b, a->language); puts_(&b, "]}}");
+    const int language = a->language[0] && a->language_as;
+    if (language || a->names) {
+        puts_(&b, ",\"generationConfig\":{\"audioTranscriptionConfig\":{");
+        if (language) { put_json(&b, a->language_as); puts_(&b, ":["); put_json(&b, a->language); puts_(&b, a->names ? "]," : "]"); }
+        if (a->names) { put_json(&b, a->names_as->as); for (int i = 0; i < a->names; i++) { puts_(&b, i ? "," : ":["); put_json(&b, a->name[i]); } puts_(&b, "]"); }
+        puts_(&b, "}}");
     }
     puts_(&b, "}");
     int rc = wire_post(&(struct post){ .base = base, .path = path, .auth = GEMINI_AUTH, .key = a->key, .headers = headers,

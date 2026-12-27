@@ -6,6 +6,7 @@
 
 void radio_home(char cc[3], char *town, size_t cap);        /* where the Echo is, as the AI page has it: the country of its time zone ("" not known) and the town */
 void radio_begin(void);                     /* direct mode starts: the player (asleep until a station is asked for) */
+int  radio_names(struct buf *b);            /* what the favourite stations are called (direct_known.h) */
 int  radio_now(struct buf *b);              /* what the player plays, as members of a JSON object; 0: nothing */
 tool_fn radio_tool;                         /* the AIs' tool "radio" (direct_tools.c) */
 /* An alarm's station (direct_plans.c): found by WORDS when the alarm is set, 0 or why not; kept with it as JSON, and read again (1: it is one); played when

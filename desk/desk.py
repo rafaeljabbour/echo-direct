@@ -720,6 +720,7 @@ def tools():
     out = [{"name": "agents", "title": "Coding agents", "description": "The coding agents on the user's computer: which of them wait for the user and what for, which work, and which finished lately. "
                                              "For \"what are my agents doing?\" and \"is anything waiting for me?\"."
                                              + ("" if CONF["work"] and names else " No task can be handed to them by voice yet. When the user wants that (\"ask shop to fix the test\"), tell them how it is switched on: in a terminal on that computer, .echo-desk/desk work, and then the project's folder."), "inputSchema": {"type": "object", "properties": {}},
+            **({"_meta": {"echo-direct/names": names}} if names else {}),        # what a voice may call by name: the speaker's ears are told
             "outputSchema": {"type": "object", "properties": {"projects": {"type": "array", "items": {"type": "object", "properties": {
                 "project": {"type": "string"}, "state": {"type": "string", "enum": [*STATES, "done", "stopped"]}, "waits": {"type": "boolean"}}, "required": ["project", "state", "waits"]}}}, "required": ["projects"]}},
            {"name": "answer", "description": "For \"allow 47\", \"take 47\", \"start 47\", \"deny\": answers what waits at the coding agents for the user, once: a permission or a choice that an agent asked for, or a task that is about to be handed over. Only when the user says so now. "

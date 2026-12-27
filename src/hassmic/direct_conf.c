@@ -174,6 +174,18 @@ int route_of(const char *text, int usual, const char **rest)
     return usual;
 }
 
+/* A service may refuse a list that has a name twice */
+static int put_name(struct buf *b, int k)
+{
+    char name[80]; struct buf one = { 0 }; int new; if (!json_str(&conf, k, name, sizeof name) || !name[0]) return 0;
+    put_json(&one, name); b->bad |= one.bad; new = one.p && !(b->p && strcasestr(b->p, one.p));
+    if (new) { if (b->n && b->p[b->n - 1] != '[') puts_(b, ","); puts_(b, one.p); }
+    buf_free(&one);
+    return new;
+}
+int ai_called(struct buf *b, int route) { int n = put_name(b, json_get(&conf, route, "title")); JSON_EACH(&conf, json_get(&conf, route, "names"), k) n += put_name(b, k); return n; }
+int ai_names(struct buf *b) { int n = 0; JSON_EACH(&conf, json_get(&conf, 0, "routes"), r) n += ai_called(b, r); return n; }
+
 /* ROUTE's "live" settings while that is switched on, else -1 */
 int live_of(int route)
 {

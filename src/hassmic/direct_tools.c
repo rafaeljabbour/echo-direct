@@ -61,15 +61,6 @@
 #define TALKERS "%t"                        /* in PARAMS: what the AIs that can talk live are called */
 static tool_fn start_conversation, bluetooth_pairing, bluetooth_disconnect, speaker_state, drop_in, announce, set_volume, music, call, say, remember, notice, forget, speech_service;
 static int phone_connected(void) { return hfp_status(NULL, 0, NULL, 0) != HFP_NONE; }
-/* What people call the AI of ROUTE, its title and its names, added to B, commas between and each once: a service may refuse a list that has one twice */
-static void put_name(struct buf *b, int k)
-{
-    char name[80]; struct buf one = { 0 }; if (!json_str(&conf, k, name, sizeof name) || !name[0]) return;
-    put_json(&one, name); b->bad |= one.bad;
-    if (one.p && !(b->p && strcasestr(b->p, one.p))) { if (b->n) puts_(b, ","); puts_(b, one.p); }
-    buf_free(&one);
-}
-static void put_called(struct buf *b, int route) { put_name(b, json_get(&conf, route, "title")); JSON_EACH(&conf, json_get(&conf, route, "names"), k) put_name(b, k); }
 static int talkers(void) { JSON_EACH(&conf, json_get(&conf, 0, "routes"), r) if (live_of(r) >= 0) return 1; return 0; }
 static int can_drop_in(void) { return dropin_running() && dropin_enable(-1); }
 /* parameters: JSON Schema.  Descriptions are the AI's only manual: what for, and what to do in doubt */
@@ -266,7 +257,7 @@ void tools_list(struct buf *b, enum tool_style s, enum tool_user u)
         if (!given(t, u, others)) continue;
         if (in && !music_rooms(&rooms)) continue;       /* (it went just now) */
         if (in) { to = in; who = &rooms; }
-        if (with) { JSON_EACH(&conf, json_get(&conf, 0, "routes"), r) if (live_of(r) >= 0) put_called(&live, r); to = with; who = &live; b->bad |= live.bad; }
+        if (with) { JSON_EACH(&conf, json_get(&conf, 0, "routes"), r) if (live_of(r) >= 0) ai_called(&live, r); to = with; who = &live; b->bad |= live.bad; }
         put_json(&about, t->about);
         if (to) { put(&params, t->params, (size_t)(to - t->params)); put(&params, who->p, who->n); puts_(&params, to + sizeof OTHERS - 1); }
         else if (t->there == 1 && others && !names.bad) put_there(&params, t->params, &names); else puts_(&params, t->params);
@@ -360,7 +351,7 @@ static void start_conversation(struct tool_call *c)
     if (with[0]) put_json(&name, with); else if (live_of(speaker) >= 0) to = speaker;
     JSON_EACH(&conf, routes, r) if (!to && live_of(r) >= 0) {
         if (!with[0] && !talk_may(c->home, at_home(r))) { away = 1; continue; }
-        called.n = 0; put_called(&called, r); if (!with[0] || (name.p && called.p && strcasestr(called.p, name.p))) to = r;
+        called.n = 0; ai_called(&called, r); if (!with[0] || (name.p && called.p && strcasestr(called.p, name.p))) to = r;
     }
     buf_free(&called); buf_free(&name);
     if (!to && away) { put_error(c->b, "only an AI in the cloud talks live here, and you are at home: ask the user which one they want by its name"); return; }

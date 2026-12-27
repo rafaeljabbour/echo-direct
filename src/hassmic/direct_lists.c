@@ -65,6 +65,8 @@ static void put_marked(struct tool_call *c, const char *list, int count, int own
  * text itself.  The tool tells it, and counts as having read it */
 static int unnamed;
 static void tell_one(struct tool_call *c, const char *list, int count, int own, int first) { (void)first; if (!own) { unnamed++; return; } puts_(c->b, ", "); puts_(c->b, list); putf(c->b, " (%d)", count); }
+static void name_one(struct tool_call *c, const char *list, int count, int own, int first) { (void)count; (void)first; if (!own) return; if (c->b->n > 1) puts_(c->b, ","); put_json(c->b, list); }
+int lists_names(struct buf *b) { shared_open(&shared_lists); every(name_one, &(struct tool_call){ .b = b }); shared_close(&shared_lists); return b->n > 1; }
 static void put_all(struct tool_call *c, each_fn *each) { shared_open(&shared_lists); puts_(c->b, "["); every(each, c); puts_(c->b, "]"); shared_close(&shared_lists); }
 void lists_put(struct buf *b) { put_all(&(struct tool_call){ .b = b }, put_marked); }
 void lists_tell(struct buf *b)

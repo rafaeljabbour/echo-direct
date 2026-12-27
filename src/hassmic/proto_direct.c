@@ -29,8 +29,10 @@
 #include "direct_conf.h"
 #include "direct_fault.h"
 #include "direct_health.h"
+#include "direct_known.h"
 #include "direct_kept.h"
 #include "direct_mcp.h"
+#include "direct_music.h"
 #include "direct_models.h"
 #include "direct_peers.h"
 #include "direct_phone.h"
@@ -895,8 +897,12 @@ int direct_connect(int direct)
     return statefile_write(p, 0666, "connection\n", 11) ? -1 : 0;
 }
 
+/* Whose names the service for listening is told, so that it hears them (direct_known.h) */
+static names_fn *const names_of[] = { ai_names, peers_names, mcp_names, lists_names, music_rooms, radio_names };
+
 void direct_start(void)
 {
+    known_by(names_of, sizeof names_of / sizeof *names_of);
     direct_runs();
     pthread_t t;
     if (pthread_create(&t, NULL, worker, NULL)) { fprintf(stderr, "direct: not available\n"); return; }

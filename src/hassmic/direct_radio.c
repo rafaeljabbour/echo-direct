@@ -310,6 +310,13 @@ static int fav_named(const char *words)
     }
     return best;
 }
+int radio_names(struct buf *b)
+{
+    pthread_mutex_lock(&F.lock);
+    for (int i = 0; i < F.nfav; i++) { if (i) puts_(b, ","); put_json(b, F.fav[i].own[0] ? F.fav[i].own : F.fav[i].name); }
+    int n = F.nfav; pthread_mutex_unlock(&F.lock);
+    return n;
+}
 /* a favourite whose address moved: asked for by its id.  1: it has another now */
 static int refreshed(struct tune *s, const struct limit *l)
 {

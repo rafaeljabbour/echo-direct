@@ -27,17 +27,25 @@ struct speech_way {
 };
 
 /* PCM (N samples, 16 bit, mono, at RATE) to words.  language: "" for any; language_as: what the service calls it, NULL: leave it
- * out.  0, and TEXT ("": nothing was said), else -1 and F */
-struct hear_ask { const char *base, *key, *model, *language, *language_as; int connect_s, total_s; const volatile int *stop; const int16_t *pcm; size_t n; int rate; };
+ * out.  name: NAMES names that may be said (direct_known.h), at most as many as names_as has room for.  0, and TEXT ("": nothing was said), else -1 and F */
+struct speech_names;
+struct hear_ask { const char *base, *key, *model, *language, *language_as; const char *const *name; int names; const struct speech_names *names_as; int connect_s, total_s; const volatile int *stop; const int16_t *pcm; size_t n; int rate; };
 typedef int speech_hear(const struct hear_ask *a, char *text, size_t cap, struct fault *f);
 void speech_wav(struct buf *b, const struct hear_ask *a);      /* its sound as a WAV file */
-/* For the ways: the sound as a form's "file" to PATH, with the N fields of PART (name, value; an empty value is left out); AUTH as struct post has it.  The words are the "text" of the answer */
+/* For the ways: the sound as a form's "file" to PATH, with the N fields of PART (name, value; an empty value is left out) and its names; AUTH as struct post has it.  The words are the "text" of the answer */
 int  speech_form(const struct hear_ask *a, const char *path, const char *auth, const char *const part[][2], size_t n, char *text, size_t cap, struct fault *f);
 
+/* How a service is told the names that may be said.  as NULL: it is told none */
+struct speech_names {
+    const char *as;                         /* what it calls them: each goes in a field of this name, or all in one list */
+    int most;                               /* so many at most */
+    size_t bytes;                           /* not 0: they are one text there, commas between, no longer than this */
+};
 struct speech_service {
     const char *id;                         /* its name in catalog.json, which has its address; NULL: any other server */
     speech_hear *hear;                      /* NULL: it only speaks */
     const char *language[2];                /* what its models for listening call the language, and what others there do */
+    struct speech_names names;
     const struct speech_way *way;
     size_t most;                            /* bytes of a text it says at once: a longer one goes to it in pieces */
     const struct model_list *list;          /* where its models and voices are listed; NULL: as for the AIs there (ai.c) */

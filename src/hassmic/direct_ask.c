@@ -7,6 +7,7 @@
 #include <time.h>
 #include "ai.h"
 #include "direct_catalog.h"
+#include "direct_known.h"
 #include "direct_limit.h"
 #include "direct_lists.h"
 #include "direct_mcp.h"
@@ -121,16 +122,19 @@ struct heard { const int16_t *pcm; size_t n; char *text; size_t cap; };
 static enum trouble transcribe_as(int o, const struct names *names, void *arg)
 {
     const struct heard *h = arg; const struct use u = { part_names[HEAR], o }; const struct speech_service *s = speech_of(o);
-    char base[256], key[KEY_MAX], lang[16]; int no = spared(u), again = 0; enum trouble t; struct fault f;
+    char base[256], key[KEY_MAX], lang[16]; int no = spared(u), tried = 0, less; enum trouble t; struct fault f; struct known k = { .n = 0 };
     service_url(&conf, o, base, sizeof base); service_key(o, key, sizeof key); conf_str(o, "language", "", lang, sizeof lang);
+    if (s->names.as) known_now(&k);
+    const int names_ = k.n < s->names.most ? k.n : s->names.most;
     do {
-        const struct hear_ask a = { .base = base, .key = key, .model = names->model, .language = lang, .language_as = s->language[no & NO_LANGUAGE ? 1 : 0],
+        const struct hear_ask a = { .base = base, .key = key, .model = names->model, .language = lang, .language_as = s->language[no & NO_LANGUAGE ? 1 : 0], .name = k.name, .names = no & NO_NAMES ? 0 : names_, .names_as = &s->names,
                                     .connect_s = ask_hurry ? 2 : 8, .total_s = time_for(base), .stop = stopper, .pcm = h->pcm, .n = h->n, .rate = MIC_RATE };
         fault_said[0] = 0; t = (s->hear ? s->hear(&a, h->text, h->cap, &f) : fault_is(&f, 400, "it only speaks")) ? failed_with("speech to text", &f, NULL) : T_NONE;
-        if (!t && again) spare_it(u, no);
-        again = t == T_REFUSED && lang[0] && !again && (fault_wants(fault_said) & WANTS_LANGUAGE);      /* older models take it by its older name, or not at all */
-        if (again) no ^= NO_LANGUAGE;
-    } while (again);
+        if (!t && tried) spare_it(u, no);
+        /* older models take the language by its older name, or not at all.  The names are only a help, which an older model, a plan or the credit may not have: the request is not lost for them */
+        less = t == T_REFUSED && lang[0] && !(tried & NO_LANGUAGE) && (fault_wants(fault_said) & WANTS_LANGUAGE) ? NO_LANGUAGE : a.names && (t == T_REFUSED || t == T_CREDIT || t == T_KEY) ? NO_NAMES : 0;
+        no ^= less; tried |= less;
+    } while (less);
     crypto_wipe(key, sizeof key);
     return t;
 }

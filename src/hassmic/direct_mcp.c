@@ -248,7 +248,7 @@ static int request(struct link *l, const char *method, const char *tool, const c
 
 /* ---------------------------------------------------------------- a list of tools, checked */
 
-struct tool { char *name, *about, *schema; char ai[64], title[64]; int off, given, used_by; };   /* about, schema: JSON, sent on as they are.  ai: its name for the AIs, title: for people, "" none */
+struct tool { char *name, *about, *schema, *names; char ai[64], title[64]; int off, given, used_by; };   /* about, schema: JSON, sent on as they are.  ai: its name for the AIs, title: for people, "" none; names: MCP_NAMES, the inside of the array, NULL none */
 
 static char *dup_n(const char *s, size_t n) { char *p = malloc(n + 1); if (p) { memcpy(p, s, n); p[n] = 0; } return p; }
 static size_t size_of(const struct json *j, int t) { return (size_t)(j->t[t].end - j->t[t].start); }
@@ -352,7 +352,7 @@ static char *schema_of(const struct json *j, int t)
     return b.p;
 }
 
-static void tools_free(struct tool *t, int n) { for (int i = 0; i < n; i++) { free(t[i].name); free(t[i].about); free(t[i].schema); } free(t); }
+static void tools_free(struct tool *t, int n) { for (int i = 0; i < n; i++) { free(t[i].name); free(t[i].about); free(t[i].schema); free(t[i].names); } free(t); }
 
 /* L's tools into *OUT (tools_free), how many in *N; *BAD: left out, because no AI would take them or there are too many */
 static int read_list(struct link *l, struct tool **out, int *n, int *bad, struct reply *r)
@@ -381,6 +381,8 @@ static int read_list(struct link *l, struct tool **out, int *n, int *bad, struct
             if (!o->name || !o->about) { free(o->name); free(o->about); free(o->schema); memset(o, 0, sizeof *o); ++*bad; continue; }
             o->about[0] = '"'; if (al) memcpy(o->about + 1, j->s + j->t[a].start, al);
             memcpy(o->about + 1 + al, "\"", 2); cell(j, json_get(j, t, "title"), o->title, sizeof o->title); ++*n;
+            const int called = json_get(j, json_get(j, t, "_meta"), MCP_NAMES);
+            if (json_type(j, called) == J_ARR && json_len(j, called) && size_of(j, called) <= SCHEMA_MAX) o->names = dup_n(j->s + j->t[called].start + 1, size_of(j, called) - 2);
         }
         if (json_type(&r->j, next) != J_STR || page == 19) break;
         buf_free(&was); was = cursor; memset(&cursor, 0, sizeof cursor);
@@ -593,6 +595,18 @@ int mcp_list(struct buf *b, enum tool_style s)
         struct tool *t = &conns[i].tool[k];
         if (!t->given || tools_replace(t->name, FOR_TURN)) continue;
         puts_(b, ","); tool_put(b, s, t->ai, t->about, t->schema); n++;
+    }
+    pthread_mutex_unlock(&lock);
+    return n;
+}
+
+int mcp_names(struct buf *b)
+{
+    int n = 0;
+    pthread_mutex_lock(&lock);
+    for (int i = 0; i < nconns; i++) if (conns[i].on && conns[i].up) {
+        puts_(b, n++ ? "," : ""); put_json(b, conns[i].title);
+        for (int k = 0; k < conns[i].n; k++) if (conns[i].tool[k].given && conns[i].tool[k].names) { puts_(b, ","); puts_(b, conns[i].tool[k].names); n++; }
     }
     pthread_mutex_unlock(&lock);
     return n;

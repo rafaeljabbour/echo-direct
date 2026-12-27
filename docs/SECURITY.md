@@ -1022,6 +1022,9 @@ Not covered, because the user places them: what they ask to be remembered, lists
 texts to the phone, what an AI at home asks a connected service, and the speech services, which hear and say every question whichever AI answers. An Echo of an older version does not
 know the mark and treats what it is told as before.
 
+**The service that hears you is told the names you may say** (`direct_known.h`): the names of your AIs, connected services, other Echos, lists, speakers and favorite stations go to it with your voice, and to nobody else for this.
+A connected service can add names of its own (`_meta` of its tools, `echo-direct/names`). They are cleaned, cut to 100 in all with every owner in turn, and can at worst make a word be heard as another.
+
 **What an AI is told without being asked, and what it can look up:** the note on the settings page (the room) goes to every AI with each question. The timers, alarms, reminders and routines of the whole home, with their
 names, can be asked for at each paired Echo, by its AIs and on its settings page. The last ten things an Echo said or rang for by itself are kept for a day, in memory only, and told when somebody asks: with both marks above,
 but for a timer's name, which every AI may get. **Forget all…** under **Past conversations** empties them, and with those switched off none are kept.

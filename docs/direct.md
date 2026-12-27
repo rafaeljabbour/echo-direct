@@ -291,7 +291,7 @@ States, which uses them to improve its products and [to train its models](https:
 **A calendar:** press **Add a calendar…** and paste its secret address from Google, Outlook or iCloud; the window says where to find it. The AIs can look, not write. **Whoever has that address can read the
 calendar.** If it got out, make a new one where you found it.
 
-**Anything else that speaks MCP** over HTTP, up to four services. The AIs are told at most 40 tools or 24 kB of them, and fewer make quicker and cheaper answers: each has a switch.
+**Anything else that speaks MCP** over HTTP, up to four services. A tool with `"_meta": {"echo-direct/names": ["shop", "blog"]}` has the Echo listen for these names. The AIs are told at most 40 tools or 24 kB of them, and fewer make quicker and cheaper answers: each has a switch.
 
 ### A table on the screen
 
@@ -435,6 +435,7 @@ The Echo says why, and the AI page keeps the reason. Or ask: "What is not workin
 | What | Goes to | When |
 |---|---|---|
 | Your voice | the service for listening, or the backup if you set one up | when you say the wake word (which goes along) or press the button, and only when a voice was heard (a TV's counts). A minute at most. When you pause and go on it is sent anew, up to four times for one question |
+| The names you may say: of your AIs, connected services and what they call things (a coding agent's projects), other Echos, lists, Music Assistant's speakers, favorite stations. At most 100 | the same service, so that it hears "shop" and not "chat": OpenAI, Gemini, ElevenLabs (which charges about a quarter more for it), Mistral, Groq, Together. No other server, and none at home | with your voice |
 | Your question, with the time, your town, the Echo's note, what it remembers, the names of your lists, other Echos and connected tools, and the last half hour's questions and answers | the AI you asked, also when another one gave those answers. What you said to an [AI at home](#an-ai-at-home) goes to no AI in the cloud, and what a connected service or a calendar told is not sent again | each question |
 | What a tool found: a list, calendar events (name, place and time, not notes or guests), the states of your devices, what the senses noticed | the AI you asked | when it uses that tool |
 | Your own words of a conversation, once more | the AI you spoke with last | after the conversation; [can be switched off](#memory) |

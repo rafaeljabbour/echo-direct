@@ -73,7 +73,7 @@ Its entry in `catalog.json`:
   connection made ahead, being interrupted, a second service, another voice or model where the service does not have the one that is set.
 - An error is a status and words in `struct fault`. The Echo reads OpenAI's form; for another one, translate it as
   [`speech_elevenlabs.c`](../src/hassmic/speech_elevenlabs.c) does: 401 a wrong key, 402 no credit, 404 no such model, 400 with "voice" no such voice.
-- To hear as well, add a function (`speech_hear`, `.hear`): with `speech_form()` it is two lines. To list its models and voices, add `.list`. ElevenLabs has both.
+- To hear as well, add a function (`speech_hear`, `.hear`): with `speech_form()` it is two lines. If it can be told names that may be said, `.names` says what it calls them and how many it takes. To list its models and voices, add `.list`. ElevenLabs has both.
 
 **An AI** with a language of its own is a file as well, `ai_<way>.c` with a row in [`ai.c`](../src/hassmic/ai.c) ([`ai.h`](../src/hassmic/ai.h) says
 what it does), and **live conversations** are `live_<id>.c` ([live.md](live.md)).

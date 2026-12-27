@@ -2,6 +2,12 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-27 — It knows the names you say
+
+- **"Tell shop to update the README" is less often heard as "tell chat …".** The service that hears you is now told the names your Echo knows: your AIs, the projects of your coding agents, other Echos, lists, speakers and favorite stations.
+- **With OpenAI, Gemini, ElevenLabs, Mistral, Groq and Together.** ElevenLabs charges about a quarter more for hearing with names. Your own server at home gets none.
+- Measured with a small Whisper on a PC and made voices, half of them in noise: 43 of 56 names right instead of 31, and no name heard that nobody said. Not yet measured with the services themselves, nor aloud on a real Echo.
+
 ## 2026-12-27 — Add to what an agent is doing
 
 - **"Tell shop to also update the README" works while its agent works.** The Echo says it back with a number, and the agent gets it when it stops and goes on with it. Until now a task by voice was refused then.

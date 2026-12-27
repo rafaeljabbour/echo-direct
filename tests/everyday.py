@@ -374,6 +374,7 @@ def the_ais(path):
     for a in ais:
         s = catalog[a["service"]] if a.get("service") else {}
         a.setdefault("url", s.get("url")); a.setdefault("api", s.get("api", "openai")); a.setdefault("model", s.get("think", {}).get("model")); a.setdefault("key", os.environ.get(a.get("key_env", ""), "")); a.setdefault("title", a["model"])
+        if not a["key"] and not at_home(a["url"]): sys.exit(f"no key for {a['title']}: EVERYDAY_KEY, or \"key_env\" in the file")
     return ais
 
 

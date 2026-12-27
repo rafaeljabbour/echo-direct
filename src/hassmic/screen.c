@@ -124,7 +124,7 @@ static atomic_int ui_front;                                     /* the UI's "fro
 static atomic_int slept;                                        /* the UI's "slept": the drawer put the screen out (screen.h) */
 static atomic_int ui_keep;                                      /* the UI's "keep": its Party tab shows the guests' QR code, */
                                                                 /* the screen stays on (screen_keep_on) */
-static char heard[1000], reply[1000]; static int w_idle; static long long w_idle_at;   /* (lock; a line holds 1023) */
+static char heard[1000], reply[16000]; static size_t w_at, at_sent; static int w_idle = 1; static long long w_idle_at;   /* (lock; a line holds 1023: the reply goes in several) */
 static unsigned words_gen, words_sent, wo_gen, wo_sent;
 static atomic_int timers_now, keep_on;                          /* a change to read now; timers shown: the screen stays on */
 static atomic_uint hide_req;                                    /* the UI's "timers hide <seq>" + 1: the list of that "tl" */
@@ -167,7 +167,7 @@ static void clean_cut(char *out, size_t n, const char *in)
 {
     clean(out, n, in);
     size_t k = strlen(out);
-    if (!in || strlen(in) <= k || !k) return;
+    if (!in || !k) return;
     size_t j = k - 1;
     while (j > 0 && ((unsigned char)out[j] & 0xC0) == 0x80) j--;
     unsigned char c = (unsigned char)out[j];
@@ -273,13 +273,27 @@ int screen_band(const void *argb, int w)
 
 int screen_width(void) { return atomic_load(&ui_width); }
 
+/* the reply: as clean_cut, its lines' ends as tabs (scene.h "wr") */
+static void clean_lines(char *out, size_t n, const char *in)
+{
+    clean_cut(out, n, in);
+    for (size_t i = 0; out[i]; i++) if (in[i] == '\n') out[i] = '\t';
+}
+
+void screen_words_at(size_t bytes)                              /* (asked many times a second: told every few words) */
+{
+    pthread_mutex_lock(&lock);
+    if (words_on && (bytes > w_at + 12 || bytes < w_at)) { w_at = bytes; kick(); }
+    pthread_mutex_unlock(&lock);
+}
+
 void screen_words(int what, const char *text)
 {
     pthread_mutex_lock(&lock);
     if (words_on) {
-        if (what == SCREEN_WORDS_RUN) { heard[0] = reply[0] = 0; w_idle = 0; words_gen++; }
-        else if (what == SCREEN_WORDS_HEARD) { clean_cut(heard, sizeof heard, text); reply[0] = 0; w_idle = 0; words_gen++; }
-        else if (what == SCREEN_WORDS_REPLY) { clean_cut(reply, sizeof reply, text); w_idle = 0; words_gen++; }
+        if (what == SCREEN_WORDS_RUN) { heard[0] = reply[0] = 0; w_at = 0; w_idle = 0; words_gen++; }
+        else if (what == SCREEN_WORDS_HEARD) { clean_cut(heard, sizeof heard, text); reply[0] = 0; w_at = 0; w_idle = 0; words_gen++; }
+        else if (what == SCREEN_WORDS_REPLY) { clean_lines(reply, sizeof reply, text ? text : ""); w_idle = 0; words_gen++; }
         else if (what == SCREEN_WORDS_IDLE && !w_idle) { w_idle = 1; w_idle_at = mono_ms(); words_gen++; }
         kick();
     }
@@ -295,7 +309,7 @@ static int setting(int *v, int set, int lo, int hi)
         int n = set < lo ? lo : set > hi ? hi : set;
         if (n != *v) {
             *v = n; wo_gen++;
-            if (v == &words_on && !n) { heard[0] = reply[0] = 0; w_idle = 0; words_gen++; }   /* off: nothing kept */
+            if (v == &words_on && !n) { heard[0] = reply[0] = 0; w_at = 0; words_gen++; }   /* off: nothing kept */
             kick();
         }
     }
@@ -643,6 +657,17 @@ static int put(struct out *o, const char *fmt, ...)
     return 0;
 }
 
+static void put_words(struct out *o, long long now)             /* (lock held) */
+{
+    put(o, "wh %s", heard);
+    for (size_t at = 0, n; at == 0 || reply[at]; at += n) {     /* in lines of 1000 bytes, cut between code points */
+        n = strlen(reply + at); if (n > 1000) for (n = 1000; n > 996 && ((unsigned char)reply[at + n] & 0xC0) == 0x80; ) n--;
+        put(o, at ? "w+ %.*s" : "wr %.*s", (int)n, reply + at);
+        if (!n) break;
+    }
+    put(o, "ws %lld", w_idle ? now - w_idle_at : -1LL);
+}
+
 static int put_bin(struct out *o, const void *p, size_t n)     /* bytes right after the line that announces them */
 {
     if (o->n + n > o->cap) {
@@ -901,9 +926,9 @@ static void *writer(void *arg)
         if (wo_sent != wo_gen) { put(&o, "wo %d %d %d", words_on, timers_show, words_hold); put(&o, "ck %d %d", clock_big, sleep_min); mo_sent = mo_gen - 1; wo_sent = wo_gen; }
         if (mo_sent != mo_gen) { put(&o, "mo %d %d %d", moving, motion_keep, motion_wake); mo_sent = mo_gen; }
         if (words_sent != words_gen) {                          /* (in this order: the UI takes ws as the end of a change) */
-            put(&o, "wh %s", heard); put(&o, "wr %s", reply); put(&o, "ws %lld", w_idle ? now - w_idle_at : -1LL);
-            words_sent = words_gen;
+            put_words(&o, now); words_sent = words_gen; at_sent = 0;
         }
+        if (at_sent != w_at) { put(&o, "wa %zu", w_at); at_sent = w_at; }
         if (band_sent != band_gen && band_w) {
             size_t mk = o.n; if (put(&o, "band %d", band_w) || put_bin(&o, band_row, (size_t)band_w * 4)) o.n = mk; else band_sent = band_gen;
         }

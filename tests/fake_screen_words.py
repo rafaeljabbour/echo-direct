@@ -125,6 +125,10 @@ async def main(e):
           f"the transcript and the reply as they come, then idle: {got}")
     i_h, i_r = got.index("wh turn on the light"), got.index("wr Done, the light is on")
     check(i_h < i_r and int(got[-1].split()[1]) >= 0, f"in order, idle last: {got[-3:]}")
+    # a reply keeps its lines (a tab ends one)
+    n = len(lines())
+    await request(e, ha, "read it", "Milk\n\u00c4pfel\nEggs")
+    check(await until(lambda: "wr Milk\t\u00c4pfel\tEggs" in since(n), 5), f"a reply of three lines: {[l for l in since(n) if l[:3] == 'wr ']}")
     # a new request takes them away at once
     n = len(lines())
     ha.va.started.clear(); e.wake(); await asyncio.wait_for(ha.va.started.wait(), 5)

@@ -134,9 +134,16 @@ struct drawer { float pos, t, grab, vy; long long ty; int pulling, from_app, go;
 #define WTIMERS 8
 /* a running timer: end on our clock (active), left in ms (paused) */
 struct wtimer { char name[64]; int total, active; long long end, left; };
+/* a line of the reply as it is wrapped: where it begins in it, and its bytes */
+struct wline { int a, n; };
+#define WLINES 700
 struct words {
     int on, timers_on, hold_s;                  /* "wo": the settings */
-    char heard[1024], reply[1024]; int idle; long long idle_at;     /* "wh", "wr", "ws" */
+    char heard[1024], reply[16384]; int idle; long long idle_at;    /* "wh", "wr" and "w+" (a tab: a new line), "ws" */
+    /* the reply's layout, made anew when what hassmic told changes: its lines, their size, and where they begin.  grown:
+     * more of the same came, so what stands there stays where it is.  was, was_n: a hash of the reply that `line` is of */
+    struct wline line[WLINES]; int lines, fit, grown, was_n; unsigned was, laid; float size, top, above;
+    long at; int at_told; float roll; long long roll_at;            /* "wa": the byte the voice is at; roll: px the text has moved up for it */
     struct wtimer t[WTIMERS]; int nt; unsigned tl_seq;   /* "tl" */
     unsigned ver;                               /* what hassmic told changed */
     int pic; unsigned pic_ver, pic_secs;        /* what the layer's picture shows: which, of which version, which seconds */
@@ -305,8 +312,9 @@ void drawer_close(struct scene *s, int back_to_app);
 void drawer_close_now(struct scene *s);                        /* gone at once, nothing launched */
 
 /* words.c */
-int  words_msg(struct scene *s, const char *cmd, const char *a);   /* 1: one of its messages (wo wh wr ws tl) */
+int  words_msg(struct scene *s, const char *cmd, const char *a);   /* 1: one of its messages (wo wh wr w+ wa ws tl) */
 int  words_shown(const struct scene *s);                           /* the layer is up over our own screen: its touches */
+long long face_talks(const struct scene *s);                      /* since when the reply is spoken (the pattern), 0: it is not */
 void words_tap(struct scene *s, int x, int y);                     /* a tap on it */
 
 /* music.c */

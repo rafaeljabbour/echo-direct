@@ -32,6 +32,7 @@ int pat_find(const char *name)
     return -1;
 }
 
+long long face_talks(const struct scene *s) { return s->pat[P_TALK].on ? s->pat[P_TALK].at : 0; }
 static int pat_on(struct scene *s, int p)
 {
     if (!s->pat[p].on) return 0;

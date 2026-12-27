@@ -1174,6 +1174,20 @@ int main(int argc, char **argv)
           WSTEP(100); scene_words_draw(S, &wg); }
         { char word[600]; memset(word, 'W', sizeof word - 1); word[sizeof word - 1] = 0; char l[700]; snprintf(l, sizeof l, "wr %s", word); msg(l);
           WSTEP(100); scene_words_draw(S, &wg); }                  /* one word longer than a line: broken */
+        /* one longer than the screen moves along with the voice, a step at a time, and never back; its lines as written */
+        { msg("wh "); msg("wr "); msg("ws -1"); msg("wh Pancakes?"); char l[900] = "wr Pancakes for four:\t"; for (int i = 0; i < 12; i++) strcat(l, "Whisk the eggs with the milk and the salt.\t");
+          msg(l); msg("w+ Enjoy them."); msg("ws -1"); WSTEP(300); struct words *w = &S->wd;
+          assert(TEXT_IS("Pancakes for four:") && w->lines > 13 && w->roll == 0 && k == 1 && !strcmp(w->reply + strlen(w->reply) - 12, "\tEnjoy them."));
+          msg("wa 300"); k = scene_words(S, now, &a, &nx); assert(k == 2 && nx > 0 && nx <= 33); float was = w->roll;
+          for (int i = 0; i < 60; i++) { now += 33; scene_words(S, now, &a, &nx); assert(w->roll >= was && w->roll - was < H * 0.25f); was = w->roll; }
+          assert(was > 0 && scene_words(S, now, &a, &nx) == 1 && nx == -1);       /* there, and still again */
+          msg("wa 99999"); WSTEP(3000); assert(w->roll > was); scene_words_draw(S, &wg); assert(TEXT_IS("Enjoy them."));
+          /* more of the same: what stands there stays; another reply begins at its top */
+          float at = w->roll, size = w->size; msg(l); msg("w+ Enjoy them. All of them."); msg("ws -1"); scene_words(S, now, &a, &nx); assert(w->size == size && w->roll >= at);
+          msg("wr Short."); msg("ws -1"); WSTEP(300); assert(w->roll == 0 && w->size > size);
+          msg("wr Short. And more."); msg("ws -1"); const float top = w->top; WSTEP(100); assert(w->top <= top);
+          /* nobody says where the voice is: by the time since it began */
+          msg("wh "); msg("wr "); msg("ws -1"); msg(l); msg("ws -1"); msg("p+ active-talking 0"); WSTEP(1000); assert(w->roll == 0); WSTEP(25000); assert(w->roll > 0); msg("p- active-talking"); }
         msg("wo 0 0 8"); WSTEP(700); assert(k == 0);               /* off: gone */
         /* timers: counted down here from what hassmic told, the one that ends first on top, a paused one last */
         msg("wh "); msg("wr "); msg("ws -1");

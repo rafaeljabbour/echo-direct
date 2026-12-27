@@ -311,6 +311,13 @@ int main(int argc, char **argv)
          "die Versichertenkarte. Am Abend ist nichts eingetragen, und morgen früh beginnt der Tag erst um zehn Uhr mit einem "
          "Anruf bei der Bank, der etwa eine halbe Stunde dauern soll."); line("ws -1");
     words_png("words_long", 0);
+    /* an answer longer than the screen, its lines as written, and later, the voice further on */
+    line("wh How do I make pancakes?");
+    line("wr Pancakes for four:\t250 grams of flour\t500 milliliters of milk\t3 eggs\tA pinch of salt\t1. Whisk the eggs with the milk and the salt, then stir in the flour until nothing is lumpy.\t"
+         "2. Let the batter rest for twenty minutes. It gets smoother, and the pancakes tear less.\t3. Melt a little butter in a pan on medium heat and pour in one ladle.\t"
+         "4. Turn it when the top is dry, after about a minute, and give the other side half a minute.\tKeep the finished ones warm under a plate."); line("ws -1");
+    words_png("answer_long", 0);
+    line("wa 330"); run(1); words_png("answer_long_later", 0);
     line("wh "); line("wr "); line("ws -1");
     line("tl 3\t299000 600 1 Pizza\t3725000 7200 1 2 h\t1200000 2400 0 Kuchen");
     words_png("timers", 0); words_png("timers_over_app", 1);

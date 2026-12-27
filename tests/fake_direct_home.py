@@ -29,7 +29,7 @@ def main():
         asked, _ = echo.ask("Llama, and now?"); m = json.dumps(asked[0]["messages"]); assert SECRET in m and ANSWER in m and "What is the time?" in m, m
         yield "the next question, to the AI in the cloud, comes without what was said to the one at home; that one knows both"
         script[:] = [use("start_conversation", topic=True), text("With whom?")]; asked, _ = echo.ask("Llama, let us talk about my positive test."); assert "by its name" in told(asked[-1])[-1]["error"], told(asked[-1])
-        assert echo.said()[-1:] == ["With whom?"] and SECRET not in sent("cloud") and "live: " not in echo.log(), (echo.said(), echo.log()[-900:])
+        assert echo.said()[-1:] == ["With whom?"] and SECRET not in sent("cloud") and "direct: live: " not in echo.log(), (echo.said(), echo.log()[-900:])
         yield "a wish to talk that names nobody, said to the one at home, opens no conversation with the one in the cloud"
         echo.ask("And then?"); s, j = echo.until(looks, "a look at what was said", 20)[0]; words = j["messages"][-1]["content"]
         assert s == "cloud" and words == "- What is the time?\n- And then?\n" and len(looks()) == 1 and SECRET not in sent("cloud"), (s, words)

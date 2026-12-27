@@ -2,6 +2,10 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-27 — Your coding agents, told apart
+
+- **A task by voice could reach the wrong project** when two folders had the same name, such as `client/app` and `server/app`. The Echo calls them "client app" and "server app" now, and asks which one you mean when you say only "app". Your list of projects stays as it is.
+
 ## 2026-12-27 — Small things
 
 - **The setup works in a folder with an apostrophe in its name**, such as `C:\Users\O'Brien`. Until now it stopped at the step that writes its log while the Echo is flashed or installed.

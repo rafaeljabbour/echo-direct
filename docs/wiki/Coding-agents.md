@@ -117,7 +117,12 @@ This is off until you name a project, in the setup or later on the computer:
 ~/.echo-desk/desk work ~/code/shop
 ```
 
-The folder's name is the name you say. Add `--tool codex` where Codex works. `desk work off` switches it off.
+The folder's name is the name you say. Add `--tool codex` where Codex works. `desk work off` switches it off, and `desk work` alone shows the
+names.
+
+**Two folders with the same name** get the folder above in front: "client app" and "server app". Say only "app", and the Echo asks which
+one you mean. That also goes for a folder you did not name, once an agent works there. For a name of your own, change it under `projects` in
+[desk.json](#settings).
 
 - **The agent runs with your own permission settings, and never with more.** What they allow without asking, it does. A
   command on [your list](#settings) is asked for in the room. Anything else is refused, and the Echo tells you so at the end.
@@ -202,6 +207,7 @@ A setting that is not in the file yet is added as a line of its own, for example
   `"tools": {"claude": {"command": ["/path/to/claude"]}}`.
 - **"Done" is not said.** One agent of the project still counts as working: one that set itself a time to go on never
   is done, and one that was ended hard counts for half an hour.
+- **A project has a longer name than before**, such as "client app". The desk knows of another folder called `app`: see [Tasks by voice](#tasks-by-voice).
 - **The Echo says that the number is wrong.** Say it again as you heard it. After the third wrong one, answer at your
   screen, or wait ten minutes.
 - **The agent started by voice changed nothing.** Your settings ask before a file is changed: see [Tasks by voice](#tasks-by-voice).

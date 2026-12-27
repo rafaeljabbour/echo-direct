@@ -1106,13 +1106,16 @@ both. The Echo never goes to the computer.
   at the moment it hands the words over. They wait in the desk's memory for half an hour at most, and `desk work off` drops them.
 - **"What are my agents doing?"** The desk then starts `claude agents --json` on the computer and takes three things of each
   session: its id, its state and its folder. The AI that answers you gets the state and the project's name, letters and
-  digits only. That is for every open session, also in projects you never named. A session's title and its full path stay
+  digits only: the folder's, and where two have the same name the folder above it, too. That is for every open session, also in projects you never named. A session's title and its full path stay
   on the computer.
 - **What stands on the screen.** An Echo Show's clock shows which of these projects wait for you or work, without being asked, also on Do not
   disturb: whoever sees the screen reads the names of projects, and nothing else of the agents. For that the desk reads the
   same list once a minute while an agent waits or works, and sends the names to the Echo you connected, with a screen or
   not, only where that proved itself a moment before. No AI gets them from it. To show none, switch **Clock when idle** off. With **Speech on
   screen**, what the Echo says aloud of your agents stands there too while it is said, also a command from your own list or an agent's question.
+- **A project is its folder, not its name.** What waits for a number, a task and an answer are kept with the folder. A name that fits
+  two is asked back, and a task whose project got another name before you said the number is not handed over. Before 28 December 2026 two
+  folders with the same last name were one project, and a task could reach the wrong one.
 - **An agent's question** (`desk ask`) is answered in words, without a number: by whoever is in the room, while that
   question stands. The words go to that agent alone, marked as said by somebody in the room and as no permission.
   They cannot allow a command, start a task or change a setting: the desk keeps them apart from what waits for a

@@ -5,7 +5,7 @@ Real: desk.py's own functions, the thread that says "done", and the program it s
 keeps what it is told to say.  Each scene has a desk of its own, loaded anew.  What needs an Echo, a setup or a proof is in tests/fake_direct_desk.py.
 
     python3 tests/unit/desk_test.py [a scene ...]"""
-import importlib.util, json, os, re, shutil, socket, sys, tempfile, threading, time, traceback
+import importlib.util, json, os, re, shutil, socket, subprocess, sys, tempfile, threading, time, traceback
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 AGENT = """import json, os, sys, time
@@ -120,7 +120,54 @@ def what_did_it_say(r):
     assert not r.says("said", project="shop")[1] and r.said == ["The agent in shop said: I fixed a file now."], r.said
 
 
-SCENES = [done_is_of_a_project, a_number_allows, a_task_starts_by_its_number, a_task_for_one_that_works, one_question_for_all_that_want_the_same, stopped_for_a_reason, what_did_it_say]
+def a_task_goes_to_its_folder(r):
+    """two repositories with the same last name: a task goes to the one that is meant, "app" alone is asked back, and the other one's agent gets nothing"""
+    client, server = r.folder("client", "app"), r.folder("server", "app"); r.settings(client); r.begins("s", server); r.sessions(("s", server, "busy"))
+    said, bad = r.says("work", project="app", task="delete the login page"); assert bad and said == "2 projects are called app: client app, server app. Ask the user which one is meant." and not r.said, said
+    assert r.says("work", project="server app", task="delete it") == ("No such project. The user listed: client app", True) and [t for t in r.desk.tools() if t["name"] == "work"][0]["inputSchema"]["properties"]["project"]["enum"] == ["client app"]
+    r.says("work", project="Client App", task="delete the login page"); assert r.says("answer", decision="allow", number=r.number("For a new agent in client app, I understood: delete the login page"))[0] == "Started: the agent in client app. The speaker says when it is done."
+    assert os.path.realpath(r.started()["cwd"]) == client and r.stops("s", server) == {}; r.hears("The agent in client app is done."); r.hears("The agent in server app is done.")
+
+
+def a_name_that_becomes_two(r):
+    """another one of that name begins while a task waits for its number, or is only seen when somebody looks who works: nothing is handed over"""
+    client, server = r.folder("client", "app"), r.folder("server", "app"); r.settings(client); r.says("work", project="app", task="fix it"); n = r.number("For a new agent in app, I understood"); r.begins("s", server)
+    said, bad = r.says("answer", decision="allow", number=n); assert bad and said.startswith("Not done: what was called app when that was said is called client app now") and r.says("answer", decision="allow", number=n)[1]; time.sleep(0.5); assert not os.path.exists(r.at("started.json"))
+    r.said.clear(); r.settings(r.folder("mine", "web")); r.sessions(("w", r.folder("other", "web"), "busy")); said, bad = r.says("work", project="web", task="fix it"); assert bad and "Ask the user which one is meant" in said and not r.said, (said, r.said)
+
+
+def each_folder_is_asked_for_alone(r):
+    """two repositories of one name want the same: two questions, and an answer is for one; "done", "stop", "what did it say?" and an answer in words keep them apart, too"""
+    client, server = r.folder("client", "app"), r.folder("server", "app"); r.settings(client); a = r.wants("c", client, "npm test"); r.number("wants to run npm test"); b = r.wants("s", server, "npm test"); time.sleep(0.7); assert len(r.said) == 1
+    r.says("answer", decision="allow", number=r.number("wants to run npm test")); until(lambda: a, "the first answer"); r.hears("The agent in server app wants to run npm test"); assert not b; r.says("answer", decision="deny"); until(lambda: b, "the second"); assert a == [ALLOW] != b
+    r.stops("c", client, "The client works."); r.stops("s", server, "The server works."); r.hears("server app is done"); r.said.clear()
+    assert "which one is meant" in r.says("said", project="app")[0] and not r.says("said", project="client app")[1] and r.said == ["The agent in client app said: The client works."], r.said
+    r.settings(client); r.says("work", project="client app", task="work slowly"); r.says("answer", decision="allow", number=r.number("I understood")); r.started(); assert "which one is meant" in r.says("stop", project="app")[0] and r.says("stop", project="server app")[1] and r.says("stop", project="client app")[0] == "Stopped: the agent in client app."
+    r.said.clear(); got = []; threading.Thread(target=lambda: got.append(r.desk.by_itself({"ask": ["Which color?"], "wait": 6, "cwd": server}, r.sock[0])), daemon=True).start(); r.hears("Say: answer server app"); assert r.says("reply", project="client app", words="Red")[1] and not r.says("reply", project="Server-App", words="Blue")[1]; until(lambda: got, "the words"); assert got[0][2] == "Blue"
+
+
+def names(r):
+    """a name is short where it is alone, has the folder above where it is not, or two; the user's own name stays"""
+    d = r.desk; of = lambda *p: d.Project.of(r.at(*p)); a = of("x", "client", "app"); assert str(a) == "app"; b = of("y", "client", "app"); c = of("z", "server", "app"); assert (str(a), str(b), str(c)) == ("x client app", "y client app", "server app")
+    m, n = of("one", "my-app"), of("two", "my app"); assert (str(m), str(n)) == ("one my-app", "two my app") and str(of("shop")) == "shop"
+    top = d.Project.of("/app"); assert d.meant({top: 1}, "app")[0] is None and "which one is meant" in d.meant({top: 1}, "app")[1] and d.meant({c: 1}, "Server App") == (c, None)      # (nothing above it that would tell it from the others)
+    r.settings({"front": r.folder("p", "web")}, r.folder("q", "web")); assert sorted(map(str, d.CONF["projects"])) == ["front", "web"] and d.meant(d.CONF["projects"], "FRONT")[0].folder == r.at("p", "web")
+
+
+def the_list_of_projects(r):
+    """`desk work` keeps two folders of one name, each once, beside a list that was there; a link to a folder is that folder"""
+    client, server, blog = r.folder("client", "app"), r.folder("server", "app"), r.folder("blog"); r.settings({"app": client, "weblog": blog})
+    work = lambda *a: subprocess.run([sys.executable, os.path.join(ROOT, "desk", "desk.py"), "-c", r.at("desk.json"), "work", *a], capture_output=True, text=True, timeout=30); out = work(server); its = lambda: {n: p["path"] for n, p in json.load(open(r.at("desk.json")))["projects"].items()}
+    assert its() == {"app": client, "weblog": blog, "server app": server} and f"client app: {client}" in out.stdout and f"server app: {server}" in out.stdout and f"weblog: {blog}" in out.stdout, (its(), out)
+    work(server, blog, client); assert len(its()) == 3, its()
+    r.desk.load(r.at("desk.json")); r.begins("b", os.path.join(blog, "src")); r.stops("b", os.path.join(blog, "src")); r.hears("The agent in weblog is done.")
+    try: os.symlink(blog, r.at("link"))
+    except OSError: return                                  # (Windows asks for a right of its own for that)
+    r.said.clear(); r.begins("b", r.at("link")); r.stops("b", r.at("link")); r.hears("The agent in weblog is done.")
+
+
+SCENES = [done_is_of_a_project, a_number_allows, a_task_starts_by_its_number, a_task_for_one_that_works, one_question_for_all_that_want_the_same, stopped_for_a_reason, what_did_it_say,
+          a_task_goes_to_its_folder, a_name_that_becomes_two, each_folder_is_asked_for_alone, names, the_list_of_projects]
 
 
 def main():

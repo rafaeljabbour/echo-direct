@@ -398,7 +398,7 @@ desk.json.dump = lambda o, f, **k: (note(f), j(o, f, **k)); shutil._USE_CP_SENDF
             set_(voice_may_choose=True, wait_s=20, silent_s=6); echo.seen.clear(); a = []; h = window(a, DB); q = heard("The agent in shop asks"); one, two = take(q, "Postgres"), take(q, "SQLite (Recommended)")
             assert q == f"The agent in shop asks: Which database shall I use? For Postgres, say: take {one}. For SQLite (Recommended): take {two}." and one != two, q
             b = []; h2 = window(b, ("Blue or red?", ["Blue", "Red"], False), cwd="/home/dev/blog", session="b1"); said, bad = tool("reply", words="SQLite"); assert bad and "ask the user for the number" in said and not a, said
-            said = tool("agents")[0]; assert "with a number for each choice" in said and said.count("The agent in shop") == 1 and "The agent in blog waits at the screen with a question" in said and "database" not in said and str(two) not in said, said
+            echo.until(lambda: "The agent in blog" in tool("agents")[0], "the second question"); said = tool("agents")[0]; assert "with a number for each choice" in said and said.count("The agent in shop") == 1 and "The agent in blog waits at the screen with a question" in said and "database" not in said and str(two) not in said, said
             assert tool("answer", decision="allow", number=next(n for n in range(10, 100) if n not in (one, two)))[1] and not a and not [s for s in echo.said() if "Blue" in s]
             said = ask(f"Allow {two}."); assert tool("answer", decision="allow", number=one)[1]; h.join(5); assert chose(a) == {DB[0]: "SQLite (Recommended)"} and a[0]["hookSpecificOutput"]["decision"]["updatedInput"]["questions"][0]["options"][0]["description"] == "About Postgres" and said.startswith("The agent in shop gets that choice"), (a, said)
             assert heard("gets the answer") == "The agent in shop gets the answer: SQLite (Recommended)." and "SQLite" not in json.dumps(echo.asked()) + open(at("desk.log")).read() and not re.search(rf"(?<![\d:]){one}(?![\d:])", open(at("desk.log")).read())      # (the times in the log are full of such numbers)
@@ -498,7 +498,7 @@ desk.json.dump = lambda o, f, **k: (note(f), j(o, f, **k)); shutil._USE_CP_SENDF
             yield "a task for an agent that works at the screen is said back with a number; without that it gets nothing, and once it has stopped the number is worth nothing"
             also("shop", "also update the README."); said = tool("agents")[0]; assert "The agent in shop gets a task from the user when it stops: also update the README. The user can still take it back." in said and "The agent in shop works." in said, said
             said, bad = tool("work", project="shop", task="And the changelog."); assert bad and "one at a time" in said, said
-            assert stop("other", "blog") == {} and tool("answer", decision="allow", number=50)[1]; quiet(); echo.seen.clear()
+            assert stop("other", "blog") == {} and tool("answer", decision="allow", number=50)[1]; heard("blog is done"); quiet(); echo.seen.clear()
             assert stop("s1") == {"decision": "block", "reason": SPOKEN + "also update the README."}; time.sleep(2.5); assert not dones() and "The agent in shop works." in tool("agents")[0] and "gets a task" not in tool("agents")[0], echo.said()
             assert stop("s1", stop_hook_active=True) == {}; assert heard("shop is done") == "The agent in shop is done." and not started() and "README" not in open(at("desk.log")).read()
             yield "it gets the user's words when it stops, once, marked as spoken; it is not said to be done before it is, and no second agent is started beside it"
@@ -680,7 +680,7 @@ desk.json.dump = lambda o, f, **k: (note(f), j(o, f, **k)); shutil._USE_CP_SENDF
             assert heard("The agent in night is done.", 8) and "night: one is silent for long" in open(at("desk.log")).read()
             yield "one of which nothing is heard holds the others up while it writes, and no longer once it has written nothing for long"
             st, _, out = echo.browser.call("POST", "/api/set", b"do_not_disturb=on\n"); assert st == 200; echo.idle(); echo.seen.clear()
-            answers = []; t = time.time(); hook("PermissionRequest", answers, tool_name="Bash", tool_input={"command": "npm test"}).join(10); assert answers == [{}] and time.time() - t < 3 and not echo.said(), (answers, echo.said())
+            answers = []; t = time.time(); hook("PermissionRequest", answers, cwd=at("shop"), tool_name="Bash", tool_input={"command": "npm test"}).join(10); assert answers == [{}] and time.time() - t < 3 and not echo.said(), (answers, echo.said())
             said, bad = tool("work", project="shop", task="Fix it."); assert bad and "do not disturb" in said and not echo.said(), said
             yield "do not disturb: silence, the agent asks at its screen as without us, and no task can start"
     except BaseException: print(echo.log()[-2500:]); print("".join(open(f).read()[-2500:] for f in (at("desk.log"), at("home", ".echo-desk", "desk.log")) if os.path.exists(f))); print("".join(desk.lines) if desk else ""); raise

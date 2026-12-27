@@ -33,7 +33,7 @@ A choice in the coding tool's own question window does need one: the agent takes
 The desk does what the speaker's answers say, so each answer has to prove that the speaker sent it: `post`.  The key for that is made of
 the code in the pasted line and is never sent; whoever stands at the speaker's address in another network gets nothing to use.
 
-Many agents work at once.  So the room hears of a project, which is a repository with its worktrees, and not of each agent: one question
+Many agents work at once.  So the room hears of a project, which is the folder of a repository, with its worktrees (Project), and not of each agent: one question
 at a time, and "done" once, when nothing has worked there for a short while.
 
 Python 3.8 or later, nothing to install.  docs/wiki/Coding-agents.md"""
@@ -111,12 +111,14 @@ with open(ME, "rb") as f: RUNS = sum_of(f.read())            # which desk this i
 
 def load(path):
     """The settings, all at once: the desk reads them anew while it runs"""
-    new = {**json.loads(json.dumps(DEFAULTS)), "file": path, **json.load(open(path, encoding="utf-8"))}
-    for name, p in list(new["projects"].items()):
-        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 _.-]{0,39}", name): sys.exit(f"desk: a project's name is letters and digits, at most 40: {name!r}")
-        new["projects"][name] = {"tool": "claude", **(p if isinstance(p, dict) else {"path": p})}
-        if new["projects"][name]["tool"] not in TOOLS: sys.exit(f"desk: {name}: no such tool, there are {', '.join(TOOLS)}")
-    CONF.update(new)
+    new = {**json.loads(json.dumps(DEFAULTS)), "file": path, **json.load(open(path, encoding="utf-8"))}; its, own = {}, {}
+    for name, p in new["projects"].items():                 # (in the file by name, as people write it; here by the folder: Project)
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 _.-]{0,79}", name): sys.exit(f"desk: a project's name is letters and digits, at most 80: {name!r}")
+        p = {"tool": "claude", **(p if isinstance(p, dict) else {"path": p})}; project = Project.of(p["path"])
+        if p["tool"] not in TOOLS: sys.exit(f"desk: {name}: no such tool, there are {', '.join(TOOLS)}")
+        if project not in its: its[project] = p; own[project] = None if letters(name) in map(letters, project.names()) else name
+    new["projects"] = its; CONF.update(new)
+    for project in list(Project.known.values()): project.own = own.get(project)
     for k in [k for k in CONF if k not in new]: del CONF[k]
 
 
@@ -387,13 +389,61 @@ def keep_asked(project, words, instead=None):
         if CONF["read_back"] and instead in (None, heard.get(project)): heard[project] = words; state["last"] = project
 
 
-def plain(folder): return str(folder).replace("\\", "/").rstrip("/").casefold()
+def letters(said): return re.sub(r"[\W_]", "", str(said)).casefold()      # what of a name can be heard
+
+
+def real(folder): return os.path.realpath(folder) if os.path.isabs(folder) else folder      # (two ways to a folder are one folder)
+
+
+def plain(folder):
+    """A folder, to be compared: on Linux App and app are two"""
+    folder = str(folder).replace("\\", "/").rstrip("/"); return folder if sys.platform == "linux" else folder.casefold()
+
+
+class Project:
+    """A folder that agents work in.  The folder is the project: all here goes by it, and there is one of these for each, so two are the same only if they are one folder.
+
+    Its name is only what is said, and is made here alone, whenever it is said: the one that the user gave it in the settings, else the folder's own, letters and digits
+    only; and where the desk knows another one that would sound the same, with the folder above it, or as many as it takes: "client app", "server app" """
+    known = {}
+
+    @classmethod
+    def of(cls, folder): folder = real(folder); return cls.known.setdefault(plain(folder), cls(folder))
+
+    def __init__(self, folder):
+        [*above, last] = [re.sub(r"[^A-Za-z0-9 _.-]", "", x)[:40].strip() for x in folder.replace("\\", "/").rstrip("/").split("/")]
+        self.folder, self.own, self.last, self.above = folder, None, last or "a project", [x for x in above if x]
+
+    def names(self):
+        """All that it can be called, the shortest first"""
+        return [f"{' '.join(self.above[-n:])[-39:].strip()} {self.last}" if n else self.last for n in range(len(self.above) + 1)]
+
+    @classmethod
+    def named(cls):
+        """What each one that the desk knows is called now"""
+        its = {p: [p.own] if p.own else p.names() for p in list(cls.known.values())}
+        while True:
+            heard_as = {}
+            for p, names in its.items(): heard_as.setdefault(letters(names[0]), []).append(p)
+            alike = [p for same in heard_as.values() if len(same) > 1 for p in same if len(its[p]) > 1]
+            if not alike: return {p: names[0] for p, names in its.items()}
+            for p in alike: del its[p][0]
+
+    def __str__(self): return self.named()[self]
+
+
+def meant(among, said):
+    """The one of the projects AMONG which SAID names, or None; and, where it can be more than one, what the user has to be asked.  Nobody guesses"""
+    now, said = Project.named(), letters(said or "")
+    its = [p for p in now if p.own and letters(p.own) == said] or [p for p in now if not p.own and letters(p.last) == said] or [p for p in now if letters(now[p]) == said] if said else []
+    if len(its) > 1: return None, f"{len(its)} projects are called {its[0].last}: {', '.join(sorted(now[p] for p in its))}. Ask the user which one is meant."
+    return next((p for p in its if p in among), None), None
 
 
 def root_of(folder, known={}):
     """The repository that FOLDER is in, and for a worktree the repository it belongs to: agents in the worktrees of one project are that project's.  Else the folder"""
     if folder not in known:
-        d = known[folder] = folder
+        d = known[folder] = real(folder)
         while os.path.isabs(d):
             git = os.path.join(d, ".git")
             try:
@@ -407,11 +457,9 @@ def root_of(folder, known={}):
 
 
 def project_of(cwd):
-    """The name that is said for a folder: the user's own for a listed project, else its repository's, letters and digits only"""
-    root = root_of(cwd)
-    for name, p in CONF["projects"].items():
-        if any(x == plain(p["path"]) or x.startswith(plain(p["path"]) + "/") for x in (plain(cwd), plain(root))): return name
-    return re.sub(r"[^A-Za-z0-9 _.-]", "", os.path.basename(root.replace("\\", "/").rstrip("/")))[:40] or "a project"
+    """The project that a folder belongs to: the one that the user listed and that it lies in, the innermost, else its repository"""
+    root = real(root_of(cwd)); within = [p for p in CONF["projects"] if any((x + "/").startswith(plain(p.folder) + "/") for x in (plain(real(cwd)), plain(root)))]
+    return max(within, key=lambda p: len(p.folder)) if within else Project.of(root)
 
 
 @contextlib.contextmanager
@@ -543,7 +591,7 @@ def by_itself(j, sock):
     words = texts[0] + (f" {', '.join(texts[1:-1])}{' or ' if texts[2:] else ''}{texts[-1]}?" if texts[1:] else "")
     keep_asked(project, words)
     if not question: return ("done", "The Echo says it.") if say(f"The agent in {project} says: {words}") else not_said
-    now = time.time(); w = {"kind": "question", "project": project, "since": now, "until": now + j["wait"], "answered": threading.Event(), "words": None}
+    now = time.time(); w = {"kind": "question", "project": project, "name": str(project), "since": now, "until": now + j["wait"], "answered": threading.Event(), "words": None}
     not_asked = "no answer", "Not asked: another question was in the room, and nobody answered it in time. Go on without it if you can, or ask on the screen."
     while not room.acquire(timeout=0.5):                    # (another question is in the room)
         if time.time() > w["until"] - j["wait"] / 3 or gone(sock): return not_asked
@@ -560,11 +608,11 @@ def by_itself(j, sock):
 
 def reply_to(a):
     """The user's words for the agent that asks.  Words and no more: nothing that waits to be allowed or started is looked at here"""
-    words = "".join(c if c.isprintable() else " " for c in str(a.get("words") or "")); words = " ".join(words.split())[:300]; letters = lambda s: re.sub(r"[\W_]", "", str(s)).casefold()
+    words = "".join(c if c.isprintable() else " " for c in str(a.get("words") or "")); words = " ".join(words.split())[:300]
     with lock:
         w = state["question"]
         if not w or w["answered"].is_set(): return "No agent waits for an answer in words. " + ("One waits for a choice: ask the user for the number they heard, and use answer with allow." if any(x.get("question") for x in waiting.values()) else "It may have gone on, or ask on the screen."), True
-        if a.get("project") and letters(a["project"]) != letters(w["project"]): return f"The agent that waits for an answer is the one in {w['project']}. Ask the user whether it is meant.", True
+        if a.get("project") and letters(a["project"]) not in (letters(w["project"]), letters(w["name"])): return f"The agent that waits for an answer is the one in {w['project']}. Ask the user whether it is meant.", True
         if not words: return "There are no words in it. Ask the user for the answer.", True
         w["words"] = words; w["answered"].set()
     return f"Told the agent in {w['project']}: {words}", False
@@ -572,7 +620,7 @@ def reply_to(a):
 
 def ended(project, how, n=1):
     """(lock held)"""
-    finished.pop(project, None); finished[project] = "done" if how == "finished" else "stopped", f"The {'agent' if n == 1 else str(n) + ' agents'} in {project} {how} at {time.strftime('%H:%M')}."
+    finished.pop(project, None); finished[project] = "done" if how == "finished" else "stopped", "agent" if n == 1 else f"{n} agents", f"{how} at {time.strftime('%H:%M')}."
     for old in list(finished)[:-5]: del finished[old]
 
 
@@ -587,7 +635,7 @@ def told(project, tool, session, cwd, what, writes, mode):
         old = stopped.get(project); ended(project, f"stopped, {what[1]},"); stopped[project] = {"at": time.time(), "why": what[1] if not old or time.time() - old["at"] > CONF["silent_s"] else old["why"]}
     elif kind in ("done", "pauses", "asks") and not stopped.get(project, {}).get("why"): stopped.pop(project, None)
     if project in rested: rested[project]["at"] = time.time()
-    if own and session and plain(cwd) == plain(own["path"]):     # the one that a task by voice goes on in: the last that finished in the project's own folder, while it rests
+    if own and session and plain(real(cwd)) == plain(project.folder):     # the one that a task by voice goes on in: the last that finished in the project's own folder, while it rests
         if kind == "done": sessions[project] = {"id": session, "tool": tool, "idle": True}
         elif busy and sessions.get(project, {}).get("id") == session: sessions[project]["idle"] = False
 
@@ -692,10 +740,10 @@ def glance():
         try:
             with lock: told_ = [(p, s, dict(a)) for (p, s), a in working.items()]
             its = [by_hooks(*x) for x in told_]
-            with lock: knows = standing(its)[0], sorted((p, str(s), how) for p, s, how, _ in its)
+            with lock: knows = standing(its)[0], sorted((str(p), str(s), how) for p, s, how, _ in its)
             if knows != knew or time.time() - at > CONF["look_s"] and (now or knows[0]):
                 its = sessions_now(); knew, at = knows, time.time()
-                with lock: now = {p: how for p, how in standing(its)[0].items() if how in STATES[:2]}
+                with lock: now = {str(p): how for p, how in standing(its)[0].items() if how in STATES[:2]}
             if now == state["shown"] or time.time() < state["tell"]: continue
             state["tell"] = time.time() + CONF["look_s"]; speaker("ping", {})      # (a project's name is for our Echo alone: say.  Not reached: it asks for our tools once it is)
             state["shown"] = now; post({"jsonrpc": "2.0", "method": "notifications/now", "params": {"waits": [p for p in now if now[p] == STATES[0]][:50], "works": [p for p in now if now[p] == STATES[1]][:50]}}); state["tell"] = 0
@@ -776,7 +824,7 @@ def not_given(w, why):
 # ---------------------------------------------------------------- what the speaker's AI can do here (MCP)
 
 def tools():
-    names = sorted(CONF["projects"]); which = {"type": "string", "enum": names, "description": "The project"}
+    names = sorted(map(str, CONF["projects"])); which = {"type": "string", "enum": names, "description": "The project"}
     out = [{"name": "agents", "title": "Coding agents", "description": "The coding agents on the user's computer: which of them wait for the user and what for, which work, and which finished lately. "
                                              "For \"what are my agents doing?\" and \"is anything waiting for me?\"."
                                              + ("" if CONF["work"] and names else " No task can be handed to them by voice yet. When the user wants that (\"ask shop to fix the test\"), tell them how it is switched on: in a terminal on that computer, .echo-desk/desk work, and then the project's folder."), "inputSchema": {"type": "object", "properties": {}},
@@ -827,14 +875,9 @@ def agents():
         past = {p: x for p, x in finished.items() if p not in now}; idle = {p: "idle" for p, _, how, _ in its if how == "idle" and p not in now and p not in past}
         alike = [(p, how, wants) for p, _, how, wants in its if how != "idle" or p in idle]
         lines += [(f"The agent in {p} " if alike.count(x) == 1 else f"{alike.count(x)} agents in {p} ") + SAYS[how][alike.count(x) > 1] + wants + "." for x in dict.fromkeys(alike) for p, how, wants in [x]]
-        lines += [f + (" The user can ask what it said." if heard.get(p) else "") for p, (_, f) in past.items()]
-        all_ = {**{p: how for p, (how, _) in past.items()}, **now, **idle}; order = lambda p: STATES.index(all_[p]) if all_[p] in STATES[:3] else 3 + (all_[p] == "idle")
-    return "\n".join(lines) or "No agent waits or works, and none finished lately.", {"projects": [{"project": p, "state": all_[p], "waits": all_[p] == "waits for you"} for p in sorted(all_, key=order)]}
-
-
-def named(names, said):
-    """The one of NAMES that was SAID, whatever its capitals"""
-    return next((n for n in names if n.casefold() == str(said).casefold()), None)
+        lines += [f"The {who} in {p} {what}" + (" The user can ask what it said." if heard.get(p) else "") for p, (_, who, what) in past.items()]
+        all_ = {**{p: how for p, (how, *_) in past.items()}, **now, **idle}; order = lambda p: STATES.index(all_[p]) if all_[p] in STATES[:3] else 3 + (all_[p] == "idle")
+    return "\n".join(lines) or "No agent waits or works, and none finished lately.", {"projects": [{"project": str(p), "state": all_[p], "waits": all_[p] == "waits for you"} for p in sorted(all_, key=order)]}
 
 
 def call(name, a):
@@ -843,12 +886,12 @@ def call(name, a):
     if name == "reply": return reply_to(a)
     if name == "work" and CONF["work"]: return work(a)
     if name == "stop" and CONF["work"]:
-        with lock: run = runs.get(named(runs, a.get("project")))
-        if not run: return "No agent works there on a task given by voice. One at the screen is stopped at the screen.", True
+        with lock: p, which = meant(runs, a.get("project")); run = runs.get(p)
+        if not run: return which or "No agent works there on a task given by voice. One at the screen is stopped at the screen.", True
         run["stopped"] = True; halt(run); return f"Stopped: the agent in {run['project']}.", False
     if name == "said" and CONF["read_back"]:
-        with lock: p = named(heard, a.get("project") or state["last"]); words = heard.get(p)
-        if p is None: return "No agent has finished anything here yet." if not a.get("project") else "Nothing is known of an agent there. There are: " + (", ".join(heard) or "none"), True
+        with lock: p, which = meant(heard, a["project"]) if a.get("project") else (state["last"], None); words = heard.get(p)
+        if p is None: return which or ("No agent has finished anything here yet." if not a.get("project") else "Nothing is known of an agent there. There are: " + (", ".join(map(str, heard)) or "none")), True
         if not say(f"The agent in {p} said: {words}" if words else f"The agent in {p} wrote nothing that I read aloud. It is on your screen."): return "The speaker cannot say it now: it is on do not disturb, or off.", True
         return "The speaker reads it aloud itself now. Add nothing.", False
     return "No such tool, or no decision.", True
@@ -880,7 +923,10 @@ def answer(a):
             if w["kind"] != "task" and w["answered"].is_set(): return "That is answered already.", True
             if w["kind"] == "task":
                 del waiting[number]
-                p = w["project"]; works = {s for q, s in working if q == p}; run = runs.get(p)
+                p = w["project"]; off = not_allowed(p)
+                if off: return f"Not done: {off}.", True
+                if w["name"] != str(p): return f"Not done: what was called {w['name']} when that was said is called {p} now, to tell it from another one. Ask the user to say the task again.", True
+                works = {s for q, s in working if q == p}; run = runs.get(p)
                 if p in added or (w["to"] not in works and not (run and run["session"] == w["to"]) if w["to"] else run or works - w["there"]):
                     return f"Not done: what works in {p} has changed since that was said. Ask the user to say the task again.", True
                 if w["to"]:
@@ -895,11 +941,12 @@ def answer(a):
 
 def work(a):
     """A task is said back with a number, and waits for it.  Where one agent works, it is for that one, when it stops; where several do, nobody guesses which is meant"""
-    project = named(CONF["projects"], a.get("project")); task = " ".join(str(a.get("task") or "").split())
-    if not project: return "No such project. The user listed: " + ", ".join(sorted(CONF["projects"])), True
+    project, which = meant(CONF["projects"], a.get("project")); task = " ".join(str(a.get("task") or "").split())
+    if not project: return which or "No such project. The user listed: " + ", ".join(sorted(map(str, CONF["projects"]))), True
     if not 3 <= len(task) <= 180 or not task.isprintable(): return "A task is one plain sentence of at most 180 letters. Ask the user to say it shorter.", True
     if locked(): return "Wrong numbers were said three times: for a while nothing can be allowed or started by voice.", True
-    run, others = at_work(project); n = len(others) + bool(run); to = None
+    run, others = at_work(project); n = len(others) + bool(run); to = None; which = meant(CONF["projects"], a["project"])[1]
+    if which: return which, True                            # (another one of that name was only seen by looking who works)
     with lock:
         if run and a.get("fresh"): return f"The agent in {project} works already. The user can wait until it is done, or have it stopped.", True
         if n > 1 and not a.get("fresh"): return f"{n} agents work in {project}, and by voice nobody can say which one is meant. The user can wait, or ask for a new agent beside them (fresh).", True
@@ -912,7 +959,7 @@ def work(a):
             if why: return f"The agent in {project} can be told nothing by voice: {why}.", True
         there = {s for p, s in working if p == project}; s = sessions.get(project); session = s["id"] if s and s["idle"] and s["id"] and s["tool"] == CONF["projects"][project]["tool"] and not a.get("fresh") else None
         for n in [n for n, w in waiting.items() if w["kind"] == "task" and w["project"] == project]: del waiting[n]
-    w = {"kind": "task", "project": project, "task": task, "session": session, "to": to, "there": there, "since": time.time(), "until": time.time() + CONF["wait_s"]}; [number] = numbers_for(w)
+    w = {"kind": "task", "project": project, "name": str(project), "task": task, "session": session, "to": to, "there": there, "since": time.time(), "until": time.time() + CONF["wait_s"]}; [number] = numbers_for(w)
     log(f"a task for {project}: {len(task)} letters, said back")
     whom = f"When the agent in {project} stops, it gets" if to else f"For {'the' if session else 'one more' if n else 'a new'} agent in {project}, I understood"
     if say(f"{whom}: {task}{'' if task[-1] in '.!?' else '.'} Say: start {number}, or forget it."):
@@ -963,7 +1010,7 @@ class Desk(socketserver.StreamRequestHandler):
         if not re.fullmatch(r"\w[\w-]{0,99}", session): session = None      # (it is an argument of a program later)
         with lock:
             run = runs.get(project)                         # one that we started tells of its end itself.  Its own prompt may be heard of here before its first line is read: that is its session
-            if run and not run["session"] and what == ("works",) and plain(cwd) == plain(CONF["projects"][project]["path"]): run["session"] = session
+            if run and not run["session"] and what == ("works",) and plain(real(cwd)) == plain(project.folder): run["session"] = session
             ours = bool(run and session and run["session"] == session); w, why = hand_over(tool, session, what, j.get("permission_mode"))
             if w and not why: what = ("works",); log(f"{project}: the agent stopped, and got what was kept for it")
             if what and not ours: told(project, tool, session, cwd, what, j.get("transcript_path"), j.get("permission_mode"))
@@ -1118,7 +1165,7 @@ def serve():
         load(CONF["file"])
     server = state["server"] = Door(("127.0.0.1", CONF["port"]), Desk)
     for work in server.serve_forever, settle, stay, hold, glance: threading.Thread(target=work, daemon=True).start()
-    log(f"listening on 127.0.0.1:{CONF['port']}, for the agents of {', '.join(TOOLS)} on this computer only; work by voice: {', '.join(CONF['projects']) if CONF['work'] and CONF['projects'] else 'off'}")
+    log(f"listening on 127.0.0.1:{CONF['port']}, for the agents of {', '.join(TOOLS)} on this computer only; work by voice: {', '.join(map(str, CONF['projects'])) if CONF['work'] and CONF['projects'] else 'off'}")
     return server
 
 
@@ -1262,11 +1309,13 @@ def yes(question):
     except EOFError: return False
 
 
-def project_in(folder, tool):
-    """FOLDER as a project in the desk's settings: its name, and what is kept of it"""
-    folder = os.path.realpath(folder); name = re.sub(r"[^A-Za-z0-9 _.-]", "", os.path.basename(folder))[:40]
-    if not os.path.isdir(folder) or not re.match(r"[A-Za-z0-9]", name): sys.exit(f"desk: {folder} is no folder with a name I can say")
-    return name, {"path": folder, "tool": tool}
+def project_in(folder, tool, listed={}):
+    """FOLDER as a project in the desk's settings, beside those that are LISTED there: the name it stands under, and what is kept of it"""
+    project = Project.of(os.path.abspath(folder)); there = {name: Project.of(p["path"] if isinstance(p, dict) else p) for name, p in listed.items()}
+    if not os.path.isdir(project.folder) or not re.match(r"[A-Za-z0-9]", project.last): sys.exit(f"desk: {project.folder} is no folder with a name I can say")
+    name = next((n for n, p in there.items() if p is project), None) or next((n for n in project.names() if n not in there and re.match(r"[A-Za-z0-9]", n)), None)
+    if not name: sys.exit(f"desk: another project is called {project.last} too. Give this one a name of its own under \"projects\" in the desk's settings")
+    return name, {"path": project.folder, "tool": tool}
 
 
 def edits(p):
@@ -1277,7 +1326,7 @@ def edits(p):
 def offered(tools):
     """The project that the line was pasted in, where that is one (a repository, and not the whole home folder) and its user says yes: its name and what is kept of it"""
     root = root_of(os.getcwd())
-    if not os.path.exists(os.path.join(root, ".git")) or plain(os.path.realpath(root)) == plain(os.path.realpath(os.path.expanduser("~"))) or not re.match(r"[A-Za-z0-9]", project_of(root)): return None
+    if not os.path.exists(os.path.join(root, ".git")) or plain(os.path.realpath(root)) == plain(os.path.realpath(os.path.expanduser("~"))) or not re.match(r"[A-Za-z0-9]", project_of(root).last): return None
     print(f"\nYou are in the project {project_of(root)}. A voice can hand tasks to the agent there, if you want: said back first, and started only with a number that the Echo says.\nWhoever is in the room can do that.")
     return project_in(root, next(iter(tools))) if yes(f"Tasks by voice for {project_of(root)}? [y/N] ") else None
 
@@ -1353,12 +1402,11 @@ def remove(args):
 
 def work_setting(args):
     """Which projects a voice may hand tasks to: folders are added and it is on; "off" switches it off; nothing shows it"""
-    with changed(args.config) if args.what else open(args.config, encoding="utf-8") as conf:      # (the desk reads it anew, and tells the Echo: stay, tell)
-        if not args.what: conf = json.load(conf)
+    with changed(args.config) if args.what else contextlib.nullcontext() as conf:      # (the desk reads it anew, and tells the Echo: stay, tell)
         for folder in args.what:
             if folder == "off": conf["work"] = False; continue
-            name, p = project_in(folder, args.tool); conf.setdefault("projects", {})[name] = p; conf["work"] = True
-    print(f"Work by voice is {'on' if conf.get('work') and conf.get('projects') else 'off'}." + "".join(f"\n  {n}: {p['path'] if isinstance(p, dict) else p}" for n, p in (conf.get("projects") or {}).items()))
+            its = conf.setdefault("projects", {}); name, p = project_in(folder, args.tool, its); its[name] = p; conf["work"] = True
+    load(args.config); print(f"Work by voice is {'on' if CONF['work'] and CONF['projects'] else 'off'}." + "".join(f"\n  {project}: {its['path']}" for project, its in CONF["projects"].items()))
     if args.what and args.what[-1] != "off": print(edits(p))
 
 

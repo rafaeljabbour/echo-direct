@@ -578,7 +578,7 @@ int mcp_list(struct buf *b, enum tool_style s)
     pthread_mutex_lock(&lock);
     for (int i = 0; i < nconns; i++) for (int k = 0; conns[i].up && k < conns[i].n; k++) {
         struct tool *t = &conns[i].tool[k];
-        if (!t->given) continue;
+        if (!t->given || tools_replace(t->name, FOR_TURN)) continue;
         puts_(b, ","); tool_put(b, s, t->ai, t->about, t->schema); n++;
     }
     pthread_mutex_unlock(&lock);

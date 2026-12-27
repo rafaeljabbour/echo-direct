@@ -295,23 +295,15 @@ static void state_set(unsigned gen, int state)
     if (R.gen == gen && R.want && R.state != state) { R.state = state; pthread_cond_broadcast(&R.cond); }
     pthread_mutex_unlock(&R.lock);
 }
-/* under the assistant (duck.c), and under a ringing timer, which is no run of the assistant's */
-static float duck_to(void)
-{
-    static long long at; static int ringing;
-    if (now_ms() - at > 250 && !pthread_mutex_trylock(&core_lock)) { char s[8]; ringing = core_timers_ringing(s, sizeof s) > 0; pthread_mutex_unlock(&core_lock); at = now_ms(); }
-    return ringing || duck_active() ? settings_duck_gain() : 1;
-}
-
 struct player { uint8_t in[16384]; size_t n; mp3dec_t mp3; struct aac_stream *aac; int16_t pcm[8192], st[8192]; float g; unsigned rate; int open, still; };       /* still: silent under the assistant, not only quieter */
 
 static void out_close(struct player *p) { if (p->open) radio_close(); p->open = 0; }
 static int out(struct player *p, unsigned frames, unsigned ch, unsigned rate, unsigned gen)       /* nonzero: no output */
 {
-    if (p->still) while (p->g == 0 && duck_to() < 1 && !stale(gen)) { out_close(p); usleep(20000); }
+    if (p->still) while (p->g == 0 && duck_active() && !stale(gen)) { out_close(p); usleep(20000); }
     if (p->open && p->rate != rate) out_close(p);
-    if (!p->open) { if (radio_open(rate, 2)) return -1; p->open = 1; p->rate = rate; if (!p->still) p->g = duck_to(); }
-    float to = duck_to(); if (p->still && to < 1) to = 0;
+    if (!p->open) { if (radio_open(rate, 2)) return -1; p->open = 1; p->rate = rate; if (!p->still) p->g = duck_gain(); }
+    float to = p->still && duck_active() ? 0 : duck_gain();
     int16_t *o = p->pcm;
     if (ch != 2) { for (unsigned i = 0; i < frames; i++) p->st[2 * i] = p->st[2 * i + 1] = p->pcm[i * ch]; o = p->st; }
     music_duck(o, frames, rate, &p->g, to);
@@ -351,7 +343,7 @@ static int play(struct player *p, struct tune *t, const struct tune_source *of, 
     const struct place from = t->at; long long upto = from.byte, base = -1, kept = now_ms(); double ms = 0; int last = 0;
     struct stream *s = stream_open(t, of->live); int played = 0, filling = 1, kind = 0; long long first = 0, dry = 0; size_t silent = 0;
     if (!s) { snprintf(why, cap, "too many connections still end; try again in a minute"); return 0; }
-    p->n = 0; p->aac = NULL; p->still = !of->live; p->g = duck_to() < 1 ? 0 : 1;
+    p->n = 0; p->aac = NULL; p->still = !of->live; p->g = duck_active() ? 0 : 1;
     while (!stale(gen)) {
         size_t want = sizeof p->in - p->n, got = 0; int over, dropped;
         pthread_mutex_lock(&s->m);

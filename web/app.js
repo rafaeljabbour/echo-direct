@@ -1478,7 +1478,7 @@ const PAGE_BUILD = {
     const own = ['bluetooth_note_name', 'bluetooth_reconnect'];       // cards of their own, below
     const music = plain.filter((x) => x.group === 'Music'), bt = plain.filter((x) => x.group !== 'Music' && !own.includes(x.name));
     const btName = plain.find((x) => x.name === 'bluetooth_note_name'), btBack = plain.find((x) => x.name === 'bluetooth_reconnect');
-    const api = state.mass ? h('div', { id: 'mass' }, massRow()) : null;     // models with a screen: its music pages
+    const api = state.mass ? h('div', { id: 'mass' }, massRow()) : null;     // models with a screen: its music pages; direct mode: music by name
     el.append(flow([music.length || api ? titled('Music Assistant', api, state.direct && music.some((x) => x.name === 'sendspin_unpaired') ? pairRow() : null, music.map(settingRow)) : null, bt.length ? titled('Announcements', bt.map(settingRow)) : null,
       btBack ? titled('Connections', settingRow(btBack)) : null,
       btName ? titled('Bluetooth discovery', settingRow(btName)) : null,
@@ -1685,7 +1685,8 @@ const FINDABLE = [
   ['Network address', 'system', 'address', 'static fixed ip address dhcp subnet mask gateway router dns'],
   ['Clock', 'system', 'clock', 'time date 1970 ntp set certificate'],
   ['Time server', 'system', 'time-server', 'ntp sntp clock time server pool.ntp.org router'],
-  ['Music Assistant on the screen', 'media', 'mass', 'token library browse queue speakers groups api', () => !!state.mass],
+  ['Music Assistant on the screen', 'media', 'mass', 'token library browse queue speakers groups api', () => state.mass && !state.direct],
+  ['Music by name', 'media', 'mass', 'music assistant token album artist song playlist library rooms speakers', () => state.mass && state.direct],
   ['Home app', 'screen', 'home-app', 'kiosk satellite face launcher start screen'],
   ['Settings file', 'system', 'settings-file', 'export import backup preset'],
   ['Log', 'system', 'log', 'boot.log troubleshooting bug report'],
@@ -3622,8 +3623,8 @@ function massRow() {
       m.token ? h('button', { onclick: () => massSend('-', '-') }, 'Disconnect') : null].filter(Boolean));
   } };
   massCtl.paint();
-  return infoRow('Music Assistant on the screen', 'The library, queue, search and speakers',
-    'Playing, and what plays, need nothing more: they come over Sendspin. Browsing the library, searching, the queue and grouping speakers go through Music Assistant\'s own API, which wants a long-lived token: in Music Assistant, open your profile (the person icon), Long-lived tokens, Create, and paste it here. It is sent sealed for this Echo and kept on it; the page never shows it again. Left empty, the address is taken from the Music Assistant that plays here when you save (port 8095), and kept: the token only ever goes there. Behind a proxy that serves HTTPS, give its https:// address: the Echo then talks to it over TLS, the certificate checked as \'Check HTTPS certificates\' says.',
+  const said = state.direct ? DIRECT_MASS : { title: 'Music Assistant on the screen', sub: 'The library, queue, search and speakers', help: 'Playing, and what plays, need nothing more: they come over Sendspin. Browsing the library, searching, the queue and grouping speakers go through Music Assistant\'s own API, which wants a long-lived token: in Music Assistant, open your profile (the person icon), Long-lived tokens, Create, and paste it here.' };
+  return infoRow(said.title, said.sub, said.help + ' It is sent sealed for this Echo and kept on it; the page never shows it again. Left empty, the address is taken from the Music Assistant that plays here when you save (port 8095), and kept: the token only ever goes there. Behind a proxy that serves HTTPS, give its https:// address: the Echo then talks to it over TLS, the certificate checked as \'Check HTTPS certificates\' says.',
     btns, null, now);
 }
 

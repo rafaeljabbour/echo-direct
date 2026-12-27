@@ -2,6 +2,13 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-26 — "Play Kind of Blue in the kitchen"
+
+- **Without Home Assistant, the AIs find and play music by name now**, if you have Music Assistant: an artist, an album, a song, a playlist or a kind of music. "Play it here too", "move it to the living
+  room", "what is this?" and "skip" work as well, with the rooms named as in Music Assistant. When it finds something else than you asked for, the AI says so.
+- It needs a token of Music Assistant: **Music & Bluetooth > Music by name > Connect…**, on every Echo that is to have it. Until now only an Echo Show had a use for one.
+- **Music gives way to a ringing timer or alarm, wherever it comes from.** Until now only the radio got quieter; music from Music Assistant, a phone or a plugin played on over the ring.
+
 ## 2026-12-26 — "Alexa, louder" in one breath
 
 - **A short command said while the wake sound still plays is answered now.** Without Home Assistant, the Echo could not tell it from the echo of its own sound and dropped it: six seconds later it stopped

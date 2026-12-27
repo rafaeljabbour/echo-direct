@@ -3377,6 +3377,7 @@ static void alarm_set(int on)          /* lock held */
     if (on) wake_ring_clear();
     led(on ? "-s" : "-u", "ready-timer");
     playback_hint();
+    duck_ring(on);
     ringstop_ringing(on);               /* the other Echos may end it (timer_stop_from_others, issue #161) */
     if (!on && ring_saying) core_tts_flush();
 }

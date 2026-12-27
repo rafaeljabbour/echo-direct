@@ -17,6 +17,8 @@ void duck_round(long long due);
 void duck_won(int round);
 /* A member's message to every member (arb.c hooks->message, its thread, `all`) */
 void duck_message(const unsigned char from[8], const char *node, const unsigned char *p, size_t n);
-/* The music goes down now: our own run, our round, or another Echo answering what we heard too.  Any thread, no lock */
+/* The music goes down now: our own run, our round, a ring, or another Echo answering what we heard too.  Any thread, no lock */
 int  duck_active(void);
+float duck_gain(void);                          /* what every music source multiplies its sound by, through music_duck (resample.h) */
+void duck_ring(int on);                         /* a timer or an alarm rings here: the music is down as long */
 #endif

@@ -33,6 +33,7 @@
 #include "logread.h"
 #include "arb.h"
 #include "core.h"
+#include "settings.h"
 #include <pthread.h>
 #include <stdatomic.h>
 #include <stdint.h>
@@ -222,8 +223,13 @@ void duck_message(const unsigned char from[8], const char *node, const unsigned 
     else if (done) LOGT(LOG_ARBITRATION, "duck: %s is done, music back\n", who);
 }
 
+static atomic_int rings;
+void duck_ring(int on) { atomic_store(&rings, on); }
+
 int duck_active(void)
 {
-    if (core_state() != IDLE) return 1;
+    if (core_state() != IDLE || atomic_load(&rings)) return 1;
     return atomic_load(&on) && mono_ms() < atomic_load(&until);
 }
+
+float duck_gain(void) { return duck_active() ? settings_duck_gain() : 1; }

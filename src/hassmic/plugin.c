@@ -2150,7 +2150,7 @@ static void *mstream_thread(void *arg)
             if (!yield && frames) {
                 const int16_t *s = (const int16_t *)in;
                 for (size_t f = 0; f < frames; f++) { st[2 * f] = s[f * m->ch]; st[2 * f + 1] = s[f * m->ch + (m->ch > 1)]; }
-                music_duck(st, frames, m->rate, &duck_g, duck_active() ? settings_duck_gain() : 1);     /* under the voice assistant, ours or another Echo's */
+                music_duck(st, frames, m->rate, &duck_g, duck_gain());     /* under the voice assistant, ours or another Echo's */
                 musiclight_feed(st, frames, 2, m->rate, plug_queued_us());
                 plug_write(st, frames * 4);
                 written += frames;

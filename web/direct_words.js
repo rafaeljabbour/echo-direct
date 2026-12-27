@@ -45,6 +45,10 @@ const DIRECT_SUB = {
   ambient_temperature: 'How warm the room is',
   sendspin_unpaired: 'Any Music Assistant server may play here',
 };
+const DIRECT_MASS = {                       // app.js massRow()
+  title: 'Music by name', sub: 'Say “play Kind of Blue” or “play this in the kitchen too”',
+  help: 'With this, the AIs find and play music in your Music Assistant, in any room it knows, and an Echo Show shows its library and queue. It needs a long-lived token: in Music Assistant, open your profile (the person icon), Long-lived tokens, Create, and paste it here.',
+};
 const DIRECT_HELP = {
   mic_level: 'How loud your voice is in what is sent to be turned into words. Raise it if quiet questions are misheard or cut off; lower it if loud speech comes out distorted. Default −26 dBFS.',
   noise_reduction: 'Takes steady background noise (fans, traffic, the dishwasher) out of what you say before it is turned into words. The wake word always gets the untouched sound. Try it if questions are misheard in a noisy room.',

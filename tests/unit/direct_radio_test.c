@@ -16,7 +16,6 @@ static atomic_int call = CALL_NOBODY, call_state = CALL_IDLE, music, opened, wro
 static uint8_t *mp3; static size_t nmp3;
 int call_claimed(void) { return atomic_load(&call); }
 int core_call_status(char *peer, size_t cap) { (void)peer; (void)cap; return atomic_load(&call_state); }
-int core_timers_ringing(char *n, size_t cap) { (void)n; (void)cap; return 0; }
 int music_register(const struct music_source *s) { (void)s; return 3; }
 void core_music(int src, int on) { assert(src == 3 && pthread_mutex_trylock(&R.lock) == 0); pthread_mutex_unlock(&R.lock); atomic_store(&music, on); }
 int radio_open(unsigned rate, unsigned ch) { assert(rate == 24000 && ch == 2); atomic_store(&opened, 1); return 0; }
@@ -24,7 +23,7 @@ int radio_write(const void *d, size_t n) { (void)d; atomic_fetch_add(&wrote, (in
 long long radio_queued_us(void) { return 0; }
 void radio_close(void) { atomic_store(&opened, 0); }
 int duck_active(void) { return 0; }
-float settings_duck_gain(void) { return 0.1f; }
+float duck_gain(void) { return 1; }
 void music_duck(int16_t *s, size_t n, unsigned r, float *g, float t) { (void)s; (void)n; (void)r; (void)g; (void)t; }
 void musiclight_feed(const int16_t *p, size_t n, int c, unsigned r, long long d) { (void)p; (void)n; (void)c; (void)r; (void)d; }
 int clock_zone_country(const char *z, char cc[3]) { (void)z; strcpy(cc, "CA"); return 1; }

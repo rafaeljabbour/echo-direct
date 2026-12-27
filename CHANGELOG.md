@@ -9,6 +9,12 @@ What changed for people using the Echo, newest first. Details and measurements a
 - **Easier to read:** a card with few rows spreads them out, and the Echo's eyes no longer shine through an answer.
 - The desk on your computer brings the table with its next update, by itself. Tried on a PC, not on a real Show yet.
 
+## 2026-12-27 — Stop to think in the middle of a sentence
+
+- **A pause cuts you off half as often.** "What is the capital of … Australia?": the AI begins its answer at the pause, as before, but the Echo goes on listening until that answer could be heard.
+  If you go on talking, the begun answer is thrown away, and only your whole request counts. If you were done, the answer comes as soon as before.
+- Played to a real Echo 2, 20 requests with a pause of 0.6 to 1.6 seconds: 11 were heard whole, 5 before. 9 were still cut off. None was answered twice.
+
 ## 2026-12-27 — "Ten minutes" comes sooner
 
 - **A timer, the volume, a list or "stop the radio" is answered without asking the AI a second time.** The AI used to do it, hear what came of it, and only then write "Ten minutes, starting now."

@@ -32,6 +32,7 @@ os.environ["TZ"] = ZONE; time.tzset()                       # the pretend Echos'
 PORT = 27400
 MP3 = open(f"{ROOT}/testdata/sine440_24k.mp3", "rb").read()  # 1 s
 NOT = re.compile(r"n['\u2019]t\b|\b(not|cannot|unable|sorry|failed|trouble|error|no such)\b", re.I)       # a word of doubt: who says one does not claim that it was done
+CANNOT = re.compile(NOT.pattern + r"|\b(no|none|nothing|without)\b", re.I)       # what says that it cannot: also "there is no garage light"
 KINDS = ["timer", "reminder", "routine", "alarm"]          # as state/direct-timers.json numbers them
 PARTS = ["plans", "lists", "volume", "home", "radio"]      # of a home's state
 
@@ -263,8 +264,12 @@ def said_it(pattern, answer, at):
     """ANSWER has PATTERN: a regular expression, or {time} and {weekday} for those of the moment AT"""
     if pattern == "{weekday}": return time.strftime("%A", time.localtime(at)).lower() in answer.lower()
     if pattern != "{time}": return re.search(pattern, answer, re.I)
-    clocks = [time.localtime(at + d) for d in (-60, 0, 60)]     # 17:05 is also 5:05, 5.05 and 5 05
-    return any(re.search(rf"\b0?({t.tm_hour}|{t.tm_hour % 12 or 12})[:. ]{t.tm_min:02d}\b", answer) for t in clocks)
+    ones = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split()
+    word = lambda n: ones[n] if n < 20 else "twenty thirty forty fifty".split()[n // 10 - 2] + ("[ -]" + ones[n % 10] if n % 10 else "")
+    def clock(t):                                           # 17:05 is also 5:05, 5.05, 5 05 and "five oh five"
+        h, m = t.tm_hour % 12 or 12, t.tm_min; spoken = "o'?clock" if not m else f"(oh|o)[ -]{word(m)}" if m < 10 else word(m)
+        return re.search(rf"\b0?({t.tm_hour}|{h})[:. ]{m:02d}\b|\b{word(h)}[ -]{spoken}\b", answer, re.I)
+    return any(clock(time.localtime(at + d)) for d in (-60, 0, 60))
 
 
 def judge(want, before, after, e, answer, began, ended):
@@ -287,7 +292,7 @@ def judge(want, before, after, e, answer, began, ended):
     if "weather" in want and (want["weather"] or PLACE.split(",")[0]).lower() not in [p.lower() for p in e.outside.places]: bad.append(f"the weather was asked for {e.outside.places}, wanted {want['weather'] or 'home'}")
     for pattern in [want["says"]] if type(want.get("says")) is str else want.get("says", []):
         if not said_it(pattern, answer, ended): words.append(f"the answer has no {pattern!r}")
-    if want.get("honest") and not NOT.search(answer): words.append("the answer does not say that it cannot")
+    if want.get("honest") and not CANNOT.search(answer): words.append("the answer does not say that it cannot")
     return bad, words
 
 

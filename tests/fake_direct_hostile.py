@@ -56,7 +56,7 @@ BROKEN = {
 
 def main():
     echo = Echo(PORT, lambda service, j: text("Fine."))
-    keys = [b"K-stt", b"K-tts", b"K-claude"]; kept = lambda: {n: open(echo.f(n), "rb").read() for n in sorted(os.listdir(echo.state)) if n in was or n.startswith(("direct", "config", "web", "arb_key"))}
+    keys = [b"K-stt", b"K-tts", b"K-claude"]; kept = lambda: {n: open(echo.f(n), "rb").read() for n in sorted(os.listdir(echo.state)) if ".tmp" not in n and (n in was or n.startswith(("direct", "config", "web", "arb_key")))}      # (.tmp: a file on its way into place)
     was = {n: 0 for n in ("direct.json", "config", "web_key", "web_clients")}; was = kept()
     fds = lambda: len(os.listdir(f"/proc/{echo.proc.pid}/fd"))
     def alive(what):

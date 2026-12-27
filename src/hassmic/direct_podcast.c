@@ -241,8 +241,6 @@ static const char *feed_read(struct feed *f, const char *url, const char *seek, 
 
 /* ---------------------------------------------------------------- finding a show */
 
-static int collect(void *arg, const void *d, size_t n) { struct buf *b = arg; if (b->n + n > 1 << 20) return 1; put(b, d, n); return b->bad; }
-
 #define EXACT 200                           /* a score for the whole name, with nothing said beyond it but the maker's */
 /* how well NAME by BY is what was said, 0: not at all.  The name to the letter counts most: "Serial" is not "Serial Killers" */
 static int score(const struct said *w, const char *name, const char *by, const char *const *fillers)
@@ -270,7 +268,7 @@ static int ask(const struct directory *d, const char *words, const struct said *
 {
     struct buf u = { 0 }, o = { 0 }; struct json j = { 0 }; char err[200] = ""; const char *test = test_directory(d); int rc = -1;
     puts_(&u, test ? test : d->ask); url_word(&u, words);
-    struct http r = { .url = u.p, .agent = "hassmic", .redirects = 2, .redirect_https = !test, .verify = 1, .connect_s = 5, .total_s = limit_s(limit_end(l, 8000)), .stop = l->stop, .data = collect, .arg = &o };
+    struct http r = { .url = u.p, .agent = "hassmic", .redirects = 2, .redirect_https = !test, .verify = 1, .connect_s = 5, .total_s = limit_s(limit_end(l, 8000)), .stop = l->stop, .data = buf_data, .arg = &o };
     int failed = u.bad || http_run(&r, err, sizeof err);
     if (!failed && d->begins && r.status == 404) rc = 0;
     else if (failed || r.status != 200 || !o.p || json_parse(&j, o.p, o.n)) fprintf(stderr, "radio: the directory of %ss cannot be reached: %s (HTTP %d)\n", d->kind, err, r.status);

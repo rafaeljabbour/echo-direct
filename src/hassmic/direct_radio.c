@@ -139,7 +139,6 @@ static int servers(char out[][80], int max)
     return k;
 }
 
-static int collect(void *arg, const void *d, size_t n) { struct buf *b = arg; if (b->n + n > 1 << 20) return 1; put(b, d, n); return b->bad; }
 /* GET PATH from one of the servers, the next one when one does not answer: 0 and the answer in O and J */
 static int ask(const char *path, const struct limit *l, struct buf *o, struct json *j)
 {
@@ -147,7 +146,7 @@ static int ask(const char *path, const struct limit *l, struct buf *o, struct js
     for (int i = 0; i < n && !limit_stopped(l); i++) {
         if (l->end - limit_now() < 500) break;
         snprintf(url, sizeof url, "%s%s", base[i], path); o->n = 0;
-        struct http r = { .url = url, .agent = AGENT, .redirects = 2, .redirect_https = !test_directory(), .verify = 1, .connect_s = 4, .total_s = limit_s(limit_end(l, 7000)), .stop = l->stop, .data = collect, .arg = o };
+        struct http r = { .url = url, .agent = AGENT, .redirects = 2, .redirect_https = !test_directory(), .verify = 1, .connect_s = 4, .total_s = limit_s(limit_end(l, 7000)), .stop = l->stop, .data = buf_data, .arg = o };
         int rc = http_run(&r, err, sizeof err);
         if (!rc && r.status == 200 && o->n && !o->bad && !json_parse(j, o->p, o->n)) return 0;
         if (!rc) snprintf(err, sizeof err, "HTTP %d", r.status);
@@ -171,7 +170,7 @@ static void *began_thread(void *arg)
     int n = known ? 0 : servers(base, 4);
     for (int i = 0; i < n && i < 2; i++) {
         snprintf(url, sizeof url, "%.79s/json/url/%s", base[i], id); o.n = 0;
-        struct http r = { .url = url, .agent = AGENT, .verify = 1, .connect_s = 5, .total_s = 10, .data = collect, .arg = &o };
+        struct http r = { .url = url, .agent = AGENT, .verify = 1, .connect_s = 5, .total_s = 10, .data = buf_data, .arg = &o };
         if (!http_run(&r, err, sizeof err) && r.status == 200) break;
     }
     buf_free(&o);

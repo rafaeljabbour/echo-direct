@@ -12,6 +12,7 @@ void hex_of(char *out, const void *d, size_t n);     /* the N bytes at D in hex:
 void put_error(struct buf *b, const char *why);       /* {"error":"WHY"}, as a tool answers that could not do it */
 void putf(struct buf *b, const char *fmt, ...) __attribute__((format(printf, 2, 3)));      /* at most 500 bytes */
 void buf_free(struct buf *b);
+int  buf_data(void *arg, const void *d, size_t n);      /* http.h's `data`, into the buf ARG: a megabyte at most */
 /* the most of the first N bytes of S that ends between two characters (UTF-8) */
 static inline size_t whole_chars(const char *s, size_t n) { while (n && ((unsigned char)s[n] & 0xc0) == 0x80) n--; return n; }
 /* Wherever a service's own words come in, before they are shown, logged or sent on: KEY in the N bytes at S (JSON or plain)

@@ -65,6 +65,7 @@ void putf(struct buf *b, const char *fmt, ...)
     puts_(b, t);
 }
 void buf_free(struct buf *b) { free(b->p); memset(b, 0, sizeof *b); }
+int buf_data(void *arg, const void *d, size_t n) { struct buf *b = arg; if (b->n + n > 1 << 20) return 1; put(b, d, n); return b->bad; }
 void text_of(const struct json *j, int t, char *out, size_t cap)
 {
     json_str(j, t, out, cap);

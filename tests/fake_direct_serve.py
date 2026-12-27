@@ -132,7 +132,7 @@ def main():
         assert echo.page()["programs"] == ["Work PC"] and len(theirs()) == 1
         code = switch("code"); assert http_(body=hello, Authorization=f"Bearer {code}")[0] == 401 and connect(code, **me)[0] == 401, "a code is for connecting alone, and then it is used up"
         code = switch("code"); newer = switch("code"); assert connect(code, **me)[0] == 401; time.sleep(4.2); assert connect(newer, **me)[0] == 401
-        [line] = re.findall(r"```sh\n(curl (?:.|\\\n)*?)\n```", open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "docs", "direct.md"), encoding="utf-8").read().split("### A program that connects itself")[1].split("### ")[0])
+        [line] = re.findall(r"```sh\n(curl (?:.|\\\n)*?)\n```", open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "docs", "direct-inside.md"), encoding="utf-8").read().split("## A program that connects itself")[1].split("## ")[0])
         r = subprocess.run(re.sub("echo_THE_CODE", switch("code"), re.sub("//[^/]+", f"//127.0.0.1:{PORT + 1}", line)) + " -sS", shell=True, capture_output=True, text=True); a = json.loads(r.stdout)["result"]
         assert a["url"] == "http://127.0.0.1:8000/mcp" and a["token"].startswith("echo_") and echo.page()["programs"] == ["Work PC", "Workshop"] and switch("forget Workshop")["programs"] == ["Work PC"], a
         yield "the code works once and for a short while, a new one ends the one before, and what does not fit connects nothing; the example of docs/direct.md connects, as it stands there"

@@ -76,7 +76,7 @@ Just ask; the AI picks the tool.
 | The Echo itself | "a bit louder", "what is not working?", "what is your address?" |
 
 - **Timers, alarms and reminders** survive a restart. A reminder that came due while the Echo was off is said late, up to twelve hours. A timer or an alarm with a name says it: "Your pasta timer is done".
-- **A routine** is a request kept for later: say it, or press **Plan something…** on the Overview. Each time costs what a question costs. If the Echo cannot run it within 15 minutes, it is left out until its next time.
+- **A routine** is a request kept for later: say it, or press **Plan something…** on the Overview. Each time costs what a question costs. One that you set through an [AI at home](#an-ai-at-home) is carried out by an AI at home. If the Echo cannot run it within 15 minutes, it is left out until its next time.
 - **When the answer is a question**, just answer: no wake word. To switch that off, add "Never end with a question" to the **Instructions**.
 - **Stop it** with the wake word, "stop" or the button. After about ten minutes it stops by itself and says that there is more: "go on" continues.
 
@@ -137,6 +137,12 @@ leave out health, money and passwords. It does not know who spoke, so what a gue
 **Past conversations** stay on the Echo for 30 days, up to 600 questions. The AI looks something up in them only when you ask: "what was that restaurant you told me about yesterday?"
 
 The last two are on at first, each with a switch under **What the AIs remember**. Switching off past conversations deletes them.
+
+### An AI at home
+
+**What you say to an AI on a server of your own stays at home.** With another AI in the cloud beside it, the one in the cloud gets nothing of that conversation: not with its next question, not from
+the past ones, not through another Echo, and not as a routine. Nothing is noticed by itself in it either, since every AI gets the notes; with every AI at home it is. What you *ask* to be remembered, lists
+and reminders go to every AI, and names of timers to the service that speaks.
 
 ## Live conversations
 
@@ -371,7 +377,7 @@ The Echo says why, and the AI page keeps the reason. Or ask: "What is not workin
 | What | Goes to | When |
 |---|---|---|
 | Your voice | the service for listening, or the backup if you set one up | after the wake word or the button, and only when a voice was heard (a TV's counts). A minute at most. When you pause and go on it is sent anew, up to four times for one question |
-| Your question, with the time, your town, what it remembers, the names of your lists, other Echos and connected tools, and the last five minutes' questions and answers | the AI you asked, also when another one gave those answers | each question |
+| Your question, with the time, your town, what it remembers, the names of your lists, other Echos and connected tools, and the last five minutes' questions and answers | the AI you asked, also when another one gave those answers. What you said to an [AI at home](#an-ai-at-home) goes to no AI in the cloud, and what a connected service or a calendar told is not sent again | each question |
 | What a tool found: a list, calendar events (name, place and time, not notes or guests), the states of your devices, what the senses noticed | the AI you asked | when it uses that tool |
 | Your own words of a conversation, once more | the AI you spoke with last | after the conversation; [can be switched off](#memory) |
 | What the Echo says by itself, such as "your timer is done", without names | your usual AI, [to translate it](#in-your-language) | once for a language other than English |
@@ -388,7 +394,7 @@ The Echo says why, and the AI page keeps the reason. Or ask: "What is not workin
 | Your key, and nothing else | each service you set up | about once a day, for its list of models |
 
 **What stays on the Echo:** past conversations, favorite stations and your places in podcasts, but for what an AI looks up in them. Sound detection keeps and sends no audio. A Drop In, announcements and copies go
-straight from Echo to Echo, encrypted. Paired Echos share lists and memory the same way. With an AI and speech at home, your questions stay in your home, but for what a tool looks up outside.
+straight from Echo to Echo, encrypted. Paired Echos share lists and memory the same way. With your AIs and speech at home, your questions stay in your home, but for what a tool looks up outside.
 
 **Your keys** go only to their own service, are never logged, and the page never shows them again. But they are in a file on the Echo: before you sell it or give it away, reset it
 to factory settings. If it was stolen, delete the keys at their services, and make new calendar and phone addresses.

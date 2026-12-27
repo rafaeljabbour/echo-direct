@@ -1,7 +1,6 @@
 # Where Echo Direct ends and echo-dot-assist begins
 
-Status: option D **decided** by the owner, 2026-12-26. The layers and the order are proposed. Nothing here is built yet
-unless it says so.
+Status: option D **decided** by the owner, 2026-12-26, and built as far as "Today" and "What exists" below say.
 
 Echo Direct is built on [echo-dot-assist](https://github.com/Gamer92000/echo-dot-assist) (its program is `hassmic`).
 This page says which part belongs where, so that new work goes to the right place and their updates stay easy to take.
@@ -45,14 +44,14 @@ header that says what is needed, never how it is done. The body's is its own hea
      how people reach it                 what answers
      settings page, MCP server           Claude, OpenAI, Gemini, a server of your own
                  |                              |
-                 |                         ai_service.h
+                 |                   ai.h, live.h, speech.h
                  v                              v
           +------------------ the brain ------------------+
           |  requests, live conversations, memory,        |
           |  routines, alarms, which AI and which tool    |
           +-----------------------------------------------+
                  |                              |
-             seam.txt                      brain_tool.h
+             seam.txt                     direct_tools.h
                  v                              v
      the body: hassmic                   its own tools, MCP connections
      (echo-dot-assist)
@@ -62,7 +61,7 @@ header that says what is needed, never how it is done. The body's is its own hea
 |---|---|---|
 | **[seam.txt](seam.txt)**, the body | hear a request, say this, show thinking, volume, timers, a two-way conversation, the other Echos | our files call `hassmic` directly, and the list says which function from where |
 | **An AI, a voice** | one file for each interface | taking turns (`struct ai_way`, ai.h), live conversations (`struct live_service`, live.h) and speaking (`struct speech_way`, speech.h) have this |
-| **`brain_tool.h`**, a tool | name, description, arguments, run | one list for every AI, but the Echo's own tools and MCP's are run by separate code |
+| **A tool** | name, description, arguments, run | one list for every AI and program (direct_tools.c); `tools_run` runs it and MCP's |
 
 ### Rules
 
@@ -242,7 +241,7 @@ A second download becomes useful on the day the brain runs without `hassmic`, fo
 
 1. Release what is agreed: live conversations, the setup fix, echo-dot-assist's fixes and the test fixes.
 2. The contracts, in steps that each change nothing for the user: the list of what we call of the body (done), our files out of each
-   other's way, then `ai_service.h`, then `brain_tool.h`. A beta on both Echos, then a release.
+   other's way (seven still need each other: seam.txt), then an AI's and a tool's (done). A beta on both Echos, then a release.
 3. Several Echos: closest one answers, Drop In, announcements (done). The Show: words on the screen (done).
 4. Routines (done for times), and a voice for each AI (done).
 5. The Echo's own MCP server (done), sign-in for connections, touch buttons.

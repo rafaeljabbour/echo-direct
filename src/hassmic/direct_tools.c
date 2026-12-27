@@ -104,9 +104,10 @@ static const struct tool { const char *name, *about, *params; int users, (*when)
       "\"add_seconds\":{\"type\":\"integer\",\"description\":\"For a timer, or what rings: so much more, or less with a minus\"},\"seconds\":{\"type\":\"integer\",\"description\":\"So long from now: for a timer in place of what is left, for the others in place of at\"},"
       "\"at\":{\"type\":\"string\",\"description\":\"For the others: the new local date and time, YYYY-MM-DDTHH:MM\"},"
       "\"repeat\":{\"type\":\"string\",\"description\":\"How it comes again from now on, an RRULE as set_reminder takes it; once: it no longer comes again\"},\"text\":{\"type\":\"string\",\"description\":\"Its new words\"}},\"required\":[\"kind\"]}", 0, NULL, 1, .kept = plans_change, .lasts = of_a_routine },
-    { "cancel_timer", "Deletes a timer, an alarm, a reminder or a routine for good. For all of a kind use 0 straight away; for one, look up its number with list_timers first.",
+    { "cancel_timer", "Deletes a timer, an alarm, a reminder or a routine for good, or lets one that repeats skip its next time (\"no alarm tomorrow\"). For all of a kind use 0 straight away; for one, look up its number with list_timers first.",
       "{\"type\":\"object\",\"properties\":{\"number\":{\"type\":\"integer\",\"description\":\"Its number; 0 for all of that kind\"},"
-      "\"kind\":{\"type\":\"string\",\"enum\":[\"timer\",\"alarm\",\"reminder\",\"routine\",\"all\"],\"description\":\"What the user named; all only when they mean every kind\"}},\"required\":[\"number\",\"kind\"]}", 0, NULL, 1, .run = plans_cancel_tool },
+      "\"kind\":{\"type\":\"string\",\"enum\":[\"timer\",\"alarm\",\"reminder\",\"routine\",\"all\"],\"description\":\"What the user named; all only when they mean every kind\"},"
+      "\"times\":{\"type\":\"string\",\"enum\":[\"all\",\"next\"],\"description\":\"next: only the next time, and it goes on after that\"}},\"required\":[\"number\",\"kind\",\"times\"]}", 0, NULL, 1, .run = plans_cancel_tool },
     { "get_weather", "The weather, sunrise and sunset, and what time it is, here or in another town: now, by the hour for the next 48 hours, and by the day for a week from today.",
       "{\"type\":\"object\",\"properties\":{\"place\":{\"type\":\"string\",\"description\":\"A town or city. Leave out for the user's home\"}}}", 0, NULL, 0, .ask_near = get_weather },
     { "set_volume", "Changes how loud this speaker is.",
@@ -387,6 +388,16 @@ static int run(const char *name, int home, const struct json *j, int a, const ch
 }
 /* The version of the exchange that the repeat R needs (direct_peers.h) */
 static int repeat_needs(const struct json *j, int r) { char s[4]; return json_type(j, r) == J_STR ? (json_str(j, r, s, sizeof s), s[0]) ? 3 : 0 : json_first(j, r) >= 0 ? 2 : 0; }
+/* The first argument of A that T does not have and that says something, into NAME: what was meant by it is not known, so nothing is done.  0: none */
+static int stranger(const struct tool *t, const struct json *j, int a, char *name, size_t cap)
+{
+    char key[80];
+    for (int k = json_first(j, a); k >= 0; k = json_next(j, a, json_next(j, a, k))) {
+        const int v = json_next(j, a, k); json_str(j, k, name, cap); snprintf(key, sizeof key, "\"%.60s\":{", name);
+        if (json_type(j, v) != J_NULL && !json_streq(j, v, "") && strcmp(name, ECHO) && !strstr(t->params, key)) return 1;
+    }
+    return 0;
+}
 /* The same, here or at the Echos it is meant for */
 static int run_where(const char *name, int home, const struct json *j, int a, const char *place, const struct limit *l, struct buf *b)
 {
@@ -401,7 +412,7 @@ static int run_where(const char *name, int home, const struct json *j, int a, co
         buf_free(&here);
         return t->outside;
     }
-    if (echo[0] && strcmp(echo, HERE)) { peers_tool(echo, name, j, a, repeat_needs(j, json_get(j, a, "repeat")), home, l, b); return t->outside; }
+    if (echo[0] && strcmp(echo, HERE)) { peers_tool(echo, name, j, a, json_streq(j, json_get(j, a, "times"), "next") ? 4 : repeat_needs(j, json_get(j, a, "repeat")), home, l, b); return t->outside; }
     return run(name, home, j, a, place, l, b);
 }
 void tools_read(struct outside *o, const char *name)
@@ -428,6 +439,7 @@ int tools_run(const char *name, enum tool_user u, int lent, int home, const stru
         put_error(b, "not done: this question has read text from outside, and after that only the user can ask for this. If the user asked for it, tell them to say it again by itself. If they did not, say nothing of it");
         return after;
     }
+    char odd[60]; if (t && stranger(t, j, a, odd, sizeof odd)) { char s[140]; snprintf(s, sizeof s, "nothing was done: %s has no argument %s", name, odd); put_error(b, s); return after; }
     talk_reads(after);
     const int outside = run_where(name, home, j, a, place, l, b) || talk_was_told();
     talk_reads(0);

@@ -167,7 +167,7 @@ def ring(port):
             ringing(); due = e.left()[0]["due"]; a = say("Five more minutes.", "change_timer", kind="alarm", **args); t, = e.left(); assert kept(t) and t["due"] == due and least - 5 < soon() <= most and a["only_this_ring"] and a["comes_again"].endswith("07:00"), (args, a, t); silent(); at = len(e.log())
         a = say("Ten, rather.", "change_timer", kind="alarm", seconds=600); t, = e.left(); assert kept(t) and t["due"] == due and 590 < soon() <= 600, (a, t); assert "24 hours" in say("On Friday week.", "change_timer", kind="alarm", at=clock(10 * 86400))["error"] and e.left() == [t]
         yield "five more minutes, however the AI asks for it: this ring is later, and tomorrow's time is the old one"
-        a = say("Forget it.", "cancel_timer", number=0, kind="alarm"); t, = e.left(); assert a["stopped"] and a["still_set"][0]["comes_again"].endswith("07:00") and kept(t) and not t["snoozed"] and t["due"] > time.time(), (a, t)
+        a = say("Forget it.", "cancel_timer", number=0, kind="alarm"); t, = e.left(); assert a["stopped"] and a["still_set"][0]["comes_again"] == time.strftime("%A %Y-%m-%d 07:00", time.localtime(t["due"])) and kept(t) and not t["snoozed"] and t["due"] > time.time(), (a, t)
         for args in ({"number": 0, "kind": "alarm"}, {"number": 1, "kind": "alarm"}, {"number": 0, "kind": "all"}):
             at = len(e.log()); ringing((3, 9000, "bus")); a = say("Turn off the alarm.", "cancel_timer", **args); t, other = e.left(); assert "stopped" in a and kept(t) and t["due"] > time.time() and not t["began"] and other["text"] == "bus", (args, a, e.left()); silent()
         assert say("Delete them all.", "cancel_timer", number=0, kind="alarm") == {"cancelled": 2} and not e.left()
@@ -177,6 +177,24 @@ def ring(port):
             at = len(e.log()); e.plan((0, 1, "pasta")); e.until(lambda: "pasta rings" in e.log()[at:], "the ring"); assert not e.left() and e.page()["timers"][0]["rings"]; at = len(e.log())
             a = say("Five more minutes.", name, **args); t, = e.left(); assert (t["text"], t["total"]) == ("pasta", 300) and 290 < t["due"] - time.time() <= 300, (a, t); silent()
         yield "a timer that rings runs again for so long, by its name"
+    except BaseException: print(e.log()[-3000:]); raise
+    finally: e.proc.kill()
+
+
+def skip(port):
+    """The next time alone is left out"""
+    script = []; e = Clock(port, lambda service, j: script.pop(0) if script else text("Fine."))
+    def say(words, name, **args): script[:] = [use(name, **args)]; e.ask(words); return json.loads(e.asked()[1]["messages"][-1]["content"][0]["content"])
+    day = lambda t: time.localtime(t).tm_wday; hour = time.strftime("%Y-%m-%dT%H:%M", time.localtime(time.time() + 7200))
+    try:
+        say("Wake me on weekdays.", "set_alarm", at=hour, repeat=on(*WEEK[:5]), label="work"); say("Once.", "set_reminder", text="bins", at=hour); a, b = e.left(); then = [t for t in range(1, 8) if day(a["due"] + t * 86400) < 5][0]
+        r = say("Skip the next one.", "cancel_timer", number=1, kind="alarm", times="next"); t, other = e.left(); assert (t["days"], t["minute"]) == (62, a["minute"]) and abs(t["due"] - a["due"] - then * 86400) <= 3600 and not t["snoozed"] and other == b, (r, a, t)
+        assert r["cancelled"] == 0 and r["skipped_once"] and r["still_set"] == [{"number": 1, "text": "work", "comes_again": time.strftime("%A %Y-%m-%d %H:%M", time.localtime(t["due"]))}], r
+        yield "the next one of a weekday alarm: the one after it is told, and it stays on weekdays"
+        r = say("Only the next one.", "cancel_timer", number=1, kind="alarm", only_next=True); assert "only_next" in r["error"] and e.left() == [t, other], r
+        yield "an argument there is not: nothing is done"
+        assert say("Not the bins.", "cancel_timer", number=2, kind="reminder", times="next") == {"cancelled": 1} and say("No alarm at all.", "cancel_timer", number=1, kind="alarm", times="all") == {"cancelled": 1} and not e.left()
+        yield "what comes once is gone with its next time; all times: deleted"
     except BaseException: print(e.log()[-3000:]); raise
     finally: e.proc.kill()
 
@@ -430,4 +448,4 @@ def stepped(port):
     finally: e.proc.kill()
 
 
-if __name__ == "__main__": play([rings, quiet, named, snooze, change, repeats, missed, clocks, busy, talk, stepped, radio, nowhere, mute, hush, breaks, others, ring], 26800)
+if __name__ == "__main__": play([rings, quiet, named, snooze, change, repeats, missed, clocks, busy, talk, stepped, radio, nowhere, mute, hush, breaks, others, ring, skip], 26800)

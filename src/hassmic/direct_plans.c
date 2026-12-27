@@ -350,7 +350,7 @@ static void list_put(struct buf *b, const char *kind, int but)
 /* Another member: when T comes again after the ring it is in now, if it does */
 static void put_again(struct buf *b, const struct item *t)
 {
-    int minute = t->minute; const time_t now = time(NULL), after = at(t) > now ? at(t) : now, next = t->due > after ? t->due : repeat_next(&t->again, t->due, &minute, after, 0);
+    int minute = t->minute; const time_t now = time(NULL), after = at(t) > now ? at(t) : now, next = t->due > now && t->due >= after ? t->due : repeat_next(&t->again, t->due, &minute, after, 0);
     if (next != (time_t)-1) { puts_(b, ",\"comes_again\":"); when(b, next); }
 }
 /* The end of an answer about the new item T: the others of its kind, for an AI that was to change one and has set a second */
@@ -553,25 +553,26 @@ void plans_items(struct buf *b)
     puts_(b, "]");
     pthread_mutex_unlock(&items_lock);
 }
-/* What is in its ring is meant alone, and only that ring ends: "turn off the alarm" is said to a ring, and what is deleted by mistake wakes nobody tomorrow */
+/* What is in its ring is meant alone, and only that ring ends: "turn off the alarm" is said to a ring, and what is deleted by mistake wakes nobody tomorrow.  "times":
+ * "next": the same for what is silent, whose next time is left out */
 void plans_cancel_tool(const struct json *j, int a, struct buf *b)
 {
-    char kind[12], *of; int gone = 0, stay = 0, ring = 0; const int n = (int)json_int(j, json_get(j, a, "number"), -1); time_t now = time(NULL); struct buf once = { 0 };
+    char kind[12], *of; int gone = 0, stay = 0, ring = 0; const int next = json_streq(j, json_get(j, a, "times"), "next"), n = (int)json_int(j, json_get(j, a, "number"), -1); time_t now = time(NULL); struct buf once = { 0 };
     json_str(j, json_get(j, a, "kind"), kind, sizeof kind); of = kind[0] && strcmp(kind, "all") ? kind : NULL;
     pthread_mutex_lock(&items_lock);
     for (int i = 0; i < nitems; i++) ring |= called(&items[i], n, of) && in_its_ring(&items[i]);
     for (int i = 0; i < nitems; i++) {
         struct item *t = &items[i]; if (!called(t, n, of) || (ring && !in_its_ring(t))) continue;
-        if (!ring || !t->again.unit) { drop(i--, 1); gone++; continue; }
+        if ((!ring && !next) || !t->again.unit) { drop(i--, 1); gone++; continue; }
         char id[24]; item_id(t, id); if (t->rings) { pthread_mutex_lock(&core_lock); core_timer_cancelled(id); pthread_mutex_unlock(&core_lock); }
         const int had = nitems; putf(&once, "%s{\"number\":%d,\"text\":", stay++ ? "," : "", t->number); put_json(&once, t->text); talk_told(t->outside);
-        over(i, now); if (nitems < had) i--; else put_again(&once, &items[i]);
+        over(i, !in_its_ring(t) && t->due > now ? t->due : now); if (nitems < had) i--; else put_again(&once, &items[i]);
         puts_(&once, "}");
     }
     if (gone || stay) save();
     pthread_mutex_unlock(&items_lock);
     if (!gone && !stay) put_error(b, "there is none of that kind with that number");
-    else if (!ring) putf(b, "{\"cancelled\":%d}", gone);
-    else { puts_(b, "{\"stopped\":true,\"note\":\"only the ring has ended, nothing else was cancelled\""); if (once.p) { puts_(b, ",\"still_set\":["); puts_(b, once.p); puts_(b, "]"); } puts_(b, "}"); }
+    else if (!stay && !ring) putf(b, "{\"cancelled\":%d}", gone);
+    else { if (ring) puts_(b, "{\"stopped\":true,\"note\":\"only the ring has ended, nothing else was cancelled\""); else putf(b, "{\"cancelled\":%d,\"skipped_once\":true", gone); if (once.p) { puts_(b, ",\"still_set\":["); puts_(b, once.p); puts_(b, "]"); } puts_(b, "}"); }
     b->bad |= once.bad; buf_free(&once);
 }

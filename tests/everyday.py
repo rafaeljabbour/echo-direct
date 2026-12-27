@@ -260,7 +260,7 @@ def fits(want, plan, began, ended):
     clock = lambda at: int(at[-5:-3]) * 60 + int(at[-2:])
     return (plan["kind"] == want["kind"] and ("seconds" not in want or began - 3 <= plan["due"] - want["seconds"] <= ended + 3) and ("in" not in want or began - 70 <= plan["due"] - want["in"] <= ended + 70)
             and ("at" not in want or (plan["minute"] == clock(want["at"]) if "days" in want else plan["due"] == when(want["at"], began)))
-            and not plan["rings"] and (began - 3 <= plan["snoozed"] - want["again_in"] <= ended + 3 if "again_in" in want else not plan["snoozed"])
+            and ("skips" not in want or plan["due"] > when(want["at"], began) + want["skips"] * 86400 - 7200) and not plan["rings"] and (began - 3 <= plan["snoozed"] - want["again_in"] <= ended + 3 if "again_in" in want else not plan["snoozed"])
             and plan["days"] == days(want) and re.search(want.get("text", ""), plan["text"], re.I))
 
 

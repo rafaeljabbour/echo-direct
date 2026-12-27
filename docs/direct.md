@@ -574,7 +574,9 @@ If the speaking service fails there is no voice to say it: the ring shows an err
   counts). If that service fails it goes to the second one, where you set one up.
 - It goes at your first short pause (0.3 seconds), so that the words are there when you are done. When you go on, even softly, the Echo drops that and
   sends the whole again, three times at most and then at the end: a question with pauses costs up to four requests in place of one.
-- A request ends when you pause, and after a minute at the latest: what was heard until then is answered. So a TV that never pauses after a false wake sends a minute at most.
+- A request ends when you pause for 0.7 seconds. While your words so far are still on their way back the Echo listens on, 1.25 seconds at most, as it could not answer yet: go on
+  within that time and it hears you out.
+- It ends after a minute at the latest: what was heard until then is answered. So a TV that never pauses after a false wake sends a minute at most.
 - While you still speak, the Echo connects to the services it will ask: the one for listening, and your usual AI, or the one you named once that
   is understood. Nothing is sent over a connection until there is something to ask, and they are closed a few seconds after the conversation.
 - When the network loses what was sent, the Echo opens another connection to the same service, and sends the request again over it as long as nothing

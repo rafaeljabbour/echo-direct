@@ -70,6 +70,7 @@
 #define ASKS 5                              /* questions of the AI that open the microphone in a row, without a wake word between: a TV answers them all */
 #define ROUNDS 6                            /* times an AI may use its tools for one question */
 #define PAUSE 30                            /* 10 ms frames without the talker after which the words so far are found out: mostly it was the end already (early_words) */
+#define PAUSE_MAX 125                       /* such frames that end a request, whether its words are there or not (listen_on; micend.c's relaxed pause) */
 #define EARLY 3                             /* times in one request: somebody who thinks aloud pauses often */
 #define EARLY_MS 1500                       /* a computer at home that needs longer is left alone until the request is over: it may go on with words that nobody wants any more */
 #define THERE_MS 500                        /* a speech service that is there answers sooner (look_ahead) */
@@ -793,6 +794,8 @@ static enum trouble hear(const int16_t *pcm, size_t n, char *text, size_t cap, i
  * nobody waited for them; else they are dropped.  The worker's */
 static struct { unsigned gen; int at, used; size_t n; enum trouble t; char text[WORDS_MAX]; } draft;       /* n: how much of the recording it is of */
 static int early_wanted(void) { return mic_open && early_good() && !(draft.gen == gen && draft.at == early_at); }      /* core_lock held */
+/* While they are on their way no answer can begin, so the talker may as well go on */
+static int listen_on(void) { return core_talker_quiet() < PAUSE_MAX && early_good() && (early_on || early_wanted()); }
 static void early_words(const int16_t *pcm, size_t n, int follow)
 {
     int then; draft.t = T_CUT; question_end = 0;
@@ -2315,4 +2318,4 @@ static void print_mdns(void)
 }
 
 const struct proto proto_direct = { .id = "direct", .port = 26055, .timeout_s = 2 * QUESTION_S, .serve = serve, .start = start, .audio = audio, .stop = drop,
-                                    .cancel = drop, .end = end, .sound = sense_heard, .arb_send = arb_send, .print_mdns = print_mdns };
+                                    .cancel = drop, .end = end, .listen_on = listen_on, .sound = sense_heard, .arb_send = arb_send, .print_mdns = print_mdns };

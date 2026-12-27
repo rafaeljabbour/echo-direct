@@ -82,6 +82,8 @@ struct proto {
     void (*start_wake)(unsigned audio_bytes, const char *phrase, const char *id);   /* phrase, id: the run's wake word */
     int (*wake_audio_wanted)(void);             /* may be NULL: the server asked for the wake word's audio (ESPHome's
                                                  * WAKE_WORD_AUDIO subscription flag) */
+    int (*listen_on)(void);                     /* may be NULL, lock held: 1 while a pause does not end the request yet (micend.h):
+                                                 * nobody would answer sooner if it did */
     int timeout_s;                              /* the longest a run listens or thinks before main.c gives it up; 0: 30 s */
 };
 extern const struct proto proto_wyoming, proto_esphome, proto_direct;

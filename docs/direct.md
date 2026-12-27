@@ -42,7 +42,10 @@ and no personal data of children under 13. Anthropic has [guidelines for organiz
 
 **About half a cent** with the suggested models, so about 4 dollars a month for 30 questions a day. Most of that is the voice: a long answer costs more.
 With Claude Sonnet 5.6 a question is about 1.1 cents, with Opus 5.6 about 1.9. One that needs a tool, such as the weather, asks the AI twice, and
-[live conversations](#live-conversations) cost more. A ChatGPT or Claude subscription does not cover it.
+[live conversations](#live-conversations) cost more. Gemini, once you pay for it, is nearer to one cent.
+
+**You may have paid already:** Claude Max, Ultra and Team, and ChatGPT Pro and Business, come with monthly credits for keys like the Echo's.
+You claim them once: [Claude](https://platform.claude.com/docs/en/about-claude/api-credits-for-subscribers), [ChatGPT](https://developers.openai.com/api/docs/guides/chatgpt-api-credits). The other plans have none. ChatGPT's page does not say whether its services for hearing and speaking count. (Read on 2026-12-27.)
 
 Worked out on 2026-12-26 from the prices of [OpenAI](https://developers.openai.com/api/docs/pricing) and [Claude](https://platform.claude.com/docs/en/about-claude/pricing), not from a bill.
 **This month** on the Overview counts your questions; what you pay is on your account at the service. Set a spending limit there.
@@ -97,7 +100,7 @@ existed keeps speaking as it did, unless the browser that saves next is in the l
 
 ### Lists
 
-They are on the Overview, with a tick box for each thing: open the page on your phone in the shop. A list is there as long as something is on it. All lists together have room for
+They are on the Overview, with a tick box for each thing. That page opens at home only: before you go, say "send me the shopping list" ([your phone](#your-phone)). A list is there as long as something is on it. All lists together have room for
 200 things, and paired Echos share them.
 
 ### Your phone

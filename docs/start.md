@@ -40,8 +40,8 @@ To go back to the original, run `DEVICE=<model> scripts/ota-push.sh <the Echo's 
 | Service | What it costs | Also needs |
 |---|---|---|
 | Gemini | [a free tier](https://ai.google.dev/gemini-api/docs/pricing) with a daily limit; Google may use what you say there to improve its products | nothing |
-| OpenAI | by use, [apart from a ChatGPT subscription](https://help.openai.com/en/articles/9039756): set up billing there first | nothing |
-| Claude | by use, [apart from a Claude subscription](https://support.claude.com/en/articles/9876003) | a speech service: OpenAI, Gemini or [your own computer](helper.md) |
+| OpenAI | by use, apart from ChatGPT ([Pro and Business include some](direct.md#what-a-question-costs)): set up billing there first | nothing |
+| Claude | by use, apart from a Claude subscription ([Max, Ultra and Team include some](direct.md#what-a-question-costs)) | a speech service: OpenAI, Gemini or [your own computer](helper.md) |
 | Your own server | nothing | the same |
 
 Where you pay, a question costs [about half a cent](direct.md#what-a-question-costs). Set a spending limit at the service. Google's terms are for users of

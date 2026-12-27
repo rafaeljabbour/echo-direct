@@ -2,6 +2,11 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-27 — Your subscription may pay for it
+
+- **Claude Max, Ultra and Team, and ChatGPT Pro and Business, include monthly credits that an Echo can use**, since October. The page and the docs said that no subscription covers it. [How to claim them](docs/direct.md#what-a-question-costs).
+- **The shopping list in the shop:** the page opens at home only, so say "send me the shopping list" before you go. The README said otherwise.
+
 ## 2026-12-27 — The settings page, looked at as one whole
 
 - **The language is called a language.** The row that sets what the Echo says by itself is now **Your language**, and the search finds it under "German" or "translate". It finds **Coding agents** too.

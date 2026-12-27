@@ -54,7 +54,7 @@ your own server. No Alexa, no hub, and no PC once it is installed.**
 ## Install
 
 **You need** a PC running Linux and a key for one AI. A live USB stick will do, with [a second drive](docs/start.md#from-a-live-usb-stick); a virtual machine will not. Gemini has a free tier;
-the others bill you for what you use ([about half a cent a question](docs/direct.md#what-a-question-costs)), so set a spending limit there.
+the others bill you for what you use ([about half a cent a question](docs/direct.md#what-a-question-costs)), so set a spending limit there. [Some subscriptions include it](docs/direct.md#what-a-question-costs).
 
 1. On the PC, run:
 
@@ -77,7 +77,7 @@ the others bill you for what you use ([about half a cent a question](docs/direct
 | "smart, plan my weekend" | the AI you named "smart" answers |
 | "talk to Gemini" | a live conversation, until you say "stop" |
 | "wake me at seven", "set a timer for ten minutes" | they ring without the internet too |
-| "put milk on the shopping list" | you read it on your phone in the shop |
+| "put milk on the shopping list" | "send me the shopping list" puts it on your phone |
 | "play some jazz radio", "play the latest Daily" | radio and podcasts, no account |
 | "turn off the kitchen lights" | through Home Assistant, if you connect it |
 | "drop in on the kitchen" | you talk to whoever is there |

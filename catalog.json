@@ -4,7 +4,7 @@
     "openai": {
       "name": "OpenAI (ChatGPT)", "title": "ChatGPT", "names": "chatgpt, chat gpt", "api": "openai", "url": "https://api.openai.com/v1",
       "keys": "https://platform.openai.com/api-keys", "list": "https://platform.openai.com/docs/models",
-      "note": "You pay OpenAI for what you use, apart from a ChatGPT subscription: set up billing there first.",
+      "note": "You pay OpenAI for what you use, apart from ChatGPT: set up billing there first. ChatGPT Pro and Business include credits for it, to be claimed once.",
       "think": { "model": "gpt-6-luna", "models": ["gpt-6-luna", "gpt-6.1-terra", "gpt-6.2-sol"] },
       "live": {
         "model": "gpt-realtime-2.1",
@@ -21,7 +21,7 @@
     "anthropic": {
       "name": "Claude (Anthropic)", "title": "Claude", "names": "claude", "api": "anthropic", "url": "https://api.anthropic.com/v1",
       "keys": "https://platform.claude.com/settings/keys", "list": "https://platform.claude.com/docs/en/about-claude/models/overview",
-      "note": "You pay Anthropic for what you use, apart from a Claude subscription.",
+      "note": "You pay Anthropic for what you use, apart from Claude. Claude Max, Ultra and Team include credits for it, to be claimed once.",
       "think": { "model": "claude-haiku-5-5", "models": ["claude-haiku-5-5", "claude-sonnet-5-6", "claude-opus-5-6"] }
     },
     "gemini": {

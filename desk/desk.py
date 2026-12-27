@@ -657,8 +657,10 @@ def connect(args):
     conf = {"port": DEFAULTS["port"], "token": "desk_" + secrets.token_hex(16), "hook_key": secrets.token_hex(16), **old, "speaker": {"url": f"http://{at}/mcp", "token": ""}}; conf.pop("from", None)
     for k in ("wait_s", "away_after_s", "voice_may_allow", "read_back", "work", "projects"): conf.setdefault(k, DEFAULTS[k])      # (what somebody may want to change is there to be seen)
     if not old:                                             # its port, or another where something else has that one
-        with socket.socket() as s: conf["port"] = conf["port"] if s.connect_ex(("127.0.0.1", conf["port"])) else 0
-        with socket.socket() as s: s.bind(("", conf["port"])); conf["port"] = s.getsockname()[1]
+        with socket.socket() as s:
+            try: s.bind(("", conf["port"]))
+            except OSError: s.bind(("", 0))
+            conf["port"] = s.getsockname()[1]
     CONF.clear(); CONF.update(DEFAULTS, **conf, file=path); name = (socket.gethostname().split(".")[0] or "Computer")[:60]
     print(f"This connects the coding agents on this computer, {name}, with the Echo at {at.split(':')[0]}.\n")
     files = {tool: (file, planned(tool, file, True)) for tool, file in tools_here(args).items()}
@@ -687,7 +689,9 @@ def connect(args):
             try: speaker("connect", {"port": conf["port"]})
             except (OSError, ValueError): pass
     if not (desk({}) or {}).get("read"): print("  It still does not. The agents can speak in the room, but the room cannot answer them or hand them tasks until it does.")
-    say("Your coding agents can reach you here now.") or print("  The Echo did not say its sentence: is do not disturb on?")
+    try: said = not speaker("tools/call", {"name": "say", "arguments": {"message": "Your coding agents can reach you here now."}})["isError"]
+    except (OSError, ValueError, KeyError): said = False
+    said or print("  The Echo did not say its sentence: is do not disturb on?")
     print("".join(f"  {TOOLS[t]['then']}\n" for t in files if TOOLS[t]["then"]) + f"To hand over tasks by voice:  {stem} work <a project's folder>\nTo take all of it off again:  {stem} remove")
 
 

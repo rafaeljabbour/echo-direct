@@ -30,9 +30,9 @@ if (-not $py) {
     Invoke-WebRequest "$from/$uv/uv-$arch-pc-windows-msvc.zip" -OutFile "$dir\uv.zip" -UseBasicParsing
     if ((Get-FileHash "$dir\uv.zip" -Algorithm SHA256).Hash -ne $sum) { Remove-Item "$dir\uv.zip"; throw "desk: what came is not uv $uv (its checksum differs). Nothing was run." }
     Expand-Archive "$dir\uv.zip" "$dir\uv" -Force; Remove-Item "$dir\uv.zip"
-    $env:UV_PYTHON_INSTALL_DIR = "$dir\python"
-    & "$dir\uv\uv.exe" python install -q 3.13
-    $py = (& "$dir\uv\uv.exe" python find --managed-python 3.13 | Out-String).Trim()
+    $env:UV_PYTHON_INSTALL_DIR = "$dir\python"         # (and nothing of it anywhere else: no cache, no command on the PATH, no entry in the registry)
+    & "$dir\uv\uv.exe" python install -q --no-cache --no-bin --no-registry 3.13
+    $py = (& "$dir\uv\uv.exe" python find --managed-python --no-project 3.13 | Out-String).Trim()
 }
 & $py "$dir\desk.py" connect $at $code
 exit $LASTEXITCODE

@@ -1,0 +1,149 @@
+#!/usr/bin/env python3
+"""The desk's setup for real on this computer (desk/connect.sh, desk/connect.ps1, `desk connect`): the line of the Echo's page, pasted as it
+stands; what starts the desk with the computer; `desk work` while it runs; `desk remove`.
+
+Real: the line, through the system's own shell; the download, from this checkout, which stands here in GitHub's place; what starts programs
+with the computer (Windows: the Run key; Linux: the user's systemd, or autostart); the desk in the background.  Pretend: the Echo, a few
+lines here (the code, the tokens, "say", and it reads the desk's tools as the Echo does), and the coding tool, of which the setup needs only
+its name on PATH.  tests/fake_direct_desk.py has the real Echo program.
+
+    python tests/desk_real_setup.py                  Windows or Linux (macOS: written, never tried)
+    python tests/desk_real_setup.py --fetch-python   the same on a PATH without Python: uv and a Python come from GitHub (about 60 MB)
+
+Nothing of yours is changed.  The coding tool's settings are in a temp folder, and what starts the desk has a name of its own (echo-desk-test),
+taken out at the end.  On Windows the home folder is a temp folder too, and the desk listens on this computer only, so no firewall asks.  On
+Linux it is your own, because the user's systemd reads its units there: ~/.echo-desk must not exist yet, and is deleted at the end."""
+import functools, http.server, json, os, re, secrets, shutil, socket, subprocess, sys, tempfile, threading, time, urllib.request
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); WINDOWS = os.name == "nt"
+ECHO, DESK, SOURCE, NAME = 27471, 27472, 27473, "echo-desk-test"
+T0 = time.time()
+def log(*words): print(f"{time.time() - T0:6.1f}s ", *words, flush=True)
+
+
+class Echo(http.server.BaseHTTPRequestHandler):
+    """The Echo's door for programs (src/hassmic/direct_serve.c), as far as the desk uses it"""
+    code, tokens, at, calls, said = None, {}, {}, [], []     # tokens: whose each is.  at: each program's port and key.  calls: (who, method, what it sent)
+    def log_message(self, *a): pass
+    def do_POST(self):
+        j = json.loads(self.rfile.read(int(self.headers["Content-Length"]))); bearer = self.headers.get("Authorization", "")[7:]; method, p = j.get("method"), j.get("params") or {}
+        who = Echo.tokens.get(bearer); r = None
+        if bearer == Echo.code and method == "connect":
+            Echo.code = None; who = p["title"]; token = "echo_" + secrets.token_hex(16); Echo.tokens = {t: n for t, n in Echo.tokens.items() if n != who}; Echo.tokens[token] = who
+            Echo.at[who] = [p["port"], p["key"]]; r = {"url": f"http://127.0.0.1:{p['port']}/mcp", "token": token}
+        elif who and method == "connect": Echo.at[who][0] = p["port"]; r = {"url": f"http://127.0.0.1:{p['port']}/mcp"}
+        elif who and method == "disconnect": Echo.tokens.pop(bearer); Echo.at.pop(who); r = {}
+        elif who and method == "tools/call": Echo.said.append(p["arguments"]["message"]); log("THE ECHO SAYS:", repr(Echo.said[-1])); r = {"content": [{"type": "text", "text": "{\"said\":true}"}], "isError": False}
+        Echo.calls.append((who, method, {k: v for k, v in p.items() if k != "key"}))
+        out = json.dumps({"jsonrpc": "2.0", "id": j.get("id"), "result": r}).encode() if r is not None else b"{}"
+        self.send_response(200 if r is not None else 401); self.send_header("Content-Length", str(len(out))); self.end_headers(); self.wfile.write(out)
+        if method == "connect" and r: threading.Thread(target=Echo.read, args=(who,), daemon=True).start()
+    @staticmethod
+    def read(who):
+        """A connection's tools, read as the Echo does it (direct_mcp.c)"""
+        port, key = Echo.at[who][:2]; r = urllib.request.Request(f"http://127.0.0.1:{port}/mcp", b'{"jsonrpc":"2.0","id":1,"method":"tools/list"}', {"Authorization": "Bearer " + key, "Content-Type": "application/json"})
+        try: Echo.at[who][2:] = [sorted(t["name"] for t in json.load(urllib.request.urlopen(r, timeout=5))["result"]["tools"])]
+        except OSError: pass
+
+
+class Files(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *a): pass
+
+
+def until(pred, what, timeout=30):
+    t = time.time() + timeout
+    while time.time() < t:
+        r = pred()
+        if r: return r
+        time.sleep(0.2)
+    raise AssertionError(f"timeout: {what}")
+
+
+def pasted(line, keys, env):
+    """LINE as somebody pastes it into a terminal, who then types KEYS when asked: what the terminal showed"""
+    if WINDOWS: r = subprocess.run(line, shell=True, input=keys, capture_output=True, text=True, env=env, timeout=900); return r.stdout + r.stderr
+    import pty, select
+    pid, fd = pty.fork()
+    if not pid: os.execve("/bin/sh", ["sh", "-c", line], env)
+    shown = b""; end = time.time() + 900
+    while time.time() < end:
+        if not select.select([fd], [], [], 0.5)[0]: continue
+        try: more = os.read(fd, 4096)
+        except OSError: break
+        if not more: break
+        shown += more
+        if keys and b"[y/N]" in shown: os.write(fd, keys.encode()); keys = None
+    os.waitpid(pid, 0); os.close(fd); return shown.decode().replace("\r\n", "\n")
+
+
+def main(fetch_python):
+    tmp = os.path.realpath(tempfile.mkdtemp(prefix="desk-setup-")); at = lambda *p: os.path.join(tmp, *p); home = at("home") if WINDOWS else os.path.expanduser("~"); own = os.path.join(home, ".echo-desk"); conf = os.path.join(own, "desk.json")
+    assert not os.path.exists(own), f"{own} is there already: this test does not touch a desk that is set up"
+    for d in ("bin", "claude", "shop"): os.makedirs(at(d))
+    if WINDOWS: os.makedirs(own); json.dump({"port": DESK, "listen": "127.0.0.1"}, open(conf, "w")); open(at("bin", "claude.cmd"), "w").write("@exit /b 0\n")
+    else: open(at("bin", "claude"), "w").write("#!/bin/sh\n"); os.chmod(at("bin", "claude"), 0o755)
+    mine = {"model": "m"}; json.dump(mine, open(at("claude", "settings.json"), "w")); name = socket.gethostname().split(".")[0]
+    bare = [os.path.join(os.environ["SystemRoot"], "System32"), os.path.join(os.environ["SystemRoot"], "System32", "WindowsPowerShell", "v1.0")] if WINDOWS else [at("bare")]
+    path = os.pathsep.join([at("bin")] + (bare if fetch_python else [os.environ["PATH"]]))
+    if fetch_python and not WINDOWS:
+        os.mkdir(at("bare")); [os.symlink(shutil.which(d), at("bare", d)) for d in ("curl", "sh", "uname", "mkdir", "chmod", "mv", "rm", "cut", "tar", "sha256sum", "gzip", "systemctl")]
+    env = dict(os.environ, PATH=path, CLAUDE_CONFIG_DIR=at("claude"), CODEX_HOME=at("codex"), DESK_NAME=NAME, UV_CACHE_DIR=at("uv-cache"), **({"USERPROFILE": home} if WINDOWS else {}))
+    for port, handler in ((ECHO, Echo), (SOURCE, functools.partial(Files, directory=ROOT))):
+        s = http.server.ThreadingHTTPServer(("127.0.0.1", port), handler); s.daemon_threads = True; threading.Thread(target=s.serve_forever, daemon=True).start()
+    src = f"http://127.0.0.1:{SOURCE}"; launcher = os.path.join(own, "desk.cmd" if WINDOWS else "desk")
+    def line():                                             # (web/direct_connect.js agentLines)
+        Echo.code = "echo_" + secrets.token_hex(16)
+        return f'powershell -NoProfile -c "& ([scriptblock]::Create((irm {src}/desk/connect.ps1))) {src} 127.0.0.1:{ECHO} {Echo.code}"' if WINDOWS else f"curl -fsSL {src}/desk/connect.sh | sh -s -- {src} 127.0.0.1:{ECHO} {Echo.code}"
+    def desk(what):
+        try: c = json.load(open(conf)); return json.load(urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{c['port']}/hook/desk/{c['hook_key']}", json.dumps(what).encode()), timeout=3))
+        except (OSError, ValueError, KeyError): return None
+    def starts():
+        """What starts the desk with the computer: the command, or None"""
+        if WINDOWS:
+            import winreg
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run") as k:
+                try: return winreg.QueryValueEx(k, NAME)[0]
+                except OSError: return None
+        for f in (f"~/.config/systemd/user/{NAME}.service", f"~/.config/autostart/{NAME}.desktop"):
+            if os.path.exists(os.path.expanduser(f)): return re.search(r"(?m)^Exec(?:Start)?=(.*)$", open(os.path.expanduser(f)).read()).group(1)
+    systemd = not WINDOWS and subprocess.run(["systemctl", "--user", "show-environment"], capture_output=True).returncode == 0
+    try:
+        log("the line:", line()); shown = pasted(line(), "n\n", env); assert "Nothing was changed." in shown and not Echo.calls and not starts() and json.load(open(at("claude", "settings.json"))) == mine, shown
+        yield "pasted, and answered with no: nothing is changed"
+        shown = pasted(line(), "y\n", env); log("what the terminal showed:\n" + shown); c = json.load(open(conf)); s = json.load(open(at("claude", "settings.json")))
+        assert shown.count("[y/N]") == 1 and f"Connected. The Echo's page shows it: {name}." in shown and "does not reach" not in shown and "Traceback" not in shown, shown
+        assert ("no Python here" in shown) == fetch_python and c["speaker"]["token"] in Echo.tokens and Echo.calls[0] == (name, "connect", {"title": name, "port": c["port"]}) and Echo.at[name][1] == c["token"], Echo.calls
+        assert s["model"] == "m" and s["hooks"]["Stop"][0]["hooks"][0]["url"] == f"http://127.0.0.1:{c['port']}/hook/claude/{c['hook_key']}" and json.load(open(at("claude", "settings.json.before-desk"))) == mine, s
+        assert until(lambda: Echo.at[name][2:] == [["agents", "answer", "said"]], "the Echo reading the desk's tools") and "Your coding agents can reach you here now." in Echo.said and desk({}) == {"read": True}
+        yield "pasted, and answered with yes: the desk is fetched, the hooks are written, the Echo has it as a connection and says so" + (", with a Python that was fetched for it" if fetch_python else "")
+        how = starts(); log("what starts it with the computer:", how); assert how and "desk.py" in how and how.rstrip('"').endswith("run") and os.path.join(own, "desk.py") in how, how
+        if fetch_python: assert os.path.join(own, "python") in how, how
+        if WINDOWS:
+            assert "pythonw.exe" in how, how; desk({"stop": True}); until(lambda: desk({}) is None, "the desk's end"); subprocess.Popen(how); until(lambda: desk({}), "the desk, started as Windows starts it")
+            shows = subprocess.run(["powershell", "-NoProfile", "-c", f"Get-CimInstance Win32_Process | Where-Object {{ $_.CommandLine -like '*{own}*desk.py*run*' -and $_.Name -ne 'powershell.exe' }} | ForEach-Object {{ $_.Name }}"], capture_output=True, text=True).stdout.split()
+            assert shows == ["pythonw.exe"], shows
+        elif systemd:
+            st = lambda *a: subprocess.run(["systemctl", "--user", *a, NAME], capture_output=True, text=True).stdout.strip()
+            assert (st("is-enabled"), st("is-active")) == ("enabled", "active"), (st("is-enabled"), st("is-active")); st("restart"); until(lambda: desk({}), "the desk, started again by systemd")
+        else: desk({"stop": True}); until(lambda: desk({}) is None, "the desk's end"); subprocess.Popen(how, shell=True, start_new_session=True); until(lambda: desk({}), "the desk, started as the desktop starts it")
+        assert "listening on" in open(os.path.join(own, "desk.log")).read() and (not WINDOWS or "from 127.0.0.1" in open(os.path.join(own, "desk.log")).read())
+        yield "it runs without a window or a terminal, and what starts it with the computer starts it: " + ("the Run key, with pythonw" if WINDOWS else "the user's systemd" if systemd else "autostart")
+        n = len(Echo.calls); out = subprocess.run([launcher, "work", at("shop")], capture_output=True, text=True, env=env, timeout=60).stdout; assert "Work by voice is on" in out, out
+        until(lambda: Echo.at[name][2:] == [["agents", "answer", "said", "stop", "work"]], "the Echo reading the desk's tools anew", 30); assert Echo.calls[n:] == [(name, "connect", {"port": c["port"]})], Echo.calls[n:]
+        yield "a project for work by voice, added while it runs: the desk reads its settings anew and has the Echo read its tools again"
+        r = subprocess.run([launcher, "remove"], input="y\n", capture_output=True, text=True, env=env, timeout=60); out = r.stdout + r.stderr; assert out.count("[y/N]") == 1 and "Done." in out, out
+        assert json.load(open(at("claude", "settings.json"))) == mine and starts() is None and Echo.calls[-1][:2] == (name, "disconnect") and not Echo.tokens and until(lambda: desk({}) is None, "the desk's end")
+        yield "remove: asked once; the hooks are out, the desk has ended and starts no more, and the Echo has let it go"
+    finally:
+        desk({"stop": True})
+        if WINDOWS: subprocess.run(["reg", "delete", r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run", "/v", NAME, "/f"], capture_output=True)
+        else:
+            subprocess.run(["systemctl", "--user", "disable", "--now", NAME], capture_output=True)
+            for f in (f"~/.config/systemd/user/{NAME}.service", f"~/.config/autostart/{NAME}.desktop"): os.path.exists(os.path.expanduser(f)) and os.remove(os.path.expanduser(f))
+            shutil.rmtree(own, ignore_errors=True)
+        time.sleep(1); shutil.rmtree(tmp, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    for x in main("--fetch-python" in sys.argv): print("ok    ", x, flush=True)
+    print("PASS")

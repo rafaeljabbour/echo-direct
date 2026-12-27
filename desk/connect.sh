@@ -28,9 +28,9 @@ if [ -z "$py" ]; then
     got=$( (sha256sum "$home/uv.tar.gz" 2>/dev/null || shasum -a 256 "$home/uv.tar.gz") | cut -d' ' -f1)
     if [ "$got" != "$sum" ]; then rm -f "$home/uv.tar.gz"; echo "desk: what came is not uv $uv (its checksum differs). Nothing was run." >&2; exit 1; fi
     tar -xzf "$home/uv.tar.gz" -C "$home" --strip-components 1 "$file/uv"; rm -f "$home/uv.tar.gz"
-    export UV_PYTHON_INSTALL_DIR="$home/python"
-    "$home/uv" python install -q 3.13
-    py=$("$home/uv" python find --managed-python 3.13)
+    export UV_PYTHON_INSTALL_DIR="$home/python"         # (and nothing of it anywhere else: no cache, no command on the PATH)
+    "$home/uv" python install -q --no-cache --no-bin 3.13
+    py=$("$home/uv" python find --managed-python --no-project 3.13)
 fi
 
 # Its one question is answered at the keyboard, also when this script itself came through a pipe.  No keyboard: no answer, and nothing changes

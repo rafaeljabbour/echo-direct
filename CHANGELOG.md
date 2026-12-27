@@ -2,6 +2,18 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-27 — The settings page stays reachable when connections hang
+
+- **Connections that send nothing, or only a byte now and then, no longer keep the settings page away.** The Echo serves
+  eight at a time, and hanging ones could hold all of them. Each request now has a time limit, long enough for a big file
+  over bad Wi-Fi, and when all eight are taken, the one whose time is up first makes room.
+
+## 2026-12-27 — Several Echos: a muted one no longer slows down the others
+
+- **Nobody waits for a muted Echo any more.** An Echo whose microphones are off answers no wake word, but the
+  others still waited for its word on who answers, up to half a second. It now tells them when its microphones go off and when
+  they are back on. The Echos page shows it as "Muted".
+
 ## 2026-12-26 — Five faults that needed two things at once
 
 - **A reminder or routine that you move to later while the Echo is saying it stays on the list.** It was taken off when the sentence ended, wherever it had been moved to. A new reminder that got

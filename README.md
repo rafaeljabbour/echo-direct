@@ -10,7 +10,7 @@ You still say "Alexa". The Echo talks to the AI by itself, so no PC has to stay 
   [How it works](docs/wiki/Coding-agents.md), and [a skill](https://github.com/rafaeljabbour/agents-on-alexa) that teaches your agent when to speak up.
 - **It does the normal stuff**: timers, alarms, reminders, lists, weather, radio, podcasts. Lights and the rest of your home through Home Assistant.
 - **It still hears you across the room**, over its own music. With several Echos the nearest one answers.
-- **It no longer talks to Amazon**, unless you download another wake word from there. No ads either. [What leaves the Echo](docs/direct.md#what-leaves-the-echo).
+- **It doesn't talk to Amazon**, and there are no ads. The one exception is a button that downloads extra wake words, if you press it. [What leaves the Echo](docs/direct.md#what-leaves-the-echo).
 
 It is built on [echo-dot-assist](https://github.com/Gamer92000/echo-dot-assist) and R0rt1z2's unlocks, which do the hard parts. [Thanks](#thanks).
 

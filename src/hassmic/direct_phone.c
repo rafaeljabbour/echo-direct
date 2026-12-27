@@ -63,7 +63,7 @@ static void header(char *out, size_t cap, const char *name, const char *text)
     snprintf(out, cap, plain ? "%s: %s" : "%s: =?UTF-8?B?%s?=", name, plain ? text : b64);
 }
 /* http_run's: the server answers with a page to look at, so nothing there takes texts (a login in front of it, a wrong address) */
-static void field(void *arg, const char *name, const char *value) { if (!strcasecmp(name, "Content-Type") && !strncasecmp(value, "text/html", 9)) *(int *)arg = 1; }
+static void content_type(void *arg, const char *name, const char *value) { if (!strcasecmp(name, "Content-Type") && !strncasecmp(value, "text/html", 9)) *(int *)arg = 1; }
 static int ignore(void *arg, const void *d, size_t n) { (void)arg; (void)d; (void)n; return 0; }
 static const char *refused(int status)
 {
@@ -83,7 +83,7 @@ int phone_send(const struct phone_text *t, const struct limit *l, char *why, siz
     const char *hdr[5] = { "Content-Type: text/plain; charset=utf-8" }; hdr[++n] = title; hdr[++n] = prio;
     if (t->link && t->link[0]) { snprintf(click, sizeof click, "Click: %s", t->link); hdr[++n] = click; }
     struct http r = { .url = url, .headers = hdr, .body = t->text, .body_len = strlen(t->text), .agent = "hassmic", .verify = 1, .connect_s = 8, .total_s = limit_s(limit_end(l, 20000)),
-                      .stop = l ? l->stop : NULL, .data = ignore, .field = field, .arg = &page };
+                      .stop = l ? l->stop : NULL, .data = ignore, .field = content_type, .arg = &page };
     rc = http_run(&r, err, sizeof err);
     crypto_wipe(url, sizeof url);
     if (rc) snprintf(why, cap, r.sent ? "no answer came, so it may have arrived or not (%s)" : "the phone's server could not be reached (%s)", rc == HTTP_CANCELLED ? "interrupted" : err);

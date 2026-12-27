@@ -596,7 +596,7 @@ desk.json.dump = lambda o, f, **k: (note(f), j(o, f, **k)); shutil._USE_CP_SENDF
             out = run("work", at("shop"), at("blog")).stdout + run("work", "--tool", "codex", at("engine")).stdout; assert "Work by voice is on" in out and "engine" in out, out
             c = json.load(open(conf)); c.update(wait_s=20, lock_s=2, settle_s=1); json.dump(c, open(conf, "w")); up()
             for d in (("shop", ".git"), ("shop", "src"), ("shop-2",), ("blog", "sub")): os.mkdir(at(*d))
-            open(at("shop-2", ".git"), "w").write(f"gitdir: {at('shop')}/.git/worktrees/shop-2\n")      # (a worktree of shop, as git makes it)
+            os.makedirs(at("shop", ".git", "worktrees", "shop-2")); open(at("shop-2", ".git"), "w").write(f"gitdir: {at('shop')}/.git/worktrees/shop-2\n"); open(at("shop", ".git", "worktrees", "shop-2", "gitdir"), "w").write(at("shop-2", ".git") + "\n")      # (a worktree of shop, as git makes it)
             quiet(); echo.seen.clear(); three = (("a1", at("shop")), ("a2", at("shop-2")), ("a3", at("shop", "src")))
             for s, d in three: tells("UserPromptSubmit", s, d)
             for s, d in three[:2]: tells("Stop", s, d, last_assistant_message="Done here.", background_tasks=[], session_crons=[])      # two of the three are done

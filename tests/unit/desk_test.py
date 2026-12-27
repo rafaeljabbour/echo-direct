@@ -101,6 +101,25 @@ def a_task_for_one_that_works(r):
     r.begins("a", shop); r.begins("b", shop); r.sessions(("a", shop, "busy"), ("b", shop, "busy")); assert r.says("work", project="shop", task="more")[0].startswith("2 agents work in shop")
 
 
+def a_deny_that_comes_too_late(r):
+    """a question was answered at the screen: a "deny" said a moment later does not take the task that is kept for the agent instead"""
+    shop = r.folder("shop"); r.settings(shop); r.begins("a", shop); r.sessions(("a", shop, "busy")); r.says("work", project="shop", task="also the README"); r.says("answer", decision="allow", number=r.number("When the agent in shop stops, it gets"))
+    got = r.wants("a", shop, "npm test"); r.hears("wants to run npm test"); r.desk.asked[0]["left"] = True; until(lambda: got, "the screen's answer"); said, bad = r.says("answer", decision="deny")
+    assert bad and said.startswith("Nothing was denied") and "also the README" in said and "also the README" in r.now()[0], said
+    assert r.says("answer", decision="deny", which=1) == ("Forgotten: the task for the agent in shop.", False) and r.stops("a", shop) == {}
+
+
+def a_worktree_is_its_repository(r):
+    """a worktree counts as the repository that knows it, and a folder that only says so counts as itself"""
+    shop, of, tree, other = r.folder("shop"), r.folder("shop", ".git", "worktrees", "login", git=False), r.folder("shop-login", git=False), r.folder("other", git=False)
+    def write(at, text):
+        with open(at, "w") as f: f.write(text + "\n")
+    for at in tree, other: write(os.path.join(at, ".git"), f"gitdir: {of}")
+    write(os.path.join(of, "gitdir"), os.path.join(tree, ".git")); assert str(r.desk.project_of(tree)) == "shop" and r.desk.project_of(tree) is r.desk.project_of(shop) and str(r.desk.project_of(other)) == "other"
+    write(os.path.join(tree, ".git"), "gitdir: " + os.path.relpath(of, tree)); write(os.path.join(of, "gitdir"), os.path.relpath(os.path.join(tree, ".git"), of)); r.desk.root_of.__defaults__[0].clear(); assert str(r.desk.project_of(tree)) == "shop"      # (worktree.useRelativePaths)
+    write(os.path.join(other, ".git"), f"gitdir: {shop}/.git/worktrees/gone"); r.desk.root_of.__defaults__[0].clear(); assert str(r.desk.project_of(other)) == "other"
+
+
 def one_question_for_all_that_want_the_same(r):
     """two agents of a project that want the same: one question, and its answer is for both"""
     shop = r.folder("shop"); a, b = r.wants("a", shop, "npm test"), r.wants("b", shop, "npm test"); n = r.number("wants to run npm test"); time.sleep(0.6); assert len(r.said) == 1, r.said
@@ -229,7 +248,7 @@ def the_keyboard_seen_from_inside_wsl(r):
     d.touched.update(last=d.touched["last"] - 100, asked=d.touched["asked"] - 10); idle[0] = None; assert all_at_once() == [True] * 8 and len(asked) == 4
 
 
-SCENES = [done_is_of_a_project, a_number_allows, a_task_starts_by_its_number, a_task_for_one_that_works, one_question_for_all_that_want_the_same, stopped_for_a_reason, what_did_it_say,
+SCENES = [done_is_of_a_project, a_number_allows, a_task_starts_by_its_number, a_task_for_one_that_works, a_deny_that_comes_too_late, a_worktree_is_its_repository, one_question_for_all_that_want_the_same, stopped_for_a_reason, what_did_it_say,
           a_task_goes_to_its_folder, a_name_that_becomes_two, each_folder_is_asked_for_alone, names, the_list_of_projects,
           until_when, done_though_something_runs, one_that_comes_back_by_the_clock,
           two_desks_on_one_computer, the_keyboard_seen_from_inside_wsl]

@@ -100,7 +100,7 @@ still = {}                                                   # by session: one t
 stopped = {}                                                # by project: when an agent there last stopped for a reason that is not its user's, and why, until that is said
 counting = threading.Lock(); echo = {"start": "-", "count": 0}       # what goes with each request to the Echo: post
 room = threading.Lock()                                             # one question in the room at a time
-state = {"wrong": 0, "locked": 0, "last": None, "nobody": 0, "told": None, "question": None, "doing": 0, "lately": 0, "server": None, "renews": True, "tried": None, "later": 0, "apart": 300, "old": False, "unsaid": None, "shown": None, "tell": 0}      # wrong numbers in a row; until when a voice may allow nothing; whose words were kept last; when a question last went unanswered; the tools the Echo was told of; the agent's question that the room has now; doing, lately: under_way; server: the door for the agents; renews, tried, later, apart: renew; old: Desk.handle; unsaid: not_given; shown, tell: glance
+state = {"wrong": 0, "locked": 0, "last": None, "nobody": 0, "told": None, "question": None, "doing": 0, "lately": 0, "server": None, "renews": True, "tried": None, "later": 0, "apart": 300, "old": False, "unsaid": None, "over": 0, "shown": None, "tell": 0}      # wrong numbers in a row; until when a voice may allow nothing; whose words were kept last; when a question last went unanswered; the tools the Echo was told of; the agent's question that the room has now; doing, lately: under_way; server: the door for the agents; renews, tried, later, apart: renew; old: Desk.handle; unsaid: not_given; over: until when a "deny" may mean a question that nobody answered by voice and that is over; shown, tell: glance
 
 
 def log(*words): sys.stderr.write(" ".join([time.strftime("%H:%M:%S"), "desk:", *map(str, words)]) + "\n"); sys.stderr.flush()
@@ -477,6 +477,17 @@ def meant(among, said):
     return next((p for p in its if p in among), None), None
 
 
+def worktree_of(folder, git):
+    """The repository that FOLDER is a worktree of, by its GIT file, or None.  That file says so, and the repository knows it by the way back (gitrepository-layout,
+    "worktrees/<id>/gitdir"): a folder from anywhere can say it of itself, and would get the tasks of a project of its user"""
+    def read(path):
+        with open(path, encoding="utf-8", errors="replace") as f: return f.read(1000).strip()
+    its = re.fullmatch(r"gitdir: (.+)", read(git)); its = os.path.normpath(os.path.join(folder, its.group(1))) if its else ""
+    of = re.fullmatch(r"(.+)[\\/]\.git[\\/]worktrees[\\/][^\\/]+", its)
+    try: return of.group(1) if of and plain(real(os.path.normpath(os.path.join(its, read(os.path.join(its, "gitdir")))))) == plain(real(git)) else None
+    except OSError: return None
+
+
 def root_of(folder, known={}):
     """The repository that FOLDER is in, and for a worktree the repository it belongs to: agents in the worktrees of one project are that project's.  Else the folder"""
     if folder not in known:
@@ -484,8 +495,7 @@ def root_of(folder, known={}):
         while os.path.isabs(d):
             git = os.path.join(d, ".git")
             try:
-                if os.path.isfile(git):
-                    of = re.match(r"gitdir: (.+?)[\\/]\.git[\\/]worktrees[\\/]", open(git, encoding="utf-8", errors="replace").read(1000)); d = os.path.normpath(os.path.join(d, of.group(1))) if of else d
+                if os.path.isfile(git): known[folder] = worktree_of(d, git) or d; break
                 if os.path.exists(git): known[folder] = d; break
             except OSError: break
             if os.path.dirname(d) == d: break
@@ -579,7 +589,7 @@ def asks(project, kind, command, question, by_voice_only, sock, who, tool, write
         return None
     with lock:
         w = next((x for x in asked if (x["project"], x["wants"], x["question"]) == (project, wants, question)), None); mine = not w
-        if mine: w = {"kind": "asks", "project": project, "who": who[:2], "agent": who, "wants": wants, "question": question, "since": time.time(), "until": time.time() + CONF["wait_s"], "answered": threading.Event(), "decision": None,
+        if mine: w = {"kind": "asks", "project": project, "who": who[:2], "agent": who, "wants": wants, "question": question, "since": time.time(), "until": time.time() + CONF["wait_s"], "answered": threading.Event(), "decision": None, "numbers": [],
                      "look": None if by_voice_only or "now" not in TOOLS[tool] else {"tool": tool, "writes": writes, "wrote": written(writes), "waited": False, "tries": 3, "next": 0}}; asked.append(w)
     if not mine:                                            # the same question waits already: its answer is this one's too
         while not w["answered"].wait(0.5) and not gone(sock): pass
@@ -596,7 +606,9 @@ def asks(project, kind, command, question, by_voice_only, sock, who, tool, write
                 if isinstance(w["decision"], int) and not gone(sock, w): say(f"The agent in {project} gets the answer: {texts[1:][w['decision']]}.")
         finally: room.release()
     finally:
-        with lock: [waiting.pop(n) for n, x in list(waiting.items()) if x is w]; asked.remove(w)
+        with lock:
+            [waiting.pop(n) for n, x in list(waiting.items()) if x is w]; asked.remove(w)
+            if w["numbers"] and w["decision"] is None: state["over"] = time.time() + CONF["wait_s"]
         w["answered"].set()
     log(f"answer for {project}: {'none, left to the screen' if w['decision'] is None else 'a choice' if question else w['decision']}")
     return w["decision"]
@@ -949,6 +961,8 @@ def answer(a):
         waits = rows(); numbered = [n for n, _ in waits if n]
         if not (waits if a["decision"] == "deny" else numbered): return "Nothing waits to be allowed, denied or started." + (" An agent asked a question: its answer goes there with reply." if state["question"] else ""), True
         if a["decision"] == "deny":
+            if not numbered and not a.get("which") and time.time() < state["over"]:      # (said to a question that was answered at the screen a moment ago: it does not take what is kept instead)
+                return "Nothing was denied: the question that was asked aloud is over, answered at the screen or too late. What is left is kept for an agent. If the user means that, pass its place as which:\n" + "\n".join(f"{i + 1}. {row(w)}" for i, (_, w) in enumerate(waits)), True
             which = 1 if len(waits) == 1 else a.get("which") or (1 if len(numbered) == 1 else None)      # (without a place: what was just asked aloud, before what is only kept)
             if not isinstance(which, int) or not 1 <= which <= len(waits): return "Several wait. Ask the user which one, and pass its place as which:\n" + "\n".join(f"{i + 1}. {w['project']}: {w.get('wants') or 'a task'}" for i, (_, w) in enumerate(waits)), True
             number, w = waits[which - 1]

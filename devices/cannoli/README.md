@@ -230,7 +230,7 @@ USB, no updates, and `/system/hassmic` holding the port. The guided setup does n
 `scripts/setup.sh` stops with a pointer to this README. Set the Dot up from your phone as the other
 models' pages say.
 
-[Updates](../../README.md#updating) arrive over Wi-Fi: pick a channel on the settings page and
+[Updates](../../docs/echo-dot-assist.md#updating) arrive over Wi-Fi: pick a channel on the settings page and
 Home Assistant offers what that channel has, signed with the release key. A pushed update has to
 verify against `update.pub` ([above](#how-the-layer-works)): with the released layer
 that is the project's key, so pushing your own builds needs a layer of your own.

@@ -224,7 +224,7 @@ screen and says it is up on the light ring, which fills in TWRP's orange; Fire O
 start. A restart out of that TWRP, with the button up, boots rooted Fire OS again. The Echo's USB loader over the
 pads is the other way in, as it was for the install.
 
-[Updates](../../README.md#updating) arrive over Wi-Fi: pick a channel on the settings page and Home Assistant
+[Updates](../../docs/echo-dot-assist.md#updating) arrive over Wi-Fi: pick a channel on the settings page and Home Assistant
 offers what that channel has, signed with the release key. A pushed update has to verify against `update.pub`
 ([above](#how-the-layer-works)):
 

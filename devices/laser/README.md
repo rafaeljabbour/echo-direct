@@ -271,7 +271,7 @@ every restart comes back into TWRP while slot B is selected; `--select-a` writes
 rooted Fire OS again. Each needs only a preloader window, which it catches after a power cycle. Neither has run on a
 Laser yet. The Echo's USB pads are the other way in, as they were for the install.
 
-[Updates](../../README.md#updating) arrive over Wi-Fi: pick a channel on the settings page and Home Assistant
+[Updates](../../docs/echo-dot-assist.md#updating) arrive over Wi-Fi: pick a channel on the settings page and Home Assistant
 offers what that channel has, signed with the release key. A pushed update has to verify against `update.pub`
 ([above](#how-the-layer-works)):
 

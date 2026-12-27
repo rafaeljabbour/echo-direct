@@ -24,6 +24,7 @@
 #include "direct.h"
 #include "direct_buf.h"
 #include "direct_catalog.h"
+#include "direct_fault.h"
 #include "direct_mcp.h"
 #include "direct_models.h"
 #include "direct_peers.h"
@@ -162,12 +163,6 @@ static int conf_load(void)
 }
 /* For what the tools ask for, on whatever thread: the worker has the settings already, a live conversation and a program's request do not.  1: loaded now, conf_free() after it */
 static int conf_need(void) { return !conf.t && !conf_load(); }
-/* OBJ's KEY, or DEF where it has none */
-static const char *field(const struct json *j, int obj, const char *key, const char *def, char *out, size_t cap)
-{
-    if (obj < 0 || !json_str(j, json_get(j, obj, key), out, cap) || !out[0]) snprintf(out, cap, "%s", def);
-    return out;
-}
 static const char *conf_str(int obj, const char *key, const char *def, char *out, size_t cap) { return field(&conf, obj, key, def, out, cap); }
 
 /* where OBJ's requests go, without the slash at its end */
@@ -307,31 +302,12 @@ static int live_flag(int route, const char *key) { return json_bool(&conf, json_
 
 /* ---------------------------------------------------------------- asking a server */
 
-/* Why a service gave no answer, for the one who asked: said aloud, and shown on the settings page */
-enum trouble { T_NONE, T_CUT, T_REACH, T_CERT, T_CLOCK, T_KEY, T_CREDIT, T_BUSY, T_MODEL, T_DOWN, T_SLOW, T_REFUSED, T_ODD, T_HERE, T_ROOM, T_KINDS };
-static const struct { const char *id; enum own say, hears; } troubles[T_KINDS] = {       /* hears: of the service that listens, which has no name */
-    [T_NONE] = { "none", OWN_NONE, OWN_NONE }, [T_CUT] = { "cut", OWN_NONE, OWN_NONE }, [T_HERE] = { "occupied", OWN_NONE, OWN_NONE },      /* (T_HERE is nothing of the service's: `said` is what to say) */
-    [T_REACH] = { "unreachable", OWN_AI_REACH, OWN_HEAR_REACH },
-    [T_CERT] = { "cert", OWN_AI_CERT, OWN_HEAR_CERT },
-    [T_CLOCK] = { "clock", OWN_CLOCK, OWN_CLOCK },
-    [T_KEY] = { "key", OWN_AI_KEY, OWN_HEAR_KEY },
-    [T_CREDIT] = { "credit", OWN_AI_CREDIT, OWN_HEAR_CREDIT },
-    [T_BUSY] = { "busy", OWN_AI_BUSY, OWN_HEAR_BUSY },
-    [T_MODEL] = { "model", OWN_AI_MODEL, OWN_HEAR_MODEL },
-    [T_DOWN] = { "down", OWN_AI_DOWN, OWN_HEAR_DOWN },
-    [T_SLOW] = { "slow", OWN_AI_SLOW, OWN_HEAR_SLOW },
-    [T_REFUSED] = { "refused", OWN_AI_REFUSED, OWN_HEAR_REFUSED },
-    [T_ODD] = { "odd", OWN_AI_ODD, OWN_HEAR_ODD },
-    [T_ROOM] = { "room", OWN_AI_ROOM, OWN_HEAR_REFUSED },
-};
-
 static __thread long long question_end;    /* the worker's question must be answered by then (limit_now's clock); 0: none runs, a request has its own time */
 
 /* the last one, until something works again */
 static pthread_mutex_t note_lock = PTHREAD_MUTEX_INITIALIZER;
 static struct { enum trouble what; char who[80], said[240]; time_t at; } note;
 
-static __thread char said[240];             /* what the service itself said of this thread's last failure */
 static __thread const volatile int *stopper = &stop_run;       /* ends this thread's request (a test has none) */
 
 static __thread int hurry;                  /* another service stands by: this one gets two seconds to pick up */
@@ -342,36 +318,6 @@ static void noted(enum trouble what, const char *who)
     pthread_mutex_lock(&note_lock);
     note.what = what; note.at = mono(); snprintf(note.who, sizeof note.who, "%s", who); snprintf(note.said, sizeof note.said, "%s", said);
     pthread_mutex_unlock(&note_lock);
-}
-
-/* ERR, http.c's or ws.c's, ended a request without an answer.  No certificate is valid by a clock that nobody has set */
-static enum trouble unanswered(const char *err) { return http_cert_refused(err) ? clock_synced() ? T_CERT : T_CLOCK : http_too_slow(err) ? T_SLOW : T_REACH; }
-
-/* STATUS and the body of an error.  The services put different things under one status: OpenAI's 429 is too many
- * requests or no credit (insufficient_quota), Anthropic says 400 for no credit and for a spending limit, Gemini 400 for
- * a wrong key and 429 for a used up quota */
-static enum trouble trouble_from(int status, const char *code)
-{
-    if (status == 402 || !strcmp(code, "insufficient_quota") || !strcmp(code, "billing_hard_limit_reached") || strcasestr(said, "credit balance") ||
-        strcasestr(said, "usage limits") || strcasestr(said, "exceeded your current quota") || (status == 429 && strcasestr(said, "billing"))) return T_CREDIT;
-    if (status == 401 || status == 403 || !strcmp(code, "invalid_api_key") || strcasestr(said, "api key not valid") || strcasestr(said, "invalid api key") || strcasestr(said, "incorrect api key")) return T_KEY;
-    if (status == 429 || strstr(code, "rate_limit")) return T_BUSY;
-    /* longer than the model takes: llama.cpp, Ollama, LM Studio, vLLM, OpenAI; Claude; Gemini (their words, read 2026-12) */
-    if (strcasestr(said, "context length") || strcasestr(said, "context size") || strcasestr(said, "context window") || strcasestr(said, "prompt is too long") || strcasestr(said, "input token count")) return T_ROOM;
-    if (status == 404 || !strcmp(code, "model_not_found")) return T_MODEL;
-    return status >= 500 ? T_DOWN : T_REFUSED;
-}
-static enum trouble trouble_of(int status, const struct buf *b)
-{
-    struct json j = { 0 }; char code[64] = ""; said[0] = 0;
-    if (b->p && !json_parse(&j, b->p, b->n)) {
-        int o = json_type(&j, 0) == J_ARR ? json_first(&j, 0) : 0, e = json_get(&j, o, "error");
-        if (e < 0 && (e = json_get(&j, o, "detail")) < 0) e = o;       /* (Mistral and older vLLMs have it without a frame, servers made with FastAPI call that "detail") */
-        if (json_type(&j, e) == J_STR) json_str(&j, e, said, sizeof said);
-        else { field(&j, e, "message", "", said, sizeof said); field(&j, e, "code", "", code, sizeof code); }
-    }
-    json_free(&j);
-    return trouble_from(status, code);
 }
 
 /* ---------------------------------------------------------------- how each service did last */
@@ -618,29 +564,6 @@ static int time_for(const char *base)
 {
     const struct limit question = { NULL, question_end };
     return limit_s(limit_end(question_end ? &question : NULL, patience(hurry || !direct_home_url(base) ? CLOUD_S : QUESTION_S)));
-}
-
-/* What F means, for the one who asked: `said` has the service's own words then */
-static enum trouble fault_trouble(const struct fault *f)
-{
-    if (f->status == FAULT_CUT) return T_CUT;
-    if (f->status == FAULT_ODD) { snprintf(said, sizeof said, "%.239s", f->said); return T_ODD; }
-    if (f->status == FAULT_BUSY) { snprintf(said, sizeof said, "%.239s", f->said); return T_HERE; }
-    if (f->said[0] == '{' || f->said[0] == '[') return trouble_of(f->status, &(struct buf){ .p = (char *)f->said, .n = strlen(f->said) });      /* the body of a refusal */
-    snprintf(said, sizeof said, "%.239s", f->said);
-    if (f->status == 400 && strcasestr(said, "is not found")) return T_MODEL;       /* (Gemini closes with 1008 and "models/x is not found for API version ...") */
-    return f->status ? trouble_from(f->status, f->code) : unanswered(said);
-}
-/* The same for a request, and for the log.  BODY: all that the server said, NULL what is in F */
-static enum trouble failed_with(const char *what, const struct fault *f, const struct buf *body)
-{
-    said[0] = 0;
-    enum trouble t = f->status > 0 && body ? trouble_of(f->status, body) : fault_trouble(f);
-    if (t == T_CUT) return t;
-    if (f->status <= 0) { fprintf(stderr, "direct: %s: %s\n", what, f->said); return t; }
-    fprintf(stderr, "direct: %s: refused with %d (%s)\n", what, f->status, troubles[t].id);
-    if (said[0]) log_private("direct: %s said: %s", what, said);
-    return t;
 }
 
 /* POST BODY to BASE + PATH, KEY in AUTH.  T_NONE: a 2xx, its body in OUT; else OUT may hold what the server said */

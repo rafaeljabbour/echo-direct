@@ -116,6 +116,7 @@ def main():
         if desk: desk.kill()
         subprocess.run(["taskkill", "/F", "/T", "/PID", str(desk.pid)], capture_output=True) if desk and os.name == "nt" else None
         for d in sessions(): shutil.rmtree(os.path.join(os.path.expanduser("~"), ".claude", "projects", d), ignore_errors=True)      # the sessions of this run's own folder, and no others
+        for d, _, files in os.walk(tmp): [os.chmod(os.path.join(d, f), 0o600) for f in files]      # (what git wrote is read-only, and Windows keeps that)
         shutil.rmtree(tmp, ignore_errors=True)
 
 

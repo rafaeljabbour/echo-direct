@@ -265,12 +265,14 @@ int plans_next(char *words, size_t cap, enum item_kind *kind)
     pthread_mutex_unlock(&items_lock);
     return n;
 }
+/* (Saying it took a moment: one that was moved to later meanwhile, or cancelled and its number given to a new one, has its time still to come) */
 void plans_said(int number, int aloud)
 {
+    time_t now = time(NULL);
     pthread_mutex_lock(&items_lock);
-    for (int i = 0; i < nitems; i++) if (items[i].number == number) {
+    for (int i = 0; i < nitems; i++) if (items[i].number == number && at(&items[i]) <= now) {
         struct item t = items[i]; char id[24]; item_id(&t, id);
-        over(i, time(NULL)); if (own(&t)) save();
+        over(i, now); if (own(&t)) save();
         if (!aloud && t.kind != ITEM_NOTE) { pthread_mutex_lock(&core_lock); core_timer_finished(id, t.text, 0); pthread_mutex_unlock(&core_lock); }
         break;
     }

@@ -398,6 +398,26 @@ def routines(port):
     finally: echo.proc.kill()
 
 
+def moved(port):
+    """What is planned may be changed on the settings page while the Echo is at it"""
+    gate = threading.Event(); echo = Echo(port, lambda service, j: gate.wait(10) and text("Sunny."))
+    plan = lambda kind, words: {"number": 1, "reminder": kind, "repeat": 0, "total": 0, "due": int(time.time()) - 1, "text": words}
+    left = lambda: {t["text"]: t["due"] - time.time() for t in echo.read("direct-timers.json")}
+    later = lambda: time.strftime("%Y-%m-%dT%H:%M", time.localtime(time.time() + 7200))
+    def again(*plans): echo.stop(); echo.seen.clear(); echo.write("direct-timers.json", json.dumps(plans)); echo.start()
+    def post(body): st, _, out = echo.browser.call("POST", "/api/direct", body.encode()); assert st == 200, out
+    def slowly(h): time.sleep(1.5 * SLOW); h.send_response(200); h.send_header("Content-Length", str(len(SPEECH))); h.end_headers(); h.wfile.write(SPEECH)
+    try:
+        echo.page(); again(plan(2, "Tell me the weather.")); echo.until(echo.asked, "the routine"); post('plan {"kind":"routine","number":1,"at":"%s"}' % later()); gate.set()
+        echo.until(echo.said, "its answer"); time.sleep(1.5); assert 7000 < left().get("Tell me the weather.", 0) < 7300, left()
+        yield "a routine moved to later while the AI is at it: it stays, for its new time"
+        echo.voice = slowly; again(plan(1, "the oven")); echo.until(echo.said, "the reminder"); post("cancel 1"); post('plan {"text":"the laundry","at":"%s"}' % later())
+        time.sleep(3 * SLOW); assert list(left()) == ["the laundry"] and echo.page()["timers"][0]["number"] == 1, left()
+        yield "a reminder cancelled while it is said, and another one set, which gets its number: that one stays"
+    except BaseException: print(echo.log()[-3000:]); raise
+    finally: gate.set(); echo.proc.kill()
+
+
 def back(port):
     """The computer at home that listens is switched off, and later on again"""
     echo = Echo(port, lambda service, j: text("Fine."), HASSMIC_DIRECT_PATIENCE="20"); home = port + 60; heard = []; server = None; ill = []
@@ -436,4 +456,4 @@ def play(scenes, first_port):
     print("PASS")
 
 
-if __name__ == "__main__": play([done, unsure, slow, slowly, refused, asks, clock, reminders, routines, back, certificate], 26300)
+if __name__ == "__main__": play([done, unsure, slow, slowly, refused, asks, clock, reminders, routines, back, certificate, moved], 26300)

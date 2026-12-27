@@ -386,7 +386,7 @@ jobs:
 
   # tests/run.py --shard: the tests packed by how long each takes alone (tests/run.py DURATIONS), longest first, two
   # at once on each runner's four cores (mostly waiting: audio at real time, hassmic's timers), so a shard ends with
-  # its longest test (plugins-request, 216 s).  Eight: more end no sooner, and the account's 20 jobs at once also
+  # its longest test (direct, 231 s).  Ten: more end no sooner, and the account's 20 jobs at once also
   # hold the eleven builds.  More shards: SHARDS and the list together
   test:
     needs: prepare
@@ -395,12 +395,12 @@ jobs:
     strategy:
       fail-fast: false
       # a hunt takes an hour or so of these, and the account has 20 jobs at once: main's own build must not wait for it
-      max-parallel: ${{ (inputs.repeat || github.event_name == 'schedule') && 4 || 8 }}
+      max-parallel: ${{ (inputs.repeat || github.event_name == 'schedule') && 4 || 10 }}
       matrix:
         # a hunt of only some tests: three, or none of them has enough to be crowded
-        shard: ${{ fromJSON(inputs.tests && '[1, 2, 3]' || '[1, 2, 3, 4, 5, 6, 7, 8]') }}
+        shard: ${{ fromJSON(inputs.tests && '[1, 2, 3]' || '[1, 2, 3, 4, 5, 6, 7, 8, 9, 10]') }}
     env:
-      SHARDS: ${{ inputs.tests && 3 || 8 }}
+      SHARDS: ${{ inputs.tests && 3 || 10 }}
     steps:
       # The whole history, as prepare has it: the build id is git describe's, whose abbreviation git sizes by the
       # objects it has (8 digits here, 7 in a clone of one commit), and tests compare make version with what
@@ -551,7 +551,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [memory, rubbish]
+        what: [memory 1/2, memory 2/2, rubbish]        # (memory in halves: alone it decided how long a push waits)
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
         with:
@@ -573,8 +573,8 @@ jobs:
       - name: User namespaces
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
       - name: Memory
-        if: matrix.what == 'memory'
-        run: make -j"$(nproc)" test-asan SAN_JOBS=3
+        if: startsWith(matrix.what, 'memory')
+        run: what='${{ matrix.what }}'; make -j"$(nproc)" test-asan SAN_JOBS=3 SAN_ARGS="--strict --shard ${what#memory }"
       - name: Inputs found so far
         if: matrix.what == 'rubbish' && !env.ACT
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6
@@ -589,7 +589,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7
         with:
-          name: checkers-${{ matrix.what }}
+          name: checkers-${{ strategy.job-index }}
           path: |
             build/test-logs/
             build/direct_fuzz-crash-*

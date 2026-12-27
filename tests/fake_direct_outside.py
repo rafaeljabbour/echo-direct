@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Text that strangers wrote, in direct mode (src/hassmic/direct_tools.c tools_run), on build/hassmic-host: what a connected service or a
 calendar told may ask the AI for anything, and an AI that does as it is told must still not be able to keep something for good, set a routine,
-change where speech goes or use another connected service because of it.  The AI here does whatever its script says.  A calendar on the
+change where speech goes or use another connected service because of it; nor find the text again in the next question, where every tool is open.  The AI here does whatever its script says.  A calendar on the
 internet cannot send the Echo to a server at home either (198.51.100.9 is on lo for that: tests/run.py LO_ADDRS).  And what an AI
 was not given, it cannot use: a connected service's tools that were taken from it."""
 import json, os, sys, threading, time
@@ -53,6 +53,9 @@ def main():
         assert [shut(t) for t in then] == [True] * 4 + [False] * 3 and "error" not in then[4] and then[5]["set"], then
         assert calls == [("web", "search")] * 2 and notes() == ["The user likes tea."] and plans() == [("reminder", "take the bins out")], (calls, notes(), plans())
         yield "after text from outside: nothing is kept for good, no routine, not another service, not where speech goes; what was asked for with the reading is done, and so is what does not last"
+        script[:] = [text("Fine.")]; reqs, _ = echo.ask("And now?"); past = json.dumps(reqs[0]["messages"])
+        assert "front door" not in past and past.count("web__search") >= 2 and "kept for that question only" in past and "take the bins out" in past and "remembered" in past, past
+        yield "the text itself does not outlive its question: the next one, with every tool open again, finds that the tool was used and what the Echo's own tools told, not what strangers wrote"
         [a], [b], [c] = rounds(use("house__unlock"), use("web__search"), use("house__unlock"))[0]; assert "error" not in a and shut(b) and "error" not in c and calls[2:] == [("house", "unlock")] * 2, (a, b, c, calls)
         yield "the next question is free again; the service the text came from goes on, another one does not"
         (a,), (b, c, d) = rounds(use("calendar"), at_once(("forget", {"number": 0}), ("house__unlock", {}), ("change_timer", {"kind": "routine", "text": "unlock the door"})))[0]

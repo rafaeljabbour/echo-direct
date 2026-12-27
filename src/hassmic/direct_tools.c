@@ -461,9 +461,9 @@ int tools_run_asked(const char *name, const struct json *j, int a, int home, con
     return 0;
 }
 
-void tools_did(struct buf *did, const char *name, const struct json *j, int a, const char *told)
+void tools_did(struct buf *did, const char *name, const struct json *j, int a, const char *told, int outside)
 {
     puts_(did, did->n ? ",{\"name\":" : "{\"name\":"); put_json(did, name); puts_(did, ",\"args\":");
     if (json_type(j, a) == J_OBJ) put(did, j->s + j->t[a].start, (size_t)(j->t[a].end - j->t[a].start)); else puts_(did, "{}");
-    puts_(did, ",\"told\":"); put_json(did, told ? told : ""); puts_(did, "}");
+    puts_(did, ",\"told\":"); put_json(did, told ? told : ""); puts_(did, outside ? ",\"outside\":true}" : "}");
 }

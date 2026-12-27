@@ -8,6 +8,11 @@ What changed for people using the Echo, newest first. Details and measurements a
   looked through it afterwards for things to remember, could find it in the past conversations, and carried out the routines set there. Now only an AI at home gets any of it.
   The price: while one of your AIs is in the cloud, nothing is noticed by itself in a conversation with the one at home. What you ask to be remembered still goes to every AI.
 
+## 2026-12-27 — What a web page says is gone with its question
+
+- **Text from a connected service or a calendar no longer stays in the conversation.** It was sent along with your next questions for five minutes, where the AI had every tool again, so a web page could
+  ask for something to be remembered or planned one question later. Now the next question is told only that the tool was used. A follow-up about the same thing looks it up again, which can take a second longer.
+
 ## 2026-12-27 — A coding agent is connected with one line
 
 - **AI > Coding agents > Connect a coding agent… gives one line to paste into a terminal, and that is the setup.** No copy of the repository, no token and no address to carry, no

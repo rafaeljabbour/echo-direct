@@ -434,14 +434,14 @@ static void mic_frame(const uint8_t *frame, size_t len, uint32_t seq, void *arg)
     pthread_mutex_unlock(&mu);
 }
 
-/* What tool J TOLD, into its turn, in place of what was noted at AT (-1: nothing yet).  Where it is now */
-static long did(const struct job *j, const struct json *a, const char *told, long at)
+/* What tool J TOLD, into its turn, in place of what was noted at AT (-1: nothing yet); OUTSIDE as tools_did has it.  Where it is now */
+static long did(const struct job *j, const struct json *a, const char *told, long at, int outside)
 {
     pthread_mutex_lock(&mu);
     struct turn *t = s.stop ? NULL : turn_no(j->turn);
     if (t) {
         if (at >= 0 && t->did.p) t->did.p[t->did.n = (size_t)at] = 0;
-        at = (long)t->did.n; tools_did(&t->did, j->name, a, 0, told);
+        at = (long)t->did.n; tools_did(&t->did, j->name, a, 0, told, outside);
     }
     pthread_mutex_unlock(&mu);
     return at;
@@ -453,9 +453,9 @@ static int run_tool(const struct job *j, const struct outside *read, const struc
     else if (json_parse(&a, j->args, strlen(j->args)) || json_type(&a, 0) != J_OBJ) puts_(out, "{\"error\":\"the arguments were not valid JSON\"}");
     else {
         /* the conversation may end while it runs, and what was said and done is kept at once then (keep) */
-        long at = did(j, &a, "{\"error\":\"the conversation ended meanwhile: it may have been done or not\"}", -1);
+        long at = did(j, &a, "{\"error\":\"the conversation ended meanwhile: it may have been done or not\"}", -1, 0);
         outside = tools_run(j->name, FOR_LIVE, s.lent, s.home, read, &a, 0, s.place, l, out);
-        did(j, &a, out->p, at);
+        did(j, &a, out->p, at, outside);
     }
     if (out->bad || !out->n) { buf_free(out); puts_(out, "{\"error\":\"no memory\"}"); }
     json_free(&a);

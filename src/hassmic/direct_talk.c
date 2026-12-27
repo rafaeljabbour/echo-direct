@@ -23,6 +23,27 @@ static void forget(int n)                   /* the N oldest; turn_lock held */
     memmove(turn, turn + n, (size_t)(turns - n) * sizeof *turn); turns -= n;
 }
 static void expire(void) { if (turns && mono() - turn_at > patience(FORGET_S) / 1000) forget(turns); }      /* turn_lock held */
+/* DID as the conversation keeps it: without what a tool told that strangers wrote (tools_did's "outside").  Such text is for the question that read it, in which
+ * the tools take care (direct_tools.c tools_run); no later question, with every tool open again, finds it here.  That the tool was used stays, or the AI takes its
+ * own answer for made up, and it can use it again.  To be freed; NULL: no memory, or not what tools_did writes */
+#define GONE "(what it told was text from outside, kept for that question only: use the tool again if you need it)"
+static char *did_kept(const char *did)
+{
+    struct buf all = { 0 }, kept = { 0 }; struct json j = { 0 };
+    puts_(&all, "["); puts_(&all, did); puts_(&all, "]");
+    if (all.bad || json_parse(&j, all.p, all.n)) kept.bad = 1;
+    else JSON_EACH(&j, 0, k) {
+        const int args = json_get(&j, k, "args"), whole = !json_bool(&j, json_get(&j, k, "outside"), 0), t = whole ? k : args; char *name = wire_string(&j, json_get(&j, k, "name"));
+        puts_(&kept, kept.n ? "," : "");
+        if (!whole) { puts_(&kept, "{\"name\":"); put_json(&kept, name ? name : ""); puts_(&kept, ",\"args\":"); }
+        if (t >= 0) put(&kept, j.s + j.t[t].start, (size_t)(j.t[t].end - j.t[t].start)); else puts_(&kept, "{}");
+        if (!whole) puts_(&kept, ",\"told\":\"" GONE "\"}");
+        free(name);
+    }
+    json_free(&j); buf_free(&all);
+    if (kept.bad) { buf_free(&kept); return NULL; }
+    return kept.p ? kept.p : strdup("");
+}
 /* A turn, in turns or live, is remembered once something was said or done for it.  DID: what was done, NULL nothing; A: what
  * was said, "" nothing.  Without what was done, an AI asked again does it again */
 void talk_remember(const char *q, const char *did, const char *a, int home)
@@ -33,7 +54,7 @@ void talk_remember(const char *q, const char *did, const char *a, int home)
     pthread_mutex_lock(&turn_lock);
     expire();
     if (turns == TURNS) forget(1);
-    char *kq = strdup(q), *kdid = strdup(did ? did : ""), *ka = strdup(a);
+    char *kq = strdup(q), *kdid = did_kept(did ? did : ""), *ka = strdup(a);
     if (kq && kdid && ka) { turn[turns].q = kq; turn[turns].did = kdid; turn[turns].home = home; turn[turns++].a = ka; turn_at = mono(); } else { free(kq); free(kdid); free(ka); }
     for (size_t n = 0, i = (size_t)turns; i-- > 0; ) if ((n += strlen(turn[i].did)) > DID_MAX) { forget(i + 1 < (size_t)turns ? (int)i + 1 : (int)i); break; }
     pthread_mutex_unlock(&turn_lock);

@@ -29,6 +29,7 @@ void tools_read(struct outside *o, const char *name);   /* and what the tool NAM
 /* The same for another Echo, whose user wants it done here.  -1: not a tool for that */
 int  tools_run_asked(const char *name, const struct json *j, int args, int home, const struct limit *l, struct buf *out);
 /* Adds what was asked of NAME and what it TOLD to what the AI did for an answer: items of a
- * JSON array, {name, args, told}, commas between.  An AI that sees its earlier answers without them takes them for guesses */
-void tools_did(struct buf *did, const char *name, const struct json *j, int args, const char *told);
+ * JSON array, {name, args, told}, commas between.  An AI that sees its earlier answers without them takes them for guesses.  OUTSIDE: what it told is text from
+ * outside (tools_run said so), marked "outside": the conversation keeps such text for its own question only (direct_talk.c talk_remember) */
+void tools_did(struct buf *did, const char *name, const struct json *j, int args, const char *told, int outside);
 #endif

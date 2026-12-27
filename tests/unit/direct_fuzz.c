@@ -345,7 +345,7 @@ static void k_tool(int which, char *arg)    /* ARG: a tool's name, a new line, i
     *args++ = 0;
     if (!json_parse(&a, args, strlen(args)) && json_type(&a, 0) == J_OBJ) {
         if (which % 2) tools_run_asked(arg, &a, 0, which & 4, &s, &b); else tools_run(arg, FOR_TURN | FOR_LIVE | FOR_PROGRAM | FOR_LEARNING, 1, which & 4, which & 2 ? &(struct outside){ 1, "" } : NULL, &a, 0, "Springfield", &s, &b);
-        tools_did(&did, arg, &a, 0, b.p);
+        tools_did(&did, arg, &a, 0, b.p, which & 2);
         if (b.p) is_json("a tool", &b, "", "");
         is_json("tools_did", &did, "[", "]");
     }

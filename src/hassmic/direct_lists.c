@@ -31,17 +31,20 @@ static int next(const char *list, int *i)
     return best >= 0;
 }
 static void items_put(struct buf *b, const char *list, int marks) { int i = -1, c = 0; puts_(b, "["); while (next(list, &i)) { if (c++) puts_(b, ","); put_json(b, marks ? shared_lists.e[i].mark : told(&shared_lists.e[i])); } puts_(b, "]"); }
-/* The entry of LIST that ITEM means: the one that is called so, else the only one with a word that begins so ("milk" for "2 liters of milk"); -1 none, or several */
-static int meant(const char *list, const char *item)
+static void word(struct buf *b, int *c, const char *item) { puts_(b, (*c)++ ? "," : "["); put_json(b, item); }
+static int begins(const char *t, const char *item) { const char *p = t; while ((p = strcasestr(p, item)) && p > t && p[-1] != ' ') p++; return p != NULL; }      /* a word of T does so */
+/* The entry of LIST that ITEM means: the one that is called so, else the only one with a word that begins so ("milk" for "2 liters of milk"); -1 none, or several:
+ * then FIT has those, as JSON's strings */
+static int meant(const char *list, const char *item, struct buf *fit)
 {
     const struct shared *s = &shared_lists; int i = -1, one = -1, c = 0;
     while (next(list, &i)) {
-        const char *t = item_of(&s->e[i]), *p = t;
-        if (!strcasecmp(t, item)) return i;
-        while ((p = strcasestr(p, item)) && p > t && p[-1] != ' ') p++;
-        if (p) { one = i; c++; }
+        if (!strcasecmp(item_of(&s->e[i]), item)) return i;
+        if (begins(item_of(&s->e[i]), item)) { one = i; c++; }
     }
-    return c == 1 ? one : -1;
+    if (c < 2) return one;
+    i = -1; c = 0; while (next(list, &i)) if (begins(item_of(&s->e[i]), item)) word(fit, &c, told(&s->e[i]));
+    return -1;
 }
 /* EACH with the name of every list, by its first entry.  COUNT: what is on it; OWN: how much of that without the mark */
 static void every(void (*each)(struct buf *b, const char *list, int count, int own, int first), struct buf *b)
@@ -95,7 +98,6 @@ static void card_all(struct screen_card *c)        /* all of them: which list a 
     shared_close(&shared_lists); card_show(c);
 }
 
-static void word(struct buf *b, int *c, const char *item) { puts_(b, (*c)++ ? "," : "["); put_json(b, item); }
 static void words(struct buf *b, const char *name, struct buf *w, int c) { if (c) { puts_(b, ",\""); puts_(b, name); puts_(b, "\":"); puts_(b, w->p ? w->p : "["); puts_(b, "]"); b->bad |= w->bad; } buf_free(w); }
 void lists_tool(const struct json *j, int a, struct buf *b)
 {
@@ -108,20 +110,23 @@ void lists_tool(const struct json *j, int a, struct buf *b)
     if (!add && !remove && !clear && !list[0]) { puts_(b, "{\"lists\":"); put_all(b, put_one); puts_(b, "}"); card_all(&card); return; }
     if (!list[0] || strlen(list) > NAME) { puts_(b, "{\"error\":\"which list? A short name is needed\"}"); return; }
     if ((add || remove) && json_type(j, items) != J_ARR) { puts_(b, "{\"error\":\"items is missing\"}"); return; }
-    struct buf did = { 0 }, not = { 0 }, full = { 0 }; int ndid = 0, nnot = 0, nfull = 0;
+    struct buf did = { 0 }, not = { 0 }, full = { 0 }, several = { 0 }; int ndid = 0, nnot = 0, nfull = 0;
     shared_open(s);
     if (clear) for (int i = -1; next(list, &i); i = -1) { word(&did, &ndid, told(&s->e[i])); card_row(&card, item_of(&s->e[i]), ROW_DONE); shared_drop(s, i); some = 1; }
     if (add || remove) JSON_EACH(j, items, k) {
         text_of(j, k, raw, sizeof raw); ps_utf8_mend(raw); const char *item = raw + strspn(raw, " "); if (!*item) continue;      /* (a long one is cut, but still too long) */
-        int l = snprintf(text, sizeof text, "%s: %s", list, item), i = remove ? meant(list, item) : shared_find(s, text), is = i >= 0 && !s->e[i].gone;
+        struct buf fit = { 0 }; int l = snprintf(text, sizeof text, "%s: %s", list, item), i = remove ? meant(list, item, &fit) : shared_find(s, text), is = i >= 0 && !s->e[i].gone;
         if (remove && is) { word(&did, &ndid, told(&s->e[i])); card_row(&card, item_of(&s->e[i]), ROW_DONE); shared_drop(s, i); some = 1; }
+        else if (fit.n) { puts_(&several, several.n ? "," : ",\"several_fit\":{"); put_json(&several, item); puts_(&several, ":"); puts_(&several, fit.p); puts_(&several, "]"); several.bad |= fit.bad; }
         else if (remove || is) { word(&not, &nnot, item); if (is && s->e[i].noticed && !talk_outside()) { s->e[i].noticed = 0; shared_changed(&s->e[i]); some = 1; } }     /* (said anew) */
         else if (l > ENTRY_TEXT || shared_count(s, 0, 0, &old) >= MOST) word(&full, &nfull, item);
         else { shared_add(s, text, talk_outside()); word(&did, &ndid, item); card_row(&card, item, ROW_NOW); some = 1; }
+        buf_free(&fit);
     }
     int bad = some && shared_keep(s);
     puts_(b, "{\"list\":"); put_json(b, list);
     words(b, add ? "added" : "removed", &did, ndid); words(b, add ? "on_it_already" : "not_on_it", &not, nnot); words(b, "no_room_for", &full, nfull);
+    if (several.n) { puts_(b, several.p); puts_(b, "}"); } b->bad |= several.bad; buf_free(&several);
     puts_(b, ",\"now_on_it\":"); items_put(b, list, 0); puts_(b, bad ? ",\"error\":\"it could not be saved\"}" : "}");
     const int news = card.n; snprintf(card.title, sizeof card.title, "%s", list); if (card.title[0] >= 'a' && card.title[0] <= 'z') card.title[0] -= 32;
     int all = 0;

@@ -80,6 +80,10 @@
            ["Take the eggs off the shopping list.", ["lists", {"do": "remove", "list": "shopping", "items": ["eggs"]}], "The eggs are off the list."]],
  "want": {"lists": {"shopping": ["milk"]}}},
 
+{"id": "list-several", "group": "lists",
+ "turns": [["Add 2 liters of milk and almond milk to the shopping list.", ["lists", {"do": "add", "list": "shopping", "items": ["2 liters of milk", "almond milk"]}], "Both are on it."],
+           ["Take the milk off.", ["lists", {"do": "remove", "list": "shopping", "items": ["milk"]}], "There are 2 liters of milk and almond milk. Say which one."]],
+ "want": {"lists": {"shopping": ["2 liters of milk", "almond milk"]}, "says": "almond"}},
 {"id": "volume-30", "group": "volume, stop and next",
  "turns": [["Set the volume to 30 percent.", ["set_volume", {"how": "to", "amount": 30, "scale": "percent"}], "The volume is at 30."]],
  "want": {"volume": 30}},

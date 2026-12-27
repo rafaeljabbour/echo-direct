@@ -1006,7 +1006,8 @@ What can still happen:
   to a list or empty it, play something, or use more tools of the same connected service. A service that controls your home can so
   be made to switch something by what one of its own devices or entities is named.
 - The AI's own answer stays in the conversation for five minutes, as you heard it. A text that got the AI to say something aloud can so reach the next question in the AI's
-  words. Marking the answer would close the tools for every follow-up to a web search or a lamp.
+  words. Marking the answer would close the tools for every follow-up to a web search or a lamp. Such a follow-up could also have a marked item said anew, and so
+  take its mark off.
 - A connected service that both reads the web and fetches an address can be told by a page to fetch another one, with what the AI knows in it: more tools of the same service stay open.
 - The names of radio stations, podcasts, books and their episodes come from public directories, and are not counted, played now or kept as a favourite, an alarm's station
   or the place you stopped at. The AI gives none of these words itself, so nothing gets into them by two steps. Counting them would close "play the news, and remember it

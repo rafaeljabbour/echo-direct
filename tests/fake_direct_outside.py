@@ -2,7 +2,7 @@
 """Text that strangers wrote, in direct mode (src/hassmic/direct_tools.c tools_run), on build/hassmic-host: what a connected service or a
 calendar told may ask the AI for anything, and an AI that does as it is told must still not be able to keep something for good, set a routine,
 change where speech goes or use another connected service because of it; nor find the text again in the next question, where every tool is open.  Nor by two steps: what
-it keeps after such text (on a list, as a reminder's words, in the past conversations) carries that, and whoever reads it again has read text from outside (direct_talk.h talk_outside).  The AI here does whatever its script says.
+it keeps after such text (on a list, as a reminder's words, in the past conversations) carries that, and whoever reads it again has read text from outside (direct_talk.h, direct_call.h).  The AI here does whatever its script says.
 Scenes side by side, each with an Echo of its own (fake_direct_faults.py play).  A calendar on the
 internet cannot send the Echo to a server at home either (198.51.100.9 is on lo for that: tests/run.py LO_ADDRS).  And what an AI
 was not given, it cannot use: a connected service's tools that were taken from it."""

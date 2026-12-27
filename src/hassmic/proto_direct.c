@@ -701,7 +701,7 @@ static void live_over(const char *name, long seconds, const struct fault *f)
     if (fault_said[0]) log_private("direct: live: %s said: %s", name, fault_said);
     health_noted(t, name);
     own_say(words, sizeof words, failed_as(t, 1), name, NULL);
-    plans_say(ITEM_NOTE, words, 0);
+    plans_say(ITEM_NOTE, words, 0, 0);
 }
 /* A routine: its WORDS as a question to the AI they name, else the usual one.  HOME: they come from an AI at home, and go to the first one at home where that one is not
  * (talk_may).  1: done with, also when the AI failed; *ALOUD 0: there were words for it, and no voice said them */

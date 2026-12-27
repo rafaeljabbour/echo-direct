@@ -72,7 +72,7 @@ static const struct kind { const char *name; int rings, ring_s, on_s, late_s, ti
 /* AGAIN: how it comes again, if it does; at MINUTE of the day, which DUE is not on a day whose clocks skip it.  SNOOZED: rings then
  * instead, 0 not; DUE stays, for the next time.  BEGAN: when its ring did, 0 not yet.  RINGS: main.c has it now (not saved).  WITH: an alarm's station, without an id its tone.
  * UNSAID: it rang in the place of its words, which no voice could say, and waits for one; not before LATER, after TRIES of them (neither saved: a restart tries at once) */
-struct item { int number; enum item_kind kind; struct repeat again; int minute; unsigned total; time_t due, snoozed, began, later; int rings, home, outside, unsaid, tries; char text[400]; struct tune with; };       /* alerts and notes have numbers below 0, and are due at 0.  home: set through an AI at home (talk_may); outside: its words were given after text from outside (talk_outside) */
+struct item { int number; enum item_kind kind; struct repeat again; int minute; unsigned total; time_t due, snoozed, began, later; int rings, home, outside, unsaid, tries; char text[400]; struct tune with; };       /* alerts and notes have numbers below 0, and are due at 0.  home: set through an AI at home (talk_may); outside: its words were given after text from outside (direct_talk.h) */
 static struct item items[ITEMS_MAX + ASIDE_MAX]; static int nitems, last_number, last_aside, loaded;     /* items_lock; core_lock may be taken under it, never the other way */
 static pthread_mutex_t items_lock = PTHREAD_MUTEX_INITIALIZER;
 static struct plans_hooks hook;
@@ -275,14 +275,14 @@ void plans_start(const struct plans_hooks *h)
     if (pthread_create(&t, NULL, watch, NULL)) fprintf(stderr, "direct: no timers\n"); else pthread_detach(t);
 }
 
-void plans_say(enum item_kind kind, const char *text, int home)
+void plans_say(enum item_kind kind, const char *text, int home, int outside)
 {
     int first = -1;
     pthread_mutex_lock(&items_lock);
     for (int i = nitems - 1; i >= 0; i--) if (!own(&items[i])) first = i;
     if (nitems - owns() == ASIDE_MAX) drop(first, 0);
     struct item *t = &items[nitems++];
-    *t = (struct item){ .number = --last_aside, .kind = kind, .home = home, .outside = talk_outside() }; snprintf(t->text, sizeof t->text, "%s", text);
+    *t = (struct item){ .number = --last_aside, .kind = kind, .home = home, .outside = outside }; snprintf(t->text, sizeof t->text, "%s", text);
     pthread_mutex_unlock(&items_lock);
 }
 int plans_next(char *words, size_t cap, enum item_kind *kind, int *home)
@@ -335,13 +335,13 @@ static int days_of(const struct json *j, int r, int wday)
 }
 
 /* [...]: what is set, all or of one KIND (NULL), but not number BUT.  items_lock held */
-static void list_put(struct buf *b, const char *kind, int but)
+static void list_put(struct tool_call *c, const char *kind, int but)
 {
-    time_t now = time(NULL); int n = 0;
+    struct buf *const b = c->b; time_t now = time(NULL); int n = 0;
     puts_(b, "[");
     for (int i = 0; i < nitems; i++) if (own(&items[i]) && (!kind || !strcmp(kind, kinds[items[i].kind].name)) && items[i].number != but) {
         struct item *t = &items[i]; long left = at(t) > now ? (long)(at(t) - now) : 0;
-        putf(b, "%s{\"number\":%d,\"kind\":\"%s\",\"text\":", n++ ? "," : "", t->number, kinds[t->kind].name); put_json(b, t->text); talk_told(t->outside);
+        putf(b, "%s{\"number\":%d,\"kind\":\"%s\",\"text\":", n++ ? "," : "", t->number, kinds[t->kind].name); put_json(b, t->text); c->outside |= t->outside;
         puts_(b, ",\"at\":"); when(b, at(t));
         if (t->rings) puts_(b, ",\"rings_now\":true"); else if (t->snoozed) puts_(b, ",\"snoozed\":true"); else if (t->unsaid) puts_(b, ",\"rang_and_not_said_yet\":true");
         if (t->with.id[0]) { puts_(b, ",\"wakes_with\":"); put_json(b, t->with.name); }
@@ -361,7 +361,7 @@ static void others(const struct item *t, int known, struct tool_call *c)
 {
     struct buf *const b = c->b; int n = 0; pthread_mutex_lock(&items_lock);
     for (int i = 0; i < nitems; i++) n += items[i].kind == t->kind && items[i].number != t->number;
-    if (n) { puts_(b, ",\"also_set\":"); list_put(b, kinds[t->kind].name, t->number); }
+    if (n) { puts_(b, ",\"also_set\":"); list_put(c, kinds[t->kind].name, t->number); }
     pthread_mutex_unlock(&items_lock); puts_(b, "}"); c->as_asked = known && !n;
 }
 /* T into the table: its number, or 0 and why in B */
@@ -386,7 +386,7 @@ void plans_timer(struct tool_call *c)
 {
     const struct json *const j = c->j; const int a = c->a; struct buf *const b = c->b; struct item t = { 0 }; long long s = json_int(j, json_get(j, a, "seconds"), 0);
     if (s < 1 || s > 86400) { put_error(b, "a timer is between 1 second and 24 hours; use a reminder for later"); return; }
-    t.total = (unsigned)s; t.due = time(NULL) + (time_t)s; text_of(j, json_get(j, a, "label"), t.text, LABEL); t.outside = talk_outside();
+    t.total = (unsigned)s; t.due = time(NULL) + (time_t)s; text_of(j, json_get(j, a, "label"), t.text, LABEL); t.outside = c->after;
     if (add(&t, b)) { putf(b, "{\"started\":true,\"number\":%d,\"rings_at\":", t.number); when(b, t.due); others(&t, 1, c); }
 }
 /* The token of A's NAME, -1 for none: OpenAI's models send every argument there is, those they mean nothing by as null, "", 0 or [] */
@@ -441,7 +441,7 @@ static int time_asked(const struct json *j, int a, const struct item *t)
 }
 static void set(struct tool_call *c, enum item_kind kind)     /* all that has a time of day */
 {
-    const struct json *const j = c->j; const int a = c->a; struct buf *const b = c->b; struct item t = { .kind = kind, .home = kind == ITEM_REMINDER && c->home, .outside = talk_outside() }; const char *why, *silent = NULL; char play[100];
+    const struct json *const j = c->j; const int a = c->a; struct buf *const b = c->b; struct item t = { .kind = kind, .home = kind == ITEM_REMINDER && c->home, .outside = c->after }; const char *why, *silent = NULL; char play[100];
     text_of(j, json_get(j, a, kinds[kind].label ? "label" : "text"), t.text, kinds[kind].label ? LABEL : sizeof t.text);
     if (!kinds[kind].label && !t.text[strspn(t.text, " ")]) { put_error(b, "what should be said?"); return; }
     if (kind == ITEM_REMINDER && json_bool(j, json_get(j, a, "carry_out"), 0)) t.kind = ITEM_ROUTINE;
@@ -458,7 +458,7 @@ void plans_reminder(struct tool_call *c) { set(c, ITEM_REMINDER); }
 void plans_alarm(struct tool_call *c) { set(c, ITEM_ALARM); }
 void plans_list(struct tool_call *c)
 {
-    pthread_mutex_lock(&items_lock); puts_(c->b, "{\"timers_and_reminders\":"); list_put(c->b, NULL, 0); puts_(c->b, "}"); pthread_mutex_unlock(&items_lock);
+    pthread_mutex_lock(&items_lock); puts_(c->b, "{\"timers_and_reminders\":"); list_put(c, NULL, 0); puts_(c->b, "}"); pthread_mutex_unlock(&items_lock);
 }
 /* What A gives of T's time and words is taken over: of one in its ring only that ring's time, unless A has a new repeat.  NULL, or why not */
 static const char *changed(const struct json *j, int a, struct item *t)
@@ -487,17 +487,17 @@ void plans_change(struct tool_call *c)
     pthread_mutex_lock(&items_lock);
     for (int k = 0; k < nitems; k++) if (own(&items[k]) && !strcmp(kind, kinds[items[k].kind].name) && (!number || items[k].number == number)) { fits++; i = k; }
     if (!fits) put_error(b, number ? "there is none of that kind with that number" : "there is none of that kind");
-    else if (fits > 1) { puts_(b, "{\"error\":\"which one? Give its number\",\"timers_and_reminders\":"); list_put(b, kind, 0); puts_(b, "}"); }
+    else if (fits > 1) { puts_(b, "{\"error\":\"which one? Give its number\",\"timers_and_reminders\":"); list_put(c, kind, 0); puts_(b, "}"); }
     else {
         struct item t = items[i], old = t;
         if ((why = changed(j, a, &t))) put_error(b, why);
         else {
-            char id[24]; item_id(&t, id); t.rings = t.unsaid = t.tries = 0; t.began = t.later = 0; if (given(j, a, "text") >= 0) { t.home = c->home; t.outside = talk_outside(); } items[i] = t;
+            char id[24]; item_id(&t, id); t.rings = t.unsaid = t.tries = 0; t.began = t.later = 0; if (given(j, a, "text") >= 0) { t.home = c->home; t.outside = c->after; } items[i] = t;
             if (save()) { items[i] = old; put_error(b, "it could not be saved"); }
             else {
                 if (old.rings) { pthread_mutex_lock(&core_lock); core_timer_cancelled(id); pthread_mutex_unlock(&core_lock); }
                 show(&t);
-                putf(b, "{\"changed\":true,\"number\":%d,\"text\":", t.number); put_json(b, t.text); talk_told(t.outside); puts_(b, ",\"at\":"); when(b, at(&t));
+                putf(b, "{\"changed\":true,\"number\":%d,\"text\":", t.number); put_json(b, t.text); c->outside |= t.outside; puts_(b, ",\"at\":"); when(b, at(&t));
                 if (t.kind) { puts_(b, ",\"repeat\":"); again(b, &t.again); }
                 const int ring = t.snoozed && t.snoozed != old.snoozed, moved = given(j, a, "seconds") >= 0 || given(j, a, "at") >= 0 || given(j, a, "repeat") >= 0;
                 if (ring) { puts_(b, ",\"only_this_ring\":true"); put_again(b, &t); }
@@ -579,7 +579,7 @@ void plans_cancel_tool(struct tool_call *c)
         struct item *t = &items[i]; if (!called(t, n, of) || (ring && !in_its_ring(t))) continue;
         if ((!ring && !next) || !t->again.unit) { drop(i--, 1); gone++; continue; }
         char id[24]; item_id(t, id); if (t->rings) { pthread_mutex_lock(&core_lock); core_timer_cancelled(id); pthread_mutex_unlock(&core_lock); }
-        const int had = nitems; putf(&once, "%s{\"number\":%d,\"text\":", stay++ ? "," : "", t->number); put_json(&once, t->text); talk_told(t->outside);
+        const int had = nitems; putf(&once, "%s{\"number\":%d,\"text\":", stay++ ? "," : "", t->number); put_json(&once, t->text); c->outside |= t->outside;
         over(i, !in_its_ring(t) && t->due > now ? t->due : now); if (nitems < had) i--; else put_again(&once, &items[i]);
         puts_(&once, "}");
     }

@@ -187,7 +187,7 @@ static char *use_tools(struct ai_said *s, enum tool_user who, int lent, int home
         struct tool_call c = { .j = &args, .home = home, .place = place, .l = &l, .b = &told };
         if (stop_is(stopper) || !run_sure()) puts_(&told, "{\"error\":\"the user interrupted\"}");
         else if (json_parse(&args, a, strlen(a)) || json_type(&args, 0) != J_OBJ) puts_(&told, "{\"error\":\"the arguments were not valid JSON\"}");
-        else { const int outside = tools_run(u->name, who, lent, read, &c); if (outside & TOLD_OUTSIDE) tools_read(&now, u->name); tools_did(did, u->name, &args, 0, told.p, outside); u->say = tools_answer(u->name, &args, 0); }
+        else { tools_run(u->name, who, lent, read, &c); if (c.outside) tools_read(&now, u->name); tools_did(did, u->name, &c, told.p); u->say = tools_answer(u->name, &args, 0); }
         known &= u->say && !told.bad && c.as_asked;
         s->own.bad |= told.bad; u->told = told.p; json_free(&args);
     }

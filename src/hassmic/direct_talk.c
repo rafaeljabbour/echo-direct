@@ -47,11 +47,6 @@ static char *did_kept(const char *did)
     if (kept.bad) { buf_free(&kept); return NULL; }
     return kept.p ? kept.p : strdup("");
 }
-static __thread int tool_after, tool_told;  /* direct_talk.h: of the tool that this thread runs */
-void talk_reads(int outside) { tool_after = outside != 0; tool_told = 0; }
-int  talk_outside(void) { return tool_after; }
-void talk_told(int outside) { tool_told |= outside != 0; }
-int  talk_was_told(void) { return tool_told; }
 int talk_did_outside(const char *did)
 {
     struct buf all = { 0 }; struct json j = { 0 }; int any = 0;

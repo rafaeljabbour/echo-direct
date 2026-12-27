@@ -348,8 +348,8 @@ static void k_tool(int which, char *arg)    /* ARG: a tool's name, a new line, i
     *args++ = 0;
     if (!json_parse(&a, args, strlen(args)) && json_type(&a, 0) == J_OBJ) {
         struct tool_call c = { .j = &a, .home = which & 4, .place = "Springfield", .l = &s, .b = &b };
-        if (which % 2) tools_run_asked(arg, which & 2, &c); else tools_run(arg, FOR_TURN | FOR_LIVE | FOR_PROGRAM | FOR_LEARNING, 1, which & 2 ? &(struct outside){ 1, "" } : NULL, &c);
-        tools_did(&did, arg, &a, 0, b.p, which & 3);
+        if (which % 2) { c.after = !!(which & 2); tools_run_asked(arg, &c); } else tools_run(arg, FOR_TURN | FOR_LIVE | FOR_PROGRAM | FOR_LEARNING, 1, which & 2 ? &(struct outside){ 1, "" } : NULL, &c);
+        tools_did(&did, arg, &c, b.p);
         if (b.p) is_json("a tool", &b, "", "");
         is_json("tools_did", &did, "[", "]");
     }

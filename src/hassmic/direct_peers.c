@@ -264,7 +264,7 @@ static int tell(const char *name, const struct buf *q, const struct limit *l, co
     answers_free(s, k);
     return k && !missed;
 }
-static void put_from(struct buf *q, const struct tool_call *c) { if (c->home) puts_(q, ",\"home\":true"); if (talk_outside()) puts_(q, ",\"outside\":true"); }      /* whose words they are: direct_talk.h */
+static void put_from(struct buf *q, const struct tool_call *c) { if (c->home) puts_(q, ",\"home\":true"); if (c->after) puts_(q, ",\"outside\":true"); }      /* whose words they are: direct_talk.h */
 void peers_say(const char *name, const char *text, struct tool_call *c)
 {
     char room[96]; struct buf q = { 0 }; web_note(room, sizeof room);
@@ -279,7 +279,7 @@ static void put_tool(struct buf *q, const char *tool, const struct tool_call *c)
 /* What a tool told there, in the answer R, into C's B; none: WHY */
 static void put_told(struct tool_call *c, const struct json *r, int told, const char *why)
 {
-    if (told >= 0) { wire_raw(c->b, r, told); talk_told(json_bool(r, json_get(r, 0, "outside"), 0)); }
+    if (told >= 0) { wire_raw(c->b, r, told); c->outside |= json_bool(r, json_get(r, 0, "outside"), 0); }
     else put_error(c->b, why);
 }
 void peers_tool_all(const char *tool, struct tool_call *c)
@@ -373,24 +373,20 @@ static const char *say_here(const struct json *j)      /* NULL, or why not */
 {
     char text[PEERS_TEXT + 1], from[96], all[sizeof text + sizeof from + OWN_MAX];
     if (!direct_running()) return "it answers through Home Assistant, which makes its announcements";
-    if (!json_str(j, json_get(j, 0, "text"), text, sizeof text) || !text[0]) return tools_aloud(ITEM_ANNOUNCED, "", 0);
+    if (!json_str(j, json_get(j, 0, "text"), text, sizeof text) || !text[0]) return tools_aloud(ITEM_ANNOUNCED, "", 0, 0);
     json_str(j, json_get(j, 0, "from"), from, sizeof from);
-    int home = json_bool(j, json_get(j, 0, "home"), 0);
-    talk_reads(json_bool(j, json_get(j, 0, "outside"), 0));
-    const char *why = tools_aloud(ITEM_ANNOUNCED, from[0] ? own_say(all, sizeof all, OWN_FROM_ROOM, from, text) : own_say(all, sizeof all, OWN_FROM_HOME, text, NULL), home);
-    talk_reads(0);
-    return why;
+    return tools_aloud(ITEM_ANNOUNCED, from[0] ? own_say(all, sizeof all, OWN_FROM_ROOM, from, text) : own_say(all, sizeof all, OWN_FROM_HOME, text, NULL),
+                       json_bool(j, json_get(j, 0, "home"), 0), json_bool(j, json_get(j, 0, "outside"), 0));
 }
 static const char AT_HA[] = "it answers through Home Assistant";
 static const char *tool_here(const struct json *j, struct buf *b)      /* NULL, or why not */
 {
     struct limit l = { NULL, limit_now() + TOOL_MS - 1000 }; struct buf told = { 0 }; char name[40]; const char *no = NULL;
-    struct tool_call c = { .j = j, .a = json_get(j, 0, "args"), .home = json_bool(j, json_get(j, 0, "home"), 0), .place = "", .l = &l, .b = &told };
+    struct tool_call c = { .j = j, .a = json_get(j, 0, "args"), .home = json_bool(j, json_get(j, 0, "home"), 0), .after = json_bool(j, json_get(j, 0, "outside"), 0), .place = "", .l = &l, .b = &told };
     json_str(j, json_get(j, 0, "name"), name, sizeof name);
     if (!direct_running()) return AT_HA;
-    const int outside = tools_run_asked(name, json_bool(j, json_get(j, 0, "outside"), 0), &c);
-    if (outside < 0) no = OLDER;
-    else { puts_(b, "{\"told\":"); puts_(b, told.p ? told.p : "{}"); puts_(b, c.as_asked ? ",\"as_asked\":true" : ""); puts_(b, outside ? ",\"outside\":true}" : "}"); b->bad |= told.bad; }
+    if (tools_run_asked(name, &c)) no = OLDER;
+    else { puts_(b, "{\"told\":"); puts_(b, told.p ? told.p : "{}"); puts_(b, c.as_asked ? ",\"as_asked\":true" : ""); puts_(b, c.outside ? ",\"outside\":true}" : "}"); b->bad |= told.bad; }
     buf_free(&told);
     return no;
 }

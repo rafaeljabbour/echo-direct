@@ -435,32 +435,32 @@ static void mic_frame(const uint8_t *frame, size_t len, uint32_t seq, void *arg)
     pthread_mutex_unlock(&mu);
 }
 
-/* What tool J TOLD, into its turn, in place of what was noted at AT (-1: nothing yet); OUTSIDE as tools_did has it.  Where it is now */
-static long did(const struct job *j, const struct json *a, const char *told, long at, int outside)
+/* What tool J TOLD, into its turn, in place of what was noted at AT (-1: nothing yet).  Where it is now */
+static long did(const struct job *j, const struct tool_call *c, const char *told, long at)
 {
     pthread_mutex_lock(&mu);
     struct turn *t = s.stop ? NULL : turn_no(j->turn);
     if (t) {
         if (at >= 0 && t->did.p) t->did.p[t->did.n = (size_t)at] = 0;
-        at = (long)t->did.n; tools_did(&t->did, j->name, a, 0, told, outside);
+        at = (long)t->did.n; tools_did(&t->did, j->name, c, told);
     }
     pthread_mutex_unlock(&mu);
     return at;
 }
-static int run_tool(const struct job *j, const struct outside *read, const struct limit *l, struct buf *out)      /* as tools_run */
+static int run_tool(const struct job *j, const struct outside *read, const struct limit *l, struct buf *out)      /* 1: what it told is text from outside */
 {
-    struct json a = { 0 }; int outside = 0;
+    struct json a = { 0 }; struct tool_call c = { .j = &a, .home = s.home, .after = read->any, .place = s.place, .l = l, .b = out };
     if (!j->args) puts_(out, "{\"error\":\"too many tools at once: this one was not run\"}");
     else if (json_parse(&a, j->args, strlen(j->args)) || json_type(&a, 0) != J_OBJ) puts_(out, "{\"error\":\"the arguments were not valid JSON\"}");
     else {
         /* the conversation may end while it runs, and what was said and done is kept at once then (keep) */
-        long at = did(j, &a, "{\"error\":\"the conversation ended meanwhile: it may have been done or not\"}", -1, read->any ? ASKED_AFTER : 0);
-        outside = tools_run(j->name, FOR_LIVE, s.lent, read, &(struct tool_call){ .j = &a, .home = s.home, .place = s.place, .l = l, .b = out });
-        did(j, &a, out->p, at, outside);
+        long at = did(j, &c, "{\"error\":\"the conversation ended meanwhile: it may have been done or not\"}", -1);
+        tools_run(j->name, FOR_LIVE, s.lent, read, &c);
+        did(j, &c, out->p, at);
     }
     if (out->bad || !out->n) { buf_free(out); puts_(out, "{\"error\":\"no memory\"}"); }
     json_free(&a);
-    return outside;
+    return c.outside;
 }
 struct done { char id[100], name[80]; struct buf out; };
 /* The answers of all the tools that were asked for together; freed here */
@@ -488,7 +488,7 @@ static void *hands(void *arg)
         struct buf out = { 0 };
         if (!more) l.end = limit_now() + TOOLS_S * 1000;
         if (j.turn != turn) { turn = j.turn; memset(&read, 0, sizeof read); memset(&now, 0, sizeof now); }
-        if (!j.gone && run_tool(&j, &read, &l, &out) & TOLD_OUTSIDE) tools_read(&now, j.name);
+        if (!j.gone && run_tool(&j, &read, &l, &out)) tools_read(&now, j.name);
         free(j.args);
         pthread_mutex_lock(&mu);
         int gone = j.gone || s.job_stop, quiet = s.bye; job_now[0] = 0; s.active = tls_now_ms();

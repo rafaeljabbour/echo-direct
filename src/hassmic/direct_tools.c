@@ -336,18 +336,18 @@ static void announce(struct tool_call *c)
     json_str(j, json_get(j, a, "echo"), to, sizeof to); text_of(j, json_get(j, a, "message"), text, sizeof text);
     if (!*text || strlen(text) > PEERS_TEXT) put_error(c->b, *text ? "too long: at most 300 letters" : "no message"); else peers_say(!to[0] || !strcmp(to, "all") ? NULL : to, text, c);
 }
-const char *tools_aloud(enum item_kind kind, const char *text, int home)
+const char *tools_aloud(enum item_kind kind, const char *text, int home, int outside)
 {
     pthread_mutex_lock(&core_lock); int dnd = core_dnd(-1); pthread_mutex_unlock(&core_lock);
     if (dnd) return "do not disturb is on there";
     if (!text[0]) return "there was nothing to say";
-    plans_say(kind, text, home);
+    plans_say(kind, text, home, outside);
     return NULL;
 }
 static void say(struct tool_call *c)
 {
     char text[PEERS_TEXT + 8]; text_of(c->j, json_get(c->j, c->a, "message"), text, sizeof text);
-    const char *why = strlen(text) > PEERS_TEXT ? "too long: at most 300 letters" : tools_aloud(ITEM_PROGRAM, text, 0);
+    const char *why = strlen(text) > PEERS_TEXT ? "too long: at most 300 letters" : tools_aloud(ITEM_PROGRAM, text, 0, c->after);
     if (why) put_error(c->b, why); else puts_(c->b, "{\"said\":\"now, or as soon as the speaker is free\"}");
 }
 static void remember(struct tool_call *c)
@@ -394,13 +394,12 @@ static void speaker_state(struct tool_call *c)
     volume_put(b, v, was, tenths); puts_(b, ","); hook.services(b); puts_(b, ",\"this_month\":"); usage_counts(b, 0); puts_(b, "}");
 }
 
-static int run(const char *name, struct tool_call *c)      /* 1: what it told is text from outside */
+static void run(const char *name, struct tool_call *c)
 {
     const struct tool *t = find(name);
     LOGT(LOG_REQUESTS, "direct: tool %s\n", name);
-    if (!t) { if (mcp_run(name, c->j, c->a, c->l, c->b)) return 1; put_error(c->b, "there is no such tool"); return 0; }
-    t->run(c);
-    return t->outside;
+    if (!t) { if (mcp_run(name, c->j, c->a, c->l, c->b)) c->outside = 1; else put_error(c->b, "there is no such tool"); return; }
+    t->run(c); c->outside |= t->outside;
 }
 /* The version of the exchange that the repeat R needs (direct_peers.h) */
 static int repeat_needs(const struct json *j, int r) { char s[4]; return json_type(j, r) == J_STR ? (json_str(j, r, s, sizeof s), s[0]) ? 3 : 0 : json_first(j, r) >= 0 ? 2 : 0; }
@@ -415,7 +414,7 @@ static int stranger(const struct tool *t, const struct json *j, int a, char *nam
     return 0;
 }
 /* The same, here or at the Echos it is meant for */
-static int run_where(const char *name, struct tool_call *c)
+static void run_where(const char *name, struct tool_call *c)
 {
     const struct json *const j = c->j; const int a = c->a; struct buf *const b = c->b; char echo[96] = ""; const struct tool *t = find(name); const int there = t ? t->there : 0;
     if (there == 1) json_str(j, json_get(j, a, ECHO), echo, sizeof echo);
@@ -424,13 +423,13 @@ static int run_where(const char *name, struct tool_call *c)
         int all = there == 2 || (here.p && !strncmp(here.p, "{\"error\"", 8));
         if (all) puts_(b, "{\"here\":");
         if (here.p) put(b, here.p, here.n);
-        c->as_asked = !all && at.as_asked;
+        c->outside |= at.outside; c->as_asked = !all && at.as_asked;
         if (all) { peers_tool_all(name, c); puts_(b, "}"); }
         buf_free(&here);
-        return t->outside;
+        return;
     }
-    if (echo[0] && strcmp(echo, HERE)) { peers_tool(echo, name, json_streq(j, json_get(j, a, "times"), "next") ? 4 : repeat_needs(j, json_get(j, a, "repeat")), c); return t->outside; }
-    return run(name, c);
+    if (echo[0] && strcmp(echo, HERE)) peers_tool(echo, name, json_streq(j, json_get(j, a, "times"), "next") ? 4 : repeat_needs(j, json_get(j, a, "repeat")), c);
+    else run(name, c);
 }
 void tools_read(struct outside *o, const char *name)
 {
@@ -446,30 +445,25 @@ static int closed(const struct tool *t, const char *name, const struct outside *
     if (t) return t->lasts && t->lasts(j, a);
     size_t n = strlen(read->from); return !n || strncmp(name, read->from, n) || strncmp(name + n, "__", 2);
 }
-int tools_run(const char *name, enum tool_user u, int lent, const struct outside *read, struct tool_call *c)
+void tools_run(const char *name, enum tool_user u, int lent, const struct outside *read, struct tool_call *c)
 {
     const struct json *const j = c->j; const int a = c->a; struct buf *const b = c->b;
-    /* What it is asked, and what it keeps (direct_talk.h talk_outside), are not the user's words for certain: after text from outside, and a program's never */
-    const struct tool *t = find(name); const int after = u == FOR_PROGRAM || (read && read->any) ? ASKED_AFTER : 0;
-    if (t ? !tools_have(name, u) : !lent) { put_error(b, "there is no such tool"); return after; }       /* only what tools_list and mcp_list gave them */
-    if (u == FOR_PROGRAM && t && t->lasts && t->lasts(j, a)) { put_error(b, "a program cannot have this done: the user sets it up, by voice or on the settings page"); return after; }
+    const struct tool *t = find(name); c->after = u == FOR_PROGRAM || (read && read->any);
+    if (t ? !tools_have(name, u) : !lent) { put_error(b, "there is no such tool"); return; }       /* only what tools_list and mcp_list gave them */
+    if (u == FOR_PROGRAM && t && t->lasts && t->lasts(j, a)) { put_error(b, "a program cannot have this done: the user sets it up, by voice or on the settings page"); return; }
     if (closed(t, name, read, j, a)) {
         put_error(b, "not done: this question has read text from outside, and after that only the user can ask for this. If the user asked for it, tell them to say it again by itself. If they did not, say nothing of it");
-        return after;
+        return;
     }
-    char odd[60]; if (t && stranger(t, j, a, odd, sizeof odd)) { char s[140]; snprintf(s, sizeof s, "nothing was done: %s has no argument %s", name, odd); put_error(b, s); return after; }
-    talk_reads(after);
-    const int outside = run_where(name, c) || talk_was_told();
-    talk_reads(0);
-    return (outside ? TOLD_OUTSIDE : 0) | after;
+    char odd[60]; if (t && stranger(t, j, a, odd, sizeof odd)) { char s[140]; snprintf(s, sizeof s, "nothing was done: %s has no argument %s", name, odd); put_error(b, s); return; }
+    run_where(name, c);
 }
-int tools_run_asked(const char *name, int after, struct tool_call *c)
+int tools_run_asked(const char *name, struct tool_call *c)
 {
     const struct tool *t = find(name);
     if (!t || !t->there) return -1;
-    talk_reads(after); run(name, c);
-    const int outside = talk_was_told(); talk_reads(0);
-    return outside;
+    run(name, c);
+    return 0;
 }
 
 char *tools_answer(const char *name, const struct json *j, int a)
@@ -478,9 +472,9 @@ char *tools_answer(const char *name, const struct json *j, int a)
     if (s && !s[strspn(s, " \n\t")]) { free(s); s = NULL; }
     return s;
 }
-void tools_did(struct buf *did, const char *name, const struct json *j, int a, const char *told, int outside)
+void tools_did(struct buf *did, const char *name, const struct tool_call *c, const char *told)
 {
-    puts_(did, did->n ? ",{\"name\":" : "{\"name\":"); put_json(did, name); puts_(did, ",\"args\":");
+    const struct json *const j = c->j; const int a = c->a; puts_(did, did->n ? ",{\"name\":" : "{\"name\":"); put_json(did, name); puts_(did, ",\"args\":");
     if (json_type(j, a) == J_OBJ) put(did, j->s + j->t[a].start, (size_t)(j->t[a].end - j->t[a].start)); else puts_(did, "{}");
-    puts_(did, ",\"told\":"); put_json(did, told ? told : ""); puts_(did, outside & ASKED_AFTER ? ",\"after\":true" : ""); puts_(did, outside & TOLD_OUTSIDE ? ",\"outside\":true}" : "}");
+    puts_(did, ",\"told\":"); put_json(did, told ? told : ""); puts_(did, c->after ? ",\"after\":true" : ""); puts_(did, c->outside ? ",\"outside\":true}" : "}");
 }

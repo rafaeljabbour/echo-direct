@@ -7,11 +7,12 @@
 struct tool_call {
     const struct json *j; int a;            /* its arguments: the token A of J */
     int home;                               /* the AI that asks is at home (direct_talk.h talk_may) */
+    int after;                              /* it asks after its question read text from outside, or is a program: so what is asked may not be the user's words, and what is kept of them carries that (direct_talk.h) */
     const char *place;                      /* where the Echo is, "" unknown */
     const struct limit *l;                  /* the question's */
     struct buf *b;                          /* what came of it goes in here, as JSON */
-    /* What the tool says of it.  as_asked: it did just what it was asked, and nothing in B is news to whoever knows what was asked (direct_tools.h tools_answer) */
-    int as_asked;
+    /* What the tool says of it.  outside: what it told is text from outside, of itself or because it was kept AFTER such text.  as_asked: it did just what it was asked, and nothing in B is news to whoever knows what was asked (direct_tools.h tools_answer) */
+    int outside, as_asked;
 };
 typedef void tool_fn(struct tool_call *c);
 #endif

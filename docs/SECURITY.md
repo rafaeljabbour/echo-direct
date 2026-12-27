@@ -987,7 +987,7 @@ not to; that is no limit. The limit is in the tools (`direct_tools.c` `tools_run
   it could not have seen the text yet.
 - This holds until the next question, and the text does not get there. Of a tool that told such text, the conversation keeps that it was asked and for what; of a
   tool that the AI asked for after it, only that it was used (`direct_talk.c` `talk_remember`). The next question has every tool again, and nothing from outside to obey.
-- **What the AI keeps after such text is such text** (`direct_talk.h` `talk_outside`). An item it then puts on a list, the words of a reminder, the name of a timer or an
+- **What the AI keeps after such text is such text** (`after` and `outside` in `direct_call.h`). An item it then puts on a list, the words of a reminder, the name of a timer or an
   alarm, and its answer in the past conversations carry a mark, at every paired Echo. A question that reads one of them has read text from outside, and the limit above
   holds for the rest of it. The mark goes when you say the thing anew or type it on the page; nothing that the AI reads can take it off. Without it, a page could have a
   sentence put on the shopping list and a later question would have read it as yours, with every tool open.

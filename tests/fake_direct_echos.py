@@ -210,7 +210,7 @@ def main():
         lists = lambda e: [{k: x[k] for k in ("list", "items")} for x in page(e)["lists"]]; page(a, b'list {"do":"add","list":"shopping","items":["Milk","Eggs"]}'); until(lambda: lists(b) == [{"list": "shopping", "items": ["Milk", "Eggs"]}], "the list at the other one", 5)
         page(b, b'list {"do":"remove","marks":["%s"]}' % page(b)["lists"][0]["marks"][0].encode()); until(lambda: [x["items"] for x in lists(a)] == [["Eggs"]], "taken off there, off here", 5); page(a, b'list {"do":"clear","list":"shopping"}'); until(lambda: not lists(b), "cleared for both", 5)
         print("ok   the lists are the same at both")
-        # ------------------------------------------------------------ what an AI kept after text from outside is such text at the other Echo too (direct_talk.h talk_outside)
+        # ------------------------------------------------------------ what an AI kept after text from outside is such text at the other Echo too (direct_talk.h, direct_call.h)
         def rounds(e, *uses):
             """a question at E, a tool in each of the AI's rounds: what each told"""
             script.extend({"content": [{"type": "tool_use", "id": "t1", "name": n, "input": i}], "stop_reason": "tool_use"} for n, i in uses)

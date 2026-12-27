@@ -14,7 +14,7 @@
 #include "direct_state.h"
 #include "statefile.h"
 
-/* state/direct-past: a line for each question, {"at", "user", "you"}, "home" where it was said to an AI at home and "outside" where its question read text from outside (talk_told), the oldest first.  state/direct-past-off is there while this is off */
+/* state/direct-past: a line for each question, {"at", "user", "you"}, "home" where it was said to an AI at home and "outside" where its question read text from outside (direct_talk.h), the oldest first.  state/direct-past-off is there while this is off */
 #define DAYS 30
 #define MOST 600                            /* lines; past them, or a day after the oldest is too old, the file is written anew with at most KEEP */
 #define KEEP 500
@@ -85,17 +85,17 @@ void past_aside(const char *kind, const char *text, int home, int outside)
     }
     pthread_mutex_unlock(&lock);
 }
-/* Those that an AI at HOME or not may have, the newest first */
-static void put_asides(struct buf *b, int home)
+/* Those that C's AI may have, the newest first */
+static void put_asides(struct tool_call *c)
 {
-    char when[60]; struct tm tm; int n = 0; const long long now = limit_now();
+    struct buf *const b = c->b; char when[60]; struct tm tm; int n = 0; const long long now = limit_now();
     puts_(b, ",\"said_by_itself\":[");
     pthread_mutex_lock(&lock);
     for (int i = asides; i-- > 0; ) {
         const struct aside *x = &aside[i];
-        if (now - x->at > ASIDE_MS || !talk_may(x->home, home)) continue;
+        if (now - x->at > ASIDE_MS || !talk_may(x->home, c->home)) continue;
         local_time(time(NULL) - (time_t)((now - x->at) / 1000), &tm); strftime(when, sizeof when, "%A %Y-%m-%d %H:%M", &tm);
-        putf(b, "%s{\"when\":\"%s\",\"kind\":\"%s\",\"text\":", n++ ? "," : "", when, x->kind); put_json(b, x->text); puts_(b, "}"); talk_told(x->outside);
+        putf(b, "%s{\"when\":\"%s\",\"kind\":\"%s\",\"text\":", n++ ? "," : "", when, x->kind); put_json(b, x->text); puts_(b, "}"); c->outside |= x->outside;
     }
     pthread_mutex_unlock(&lock);
     puts_(b, "]");
@@ -155,7 +155,7 @@ void past_tool(struct tool_call *c)
     for (int i = 0; i < l.n; i++) {
         local_time((time_t)l.hit[i].at, &tm); strftime(when, sizeof when, "%A %Y-%m-%d %H:%M", &tm);
         putf(b, "%s{\"when\":\"%s\",\"user\":", i ? "," : "", when); put_json(b, l.hit[i].q ? l.hit[i].q : ""); puts_(b, ",\"you\":"); put_json(b, l.hit[i].a ? l.hit[i].a : ""); puts_(b, "}");
-        talk_told(l.hit[i].outside); free(l.hit[i].q); free(l.hit[i].a);
+        c->outside |= l.hit[i].outside; free(l.hit[i].q); free(l.hit[i].a);
     }
-    putf(b, "],\"left_out\":%d", l.all - l.n); put_asides(b, c->home); puts_(b, "}");
+    putf(b, "],\"left_out\":%d", l.all - l.n); put_asides(c); puts_(b, "}");
 }

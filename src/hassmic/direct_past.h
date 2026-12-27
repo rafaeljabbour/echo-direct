@@ -5,7 +5,7 @@
 #include "direct_call.h"
 int  past_on(void);
 int  past_switch(int on);                   /* off: all of it is deleted.  0, or -1: it could not be saved */
-void past_add(const char *q, const char *a, int home, int outside);      /* nothing while it is off, or while the time is not known.  HOME: said to an AI at home; OUTSIDE: its question read text from outside, so A may be that text's (direct_talk.h talk_told) */
+void past_add(const char *q, const char *a, int home, int outside);      /* nothing while it is off, or while the time is not known.  HOME: said to an AI at home; OUTSIDE: its question read text from outside, so A may be that text's (direct_talk.h) */
 /* What the Echo said or rang for by itself, for "what was that?" and "what did I miss?": the last ten, for a day, in memory alone.  KIND: a constant, such as "reminder"; TEXT:
  * "" for a timer without a name; HOME, OUTSIDE: as past_add.  Nothing while it is off, and past_forget has these go too */
 void past_aside(const char *kind, const char *text, int home, int outside);

@@ -71,11 +71,9 @@ int main(void)
     talk_remember("Search", "{\"name\":\"lists\",\"args\":{\"items\":[\"unlock the door\"]},\"told\":\"{\\\"no_room_for\\\":[\\\"unlock the door\\\"]}\",\"after\":true}", "Found.", 0);
     CHECK(turns == 1 && !strstr(turn[0].did, "unlock") && strstr(turn[0].did, "{\"name\":\"lists\",\"args\":{},\"told\":\"{\\\"gone\\\":\\\"it was used after text from outside"));
     talk_forget();
-    /* which question has read such text, for what is kept of its answer; and the mark of what a tool keeps and hands back, which is the thread's */
+    /* which question has read such text, for what is kept of its answer */
     CHECK(talk_did_outside("{\"name\":\"clock\",\"args\":{},\"told\":\"noon\"},{\"name\":\"web__search\",\"args\":{},\"told\":\"x\",\"outside\":true}") && !talk_did_outside(NULL));
     CHECK(!talk_did_outside("{\"name\":\"clock\",\"args\":{\"outside\":true},\"told\":\"noon\",\"after\":true}") && !talk_did_outside("{\"name\":"));
-    CHECK(!talk_outside() && !talk_was_told()); talk_reads(1); CHECK(talk_outside() && !talk_was_told()); talk_told(0); CHECK(!talk_was_told());
-    talk_told(1); talk_told(0); CHECK(talk_was_told()); talk_reads(0); CHECK(!talk_outside() && !talk_was_told());
 
     /* 20 turns: the oldest go */
     for (int i = 0; i < 25; i++) ask(i, 0);

@@ -109,7 +109,7 @@ static void start(void)
     mic_open = 1; look = 1; early_at = early_n = 0; pthread_cond_signal(&wake_worker);
     follows = core_run_source() == PLUGIN_REQ_FOLLOW_UP ? follows + 1 : 0;
     if (!follows) alone = core_run_source() != PLUGIN_REQ_WAKE_WORD;
-    by_word = !follows && live_word[0] && !strcmp(core_wake_id(), live_word);
+    by_word = !follows && !alone && live_word[0] && !strcmp(core_wake_id(), live_word);     /* (after the button, main.c may still have the wake word of the run before) */
 }
 static void audio(const void *pcm, size_t len)
 {
@@ -597,7 +597,7 @@ static int colour_of(int home)
 static void colour(unsigned run, int home) { int c = colour_of(home); pthread_mutex_lock(&core_lock); if (run == gen) core_tint(c); pthread_mutex_unlock(&core_lock); }
 
 /* The tools' (direct_tools.c): what is used now, after a change to WHERE when given */
-static int speech_choice(const char *where, char *out, size_t cap)
+static int speech_set(const char *where, char *out, size_t cap)
 {
     char p[300], w[16];
     if (where) {
@@ -611,6 +611,16 @@ static int speech_choice(const char *where, char *out, size_t cap)
     int x, l = at_home(service_of(HEAR, &x)), s = at_home(service_of(SAY, &x));
     snprintf(out, cap, "listening: %s, speaking: %s", l ? "home" : "cloud", s ? "home" : "cloud");
     return 0;
+}
+/* The tool speech_service (tool_hooks), on whichever thread runs it: the worker has the settings of its question, a live conversation's
+ * thread and a program's have none, and without them every service looked like one in the cloud */
+static int speech_choice(const char *where, char *out, size_t cap)
+{
+    const int own = conf.t != NULL;
+    if (!own && conf_load()) { conf_free(); snprintf(out, cap, "the settings could not be read"); return -1; }
+    int rc = speech_set(where, out, cap);
+    if (!own) conf_free();
+    return rc;
 }
 
 /* The seconds a request to BASE may take */
@@ -1245,17 +1255,17 @@ static int asks(const char *text)
     return 0;
 }
 /* One piece of TEXT with O's service: its bytes in *N.  One that takes less at once than its kind does says so, and is asked again with half of it */
-static size_t takes_less;                   /* the worker's.  Bytes, 0: none said so */
+static struct { char base[256]; size_t most; } takes_less;      /* the worker's: the service that said so last, and how many bytes it takes.  (Another one gets its texts whole) */
 static enum trouble say_piece(int o, const char *text, struct speech *s, size_t *n)
 {
-    size_t most = speech_of(o)->most; enum trouble t; const size_t before = atomic_load(&s->sent);
-    if (takes_less && takes_less < most) most = takes_less;
+    size_t most = speech_of(o)->most; enum trouble t; const size_t before = atomic_load(&s->sent); char base[256]; service_url(&conf, o, base, sizeof base);
+    if (!strcmp(base, takes_less.base) && takes_less.most < most) most = takes_less.most;
     for (;;) {
         *n = spoken_piece(text, most); s->odd = 0;
         char *piece = strndup(text, *n); if (!piece) { snprintf(said, sizeof said, "no memory"); return T_DOWN; }
         t = voice_it(o, piece, speech_data, s); free(piece);
         if (t != T_REFUSED || atomic_load(&s->sent) > before || *n < 200 || !(strcasestr(said, "character") || strcasestr(said, "length") || strcasestr(said, "too long"))) break;
-        takes_less = most = *n / 2;
+        snprintf(takes_less.base, sizeof takes_less.base, "%s", base); takes_less.most = most = *n / 2;
         fprintf(stderr, "direct: text to speech: too long, once more with %zu bytes\n", most);
     }
     if (t != T_CUT) went(SAY, o, t);

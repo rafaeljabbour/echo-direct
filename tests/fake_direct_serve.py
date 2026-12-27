@@ -86,6 +86,9 @@ def main():
             echo.idle(); echo.seen.clear(); answers[:] = [use(name, **args), text("Done.")]; reqs, _ = echo.ask("Do it.")
             [told] = [c["content"] for c in reqs[-1]["messages"][-1]["content"] if c.get("type") == "tool_result"]; assert json.loads(told) == {"error": "there is no such tool"} and "Nobody asked for this." not in echo.said(), (name, told)
         yield "and what an AI was not offered, it cannot use by naming it"
+        no, r = call("speech_service", use="just tell me"); assert not no and r["speech"] == "listening: home, speaking: home", r
+        no, r = call("speech_service", use="home"); assert not no and open(echo.f("speech")).read() == "home\n", r
+        yield "where speech goes: a program is told what the settings say, and may ask for the services at home"
         st, _, out = echo.browser.call("POST", "/api/set", b"do_not_disturb=on\n"); assert st == 200, out; no, r = call("say", message="Hello."); assert no and "do not disturb" in r["error"], r
         yield "do not disturb: it does not speak, and says why"
         echo.again(); was = token; assert old("ping")[0] == 200; token = switch("on"); assert old("ping")[0] == 200 and http_(body=hello, Authorization=f"Bearer {was}")[0] == 401

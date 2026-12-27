@@ -4,10 +4,8 @@
 [our files that all reach each other: may only get shorter]
 direct_ask.c
 direct_mcp.c
-direct_page.c
 direct_peers.c
 direct_reply.c
-direct_serve.c
 direct_tools.c
 live.c
 proto_direct.c
@@ -214,6 +212,7 @@ web.c direct_models
 web.c direct_running
 web.c direct_sealed
 web.c direct_status
+web.c direct_take
 web.c peers_answer
 web.c phone_rings
 web.c phone_save

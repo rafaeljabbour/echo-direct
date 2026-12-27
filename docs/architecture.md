@@ -94,7 +94,7 @@ One request passes through these. Each header says in a line or two what its fil
 | `direct_reply.c` | says a text through the speaker while it is written, and knows what was heard | one `struct telling` a reply, its caller's; the worker's |
 | `direct_talk.c` | what was said lately, and what waits to be learned | the turns: `turn_lock` |
 | `direct_health.c` | what is known of each service: how it did last, which comes first, what it is called now | `tried_lock` and `note_lock`, each held for one small step; `state/direct-tried` |
-| `direct_conf.c` | what the settings say | this thread's copy of `direct.json` (`conf`): no lock, never shared |
+| `direct_conf.c` | what the settings say, and whether this start is in direct mode | this thread's copy of `direct.json` (`conf`): no lock, never shared |
 | `direct_fault.c` | why there was no answer, and what a refusal's words are about (`fault_wants`) | one table; the service's own words in the thread-local `said` |
 | `direct_page.c` | all that the settings page asks: the save, the Tests, the status | `save_lock`; the queue of Tests (`tried_lock`) and their thread |
 | `direct_wire.c`, `direct_buf.c`, `direct_limit.h` | what goes over the line to a service; text that grows; patience and the clock | the open lines: their own lock |

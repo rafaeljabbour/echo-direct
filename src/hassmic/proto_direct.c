@@ -631,9 +631,6 @@ static void *worker(void *arg)
 
 /* ---------------------------------------------------------------- the settings page (web.c /api/direct) */
 
-static atomic_int running;                  /* this start is in direct mode */
-int direct_running(void) { return atomic_load(&running); }
-
 /* The time zone, to root's main.sh as clock.c hands it Home Assistant's: here the browser knew it when it saved */
 void zone_tell(void)
 {
@@ -711,7 +708,7 @@ int direct_connect(int direct)
 void direct_start(void)
 {
     pthread_condattr_t a; pthread_condattr_init(&a); pthread_condattr_setclock(&a, CLOCK_MONOTONIC); pthread_cond_init(&wake_worker, &a); pthread_condattr_destroy(&a);
-    atomic_store(&running, 1);
+    direct_runs();
     pthread_t t;
     if (pthread_create(&t, NULL, worker, NULL)) { fprintf(stderr, "direct: not available\n"); return; }
     pthread_detach(t);

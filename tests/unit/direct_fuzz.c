@@ -391,7 +391,7 @@ static void k_peer_asks(int which, char *arg)
 {
     struct buf body = { 0 }, out = { 0 }; (void)which;
     hex(&body, arg, strlen(arg));
-    peers_answer(body.p, &out); settle();
+    peers_answer(body.p, &out, direct_take); settle();
     buf_free(&body); buf_free(&out);
     write_settings();
 }
@@ -440,7 +440,7 @@ int LLVMFuzzerInitialize(int *argc, char ***argv)
     if (!mkdtemp(dir)) abort();             /* (memory: a write to a disk is waited for) */
     setenv("HASSMIC_STATE", dir, 1); setenv("TZ", "America/Toronto", 1); setenv("HASSMIC_DIRECT_PATIENCE", "100", 1);
     write_settings();
-    atomic_store(&running, 1); core_name = "Echo";
+    direct_runs(); core_name = "Echo";
     if (serve_switch(1, token)) abort();
     tools_start(&(struct tool_hooks){ { nothing, no_name, not_first }, speech_choice, services_tell });
     fuzz_radio_ready(); fuzz_later();

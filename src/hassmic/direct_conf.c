@@ -1,6 +1,7 @@
 #include "direct_conf.h"
 #include <ctype.h>
 #include <errno.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -13,6 +14,10 @@
 
 /* As read last by this thread: the worker's, or a request's to the settings page or its test, which free it (conf_free) */
 __thread struct json conf; __thread char *conf_text;
+
+static atomic_int running;                  /* this start is in direct mode */
+int  direct_running(void) { return atomic_load(&running); }
+void direct_runs(void) { atomic_store(&running, 1); }
 
 void state_path(char *out, size_t cap, const char *file)
 {

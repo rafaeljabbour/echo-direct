@@ -58,6 +58,7 @@ OWN(GLASS, "I may have heard glass breaking. Please check.")
 OWN(MOTION, "You asked me to tell you when something moves: I just noticed movement.")
 /* on the phone alone: {names} is what the user called the alarm or the timer, or several, as in "pasta, 5 min" */
 OWN(RANG_OUT, "It rang, and nobody stopped it: {names}.")
+OWN(NOT_DONE, "I reminded you several times, and nobody said it is done: {reminder}.")
 /* never said: what people say to it to end a ring, besides "stop" (direct_own.c own_ends).  Several, with commas between them */
 OWN(RING_ENDS, "be quiet, quiet, silence, enough, off, turn it off, shut up, stop it, stop the timer, stop the alarm")
 /* from another Echo */

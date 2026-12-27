@@ -69,7 +69,7 @@ Just ask; the AI picks the tool.
 |---|---|
 | Timers | "set a pasta timer for nine minutes", "how long is left?", "five more minutes" |
 | [Alarms](#alarms) | "wake me at 6:30 on weekdays", "snooze", "no alarm tomorrow", "cancel my alarm" |
-| Reminders | "remind me every other Tuesday to take the bins out", "every 90 minutes until six, remind me to take my pill" |
+| Reminders | "remind me every other Tuesday to take the bins out", "every 90 minutes until six, remind me to take my pill", "keep reminding me until I've taken it" |
 | Routines | "every weekday at seven, tell me the weather and play CBC Radio One" |
 | [Lists](#lists) | "put milk and eggs on the shopping list", "what do we need?" |
 | [Your phone](#your-phone), once set up | "send me the shopping list", "where is my phone?" |
@@ -89,6 +89,7 @@ Just ask; the AI picks the tool.
 | The Echo itself | "a bit louder", "what is not working?", "what is your address?" |
 
 - **Timers, alarms and reminders** survive a restart. A reminder that came due while the Echo was off, or while no voice could say it, is said late and with its time, up to twelve hours: "Your reminder from 15:10: ...". Without a voice it rings first. A timer or an alarm with a name says it: "Your pasta timer is done".
+- **A reminder until it is done**, if you ask for that: it is said again every ten minutes, five times at most, until you say "Alexa, I've done it". One that repeats begins anew the next time. "Stop" only ends the sentence. This is no medical device: do not rely on it for medicine you must not miss.
 - **Repeats:** on days of the week, every other week, on a day of the month ("the 31st" is the last day of a shorter month), on the first Monday or the last Friday, every year, or every few hours, with an end if you name one. The least is 30 minutes. **Plan something…** on the Overview sets all of these but the hours and the end: say those.
 - **A routine** is a request kept for later: say it, or press **Plan something…** on the Overview. It is carried out by itself, whatever was just spoken of, and each time costs what a question costs. One that you set through an [AI at home](#an-ai-at-home) is carried out by an AI at home. If the Echo cannot run it within 15 minutes, it is left out until its next time.
 - **When the answer is a question**, just answer: no wake word. To switch that off, add "Never end with a question" to the **Instructions**.
@@ -122,7 +123,7 @@ test comes. No account is needed. Several phones can use the same name.
 
 We have not tried this on phones here; it is from ntfy's documentation.
 
-- **Tell me when nobody stops an alarm or a timer** (off at first) sends a text when a ring ends by itself. It is a hint, not a safeguard: without power or the internet nothing comes.
+- **Tell me when nobody stops an alarm or a timer** (off at first) sends a text when a ring ends by itself, or when a [reminder until it is done](#what-it-can-do) was said five times for nothing. It is a hint, not a safeguard: without power or the internet nothing comes.
 - **"Sent" means that the server took the text**, not that the phone showed it. ntfy.sh takes 250 texts a day for free, of about 4,000 letters each.
 - **Look at a link before you open it.** Something the AI reads, such as a web page, could try to have a text sent. It can only go to your own phone.
 - **A server of your own**: **I have an ntfy server of my own**. For an iPhone it needs `upstream-base-url: "https://ntfy.sh"`, or texts [can take hours](https://docs.ntfy.sh/config/#ios-instant-notifications).

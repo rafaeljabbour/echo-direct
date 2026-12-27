@@ -102,13 +102,15 @@ void phone_tell(const char *text, const char *title, const char *priority)
 /* A ring that nobody stopped, where the user wants to know (state/direct-phone-rings is there) */
 static int rings_on(void) { char p[320]; state_path(p, sizeof p, "direct-phone-rings"); return !access(p, F_OK); }
 static void *rang_thread(void *text) { char room[96]; web_note(room, sizeof room); phone_tell(text, room[0] ? room : core_name, "high"); free(text); return NULL; }
-void phone_rang_out(const char *names)
+static void rang(enum own words, const char *what)
 {
     pthread_t t; char *text;
     if (!rings_on() || !phone_set() || !(text = malloc(OWN_MAX))) return;
-    own_say(text, OWN_MAX, OWN_RANG_OUT, names, NULL);
+    own_say(text, OWN_MAX, words, what, NULL);
     if (pthread_create(&t, NULL, rang_thread, text)) free(text); else pthread_detach(t);
 }
+void phone_rang_out(const char *names) { rang(OWN_RANG_OUT, names); }
+void phone_not_done(const char *reminder) { rang(OWN_NOT_DONE, reminder); }
 int phone_rings(int want)
 {
     char p[320]; state_path(p, sizeof p, "direct-phone-rings");

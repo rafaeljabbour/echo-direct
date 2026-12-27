@@ -172,7 +172,7 @@ async function homeOthers() {
 function homeTimer(t, at, buttons) {
   const signs = { timer: 'timer', alarm: 'alarm', reminder: 'bell', routine: 'refresh' }, clock = homeClock;
   const end = at + t.left_s * 1000, timer = t.kind === 'timer', name = t.text ? big(t.text) + (timer ? ' timer' : '') : big(t.kind);
-  const when = t.rings ? 'It rings now' : t.snoozed ? `Snoozed, rings again at ${clock(end)}` : timer ? `rings at ${clock(end)}` : homeWhen(end, t.repeat) + (t.with ? `, with ${t.with}` : '');
+  const when = t.rings ? 'It rings now' : t.until_done && t.snoozed ? 'Not done yet' : t.snoozed ? `Snoozed, rings again at ${clock(end)}` : timer ? `rings at ${clock(end)}` : homeWhen(end, t.repeat) + (t.with ? `, with ${t.with}` : '') + (t.until_done ? ', until it is done' : '');
   return h('div', { class: `row info home-timer${t.rings ? ' rings' : ''}`, 'data-end': String(end) }, h('span', { class: 'home-kind' }, icon(signs[t.kind])), h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, t.text && !timer ? h('span', { class: 'sr' }, `${big(t.kind)}: `) : null, name),
     h('div', { class: 'row-val' }, timer ? h('span', { class: 'home-left', 'data-end': String(end) }, homeLeft((end - Date.now()) / 1000)) : null, h('span', { class: 'row-val-sub' }, when))),
     buttons ? h('div', { class: 'ctl btns' }, buttons) : null);

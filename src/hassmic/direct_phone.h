@@ -13,6 +13,7 @@ int  phone_send(const struct phone_text *t, const struct limit *l, char *why, si
 /* By itself, to its best: tried again twice, over half a minute.  Blocks, no lock held */
 void phone_tell(const char *text, const char *title, const char *priority);
 void phone_rang_out(const char *names);     /* nobody stopped a ring: told, if the user wants that.  Any lock */
+void phone_not_done(const char *reminder);  /* the same for a reminder that was said again and again, and nobody said that it is done */
 int  phone_rings(int want);                 /* the switch for it, 0 or 1.  -1: not saved */
 
 /* The AIs' tools (direct_tools.c): one while there is a phone, the other while there is none */

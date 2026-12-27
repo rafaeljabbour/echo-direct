@@ -20,7 +20,7 @@ const phoneCard = directCard({
     row('Where is my phone?', 'The Echo makes it ring', [p(`Say “${w}, where is my phone?” A muted phone stays silent, unless you switch this on in the ntfy app’s settings:`),
       h('ul', { class: 'help phone-steps' }, h('li', {}, h('b', {}, 'iPhone'), ': “Critical alerts for max priority”'), h('li', {}, h('b', {}, 'Android'), ': “Keep alerting for highest priority”. It then rings until you find it.'))],
     send('phone ring', 'Let it ring', 'ring')),
-    dirOnOff('phone-rings', 'Tell me when nobody stops an alarm or a timer', phone.rings, 'A text once it has rung for all its time: an alarm an hour, a timer a minute. Only a hint: without the internet or power, none comes.',
+    dirOnOff('phone-rings', 'Tell me when nobody stops an alarm or a timer', phone.rings, 'A text once it has rung for all its time: an alarm an hour, a timer a minute. Also when a reminder came back five times and nobody said “done”. Only a hint: without the internet or power, none comes.',
       (want) => phonePost(`rings ${want ? 'on' : 'off'}`)));
   },
 });

@@ -248,6 +248,7 @@ def main():
         # ------------------------------------------------------------ one of an older version, which says none
         page(a, b"remember Tea."); until(lambda: notes(b) == ["Tea."], "a note for both", 5); b.stop(); b.env["HASSMIC_PEER_SPEAKS"] = "0"; b.start(ARB); together(a, b); at_ = time.strftime("%Y-%m-%dT%H:%M", time.localtime(time.time() + 7200))
         d_ = use(a, "set_reminder", echo="K\u00fcche", text="Vitamins", at=at_, repeat="FREQ=WEEKLY;INTERVAL=2;BYDAY=TH"); assert "older" in d_.get("error", "") and not timers(b), (d_, timers(b))
+        d_ = use(a, "set_reminder", echo="K\u00fcche", text="Pills", at=at_, until_done=True); assert "older" in d_.get("error", "") and not timers(b), (d_, timers(b))
         assert use(a, "set_reminder", echo="K\u00fcche", text="Pills", at=at_)["set"] and "older" in use(a, "cancel_timer", echo="K\u00fcche", number=0, kind="reminder", times="next")["error"] and len(timers(b)) == 1 and use(a, "cancel_timer", echo="K\u00fcche", number=0, kind="reminder") == {"cancelled": 1}
         assert use(a, "set_reminder", echo="K\u00fcche", text="Vitamins", at=at_)["set"] and use(a, "cancel_timer", echo="K\u00fcche", number=0, kind="reminder") == {"cancelled": 1}
         assert "older" in use(a, "set_volume", echo="K\u00fcche", how="to", amount=20, scale="percent", seconds=60)["error"] and use(a, "set_volume", echo="K\u00fcche", how="to", amount=33, scale="percent", at="", seconds=0)["volume"] == 33

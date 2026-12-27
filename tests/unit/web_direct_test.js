@@ -232,6 +232,8 @@ async function main() {
   const page = ctx.curPage; ctx.curPage = 'overview'; calls.length = 0; answer = [{ echo: 'Kitchen', timers: [pasta] }, { echo: 'Attic', why: 'it does not answer now' }, { echo: 'Hall', timers: [] }];
   ctx.d = { ...all(ai(works), part(works), part(works)), timers: [], known: 3 }; await run('dir = d, homeOthers()'); assert.deepEqual(calls.map((c) => c.slice(0, 2)), [['GET', '/api/direct-timers']]);
   const card = run('homeTimers()'); assert.match(whole(card), /Nothing is planned here\..*Kitchen Pasta timer (5:00|4:59) rings at .*Attic What is set there cannot be shown: it does not answer now\./); assert.doesNotMatch(whole(card), /Hall/); assert.deepEqual(find(card, 'button').map((b) => b.text), ['Plan something…']);
+  const pill = { ...pasta, kind: 'reminder', text: 'pill', until_done: true }, row_ = (t) => { ctx.d = t; return whole(run('homeTimer(d, Date.now())')); };
+  assert.match(row_(pill), / at .*, until it is done$/); assert.match(row_({ ...pill, snoozed: true }), /Not done yet$/); ctx.d = run('dir');
   calls.length = 0; answer = []; ctx.d = { ...ctx.d, known: 0 }; await run('dir = d, homeOthers()'); await run('homeOthers()'); assert.equal(calls.length, 1, 'an Echo alone asks nobody'); assert.match(whole(run('homeTimers()')), /Nothing is planned\. Say/); ctx.curPage = page; answer = null;
 
   // a coding agent: one line per system, which fetches this version's own program and brings the code; who is connected; and no line where the build is not published

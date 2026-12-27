@@ -13,8 +13,8 @@ void peers_node(const char *name, char node[64]);       /* the Echo that peers_n
 void peers_say(const char *name, const char *text, struct tool_call *c);
 /* TOOL as C asks for it, done at the Echo NAME; into C's B what it tells of it, or {"error"}.  SPEAKS: the version of the exchange that
  * the request needs, 0 any; an Echo of an earlier one is not asked: it would do something else.  2: days as a list, and one that is gone known by its mark.
- * 3: a repeat as a rule (direct_repeat.h).  4: cancel_timer for the next time alone, which one before it takes for all.  5 (PEERS_SPEAK): set_volume until some time,
- * which one before it takes for good */
+ * 3: a repeat as a rule (direct_repeat.h).  4: cancel_timer for the next time alone, which one before it takes for all.  5 (PEERS_SPEAK): set_volume until some time, which
+ * one before it takes for good, and a reminder until it is done, which it says once */
 #define PEERS_SPEAK 5
 void peers_tool(const char *name, const char *tool, int speaks, struct tool_call *c);
 /* The same at all others, all asked at the same time, for 4 s at most: into B a member ",<name>: what it tells" for each, {"error"} also for one that was there

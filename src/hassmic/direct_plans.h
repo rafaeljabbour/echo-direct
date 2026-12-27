@@ -8,7 +8,7 @@
 struct plans_hooks { void (*due)(void); int (*voice)(const char *text, struct buf *pcm); int (*first)(const struct buf *pcm); };
 void plans_start(const struct plans_hooks *h);
 /* What the Echo says by itself once it is free: one queue, any thread, core_lock not held.  A reminder comes by its time, and is in
- * state/ until it was said; so does a routine, which is not said but asked of the usual AI, whose answer is said; an alarm rings, and is said only when it was missed; an alert (said twice; rings when there is no voice), a note, what another Echo announces and what a
+ * state/ until it was said, or, if the user wants that, until they say that it is done; so does a routine, which is not said but asked of the usual AI, whose answer is said; an alarm rings, and is said only when it was missed; an alert (said twice; rings when there is no voice), a note, what another Echo announces and what a
  * program has said are said first, and a restart forgets them.  What was said or rang can be asked for later (past_aside) */
 enum item_kind { ITEM_TIMER, ITEM_REMINDER, ITEM_ROUTINE, ITEM_ALARM, ITEM_ALERT, ITEM_NOTE, ITEM_ANNOUNCED, ITEM_PROGRAM };      /* (the first four as numbers in state/) */
 void plans_say(enum item_kind kind, const char *text, int home, int outside);      /* HOME: an AI at home gave the words; OUTSIDE: after text from outside, or a program did (direct_call.h) */

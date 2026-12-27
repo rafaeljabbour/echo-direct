@@ -5,6 +5,7 @@ import array, json, math, os, re, signal, struct, sys, tempfile, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from fake_direct_faults import ROOT, Echo, play, text, use
+from fake_direct_phone import Ntfy, setting
 from webclient import SLOW, Browser
 
 WEEK = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"]; DAILY = "FREQ=DAILY"; on = lambda *days: "FREQ=WEEKLY;BYDAY=" + ",".join(days)        # how it comes again, as the AIs, the page and the file have it
@@ -530,4 +531,35 @@ def stepped(port):
     finally: e.proc.kill()
 
 
-if __name__ == "__main__": play([rings, quiet, named, snooze, change, repeats, missed, clocks, busy, talk, stepped, radio, nowhere, mute, hush, breaks, others, ring, skip, shown, until, nights], 26800)
+def until_done(port):
+    """A reminder that is said again until somebody says it is done, in Do not disturb as any other"""
+    script = []; e = Clock(port, lambda service, j: script.pop(0) if script else text("Fine."), config="do_not_disturb=on\n"); ntfy = Ntfy(); PILL = "Here's your reminder: pill. Again: pill."
+    def say(words, name, **args): script[:] = [use(name, **args)]; e.ask(words); return json.loads(e.asked()[1]["messages"][-1]["content"][0]["content"])
+    def times(what=PILL): return len([w for w in e.said() if w == what])
+    def soon(**more):
+        """the ten minutes are over, in the middle of which the Echo was started again"""
+        t, = e.left(); assert 590 < t["snoozed"] - time.time() <= 600, t; e.stop(signal.SIGKILL); e.seen.clear(); e.write("direct-timers.json", json.dumps([{**t, "snoozed": int(time.time()) + 1, **more}])); e.start()
+    def waits(said): e.until(lambda: e.left() and e.left()[0]["said"] == said and e.left()[0]["snoozed"], f"that it was said, {said}"); time.sleep(0.4); assert times() == 1, e.said()
+    at = time.strftime("%Y-%m-%dT%H:%M", time.localtime(time.time() + 7200))
+    try:
+        setting(e, ntfy.at); assert e.browser.call("POST", "/api/phone", b"rings on")[0] == 200
+        assert "carry_out" in say("Do it until done.", "set_reminder", text="x", at=at, until_done=True, carry_out=True)["error"] and not e.page()["timers"]
+        a = say("Keep reminding me.", "set_reminder", text="pill", at=at, repeat=DAILY, until_done=True); assert a["until_done"], a; x, = say("What is set?", "list_timers")["here"]["timers_and_reminders"]; assert x["until_done"] and "waits_for_done" not in x and e.page()["timers"][0]["until_done"], x
+        say("And the bins.", "set_reminder", text="bins", at=at); assert [t.get("until_done") for t in e.left()] == [1, None] and say("Not the bins.", "cancel_timer", number=2, kind="reminder", times="all") == {"cancelled": 1}
+        yield "set when the user wants it, listed and on the page; not for a routine, and no other reminder has it"
+        due = int(time.time()) + 1; e.stop(); t = {**e.left()[0], "due": due, "minute": time.localtime(due).tm_hour * 60 + time.localtime(due).tm_min}; e.seen.clear(); e.write("direct-timers.json", json.dumps([t])); e.start(); waits(1); soon(); waits(2); assert e.left()[0]["due"] == due, e.left()
+        yield "said, and ten minutes later again, over a restart"
+        x, = say("What is set?", "list_timers")["here"]["timers_and_reminders"]; assert x["waits_for_done"], x; a = say("I took it.", "cancel_timer", number=1, kind="reminder", times="all"); t, = e.left()
+        assert a["still_set"][0]["comes_again"] and not t["snoozed"] and not t["said"] and t["until_done"] and abs(t["due"] - due - 86400) <= 3600 + 60, (a, t); assert not ntfy.got
+        yield "done: it ends for today, and begins anew tomorrow"
+        e.stop(); e.seen.clear(); e.write("direct-timers.json", json.dumps([{**t, "due": int(time.time()) + 1}])); e.start(); waits(1); soon(said=4); waits(5); assert not ntfy.got; soon(); e.until(lambda: ntfy.got, "a text"); e.until(lambda: e.left()[0]["due"] > time.time() + 80000, "its next day"); time.sleep(0.6)
+        assert [g[1] for g in ntfy.got] == ["I reminded you several times, and nobody said it is done: pill."] and not e.said() and not e.left()[0]["said"] and not e.left()[0]["snoozed"], (ntfy.got, e.said(), e.left())
+        yield "nobody answers: five times, then one text to the phone and silence until tomorrow"
+        voice = e.conf["speak"]["url"]; e.stop(); e.conf["speak"]["url"] = "http://127.0.0.1:9"; e.configure(); e.seen.clear(); e.write("direct-timers.json", json.dumps([{"number": 1, "reminder": 1, "total": 0, "due": int(time.time()) + 1, "text": "pill", "until_done": 1}])); e.start()
+        e.until(lambda: "pill rings" in e.log() and e.left()[0].get("unsaid"), "the ring"); assert not e.left()[0]["said"]; e.stop(); e.conf["speak"]["url"] = voice; e.configure(); e.start(); waits(1)
+        assert say("Done.", "cancel_timer", number=1, kind="reminder", times="all")["stopped"] and not e.left(); yield "without a voice it does not count as said; one for once is gone when it is done"
+    except BaseException: print(e.log()[-3000:]); raise
+    finally: e.proc.kill()
+
+
+if __name__ == "__main__": play([rings, quiet, named, snooze, change, repeats, missed, clocks, busy, talk, stepped, radio, nowhere, mute, hush, breaks, others, ring, skip, shown, until, nights, until_done], 26800)

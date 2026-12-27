@@ -2,6 +2,14 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-27 — A reminder until it is done
+
+- **"Remind me at eight to take my pill, and keep reminding me until I've done it."** It is said again every ten minutes, five times at most. "Alexa, I took it" ends it.
+  One that repeats begins anew the next time. All other reminders are said once, as before.
+- **Nobody answered?** With [your phone](docs/direct.md#your-phone) set up and **Tell me when nobody stops an alarm or a timer** switched on, a text comes ten minutes after the last time.
+- It goes on after a restart, and the Overview shows "Not done yet". It is no medical device: do not rely on it for medicine you must not miss.
+- Tried with a pretend Echo, not yet aloud on a real one.
+
 ## 2026-12-27 — "What is the next step?" after ten minutes
 
 - **A conversation is kept for half an hour**, not five minutes. Asked for the next step of a recipe ten minutes later, a real Echo 2 no longer knew what was cooking. So more of what was said goes along with a question that comes late.

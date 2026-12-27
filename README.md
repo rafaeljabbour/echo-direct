@@ -1,15 +1,17 @@
-# Echo Direct: control your coding agents from an Amazon Echo
+# Echo Direct: control your coding agents by voice, from an old Amazon Echo
 
 <a href="https://github.com/rafaeljabbour/echo-direct/releases/latest"><img src="docs/img/echo-direct-loop.webp" width="830" alt="Animation: an Echo on a shelf says 'The agent in shop wants to run npm test. Say: allow 47, or deny.' Somebody in the next room answers 'Alexa, allow 47', and the agent goes on"></a>
 <br><sub>An animation. [With sound, 48 seconds](https://github.com/rafaeljabbour/agents-on-alexa/releases/download/v0.1.0/agents-on-alexa.mp4)</sub>
 
-**Run your coding agents by voice, from across the room.** You say "Alexa", then:
+**Your coding agent asks you out loud, and you answer from the couch.** You say "Alexa", then:
 
 - **"What are my agents doing?"** It tells you who works, who waits for you, and who is done.
 - **"Ask shop to fix the failing test."** It says the task back, and at your "start 31" the agent goes to work. You first name [the projects](docs/wiki/Coding-agents.md#tasks-by-voice) it may do this in.
 - **It speaks up when one is stuck.** "The agent in shop wants to run npm test. Say: allow 47, or deny." You say "Alexa, allow 47".
 
-Tried with Claude Code. Codex should work too, but I haven't tried it. [How it works](docs/wiki/Coding-agents.md), and [a skill](https://github.com/rafaeljabbour/agents-on-alexa) that teaches your agent when to speak up.
+Works with Claude Code. Codex is built in, but nobody has run it yet: [tell me](https://github.com/rafaeljabbour/echo-direct/discussions) if you do. [How it works](docs/wiki/Coding-agents.md), and [a skill](https://github.com/rafaeljabbour/agents-on-alexa) that teaches your agent when to speak up.
+
+**What it takes:** an Echo [from this list](#supported-echos) that you unlock yourself, and a key for an AI. Gemini's free one will do. A Claude or ChatGPT plan alone is not a key.
 
 **It is a whole voice assistant, too.** Echos have really good hardware, but Alexa's AI is bad. So this keeps the hardware and swaps out the AI: Claude, ChatGPT, Gemini or a model on your own server.
 

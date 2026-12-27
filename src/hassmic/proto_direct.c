@@ -29,6 +29,7 @@
 #include "direct_peers.h"
 #include "direct_phone.h"
 #include "direct_radio.h"
+#include "mass.h"
 #include "direct_serve.h"
 #include "direct_usage.h"
 #include "direct_calendar.h"
@@ -2335,6 +2336,7 @@ void direct_start(void)
     tools_start(&(struct tool_hooks){ { due, name_voice, name_first }, speech_choice, services_tell });
     sense_start();
     radio_begin();
+    mass_start();                           /* music by name, once the page has its address (direct_music.c); no session without */
     update_start(NULL, UPDATE_RELEASE, 24 * 3600);          /* it offers a new version on the page, and installs none by itself */
     pthread_mutex_lock(&core_lock);
     sntp_enabled(1);                        /* no Home Assistant gives the time, and certificates need it */

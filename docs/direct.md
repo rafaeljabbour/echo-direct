@@ -102,6 +102,8 @@ The AI chooses these by itself; just ask. They run on the Echo ([`direct_tools.c
 | Volume | "A bit louder" |
 | Internet radio (below) | "Play some jazz radio", "Play CBC Radio One", "Next station", "Stop the radio" |
 | [Podcasts](#podcasts) and the news | "Play the latest Daily", "Back thirty seconds", "The episode before", "Go on where I was", "Play the news" |
+| [Sounds to sleep by](#sleep-sounds-and-the-sleep-timer), and an end for any music | "Play rain for an hour", "White noise", "Stop in 30 minutes" |
+| [Music by name](#music-assistant), if you have Music Assistant | "Play Kind of Blue", "Play some jazz in the kitchen", "Play it here too", "What is this?" |
 | Music that already plays, from a phone or Music Assistant | "Skip this one" |
 | The web, once you added [web search](#connections) | "Who won the match last night?" |
 | Bluetooth: pairing and disconnecting | "Let my phone connect", "Disconnect my phone" |
@@ -334,6 +336,19 @@ use without a key, reads the show's own list of episodes and plays them itself
 **What plays:** MP3, which all of 177 popular shows from eight countries use (2026-12-26). Shows with pictures, and those that are only in one company's app,
 do not. A few services put other advertisements into the file each time it is fetched; "where I was" can then be off by their length.
 
+## Sleep sounds and the sleep timer
+
+**"Play rain"**, "white noise for an hour", "the sound of the sea". There are five: white, pink and brown noise, rain and the sea. The Echo makes them as they play
+([`direct_noise.c`](../src/hassmic/direct_noise.c)): nothing is fetched, nothing repeats, and there is no seam to hear. To be asked for, they still need the services that hear and answer you; the buttons
+in the **Radio & podcasts** card do not.
+
+- They are quieter than music (-26 LUFS; music is often at -14), all five about equally loud, and come up over three seconds. "Next" goes to the next one.
+- Otherwise they are like the radio: quieter while you talk to the Echo or a timer rings, paused for a call, ended by "stop", the action button or other music. The ring stays dark, also with music
+  effects switched on.
+
+**"Stop in 30 minutes"** goes for whatever plays: these sounds, the radio, a podcast, Music Assistant or a phone. Over the last 20 seconds it fades out, then it is paused, and "go on" goes on with it. What you
+play in the meantime ends at that time too. "Stop", or a minute of silence, ends the timer; "play on without a timer" does as well.
+
 ## What it notices by itself
 
 The **Senses** card on the AI page shows them and has their switches. These are the same settings as under Features.
@@ -359,6 +374,16 @@ CO alarms.
 [Music Assistant](https://www.music-assistant.io) (Spotify and other services, your own files) finds the Echo by itself and
 asks once for its pairing token. **Music & Bluetooth > Pair with Music Assistant > Show token** has it. Whoever has the
 token can play music on the Echo.
+
+**Music by name.** For "play Kind of Blue" the Echo needs a token the other way round, from Music Assistant: there, open your profile, **Long-lived tokens**, **Create**, and
+paste it under **Music & Bluetooth > Music by name > Connect…**. From then on the AIs can use your library and services ([`direct_music.c`](../src/hassmic/direct_music.c)):
+
+- **"Play Kind of Blue by Miles Davis", "play some jazz in the kitchen", "put on my running playlist".** The rooms are the speakers in Music Assistant, by their names there. Without a room it plays on the
+  Echo you talk to.
+- **"Play it here too", "move it to the living room", "stop it in the kitchen".** Speakers that Music Assistant cannot play together, it leaves out, and the AI says so.
+- **"What is this?", "skip", "go on".**
+- When Music Assistant has nothing of that name, the AI says so and nothing changes. When something else fits, it plays that and says what it is.
+- If Home Assistant is connected too, its own tool for finding music (`HassMediaSearchAndPlay`) is not offered as long as this one is there: with two, an AI takes now one, now the other. Its other tools stay.
 
 ## Connections
 
@@ -625,6 +650,7 @@ Or ask the Echo: "**What is not working?**" It says which services did not answe
   90 days. Then the Echo fetches the list of episodes and the episode from the show's own servers, often through a service that counts listeners for it. They
   see your internet address and which episode, as with any podcast app; the Echo sends no name or number of its own. What you heard and where you stopped
   stays on the Echo (`state/direct-podcasts.json`), but the AI is told the title when you ask for one.
+- For music by name, the words go to your Music Assistant, and from there to the services you use in it. The names of its speakers go with every question to the AI that is asked.
 - What a connected service's tools return, such as the names and states of your devices, goes to the AI that was asked, and
   so do the names and descriptions of its tools with every question. What the AI asks a tool for goes to that service.
 - The name of a timer or an alarm goes to the speaking service 20 seconds before it rings, as one short sentence. The sound of it stays in memory and is gone afterwards.
@@ -710,7 +736,9 @@ before 2026-12-26 still asks the original project: update it once [from the PC](
 `tests/fake_direct_speak.py` speaking and listening at OpenAI and Gemini, retired models and voices;
 `tests/fake_direct_along.py` answers that are said while they are written, and how soon the Echo begins (`pace`);
 `tests/fake_direct_long.py` long answers, the silence between their pieces, and what counts as said;
-`tests/fake_direct_radio.py` the radio and podcasts;
+`tests/fake_direct_radio.py` the radio, podcasts, sleep sounds and the sleep timer;
+`tests/unit/direct_noise_test.c` ten minutes of each sleep sound: their level and spectrum;
+`tests/fake_direct_music.py` music by name, against a stand-in of Music Assistant;
 `tests/fake_direct_senses.py` the senses, the alarms and what they tell;
 `tests/fake_direct_phone.py` texts to the phone;
 `tests/fake_direct_connect.py` the connections;

@@ -16,6 +16,7 @@ enum tool_style { TOOLS_CHAT, TOOLS_CLAUDE, TOOLS_OPENAI, TOOLS_GEMINI, TOOLS_MC
 enum tool_user { FOR_TURN = 1, FOR_LIVE = 2, FOR_PROGRAM = 4, FOR_LEARNING = 8 };
 void tool_put(struct buf *b, enum tool_style s, const char *name, const char *about, const char *params);     /* ABOUT: a JSON string, PARAMS: JSON Schema */
 void tools_list(struct buf *b, enum tool_style s, enum tool_user u);     /* U's, commas between: the inside of an array */
+int  tools_replace(const char *name, enum tool_user u);  /* one of them does what a connected service's tool NAME does */
 int  tools_have(const char *name, enum tool_user u);    /* NAME is among them */
 const char *tools_aloud(const char *text);  /* somebody else has TEXT said here, once the Echo is free: NULL, or why not */
 /* runs NAME for U (0: one that was given no tools), LENT the connected services' tools or not, with the arguments ARGS (token of an object

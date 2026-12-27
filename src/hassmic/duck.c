@@ -33,6 +33,7 @@
 #include "logread.h"
 #include "arb.h"
 #include "core.h"
+#include "settings.h"
 #include <pthread.h>
 #include <stdatomic.h>
 #include <stdint.h>
@@ -223,8 +224,36 @@ void duck_message(const unsigned char from[8], const char *node, const unsigned 
     else if (done) LOGT(LOG_ARBITRATION, "duck: %s is done, music back\n", who);
 }
 
+static atomic_int rings;
+void duck_ring(int on) { atomic_store(&rings, on); }
+
 int duck_active(void)
 {
-    if (core_state() != IDLE) return 1;
+    if (core_state() != IDLE || atomic_load(&rings)) return 1;
     return atomic_load(&on) && mono_ms() < atomic_load(&until);
+}
+
+#define FADE_MS 20000
+#define TAIL_MS 2000                        /* still silent after the end: what plays takes a moment to hear of its pause */
+static _Atomic long long sleep_at, slept_at;        /* monotonic ms: when the music goes off, when it did last; 0 never */
+void duck_sleep(int secs) { atomic_store(&sleep_at, secs > 0 ? mono_ms() + secs * 1000LL : 0); }
+int duck_sleep_left(void)
+{
+    long long at = atomic_load(&sleep_at), left = at ? at - mono_ms() : 0;
+    return left > 0 ? (int)((left + 999) / 1000) : at ? 1 : 0;
+}
+int duck_sleep_over(void)
+{
+    long long at = atomic_load(&sleep_at), now = mono_ms();
+    if (!at || now < at) return 0;
+    atomic_store(&slept_at, now);
+    return atomic_compare_exchange_strong(&sleep_at, &at, 0);       /* (set anew just now: that one counts) */
+}
+
+float duck_gain(void)
+{
+    long long at = atomic_load(&sleep_at), off = atomic_load(&slept_at), now = at || off ? mono_ms() : 0; float g = duck_active() ? settings_duck_gain() : 1;
+    if (off && now < off + TAIL_MS) return 0;
+    if (at && at - now < FADE_MS) { const float left = at > now ? (float)(at - now) / FADE_MS : 0; g *= left * left; }
+    return g;
 }

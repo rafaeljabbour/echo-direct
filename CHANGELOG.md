@@ -2,6 +2,19 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-26 — "Play rain for an hour"
+
+- **Sounds to sleep by, without Home Assistant: white, pink and brown noise, rain and the sea.** "Play rain", "white noise for an hour", "next". The Echo makes them itself, so they never repeat, need no
+  recording and no download. The **Radio & podcasts** card on the AI page has a button for each.
+- **"Stop in 30 minutes" works for whatever plays**: the radio, a podcast, Music Assistant, a phone. The music fades out over the last 20 seconds and is paused.
+
+## 2026-12-26 — "Play Kind of Blue in the kitchen"
+
+- **Without Home Assistant, the AIs find and play music by name now**, if you have Music Assistant: an artist, an album, a song, a playlist or a kind of music. "Play it here too", "move it to the living
+  room", "what is this?" and "skip" work as well, with the rooms named as in Music Assistant. When it finds something else than you asked for, the AI says so.
+- It needs a token of Music Assistant: **Music & Bluetooth > Music by name > Connect…**, on every Echo that is to have it. Until now only an Echo Show had a use for one.
+- **Music gives way to a ringing timer or alarm, wherever it comes from.** Until now only the radio got quieter; music from Music Assistant, a phone or a plugin played on over the ring.
+
 ## 2026-12-26 — A little longer to go on
 
 - **You are cut off less often when you pause in the middle of a sentence, and the answer comes as soon as before.** A pause of 0.7 seconds ended a request, though your words so far were still being written down.

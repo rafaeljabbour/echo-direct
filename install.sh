@@ -37,8 +37,10 @@ main() {
         case $(stat -f -c %T "${dir%/*}" 2> /dev/null) in
         tmpfs|ramfs|overlayfs)
             printf '\n  %s\n' "! $dir seems to be in this PC's memory, as on a live USB stick: a restart of the PC" \
-                "  deletes it, with the key your Echo takes updates with. Better on a second drive, formatted as ext4:" \
-                "  press Ctrl-C, put ECHO_DIRECT_DIR=/media/<the drive>/echo-direct before \"bash\", and start again."
+                "  deletes it, with the key your Echo takes updates with." \
+                "  An Echo Show needs a second drive (7 GB, formatted as ext4): press Ctrl-C, put" \
+                "  ECHO_DIRECT_DIR=/media/<the drive>/echo-direct before \"bash\", and start again." \
+                "  Any other Echo: go on, and copy secrets/update.key from there to another stick before you shut down."
             if { : < /dev/tty; } 2> /dev/null; then printf '\n  Enter: go on anyway '; read -r _ < /dev/tty; fi;;
         esac
         echo "  Echo Direct ${tag#v}, into $dir: downloading, about 16 MB"

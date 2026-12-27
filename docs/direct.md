@@ -46,7 +46,7 @@ and no personal data of children under 13. Anthropic has [guidelines for organiz
 
 **About half a cent** with the suggested models, so about 4 dollars a month for 30 questions a day. Most of that is the voice: a long answer costs more.
 With Claude Sonnet 5.6 a question is about 1.1 cents, with Opus 5.6 about 1.9. One that looks something up, such as the weather, asks the AI twice (a timer or the volume mostly once), and
-[live conversations](#live-conversations) cost more. Gemini, once you pay for it, is nearer to one cent.
+[live conversations](#live-conversations) cost more. Gemini, once you pay for it, is nearer to one cent; on January 1, 2027 Google [doubles the price](https://ai.google.dev/gemini-api/docs/pricing) of Gemini 3.8 Flash.
 
 **You may have paid already:** Claude Max, Ultra and Team, and ChatGPT Pro and Business, come with monthly credits for keys like the Echo's.
 You claim them once: [Claude](https://platform.claude.com/docs/en/about-claude/api-credits-for-subscribers), [ChatGPT](https://developers.openai.com/api/docs/guides/chatgpt-api-credits). The other plans have none. ChatGPT's page does not say whether its services for hearing and speaking count. (Read on 2026-12-27.)

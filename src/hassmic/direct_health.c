@@ -78,7 +78,7 @@ void did_go(struct use u, enum trouble t, long ms)
     if (new) {                              /* (not after every question: it is flash) */
         struct buf b = { 0 };
         for (i = 0; i < ntried; i++) {
-            for (int k = 0; k < 16; k++) snprintf(hex + 2 * k, 3, "%02x", tried[i].id[k]);
+            hex_of(hex, tried[i].id, 16);
             puts_(&b, hex); puts_(&b, " "); puts_(&b, troubles[tried[i].what].id);
             putf(&b, " %s %s\n", tried[i].instead.model[0] ? tried[i].instead.model : "-", tried[i].instead.voice[0] ? tried[i].instead.voice : "-");
         }

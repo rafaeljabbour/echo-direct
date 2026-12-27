@@ -8,6 +8,7 @@ void put(struct buf *b, const void *d, size_t n);
 void puts_(struct buf *b, const char *s);
 void put_pair(struct buf *b, const char *key, const char *v);     /* ,"KEY":"V" */
 void put_json(struct buf *b, const char *s);        /* as a JSON string, quotes included */
+void hex_of(char *out, const void *d, size_t n);     /* the N bytes at D in hex: 2 N characters and their end */
 void put_error(struct buf *b, const char *why);       /* {"error":"WHY"}, as a tool answers that could not do it */
 void putf(struct buf *b, const char *fmt, ...) __attribute__((format(printf, 2, 3)));      /* at most 500 bytes */
 void buf_free(struct buf *b);

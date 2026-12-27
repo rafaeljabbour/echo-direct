@@ -20,7 +20,7 @@ static void mark(const char *text, char out[ENTRY_MARK])
     crypto_blake2b_init(&sum, sizeof h);
     for (; *text; text++) { uint8_t c = (uint8_t)(*text >= 'A' && *text <= 'Z' ? *text + 32 : *text); crypto_blake2b_update(&sum, &c, 1); }      /* (of any length: what is looked for may be longer than an entry) */
     crypto_blake2b_final(&sum, h); out[0] = '#';
-    for (int k = 0; k < 8; k++) snprintf(out + 1 + 2 * k, 3, "%02x", h[k]);
+    hex_of(out + 1, h, 8);
 }
 static void marked(struct entry *x) { mark(x->text, x->mark); if (x->gone) memcpy(x->text, x->mark, ENTRY_MARK); }
 static int by_mark(const struct shared *s, const char *m) { int i = 0; while (i < s->n && strcmp(s->e[i].mark, m)) i++; return i < s->n ? i : -1; }
@@ -112,7 +112,7 @@ void shared_sum(struct shared *s, char out[SHARED_SUM])
         crypto_blake2b(one, sizeof one, (const uint8_t *)t, (size_t)l); for (int k = 0; k < 8; k++) all[k] ^= one[k];
     }
     shared_close(s);
-    for (int k = 0; k < 8; k++) snprintf(out + 2 * k, 3, "%02x", all[k]);
+    hex_of(out, all, 8);
 }
 int shared_give(struct shared *s, struct buf *b, const struct json *j, int list, int gone, size_t most)
 {

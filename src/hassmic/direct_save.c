@@ -35,7 +35,7 @@ static int fresh_id(char id[17])            /* a word nothing had before: 0, or 
 {
     uint8_t r[8]; FILE *f = fopen("/dev/urandom", "rb"); int ok = f && fread(r, sizeof r, 1, f) == 1;
     if (f) fclose(f);
-    for (int i = 0; ok && i < 8; i++) snprintf(id + 2 * i, 3, "%02x", r[i]);
+    if (ok) hex_of(id, r, sizeof r);
     return ok ? 0 : -1;
 }
 

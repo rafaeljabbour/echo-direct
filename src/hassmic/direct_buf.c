@@ -79,4 +79,5 @@ const char *field_str(const struct json *j, int obj, const char *key, const char
 }
 
 void put_pair(struct buf *b, const char *key, const char *v) { puts_(b, ",\""); puts_(b, key); puts_(b, "\":"); put_json(b, v); }
+void hex_of(char *out, const void *d, size_t n) { for (size_t i = 0; i < n; i++) snprintf(out + 2 * i, 3, "%02x", ((const unsigned char *)d)[i]); }
 void put_error(struct buf *b, const char *why) { puts_(b, "{\"error\":"); put_json(b, why); puts_(b, "}"); }

@@ -351,7 +351,7 @@ void peers_give(const char *settings, struct buf *b)
  * matter once it is right.  What was taken is remembered until FLOOR has passed it: with a clock that was put back that is
  * longer, and with 32 remembered nothing more is taken */
 static long long began_ms, floor_; static struct { uint8_t nonce[NONCE]; long long at; } taken[32];       /* lock */
-__attribute__((constructor)) static void began_now(void) { uint8_t r[RUN / 2]; began_ms = limit_now(); ws_random(r, sizeof r); for (size_t i = 0; i < sizeof r; i++) snprintf(our_run + 2 * i, 3, "%02x", r[i]); }
+__attribute__((constructor)) static void began_now(void) { uint8_t r[RUN / 2]; began_ms = limit_now(); ws_random(r, sizeof r); hex_of(our_run, r, sizeof r); }
 static int first_time(const uint8_t nonce[NONCE], long long at, long long now)
 {
     int free_ = -1, first = 1;

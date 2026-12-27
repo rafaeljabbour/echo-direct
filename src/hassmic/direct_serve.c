@@ -64,12 +64,11 @@ static int joined;                          /* how many did since the start: the
 static void hash_of(const char *token, char hex[65])
 {
     uint8_t h[32]; crypto_blake2b(h, sizeof h, (const uint8_t *)token, strlen(token));
-    for (int i = 0; i < 32; i++) snprintf(hex + 2 * i, 3, "%02x", h[i]);
+    hex_of(hex, h, sizeof h);
 }
 static void fresh(char token[SERVE_TOKEN])
 {
-    uint8_t raw[16]; ws_random(raw, sizeof raw); int n = snprintf(token, SERVE_TOKEN, "echo_");
-    for (size_t i = 0; i < sizeof raw; i++) n += snprintf(token + n, SERVE_TOKEN - (size_t)n, "%02x", raw[i]);
+    uint8_t raw[16]; ws_random(raw, sizeof raw); hex_of(token + snprintf(token, SERVE_TOKEN, "echo_"), raw, sizeof raw);
 }
 static void kept(char all[KEPT]) { char p[300]; state_path(p, sizeof p, "direct-serve"); FILE *f = fopen(p, "r"); size_t n = f ? fread(all, 1, KEPT - 1, f) : 0; if (f) fclose(f); all[n] = 0; }
 static const char *name_of(const char *line) { return line[64] ? line + 65 : ""; }
@@ -157,7 +156,7 @@ static void mac_of(const uint8_t key[32], const char *const part[], int parts, c
 static int sign(struct served *q, int status, const struct buf *out)        /* STATUS, and the answer has its proof */
 {
     uint8_t mac[16]; char code[8]; snprintf(code, sizeof code, "%d", status);
-    if (q->nonce[0] && !out->bad) { mac_of(q->key, (const char *const[]){ "hassmic program answer 1", q->nonce, code }, 3, out->p ? out->p : "", out->n, mac); for (int i = 0; i < 16; i++) snprintf(q->sign + 2 * i, 3, "%02x", mac[i]); }
+    if (q->nonce[0] && !out->bad) { mac_of(q->key, (const char *const[]){ "hassmic program answer 1", q->nonce, code }, 3, out->p ? out->p : "", out->n, mac); hex_of(q->sign, mac, 16); }
     crypto_wipe(q->key, sizeof q->key);
     return status;
 }
@@ -175,7 +174,7 @@ static int proven(struct served *q, char name[64], struct buf *out)
     }
     crypto_wipe(all, sizeof all);
     pthread_mutex_lock(&lock);
-    if (!start[0]) { uint8_t raw[8]; ws_random(raw, sizeof raw); for (int i = 0; i < 8; i++) snprintf(start + 2 * i, 3, "%02x", raw[i]); }
+    if (!start[0]) { uint8_t raw[8]; ws_random(raw, sizeof raw); hex_of(start, raw, sizeof raw); }
     if (who) {
         unsigned long long c = strtoull(count, &end, 10), back; int i = 0, spare = -1;
         for (; i < MCP_CONNS && strcmp(counts[i].name, name); i++) if (!counts[i].name[0]) spare = i;
@@ -244,7 +243,7 @@ static int join(const struct served *q, const struct json *j, int params, struct
     if (direct_connection(title, url, 1, why, cap)) return -1;
     crypto_blake2b_keyed_init(&c, 32, q->key, 32); crypto_blake2b_update(&c, (const uint8_t *)"hassmic program key 1\n", 22);
     crypto_blake2b_update(&c, (const uint8_t *)q->nonce, strlen(q->nonce)); crypto_blake2b_final(&c, key);
-    for (int i = 0; i < 32; i++) snprintf(hex + 2 * i, 3, "%02x", key[i]);
+    hex_of(hex, key, 32);
     int bad = keep(title, hex); crypto_wipe(key, sizeof key); crypto_wipe(hex, sizeof hex);
     if (bad) { snprintf(why, cap, "the Echo could not save it"); return -1; }
     held_end(title);                        /* (one of that name from before has no key any more: it waits no longer, and nothing waits for it) */

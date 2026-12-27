@@ -2,6 +2,13 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-27 — "What was that?"
+
+- **Ask what the Echo just said, or what you missed.** The last ten things it said or rang for by itself, a reminder, a timer, an announcement, a routine's answer or a coding agent's message, can be told once more,
+  each with its time. "Did you remind me of the pills?" works too, and in any room.
+- They are kept for a day and in memory only, so a restart forgets them. **Forget all…** under **Past conversations** deletes them too, and with that switched off nothing is kept.
+- What an AI at home said by itself is told only by an AI at home, and what came from a web page or another program still counts as text from outside.
+
 ## 2026-12-27 — The kitchen timer, asked from the bedroom
 
 - **Every paired Echo knows what is set in the whole home.** "How long is left on the kitchen timer?" works in any room, and the Overview of each Echo shows the timers, alarms and reminders of the others under their

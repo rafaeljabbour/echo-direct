@@ -120,4 +120,21 @@ def lists(port):
     finally: echo.proc.kill()
 
 
-if __name__ == "__main__": play([noticed, past, lists], 26700)
+def aside(port):
+    """What the Echo said or rang for by itself: "what was that?" (direct_past.c past_aside)"""
+    script = []; echo = Echo(port, lambda service, j: script.pop(0) if script else text("A cat walks into a bar."))
+    def look(): script[:] = [use("past_conversations", search="elephant"), text("That one.")]; r = echo.ask("What was that?")[0]; echo.idle(); return [(x["kind"], x["text"]) for x in told(r[1])[-1]["here"]["said_by_itself"]]
+    def rings(): echo.until(lambda: not echo.page()["timers"], "the ring"); assert post(echo, "ring stop")[0] in (200, 400)
+    try:
+        now = int(time.time()); echo.stop(); plan = [(1, f"Nothing {i}", -60 + i) for i in range(9)] + [(1, "take the pills", -20), (2, "tell me a joke", -10), (0, "", 12)]
+        echo.write("direct-timers.json", json.dumps([{"number": i + 1, "reminder": kind, "total": 60, "due": now + due, "text": words} for i, (kind, words, due) in enumerate(plan)])); echo.start(); rings()
+        a = look(); assert ("routine", "A cat walks into a bar.") in a and ("reminder", "take the pills") in a and ("timer", "") in a and len(a) == 10 and ("reminder", "Nothing 1") not in a and a[-1] == ("reminder", "Nothing 2"), a
+        yield "the last ten things that it said or rang for by itself are told when somebody asks what that was: reminders, a routine's answer, a timer"
+        assert not any("pills" in open(echo.f(n), errors="replace").read() for n in os.listdir(echo.state) if n.startswith("direct-")), "kept in a file"
+        post(echo, "past forget"); assert look() == []; post(echo, "past off"); script[:] = [use("set_timer", seconds=1, label="egg"), text("Set.")]; echo.ask("An egg."); rings(); post(echo, "past on"); assert look() == []
+        yield "in memory only; forgotten with the past conversations, and with those off nothing of it is kept"
+    except BaseException: print(echo.log()[-3000:]); raise
+    finally: echo.proc.kill()
+
+
+if __name__ == "__main__": play([noticed, past, aside, lists], 26700)

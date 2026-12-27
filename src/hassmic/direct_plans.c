@@ -19,6 +19,7 @@
 #include "core.h"
 #include "direct_own.h"
 #include "direct_buf.h"
+#include "direct_past.h"
 #include "direct_radio.h"
 #include "direct_repeat.h"
 #include "direct_talk.h"
@@ -52,16 +53,19 @@ static const char *const days[] = { "sun", "mon", "tue", "wed", "thu", "fri", "s
 /* What there is to know of each kind.  name: the user's own, which are saved, listed and can be cancelled; NULL: the Echo's, forgotten by a restart.  rings: at its
  * time, else it is said.  ring_s: how late it may begin to ring, later it is said instead.  on_s: how long it rings at most.  late_s: how late anything comes of it at all, for one that
  * was due while the Echo was off; 0: always.  words: what is said, with the text (timed: its time) in its place; none: the text as it is.
- * called: what is said before it rings, of one that the user gave a name */
+ * called: what is said before it rings, of one that the user gave a name.  as: what the Echo's own is called when somebody asks what that was.  silent: without a voice it is not
+ * rung for either */
 enum { NO_RING, RINGS_ONCE, RINGS_ON };     /* once: main.c has it from then on.  On: it stays here until its ring was ended */
-static const struct kind { const char *name; int rings, ring_s, on_s, late_s, timed; enum own words, called; } kinds[] = {
+static const struct kind { const char *name; int rings, ring_s, on_s, late_s, timed; enum own words, called; const char *as; int silent; } kinds[] = {
     [ITEM_TIMER] = { "timer", .rings = RINGS_ONCE, .late_s = 12 * 3600, .called = OWN_TIMER_DONE },
     [ITEM_REMINDER] = { "reminder", .late_s = 12 * 3600, .words = OWN_REMINDER },
     [ITEM_ROUTINE] = { "routine", .late_s = 15 * 60 },               /* what belongs to the morning is not done at noon */
     [ITEM_ALARM] = { "alarm", .rings = RINGS_ON, .ring_s = 10 * 60, .on_s = 3600, .late_s = 12 * 3600, .timed = 1,       /* later than that it wakes nobody in time any more; an hour as a clock radio (Sony's ICF-C1) */
                      .words = OWN_ALARM_MISSED, .called = OWN_ALARM_NAME },
-    [ITEM_ALERT] = { .words = OWN_TWICE },
-    [ITEM_NOTE] = { .words = OWN_NONE },
+    [ITEM_ALERT] = { .words = OWN_TWICE, .as = "alert" },
+    [ITEM_NOTE] = { .as = "note", .silent = 1 },
+    [ITEM_ANNOUNCED] = { .as = "announcement", .silent = 1 },
+    [ITEM_PROGRAM] = { .as = "message from a program", .silent = 1 },
 };
 /* AGAIN: how it comes again, if it does; at MINUTE of the day, which DUE is not on a day whose clocks skip it.  SNOOZED: rings then
  * instead, 0 not; DUE stays, for the next time.  BEGAN: when its ring did, 0 not yet.  RINGS: main.c has it now (not saved).  WITH: an alarm's station, without an id its tone */
@@ -71,6 +75,9 @@ static pthread_mutex_t items_lock = PTHREAD_MUTEX_INITIALIZER;
 static struct plans_hooks hook;
 static int own(const struct item *t) { return kinds[t->kind].name != NULL; }
 static int owns(void) { int n = 0; for (int i = 0; i < nitems; i++) n += own(&items[i]); return n; }
+
+/* It is said, or rings now.  Of a routine only its answer is kept, by who has that (proto_direct.c) */
+static void aside(const struct item *t, int missed_) { const struct kind *k = &kinds[t->kind]; if (t->kind != ITEM_ROUTINE) past_aside(missed_ ? "missed alarm" : k->name ? k->name : k->as, t->text, t->home, t->outside); }
 
 static time_t at(const struct item *t) { return t->snoozed ? t->snoozed : t->due; }
 static int missed(const struct item *t, time_t now) { const struct kind *k = &kinds[t->kind]; return k->rings && k->words && !t->began && now - at(t) > k->ring_s; }
@@ -233,12 +240,12 @@ static void *watch(void *arg)
             if (!late && (!k->rings || missed(&t, now))) { waits |= to_say(&t, now); continue; }        /* (plans_said lets go of it) */
             if (!late && k->rings == RINGS_ON) {
                 items[i].rings = 1;
-                if (!t.began) { t.began = items[i].began = now; changed = 1; }
+                if (!t.began) { t.began = items[i].began = now; changed = 1; aside(&t, 0); }
                 pthread_mutex_lock(&core_lock); core_alarm_rings(id, t.text[0] ? t.text : "Alarm", (int)(t.began + k->on_s - now), t.with.id[0] != 0); pthread_mutex_unlock(&core_lock);
                 if (t.with.id[0]) radio_wake(&t.with);
                 continue;
             }
-            over(i--, now); changed = 1;
+            over(i--, now); changed = 1; if (!late) aside(&t, 0);
             pthread_mutex_lock(&core_lock);
             if (late) core_timer_cancelled(id); else core_timer_finished(id, t.text, t.total);
             pthread_mutex_unlock(&core_lock);
@@ -257,14 +264,14 @@ void plans_start(const struct plans_hooks *h)
     if (pthread_create(&t, NULL, watch, NULL)) fprintf(stderr, "direct: no timers\n"); else pthread_detach(t);
 }
 
-void plans_say(enum item_kind kind, const char *text)
+void plans_say(enum item_kind kind, const char *text, int home)
 {
     int first = -1;
     pthread_mutex_lock(&items_lock);
     for (int i = nitems - 1; i >= 0; i--) if (!own(&items[i])) first = i;
     if (nitems - owns() == ASIDE_MAX) drop(first, 0);
     struct item *t = &items[nitems++];
-    *t = (struct item){ .number = --last_aside, .kind = kind }; snprintf(t->text, sizeof t->text, "%s", text);
+    *t = (struct item){ .number = --last_aside, .kind = kind, .home = home, .outside = talk_outside() }; snprintf(t->text, sizeof t->text, "%s", text);
     pthread_mutex_unlock(&items_lock);
 }
 int plans_next(char *words, size_t cap, enum item_kind *kind, int *home)
@@ -287,7 +294,8 @@ void plans_said(int number, int aloud)
     for (int i = 0; i < nitems; i++) if (items[i].number == number && at(&items[i]) <= now) {
         struct item t = items[i]; char id[24]; item_id(&t, id);
         over(i, now); if (own(&t)) save();
-        if (!aloud && t.kind != ITEM_NOTE) { pthread_mutex_lock(&core_lock); core_timer_finished(id, t.text, 0); pthread_mutex_unlock(&core_lock); }
+        aside(&t, kinds[t.kind].rings);     /* (what rings is only said when it was missed) */
+        if (!aloud && !kinds[t.kind].silent) { pthread_mutex_lock(&core_lock); core_timer_finished(id, t.text, 0); pthread_mutex_unlock(&core_lock); }
         break;
     }
     pthread_mutex_unlock(&items_lock);

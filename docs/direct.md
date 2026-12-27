@@ -147,7 +147,9 @@ leave out health, money and passwords. It does not know who spoke, so what a gue
 
 **Past conversations** stay on the Echo for 30 days, up to 600 questions. The AI looks something up in them only when you ask: "what was that restaurant you told me about yesterday?"
 
-The last two are on at first, each with a switch under **What the AIs remember**. Switching off past conversations deletes them.
+**"What was that?"** or "what did I miss?" tells the last ten things an Echo said or rang for by itself: reminders, timers, announcements, routines, what a coding agent said. They are kept for a day, in memory only, and go with the past conversations.
+
+Noticing and past conversations are on at first, each with a switch under **What the AIs remember**. Switching off past conversations deletes them.
 
 ### An AI at home
 

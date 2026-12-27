@@ -410,7 +410,7 @@ static void k_peer_answers(int which, char *arg)
         else peers_tool("echo-a", "list_timers", &a, 0, which > 2 ? PEERS_SPEAK : 0, which & 1, &s, &b);
         is_json("a tool there", &b, "", "");
     }
-    else { peers_say(NULL, "Dinner is ready", &s, &b); is_json("who was told", &b, "", ""); peers_heard(&near); peers_turn(&(struct peers){ 1, { "echo-a" } }, "Who?", "{}", "Me", which & 1); }
+    else { peers_say(NULL, "Dinner is ready", which & 1, &s, &b); is_json("who was told", &b, "", ""); peers_heard(&near); peers_turn(&(struct peers){ 1, { "echo-a" } }, "Who?", "{}", "Me", which & 1); }
     settle(); json_free(&a); sealed = 0;
 }
 static void k_json(int which, char *arg) { (void)which; (void)arg; }        /* (NULs are part of it: LLVMFuzzerTestOneInput) */

@@ -20,7 +20,7 @@ struct outside { int any; char from[32]; };
 void tools_list(struct buf *b, enum tool_style s, enum tool_user u);     /* U's, commas between: the inside of an array */
 int  tools_replace(const char *name, enum tool_user u);  /* one of them does what a connected service's tool NAME does */
 int  tools_have(const char *name, enum tool_user u);    /* NAME is among them */
-const char *tools_aloud(const char *text);  /* somebody else has TEXT said here, once the Echo is free: NULL, or why not */
+const char *tools_aloud(enum item_kind kind, const char *text, int home);     /* somebody else has TEXT said here, once the Echo is free (plans_say): NULL, or why not */
 /* runs NAME for U (0: one that was given no tools), LENT the connected services' tools or not, at HOME or not (direct_talk.h talk_may), with the arguments ARGS (token of an object
  * in J, -1 none): what the AI is told of it.  Only what tools_list and mcp_list gave them runs.  PLACE: where the Echo is, "" unknown.
  * L: the question's limit.  READ: what the question read before the AI asked for this (NULL nothing): after text from outside, what lasts

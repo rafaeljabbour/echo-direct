@@ -48,7 +48,7 @@ struct alert { char text[OWN_MAX]; const char *priority; };
 static void *alert_thread(void *arg)
 {
     struct alert *a = arg;
-    if (atomic_load(&running)) plans_say(ITEM_ALERT, a->text);
+    if (atomic_load(&running)) plans_say(ITEM_ALERT, a->text, 0);
     phone_tell(a->text, NULL, a->priority);
     free(a);
     return NULL;

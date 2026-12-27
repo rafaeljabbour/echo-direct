@@ -9,6 +9,7 @@
 #include <time.h>
 #include <unistd.h>
 #include "clock.h"
+#include "direct_limit.h"
 #include "direct_talk.h"
 #include "statefile.h"
 
@@ -37,7 +38,10 @@ static void lines(void (*each)(void *arg, const char *line, const struct json *j
     free(line); fclose(f);
 }
 int past_on(void) { char p[300]; in_state(p, sizeof p, "direct-past-off"); return access(p, F_OK) != 0; }
-static int empty(void) { char p[300]; state_path(p, sizeof p); count = 0; oldest = 0; return unlink(p) && !access(p, F_OK) ? -1 : 0; }
+#define ASIDES 10
+#define ASIDE_MS (24 * 3600 * 1000LL)
+static struct aside { const char *kind; char text[TEXT + 1]; long long at; int home, outside; } aside[ASIDES]; static int asides;       /* the oldest first; at: limit_now().  lock */
+static int empty(void) { char p[300]; asides = 0; state_path(p, sizeof p); count = 0; oldest = 0; return unlink(p) && !access(p, F_OK) ? -1 : 0; }
 int past_switch(int on)
 {
     char p[300]; in_state(p, sizeof p, "direct-past-off");
@@ -66,11 +70,36 @@ static void trim(long long now)             /* lock held */
     if (!k.b.bad) statefile_write(p, 0600, k.b.p ? k.b.p : "", k.b.n);
     buf_free(&k.b); count = -1;
 }
-static void put_text(struct buf *b, const char *s)
+static void shorten(char t[TEXT + 1], const char *s)
 {
-    char t[TEXT + 1]; size_t n = strlen(s);
+    size_t n = strlen(s);
     if (n > TEXT) { n = TEXT; while (n && ((unsigned char)s[n] & 0xc0) == 0x80) n--; }
-    memcpy(t, s, n); t[n] = 0; put_json(b, t);
+    memcpy(t, s, n); t[n] = 0;
+}
+static void put_text(struct buf *b, const char *s) { char t[TEXT + 1]; shorten(t, s); put_json(b, t); }
+void past_aside(const char *kind, const char *text, int home, int outside)
+{
+    pthread_mutex_lock(&lock);
+    if (past_on()) {
+        if (asides == ASIDES) memmove(aside, aside + 1, sizeof *aside * (size_t)--asides);
+        struct aside *x = &aside[asides++]; *x = (struct aside){ .kind = kind, .at = limit_now(), .home = home, .outside = outside }; shorten(x->text, text);
+    }
+    pthread_mutex_unlock(&lock);
+}
+/* Those that an AI at HOME or not may have, the newest first */
+static void put_asides(struct buf *b, int home)
+{
+    char when[60]; struct tm tm; int n = 0; const long long now = limit_now();
+    puts_(b, ",\"said_by_itself\":[");
+    pthread_mutex_lock(&lock);
+    for (int i = asides; i-- > 0; ) {
+        const struct aside *x = &aside[i];
+        if (now - x->at > ASIDE_MS || !talk_may(x->home, home)) continue;
+        local_time(time(NULL) - (time_t)((now - x->at) / 1000), &tm); strftime(when, sizeof when, "%A %Y-%m-%d %H:%M", &tm);
+        putf(b, "%s{\"when\":\"%s\",\"kind\":\"%s\",\"text\":", n++ ? "," : "", when, x->kind); put_json(b, x->text); puts_(b, "}"); talk_told(x->outside);
+    }
+    pthread_mutex_unlock(&lock);
+    puts_(b, "]");
 }
 void past_add(const char *q, const char *a, int home, int outside)
 {
@@ -129,5 +158,5 @@ void past_tool(const struct json *j, int args, int home, struct buf *b)
         putf(b, "%s{\"when\":\"%s\",\"user\":", i ? "," : "", when); put_json(b, l.hit[i].q ? l.hit[i].q : ""); puts_(b, ",\"you\":"); put_json(b, l.hit[i].a ? l.hit[i].a : ""); puts_(b, "}");
         talk_told(l.hit[i].outside); free(l.hit[i].q); free(l.hit[i].a);
     }
-    putf(b, "],\"left_out\":%d}", l.all - l.n);
+    putf(b, "],\"left_out\":%d", l.all - l.n); put_asides(b, home); puts_(b, "}");
 }

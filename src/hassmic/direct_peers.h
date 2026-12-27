@@ -10,9 +10,9 @@
 void peers_fresh(int asked);
 int  peers_names(struct buf *b);            /* the others there are now, as JSON strings with commas between: how many */
 void peers_node(const char *name, char node[64]);       /* the Echo that peers_names calls NAME; another name stays */
-/* TEXT said aloud at the Echo NAME, NULL: at all others.  What the AI is told of it, as JSON.  L: the question's limit */
+/* TEXT, of an AI at HOME or not, said aloud at the Echo NAME, NULL: at all others.  What the AI is told of it, as JSON.  L: the question's limit */
 #define PEERS_TEXT 300                      /* bytes */
-void peers_say(const char *name, const char *text, const struct limit *l, struct buf *b);
+void peers_say(const char *name, const char *text, int home, const struct limit *l, struct buf *b);
 /* TOOL with the arguments ARGS (of J) done at the Echo NAME, for an AI at HOME or not; into B what it tells of it, or {"error"}.  SPEAKS: the version of the exchange that
  * the request needs, 0 any; an Echo of an earlier one is not asked: it would do something else.  2: days as a list, and one that is gone known by its mark.
  * 3 (PEERS_SPEAK): a repeat as a rule (direct_repeat.h) */

@@ -10,9 +10,10 @@
 struct plans_hooks { void (*due)(void); int (*voice)(const char *text, struct buf *pcm); int (*first)(const struct buf *pcm); };
 void plans_start(const struct plans_hooks *h);
 /* What the Echo says by itself once it is free: one queue, any thread, core_lock not held.  A reminder comes by its time, and is in
- * state/ until it was said; so does a routine, which is not said but asked of the usual AI, whose answer is said; an alarm rings, and is said only when it was missed; an alert (said twice; rings when there is no voice) and a note are said first, and a restart forgets them */
-enum item_kind { ITEM_TIMER, ITEM_REMINDER, ITEM_ROUTINE, ITEM_ALARM, ITEM_ALERT, ITEM_NOTE };      /* (the first four as numbers in state/) */
-void plans_say(enum item_kind kind, const char *text);
+ * state/ until it was said; so does a routine, which is not said but asked of the usual AI, whose answer is said; an alarm rings, and is said only when it was missed; an alert (said twice; rings when there is no voice), a note, what another Echo announces and what a
+ * program has said are said first, and a restart forgets them.  What was said or rang can be asked for later (past_aside) */
+enum item_kind { ITEM_TIMER, ITEM_REMINDER, ITEM_ROUTINE, ITEM_ALARM, ITEM_ALERT, ITEM_NOTE, ITEM_ANNOUNCED, ITEM_PROGRAM };      /* (the first four as numbers in state/) */
+void plans_say(enum item_kind kind, const char *text, int home);      /* HOME: an AI at home gave the words; talk_outside() of this thread holds for them */
 int  plans_next(char *words, size_t cap, enum item_kind *kind, int *home);      /* what is to be said (a routine: asked) now: its number, 0 nothing.  It stays until plans_said.  *HOME: its words come from an AI at home */
 void plans_said(int number, int aloud);             /* it was; not ALOUD: there is no voice, so it rings */
 /* The tools of the AIs: the arguments A of J, what came of it into B as JSON.  HOME: the AI that gives the words is at home, and a routine of them is for such a one */

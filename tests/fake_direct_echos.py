@@ -217,6 +217,8 @@ def main():
         r = rounds(b, ("lists", {"do": "read", "list": "shopping"}), far); assert r[0]["now_on_it"] == ["Milk", KEPT] and shut(r[1]), r
         r = rounds(a, ("calendar", {}), ("set_reminder", {"echo": "K\u00fcche", "text": KEPT, "at": soon})); assert r[1]["set"] and timers(b) == [("reminder", KEPT)], r
         r = rounds(b, ("list_timers", {}), far); assert shut(r[1]), r; r = rounds(a, ("list_timers", {}), far); assert r[0]["K\u00fcche"]["timers_and_reminders"][0]["text"] == KEPT and shut(r[1]), r
+        page(b, b"past forget"); r = rounds(a, ("calendar", {}), ("announce", {"echo": "all", "message": KEPT})); assert r[1]["said_at"], r; until(lambda: any(KEPT in x for x in spoken(b)), "the announcement"); quiet(b); page(a, b"past forget")
+        r = rounds(b, ("past_conversations", {}), far); x, = r[0]["here"]["said_by_itself"]; assert (x["kind"], x["text"]) == ("announcement", f"From Living room: {KEPT}") and shut(r[1]), r
         until(lambda: notes(a) == notes(b) == ["Tea."], "one note, the user's", 5); page(a, b"forget 0"); page(a, b'list {"do":"clear","list":"shopping"}'); until(lambda: not lists(b) and not notes(b), "cleared for both", 5)
         assert use(a, "cancel_timer", echo="K\u00fcche", number=0, kind="reminder") == {"cancelled": 1}
         print("ok   kept after text from outside at one Echo: on the shared list, and as a reminder set at the other, it is text from outside to a question there, and from here")

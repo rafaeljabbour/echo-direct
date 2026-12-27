@@ -59,8 +59,9 @@
 /* What does a tool, by what it needs: the arguments A of J, the question's LIMIT, PLACE as tools_run has it.  What came of it goes into B as JSON */
 typedef void tell_fn(struct buf *b), run_fn(const struct json *j, int a, struct buf *b), ask_fn(const struct json *j, int a, const struct limit *l, struct buf *b),
              kept_fn(const struct json *j, int a, int home, struct buf *b),       /* what keeps or looks up words of a conversation: HOME, the AI that asks is at home (talk_may) */
+             ask_kept_fn(const struct json *j, int a, int home, const struct limit *l, struct buf *b),
              ask_near_fn(const struct json *j, int a, const char *place, const struct limit *l, struct buf *b);
-static tell_fn bluetooth_pairing, bluetooth_disconnect, speaker_state; static ask_fn announce, drop_in; static ask_near_fn get_weather;
+static tell_fn bluetooth_pairing, bluetooth_disconnect, speaker_state; static ask_fn drop_in; static ask_kept_fn announce; static ask_near_fn get_weather;
 static run_fn set_volume, music, call, say, remember, notice, forget, speech_service;
 static int phone_connected(void) { return hfp_status(NULL, 0, NULL, 0) != HFP_NONE; }
 static int can_drop_in(void) { return dropin_running() && dropin_enable(-1); }
@@ -72,10 +73,10 @@ static int comes_again(const struct json *j, int a) { char r[8]; return json_str
 static int a_routine(const struct json *j, int a) { return json_bool(j, json_get(j, a, "carry_out"), 0) || comes_again(j, a); }
 static int of_a_routine(const struct json *j, int a) { char kind[12]; return (json_str(j, json_get(j, a, "kind"), kind, sizeof kind) && !strcmp(kind, "routine")) || comes_again(j, a); }
 static int another(const struct json *j, int a) { char use[16]; return !json_str(j, json_get(j, a, "use"), use, sizeof use) || strcmp(use, "just tell me"); }
-static const struct tool { const char *name, *about, *params; int users, (*when)(void), there; tell_fn *tell; run_fn *run; kept_fn *kept; ask_fn *ask; ask_near_fn *ask_near; const char *instead; lasts_fn *lasts; int outside, asked; } tools[] = {
+static const struct tool { const char *name, *about, *params; int users, (*when)(void), there; tell_fn *tell; run_fn *run; kept_fn *kept; ask_fn *ask; ask_kept_fn *ask_kept; ask_near_fn *ask_near; const char *instead; lasts_fn *lasts; int outside, asked; } tools[] = {
                                             /* users: enum tool_user, 0 for all; when: only while this is not 0, NULL always;
                                              * there: 1 another paired Echo can be asked to do it, by an argument ECHO that tools_list adds; 2 all of them do it, and what each one
-                                             * tells comes back; 3 so, but only where there was nothing to do here.  The five after it: one of them does it.  lasts: see above, NULL never.
+                                             * tells comes back; 3 so, but only where there was nothing to do here.  The six after it: one of them does it.  lasts: see above, NULL never.
                                              * outside: what it tells was written by strangers.  asked: somebody there has to ask for it, so no routine has it.
                                              * instead: a connected service's tool for the same thing, not given beside it: with two, an AI takes now one and now the other */
     { "set_timer", "Starts a countdown that rings at its end. For anything counted from now (\"in 10 minutes\", \"for the pasta\"). "
@@ -177,7 +178,8 @@ static const struct tool { const char *name, *about, *params; int users, (*when)
       "\"said_back\":{\"type\":\"boolean\",\"description\":\"true only when you read this number to the user, digit by digit, and they said yes to it. Not needed for one you were asked to remember\"}},\"required\":[\"number\"]}", FOR_TURN, phone_connected, 0, .run = call, .lasts = always, .asked = 1 },
     { "phone_setup", "For when the user wants something sent to their phone, or the phone to ring: neither works yet, and this tells how to set it up.", "{\"type\":\"object\",\"properties\":{}}", FOR_TURN | FOR_LIVE, phone_unset, 0, .tell = phone_setup_tool },
     { "past_conversations", "Looks up what the people here and you, or another AI of this speaker, said to each other in the last 30 days, here or at another Echo of the home: the twenty that fit best. Only when the user comes back to something you do not see "
-      "(\"what was that restaurant you told me about yesterday?\"). What it was then may have changed since.",
+      "(\"what was that restaurant you told me about yesterday?\"). What it was then may have changed since. It also has what each speaker said or rang for by itself in the last day (reminders, timers, announcements, routines): "
+      "for \"what was that?\", \"what did I miss?\", \"did you remind me?\".",
       "{\"type\":\"object\",\"properties\":{\"search\":{\"type\":\"string\",\"description\":\"A few words that were probably said, in the language it was said in, such as: restaurant dinner pizza. Leave out for the newest\"},"
       "\"days\":{\"type\":\"integer\",\"description\":\"From how many days ago on: 0 today, 1 since yesterday, up to 30\"}}}", FOR_TURN | FOR_LIVE, past_on, 2, .kept = past_tool },
     { "notice", "Keeps the lasting facts of a conversation, each one by itself. Most conversations have none: then the list is empty.",
@@ -197,7 +199,7 @@ static const struct tool { const char *name, *about, *params; int users, (*when)
     { "announce", "Says a message aloud, once, at the other Echos in the home (all) or at one of them, not at this one. Only when the user wants something announced or told to somebody at home. "
       "Write the message as those who hear it should be told, in the user's language: for 'tell the kids that dinner is ready' it is 'Kids, dinner is ready.' "
       "They cannot answer through this. Where it was not said, tell the user so and why.",
-      "{\"type\":\"object\",\"properties\":{\"message\":{\"type\":\"string\"},\"echo\":{\"type\":\"string\",\"enum\":[\"all\"," OTHERS "]}},\"required\":[\"message\",\"echo\"]}", 0, NULL, 0, .ask = announce },
+      "{\"type\":\"object\",\"properties\":{\"message\":{\"type\":\"string\"},\"echo\":{\"type\":\"string\",\"enum\":[\"all\"," OTHERS "]}},\"required\":[\"message\",\"echo\"]}", 0, NULL, 0, .ask_kept = announce },
     { "drop_in", "Drop In: lets the user talk through this speaker to somebody at another Echo in the home. Only when the user asks for it. "
       "With one Echo to choose from, take it whatever room the user names; with more, ask which one unless its name says it. "
       "The result connected: both rooms hear each other already, so say one word or two. ringing: somebody there has to answer first. Anything else is why there is no call.",
@@ -373,24 +375,24 @@ static void drop_in(const struct json *j, int a, const struct limit *l, struct b
     while ((r = dropin_last(NULL)) < 0 && !limit_stopped(l)) usleep(50000);        /* (dropin.c gives up after 4 s without a word from there) */
     if (r < 0) no(b, "the user interrupted"); else putf(b, "{\"result\":\"%s\"}", dropin_results[r]);
 }
-static void announce(const struct json *j, int a, const struct limit *l, struct buf *b)
+static void announce(const struct json *j, int a, int home, const struct limit *l, struct buf *b)
 {
     char to[96], text[PEERS_TEXT + 8];
     json_str(j, json_get(j, a, "echo"), to, sizeof to); text_of(j, json_get(j, a, "message"), text, sizeof text);
-    if (!*text || strlen(text) > PEERS_TEXT) no(b, *text ? "too long: at most 300 letters" : "no message"); else peers_say(!to[0] || !strcmp(to, "all") ? NULL : to, text, l, b);
+    if (!*text || strlen(text) > PEERS_TEXT) no(b, *text ? "too long: at most 300 letters" : "no message"); else peers_say(!to[0] || !strcmp(to, "all") ? NULL : to, text, home, l, b);
 }
-const char *tools_aloud(const char *text)
+const char *tools_aloud(enum item_kind kind, const char *text, int home)
 {
     pthread_mutex_lock(&core_lock); int dnd = core_dnd(-1); pthread_mutex_unlock(&core_lock);
     if (dnd) return "do not disturb is on there";
     if (!text[0]) return "there was nothing to say";
-    plans_say(ITEM_NOTE, text);
+    plans_say(kind, text, home);
     return NULL;
 }
 static void say(const struct json *j, int a, struct buf *b)
 {
     char text[PEERS_TEXT + 8]; text_of(j, json_get(j, a, "message"), text, sizeof text);
-    const char *why = strlen(text) > PEERS_TEXT ? "too long: at most 300 letters" : tools_aloud(text);
+    const char *why = strlen(text) > PEERS_TEXT ? "too long: at most 300 letters" : tools_aloud(ITEM_PROGRAM, text, 0);
     if (why) no(b, why); else puts_(b, "{\"said\":\"now, or as soon as the speaker is free\"}");
 }
 static void remember(const struct json *j, int a, struct buf *b)
@@ -443,7 +445,7 @@ static int run(const char *name, int home, const struct json *j, int a, const ch
     const struct tool *t = find(name);
     LOGT(LOG_REQUESTS, "direct: tool %s\n", name);
     if (!t) { if (mcp_run(name, j, a, l, b)) return 1; no(b, "there is no such tool"); return 0; }
-    if (t->tell) t->tell(b); else if (t->run) t->run(j, a, b); else if (t->kept) t->kept(j, a, home, b); else if (t->ask) t->ask(j, a, l, b); else t->ask_near(j, a, place, l, b);
+    if (t->tell) t->tell(b); else if (t->run) t->run(j, a, b); else if (t->kept) t->kept(j, a, home, b); else if (t->ask) t->ask(j, a, l, b); else if (t->ask_kept) t->ask_kept(j, a, home, l, b); else t->ask_near(j, a, place, l, b);
     return t->outside;
 }
 /* The version of the exchange that the repeat R needs (direct_peers.h) */

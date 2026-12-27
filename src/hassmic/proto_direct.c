@@ -549,7 +549,7 @@ static void live_over(const char *name, long seconds, const struct fault *f)
     if (fault_said[0]) log_private("direct: live: %s said: %s", name, fault_said);
     health_noted(t, name);
     own_say(words, sizeof words, failed_as(t, 1), name, NULL);
-    plans_say(ITEM_NOTE, words);
+    plans_say(ITEM_NOTE, words, 0);
 }
 /* A routine: its WORDS as a question to the AI they name, else the usual one.  HOME: they come from an AI at home, and go to the first one at home where that one is not
  * (talk_may).  1: done with, also when the AI failed; *ALOUD 0: there were words for it, and no voice said them */
@@ -573,6 +573,7 @@ static int carry_out(unsigned run, const char *words, int home, int *aloud)
     char *heard = NULL;
     if (on || some) *aloud = tell_end(&w, a, on ? sorry : "", 0, &heard) || !mine(run) || (a && !*a);
     if (did.n || some || (on && a)) talk_remember(q, did.bad ? NULL : did.p, heard ? heard : "", at_home(route));
+    if ((on || some) && (a || heard || sorry[0])) past_aside("routine", a && *a ? a : heard && *heard ? heard : sorry, at_home(route), talk_did_outside(did.p));
     counted(name, a || some, on ? t : T_CUT, &w);
     early_drop(); buf_free(&did); free(heard); free(a);
     return over;

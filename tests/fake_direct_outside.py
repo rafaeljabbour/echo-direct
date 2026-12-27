@@ -164,4 +164,16 @@ def past(port):
     return h.scene(steps())
 
 
-if __name__ == "__main__": play([reads, listed, marks, plans, past], 26760)
+def aside(port):
+    """what the Echo said by itself"""
+    h = Home(port); echo, far = h.echo, h.far
+    def said(outside):
+        h.post("past forget"); echo.seen.clear(); echo.write("direct-timers.json", json.dumps([{"number": 1, "reminder": 1, "due": int(time.time()) - 5, "text": KEPT, **({"outside": 1} if outside else {})}])); echo.again()
+        echo.until(lambda: any(KEPT in x for x in echo.said()), "the reminder"); echo.until(lambda: not echo.page()["timers"] and all(c["up"] for c in echo.page()["connections"]), "its end"); echo.idle()
+    def steps():
+        said(False); assert far(use("past_conversations")); said(True); assert not far(use("past_conversations"))
+        yield "a reminder that a page had the AI set: asked what that was, it is text from outside still"
+    return h.scene(steps())
+
+
+if __name__ == "__main__": play([reads, listed, marks, plans, past, aside], 26760)

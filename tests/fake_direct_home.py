@@ -39,6 +39,9 @@ def main():
         plan[0]["due"] = int(time.time()) - 5; echo.write("direct-timers.json", json.dumps(plan)); del got[:]; echo.start()
         echo.until(lambda: "positive test changed" in sent("home"), "the routine, at the AI at home", 20); time.sleep(1); assert SECRET not in sent("cloud"), sent("cloud")
         yield "a routine that the AI at home set is carried out by it, not by the usual one in the cloud"
+        def aside(words): script[:] = [use("past_conversations"), text("That.")]; return [(x["kind"], x["text"]) for x in told(echo.ask(words)[0][1])[-1]["here"]["said_by_itself"]]
+        assert aside("What was that?") == [] and aside("Llama, what was that?") == [("routine", ANSWER)] and ANSWER not in sent("cloud")
+        yield "what the AI at home said by itself is told by it, and not by the one in the cloud"
         echo.stop(); echo.conf["routes"][0]["url"] = echo.at("cloud"); echo.configure(); del got[:]; echo.start()
         echo.ask("Llama, I live in Vaughan."); asked, _ = echo.ask("And now?"); assert "Vaughan" in sent("cloud")
         s, j = echo.until(looks, "a look at what was said", 20)[0]; assert "Vaughan" in j["messages"][-1]["content"], j["messages"]

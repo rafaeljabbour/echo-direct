@@ -87,6 +87,9 @@ int main(void)
     }
     memset(bent, 0xff, sizeof bent); memcpy(bent, whole, 26); f = fopen(p, "wb"); assert(f && fwrite(bent, 1, sizeof bent, f) == sizeof bent); fclose(f);       /* (words longer than the file) */
     assert(kept_get(T_CREDIT, &pcm, words, sizeof words) == -1);
+    static uint8_t endless[200000]; const size_t from = 26 + (size_t)(whole[24] | whole[25] << 8); memcpy(endless, whole, from);                       /* (its words, then half an hour of pieces of one byte) */
+    for (size_t at = from; at + 3 <= sizeof endless; at += 3) memcpy(endless + at, (const uint8_t[3]){ 1, 0, 0x08 }, 3);
+    f = fopen(p, "wb"); assert(f && fwrite(endless, 1, from + (sizeof endless - from) / 3 * 3, f)); fclose(f); assert(kept_get(T_CREDIT, &pcm, words, sizeof words) == -1 && !pcm.p);
     unlink(p); snprintf(p, sizeof p, "%s/direct-kept-other", dir); f = fopen(p, "wb"); assert(f && fwrite(whole, 1, n, f) == n); fclose(f);
     assert(!kept_get(T_CREDIT, &pcm, words, sizeof words) && pcm.n); buf_free(&pcm);
 

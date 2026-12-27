@@ -30,6 +30,7 @@ enum { OPUS_APPLICATION_VOIP = 2048, OPUS_SET_BITRATE = 4002, OPUS_SET_SIGNAL = 
 
 #define FRAME (KEPT_RATE / 50)              /* samples: 20 ms */
 #define BITRATE 32000
+#define SOUND_MOST ((size_t)KEPT_S * KEPT_RATE * 2)         /* bytes */
 #define PACKET_MAX 400                      /* bytes: four times what a frame takes at that rate */
 static const char magic[8] = "hmkept1";
 
@@ -93,7 +94,7 @@ int kept_make(const uint8_t by[16], int (*voice)(const char *text, struct buf *p
         char text[OWN_MAX], p[300], name[NAME]; uint8_t now[16]; struct buf pcm = { 0 }, file = { 0 }; by_of(by, own_say(text, sizeof text, kept[i].say, NULL, NULL), now);
         pthread_mutex_lock(&lock); look(); int is = !memcmp(made[i], now, 16); pthread_mutex_unlock(&lock);
         if (is) continue;
-        int rc = voice(text, &pcm) || pcm.bad || pcm.n < KEPT_RATE / 5 || pcm.n > (size_t)KEPT_S * KEPT_RATE * 2 ? -1 : pack(&file, now, text, (const int16_t *)(const void *)pcm.p, pcm.n / 2);
+        int rc = voice(text, &pcm) || pcm.bad || pcm.n < KEPT_RATE / 5 || pcm.n > SOUND_MOST ? -1 : pack(&file, now, text, (const int16_t *)(const void *)pcm.p, pcm.n / 2);
         if (!rc && (file.n > STATE_MOST || (state_path(p, sizeof p, name_of(i, name)), statefile_write(p, 0644, file.p, file.n)))) { rc = -1; fprintf(stderr, "direct: what is said without a voice could not be kept (%s)\n", kept[i].name); }
         if (!rc) {
             fprintf(stderr, "direct: kept for when no voice can say it: \"%s\", %zu ms in %zu bytes\n", kept[i].name, pcm.n / (KEPT_RATE * 2 / 1000), file.n);
@@ -113,7 +114,7 @@ static int unpack(size_t i, struct buf *pcm, char *words, size_t cap)
     if (dec) { memcpy(words, d + at + 2, len); words[len] = 0; at += 2 + len; }
     while (dec && !bad && at < n) {
         len = at + 2 <= n ? d[at] | (size_t)d[at + 1] << 8 : 0; at += 2;
-        bad = !len || len > PACKET_MAX || at + len > n || opus_decode(dec, d + at, (int32_t)len, frame, FRAME, 0) != FRAME;
+        bad = !len || len > PACKET_MAX || at + len > n || pcm->n >= SOUND_MOST || opus_decode(dec, d + at, (int32_t)len, frame, FRAME, 0) != FRAME;
         if (!bad) put(pcm, frame, sizeof frame);
         at += len;
     }

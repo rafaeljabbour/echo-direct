@@ -5,10 +5,10 @@ and the way back, a dead station and what plays instead, what cannot be played, 
 found, its newest episode, its place over a question, a stop and a restart, back and forward, older and newer, its end; sounds to sleep by, made on the Echo, and the sleep timer.
 Its parts run side by side, an Echo each; ONLY=voice, music, trouble, refused, page, podcast, shows, odd or sounds: that one, ONLY=look: an Echo to look at the
 page's card with, for a minute."""
-import array, email.utils, json, math, os, signal, struct, subprocess, sys, tempfile, threading, time, urllib.parse
+import array, email.utils, json, math, os, select, signal, struct, subprocess, sys, tempfile, threading, time, urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from webclient import SLOW, Browser, microphone, req, wait, wait_port
+from webclient import Browser, microphone, req, wait, wait_port
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PARTS = ("voice", "music", "trouble", "refused", "page", "podcast", "shows", "odd", "sounds", "look"); ONLY = os.environ.get("ONLY", "")
@@ -96,9 +96,13 @@ class Web(BaseHTTPRequestHandler):
         if u.path.startswith("/feed/"):
             name = urllib.parse.unquote(u.path[6:]); sent[name] = 0
             if name == "Lost Feed" or state_of.get("feeds") == "gone": return self.answer(404, b"")
-            self.send_response(200); self.end_headers()
+            self.send_response(200); self.end_headers(); held = state_of.get("feeds") == "held"
             try:
-                for piece in feed(name, at): self.wfile.write(piece); sent[name] += len(piece)
+                for piece in feed(name, at):
+                    if held and sent[name] > 1 << 20:       # the rest only if the Echo does not hang up (what is sent and never read lies in the kernel, up to megabytes of it)
+                        if select.select([self.connection], [], [], 8)[0]: return
+                        held = False
+                    self.wfile.write(piece); sent[name] += len(piece)
             except OSError: pass
             return
         if u.path.startswith("/t/"):                        # a counting service in front of the file, as most shows have
@@ -302,10 +306,10 @@ def kept(e): f = e.f("direct-podcasts.json"); return json.load(open(f)) if os.pa
 
 
 def podcast(e):
-    a = e.tool("Play the latest Daily.", action="play", kind="podcast", search="The Daily New York Times")
+    state_of["feeds"] = "held"; a = e.tool("Play the latest Daily.", action="play", kind="podcast", search="The Daily New York Times"); del state_of["feeds"]
     assert a == {"podcast": "The Daily", "by": "The New York Times", "episode": "Episode 3000 of <The Daily> ]", "date": time.strftime("%A %Y-%m-%d %H:%M", time.localtime(DAY)), "length": "2:00", "playing": True}, a
     assert [x[1] for x in asked] == [{"term": "The Daily New York Times"}] and asked[0][2]["User-Agent"] == "hassmic", asked
-    size = sum(map(len, feed("The Daily", e.at))); time.sleep(0.3); assert sent["The Daily"] < size / 3 * SLOW, (sent, size); e.grows()
+    size = sum(map(len, feed("The Daily", e.at))); assert sent["The Daily"] < size / 3, (sent, size); e.grows()
     assert e.level() > 1000 and parts == [("the-daily-3000", 0)], parts; d = array.array("h", open(e.f("radio"), "rb").read()[:80000]); assert max(abs(d[i + 2] - d[i]) for i in range(0, len(d) - 2, 2)) < 6000, "the picture is played as sound"
     print("ok   the newest episode of a show with 3000: the feed is left early, the picture before the sound skipped")
 

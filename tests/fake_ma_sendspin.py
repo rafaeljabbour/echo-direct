@@ -573,7 +573,8 @@ async def stop_music(env, state, quiet=False):
         await pause()
         n = log().count("sendspin: stream start"); feeder = asyncio.create_task(play())
         await until(lambda: log().count("sendspin: stream start") > n)
-        def level():                            # of the last 0.2 s that were played
+        def level():                            # of the last 0.2 s that were played (0: nothing was yet, the file is not there)
+            if not os.path.exists(env["HASSMIC_MUSIC"]): return 0
             d = np.frombuffer(open(env["HASSMIC_MUSIC"], "rb").read()[-38400:], dtype="<i2").astype(float); return float(np.sqrt(np.mean(d * d)))
         await until(lambda: level() > 3000); loud = level()
         cli.send_voice_assistant_timer_event(Tm.VOICE_ASSISTANT_TIMER_FINISHED, "t1", "tea", 60, 0, False); await sync(cli)

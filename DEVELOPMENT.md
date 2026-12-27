@@ -36,7 +36,7 @@ rules. `DEVICE` picks one (default `donut`). The adb scripts check it against th
 | `src/include/` | C headers for the reversed `libmixerAPI.so` and `libpryon.so` |
 | `wakealign/` | the wake word aligners (`src/hassmic/wakealign.c`), cut out of the Montreal Forced Aligner's models: CC BY 4.0, credited in its README |
 | `geo/` | the countries' borders (`src/hassmic/geo.c`: Home Assistant's home location to a country, for the time zone's name), from Natural Earth (public domain): `tools/geo/build.py` |
-| `src/third_party/` | monocypher 4.0.2, `dr_flac.h`, `minimp3.h`, libfreeaptx 0.2.2, RNNoise 0.1.1, mbedTLS 3.6.8 (`mbedtls/`: the parts `hassmic_config.h` builds, put there by `tools/mbedtls-vendor.sh` from the release's tarball, unchanged; a static library per target), Nayuki's QR Code generator 1.8.0 (`qrcodegen/`, the C version's two files unchanged: the screen UI's party code), `cacert.pem` (Mozilla's root certificates, see [below](#root-certificates)) (own licences, see README) |
+| `src/third_party/` | monocypher 4.0.3, `dr_flac.h`, `minimp3.h`, libfreeaptx 0.2.2, RNNoise 0.1.1, mbedTLS 3.6.8 (`mbedtls/`: the parts `hassmic_config.h` builds, put there by `tools/mbedtls-vendor.sh` from the release's tarball, unchanged; a static library per target), Nayuki's QR Code generator 1.8.0 (`qrcodegen/`, the C version's two files unchanged: the screen UI's party code), `cacert.pem` (Mozilla's root certificates, see [below](#root-certificates)) (own licences, see README) |
  `scripts/` | PC side: `setup.sh` (guided install), `artifacts.sh` (Amazon artifacts for an installed Echo: more wake words, the whisper detection model, the newest sound detection model; the old way through the Alexa app, a fallback to the settings page's "Download from Amazon"), `deploy.sh`, `probe.sh`, `capture-test.sh`, `mic-compare.sh` (micRaw against micAsr on a running Echo), `wifi-join.sh`, `install-system.sh`, `ota-push.sh`, `bundle.sh` (packs and signs an update; also CI's), `otatool.py` (bundles on the PC: keys, signing, checking, pushing; the Echo's own is `src/tools/otatool.c`), `mkbootroot.py` (a root `boot.img` from the model's stock one: checkers'), `adb-wifi.sh` (adb over Wi-Fi with the update key), `kiosk-install.sh` (Kiosk Satellite on an installed Show); `lib/device.sh` picks the model, `lib/build.sh` builds the Echo's binaries or takes the commit's release build, `lib/setup.sh` has the guided setup's helpers, `lib/twrp.sh` the Echo Shows' wipe in TWRP (setup's and `install-boot.sh --uninstall`'s), `lib/artifacts.sh` the logic of `artifacts.sh`, `lib/kiosk.sh` and `lib/apkcert.py` fetch and check Kiosk Satellite |)
 | `scripts/device/`, `scripts/system/` | run on the Echo, reading the model's `device.conf` next to them; boot integration (`boot.sh`, `main.sh`) |
 | `tools/` | `mkstubs.sh` (stand-ins for the stock libraries, for building without the firmware), `geo/` (`build.py`: Natural Earth's borders -> `geo/borders.bin`; `geo.py` its format and lookup in Python), `wakealign/` (the wake word aligners from the Montreal Forced Aligner's models: `build.sh` -> `wakealign/<word>-<locale>.wa` and a `<model>.was` per acoustic model, needs MFA's env), `speechcorpus/` (a speech corpus of designed voices: "Speech corpus" below), OTA payload dumper, Thumb disassembly helpers, `qrun.sh` (device binaries under qemu-arm; a `toolchain/qemu-arm` serves too), `dexasm.py` (a Dalvik assembler, writer, reader and type check, and a check against the firmware's own framework, for our hand-made dex files: no javac or d8 here), `mkwifictl.py` (assembles `scripts/device/wifictl.dex`, checkers' way into WifiService), `mkringbar.py` (`scripts/device/ringbar.dex`, checkers' light band on the screen), `davs-fetch.py` |
@@ -545,6 +545,22 @@ make unit-roots                    # our services' certificates against it, toda
 
 `.github/workflows/versions.yml` asks every month too and keeps one issue labelled `tracking` ("Root certificates: a newer
 list to take") while the lists differ. The build takes nothing from the network.
+
+### Code of others
+
+`src/third_party/` holds copies, unchanged, of what hassmic is built with. A fault mended by its authors is mended on the
+Echos only once the copy is replaced, and no one tells us of it. `tools/third-party.py` has the list (what we have of
+each, by release, tag or commit) and asks GitHub for anything newer:
+
+```sh
+tools/third-party.py               # what is newer and what changed there (exit 3: something)
+```
+
+`.github/workflows/versions.yml` runs it every month too ("Code of others: a newer version to look at"). To take one:
+its files from that release or commit, unchanged (Mbed TLS: `tools/mbedtls-vendor.sh`), its line in the tool, the
+tests. To leave one, name it in the line's last place: nothing is said until there is a newer one. The stock libraries
+that hassmic links on the Echo (libopus, zlib and Amazon's own) are the firmware's and as old as it: nothing here
+replaces them.
 
 ## Debugging on the device
 

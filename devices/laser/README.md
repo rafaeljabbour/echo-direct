@@ -104,7 +104,7 @@ Two checkouts as sibling folders: every `../<repo>` path below assumes exactly t
 with the `cd` into the checkout it runs in; the paths in it count from there.
 
 ```sh
-git clone https://github.com/Gamer92000/echo-dot-assist
+git clone https://github.com/rafaeljabbour/echo-direct
 git clone https://github.com/Gamer92000/gamer-firebreak
 ```
 
@@ -134,7 +134,7 @@ would put on the Echo, in the form gamer-firebreak bakes into the system image w
 newest release, beta or not:
 
 ```sh
-curl -fsS "https://api.github.com/repos/Gamer92000/echo-dot-assist/releases?per_page=1" |
+curl -fsS "https://api.github.com/repos/rafaeljabbour/echo-direct/releases?per_page=1" |
 python3 -c 'import json, sys; a = [a for a in json.load(sys.stdin)[0]["assets"] if a["name"] == "hassmic-laser-overlay.zip"]
 sys.exit("this release carries no layer for the Echo 4 yet: see the releases page") if not a else print(a[0]["browser_download_url"])' |
 xargs curl -LO
@@ -241,7 +241,7 @@ is signed with: updates from a channel work on every Echo, and a pushed bundle h
 A bundle of your own, signed with your `secrets/update.key`, gives a layer with your `secrets/update.pub` in it:
 
 ```sh
-cd ../echo-dot-assist
+cd ../echo-direct
 DEVICE=laser scripts/port-bundle.sh
 scripts/overlay.py pack build/laser/hassmic.bundle hassmic-laser-mine.zip
 ```
@@ -366,5 +366,5 @@ without being reached is cannoli's too.
 
 [gamer-firebreak]: https://github.com/Gamer92000/gamer-firebreak
 [firebreak-guide]: https://github.com/Gamer92000/gamer-firebreak/blob/main/docs/laser.md
-[releases]: https://github.com/Gamer92000/echo-dot-assist/releases
+[releases]: https://github.com/rafaeljabbour/echo-direct/releases
 [firmware]: https://ftvdb.com/echo/firmware/com.amazon.laser.android.os/de6d85aee9055e1f5192ee186d11648c-13323246980-fire-os-6-5-7-5-ns6575-8349-2026-10-27/

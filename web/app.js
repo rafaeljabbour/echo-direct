@@ -158,37 +158,123 @@ function browserLabel() { return (navigator.userAgentData && navigator.userAgent
 function ask({ title, body = [], ok = 'OK', alt = null, danger = false, input = null, check = null }) {
   return new Promise((done) => {
     let result = null;
-    const field = input ? h('input', { type: 'text', id: 'ask-field', value: input.value || '', maxlength: String(input.max || 200), autocomplete: 'off' }) : null;
-    const msg = h('p', { class: 'help ask-msg' });
-    if (field) field.oninput = () => { msg.textContent = ''; const v = fitBytes(field.value, input.max || 200); if (v !== field.value) field.value = v; };
+    const field = input ? h('input', { type: 'text', id: 'ask-field', value: input.value || '', maxlength: String(input.max || 200), autocomplete: 'off', 'aria-describedby': 'ask-msg' }) : null;
+    const msg = h('p', { class: 'help ask-msg', id: 'ask-msg', role: 'alert' });
+    if (field) field.oninput = () => { msg.textContent = ''; field.removeAttribute('aria-invalid'); const v = fitBytes(field.value, input.max || 200); if (v !== field.value) field.value = v; };
     const go = h('button', { type: 'submit', class: danger ? 'danger' : 'primary' }, ok);
     const cancel = h('button', { type: 'button', onclick: () => dlg.close() }, 'Cancel');
     const other = alt ? h('button', { type: 'button', onclick: () => { result = 'alt'; dlg.close(); } }, alt) : null;
     const close = h('button', { type: 'button', class: 'icon-btn', title: 'Close', 'aria-label': 'Close', onclick: () => dlg.close() }, icon('x'));
     const form = h('form', { method: 'dialog', class: 'ask-form' },
-      h('div', { class: 'modal-body' }, ...[].concat(body).map((b) => typeof b === 'string' ? h('p', {}, b) : b),
+      h('div', { class: 'modal-body', id: 'ask-body' }, ...[].concat(body).map((b) => typeof b === 'string' ? h('p', {}, b) : b),
         field ? h('div', { class: 'field ask-field' }, h('label', { for: 'ask-field' }, input.label), field, msg) : null),
       h('div', { class: 'modal-foot' }, cancel, other, go));
-    const dlg = h('dialog', { class: 'modal ask', 'aria-labelledby': 'ask-title' }, h('div', { class: 'modal-head' }, h('h2', { id: 'ask-title' }, title), close), form);
+    const dlg = h('dialog', { class: 'modal ask', 'aria-labelledby': 'ask-title', 'aria-describedby': 'ask-body' }, h('div', { class: 'modal-head' }, h('h2', { id: 'ask-title' }, title), close), form);
     form.onsubmit = (e) => {
       e.preventDefault();
       if (field) {
         const v = field.value.trim(), bad = check ? check(v) : (v ? null : 'Type something first.');
-        if (bad) { msg.textContent = bad; field.focus(); return; }
+        if (bad) { msg.textContent = bad; field.setAttribute('aria-invalid', 'true'); field.focus(); return; }
         result = v;
       } else result = true;
       dlg.close();
     };
     dlg.onclose = () => { dlg.remove(); done(result); };
-    document.body.append(dlg);
-    dlg.showModal();
+    openDialog(dlg);
     if (field) { field.focus(); field.select(); } else cancel.focus();      // the safe button first: Enter does not go ahead by accident
   });
 }
 
+// ---- what a screen reader says, and where the keyboard is
+
+// TEXT is read out, once, after what is being read.  All of it goes through one place (index.html #said): a status that is drawn anew with
+// its card is read twice by some screen readers and never by most.  An open dialog shuts out everything beside it, so that place, and the
+// toast, stand in the dialog as long as it is open
+const saying = { list: [], timer: 0 };
+function say(text) {
+  if (!saying.list.includes(text)) saying.list.push(text);
+  if (!saying.timer) saying.timer = setTimeout(sayNow, 150);
+}
+function sayNow() {
+  saying.timer = 0;
+  if (tellsMove()) { saying.timer = setTimeout(sayNow, 150); return; }      // moved just now: a reader has to know the place before it changes
+  for (const text of saying.list.splice(0)) { const p = h('p', {}, text); $('said').append(p); setTimeout(() => p.remove(), 10000); }
+}
+function tellsMove() {
+  const at = [...document.querySelectorAll('dialog[open]')].pop() || document.body, tells = $('tells');
+  if (tells.parentNode === at) return false;
+  $('said').replaceChildren(); at.append(tells); return true;
+}
+document.addEventListener('close', () => tellsMove(), true);       // before the dialog's own onclose takes it off the page
+
+// (as long as it takes to read)
 function toast(text) {
-  const t = $('toast'); t.textContent = text; t.classList.add('show');
-  clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 3200);
+  const t = $('toast'); tellsMove(); t.textContent = text; t.classList.add('show'); say(text);
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), Math.max(3200, text.length * 60));
+}
+
+// Can E be seen and used
+const there = (e) => e.isConnected && !e.disabled && !e.closest('.hidden, details:not([open]) > :not(summary)');
+// The keyboard, and with it what is read, to E, which need not be a control: a heading, a row
+function focusOn(e) {
+  if (e.tabIndex < 0 && !e.hasAttribute('tabindex')) { e.setAttribute('tabindex', '-1'); e.addEventListener('blur', () => e.removeAttribute('tabindex'), { once: true }); }
+  keepFocus.on = true; e.focus({ preventScroll: true }); keepFocus.on = false;                           // not back to it from where it was scrolled
+}
+// Where the keyboard is now, as a way back to there once the page was drawn anew: to the control of the same name (its data-k, or what it is called),
+// and when that is gone, a timer cancelled say, to the row that is in its place now, or to the heading over it: never to the top of the page
+const SPOTS = '.row, li, .callout, [data-live]';
+function place() {
+  const a = document.activeElement; if (!a || a === document.body) return () => {};
+  const called = (e) => e.dataset.k || e.id || e.getAttribute('aria-label') || e.textContent, name = called(a);
+  const spots = (e) => [...e.querySelectorAll(SPOTS)].filter(there), spot = a.closest(SPOTS), up = [];
+  for (let e = a.parentElement; e; e = e.parentElement) up.push([e, spot ? spots(e).indexOf(spot) : -1]);
+  return () => {
+    if (there(a)) { if (document.activeElement !== a) focusOn(a); return; }
+    const [box, n] = up.find(([e]) => e.isConnected), all = spots(box);
+    focusOn((name && [...box.querySelectorAll(a.tagName)].find((e) => called(e) === name && there(e))) || (n >= 0 && all[Math.min(n, all.length - 1)])
+      || (box.closest('.card, .page, dialog') || box).querySelector('[role=heading], h2, h3') || box);
+  };
+}
+// DLG opens; when it closes, the keyboard is back where it was, also when what opened it was drawn anew meanwhile
+function openDialog(dlg) {
+  const back = place();
+  dlg.addEventListener('close', () => { if (!document.activeElement || document.activeElement === document.body) back(); });
+  document.body.append(dlg); dlg.showModal();
+}
+// KIDS in the place of what is in BOX, but for those that are as they were: whoever is reading there loses the place otherwise.  (Those keep their
+// handlers too: only for what does not hold on to something that was read before)
+function swap(box, ...kids) {
+  const old = [...box.childNodes], ticks = (e) => [...e.querySelectorAll('input')].map((i) => i.checked).join();
+  if (old.length !== kids.length) box.replaceChildren(...kids);
+  else kids.forEach((k, i) => { if (!k.isEqualNode(old[i]) || ticks(k) !== ticks(old[i])) old[i].replaceWith(k); });
+}
+
+// The heading over a part of a card, for h(): one can jump from one to the next
+const HEAD = { role: 'heading', 'aria-level': '3' };
+// CTL, or the control in it, is explained by HELP
+function helped(ctl, help) {
+  const e = ctl.matches('input, select, [role]') ? ctl : ctl.querySelector('input, select, [role=group], [role=radiogroup]');
+  if (e && help) { help.id = help.id || `${e.id || `a${++helped.n}`}-help`; e.setAttribute('aria-describedby', help.id); }
+}
+helped.n = 0;
+// A slider and its value in words, which is also what is said for its number.  (The output itself is silent, or each would be said twice)
+function slider(props, says, moved) {
+  const r = h('input', { type: 'range', ...props }), out = h('output', { 'aria-live': 'off' });
+  const paint = () => { r.style.setProperty('--p', `${((r.value - r.min) * 100) / (r.max - r.min)}%`); out.textContent = says(+r.value); r.setAttribute('aria-valuetext', out.textContent); if (moved) moved(+r.value); };
+  r.oninput = paint;
+  return { el: h('div', { class: 'slider' }, r, out), r, paint };
+}
+// CARDS (role radio), one of which holds: one stop for Tab, the arrows go from one to the next, and space or Enter takes one
+function radios(label, cards, cls = 'modes') {
+  return h('div', { class: cls, role: 'radiogroup', 'aria-label': label, onkeydown: (e) => {
+    const all = cards.filter(there), i = all.indexOf(e.target), by = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
+    if (i < 0 || !(by || e.key === 'Enter' || e.key === ' ')) return;
+    e.preventDefault();
+    if (by) all[(i + by + all.length) % all.length].focus(); else all[i].click();
+  } }, cards);
+}
+function radioOn(cards, on) {
+  cards.forEach((c, i) => { c.setAttribute('aria-checked', String(i === on)); c.setAttribute('tabindex', i === Math.max(0, on) ? '0' : '-1'); });
 }
 const errText = (e) => e.message === 'login' ? 'Not logged in any more: reload the page'
   : e.message === 'forged' ? 'An answer did not carry this Echo\'s signature: someone on the network may be interfering'
@@ -771,7 +857,7 @@ async function askThrough(m, label) {
     if (ev.origin !== base || !ev.data || ev.data.type !== 'hm-voucher' || ev.data.nonce !== nonce) return;
     window.removeEventListener('message', onMsg);
     const r = await echo.voucherLogin(nonce, ev.data).catch(() => 'refused');
-    if (r === 'approved') { $('login').classList.add('hidden'); await load(); toast(`Logged in through ${label}`); }
+    if (r === 'approved') { $('login').classList.add('hidden'); await load(); toast(`Logged in through ${label}`); toPage(); }
     else { msg.textContent = 'Not let in: the two Echos are not in the same network any more.'; msg.classList.add('bad'); }
   };
   window.addEventListener('message', onMsg);
@@ -835,7 +921,7 @@ $('ask').onclick = async () => {
   while (Date.now() < until) {
     let s;
     try { s = await echo.login(); } catch (e) { done('The Echo did not answer. Is it still on the network?', true); return; }
-    if (s === 'approved') { art.classList.remove('wait'); $('login').classList.add('hidden'); await load(); toast('Logged in'); return; }
+    if (s === 'approved') { art.classList.remove('wait'); $('login').classList.add('hidden'); await load(); toast('Logged in'); toPage(); return; }
     if (s === 'refused') {
       const why = (echo.asked || {}).why;
       if (why !== 'contested' && why !== 'busy' && why !== 'rate') { done(loginRefused(echo.asked), true); return; }
@@ -915,7 +1001,7 @@ async function set(name, value) {
 function flash(name) {
   const c = controls.get(name);
   if (!c || !c.saved) return;
-  c.saved.classList.add('show'); clearTimeout(c.saved.t); c.saved.t = setTimeout(() => c.saved.classList.remove('show'), 1600);
+  say('Saved'); c.saved.classList.add('show'); clearTimeout(c.saved.t); c.saved.t = setTimeout(() => c.saved.classList.remove('show'), 1600);
 }
 
 // ---------------------------------------------------------------- Voice: the timer's own sound (sounds.c, issue #63)
@@ -1103,8 +1189,9 @@ function soundTile(snd) {
   const [name, when] = SOUNDS[snd.id] || [snd.id, ''];
   const st = state.settings.find((x) => x.name === SOUND_SWITCH[snd.id]);
   const sw = !st ? null : st.name === 'wake_sound' ? wakeSwitch() : control(st);
+  if (sw) sw.el.querySelector('input').setAttribute('aria-label', name);
   const info = (st && HELP[st.name]) || {}, saved = h('span', { class: 'saved' }, 'Saved');
-  const help = st && st.name === 'wake_sound' ? WAKE_TILE_HELP : info.help || when, more = moreOf('snd ' + snd.id, h('p', {}, act(help)));         // no hover on a phone: not a tooltip
+  const help = st && st.name === 'wake_sound' ? WAKE_TILE_HELP : info.help || when, more = moreOf('snd ' + snd.id, name, h('p', {}, act(help)));         // no hover on a phone: not a tooltip
   const file = h('input', { type: 'file', accept: 'audio/*', class: 'hidden', onchange: () => {
     const f = file.files[0]; file.value = ''; const now = (state.sounds || []).find((x) => x.id === snd.id);
     if (f && now) soundUpload(now, f); } });
@@ -1128,7 +1215,7 @@ function soundsCard() {
   const card = h('div', { class: 'card ringd-designs', id: 'sounds' },
     cardHead('Sounds', 'Any sound this browser plays (MP3, WAV, OGG, …), held to the loudness of Alexa\'s own. Click one to hear it.', 'speaker', h('div', { class: 'ringd-headbtns' }, sndCtl.all),
       'A switch silences that sound and keeps your choice; playing it here still works. Identify and Drop In have none: Identify is asked for, and Drop In\'s tell the room a microphone is open. Each Echo keeps its own sound files: exports and copies leave them out, and a factory reset deletes them.'),
-    h('div', { class: 'snd-groups' }, groups.map(([title, ids]) => h('div', { class: 'ringd-group snd-group', style: `--c:${ids.length}` }, h('div', { class: 'ringd-group-head' }, title),
+    h('div', { class: 'snd-groups' }, groups.map(([title, ids]) => h('div', { class: 'ringd-group snd-group', style: `--c:${ids.length}` }, h('div', { ...HEAD, 'aria-level': '4', class: 'ringd-group-head' }, title),
       h('div', { class: 'ringd-acts' }, ids.map((id) => soundTile(have.get(id))))))));
   renderSounds();
   return card;
@@ -1223,15 +1310,15 @@ function renderSounds() {
   const on = Object.values(SOUND_SWITCH).some((n) => { const v = settingValue(n); return v && v !== 'off'; });    // wake_sound: off, on, auto
   sndCtl.all.dataset.to = on ? 'off' : 'on'; sndCtl.all.textContent = on ? 'All off' : 'All on';
   for (const snd of state.sounds || []) {
-    const c = sndCtl.tiles.get(snd.id), busy = sndBusy[snd.id];
+    const c = sndCtl.tiles.get(snd.id), busy = sndBusy[snd.id], [name] = SOUNDS[snd.id] || [snd.id];
     if (!c) continue;
     c.main.disabled = !!busy || (!snd.own_ms && !snd.stock && !BLIP.includes(snd.id));
     c.main.classList.toggle('custom', !!snd.own_ms);
     c.sub.textContent = busy || (snd.own_ms ? `Yours · ${(snd.own_ms / 1000).toFixed(1)} s` : BUILT_IN.includes(snd.id) ? 'Built in' : snd.stock ? 'Alexa\'s' : BLIP.includes(snd.id) ? 'A short blip' : 'None on this firmware')
       + (!busy && snd.id === 'wake' && settingValue('wake_sound') === 'auto' ? ' · after a pause' : '');
-    c.acts.replaceChildren(...[
-      h('button', { class: 'link', disabled: !!busy, onclick: () => c.file.click() }, snd.own_ms ? 'Replace…' : 'Upload…'),
-      snd.own_ms ? h('button', { class: 'link', disabled: !!busy, title: `Delete yours: ${BUILT_IN.includes(snd.id) ? 'the built-in one' : 'Alexa\'s'} again`, 'aria-label': 'Delete yours', onclick: () => soundDelete(snd) }, icon('trash')) : null].filter(Boolean));
+    keepFocus(c.acts, () => c.acts.replaceChildren(...[
+      h('button', { class: 'link', disabled: !!busy, 'data-k': 'file', 'aria-label': `${snd.own_ms ? 'Replace' : 'Upload'} a sound: ${name}`, onclick: () => c.file.click() }, snd.own_ms ? 'Replace…' : 'Upload…'),
+      snd.own_ms ? h('button', { class: 'link', disabled: !!busy, title: `Delete yours: ${BUILT_IN.includes(snd.id) ? 'the built-in one' : 'Alexa\'s'} again`, 'aria-label': `Delete yours: ${name}`, onclick: () => soundDelete(snd) }, icon('trash')) : null].filter(Boolean)));
   }
 }
 
@@ -1258,11 +1345,9 @@ function control(s, prefix = 's-') {
     return { el: h('label', { class: 'switch' }, i, h('span')), update: (x) => { i.checked = !!x.value; } };
   }
   if (s.type === 'int') {
-    const r = h('input', { type: 'range', id, min: String(s.min), max: String(s.max), step: String((HELP[s.name] || {}).step || 1) });
-    const out = h('output', { for: id });
-    const paint = () => { r.style.setProperty('--p', `${((r.value - s.min) * 100) / (s.max - s.min)}%`); out.textContent = fmt(s, +r.value); };
-    r.oninput = paint; r.onchange = () => set(s.name, r.value);
-    return { el: h('div', { class: 'slider' }, r, out), update: (x) => { if (!r.matches(':active')) { r.value = x.value; paint(); } } };     // not while dragging
+    const { el, r, paint } = slider({ id, min: String(s.min), max: String(s.max), step: String((HELP[s.name] || {}).step || 1) }, (v) => fmt(s, v));
+    r.onchange = () => set(s.name, r.value);
+    return { el, update: (x) => { if (!r.matches(':active')) { r.value = x.value; paint(); } } };     // not while dragging
   }
   if (s.type === 'time') {               // "change" comes with every digit typed: saved once the typing pauses
     let t = 0;
@@ -1279,8 +1364,7 @@ function control(s, prefix = 's-') {
         await set(s.name, c);
         if (after && settingValue(s.name) === c) await after(c, was);
       };
-      return h('div', { class: 'mode', role: 'radio', tabindex: '0', 'aria-checked': 'false', onclick: pick,
-        onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } } },
+      return h('div', { class: 'mode', role: 'radio', onclick: pick },
         h('span', { class: 'radio' }),
         h('div', { class: 'mode-body' },
           h('div', { class: 'mode-head' }, h('b', {}, m.title), m.tag ? h('span', { class: 'badge' + (m.tag === 'Experimental' ? ' warn' : '') }, m.tag) : null),
@@ -1301,9 +1385,9 @@ function control(s, prefix = 's-') {
     if (state.direct) s.choices.forEach((c, i) => {          // Home Assistant listens for nobody in direct mode
       if (s.name === 'wake_engine' && c === 'homeassistant') { cards[i].classList.add('hidden'); cols[i].classList.add('hidden'); table.querySelectorAll(`td[data-col="${i}"]`).forEach((td) => td.classList.add('hidden')); }
     });
-    return { el: h('div', { class: 'mode-pick' }, h('div', { class: 'modes', role: 'radiogroup', 'aria-label': s.label }, cards), more),
+    return { el: h('div', { class: 'mode-pick' }, radios(s.label, cards), more),
              update: (x) => {
-               cards.forEach((b, i) => { const on = i === x.value; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); cols[i].classList.toggle('on', on); });
+               radioOn(cards, x.value); cards.forEach((b, i) => { const on = i === x.value; b.classList.toggle('on', on); cols[i].classList.toggle('on', on); });
                table.querySelectorAll('td[data-col]').forEach((td) => td.classList.toggle('on', +td.dataset.col === x.value));
              } };
   }
@@ -1325,9 +1409,10 @@ const haMark = () => !state.direct && h('span', { class: 'ha-mark', title: 'Also
 
 // A setting's long words, behind the ⓘ beside its name, under the whole row; what is open stays open over rebuilds
 const moreOpen = new Set();
-function moreOf(key, ...kids) {
+// (NAME: what it is about, for whoever hears the button without seeing what it stands beside)
+function moreOf(key, name, ...kids) {
   const panel = h('div', { class: 'row-more' + (moreOpen.has(key) ? '' : ' hidden') }, kids);
-  const btn = h('button', { type: 'button', class: 'more-btn', title: 'What this does', 'aria-label': 'What this does', 'aria-expanded': String(moreOpen.has(key)), onclick: () => {
+  const btn = h('button', { type: 'button', class: 'more-btn', title: 'What this does', 'aria-label': `${name}: what this does`, 'aria-expanded': String(moreOpen.has(key)), onclick: () => {
     const open = panel.classList.toggle('hidden') === false;
     if (open) moreOpen.add(key); else moreOpen.delete(key);
     btn.setAttribute('aria-expanded', String(open));
@@ -1341,13 +1426,14 @@ function settingRow(s) {
   const info = HELP[s.name] || {}, c = control(s), saved = h('span', { class: 'saved' }, 'Saved');
   const status = info.status ? h('div', { class: 'row-status' }) : null;      // under the whole row: what the last change found
   const warns = info.warnings ? h('ul', { class: 'pc row-warn' }) : null;     // what it costs, with the long words
-  const more = (info.help && SUB[s.name]) || warns ? moreOf(s.name, info.help && SUB[s.name] ? h('p', {}, act(info.help)) : null, warns) : null;
+  const more = (info.help && SUB[s.name]) || warns ? moreOf(s.name, label(s), info.help && SUB[s.name] ? h('p', {}, act(info.help)) : null, warns) : null;
   const row = h('div', { class: 'row' + (info.modes ? ' wide' : ['bool', 'time'].includes(s.type) ? '' : ' val') },
     h('div', { class: 'row-t' },
       h('div', { class: 'row-label' }, h('label', { for: 's-' + s.name }, label(s)), info.ha === true ? haMark() : null,
         info.tag ? h('span', { class: 'badge' + (info.tag === 'Experimental' ? ' warn' : '') }, info.tag) : null, more ? more.btn : null, saved),
       SUB[s.name] ? h('p', { class: 'help' }, act(SUB[s.name])) : info.help ? h('p', { class: 'help' }, act(info.help)) : null),
     h('div', { class: 'ctl' }, c.el), more ? more.panel : null, status);
+  helped(c.el, row.querySelector('.row-t > .help'));
   const paint = () => {
     if (status) status.replaceChildren(...[info.status()].filter(Boolean));
     if (warns) warns.replaceChildren(...info.warnings().map((t) => h('li', {}, icon('warn'), h('span', {}, t))));
@@ -1373,7 +1459,7 @@ function featureCard(s, children) {
   const info = HELP[s.name] || {}, c = control(s), saved = h('span', { class: 'saved' }, 'Saved');
   const kids = children.map((k) => { const r = settingRow(k); r.classList.add('f-child'); return r; });
   const status = h('div');
-  const more = moreOf(s.name, info.help ? h('p', {}, act(info.help)) : null,
+  const more = moreOf(s.name, label(s), info.help ? h('p', {}, act(info.help)) : null,
     info.ha && !state.direct ? h('div', { class: 'f-ha' }, icon('ha'), h('span', {}, s.feature ? 'In Home Assistant while on: ' : 'In Home Assistant: ', info.ha.map((n, i) => [i ? ', ' : '', h('b', {}, n)]))) : null);
   const card = h('article', { class: 'feature' },
     h('div', { class: 'f-head' }, h('span', { class: 'f-icon' }, icon(info.icon || 'sparkle')),
@@ -1399,7 +1485,7 @@ let pages = PAGES, curPage = '';
 const pageShell = (pg) => h('section', { class: 'page hidden', 'data-page': pg.id },
   h('div', { class: 'p-head' }, h('span', { class: 'ic' }, icon(pg.icon)), h('h2', {}, pg.title)),
   pg.intro ? h('p', { class: 'intro' }, pg.intro) : null);
-const titled = (title, ...rows) => h('div', { class: 'card' }, title ? h('div', { class: 'sub-head' }, title) : null, rows);
+const titled = (title, ...rows) => h('div', { class: 'card' }, title ? h('div', { ...HEAD, class: 'sub-head' }, title) : null, rows);
 
 // Cards in as many columns as the page has room for (min: a card's least width), each under the shortest column so far,
 // measured at the width it will have: fixed columns left half a page empty beside a short card.  Placed when a page is
@@ -1469,7 +1555,7 @@ const PAGE_BUILD = {
     const vol = h('div', {}), cards = [];
     if (list.some((s) => s.name === 'separate_volumes')) { buildVolumes(vol); cards.push(vol.firstChild); }
     const eq = list.filter((s) => s.name.startsWith('equalizer_')), rest = list.filter((s) => !eq.includes(s) && !VOLUMES.includes(s.name));
-    if (eq.length) cards.push(h('div', { class: 'card' }, h('div', { class: 'sub-head' }, 'Equalizer'), h('div', { class: 'eq' }, eq.map(settingRow)),
+    if (eq.length) cards.push(h('div', { class: 'card' }, h('div', { ...HEAD, class: 'sub-head' }, 'Equalizer'), h('div', { class: 'eq' }, eq.map(settingRow)),
       h('div', { class: 'card-foot eq-foot' }, state.direct ? h('span', { class: 'help grow' }) : h('span', { class: 'help' }, haBadge(), ' also as number entities'),
         h('button', { class: 'small', onclick: async () => { for (const s of eq) await set(s.name, 0); } }, 'Flat'))));
     if (rest.length) cards.push(titled('Speaker', rest.map(settingRow)));
@@ -1545,7 +1631,7 @@ const pageBuilt = (id) => [...document.querySelectorAll('.page')].some((el) => e
 // #/voice opens a page, #/voice/mic_level a setting on it (or anything with that id): the browser's back button,
 // bookmarks and the search all work by address.  Pages stay built and hidden: what polls keeps them up to date, and a
 // page half way through a copy or a sign-in goes on behind another one
-function route() {
+function route(e) {
   const m = /^#\/([^/]+)(?:\/(.+))?$/.exec(location.hash), part = (s) => { try { return decodeURIComponent(s); } catch (e) { return s; } };
   // #/plugins/browse is a page of its own (a sub page); #/voice/mic_level a setting on a page
   const sub = !!m && !!m[2] && pageBuilt(`${part(m[1])}/${part(m[2])}`) ? `${part(m[1])}/${part(m[2])}` : '';
@@ -1557,7 +1643,7 @@ function route() {
   setTitle();
   menu(false); switcher(false);
   reflowPage();
-  if (changed) window.scrollTo(0, 0);
+  if (changed) { window.scrollTo(0, 0); if (e) toPage(); }          // somebody went there: not the page built anew under them
   if (changed && echo && state && othersShown()) {
     if (Date.now() - lastRound > 30000) refreshDevices().catch(() => {});
     else if (!devRun) refreshMine().catch(() => {});       // what was changed on the page just left
@@ -1568,6 +1654,9 @@ function route() {
   renderAttention();
 }
 window.addEventListener('hashchange', route);
+// The keyboard to the page that shows, past the menu; its heading is read
+function toPage() { focusOn(document.querySelector('.page:not(.hidden) h2')); }
+$('skip').onclick = toPage;
 
 // To a setting, or to what holds it while it is hidden (a feature's child with the feature off), and mark it a moment
 function reveal(key) {
@@ -1580,14 +1669,20 @@ function reveal(key) {
   if (el.tagName === 'DETAILS') el.open = true;        // a folded part of the AI page (direct.js)
   el.classList.remove('hit'); void el.offsetWidth; el.classList.add('hit');
   setTimeout(() => el.classList.remove('hit'), 2000);
+  focusOn([...el.querySelectorAll('summary, input, select, button:not(.more-btn), [tabindex="0"], a')].find(there) || el);
 }
 
 // The list on a phone: a drawer
 function menu(open) {
-  $('side').classList.toggle('open', open); $('scrim').classList.toggle('hidden', !open);
+  const side = $('side'), was = side.classList.contains('open');
+  $('main').inert = open;                       // what the drawer covers
+  if (was && !open && side.contains(document.activeElement)) setTimeout(() => { if (document.activeElement === document.body || side.contains(document.activeElement)) focusOn($('menu')); }, 0);
+  side.classList.toggle('open', open); $('scrim').classList.toggle('hidden', !open);
   $('menu').setAttribute('aria-expanded', String(open));
 }
-$('menu').onclick = () => menu(true);
+$('menu').onclick = () => { menu(true); ($('nav').querySelector('.cur') || $('switch')).focus(); };
+$('side').addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('side').classList.contains('open') && !e.defaultPrevented) menu(false); });
+matchMedia('(max-width: 960px)').addEventListener('change', () => menu(false));
 $('whonote').onclick = () => editNote();
 
 // The note (web.c, issue #153): a few words of the owner's under the name.  Not a name: that is Home Assistant's
@@ -1731,14 +1826,16 @@ function searchHits(q) {
   const box = $('q'), list = $('qres');
   let hits = [], at = 0;
   const paint = () => {
-    list.replaceChildren(...hits.map((x, i) => h('li', { role: 'option', class: i === at ? 'on' : '', 'aria-selected': String(i === at), onmousedown: (e) => { e.preventDefault(); go(x); } },
+    list.replaceChildren(...hits.map((x, i) => h('li', { role: 'option', id: `qres-${i}`, class: i === at ? 'on' : '', 'aria-selected': String(i === at), onmousedown: (e) => { e.preventDefault(); go(x); } },
       h('span', {}, x.t), h('span', { class: 'qres-p' }, x.sub))));
-    if (box.value.trim() && !hits.length) list.replaceChildren(h('li', { class: 'none' }, 'Nothing by that name'));
+    if (box.value.trim() && !hits.length) list.replaceChildren(h('li', { class: 'none', role: 'option', 'aria-disabled': 'true' }, 'Nothing by that name'));
     list.classList.toggle('hidden', !box.value.trim());
+    box.setAttribute('aria-expanded', String(!!hits.length));
+    if (hits[at]) box.setAttribute('aria-activedescendant', `qres-${at}`); else box.removeAttribute('aria-activedescendant');
   };
   const go = (x) => { box.value = ''; hits = []; paint(); box.blur(); const to = '#/' + x.page + (x.key ? '/' + x.key : ''); if (location.hash === to) route(); else location.hash = to; };
-  box.oninput = () => { hits = searchHits(box.value); at = 0; paint(); };
-  box.onblur = () => list.classList.add('hidden');
+  box.oninput = () => { hits = searchHits(box.value); at = 0; paint(); if (box.value.trim() && !hits.length) say('Nothing by that name'); };
+  box.onblur = () => { list.classList.add('hidden'); box.setAttribute('aria-expanded', 'false'); };
   box.onfocus = () => { if (box.value.trim()) paint(); };
   box.onkeydown = (e) => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); at = (at + (e.key === 'ArrowDown' ? 1 : hits.length - 1)) % (hits.length || 1); paint(); }
@@ -1763,17 +1860,14 @@ const VOLUMES = ['volume', 'separate_volumes', ...KINDS.flatMap((k) => [k, k + '
 
 function buildVolumes(el) {
   const saved = h('span', { class: 'saved' }, 'Saved');
-  const slider = (name, min, max, show, moved) => {
-    const r = h('input', { type: 'range', min: String(min), max: String(max), step: '1', 'aria-label': (state.settings.find((x) => x.name === name) || {}).label || name });
-    const out = h('output');
-    const look = () => { r.style.setProperty('--p', `${((r.value - min) * 100) / (max - min)}%`); out.textContent = show(+r.value); if (moved) moved(+r.value); };
-    r.oninput = look; r.onchange = () => set(name, r.value);
-    return { el: h('div', { class: 'slider' }, r, out),
-             set: (v) => { if (!r.matches(':active') && document.activeElement !== r) { r.value = v; look(); } } };    // not while moved
+  const volume = (name, min, max, show, moved) => {
+    const { el, r, paint: look } = slider({ min: String(min), max: String(max), step: '1', 'aria-label': (state.settings.find((x) => x.name === name) || {}).label || name }, show, moved);
+    r.onchange = () => set(name, r.value);
+    return { el, set: (v) => { if (!r.matches(':active') && document.activeElement !== r) { r.value = v; look(); } } };    // not while moved
   };
   const pct = (v) => `${v} %`, points = (v) => (v > 0 ? `+${v}` : v < 0 ? `−${-v}` : '±0');
   const row = (ic, title, sub, name) => {
-    const sl = slider(name, 0, 100, pct);
+    const sl = volume(name, 0, 100, pct);
     return { el: h('div', { class: 'vol-row' }, h('span', { class: 'vol-ic' }, icon(ic)),
       h('div', {}, h('div', { class: 'vol-title' }, title), h('div', { class: 'vol-sub' }, sub)), h('div', { class: 'vol-ctl' }, sl.el)),
       paint: () => sl.set(+settingValue(name)) };
@@ -1787,7 +1881,7 @@ function buildVolumes(el) {
         : `${Math.abs(off)} ${off < 0 ? 'below' : 'above'} the music volume: now ${at} %`;
     };
     const off = state.settings.find((x) => x.name === name + '_offset') || { min: -100, max: 100 };
-    const own = slider(name, 0, 100, pct), linked = slider(name + '_offset', off.min, off.max, points, says);
+    const own = volume(name, 0, 100, pct), linked = volume(name + '_offset', off.min, off.max, points, says);
     const btns = [['Own volume', 'off'], ['Follow music', 'on']].map(([t, v]) =>
       h('button', { type: 'button', 'data-v': v, onclick: () => set(name + '_linked', v) }, t));
     return { el: h('div', { class: 'vol-row' }, h('span', { class: 'vol-ic' }, icon(ic)),
@@ -1847,9 +1941,9 @@ function render() {
 function renderTop() {
   const p = $('pills');
   const [cls, how] = state.direct ? directMark() : state.ha ? ['ok', 'Home Assistant connected'] : ['bad', 'Home Assistant not connected'];      // direct_home.js
-  p.replaceChildren(h('span', { class: 'pill ' + cls }, h('span', { class: 'd' }), how));
+  swap(p, h('span', { class: 'pill ' + cls }, h('span', { class: 'd' }), how));
   $('mdot').className = 'mdot ' + cls;
-  $('mdot').title = how;
+  $('mdot').title = how; $('mdot').setAttribute('aria-label', how);
   renderOverview();
 }
 
@@ -1939,6 +2033,7 @@ let ovTiles = null, ovEchos = null;
 function overviewRow(name, title, sub) {
   const s = state.settings.find((x) => x.name === name); if (!s) return null;
   const c = control(s, 'q-'), line = h('p', { class: 'help' }, typeof sub === 'string' ? sub : '');
+  helped(c.el, line);
   quick.push({ name, update: (x) => { c.update(x); if (typeof sub !== 'string') line.textContent = sub(); } });
   return h('div', { class: 'row' + (s.type === 'bool' ? '' : ' val') }, h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, h('label', { for: 'q-' + name }, title)), line), h('div', { class: 'ctl' }, c.el));
 }
@@ -1958,7 +2053,7 @@ function buildOverview(el) {
 function featureList() {
   const list = state.settings.filter((s) => hasCard(s) && (HELP[s.name] || {}).icon);
   if (!list.length) return null;
-  return h('div', { class: 'card' }, h('div', { class: 'sub-head' }, 'Features'), h('div', { class: 'minis' }, list.map((s) => {
+  return h('div', { class: 'card' }, h('div', { ...HEAD, class: 'sub-head' }, 'Features'), h('div', { class: 'minis' }, list.map((s) => {
     const c = control(s, 'q-'); quick.push({ name: s.name, update: c.update });
     return h('div', { class: 'mini' }, h('span', { class: 'mini-ic' }, icon(HELP[s.name].icon)), h('label', { for: 'q-' + s.name }, label(s)), c.el);
   })));
@@ -1970,7 +2065,7 @@ function renderOverview() {
   const tile = (ic, name, value, sub, href, cls) => h(href ? 'a' : 'div', { class: 'tile' + (cls ? ' ' + cls : ''), href: href || null, 'data-k': name },
     h('span', { class: 'tile-l' }, h('span', { class: 'tile-ic' }, icon(ic)), name), h('span', { class: 'tile-v' }, value), sub ? h('span', { class: 'tile-s' }, sub) : null);
   const d = state.diag, w = state.wifi, engine = settingValue('wake_engine'), up = settingValue('online_updates');
-  keepFocus(ovTiles, () => ovTiles.replaceChildren(...[
+  keepFocus(ovTiles, () => swap(ovTiles, ...[
     state.direct ? tile('talk', 'Answers', 'Directly', 'With the AIs you set up', '#/ai', 'ok') : tile('ha', 'Home Assistant', state.ha ? 'Connected' : 'Not connected', state.ha ? 'Requests go through' : 'The Echo cannot answer requests', null, state.ha ? 'ok' : 'bad'),
     engine !== undefined ? tile('ear', 'Wake word engine', (CHOICE_NAMES.wake_engine || {})[engine] || engine, null, '#/wake') : null,
     tile('wifi', 'Wi-Fi', w && w.ssid ? w.ssid : 'Not known yet', (w && w.ip) || location.hostname, '#/system/wifi'),
@@ -1985,7 +2080,7 @@ function drawOvEchos() {
   const line = (on, name, sub, badge, btn, href) => h('div', { class: 'row ov-echo' }, h('div', { class: 'ov-who' }, h('span', { class: 'mini-puck' + (on ? ' on' : '') }),
     h('div', {}, h(href ? 'a' : 'div', { class: 'ov-name', href }, name), h('div', { class: 'mx-sub' }, sub))), h('div', { class: 'ctl' }, badge, btn));
   const list = [...others.values()].sort((a, b) => echoName(a).localeCompare(echoName(b)));
-  ovEchos.replaceChildren(...[h('div', { class: 'sub-head' }, 'Your Echos'),
+  ovEchos.replaceChildren(...[h('div', { ...HEAD, class: 'sub-head' }, 'Your Echos'),
     line(true, echo.hello.name, [echo.hello.note, 'This Echo'].filter(Boolean).join(' · '), null, idButton(echo, echo.hello.name)),
     ...list.map((d) => {
       const name = echoName(d);
@@ -2040,19 +2135,19 @@ function renderWakeWords() {
   const cards = words.map((w) => {
     const on = w.on && !w.second, fixed = w.second || !!wakeBusy;       // the second word is Home Assistant's to pick (in direct mode the AI page's: it starts a live conversation)
     const pick = () => { if (!on && !fixed) wakeUse(w); };
-    return h('div', { class: 'mode' + (on ? ' on' : '') + (w.second ? ' fixed' : ''), role: 'radio', tabindex: '0', 'aria-checked': String(on), 'aria-disabled': String(!!w.second), 'data-k': `wake ${w.id}`, onclick: pick,
-      onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } } },
+    return h('div', { class: 'mode' + (on ? ' on' : '') + (w.second ? ' fixed' : ''), role: 'radio', 'aria-disabled': String(!!w.second), 'data-k': `wake ${w.id}`, onclick: pick },
       wakeBusy === w.id ? h('span', { class: 'spin' }) : h('span', { class: 'radio' }),
       h('div', { class: 'mode-body' },
         h('div', { class: 'mode-head' }, h('b', {}, wakeBare(w)),
           w.second ? h('span', { class: 'badge' }, state.direct ? 'Starts a live conversation' : 'Wake word 2') : lost && !lost.gone && lost.id === w.id ? h('span', { class: 'badge bad' }, 'Did not load') : null),
         w.lang ? h('p', { class: 'mode-sub' }, langName(w.lang) + (w.own ? ' \u00b7 came with the Echo' : '')) : null));
   });
-  keepFocus(wakeBox, () => wakeBox.replaceChildren(h('div', { class: 'sub-head' }, 'Word'), h('div', { class: 'row wide' },
+  radioOn(cards, words.findIndex((w) => w.on && !w.second));
+  keepFocus(wakeBox, () => wakeBox.replaceChildren(h('div', { ...HEAD, class: 'sub-head' }, 'Word'), h('div', { class: 'row wide' },
     h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, 'Wake word'),
       h('p', { class: 'help' }, state.direct ? 'What you say to wake the Echo, before your question.' : 'What you say to wake the Echo. Home Assistant\'s \u201cWake word\u201d select is the same choice.')),
     ...[warn].filter(Boolean),
-    h('div', { class: 'ctl' }, h('div', { class: 'mode-pick' }, h('div', { class: 'modes words', role: 'radiogroup', 'aria-label': 'Wake word' }, cards),
+    h('div', { class: 'ctl' }, h('div', { class: 'mode-pick' }, radios('Wake word', cards, 'modes words'),
       amazon ? h('p', { class: 'help' }, 'More words (Echo, Computer, \u2026) and \u201cAlexa\u201d for your language: ', files(), '.') : null)))));
 }
 
@@ -2408,8 +2503,7 @@ async function mwwSwitchDialog() {
     };
     dlg.oncancel = (e) => { if (busy) e.preventDefault(); };            // Escape: not while a model is on its way
     dlg.onclose = () => { dlg.remove(); done(ok); };
-    document.body.append(dlg);
-    dlg.showModal(); cancel.focus();
+    openDialog(dlg); cancel.focus();
   });
 }
 
@@ -2426,11 +2520,9 @@ async function mwwSave(m) {
 
 function mwwTune(m) {
   const row = (label, min, max, step, value, show, key, help) => {
-    const r = h('input', { type: 'range', min: String(min), max: String(max), step: String(step), value: String(value), 'aria-label': label });
-    const out = h('output', {}, show(value));
-    const paint = () => { r.style.setProperty('--p', `${((r.value - min) * 100) / (max - min)}%`); out.textContent = show(+r.value); };
-    r.oninput = paint; r.onchange = () => mwwDo('Saving…', () => echo.call('POST', `/api/mww/edit/${m.id}`, `${key}=${r.value}\n`)); paint();
-    return h('div', { class: 'mww-tune' }, h('div', { class: 'row-label' }, label), h('p', { class: 'help' }, help), h('div', { class: 'slider' }, r, out));
+    const { el, r, paint } = slider({ min: String(min), max: String(max), step: String(step), value: String(value), 'aria-label': label }, show);
+    r.onchange = () => mwwDo('Saving…', () => echo.call('POST', `/api/mww/edit/${m.id}`, `${key}=${r.value}\n`)); paint();
+    return h('div', { class: 'mww-tune' }, h('div', { class: 'row-label' }, label), h('p', { class: 'help' }, help), el);
   };
   const d = h('details', { class: 'mww-more', ontoggle: () => { if (d.open) mwwOpen.add(m.id); else mwwOpen.delete(m.id); } }, h('summary', {}, 'Tune'),
     row('Threshold', 0.5, 0.99, 0.01, m.cutoff, (v) => v.toFixed(2), 'cutoff',
@@ -2585,9 +2677,9 @@ const nameList = (l) => l.length <= 2 ? l.join(' and ') : `${l.slice(0, -1).join
 let netHead, netWarn, devBox, syncBox, modelBox;
 
 function cardHead(title, help, ic, extra, long) {
-  const more = long ? moreOf('card ' + title, h('p', {}, long)) : null;
+  const more = long ? moreOf('card ' + title, title, h('p', {}, long)) : null;
   return h('div', { class: 'card-head' }, ic ? h('span', { class: 'ic' }, icon(ic)) : null,
-    h('div', { class: 'grow' }, h('h3', {}, title, more ? more.btn : null), help ? h('p', { class: 'help' }, help) : null, more ? more.panel : null), extra || null);
+    h('div', { class: 'grow' }, h('h3', { 'aria-label': title }, title, more ? more.btn : null), help ? h('p', { class: 'help' }, help) : null, more ? more.panel : null), extra || null);
 }
 function empty(ic, text, ok) { return h('div', { class: 'empty' + (ok ? ' ok' : '') }, h('span', { class: 'ic' }, icon(ic)), h('div', {}, text)); }
 
@@ -2857,13 +2949,14 @@ async function loginOther(d) {
 }
 
 // The cards below are redrawn whole (every 15 s, on every answer of another Echo, on a tick that changes what is listed):
-// what had the keyboard focus gets it back, found by its data-k, or keyboard users start over at the top each time
+// what had the keyboard focus gets it back (place), or keyboard users start over at the top each time.  And what stands there now in place of
+// something else, or beside it, is said: of each [data-live], named by that, its data-says or its words.  Not what is as it was, nor the first ones
 function keepFocus(box, draw) {
-  const a = document.activeElement, k = a && box.contains(a) ? a.dataset.k : null;
+  const live = () => new Map([...box.querySelectorAll('[data-live]')].filter(there).map((e) => [e.dataset.live, e.dataset.says || e.textContent]));
+  const back = box.contains(document.activeElement) ? place() : null, was = live();
   draw();
-  if (!k) return;
-  const e = [...box.querySelectorAll('[data-k]')].find((x) => x.dataset.k === k);
-  if (e && !e.disabled) { keepFocus.on = true; e.focus({ preventScroll: true }); keepFocus.on = false; }     // not back to it from where it was scrolled
+  if (back) back();
+  for (const [k, text] of live()) if (was.size && was.get(k) !== text) say(text);
 }
 
 // Words of a row: this Echo's table of settings first, another model's for what it has not got
@@ -3632,13 +3725,13 @@ function modal(title, cls) {
   m.head = h('div', { class: 'modal-head' }, t, close);
   m.dlg = h('dialog', { class: 'modal ' + cls, 'aria-labelledby': 'm-title-' + cls }, m.head, body, foot);
   m.dlg.onclose = () => { m.dlg.remove(); if (m.onclose) m.onclose(); };
-  m.show = () => { document.body.append(m.dlg); m.dlg.showModal(); };
+  m.show = () => openDialog(m.dlg);
   return m;
 }
 
 // A row of the System cards: what it is (and what it is now), what it does, its buttons; extra (a form, the log) under it all
 function infoRow(title, sub, help, ctl, extra, val) {
-  const more = help ? moreOf('i ' + title, h('p', {}, help)) : null;
+  const more = help ? moreOf('i ' + title, title, h('p', {}, help)) : null;
   return h('div', { class: 'row info' },
     h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, h('span', {}, title), more ? more.btn : null), val || null, h('p', { class: 'help' }, sub)),
     h('div', { class: 'ctl btns' }, ctl), more ? more.panel : null, extra || null);
@@ -3976,8 +4069,7 @@ function wifiDialog() {
     if (!d.closed) doneView('lost', net);
   }
 
-  document.body.append(dlg);
-  dlg.showModal();
+  openDialog(dlg);
   pickView();
   echo.call('GET', '/api/wifi').then((r) => { d.w = r.json(); paintList(); }).catch(() => {}).finally(() => scan());
 }

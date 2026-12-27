@@ -122,8 +122,8 @@ main { min-width: 0; padding: 28px 36px 40px; }
   .shell { display: block; }
   .mtop { display: flex; }
   .scrim { display: block; }
-  .side { position: fixed; z-index: 30; left: 0; top: 0; bottom: 0; width: min(300px, 86vw); height: auto; transform: translateX(-104%); transition: transform .18s ease-out; }
-  .side.open { transform: none; box-shadow: 0 0 40px rgba(0, 0, 0, .3); }
+  .side { position: fixed; z-index: 30; left: 0; top: 0; bottom: 0; width: min(300px, 86vw); height: auto; transform: translateX(-104%); visibility: hidden; transition: transform .18s ease-out, visibility 0s .18s; }
+  .side.open { transform: none; visibility: visible; transition: transform .18s ease-out; box-shadow: 0 0 40px rgba(0, 0, 0, .3); }
   main { padding: 16px 16px 32px; }
 }
 
@@ -194,7 +194,7 @@ a.tile:hover { text-decoration: none; border-color: color-mix(in srgb, var(--acc
 .row-more p { margin: 0; max-width: 72ch; }
 .row-more p + * { margin-top: 8px; }
 .row-more .f-ha { margin: 0; padding: 0; }
-button.more-btn { display: inline-flex; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--faint); justify-content: center; align-items: center; }
+button.more-btn { display: inline-flex; width: 24px; height: 24px; margin: -2px -2px -2px 5px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--faint); justify-content: center; align-items: center; }
 button.more-btn:hover:not(:disabled) { background: none; color: var(--accent); }
 button.more-btn[aria-expanded="true"] { color: var(--accent); }
 button.more-btn svg.i { width: 16px; height: 16px; }
@@ -203,7 +203,7 @@ button.more-btn svg.i { width: 16px; height: 16px; }
 .row-label > .badge, .f-title > .badge { vertical-align: 1px; }
 .help { color: var(--muted); font-size: 13.5px; margin: 3px 0 0; max-width: 62ch; }
 .help b { color: var(--fg); font-weight: 560; }
-.help a { text-decoration: underline; text-underline-offset: 2px; }
+.help a, .modal-body li a { text-decoration: underline; text-underline-offset: 2px; }
 .ctl { display: flex; align-items: center; gap: 10px; justify-content: flex-end; }
 .row.wide .ctl { justify-content: flex-start; }
 /* out of the flow while hidden: an invisible one wrapped onto a line of its own beside a long label on phones */
@@ -257,12 +257,15 @@ button.more-btn svg.i { width: 16px; height: 16px; }
 button, .btn { font: inherit; font-size: 14px; font-weight: 560; color: var(--fg); background: var(--surface); border: 1px solid var(--line-2);
                border-radius: 9px; padding: 7px 14px; cursor: pointer; display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
 button:hover:not(:disabled) { background: var(--surface-2); }
-button:disabled { opacity: .5; cursor: default; }
+button:disabled, button[aria-disabled=true] { opacity: .5; cursor: default; }
 button.primary, .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
 button.primary:hover:not(:disabled), .btn.primary:hover { background: color-mix(in srgb, var(--accent) 88%, #000); text-decoration: none; }
 button.danger { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 40%, var(--line-2)); }
 button.small { padding: 4px 10px; font-size: 13px; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.row:focus-visible, .callout:focus-visible { outline-offset: -2px; }
+.skip { position: fixed; z-index: 40; left: 12px; top: 12px; }
+.skip:not(:focus) { transform: translateY(-80px); }
 input[type=text], input[type=search], input[type=password], input[type=datetime-local], input[type=time] { font: inherit; font-size: 14px; color: var(--fg); background: var(--surface); border: 1px solid var(--line-2); border-radius: 9px;
                    padding: 7px 12px; min-width: 0; }
 select { font: inherit; font-size: 14px; color: var(--fg); background: var(--surface); border: 1px solid var(--line-2); border-radius: 9px; padding: 7px 10px; }
@@ -382,7 +385,7 @@ input[type=range]::-moz-range-thumb { width: 20px; height: 20px; border-radius: 
 .card-head .ic { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: var(--surface-2); color: var(--muted); flex: none;
                  border: 1px solid var(--line); }
 .card-head h3 { margin: 1px 0 2px; }
-.card-head h3 .more-btn { margin-left: 6px; vertical-align: -3px; }
+.card-head h3 .more-btn { margin-left: 4px; vertical-align: -3px; }
 .card-head .row-more { margin-top: 8px; }
 .card-head .help { margin: 0; max-width: 100ch; }
 .card-head .grow { flex: 1; min-width: 0; }
@@ -885,7 +888,7 @@ button.ringd-pack.ringd-new { min-height: 210px; }
 .snd-groups { display: flex; flex-wrap: wrap; gap: 6px 18px; padding: 0 18px 16px; }
 .snd-group { flex: var(--c, 1) 1 calc(var(--c, 1) * 178px); max-width: calc(var(--c, 1) * 240px); }
 .snd-tile { flex: 1 1 170px; position: relative; grid-template-rows: 1fr auto auto; }
-.snd-tile button.more-btn { position: absolute; top: 12px; right: 12px; color: #d6dde4; }
+.snd-tile button.more-btn { position: absolute; top: 10px; right: 10px; margin: 0; color: #d6dde4; }
 .snd-tile .row-more { border-radius: 0; font-size: 12.5px; }
 .snd-main .saved { font-size: 11.5px; }
 .snd-main .saved.show ~ *, .snd-main .ringd-sub:has(+ .saved.show) { display: none; }
@@ -1207,6 +1210,7 @@ footer { color: var(--faint); font-size: 12.5px; padding-top: 8px; border-top: 1
          border-radius: 10px; opacity: 0; transition: opacity .2s, transform .2s; pointer-events: none; max-width: calc(100% - 32px); font-size: 14px;
          box-shadow: 0 6px 24px rgba(0,0,0,.2); z-index: 10; }
 #toast.show { opacity: 1; transform: translate(-50%, 0); }
+#said { position: fixed; bottom: 0; }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } html { scroll-behavior: auto; } }
 </style>
 </head>
@@ -1229,10 +1233,11 @@ footer { color: var(--faint); font-size: 12.5px; padding-top: 8px; border-top: 1
 </div>
 
 <div id="app" class="hidden">
-  <div class="mtop">
+  <button type="button" class="skip" id="skip">Skip the menu</button>
+  <header class="mtop">
     <button class="icon-btn" id="menu" aria-label="Menu" aria-expanded="false" aria-controls="side"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
-    <span class="puck" aria-hidden="true"></span><b id="mname">Echo</b><span class="mdot" id="mdot"></span>
-  </div>
+    <span class="puck" aria-hidden="true"></span><b id="mname" role="heading" aria-level="1">Echo</b><span class="mdot" id="mdot" role="img"></span>
+  </header>
   <div class="scrim hidden" id="scrim"></div>
   <div class="shell">
     <aside class="side" id="side">
@@ -1246,8 +1251,8 @@ footer { color: var(--faint); font-size: 12.5px; padding-top: 8px; border-top: 1
       <div class="pills" id="pills"></div>
       <div class="search" role="search">
         <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
-        <input type="search" id="q" placeholder="Search settings   /" aria-label="Search settings" autocomplete="off">
-        <ul class="qres hidden" id="qres" role="listbox"></ul>
+        <input type="search" id="q" placeholder="Search settings   /" aria-label="Search settings" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="qres">
+        <ul class="qres hidden" id="qres" role="listbox" aria-label="Settings found"></ul>
       </div>
       <nav class="nav" id="nav" aria-label="Pages"></nav>
       <div class="side-foot"><button class="small" id="identify" title="Rainbow on the ring for 10 s and a sound: which Echo is this">Identify</button><div class="seg" id="theme" role="group" aria-label="Colours"></div></div>
@@ -1260,7 +1265,7 @@ footer { color: var(--faint); font-size: 12.5px; padding-top: 8px; border-top: 1
     </div></main>
   </div>
 </div>
-<div id="toast" role="status" aria-live="polite"></div>
+<div id="tells"><div id="said" class="sr" aria-live="polite"></div><div id="toast" aria-hidden="true"></div></div>
 <script src="/crypto.js"></script>
 <script src="/tar.js"></script>
 <script src="/loudness.js"></script>

@@ -605,7 +605,7 @@ function pickDesign({ slot, current, onPick, notInPack = false, sections = null 
     h('div', { class: 'ringd-opts' },
       notInPack ? opt(null, 'Not in this pack', null, 'stays as it is') : null,
       opt(0, 'Amazon\'s', () => { const d = shownFor(slot, null); return d && { d, talker }; }, 'as stock')),
-    sections.map((sec) => [h('div', { class: 'sub-head ringd-opts-head' }, sec.pack ? [icon('box'), ' ', sec.title] : sec.title, sec.note ? h('span', { class: 'ringd-opts-note' }, ' · ' + sec.note) : null),
+    sections.map((sec) => [h('div', { ...HEAD, class: 'sub-head ringd-opts-head' }, sec.pack ? [icon('box'), ' ', sec.title] : sec.title, sec.note ? h('span', { class: 'ringd-opts-note' }, ' · ' + sec.note) : null),
       h('div', { class: 'ringd-opts' }, sec.ids.map(dOpt(sec)))]),
     ring.designs.size ? null : h('p', { class: 'help' }, 'No designs yet: make one under "Designs".'));
   const recolour = isVolume(slot) || notInPack ? null : h('button', { title: 'A copy of Amazon\'s animation to give other colours', onclick: async () => {
@@ -630,7 +630,7 @@ function useFor(id, d) {
   const slots = slotsOf(), boxes = new Map();
   const groups = [...new Set(slots.map((s) => placeOf(s.id).group))];
   fill(m.body, h('p', { class: 'help' }, 'Ticked: the ring shows this design there. An animation can show one design; ticking one that shows another replaces it.'),
-    groups.map((g) => h('div', { class: 'ringd-use-group' }, h('div', { class: 'sub-head' }, g), slots.filter((s) => placeOf(s.id).group === g).map((s) => {
+    groups.map((g) => h('div', { class: 'ringd-use-group' }, h('div', { ...HEAD, class: 'sub-head' }, g), slots.filter((s) => placeOf(s.id).group === g).map((s) => {
       const cb = h('input', { type: 'checkbox', checked: s.design === id });
       boxes.set(s.id, cb);
       const other = s.design && s.design !== id && ring.designs.get(s.design);

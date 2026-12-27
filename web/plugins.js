@@ -129,7 +129,7 @@ function plgCommunityRow() {
     onchange: () => { sw.checked = on; plgCommunity(!on); } });
   sw.checked = on;
   const stopped = plg.plugins.filter((p) => p.community_off).length;
-  const more = moreOf('plugins_community', h('p', {}, 'Official plugins are made by this project, reviewed, and listed as official by the plugin index. Everything else is a community plugin: listed by the index without a review, or installed from a file nobody vouches for. Each one still asks for the action button when it is installed, and gets only what you accept then.'),
+  const more = moreOf('plugins_community', 'Community plugins', h('p', {}, 'Official plugins are made by this project, reviewed, and listed as official by the plugin index. Everything else is a community plugin: listed by the index without a review, or installed from a file nobody vouches for. Each one still asks for the action button when it is installed, and gets only what you accept then.'),
     h('p', {}, 'Off, the Echo installs no community plugin, whichever way it comes, and stops those it has: they stay installed with their settings, and run again once you switch this on. Copied to another Echo with its other settings, it lets nothing in there by itself: each plugin is still installed with that Echo\'s action button.'));
   return h('div', { class: 'row', id: 'plugins_community' },
     h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, h('label', { for: 's-plugins_community' }, 'Community plugins'), more.btn),
@@ -444,7 +444,7 @@ function plgItemRow(p, s, it) {
 function plgFilesSection(p, s) {
   const pick = h('input', { type: 'file', multiple: true, class: 'hidden', accept: s.item_files.map((f) => f.suffix).join(','), onchange: () => { plgFiles(p, s, [...pick.files]); pick.value = ''; } });
   const cat = s.catalog && Array.isArray(s.catalog.items) ? s.catalog : null;
-  return [h('div', { class: 'sub-head' }, s.label),
+  return [h('div', { ...HEAD, class: 'sub-head' }, s.label),
     s.help ? h('p', { class: 'help plg-help' }, s.help) : null,
     s.items.length ? s.items.map((it) => plgItemRow(p, s, it)) : h('p', { class: 'help plg-help' }, 'None yet.'),
     h('div', { class: 'card-foot' }, pick,
@@ -542,7 +542,7 @@ const hmrows = (() => {
   };
 })();
 function plgRows(p) {
-  return (p.rows || []).length ? [h('div', { class: 'sub-head' }, 'What it shows'), p.rows.map((r) => infoRow(String(r.label), hmrows.text(r), null, null))] : null;
+  return (p.rows || []).length ? [h('div', { ...HEAD, class: 'sub-head' }, 'What it shows'), p.rows.map((r) => infoRow(String(r.label), hmrows.text(r), null, null))] : null;
 }
 
 // ---- a plugin's card: framed and named as not this page's own
@@ -582,10 +582,10 @@ function plgCard(p) {
     // (p.wake also stands while a wipe of what it was given as one is due: the capability says what it is)
     p.caps.some((c) => c.cap === 'wake') ? infoRow(engine ? 'This Echo\'s wake word engine' : 'A wake word engine', engine ? (p.listening ? 'Listening for the wake word Home Assistant picked.' : 'Chosen as the engine, and not listening now.')
       : 'Not in use. Choose it on the Wake word page to have it listen.', null, engine ? null : h('a', { class: 'small', href: '#/wake/wake_engine' }, 'Wake word page')) : null,
-    h('div', { class: 'sub-head' }, 'What it may do'),
+    h('div', { ...HEAD, class: 'sub-head' }, 'What it may do'),
     plgCapList(p.caps, p.widens) || h('p', { class: 'help plg-help' }, 'Nothing beyond running and reading its own settings.'),
     plgUses(p),
-    rows.length ? [h('div', { class: 'sub-head' }, 'Settings'), rows] : null,
+    rows.length ? [h('div', { ...HEAD, class: 'sub-head' }, 'Settings'), rows] : null,
     p.settings.filter((s) => s.type === 'files').map((s) => plgFilesSection(p, s)),
     p.here === false ? null : plgDevelop(p),
     h('div', { class: 'card-foot' },
@@ -711,7 +711,7 @@ if (typeof module !== 'undefined') module.exports = Object.assign({ hmrows, hmwa
 const plgDate = (t) => t > 1000000000 ? new Date(t * 1000).toLocaleDateString() : `serial ${t}`;
 function plgAgo(s) { const m = Math.round(s / 60); return m < 1 ? 'just now' : m < 120 ? `${m} min ago` : m < 48 * 60 ? `${Math.round(m / 60)} hours ago` : `${Math.round(m / 1440)} days ago`; }
 function plgRevokedRow(r) {
-  const more = moreOf('plg-revoked', h('p', {}, 'The plugin index publishes a signed list of the plugins it withdrew (for a flaw, or for doing harm). This Echo stops what it names and refuses to install it. While plugins are on and one is installed, the Echo asks the index for that list by itself once a day, at a random time, and nothing else: the request names no plugin and no version, GitHub Pages sees the Echo\'s address. It also takes the list from the other Echos of its network and hands its own on, so an Echo without internet learns of it too: a newer list from them counts as word, the same list does not (only the index can say there is no newer one). With plugins off it asks nothing.'));
+  const more = moreOf('plg-revoked', 'Withdrawn plugins', h('p', {}, 'The plugin index publishes a signed list of the plugins it withdrew (for a flaw, or for doing harm). This Echo stops what it names and refuses to install it. While plugins are on and one is installed, the Echo asks the index for that list by itself once a day, at a random time, and nothing else: the request names no plugin and no version, GitHub Pages sees the Echo\'s address. It also takes the list from the other Echos of its network and hands its own on, so an Echo without internet learns of it too: a newer list from them counts as word, the same list does not (only the index can say there is no newer one). With plugins off it asks nothing.'));
   return h('div', { class: 'row info' }, h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, h('span', {}, 'Withdrawn plugins'), more.btn),
     h('p', { class: 'help' }, r.serial < 0 ? 'This Echo has not had the plugin index\'s list yet.' : `The list of ${plgDate(r.serial)}${r.least > r.serial ? ', older than this hassmic wants' : ''}${r.age_s >= 0 ? `, known to be the newest ${plgAgo(r.age_s)}` : ', not known when it was last the newest'}.`)), h('div', { class: 'ctl' }), more.panel);
 }
@@ -780,7 +780,7 @@ function renderBrowse(force) {
         rl && rl.state === 'failed' ? h('p', { class: 'help plg-why' }, `The plugin index lists this version anew (a new key of the index, or a higher tier), and this Echo did not take that listing: ${rl.error || 'it failed'}. "Take its listing" asks again.`) : null),
       h('div', { class: 'ctl btns' }, ctl));
   };
-  plgFind.list.replaceChildren(...[h('div', { class: 'sub-head' }, o.state === 'never' && !all.length ? 'Plugins' : `Plugins (${shown.length}${shown.length !== all.length ? ` of ${all.length}` : ''})`),
+  plgFind.list.replaceChildren(...[h('div', { ...HEAD, class: 'sub-head' }, o.state === 'never' && !all.length ? 'Plugins' : `Plugins (${shown.length}${shown.length !== all.length ? ` of ${all.length}` : ''})`),
     ...(shown.length ? shown.map(row) : [empty('box', o.state === 'never' ? 'Not looked yet: "Look" asks the plugin index.' : !all.length ? (o.state === 'ok' ? 'The plugin index lists no plugin yet.' : 'No list from the plugin index.')
       : 'No plugin matches.')]),
     // community listings while this Echo has community plugins off: not offered (it would refuse them), and said
@@ -797,7 +797,7 @@ function renderPlugins(force) {
   if (!force && plgBox.contains(document.activeElement) && /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName)) return;      // not under someone's typing
   plgSig = sig;
   const [sb, sbHelp] = SANDBOX[plg.sandbox] || SANDBOX.none, pick = h('input', { type: 'file', class: 'hidden', accept: '.hmp', onchange: () => { plgInstall(pick.files[0]); pick.value = ''; } });
-  const more = moreOf('plg-sandbox', h('p', {}, sbHelp)), updates = plg.plugins.filter(plgNewer).length;
+  const more = moreOf('plg-sandbox', 'The plugins\' sandbox', h('p', {}, sbHelp)), updates = plg.plugins.filter(plgNewer).length;
   plgTop.replaceChildren(...[plgSwitch, plgCommunityRow(),
     plg.falls_off ? callout('warn', h('p', {}, 'hassmic itself crashed three times while plugins were started. Since then no plugin starts but the one that is this Echo\'s wake word engine. If you have removed or updated the plugin you suspect, switch them on again. '),
       h('button', { class: 'small', disabled: !!plgBusy, onclick: () => plgDo('Switching plugins on again…', () => echo.call('POST', '/api/plugins/resume')) }, 'Switch plugins on again')) : null,
@@ -816,7 +816,7 @@ function renderPlugins(force) {
       h('button', { class: 'small primary', onclick: () => { location.hash = '#/plugins/browse'; } }, 'Browse plugins'),
       h('button', { class: 'small', disabled: !!plgBusy, onclick: () => pick.click() }, 'Install from file…'),
       h('span', { class: 'help' }, plgBusy ? ` ${plgBusy}` : updates ? ` ${plural(updates, 'update')} in the plugin index: on ${updates === 1 ? 'its card' : 'their cards'} below.` : ' A file: a plugin package (.hmp), from the index\'s page or its author.'))].filter(Boolean));
-  plgBox.replaceChildren(...(plg.plugins.length ? [h('div', { class: 'sub-head plg-installed' }, `Installed on this Echo (${plg.plugins.length})`), ...plg.plugins.map(plgCard)]
+  plgBox.replaceChildren(...(plg.plugins.length ? [h('div', { ...HEAD, class: 'sub-head plg-installed' }, `Installed on this Echo (${plg.plugins.length})`), ...plg.plugins.map(plgCard)]
     : [h('p', { class: 'help plg-help' }, 'No plugin is installed. "Browse plugins" shows what the plugin index has.')]));
   renderCopy();
   if (typeof reflowPage === 'function') reflowPage();

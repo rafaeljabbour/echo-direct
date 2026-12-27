@@ -62,6 +62,7 @@ Just ask; the AI picks the tool.
 | Routines | "every weekday at seven, tell me the weather and play CBC Radio One" |
 | [Lists](#lists) | "put milk and eggs on the shopping list", "what do we need?" |
 | [Your phone](#your-phone), once set up | "send me the shopping list", "where is my phone?" |
+| [Phone calls](#phone-calls), with a phone connected for them | "call Mum", "hang up" |
 | [Memory](#memory) | "remember that my sister is called Anna" |
 | Your calendar, once [added](#connections) | "what's on Monday?", "remind me an hour before the dentist" |
 | Weather, from [Open-Meteo](https://open-meteo.com) | "do I need an umbrella tonight?" |
@@ -128,7 +129,14 @@ We have not tried this on phones here; it is from ntfy's documentation.
 **Features** > **Night mode**: softer answers, no wake sound, no Drop In and, if you like, a dimmer ring and screen, between two times. Timers and alarms ring as loud as by day.
 [More](wiki/Night-mode.md).
 
-### Memory
+### Phone calls
+
+Switch on **Features** > **Phone calls over Bluetooth**, say "let my phone connect" and pick the Echo in the phone's Bluetooth settings (a phone paired before has to be paired again). Say "remember that Mum's number is …" once, then "call Mum": the phone dials, and you talk through the Echo until "hang up".
+Any other number is read back to you first. The Echo cannot see the phone's contacts, a routine cannot call, and numbers you tell it go to your AI as all of its [memory](#memory) does. Which Echos can do it: [Phone calls](wiki/Phone-calls.md#which-echos).
+
+**This is no way to call for help.** It needs the phone nearby and charged, Bluetooth, the internet and an AI that understands you, and any of them can fail. In an emergency use a telephone.
+
+## Memory
 
 **What it remembers** goes along with every question, to whichever AI you ask: do not tell it what no service should know. See and delete it under **What the AIs remember** on the AI page, or
 say "forget my sister's name". There is room for 40 things, and paired Echos share them.

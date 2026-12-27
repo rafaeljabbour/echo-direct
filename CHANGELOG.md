@@ -2,6 +2,12 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-27 — "Call Mum"
+
+- **The Echo calls through your phone.** With **Phone calls over Bluetooth** on and a phone paired for it, "call Mum" has the phone dial, and you talk through the Echo. Tell it the number once: "remember that Mum's number is …".
+- **It calls nobody by mistake, as far as it can help it.** A number it was not asked to remember is read back to you first. After an AI read a web page or a calendar it cannot call in that question, and a routine or another program never can.
+- This is no way to call for help: in an emergency use a telephone. Not tried with a real phone yet.
+
 ## 2026-12-27 — Reminders for the bins, the rent and the birthdays
 
 - **Alarms, reminders and routines can come again as life does:** every other week, on a day of the month, on the first Monday or the last Friday, every year, or every few hours, also with an end:

@@ -36,6 +36,17 @@ def cap_pos(pid, path):
     return None
 
 
+def wait(pred, what, secs, seen=lambda: ""):
+    """until PRED() is something, which is returned; not after SECS: fails with WHAT was waited for and what there was, SEEN().
+    PRED has the last word: a test that a busy computer held up for longer than SECS looks once more"""
+    end = time.monotonic() + secs
+    while True:
+        late = time.monotonic() > end; r = pred()
+        if r: return r
+        if late: raise AssertionError(f"timeout: {what}; {seen()}")
+        time.sleep(0.02)
+
+
 def wait_port(*ports, secs=20):
     """until each port takes a connection: a hassmic just started binds them within ~0.3 s, but with every test starting
     at once (tests/run.py on CI's four CPUs) it took more than the 0.6 s the tests used to sleep"""

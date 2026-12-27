@@ -5,7 +5,7 @@ what was done for it stays known, and nobody claims to know what they cannot.  E
 import array, hashlib, json, math, os, signal, ssl, subprocess, sys, tempfile, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from webclient import SLOW, Browser, microphone, wait_port
+from webclient import SLOW, Browser, microphone, wait, wait_port
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SPEECH = array.array("h", (int(6000 * math.sin(i * 0.1)) for i in range(6000))).tobytes()      # 0.25 s at 24 kHz
@@ -70,12 +70,7 @@ class Echo:
         if self.browser: self.browser = Browser(self.port + 1, self.browser.sk); assert self.browser.login() == "approved", "the browser is not known any more"
 
     def until(self, pred, what, timeout=14):
-        t = now() + timeout
-        while now() < t:
-            r = pred()
-            if r: return r
-            time.sleep(0.02)
-        raise AssertionError(f"timeout: {what}; seen: {[s[:2] for s in self.seen]}")
+        return wait(pred, what, timeout, lambda: f"seen: {[s[:2] for s in self.seen]}")
     def room(self, speech):
         """a second of voice every four from now on, or nobody"""
         self.sound(lambda i: 9000 * math.sin(i * 0.15) * (0.6 + 0.4 * math.sin(i * 0.002)) if speech and i < 24000 else 0)

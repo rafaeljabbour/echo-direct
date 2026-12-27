@@ -5,7 +5,7 @@ text with its address kept to itself."""
 import array, json, math, os, signal, subprocess, sys, tempfile, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from webclient import Browser, microphone, req, wait_port
+from webclient import Browser, microphone, req, wait, wait_port
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PORT, WEB = 26165, 26166
@@ -30,11 +30,7 @@ class Cloud(BaseHTTPRequestHandler):
 
 
 def until(pred, what, timeout=12):
-    t = time.time() + timeout
-    while time.time() < t:
-        if pred(): return
-        time.sleep(0.02)
-    raise AssertionError(f"timeout: {what}; asked: {[s[0] for s in seen]}")
+    return wait(pred, what, timeout, lambda: f"asked: {[s[0] for s in seen]}")
 
 
 spoken = lambda: [json.loads(s[2])["input"] for s in list(seen) if s[0] == "audio/speech"]

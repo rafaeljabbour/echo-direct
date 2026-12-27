@@ -8,7 +8,7 @@ page's card with, for a minute."""
 import array, email.utils, json, math, os, signal, struct, subprocess, sys, tempfile, threading, time, urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from webclient import SLOW, Browser, microphone, req, wait_port
+from webclient import SLOW, Browser, microphone, req, wait, wait_port
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PARTS = ("voice", "music", "trouble", "refused", "page", "podcast", "shows", "odd", "look"); ONLY = os.environ.get("ONLY", "")
@@ -152,12 +152,7 @@ class Web(BaseHTTPRequestHandler):
 
 
 def until(pred, what, timeout=10):
-    t = time.time() + timeout
-    while time.time() < t:
-        r = pred()
-        if r: return r
-        time.sleep(0.02)
-    raise AssertionError(f"timeout: {what}; playing: {listening}; asked: {[a[:2] for a in asked]}")
+    return wait(pred, what, timeout, lambda: f"playing: {listening}; asked: {[a[:2] for a in asked]}")
 
 
 class Echo:

@@ -6,7 +6,7 @@ import json, mmap, os, shutil, subprocess, sys, tempfile, threading, time
 from http.server import ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from fake_ha_update import PCTOOL, ROOT, GitHub, installer, release
-from webclient import Browser, wait_port
+from webclient import Browser, wait, wait_port
 
 PORT, WEB, GH = 26191, 26192, 26193
 
@@ -34,12 +34,7 @@ def main():
     clock = Clock(f("clock-now")); config = lambda: open(os.path.join(state, "config")).read(); looks = lambda: sum("/releases" in h for h in GitHub.hits)
     env = dict(os.environ, LD_PRELOAD=f"{ROOT}/build/fasttime.so", FASTTIME=f("clock-now"), HASSMIC_CATALOG="http://127.0.0.1:9/none", HASSMIC_STATE=state, HASSMIC_PLAY="/dev/null", HASSMIC_CAP="/dev/zero", HASSMIC_CLOCK_FROM=f("clock"), HASSMIC_RELEASE_PUB=pub,
                HASSMIC_UPDATE_API=f"http://127.0.0.1:{GH}/repos/o/r", HASSMIC_UPDATE_DOWNLOAD=f"http://127.0.0.1:{GH}/dl")
-    def until(pred, what, secs=15):
-        end = time.time() + secs
-        while time.time() < end:
-            if pred(): return
-            time.sleep(0.1)
-        raise AssertionError(f"timeout: {what}: {get()}")
+    until = lambda pred, what: wait(pred, what, 15, get)
     try:
         def start(): p = subprocess.Popen([f"{ROOT}/build/hassmic-host", "-P", "direct", "-p", str(PORT), "-n", "Test Echo", "-B", "-W", str(WEB), "-z", "0", "-a", "0", "-o", "0"], env=env, stderr=open(f("log"), "a"), start_new_session=True); wait_port(WEB); return p
         proc = start(); b = Browser(WEB); assert b.login_with_button(proc), "no login"

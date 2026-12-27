@@ -1,4 +1,4 @@
-/* What was said lately and what waits to be learned (src/hassmic/direct_talk.c), under ASan: 20 turns, 32,000 bytes of what the tools told, five minutes; how
+/* What was said lately and what waits to be learned (src/hassmic/direct_talk.c), under ASan: 20 turns, 32,000 bytes of what the tools told, half an hour; how
  * the turns are written for an AI; the words that wait, and what happens to them while an AI looks through them.  The clock is the test's (--wrap). */
 #include "../../src/hassmic/direct_talk.c"
 
@@ -84,7 +84,7 @@ int main(void)
     ask(4, 40000); CHECK(turns == 1 && !strcmp(turn[0].q, "question 4"));
     ask(5, 10); CHECK(turns == 1 && !strcmp(turn[0].q, "question 5"));
     /* five minutes after the last one all are gone; until then each new one keeps the others */
-    ahead += 200; ask(6, 0); ahead += 290; CHECK(begin_talk(&talk, &way, 1, 1, 0, "Still?", &done) == 1 && turns == 2);
+    ahead += 1700; ask(6, 0); ahead += 1790; CHECK(begin_talk(&talk, &way, 1, 1, 0, "Still?", &done) == 1 && turns == 2);
     ahead += 20; CHECK(begin_talk(&talk, &way, 1, 1, 0, "Still?", &done) == 0 && !turns && !all()[0]);
 
     /* a live conversation gets the beginning of a long answer, cut between two letters and not within one */

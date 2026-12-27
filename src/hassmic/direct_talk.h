@@ -1,4 +1,4 @@
-/* What was said at this Echo in the last minutes, and the people's own words that wait to be looked through for what is worth keeping (direct_talk.c).
+/* What was said at this Echo in the last half hour, and the people's own words that wait to be looked through for what is worth keeping (direct_talk.c).
  * In memory only.  One lock for both, taken by each function here itself: a leaf, but for the notes' own.  Any thread may call them.
  * direct.h has what other files ask of it: direct_turn, direct_unlearn, direct_noticed */
 #ifndef DIRECT_TALK_H

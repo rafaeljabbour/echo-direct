@@ -433,7 +433,7 @@ The Echo says why, and the AI page keeps the reason. Or ask: "What is not workin
 | What | Goes to | When |
 |---|---|---|
 | Your voice | the service for listening, or the backup if you set one up | when you say the wake word (which goes along) or press the button, and only when a voice was heard (a TV's counts). A minute at most. When you pause and go on it is sent anew, up to four times for one question |
-| Your question, with the time, your town, the Echo's note, what it remembers, the names of your lists, other Echos and connected tools, and the last five minutes' questions and answers | the AI you asked, also when another one gave those answers. What you said to an [AI at home](#an-ai-at-home) goes to no AI in the cloud, and what a connected service or a calendar told is not sent again | each question |
+| Your question, with the time, your town, the Echo's note, what it remembers, the names of your lists, other Echos and connected tools, and the last half hour's questions and answers | the AI you asked, also when another one gave those answers. What you said to an [AI at home](#an-ai-at-home) goes to no AI in the cloud, and what a connected service or a calendar told is not sent again | each question |
 | What a tool found: a list, calendar events (name, place and time, not notes or guests), the states of your devices, what the senses noticed | the AI you asked | when it uses that tool |
 | Your own words of a conversation, once more | the AI you spoke with last | after the conversation; [can be switched off](#memory) |
 | What the Echo says by itself, such as "your timer is done", without names | your usual AI, [to translate it](#in-your-language) | once for a language other than English |

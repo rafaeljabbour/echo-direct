@@ -10,11 +10,12 @@
 #include "json.h"
 
 #define TURNS 20                            /* earlier questions and answers sent along.  (With few, Claude saw answers of its own whose start was gone, and took them back as made up) */
-#define FORGET_S 300
+#define FORGET_S 1800                       /* what was said is sent along that long after the last of it: somebody who cooks asks for the next step after ten minutes */
+#define LEARN_S 300                         /* and that long after it, what people said is looked through (talk_over) */
 #define LEARN_MAX 6000                      /* bytes of what people said, waiting to be looked through */
 #define DID_MAX 32000                       /* bytes of what the tools told, sent along.  Whole or not at all: an AI that finds only the beginning takes its own words for made up */
 
-/* What was said in the last minutes, in turns or live.  Kept in memory only.  turn_lock: a leaf, but for the memory's own */
+/* What was said in the last half hour, in turns or live.  Kept in memory only.  turn_lock: a leaf, but for the memory's own */
 static pthread_mutex_t turn_lock = PTHREAD_MUTEX_INITIALIZER;
 static struct { char *q, *did, *a; int home; } turn[TURNS]; static int turns; static time_t turn_at;     /* did: the inside of an array, as tools_did writes it; home: said to an AI at home, so only such a one gets it */
 static void forget(int n)                   /* the N oldest; turn_lock held */
@@ -116,7 +117,7 @@ void put_turns(struct buf *b, int home)
     pthread_mutex_lock(&turn_lock); expire();
     for (int i = 0; i < turns; i++) {
         if (!talk_may(turn[i].home, home)) continue;
-        if (!some) puts_(b, " The user and you spoke before, in the last minutes. What was said, the oldest first, for when the user comes back to it: [");
+        if (!some) puts_(b, " The user and you spoke before, in the last half hour. What was said, the oldest first, for when the user comes back to it: [");
         char part[1000]; size_t n = strlen(turn[i].a);          /* a long answer's beginning will do */
         if (n >= sizeof part) n = whole_chars(turn[i].a, sizeof part - 1);
         memcpy(part, turn[i].a, n); part[n] = 0;
@@ -138,7 +139,7 @@ void talks_to(const char *title) { pthread_mutex_lock(&turn_lock); snprintf(talk
 void learn_from(const char *q)       /* Q, somebody's own words, waits with them */
 {
     pthread_mutex_lock(&turn_lock);
-    if (q[0] && notes_learning(-1)) { puts_(&to_learn, "- "); puts_(&to_learn, q); puts_(&to_learn, "\n"); learn_at = mono() + patience(FORGET_S) / 1000; learn_tries = 0; }
+    if (q[0] && notes_learning(-1)) { puts_(&to_learn, "- "); puts_(&to_learn, q); puts_(&to_learn, "\n"); learn_at = mono() + patience(LEARN_S) / 1000; learn_tries = 0; }
     while (to_learn.n > LEARN_MAX || to_learn.bad) unlearned(to_learn.bad ? to_learn.n : strcspn(to_learn.p, "\n") + 1);
     pthread_mutex_unlock(&turn_lock);
 }
@@ -148,7 +149,7 @@ void learn_take(char *name, size_t cap, struct buf *words, volatile int *stop)
 {
     pthread_mutex_lock(&turn_lock); looking = stop;
     snprintf(name, cap, "%s", talked_to); puts_(words, to_learn.p ? to_learn.p : "");
-    learn_at = mono() + ((long)patience(FORGET_S) << (learn_tries < 6 ? learn_tries++ : 6)) / 1000;      /* cut or refused: they are kept, and looked through later */
+    learn_at = mono() + ((long)patience(LEARN_S) << (learn_tries < 6 ? learn_tries++ : 6)) / 1000;      /* cut or refused: they are kept, and looked through later */
     pthread_mutex_unlock(&turn_lock);
 }
 /* It is at its end.  DONE: with the first N bytes of them, which go unless they were let go already */

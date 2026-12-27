@@ -2,6 +2,10 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-27 — "What is the next step?" after ten minutes
+
+- **A conversation is kept for half an hour**, not five minutes. Asked for the next step of a recipe ten minutes later, a real Echo 2 no longer knew what was cooking. So more of what was said goes along with a question that comes late.
+
 ## 2026-12-27 — Quiet until seven
 
 - **"Speak quietly until seven", "be quiet for an hour", "mute until noon"**: the volume goes back to what it was by itself, without a word. Also for another Echo: "be quiet in the bedroom until eight".

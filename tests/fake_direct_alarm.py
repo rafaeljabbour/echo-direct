@@ -455,7 +455,7 @@ def others(port):
 class Quiet(Clock):
     """A volume that was asked for until some time"""
     def __init__(self, port, config=""):
-        self.script = []; super().__init__(port, lambda service, j: self.script.pop(0) if self.script else text("Fine."), config); self.stop(); self.main(40); self.start()
+        self.script = []; self.speaker = os.path.join(tempfile.mkdtemp(), "speaker"); super().__init__(port, lambda service, j: self.script.pop(0) if self.script else text("Fine."), config, HASSMIC_FAKE_SPEAKER=self.speaker); self.stop(); self.main(40); self.start()
     def shows(self): self.page(); return self.browser.state()
     vol = lambda self: self.shows()["volume"]
     def set(self, **what): self.page(); assert self.browser.set(**what)["applied"] == len(what), what
@@ -505,6 +505,9 @@ def nights(port):
         yield "somebody changed it before the night: the night's as ever, and theirs in the morning"
         e.set(night_mode="on"); e.until_then(seconds=4); e.set(volume=60); e.stays(60, 6); e.set(night_mode="off"); time.sleep(1.5); e.back(60)
         yield "somebody changed it in the night: that stays, in the morning too"
+        open(e.speaker, "w").write("absolute 70\n"); e.back(70); told, n, words = e.until_then(seconds=3, answer="Until then."); assert n == 2 and told["volume"] == 1 and "goes_back_at" not in told and "Bluetooth" in told["note"], told
+        e.stays(10, 5); open(e.speaker, "w").write("none\n"); e.back(60)
+        yield "on a Bluetooth speaker: its volume is changed for good, the AI is told, and the Echo's own stays"
     except BaseException: print(e.log()[-3000:]); raise
     finally: e.proc.kill()
 

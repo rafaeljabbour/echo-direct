@@ -103,16 +103,17 @@ Press the Windows key, type `Git Bash`, press Enter. A black window opens. **Pas
 **Shift+Insert**, or right-click and "Paste" (Ctrl+V does not work there). Paste these two lines and press Enter:
 
 ```sh
-git clone https://github.com/Gamer92000/echo-dot-assist.git
-cd echo-dot-assist
+curl -fsSL https://raw.githubusercontent.com/rafaeljabbour/echo-direct/main/install.sh | bash -s -- biscuit --dry-run
+cd ~/echo-direct
 ```
 
-The first line copies the project into a folder `echo-dot-assist` in your user folder
-(`C:\Users\<you>\echo-dot-assist`). The setup takes the Echo's software from the newest version GitHub has built and
-published, so nothing has to be compiled on your PC.
+The first line copies Echo Direct's newest release into a folder `echo-direct` in your user folder
+(`C:\Users\<you>\echo-direct`) and walks through every step of the setup without touching the Echo: it only shows the
+commands. The setup takes the Echo's software as GitHub built and published it for that release, so nothing has to be
+compiled on your PC.
 
-Want to see first what the setup will do, without touching the Echo? `scripts/setup.sh biscuit --dry-run` walks
-through every step and only shows the commands.
+Does your user folder have a space in its name (`C:\Users\Jane Doe`)? It says so and stops. Choose a folder without
+one: put `ECHO_DIRECT_DIR=/c/echo-direct` and a space before `bash` in the first line, and use `cd /c/echo-direct`.
 
 ## 5. Run the setup
 
@@ -135,7 +136,7 @@ The setup goes through its steps and says each time what it does. Where it needs
 - **Step 1, tools.** It says `all tools there`. If it says `missing:` instead, install what it names (section 3),
   close Git Bash, open it again and type:
   ```sh
-  cd echo-dot-assist
+  cd ~/echo-direct
   scripts/setup.sh biscuit
   ```
   That is how you **continue after any stop**: the setup remembers what is done. The same step also checks that
@@ -171,13 +172,13 @@ page in Home Assistant. A press of the Echo's action button lets your browser in
 
 ## 7. Keep one file safe
 
-In `C:\Users\<you>\echo-dot-assist\secrets\` is **`update.key`**. Copy it somewhere safe (a USB stick, your cloud
+In `C:\Users\<you>\echo-direct\secrets\` is **`update.key`**. Copy it somewhere safe (a USB stick, your cloud
 storage). It is the key your Echo trusts for updates you send it yourself. Updates from this project's releases do
 not need it: switch on "Online updates" on the settings page.
 
 ## Something went wrong
 
-The setup writes everything it did to `C:\Users\<you>\echo-dot-assist\build\biscuit\setup.log`. Attach that file
+The setup writes everything it did to `C:\Users\<you>\echo-direct\build\biscuit\setup.log`. Attach that file
 when you ask for help with the setup. For the unlock and boot-root, ask in the model's XDA thread.
 
 | What you see | What to do |
@@ -185,11 +186,11 @@ when you ask for help with the setup. For the unlock and boot-root, ask in the m
 | `On Windows this needs an Echo that is unlocked already` | No Echo on adb over USB. Unlock it first, as the XDA thread says (section 2), leave it in TWRP with the USB cable in, and run the setup again. |
 | `missing: python3` although you installed Python | Python's installer ran without "Add python.exe to PATH". Run it again: "Modify", "Next", tick "Add Python to environment variables", "Install". Open Git Bash anew. |
 | `missing: adb` | Close Git Bash and open it anew (it only sees tools installed before it started). Still missing: run the `winget` line again. |
-| `no release build of this commit on GitHub` | GitHub has not published the newest change yet: it does a few minutes after one. Wait a few minutes, then in Git Bash, in `echo-dot-assist`: `git checkout main`, `git pull`, and run the setup again. Still there: `git checkout "$(git tag -l 'v*' --sort=-creatordate \| head -1)"` takes the newest published version. |
-| `bash: scripts/setup.sh: No such file or directory` | You are not in the project folder: `cd ~/echo-dot-assist` first. |
+| `no release build of this commit on GitHub` | The folder is not at a release (somebody changed it by hand). Paste the first line of section 4 again, without ` --dry-run`: it takes the newest release and goes on where the setup stopped. |
+| `bash: scripts/setup.sh: No such file or directory` | You are not in the project folder: `cd ~/echo-direct` first. |
 | The ring **restarts** again and again | That USB port cannot power the Echo. Use a port on the PC itself with nothing else plugged in next to it. |
 | Step 7 says `No root adb` | boot-root is not in place yet, or the Echo has not started its own software again. Go on in the XDA thread, then press Enter to look again. |
-| The setup stopped, or you closed the window | Open Git Bash, `cd echo-dot-assist`, `scripts/setup.sh biscuit`. It carries on. |
+| The setup stopped, or you closed the window | Open Git Bash, `cd ~/echo-direct`, `scripts/setup.sh biscuit`. It carries on. |
 | A question takes no answer, and Ctrl+C does nothing either | Close the window, then go on as in the row above. Please say so in [issue #106](https://github.com/Gamer92000/echo-dot-assist/issues/106), with `setup.log`. |
 | Home Assistant does not find the Echo | Add it by hand (section 6, step 1). The Echo and Home Assistant have to be on the same network. |
 

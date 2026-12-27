@@ -67,6 +67,16 @@ static const char *dl_base(char *b, size_t cap)
     if (sources_update_urls(NULL, 0, b, cap)) return b;
     return e ? e : "https://github.com/" REPO "/releases/download";
 }
+/* The files of the commit this build is of, as GitHub gives them, so that what a computer fetches from there belongs to what runs
+ * here (web/direct_connect.js).  "": the build knows no commit */
+#ifndef COMMIT
+#define COMMIT ""
+#endif
+const char *update_source(void)
+{
+    const char *e = getenv("HASSMIC_UPDATE_SOURCE");
+    return e ? e : COMMIT[0] ? "https://raw.githubusercontent.com/" REPO "/" COMMIT : "";
+}
 /* what the summary and the log call it */
 static const char *server_name(void) { return sources_update_urls(NULL, 0, NULL, 0) ? "the update server" : "GitHub"; }
 

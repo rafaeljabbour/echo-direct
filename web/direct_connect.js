@@ -217,7 +217,8 @@ const serveRow = () => h('div', { class: 'row info', id: 'dir-card-serve' },
     h('p', { class: 'help' }, 'Let an automation have the Echo say “the washing machine is done”, set a timer or play the radio. It never gets the microphones. ', serveHow())),
   h('div', { class: 'ctl btns' }, dir.serves ? [dirBtn('serve new', 'New token…', () => serveOn(true)), dirBtn('serve off', 'Switch off', serveOff)] : dirBtn('serve on', 'Switch on…', () => serveOn(false))));
 const serveHow = () => h('a', { href: 'https://github.com/rafaeljabbour/echo-direct/blob/main/docs/direct.md#from-an-automation', target: '_blank', rel: 'noopener' }, 'How to do it from Home Assistant, Node-RED or a script');
-const serveAt = () => `http://${(state.wifi && state.wifi.ip) || location.hostname}:${location.port || 80}/mcp`;
+const echoAt = () => `${(state.wifi && state.wifi.ip) || location.hostname}:${location.port || 80}`;
+const serveAt = () => `http://${echoAt()}/mcp`;
 async function serveOn(again) {
   const yes = await ask(again ? { title: 'Make a new token?', ok: 'New token', body: ['Programs that have the old one cannot use the Echo any more until you give them the new one.'] }
     : { title: 'Let other programs use this Echo?', ok: 'Switch on', body: ['You get a token to put into the program. Whoever has it can make the Echo speak, plan things for its AIs to do, and read its senses.', 'The token goes over your network unencrypted, so use this at home only.'] });
@@ -230,4 +231,36 @@ async function serveOn(again) {
 }
 async function serveOff() {
   try { await dirPost('serve off'); toast('Other programs cannot use the Echo any more'); } catch (e) { toast(errText(e)); }
+}
+
+// ---------------------------------------------------------------- a coding agent on a computer (desk/): its program connects itself, both ways
+
+const agentHow = () => h('a', { href: 'https://github.com/rafaeljabbour/echo-direct/blob/main/docs/wiki/Coding-agents.md', target: '_blank', rel: 'noopener' }, 'What it can do');
+// What is pasted on the computer, [where, the line]: it fetches the program of this Echo's own version (SRC) and runs it with a code that works once
+const agentLines = (src, at, code) => [
+  ['On Windows, in PowerShell', `powershell -NoProfile -c "& ([scriptblock]::Create((irm ${src}/desk/connect.ps1))) ${src} ${at} ${code}"`],
+  ['On macOS or Linux, in a terminal', `curl -fsSL ${src}/desk/connect.sh | sh -s -- ${src} ${at} ${code}`]];
+const agentRow = () => { const all = dir.programs || [], src = dir.update.source; return h('div', { class: 'row info', id: 'dir-card-agents' },
+  h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, 'Coding agents'), all.length ? h('div', { class: 'row-val' }, `Connected: ${all.join(', ')}`) : null,
+    h('p', { class: 'help' }, 'Claude Code or Codex on your computer asks in this room when it needs you, says when it is done, and takes a task by voice. ', agentHow(),
+      src ? null : ' This Echo runs a version that is not published, so it has no line to connect one.')),
+  h('div', { class: 'ctl btns' }, all.map((name) => dirBtn(`agent off ${name}`, all.length > 1 ? `Disconnect ${name}…` : 'Disconnect…', () => agentOff(name), { 'aria-label': `Disconnect ${name}` })),
+    src ? dirBtn('agent on', all.length ? 'Connect another…' : 'Connect a coding agent…', agentOn) : null)); };
+async function agentOn() {
+  let code;
+  try { code = await dirSecret('serve code', 'code'); } catch (e) { toast(errText(e)); return; }
+  const had = JSON.stringify(dir.programs), lines = agentLines(dir.update.source, echoAt(), code), status = h('p', { class: 'help dir-test', role: 'status' }, 'Waiting for the computer…');
+  const m = dirCopy('Connect a coding agent', /Windows/.test(navigator.userAgent) ? lines : lines.reverse(),
+    'Paste this line into a terminal on the computer where your coding agent runs. It shows what it adds to the agent’s settings and asks before it changes anything.');
+  m.body.append(h('p', { class: 'help' }, 'The line works once, within ten minutes. After it the computer can make this Echo speak, and the AIs here can hand it tasks: “Other programs” is switched on for that.'), status);
+  while (m.dlg.open) {
+    await new Promise((f) => setTimeout(f, 2000)); await dirRefresh();
+    if (JSON.stringify(dir.programs) === had) continue;
+    const name = dir.programs[dir.programs.length - 1]; status.className = 'help dir-test ok'; status.replaceChildren(h('b', {}, `Connected: ${name}`)); toast(`${name} is connected`);
+    return;
+  }
+}
+async function agentOff(name) {
+  if (!await ask({ title: `Disconnect ${name}?`, ok: 'Disconnect', danger: true, body: ['Its agents no longer speak or ask here, and the AIs can hand it no tasks. Nothing changes on the computer itself: “desk remove” there takes it out of the coding agent’s settings.'] })) return;
+  try { await dirPost(`serve forget ${name}`); toast(`${name} disconnected`); } catch (e) { toast(errText(e)); dirRefresh(); }
 }

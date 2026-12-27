@@ -21,6 +21,7 @@ struct update_state {
 void update_start(void (*changed)(void), int usual, int every_s);
 int  update_channel(int ch);                /* UPDATE_*, or -1 to read; a new channel is looked at at once */
 int  update_chosen(void);                   /* somebody chose the channel, "off" too: only then it is saved */
+const char *update_source(void);            /* https://.../<this build's commit>: its files, without a slash at the end; "" unknown */
 void update_check(void);                    /* look now */
 void update_install(void);                  /* download and install the newest on the channel, if it is newer than what runs */
 void update_get(struct update_state *s);

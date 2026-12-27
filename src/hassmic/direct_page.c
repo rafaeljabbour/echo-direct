@@ -21,6 +21,8 @@
  *   "learn on" | "learn off"   the AI keeps facts by itself once a conversation is over ("learns")
  *   "past on" | "past off" | "past forget"   questions and answers are kept to be looked up (direct_past.c, "past"); off deletes them
  *   "serve on" | "serve off"   other programs may use the Echo (direct_serve.c); on: the token, as a secret
+ *   "serve code"      a program connects itself with it, once and soon ("connect" there): as a secret; it switches "serve" on
+ *   "serve forget <name>"   one that did ("programs" of GET) is let go, its connection with it
  *   "connect direct" | "connect ha"   how the Echo answers; it starts again */
 #include <ctype.h>
 #include <errno.h>
@@ -228,7 +230,6 @@ static int save(const char *text, int theirs, char *err, size_t cap)       /* TH
     struct json j = { 0 }; struct buf b = { 0 }, own = { 0 }; struct use u[USES]; use_id old[USES]; int nold; char p[300], sys[4096], v[64], rev[20], had[20]; int n = 0, nn = 0, wakes = 0, rc = -1; static char names[ROUTES_MAX * NAMES_MAX + 1][64];
     err[0] = 0;
     if (json_parse(&j, text, strlen(text)) || json_type(&j, 0) != J_OBJ) { json_free(&j); snprintf(err, cap, "not understood"); return -1; }
-    pthread_mutex_lock(&save_lock);
     state_path(p, sizeof p, "direct.json"); const int first = access(p, F_OK) != 0;
     if (first || conf_load()) conf_free();       /* (it has the keys that stay) */
     /* A save says all of it, so it must have begun with what is saved now: else it would undo what another page changed */
@@ -300,15 +301,50 @@ write:
     rc = 0;
 out:
     conf_free();
-    pthread_mutex_unlock(&save_lock);
     json_free(&j);
     if (b.p) crypto_wipe(b.p, b.n);
     if (own.p) crypto_wipe(own.p, own.n);
     buf_free(&b); buf_free(&own);
     return rc;
 }
-int direct_save(const char *text, char *err, size_t cap) { return save(text, 0, err, cap); }
-int direct_take(const char *text, char *err, size_t cap) { return save(text, 1, err, cap); }
+static int save_alone(const char *text, int theirs, char *err, size_t cap) { pthread_mutex_lock(&save_lock); int rc = save(text, theirs, err, cap); pthread_mutex_unlock(&save_lock); return rc; }
+int direct_save(const char *text, char *err, size_t cap) { return save_alone(text, 0, err, cap); }
+int direct_take(const char *text, char *err, size_t cap) { return save_alone(text, 1, err, cap); }
+
+/* The connection of a program that made itself one (direct_serve.c): the saved one of TITLE gets this address, and a KEY takes the
+ * place of its key; where there is none it is added, which takes a KEY.  No address: it goes.  All else stays as it is saved, and
+ * where it has the address already nothing is written: its tools are read anew */
+int direct_connection(const char *title, const char *url, const char *key, char *err, size_t cap)
+{
+    struct buf b = { 0 }; int n = 0, found = 0, there = -1, rc = -1;
+    pthread_mutex_lock(&save_lock);
+    if (conf_load()) conf_free();
+    puts_(&b, "{\"connections\":[");
+    JSON_EACH(&conf, json_get(&conf, 0, "connections"), o) {
+        int same = json_streq(&conf, json_get(&conf, o, "title"), title);
+        if (same && (!url || found++)) continue;
+        if (same && !key && json_streq(&conf, json_get(&conf, o, "url"), url)) there = n;
+        if (n++) puts_(&b, ",");
+        if (!same) { wire_raw(&b, &conf, o); continue; }
+        puts_(&b, "{\"url\":"); put_json(&b, url); if (key) put_pair(&b, "key", key);
+        for (int k = json_first(&conf, o), v; k >= 0; k = json_next(&conf, o, v)) {
+            v = json_next(&conf, o, k);
+            if (!json_streq(&conf, k, "url") && !(key && json_streq(&conf, k, "key"))) { puts_(&b, ","); wire_raw(&b, &conf, k); puts_(&b, ":"); wire_raw(&b, &conf, v); }
+        }
+        puts_(&b, "}");
+    }
+    if (url && !found && key) { puts_(&b, n ? ",{\"title\":" : "{\"title\":"); put_json(&b, title); put_pair(&b, "url", url); put_pair(&b, "key", key); puts_(&b, "}"); }
+    puts_(&b, "]}");
+    if (url && !found && !key) snprintf(err, cap, "its connection is gone: connect again with a code from the settings page");
+    else if (b.bad) snprintf(err, cap, "out of memory");
+    else if (there >= 0) { rc = 0; mcp_try(&conf, there); }
+    else rc = save(b.p, 1, err, cap);
+    conf_free();
+    pthread_mutex_unlock(&save_lock);
+    if (b.p) crypto_wipe(b.p, b.n);
+    buf_free(&b);
+    return rc;
+}
 char *direct_give(void)
 {
     struct buf b = { 0 };
@@ -506,7 +542,7 @@ static void put_update(struct buf *b)
 {
     struct update_state u; update_get(&u);
     putf(b, "{\"newer\":%s,\"busy\":%s,\"percent\":%d,\"looked\":%s", update_newer(&u) ? "true" : "false", u.in_progress ? "true" : "false", (int)u.progress, u.url[0] ? "true" : "false");
-    put_pair(b, "channel", update_channels[update_channel(-1)]); put_pair(b, "latest", u.latest); put_pair(b, "url", u.url); put_pair(b, "failed", u.failed ? u.summary : ""); puts_(b, "}");
+    put_pair(b, "channel", update_channels[update_channel(-1)]); put_pair(b, "latest", u.latest); put_pair(b, "url", u.url); put_pair(b, "failed", u.failed ? u.summary : ""); put_pair(b, "source", update_source()); puts_(b, "}");
 }
 
 char *direct_status(void)
@@ -525,7 +561,7 @@ char *direct_status(void)
     puts_(&b, ",\"ring\":"); if (ring < 0) puts_(&b, "null"); else { puts_(&b, "{\"v\":1"); put_pair(&b, "home", conf_str(ring, "home", "", v, sizeof v)); put_pair(&b, "cloud", conf_str(ring, "cloud", "", v, sizeof v)); puts_(&b, "}"); }
     pthread_mutex_lock(&core_lock); int stuck = own_now.tries > 0; pthread_mutex_unlock(&core_lock);
     puts_(&b, ",\"own\":"); own_put(&b, stuck);
-    puts_(&b, ",\"serves\":"); puts_(&b, serve_on() ? "true" : "false");
+    puts_(&b, ",\"serves\":"); puts_(&b, serve_on() ? "true" : "false"); puts_(&b, ",\"programs\":"); serve_programs(&b);
     put_pair(&b, "wish", speech_wish() == 1 ? "home" : speech_wish() == 0 ? "cloud" : "");
     for (int i = 0; i < 2; i++) {
         int o = any ? json_get(&conf, 0, part_names[i]) : -1, k = any ? json_get(&conf, o, "backup") : -1;
@@ -652,6 +688,12 @@ static void serve(const char *ask, struct direct_done *d)
     fprintf(stderr, "web: other programs may use this Echo: %s\n", on ? "yes, with a new token" : "no");
     if (on) d->name = "token";
 }
+static void serve_program(const char *ask, struct direct_done *d)
+{
+    if (!strcmp(ask, "serve code")) { if (serve_code(d->secret)) REFUSE(d, "the Echo could not save it"); else d->name = "code"; }
+    else if (serve_forget(ask + 13)) REFUSE(d, "it is gone already");
+    if (!d->err[0]) fprintf(stderr, "web: %s\n", d->name ? "a program may connect itself to this Echo, within ten minutes" : "a program that connected itself was let go");
+}
 static void wake(const char *ask, struct direct_done *d)
 {
     int rc = direct_wake(ask + 5);
@@ -671,7 +713,7 @@ static const struct kind { const char *words; void (*run)(const char *ask, struc
     { "learn on", learn, ALONE }, { "learn off", learn, ALONE }, { "past on", past, ALONE }, { "past off", past, ALONE }, { "past forget", past, ALONE },
     { "calendar add ", calendar, SEALED }, { "calendar remove ", uncalendar, MORE }, { "trust ", trust, MORE }, { "untrust ", trust, MORE },
     { "update look", update, ALONE }, { "update install", update, ALONE }, { "copy", copy, ALONE }, { "disconnect", disconnect, ALONE },
-    { "pairing", pairing, ALONE }, { "serve on", serve, ALONE }, { "serve off", serve, ALONE }, { "wake ", wake, MORE },
+    { "pairing", pairing, ALONE }, { "serve on", serve, ALONE }, { "serve off", serve, ALONE }, { "serve code", serve_program, ALONE }, { "serve forget ", serve_program, MORE }, { "wake ", wake, MORE },
     { "connect direct", connect_to, ALONE }, { "connect ha", connect_to, ALONE },
 };
 static const struct kind *kind_of(const char *ask)

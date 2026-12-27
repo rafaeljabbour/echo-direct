@@ -188,6 +188,18 @@ async function main() {
   ctx.d = { ...all(ai(works), part(works), part(works)), lists: [{ list: 'shopping', items: ['Milk', 'Milk chocolate'], marks: ['#1', '#2'] }] }; run('have(d)'); calls.length = 0; answer = ctx.d;
   await find(run('homeLists()'), 'button').find((b) => b.attrs['aria-label'] === 'Done: Milk chocolate').attrs.onclick(); assert.equal(calls[0][2], 'list {"do":"remove","marks":["#2"]}'); answer = null;
 
+  // a coding agent: one line per system, which fetches this version's own program and brings the code; who is connected; and no line where the build is not published
+  const SRC = 'https://raw.githubusercontent.com/o/r/0123abc', [win, unix] = run(`agentLines('${SRC}', '192.168.1.50:28931', 'echo_c0de')`);
+  assert.deepEqual([...win], ['On Windows, in PowerShell', `powershell -NoProfile -c "& ([scriptblock]::Create((irm ${SRC}/desk/connect.ps1))) ${SRC} 192.168.1.50:28931 echo_c0de"`]);
+  assert.deepEqual([...unix], ['On macOS or Linux, in a terminal', `curl -fsSL ${SRC}/desk/connect.sh | sh -s -- ${SRC} 192.168.1.50:28931 echo_c0de`]);
+  const agents = (programs, source) => { ctx.d = { ...all(ai(works), part(works), part(works)), programs, update: { channel: 'off', source } }; return run('dir = d, agentRow()'); }, texts = (r) => find(r, 'button').map((b) => b.text);
+  assert.deepEqual(texts(agents([], SRC)), ['Connect a coding agent…']); assert.doesNotMatch(agents([], SRC).text, /Connected|not published/);
+  assert.match(agents(['Work PC'], SRC).text, /Connected: Work PC/); assert.deepEqual(texts(agents(['Work PC'], SRC)), ['Disconnect…', 'Connect another…']);
+  assert.deepEqual(texts(agents(['Work PC', 'Laptop'], SRC)), ['Disconnect Work PC…', 'Disconnect Laptop…', 'Connect another…']);
+  assert.deepEqual(texts(agents(['Work PC'], '')), ['Disconnect…']); assert.match(agents([], '').text, /not published/);
+  answer = { ...ctx.d, programs: [] }; ctx.ask = async (q) => { assert.equal(q.title, 'Disconnect Work PC?'); return true; }; calls.length = 0;
+  await find(agents(['Work PC'], SRC), 'button')[0].attrs.onclick(); assert.equal(calls[0][2], 'serve forget Work PC'); answer = null;
+
   // the first answer is asked for in a hidden window too, again soon when it failed, and anew when the window is looked at
   run('dir = null'); ctx.document.hidden = true; calls.length = timers.length = 0;
   const error = console.error; console.error = () => {}; await run('dirRefresh()'); console.error = error;

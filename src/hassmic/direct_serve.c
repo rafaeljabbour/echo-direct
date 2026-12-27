@@ -2,12 +2,13 @@
  * something said here, set a timer, play the radio, read the senses.  The tools are those the AIs have (direct_tools.c); the ones of
  * connected services are not lent on, nor are Drop In, which opens the microphones, and the user's phone.
  *
- * Off until switched on, and then for whoever has the token.  Only its hash is kept (state/direct-serve).  It comes over plain
+ * Off until switched on, and then for whoever has a token.  Only their hashes are kept (state/direct-serve).  It comes over plain
  * HTTP, as the settings page does, so it is for the home network.
  *
  * "Streamable HTTP", each POST to /mcp answered at once as JSON: no sessions and no streams.  Both kinds of client are served
  * (direct_mcp.c has the difference): those that greet, and those of 2026-07-28 and later, whose headers have to say the same as the body */
 #include "direct_serve.h"
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -15,6 +16,8 @@
 #include <unistd.h>
 #include "core.h"
 #include "direct.h"
+#include "direct_conf.h"
+#include "direct_limit.h"
 #include "direct_mcp.h"
 #include "direct_tools.h"
 #include "direct_wire.h"
@@ -27,30 +30,87 @@
 #define CALL_MS 20000                       /* one use of a tool */
 #define META "io.modelcontextprotocol/"
 
-/* ---------------------------------------------------------------- the token */
+/* ---------------------------------------------------------------- the tokens */
 
-static void state_path(char *out, size_t cap) { const char *d = getenv("HASSMIC_STATE"); snprintf(out, cap, "%s/direct-serve", d ? d : "/data/local/hassmic/state"); }
+/* state/direct-serve has a line for each: its hash, and for a program that connected itself a space and its name.  The one the
+ * settings page shows has no name */
+#define KEPT 1024
+#define CODE_MS (10 * 60 * 1000)             /* tests: HASSMIC_SERVE_CODE_MS */
+#define EACH_LINE(all, l) for (char *s_, *l = strtok_r(all, "\n", &s_); l; l = strtok_r(NULL, "\n", &s_)) if (strlen(l) >= 64)
+static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;        /* the file while it is written anew, and the code */
+static char code[65]; static long long code_end;               /* the hash of what a program may connect itself with, until then */
+
 static void hash_of(const char *token, char hex[65])
 {
     uint8_t h[32]; crypto_blake2b(h, sizeof h, (const uint8_t *)token, strlen(token));
     for (int i = 0; i < 32; i++) snprintf(hex + 2 * i, 3, "%02x", h[i]);
 }
-int serve_on(void) { char p[300]; state_path(p, sizeof p); return !access(p, F_OK); }
+static void fresh(char token[SERVE_TOKEN])
+{
+    uint8_t raw[16]; ws_random(raw, sizeof raw); int n = snprintf(token, SERVE_TOKEN, "echo_");
+    for (size_t i = 0; i < sizeof raw; i++) n += snprintf(token + n, SERVE_TOKEN - (size_t)n, "%02x", raw[i]);
+}
+static void kept(char all[KEPT]) { char p[300]; state_path(p, sizeof p, "direct-serve"); FILE *f = fopen(p, "r"); size_t n = f ? fread(all, 1, KEPT - 1, f) : 0; if (f) fclose(f); all[n] = 0; }
+static const char *name_of(const char *line) { return line[64] ? line + 65 : ""; }
+static int keep(const char *name, const char *token)        /* NAME's line goes, and with a TOKEN it has a new one */
+{
+    char p[300], all[KEPT], out[KEPT + 140], hex[65]; int n = 0; state_path(p, sizeof p, "direct-serve"); out[0] = 0;
+    pthread_mutex_lock(&lock); kept(all);
+    EACH_LINE(all, l) if (strcmp(name_of(l), name)) n += snprintf(out + n, sizeof out - (size_t)n, "%s\n", l);
+    if (token) { hash_of(token, hex); n += snprintf(out + n, sizeof out - (size_t)n, name[0] ? "%s %s\n" : "%s\n", hex, name); }
+    int rc = statefile_write(p, 0600, out, (size_t)n); pthread_mutex_unlock(&lock);
+    return rc;
+}
+static int programs(const char *name)       /* how many connected themselves; that of NAME is not counted */
+{
+    char all[KEPT]; int n = 0; kept(all);
+    EACH_LINE(all, l) n += *name_of(l) && strcmp(name_of(l), name);
+    return n;
+}
+int serve_on(void) { char p[300]; state_path(p, sizeof p, "direct-serve"); return !access(p, F_OK); }
+int serve_forget(const char *name)
+{
+    char err[200];
+    if (!name[0] || programs(name) == programs("")) return -1;
+    direct_connection(name, NULL, NULL, err, sizeof err);
+    return keep(name, NULL);
+}
 int serve_switch(int on, char token[SERVE_TOKEN])
 {
-    char p[300], hex[65]; uint8_t raw[16]; state_path(p, sizeof p);
-    if (!on) return unlink(p) && serve_on() ? -1 : 0;
-    ws_random(raw, sizeof raw); int n = snprintf(token, SERVE_TOKEN, "echo_");
-    for (size_t i = 0; i < sizeof raw; i++) n += snprintf(token + n, SERVE_TOKEN - (size_t)n, "%02x", raw[i]);
-    hash_of(token, hex);
-    return statefile_write(p, 0600, hex, 64);
+    char p[300], all[KEPT]; state_path(p, sizeof p, "direct-serve");
+    if (on) { fresh(token); return keep("", token); }
+    kept(all);
+    EACH_LINE(all, l) if (*name_of(l)) serve_forget(name_of(l));
+    return unlink(p) && serve_on() ? -1 : 0;
 }
-static int allowed(const char *token)
+static int allowed(const char *token, char name[64])        /* NAME: whose it is, "" the one the settings page shows */
 {
-    char p[300], kept[65] = "", hex[65]; state_path(p, sizeof p); FILE *f = fopen(p, "r");
-    if (!f) return 0;
-    size_t n = fread(kept, 1, 64, f); fclose(f); hash_of(token, hex);
-    return n == 64 && !crypto_verify64((const uint8_t *)kept, (const uint8_t *)hex);
+    char all[KEPT], hex[65]; int ok = 0; kept(all); hash_of(token, hex);
+    EACH_LINE(all, l) if (!crypto_verify64((const uint8_t *)l, (const uint8_t *)hex)) { ok = 1; snprintf(name, 64, "%s", name_of(l)); }
+    return ok;
+}
+void serve_programs(struct buf *b)
+{
+    char all[KEPT]; int n = 0; kept(all); puts_(b, "[");
+    EACH_LINE(all, l) if (*name_of(l)) { if (n++) puts_(b, ","); put_json(b, name_of(l)); }
+    puts_(b, "]");
+}
+int serve_code(char out[SERVE_TOKEN])
+{
+    char unseen[SERVE_TOKEN];
+    if (!serve_on() && serve_switch(1, unseen)) return -1;
+    fresh(out);
+    pthread_mutex_lock(&lock); hash_of(out, code); code_end = limit_now() + (getenv("HASSMIC_SERVE_CODE_MS") ? atoll(getenv("HASSMIC_SERVE_CODE_MS")) : CODE_MS); pthread_mutex_unlock(&lock);
+    return 0;
+}
+static int coded(const char *token)         /* it is the code, which is used up with that */
+{
+    char hex[65]; hash_of(token, hex);
+    pthread_mutex_lock(&lock);
+    int ok = code[0] && limit_now() < code_end && !crypto_verify64((const uint8_t *)code, (const uint8_t *)hex);
+    if (ok) code[0] = 0;
+    pthread_mutex_unlock(&lock);
+    return ok;
 }
 
 /* ---------------------------------------------------------------- the answers */
@@ -86,11 +146,36 @@ static int call(const struct json *j, int params, struct buf *b)      /* -1: the
     return 0;
 }
 
-static int answer(const struct served *q, const struct json *j, struct buf *b)
+/* "connect", which is not of MCP: the program that asks becomes a connection (direct_mcp.c) at the address it asks from, on its "port"
+ * and "path", so that nobody carries a token or an address either way.  With the code of the settings page it says its "title" and
+ * the "key" the Echo is to show there, and gets a token of its own; with that token later, that it has moved or has other tools
+ * ("disconnect": that it leaves).  BY: its name, NULL
+ * with the code.  0, or -1 and WHY */
+static int join(const struct served *q, const char *by, const struct json *j, int params, struct buf *r, char *why, size_t cap)
 {
-    char method[64], version[24] = "", name[64]; int params = json_get(j, 0, "params"), meta = json_get(j, params, "_meta");
+    char title[64], key[KEY_MAX], path[100], url[200], token[SERVE_TOKEN]; long long port = json_int(j, json_get(j, params, "port"), 0);
+    if (by ? !by[0] : take(j, params, "title", 0, title, sizeof title) || !title[0] || take(j, params, "key", 1, key, sizeof key) || !key[0]) {
+        snprintf(why, cap, by ? "only a program that connected itself with a code has a connection of its own" : "it takes a \"title\" and a \"key\""); return -1; }
+    if (take(j, params, "path", 1, path, sizeof path) || (path[0] && path[0] != '/') || port < 1 || port > 65535 || !q->from[0]) { snprintf(why, cap, "it takes a \"port\", and a \"path\" starts with /"); return -1; }
+    if (!by && programs(title) >= MCP_CONNS) { snprintf(why, cap, "at most %d programs: disconnect one on the settings page first", MCP_CONNS); return -1; }
+    snprintf(url, sizeof url, "http://%s:%lld%s", q->from, port, path[0] ? path : "/mcp");
+    int rc = direct_connection(by ? by : title, url, by ? NULL : key, why, cap); crypto_wipe(key, sizeof key);
+    if (rc) return -1;
+    puts_(r, "\"url\":"); put_json(r, url);
+    if (by) return 0;
+    fresh(token);
+    if (keep(title, token)) { snprintf(why, cap, "the Echo could not save it"); return -1; }
+    fprintf(stderr, "serve: the program \"%s\" connected itself, at %s\n", title, url);
+    puts_(r, ",\"token\":"); put_json(r, token); crypto_wipe(token, sizeof token);
+    return 0;
+}
+
+static int answer(const struct served *q, const char *by, const struct json *j, struct buf *b)
+{
+    char method[64], version[24] = "", name[64], why[300] = ""; int params = json_get(j, 0, "params"), meta = json_get(j, params, "_meta");
     if (json_type(j, 0) != J_OBJ) { error(b, j, 0, -32600, "one request at a time, as an object"); puts_(b, "}}"); return 400; }
     if (!json_str(j, json_get(j, 0, "method"), method, sizeof method) || !strncmp(method, "notifications/", 14)) return 202;      /* an answer, or a note: nothing here waits for one */
+    if (!by && strcmp(method, "connect")) return 401;      /* (the code is for that alone) */
     if (json_get(j, 0, "id") < 0) { error(b, j, 0, -32600, "a request needs an \"id\", such as 1"); puts_(b, "}}"); return 400; }      /* (202 would tell whoever wrote it by hand that it was done) */
     json_str(j, json_get(j, meta, META "protocolVersion"), version, sizeof version);
     const char *asked = version[0] ? version : q->version; int newest = !strcmp(asked, MCP_NEWEST);
@@ -113,8 +198,10 @@ static int answer(const struct served *q, const struct json *j, struct buf *b)
         puts_(&r, "\"supportedVersions\":"); put_versions(&r); puts_(&r, ",\"capabilities\":{\"tools\":{}},\"_meta\":{\"" META "serverInfo\":"); server(&r); puts_(&r, "},"); who(&r);
     } else if (!strcmp(method, "tools/list")) { puts_(&r, "\"tools\":["); tools_list(&r, TOOLS_MCP, FOR_PROGRAM); puts_(&r, "]"); }
     else if (!strcmp(method, "tools/call")) no = call(j, params, &r) ? -32602 : 0;
+    else if (!strcmp(method, "connect")) no = join(q, by, j, params, &r, why, sizeof why) ? -32602 : 0;
+    else if (!strcmp(method, "disconnect")) no = serve_forget(by) ? snprintf(why, sizeof why, "only a program that connected itself can leave"), -32602 : 0;
     else if (strcmp(method, "ping")) no = -32601;
-    if (no) { error(b, j, 0, no, no == -32601 ? "Method not found" : "Unknown tool"); puts_(b, "}}"); buf_free(&r); return no == -32601 && newest ? 404 : 200; }
+    if (no) { error(b, j, 0, no, no == -32601 ? "Method not found" : why[0] ? why : "Unknown tool"); puts_(b, "}}"); buf_free(&r); return no == -32601 && newest ? 404 : 200; }
     puts_(b, "{\"jsonrpc\":\"2.0\",\"id\":"); wire_raw(b, j, json_get(j, 0, "id")); puts_(b, ",\"result\":{");
     if (newest) { puts_(b, "\"resultType\":\"complete\""); if (strcmp(method, "tools/call")) puts_(b, ",\"ttlMs\":60000,\"cacheScope\":\"private\""); if (r.n) puts_(b, ","); }
     put(b, r.p, r.n); b->bad |= r.bad; puts_(b, "}}"); buf_free(&r);
@@ -122,11 +209,11 @@ static int answer(const struct served *q, const struct json *j, struct buf *b)
 }
 int serve_answer(const struct served *q, struct buf *out)
 {
-    struct json j = { 0 }; int status;
+    struct json j = { 0 }; int status; char name[64]; const char *by = name;
     if (!direct_running() || !serve_on()) return 404;
     if (q->origin) return 403;              /* (a page somewhere else in a browser of the home must not reach it) */
-    if (!allowed(q->token)) return 401;
+    if (coded(q->token)) by = NULL; else if (!allowed(q->token, name)) return 401;
     if (json_parse(&j, q->body, strlen(q->body))) { puts_(out, "{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32700,\"message\":\"Parse error\"}}"); json_free(&j); return 400; }
-    status = answer(q, &j, out); json_free(&j);
+    status = answer(q, by, &j, out); json_free(&j);
     return out->bad ? 503 : status;
 }

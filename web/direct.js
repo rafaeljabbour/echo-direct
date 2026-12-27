@@ -259,6 +259,7 @@ function dirCopy(title, texts, ...intro) {
   }));
   m.foot.append(h('button', { class: 'primary', onclick: () => m.dlg.close() }, 'Done'));
   m.show(); m.body.querySelector('pre').focus();
+  return m;
 }
 // What is wrong, and to the field it is about, which may be in a folded part
 function dirBad(el, text) { const d = el.closest('details'); if (d) d.open = true; el.focus(); return text; }
@@ -620,7 +621,7 @@ const DIR_GROUPS = [
   { id: 'speech', title: 'Hearing and speaking', rows: () => [dirSpeechRow('listen'), dirSpeechRow('speak'), dirWishRow()] },
   { id: 'knows', title: 'What the AIs know', rows: () => [dirPlaceRow(), dirPromptRow()] },
   { id: 'does', title: 'What the Echo can do', rows: () => [dirScreenRow()] },
-  { id: 'beyond', title: 'Other Echos and programs', rows: () => [dir.echos.length ? dirCopyRow() : null, serveRow(), dir.direct ? dirMode() : null] },
+  { id: 'beyond', title: 'Other Echos and programs', rows: () => [dir.echos.length ? dirCopyRow() : null, agentRow(), serveRow(), dir.direct ? dirMode() : null] },
 ];
 const dirGroupOf = (id) => dirGroups.find((g) => g.id === id) || dirGroups[dirGroups.length - 1];
 // What is long or seldom touched, folded, each with how it stands: [its group, the fold]

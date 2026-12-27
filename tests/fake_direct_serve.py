@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """The Echo as an MCP server in direct mode (src/hassmic/direct_serve.c), on build/hassmic-host: who is let in, both kinds of client, and
-what a program can have done and what not.  The examples in docs/direct.md are sent as they stand there."""
-import asyncio, http.client, json, os, re, shlex, subprocess, sys, time
+what a program can have done and what not, and a program that connects itself with a code.  The examples in docs/direct.md are sent as they
+stand there."""
+import asyncio, http.client, http.server, json, os, re, shlex, subprocess, sys, threading, time
 import aiohttp, jinja2, yaml
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from fake_direct_faults import Echo, text, use
@@ -26,8 +27,20 @@ def home_assistant(token, data):
     return asyncio.run(send())
 
 
+class Program(http.server.BaseHTTPRequestHandler):
+    """A program with one tool, as the Echo's connections see it; what it was asked, by whom, is in `seen`"""
+    seen = []
+    def log_message(self, *a): pass
+    def do_POST(self):
+        j = json.loads(self.rfile.read(int(self.headers["Content-Length"]))); Program.seen.append((self.server.server_port, self.path, self.headers.get("Authorization"), j.get("method")))
+        r = {"initialize": {"protocolVersion": "2025-06-18", "capabilities": {"tools": {}}, "serverInfo": {"name": "p", "version": "1"}},
+             "tools/list": {"tools": [{"name": "hello", "description": "Says hello.", "inputSchema": {"type": "object", "properties": {}}}]}}.get(j.get("method"))
+        out = b"" if "id" not in j else json.dumps({"jsonrpc": "2.0", "id": j["id"], **({"result": r} if r else {"error": {"code": -32601, "message": "Method not found"}})}).encode()
+        self.send_response(200 if out else 202); self.send_header("Content-Type", "application/json"); self.send_header("Content-Length", str(len(out))); self.end_headers(); self.wfile.write(out)
+
+
 def main():
-    answers = []; echo = Echo(PORT, lambda service, j: answers.pop(0) if answers else text("Fine."), HASSMIC_LOGIN_MS="60000:1000"); token = None
+    answers = []; echo = Echo(PORT, lambda service, j: answers.pop(0) if answers else text("Fine."), HASSMIC_LOGIN_MS="60000:1000", HASSMIC_SERVE_CODE_MS="4000"); token = None
     def http_(method="POST", body=None, path="/mcp", **headers):
         c = http.client.HTTPConnection("127.0.0.1", PORT + 1, timeout=25); c.request(method, path, body if type(body) in (bytes, str, type(None)) else json.dumps(body), {k.replace("_", "-"): v for k, v in headers.items()})
         r = c.getresponse(); out = r.read(); return r.status, json.loads(out) if out else None, r
@@ -38,8 +51,8 @@ def main():
     def call(name, **args): st, a, _ = old("tools/call", {"name": name, "arguments": args}); assert st == 200, (st, a); r = a["result"]; [c] = r["content"]; assert c["type"] == "text"; return r["isError"], json.loads(c["text"])
     def switch(word):
         st, _, out = echo.browser.call("POST", "/api/direct", f"serve {word}".encode()); assert st == 200, out
-        if word == "off": return json.loads(out)
-        t = json.loads(out)["token"]; return echo.browser.seal2(echo.browser.ctr, bytes.fromhex(t["sealed"]), b"hassmic seal back 3", bytes.fromhex(t["nonce"])).decode()
+        if word == "off" or word.startswith("forget"): return json.loads(out)
+        t = json.loads(out)["code" if word == "code" else "token"]; return echo.browser.seal2(echo.browser.ctr, bytes.fromhex(t["sealed"]), b"hassmic seal back 3", bytes.fromhex(t["nonce"])).decode()
     try:
         assert not echo.page()["serves"] and http_(body={})[0] == 404 and http_("GET")[0] == 405
         yield "off until it is switched on"
@@ -98,7 +111,50 @@ def main():
         no, r = call("set_reminder", text="the bins", at=at); assert not no and r["set"] and [(x["kind"], x["text"]) for x in echo.page()["timers"] if x["kind"] != "timer"] == [("reminder", "the bins")], (r, echo.page()["timers"])
         for name in ("lists", "speech_service", "bluetooth_pairing"): st, a, _ = old("tools/call", {"name": name, "arguments": {}}); assert a["error"]["code"] == -32602 and name not in tools, (name, a)
         yield "a program sets a reminder, but no routine; the lists, the speech service and Bluetooth pairing are not for it"
-        echo.again(); was = token; assert old("ping")[0] == 200; token = switch("on"); assert old("ping")[0] == 200 and http_(body=hello, Authorization=f"Bearer {was}")[0] == 401
+
+        for port in (PORT + 70, PORT + 71): threading.Thread(target=http.server.ThreadingHTTPServer(("127.0.0.1", port), Program).serve_forever, daemon=True).start()
+        def connect(bearer, **params): st, a, _ = http_(body={"jsonrpc": "2.0", "id": 7, "method": "connect", "params": params}, Authorization=f"Bearer {bearer}"); return st, a
+        def theirs(): return {c["title"]: c for c in echo.page()["connections"]}
+        me = {"title": "Work PC", "port": PORT + 70, "key": "K-desk"}; stranger = Browser(PORT + 1)
+        assert stranger.call("POST", "/api/direct", b"serve code")[0] == 401 and echo.page()["programs"] == [] and connect("echo_" + "0" * 32, **me)[0] == 401
+        code = switch("code"); assert code.startswith("echo_") and len(code) == 37 and code != token and code not in open(echo.f("direct-serve")).read() + echo.log() + json.dumps(echo.page())
+        assert http_(body={"jsonrpc": "2.0", "id": 7, "method": "connect", "params": me}, Authorization=f"Bearer {code}", Origin="http://evil.example")[0] == 403 and connect(code[:-1] + "x", **me)[0] == 401
+        st, a = connect(code, **me); mine = a["result"]["token"]; assert st == 200 and a["result"]["url"] == f"http://127.0.0.1:{PORT + 70}/mcp" and mine.startswith("echo_") and mine not in (code, token), a
+        assert echo.page()["programs"] == ["Work PC"] and theirs()["Work PC"]["url"] == a["result"]["url"] and theirs()["Work PC"]["has_key"] and mine not in open(echo.f("direct-serve")).read() + echo.log() + json.dumps(echo.page())
+        echo.until(lambda: theirs()["Work PC"]["up"] and [t["name"] for t in theirs()["Work PC"]["tools"]] == ["hello"], "the Echo reads the program's tools")
+        assert {(p, path, key) for p, path, key, _ in Program.seen} == {(PORT + 70, "/mcp", "Bearer K-desk")}, Program.seen
+        yield "a program connects itself with the code of a logged-in page: it has a token of its own, and the Echo uses its tools at the address it came from, with its key"
+        assert connect(code, **me)[0] == 401 and http_(body=hello, Authorization=f"Bearer {code}")[0] == 401, "the code works once"
+        token, was = mine, token; assert old("ping")[0] == 200 and not call("list_timers")[0]; token = was; assert old("ping")[0] == 200
+        for wrong, why in ({**me, "title": ""}, "title"), ({**me, "title": "x" * 64}, "title"), ({**me, "key": ""}, "key"), ({**me, "port": 0}, "port"), ({**me, "port": 70000}, "port"), ({**me, "path": "mcp"}, "path"):
+            st, a = connect(switch("code"), **wrong); assert a["error"]["code"] == -32602 and why in a["error"]["message"], (wrong, a)
+        assert connect(switch("code"), **{**me, "title": "a\nb"})[0] == 200 and switch("forget a b")["programs"] == ["Work PC"], "a name is one line"
+        assert echo.page()["programs"] == ["Work PC"] and len(theirs()) == 1
+        code = switch("code"); assert http_(body=hello, Authorization=f"Bearer {code}")[0] == 401 and connect(code, **me)[0] == 401, "a code is for connecting alone, and then it is used up"
+        code = switch("code"); newer = switch("code"); assert connect(code, **me)[0] == 401; time.sleep(4.2); assert connect(newer, **me)[0] == 401
+        yield "the code works once and for a short while, a new one ends the one before, and what does not fit connects nothing"
+        Program.seen.clear(); st, a = connect(mine, port=PORT + 71, path="/here", title="Another", key="other"); assert st == 200 and a["result"] == {"url": f"http://127.0.0.1:{PORT + 71}/here"}, a
+        echo.until(lambda: any(m == "tools/list" for *_, m in Program.seen), "the Echo reads the tools at the new address"); assert {(p, path, key) for p, path, key, _ in Program.seen} == {(PORT + 71, "/here", "Bearer K-desk")}, Program.seen
+        assert list(theirs()) == ["Work PC"] and echo.page()["programs"] == ["Work PC"]
+        st, a = connect(token, port=PORT + 71); assert a["error"]["code"] == -32602 and "code" in a["error"]["message"] and theirs()["Work PC"]["url"].endswith("/here"), a
+        rev = echo.page()["rev"]; Program.seen.clear(); assert connect(mine, port=PORT + 71, path="/here")[0] == 200; echo.until(lambda: any(m == "tools/list" for *_, m in Program.seen), "the Echo reads the tools again")
+        assert echo.page()["rev"] == rev, "where it is already, nothing is written"
+        yield "with its token it says that it has moved: its own connection alone, and the key stays; the token of the settings page moves nothing"
+        st, a = connect(switch("code"), title="Laptop", port=PORT + 70, key="K-2"); two = a["result"]["token"]; assert echo.page()["programs"] == ["Work PC", "Laptop"] and list(theirs()) == ["Work PC", "Laptop"]
+        st, a = connect(switch("code"), **{**me, "key": "K-new"}); again = a["result"]["token"]; assert st == 200 and echo.page()["programs"] == ["Laptop", "Work PC"] and list(theirs()) == ["Work PC", "Laptop"], echo.page()["programs"]
+        assert http_(body=hello, Authorization=f"Bearer {mine}")[0] == 401 and http_(body=hello, Authorization=f"Bearer {again}")[0] == 200, "connected again, the token before is worth nothing"
+        for i in (3, 4): assert connect(switch("code"), title=f"PC {i}", port=PORT + 70, key="K")[0] == 200
+        st, a = connect(switch("code"), title="PC 5", port=PORT + 70, key="K"); assert "at most 4" in a["error"]["message"] and len(echo.page()["programs"]) == 4 and len(theirs()) == 4, a
+        assert echo.browser.call("POST", "/api/direct", b"serve forget Nobody")[0] == 400 and switch("forget Laptop")["programs"] == ["Work PC", "PC 3", "PC 4"] and list(theirs()) == ["Work PC", "PC 3", "PC 4"]
+        assert http_(body=hello, Authorization=f"Bearer {two}")[0] == 401 and http_(body=hello, Authorization=f"Bearer {again}")[0] == 200 and old("ping")[0] == 200
+        leave = {"jsonrpc": "2.0", "id": 8, "method": "disconnect"}; assert "error" in http_(body=leave, **let_in())[1] and "error" not in http_(body=leave, Authorization=f"Bearer {again}")[1] and http_(body=hello, Authorization=f"Bearer {again}")[0] == 401
+        assert echo.page()["programs"] == ["PC 3", "PC 4"] and list(theirs()) == ["PC 3", "PC 4"]; st, a = connect(switch("code"), **me); again = a["result"]["token"]
+        yield "several programs side by side, at most four; one is let go on the settings page, or leaves by itself, with its token and its connection, and the others stay"
+        was = token; token = switch("on"); assert http_(body=hello, Authorization=f"Bearer {again}")[0] == 200 and http_(body=hello, Authorization=f"Bearer {was}")[0] == 401, "a new token of the page ends no program's"
+        echo.again(); assert old("ping")[0] == 200 and http_(body=hello, Authorization=f"Bearer {again}")[0] == 200
+        assert not switch("off")["serves"] and theirs() == {} and switch("code") and echo.page()["serves"] and echo.page()["programs"] == [] and http_(body=hello, Authorization=f"Bearer {again}")[0] == 401
+        yield "off lets all of them go; and a code switches it on"
+        token = switch("on"); echo.again(); was = token; assert old("ping")[0] == 200; token = switch("on"); assert old("ping")[0] == 200 and http_(body=hello, Authorization=f"Bearer {was}")[0] == 401
         assert not switch("off")["serves"] and old("ping")[0] == 404 and not os.path.exists(echo.f("direct-serve"))
         yield "it lasts over a restart; a new token ends the old one, and off is off"
     except BaseException: print(echo.log()[-3000:]); raise

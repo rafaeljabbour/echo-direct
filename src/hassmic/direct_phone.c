@@ -141,7 +141,7 @@ void phone_tool(struct tool_call *c)
     rc = phone_send(rings ? &(struct phone_text){ .text = own_say(ring, sizeof ring, OWN_PHONE_RING, NULL, NULL), .priority = "urgent" } : &(struct phone_text){ .text = text, .title = title, .link = link }, c->l, why, sizeof why);
     if (rc) { snprintf(told, sizeof told, "%s%s", strncmp(why, "no answer", 9) ? "not sent: " : "", why); put_error(b, told); }
     else puts_(b, rings ? "{\"sent\":true,\"note\":\"It rings as soon as the phone gets it. A muted phone stays silent, unless that was allowed in the settings of its ntfy app.\"}" : "{\"sent\":true}");
-    if (!rc && !rings) put_as_asked(b);
+    c->as_asked = !rc && !rings;
 }
 void phone_setup_tool(struct tool_call *c)
 {

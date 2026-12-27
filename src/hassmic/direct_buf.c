@@ -87,10 +87,3 @@ void put_into(struct buf *b, const char *member)
     if (b->bad || b->n < 2 || b->p[b->n - 1] != '}') return;
     b->n--; puts_(b, b->p[b->n - 1] == '{' ? "" : ","); puts_(b, member); puts_(b, "}");
 }
-#define AS_ASKED "\"as_asked\":true"
-void put_as_asked(struct buf *b) { put_into(b, AS_ASKED); }
-void drop_as_asked(struct buf *b)
-{
-    const size_t l = sizeof "," AS_ASKED "}" - 1;
-    if (!b->bad && b->n > l && !memcmp(b->p + b->n - l, "," AS_ASKED "}", l)) { b->n -= l; puts_(b, "}"); }
-}

@@ -10,6 +10,8 @@ struct tool_call {
     const char *place;                      /* where the Echo is, "" unknown */
     const struct limit *l;                  /* the question's */
     struct buf *b;                          /* what came of it goes in here, as JSON */
+    /* What the tool says of it.  as_asked: it did just what it was asked, and nothing in B is news to whoever knows what was asked (direct_tools.h tools_answer) */
+    int as_asked;
 };
 typedef void tool_fn(struct tool_call *c);
 #endif

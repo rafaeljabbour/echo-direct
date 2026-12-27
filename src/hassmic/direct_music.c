@@ -158,16 +158,16 @@ static int find(const char *name, const char *artist, unsigned types, struct ite
 
 /* ---------------------------------------------------------------- the AIs' tool */
 
-static void started(struct buf *b, struct rooms *o, const char *id, const struct limit *l, int asked)       /* "rooms" and whether it is heard; ASKED: it is what was asked for */
+static void started(struct tool_call *c, struct rooms *o, const char *id, int asked)       /* "rooms" and whether it is heard; ASKED: it is what was asked for */
 {
-    int i, on = comes(o, id, "", PLAYS_MS, l, &i);
+    struct buf *const b = c->b; int i, on = comes(o, id, "", PLAYS_MS, c->l, &i);
     if (i >= 0) { puts_(b, ","); put_rooms(b, o, i); }
     if (!on) puts_(b, ",\"note\":\"Music Assistant took it, but no sound came yet: say so\"");
-    puts_(b, "}"); if (on && asked) put_as_asked(b);
+    puts_(b, "}"); c->as_asked = on && asked;
 }
-static void play(struct rooms *o, int at, const char *name, const char *artist, const char *kind, const struct limit *l, struct buf *b)
+static void play(struct tool_call *c, struct rooms *o, int at, const char *name, const char *artist, const char *kind)
 {
-    char queue[96], id[96], why[200] = ""; struct item *t; unsigned types = 0; int any = 0;
+    const struct limit *const l = c->l; struct buf *const b = c->b; char queue[96], id[96], why[200] = ""; struct item *t; unsigned types = 0; int any = 0;
     snprintf(id, sizeof id, "%s", o->r[at].id); queue_of(id, queue, sizeof queue, l);
     if (!name[0]) {                         /* "go on": what it played last */
         struct buf a = arg("queue_id", queue); puts_(&a, "}");
@@ -191,7 +191,7 @@ static void play(struct rooms *o, int at, const char *name, const char *artist, 
             puts_(b, "{\"playing\":"); put_json(b, t[i].name); if (t[i].by[0]) { puts_(b, ",\"by\":"); put_json(b, t[i].by); }
             puts_(b, ",\"kind\":"); put_json(b, kinds[t[i].kind].said);
             const int exact = t[i].exact && !(pass && types); if (!exact) puts_(b, ",\"exactly_that\":false");
-            started(b, o, id, l, exact);
+            started(c, o, id, exact);
             goto out;
         }
     }
@@ -243,7 +243,7 @@ void music_tool(struct tool_call *c)
     if (at < 0) { put_error(b, room[0] ? "Music Assistant has no speaker of that name" : "Music Assistant does not know this speaker yet: it has to be paired with it (settings page, Music & Bluetooth)"); goto out; }
     if (!o->r[at].avail) { put_error(b, "that speaker cannot be reached"); goto out; }
     snprintf(id, sizeof id, "%s", o->r[at].id);
-    if (!strcmp(act, "play")) play(o, at, name, artist, kind, l, b);
+    if (!strcmp(act, "play")) play(c, o, at, name, artist, kind);
     else if (!strcmp(act, "add_room") || !strcmp(act, "move")) {
         if (from[0]) { if ((of = named(o, from)) < 0) put_error(b, "Music Assistant has no speaker of that name"); } else of = source(o, at, b);
         if (of < 0) goto out;
@@ -269,11 +269,11 @@ void music_tool(struct tool_call *c)
             if (command("player_queues/transfer", &q, l, b)) goto out;
             puts_(b, "{\"done\":true");
         }
-        started(b, o, id, l, 1);
+        started(c, o, id, 1);
     } else if (!strcmp(act, "stop") || !strcmp(act, "next") || !strcmp(act, "previous")) {
         const int stop = *act == 's'; struct buf q;
         if (o->r[at].here) {                /* whatever plays here, from wherever */
-            if (music_do(stop ? "pause" : act)) { puts_(b, "{\"done\":true}"); put_as_asked(b); } else put_error(b, "nothing plays here");
+            if (music_do(stop ? "pause" : act)) { puts_(b, "{\"done\":true}"); c->as_asked = 1; } else put_error(b, "nothing plays here");
             goto out;
         }
         if (!state(o, at)) { put_error(b, "nothing plays there"); goto out; }
@@ -282,7 +282,7 @@ void music_tool(struct tool_call *c)
             queue_of(id, to, sizeof to, l); q = arg("queue_id", to); puts_(&q, "}");
             if (command(stop ? "player_queues/pause" : *act == 'n' ? "player_queues/next" : "player_queues/previous", &q, l, b)) goto out;
         }
-        puts_(b, "{\"done\":true}"); put_as_asked(b);
+        puts_(b, "{\"done\":true}"); c->as_asked = 1;
     } else put_error(b, "do is play, add_room, move, stop, next, previous or now");
 out:
     free(o);

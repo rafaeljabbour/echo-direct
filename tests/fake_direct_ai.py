@@ -102,22 +102,23 @@ def scenes(way):
             yield "a tool that did as asked: its AI's words for that are said, and it is not asked again"
             t = e.ask("And now?")[0][0]; assert [x[0] for x in t] == ["user", "used", "told", "assistant", "user"] and t[1][1] == t[2][1] and t[1][3]["seconds"] == 600 and t[2][2]["started"] and t[3] == ("assistant", "Ten minutes, starting now."), t
             yield "the next question: the tool, what it told and the words that were said, in turns"
-            n, said, r = tried(timer(300, answer="Five minutes.")); assert n == 2 and said == "Seen." and r[0]["also_set"] and "as_asked" not in r[0] and "not said" in r[0]["answer"], (n, said, r)
+            n, said, r = tried(timer(300, answer="Five minutes.")); assert n == 2 and said == "Seen." and r[0]["also_set"] and "not said" in r[0]["answer"], (n, said, r)
             n, said, r = tried(timer(0, answer="No minutes.")); assert n == 2 and said == "Seen." and "error" in r[0] and "not said" in r[0]["answer"], (n, said, r)
             clear(); n, said, r = tried(timer(60)); assert n == 2 and said == "Seen." and set(r[0]) == {"started", "number", "rings_at"}, (n, said, r)
             yield "news in what it told, a failure, or no words of the AI's: it is asked again, and knows that nothing was said"
             clear(); assert tried(volume("to", 4, answer="Volume four."))[:2] == (1, "Volume four.") and tried(volume("up_by", 2, answer="Louder."))[:2] == (1, "Louder.")
             n, said, r = tried(volume("up_by", 9, answer="Nine louder.")); assert n == 2 and said == "Seen." and r[0]["volume"] == 10, (n, said, r)
             assert tried(volume("to", 4, answer="Volume four."), timer(600, answer="Ten minutes."))[:2] == (1, "Volume four. Ten minutes."); clear()
+            n, said, r = tried(("ringing", {"do": "stop", "answer": "It is off."})); assert n == 2 and said == "Seen." and r[0]["here"] == {"error": "nothing rings now"}, (n, said, r)
             assert tried(volume("to", 4, answer="Both done."), timer(600, answer="Both done."))[:2] == (1, "Both done.")
-            n, said, r = tried(volume("to", 5, answer="Volume five."), ("list_timers", {})); assert n == 2 and said == "Seen." and r[0]["as_asked"] and "not said" in r[0]["answer"] and "here" in r[1], (n, said, r)
+            n, said, r = tried(volume("to", 5, answer="Volume five."), ("list_timers", {})); assert n == 2 and said == "Seen." and set(r[0]) == {"volume", "scale", "was", "answer"} and "not said" in r[0]["answer"] and "here" in r[1], (n, said, r)
             assert [tried(*u)[0] for u in ([volume("to", 5, answer="Volume five."), volume("to", 4)], [volume("to", 4, answer="  ")], [volume("to", 4, answer=None)])] == [2, 2, 2]
             yield "a volume that stops at its end; two tools at once, and one of them looks something up"
             n, said, r = tried(("set_alarm", {"at": day(1, "07:00"), "answer": "Seven tomorrow."})); assert (n, said) == (1, "Seven tomorrow."), (n, said, r)
             assert tried(("cancel_timer", {"number": 0, "kind": "alarm", "times": "all", "answer": "It is off."}))[:2] == (1, "It is off.")
             other = "MO TU WE TH FR SA SU".split()[time.localtime(time.time() + 3 * 86400).tm_wday]
             for a in {"at": day(4, "07:00")}, {"at": day(1, "07:00"), "repeat": "FREQ=WEEKLY;BYDAY=" + other}:
-                n, said, r = tried(("set_alarm", {**a, "answer": "It is set."})); assert n == 2 and said == "Seen." and r[0]["set"] and "as_asked" not in r[0], (n, said, r)
+                n, said, r = tried(("set_alarm", {**a, "answer": "It is set."})); assert n == 2 and said == "Seen." and r[0]["set"], (n, said, r)
                 assert tried(("cancel_timer", {"number": 0, "kind": "alarm", "times": "all", "answer": "Off."}))[0] == 1
             yield "an alarm at the time that was asked for; one whose day of the week the AI has yet to see, or whose first day is another"
             add = lambda *items: ("lists", {"do": "add", "list": "shopping", "items": list(items), "answer": "They are on the list."})

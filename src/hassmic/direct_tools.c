@@ -72,7 +72,7 @@ static const struct tool { const char *name, *about, *params; int users, (*when)
                                              * tells comes back; 3 so, but only where there was nothing to do here.  lasts: see above, NULL never.
                                              * outside: what it tells was written by strangers.  asked: somebody there has to ask for it, so no routine has it.
                                              * says: whoever asks for it can know what to say of it once it is done, so it has the argument ANSWER (tools_answer); its function
-                                             * calls put_as_asked where nothing it tells is news.  Not for one that looks something up, finds something or may be answered by somebody
+                                             * sets as_asked where nothing it tells is news.  Not for one that looks something up, finds something or may be answered by somebody
                                              * instead: a connected service's tool for the same thing, not given beside it: with two, an AI takes now one and now the other */
     { "set_timer", "Starts a countdown that rings at its end. For anything counted from now (\"in 10 minutes\", \"for the pasta\"). "
       "Use set_reminder instead when the user wants to be told something, set_alarm to be woken. " INSTEAD,
@@ -285,7 +285,7 @@ static void set_volume(struct tool_call *c)
     core_set_volume(to < 0 ? 0 : to > 100 ? 100 : to); const int now = core_volume(); if (now != was) volume_was = was;
     volume_tenths = tenths;
     pthread_mutex_unlock(&core_lock);
-    puts_(b, "{"); volume_put(b, now, was, tenths); puts_(b, "}"); if (now == to) put_as_asked(b);
+    puts_(b, "{"); volume_put(b, now, was, tenths); puts_(b, "}"); c->as_asked = now == to;
 }
 static void music(struct tool_call *c)
 {
@@ -295,10 +295,10 @@ static void music(struct tool_call *c)
         const long long m = json_int(j, json_get(j, a, "minutes"), -1);
         if (m < 0 || m > 1440) { put_error(b, "minutes: 1 to 1440, or 0 to play on"); return; }
         if (m && !core_music_playing()) { put_error(b, "nothing plays: start it first"); return; }
-        duck_sleep((int)m * 60); putf(b, m ? "{\"stops_in_minutes\":%d}" : "{\"done\":true}", (int)m); put_as_asked(b); return;
+        duck_sleep((int)m * 60); putf(b, m ? "{\"stops_in_minutes\":%d}" : "{\"done\":true}", (int)m); c->as_asked = 1; return;
     }
     if (strcmp(what, "pause") && strcmp(what, "play") && strcmp(what, "next") && strcmp(what, "previous")) { put_error(b, "do is now, pause, play, next, previous or stop_in"); return; }
-    if (music_do(what)) { puts_(b, "{\"done\":true}"); put_as_asked(b); } else put_error(b, "no music source is connected or playing");
+    if (music_do(what)) { puts_(b, "{\"done\":true}"); c->as_asked = 1; } else put_error(b, "no music source is connected or playing");
 }
 static void bluetooth_pairing(struct tool_call *c)
 {
@@ -310,7 +310,7 @@ static void bluetooth_pairing(struct tool_call *c)
 static void bluetooth_disconnect(struct tool_call *c)
 {
     struct buf *const b = c->b; int n = a2dp_leave_now();
-    if (n < 0) put_error(b, "Bluetooth audio is not available"); else if (!n) puts_(b, "{\"disconnected\":0,\"note\":\"nothing was connected\"}"); else { putf(b, "{\"disconnected\":%d}", n); put_as_asked(b); }
+    if (n < 0) put_error(b, "Bluetooth audio is not available"); else if (!n) puts_(b, "{\"disconnected\":0,\"note\":\"nothing was connected\"}"); else { putf(b, "{\"disconnected\":%d}", n); c->as_asked = 1; }
 }
 /* A misheard digit costs money or wakes a stranger, so a number is dialed at once only where the user had it remembered.  No * or #: with those a phone
  * is told to do other things, such as to send its calls elsewhere */
@@ -354,7 +354,7 @@ static void remember(struct tool_call *c)
 {
     char text[NOTE_TEXT + 8]; int number; struct buf *const b = c->b; json_str(c->j, json_get(c->j, c->a, "text"), text, sizeof text);
     const char *why = notes_add(text, &number);
-    if (why) put_error(b, why); else { puts_(b, "{\"remembered\":true}"); put_as_asked(b); }         /* (its number is another one at another Echo, which may hear of this) */
+    if (why) put_error(b, why); else { puts_(b, "{\"remembered\":true}"); c->as_asked = 1; }         /* (its number is another one at another Echo, which may hear of this) */
 }
 static void notice(struct tool_call *c)
 {
@@ -372,7 +372,7 @@ static void forget(struct tool_call *c)
     struct buf *const b = c->b; int number = (int)json_int(c->j, json_get(c->j, c->a, "number"), -1), gone;
     if (!number) direct_unlearn();
     gone = notes_forget(number);
-    if (gone) { putf(b, "{\"forgotten\":%d}", gone); put_as_asked(b); } else put_error(b, "there is none with that number");
+    if (gone) { putf(b, "{\"forgotten\":%d}", gone); c->as_asked = 1; } else put_error(b, "there is none with that number");
 }
 static void speech_service(struct tool_call *c)
 {
@@ -400,8 +400,6 @@ static int run(const char *name, struct tool_call *c)      /* 1: what it told is
     LOGT(LOG_REQUESTS, "direct: tool %s\n", name);
     if (!t) { if (mcp_run(name, c->j, c->a, c->l, c->b)) return 1; put_error(c->b, "there is no such tool"); return 0; }
     t->run(c);
-    char *say = tools_answer(name, c->j, c->a); if (!say) drop_as_asked(c->b);
-    free(say);
     return t->outside;
 }
 /* The version of the exchange that the repeat R needs (direct_peers.h) */
@@ -426,6 +424,7 @@ static int run_where(const char *name, struct tool_call *c)
         int all = there == 2 || (here.p && !strncmp(here.p, "{\"error\"", 8));
         if (all) puts_(b, "{\"here\":");
         if (here.p) put(b, here.p, here.n);
+        c->as_asked = !all && at.as_asked;
         if (all) { peers_tool_all(name, c); puts_(b, "}"); }
         buf_free(&here);
         return t->outside;
@@ -478,12 +477,6 @@ char *tools_answer(const char *name, const struct json *j, int a)
     const struct tool *t = find(name); char *s = t && t->says ? wire_lines(j, json_get(j, a, ANSWER)) : NULL;
     if (s && !s[strspn(s, " \n\t")]) { free(s); s = NULL; }
     return s;
-}
-int tools_as_asked(const char *told)
-{
-    struct json j = { 0 }; const int yes = told && !json_parse(&j, told, strlen(told)) && json_bool(&j, json_get(&j, 0, "as_asked"), 0);
-    json_free(&j);
-    return yes;
 }
 void tools_did(struct buf *did, const char *name, const struct json *j, int a, const char *told, int outside)
 {

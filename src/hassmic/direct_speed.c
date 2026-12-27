@@ -45,7 +45,7 @@ void speed_tool(struct tool_call *c)
     else if (strcmp(how, "normal")) v = 0;
     if (!there_is(v)) putf(b, "{\"error\":\"how is slower, faster, normal, or to with percent %d to %d\"}", STRETCH_MIN, STRETCH_MAX);
     else if (v != was && speed_set(v)) puts_(b, "{\"error\":\"it could not be saved\"}");
-    else { putf(b, v == was && v != 100 ? "{\"speed_percent\":%d,\"note\":\"it was that already\"}" : "{\"speed_percent\":%d}", v); if (v != was || v == 100) put_as_asked(b); }
+    else { putf(b, v == was && v != 100 ? "{\"speed_percent\":%d,\"note\":\"it was that already\"}" : "{\"speed_percent\":%d}", v); c->as_asked = v != was || v == 100; }
 }
 
 static int into(void *arg, const int16_t *pcm, size_t frames) { struct buf *b = arg; put(b, pcm, frames * 2); return b->bad; }

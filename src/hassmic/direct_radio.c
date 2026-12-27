@@ -334,14 +334,14 @@ static int settled_one(const struct tune_source *of, struct tune *s, const struc
 /* ---------------------------------------------------------------- the AIs' tool */
 
 static int station_on(const struct player_now *n) { return n->has && (n->of == &source || n->of == &waking); }
-static void told(struct buf *b, int r, const struct tune *s, const char *why, int asked)      /* ASKED: S is the very one that was named */
+static void told(struct tool_call *c, int r, const struct tune *s, const char *why, int asked)      /* ASKED: S is the very one that was named */
 {
-    char t[260];
+    char t[260]; struct buf *const b = c->b;
     if (r < 0) { snprintf(t, sizeof t, "%s does not play: %s", s->name, why); put_error(b, t); return; }
     puts_(b, uuid(s->id) ? "{\"station\":" : "{\"sound\":"); put_json(b, s->name);
     if (s->cc[0]) putf(b, ",\"country\":\"%s\"", s->cc);
     if (duck_sleep_left()) putf(b, ",\"stops_in_minutes\":%d", (duck_sleep_left() + 59) / 60);
-    puts_(b, r ? ",\"playing\":true}" : ",\"playing\":\"it still connects\"}"); if (r > 0 && asked) put_as_asked(b);
+    puts_(b, r ? ",\"playing\":true}" : ",\"playing\":\"it still connects\"}"); c->as_asked = r > 0 && asked;
 }
 static int star(const struct tune *s, char *err, size_t cap)
 {
@@ -399,28 +399,28 @@ static void act_on(struct tool_call *c)
     if (!strcmp(act, "resume") || !strcmp(act, "seek") || (!strcmp(act, "play") && (!strcmp(kind, "podcast") || !strcmp(kind, "book"))) || (pod && (!strcmp(act, "next") || !strcmp(act, "previous"))))
         podcast_do(!strcmp(act, "play") && !words[0] ? "resume" : act, kind, words, in, (int)json_int(j, json_get(j, a, "seconds"), -30), l, b);
     else if (!strcmp(act, "stop")) {
-        if (player_stop()) { puts_(b, "{\"stopped\":true}"); put_as_asked(b); } else put_error(b, "no radio plays; other music has its own tool");
+        if (player_stop()) { puts_(b, "{\"stopped\":true}"); c->as_asked = 1; } else put_error(b, "no radio plays; other music has its own tool");
     } else if (!strcmp(act, "next") || !strcmp(act, "previous")) {
         if (!now.on) { put_error(b, "no radio plays"); return; }
         if (!player_skip(*act == 'n' ? 1 : -1)) { put_error(b, "the last search found only this station: search for something else"); return; }
-        n = player_settled(9000, l, &s, why, sizeof why); told(b, n, &s, why, 0);
+        n = player_settled(9000, l, &s, why, sizeof why); told(c, n, &s, why, 0);
     } else if (!strcmp(act, "keep")) {              /* "save this station" */
         s = now.tune;
         if (!now.on) put_error(b, "no radio plays"); else if (pod) put_error(b, "podcasts need no keeping: they are found again, and where the user stopped is known"); else if (!station_on(&now)) put_error(b, "only stations are kept: this sound is always there"); else if (star(&s, why, sizeof why)) put_error(b, why);
         else { puts_(b, "{\"favourite\":"); put_json(b, s.name); puts_(b, "}"); }
     } else if (!strcmp(act, "play") && !strcmp(kind, "sound")) {
         if ((n = noise_named(words)) < 0) { put_error(b, "the sounds are white noise, pink noise, brown noise, rain and sea; nothing was started"); return; }
-        noise_start(n); n = player_settled(3000, l, &s, why, sizeof why); told(b, n, &s, why, !timer);
+        noise_start(n); n = player_settled(3000, l, &s, why, sizeof why); told(c, n, &s, why, !timer);
     } else if (!strcmp(act, "play")) {
         n = known(words, !cc[0] && strcmp(kind, "genre"), &s);
-        if (n > 0) { player_start(&source, &s, 1, 0); n = settled_one(&source, &s, l, why, sizeof why); told(b, n, &s, why, !timer && very_one(words, &s)); return; }
+        if (n > 0) { player_start(&source, &s, 1, 0); n = settled_one(&source, &s, l, why, sizeof why); told(c, n, &s, why, !timer && very_one(words, &s)); return; }
         if (n < 0) { put_error(b, no_favourite); return; }
         if (!(all = calloc(LIST_MAX, sizeof *all))) { put_error(b, "out of memory"); return; }
         n = find(words, kind, cc, all, LIST_MAX, l);
         if (limit_stopped(l)) put_error(b, "it was stopped");
         else if (n < 0) put_error(b, no_directory);
         else if (!n) put_error(b, no_station);
-        else { player_start(&source, all, n, 0); n = player_settled(12000, l, &s, why, sizeof why); told(b, n, &s, why, !timer && very_one(words, &s)); }
+        else { player_start(&source, all, n, 0); n = player_settled(12000, l, &s, why, sizeof why); told(c, n, &s, why, !timer && very_one(words, &s)); }
         free(all);
     } else put_error(b, "action is play, stop, next, previous, resume, seek or keep");
 }

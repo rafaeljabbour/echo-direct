@@ -13,7 +13,7 @@
  *   {... "do": "timers"}                                     -> {"timers": plans_items()}, for the settings page
  *   {... "do": "notes", "notes": shared_give() of some}       -> {"notes": shared_give() of all}; the same with "lists"; without what is gone to one that does not speak 2
  *   {... "do": "say", "from": room or "", "text": ...}        -> {"said": true} or {"no": why not}; "home" and "outside" as with "tool"
- *   {... "do": "tool", "name": ..., "args": {...}}            -> {"told": what the tool told, as JSON} or {"no": why not}; "home": true where an AI at home asks, as in a turn that was said to one
+ *   {... "do": "tool", "name": ..., "args": {...}}            -> {"told": what the tool told, as JSON, "as_asked": as direct_call.h has it, "outside"} or {"no": why not}; "home": true where an AI at home asks, as in a turn that was said to one
  *   {... "do": "turn", "q": ..., "did": [...], "a": ...}     -> {"known": true}: a question whose wake word both heard and the asking one answered
  *   {... "do": "take", "settings": direct.json, keys and all, "calendars": calendars_give(), "phone": phone_give(), "certs": certs_give()} -> {"taken": true} or {"no": why not} */
 #include "direct_peers.h"
@@ -269,7 +269,7 @@ void peers_say(const char *name, const char *text, struct tool_call *c)
 {
     char room[96]; struct buf q = { 0 }; web_note(room, sizeof room);
     puts_(&q, "\"do\":\"say\",\"from\":"); put_json(&q, room); puts_(&q, ",\"text\":"); put_json(&q, text); put_from(&q, c);
-    if (tell(name, &q, c->l, "said_at", c->b)) put_as_asked(c->b);
+    c->as_asked = tell(name, &q, c->l, "said_at", c->b);
     buf_free(&q);
 }
 static void put_tool(struct buf *q, const char *tool, const struct tool_call *c)
@@ -297,6 +297,7 @@ void peers_tool(const char *name, const char *tool, int needs, struct tool_call 
     if (needs) { puts_(&q, "\"do\":\"room\""); if ((text = ask(node, &q, ASK_MS, c->l, &r, &why))) why = its_speaks(&r) < needs ? OLDER : NULL; json_free(&r); r = (struct json){ 0 }; free(text); text = NULL; q.n = 0; }
     put_tool(&q, tool, c);
     if (!why && (text = ask(node, &q, TOOL_MS, c->l, &r, &why)) && json_str(&r, json_get(&r, 0, "no"), no, sizeof no)) why = no;
+    c->as_asked = json_bool(&r, json_get(&r, 0, "as_asked"), 0);
     put_told(c, &r, text ? json_get(&r, 0, "told") : -1, why);
     json_free(&r); free(text); buf_free(&q);
 }
@@ -384,11 +385,12 @@ static const char AT_HA[] = "it answers through Home Assistant";
 static const char *tool_here(const struct json *j, struct buf *b)      /* NULL, or why not */
 {
     struct limit l = { NULL, limit_now() + TOOL_MS - 1000 }; struct buf told = { 0 }; char name[40]; const char *no = NULL;
+    struct tool_call c = { .j = j, .a = json_get(j, 0, "args"), .home = json_bool(j, json_get(j, 0, "home"), 0), .place = "", .l = &l, .b = &told };
     json_str(j, json_get(j, 0, "name"), name, sizeof name);
     if (!direct_running()) return AT_HA;
-    const int outside = tools_run_asked(name, json_bool(j, json_get(j, 0, "outside"), 0), &(struct tool_call){ .j = j, .a = json_get(j, 0, "args"), .home = json_bool(j, json_get(j, 0, "home"), 0), .place = "", .l = &l, .b = &told });
+    const int outside = tools_run_asked(name, json_bool(j, json_get(j, 0, "outside"), 0), &c);
     if (outside < 0) no = OLDER;
-    else { puts_(b, "{\"told\":"); puts_(b, told.p ? told.p : "{}"); puts_(b, outside ? ",\"outside\":true}" : "}"); b->bad |= told.bad; }
+    else { puts_(b, "{\"told\":"); puts_(b, told.p ? told.p : "{}"); puts_(b, c.as_asked ? ",\"as_asked\":true" : ""); puts_(b, outside ? ",\"outside\":true}" : "}"); b->bad |= told.bad; }
     buf_free(&told);
     return no;
 }

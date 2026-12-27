@@ -184,10 +184,11 @@ static char *use_tools(struct ai_said *s, enum tool_user who, int lent, int home
     struct buf words = { 0 }; int known = 1;
     for (int i = 0; i < s->n; i++) {
         struct ai_use *u = &s->use[i]; struct buf told = { 0 }; struct json args = { 0 }; const char *a = u->args[0] ? u->args : "{}";
+        struct tool_call c = { .j = &args, .home = home, .place = place, .l = &l, .b = &told };
         if (stop_is(stopper) || !run_sure()) puts_(&told, "{\"error\":\"the user interrupted\"}");
         else if (json_parse(&args, a, strlen(a)) || json_type(&args, 0) != J_OBJ) puts_(&told, "{\"error\":\"the arguments were not valid JSON\"}");
-        else { struct tool_call c = { .j = &args, .home = home, .place = place, .l = &l, .b = &told }; const int outside = tools_run(u->name, who, lent, read, &c); if (outside & TOLD_OUTSIDE) tools_read(&now, u->name); tools_did(did, u->name, &args, 0, told.p, outside); u->say = tools_answer(u->name, &args, 0); }
-        known &= u->say && !told.bad && tools_as_asked(told.p);
+        else { const int outside = tools_run(u->name, who, lent, read, &c); if (outside & TOLD_OUTSIDE) tools_read(&now, u->name); tools_did(did, u->name, &args, 0, told.p, outside); u->say = tools_answer(u->name, &args, 0); }
+        known &= u->say && !told.bad && c.as_asked;
         s->own.bad |= told.bad; u->told = told.p; json_free(&args);
     }
     *read = now;

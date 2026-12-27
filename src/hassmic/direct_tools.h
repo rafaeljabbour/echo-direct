@@ -27,9 +27,8 @@ enum { TOLD_OUTSIDE = 1, ASKED_AFTER = 2 };
 int  tools_run(const char *name, enum tool_user u, int lent, const struct outside *read, struct tool_call *c);
 /* What a tool that only does something has done is known before it is done, so the AI can write its answer into the call itself, and need not be asked again what came
  * of it: that second question was half of the wait.  tools_list gives such a tool (the column `says`) one more argument for it, for a question's AI alone.  What the call of NAME has there, to be
- * freed, NULL: nothing.  It is for the user only where the tool TOLD that it did just that (direct_buf.h put_as_asked) */
+ * freed, NULL: nothing.  It is for the user only where the tool did just that (direct_call.h as_asked) */
 char *tools_answer(const char *name, const struct json *j, int args);
-int  tools_as_asked(const char *told);
 void tools_read(struct outside *o, const char *name);   /* and what the tool NAME told */
 /* The same for another Echo, whose user wants it done here; AFTER: its question had read text from outside.  -1: not a tool for that, 1: what it told is such text */
 int  tools_run_asked(const char *name, int after, struct tool_call *c);

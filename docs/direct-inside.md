@@ -54,10 +54,10 @@ while the voice speaks. A server that answers at once although a stream was aske
 
 **Done, and said, in one request.** An AI that uses a tool is asked again with what came of it, and that second request was a good part of the wait. A tool that only does something (`says` in the list of
 [`direct_tools.c`](../src/hassmic/direct_tools.c)) has one more argument for a question's AI, `answer`: what to say once it is done, empty where the AI cannot know it yet (it has to write one: an argument that may be left out was). The tool runs first. Where it did just what it was asked, and tells
-nothing that whoever asked does not know, it says so in its result (`"as_asked":true`, `put_as_asked()`), and the words are said (`use_tools()`, `direct_ask.c`). With several tools at once that has to hold for
+nothing that whoever asked does not know, it says so beside its result (`as_asked`, [`direct_call.h`](../src/hassmic/direct_call.h)), and the words are said (`use_tools()`, `direct_ask.c`). With several tools at once that has to hold for
 every one. In any other case (an error, a volume that was clipped, another timer that runs too, a station with another name, no words) the AI is asked again with the results, which then say that its
-words were not said. The conversation keeps the tool, its result and what was heard, as for any answer. Not for a routine, a live conversation or another program. A new tool gets `says` only if its result can be known beforehand, and calls
-`put_as_asked()` only where it was. The words are an argument and not the text beside the tool's use, because services take that for remarks on the way ("Let me look"): it does not say whether it
+words were not said. The conversation keeps the tool, its result and what was heard, as for any answer. Not for a routine, a live conversation or another program. A new tool gets `says` only if its result can be known beforehand, and sets
+`as_asked` only where it was. The words are an argument and not the text beside the tool's use, because services take that for remarks on the way ("Let me look"): it does not say whether it
 holds before or after the tool worked, and [Gemini's documentation](https://ai.google.dev/gemini-api/docs/function-calling) advises against asking for text there.
 
 ## Sound

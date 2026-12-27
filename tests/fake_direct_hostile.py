@@ -10,7 +10,7 @@ from webclient import SLOW, req
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PORT = 26830; WEB = PORT + 1
 OPEN = {"/api/hello"}                                   # what anybody may ask: the Echo's name and key, for the login page
-OWN = {"direct-usage", "direct-tried"}                   # what the Echo writes by itself: its questions counted, and which service answered
+OWN = {"direct-usage", "direct-tried", "direct-past"}      # what the Echo writes by itself: its questions counted, which service answered, and what was asked and said
 PLACES = 8                                              # as many connections web.c serves at a time
 
 

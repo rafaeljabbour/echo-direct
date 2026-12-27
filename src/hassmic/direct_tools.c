@@ -229,13 +229,15 @@ static void put_there(struct buf *b, const char *params, const struct buf *names
     puts_(b, *rest == '}' ? "]}" : "]},"); put(b, rest, (size_t)(end - rest));
     puts_(b, more ? "\"" ECHO "\"," : "," REQUIRED "\"" ECHO "\"]"); puts_(b, end);
 }
-/* PARAMS and the AI's words for when it is done, behind its other arguments: by then it has written what it asks for */
+/* PARAMS and the AI's words for when it is done, behind its other arguments: by then it has written what it asks for.  It always has to write them, empty where it cannot
+ * know them: an argument that may be left out was (Claude, every time) */
 static void put_answer(struct buf *b, const char *params)
 {
     const char *more = strstr(params, "}," REQUIRED), *end = more ? more : params + strlen(params) - 2;
     put(b, params, (size_t)(end - params)); puts_(b, end[-1] == '{' ? "\"" : ",\"");
-    puts_(b, ANSWER "\":{\"type\":\"string\",\"description\":\"Your whole answer, said only once this is done as asked. "
-             "Leave out if it needs the result, or more is to be done\"}"); puts_(b, end);
+    puts_(b, ANSWER "\":{\"type\":\"string\",\"description\":\"Your whole answer to the user, said once this is done as asked. "
+             "Empty if it needs the result, or more is to be done\"}}," REQUIRED "\"" ANSWER "\"");
+    if (more) { puts_(b, ","); puts_(b, more + sizeof "}," REQUIRED - 1); } else puts_(b, "]}");
 }
 void tools_list(struct buf *b, enum tool_style s, enum tool_user u)
 {

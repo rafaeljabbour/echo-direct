@@ -53,7 +53,7 @@ would have come at once, so there is one place that decides what an answer means
 while the voice speaks. A server that answers at once although a stream was asked for is read as always; one that refuses a stream is asked again without. Which service has which is said once, in [`ai.c`](../src/hassmic/ai.c).
 
 **Done, and said, in one request.** An AI that uses a tool is asked again with what came of it, and that second request was a good part of the wait. A tool that only does something (`says` in the list of
-[`direct_tools.c`](../src/hassmic/direct_tools.c)) has one more argument for a question's AI, `answer`: what to say once it is done. The tool runs first. Where it did just what it was asked, and tells
+[`direct_tools.c`](../src/hassmic/direct_tools.c)) has one more argument for a question's AI, `answer`: what to say once it is done, empty where the AI cannot know it yet (it has to write one: an argument that may be left out was). The tool runs first. Where it did just what it was asked, and tells
 nothing that whoever asked does not know, it says so in its result (`"as_asked":true`, `put_as_asked()`), and the words are said (`use_tools()`, `direct_ask.c`). With several tools at once that has to hold for
 every one. In any other case (an error, a volume that was clipped, another timer that runs too, a station with another name, no words) the AI is asked again with the results, which then say that its
 words were not said. The conversation keeps the tool, its result and what was heard, as for any answer. Not for a routine, a live conversation or another program. A new tool gets `says` only if its result can be known beforehand, and calls

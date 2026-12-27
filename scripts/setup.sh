@@ -108,7 +108,16 @@ if [ -z "$DEVICE" ]; then
             labels+=("$(. "$c"; printf '%s  %s%s%s%s' "$MODEL_NAME" "$DIM" "${MODEL_NUMBER:+$MODEL_NUMBER, }$d" "$([ $u = 1 ] && echo ", untested")" "$N")")
         done
     done
-    menu m "${labels[@]}"
+    menu m "${labels[@]}" "" "Mine is not here"
+    if [ $m -ge ${#models[@]} ]; then
+        printf '\n  The model number is on the bottom of the Echo. These have no guided setup, you follow their page by hand:\n\n'
+        for c in devices/*/device.conf; do
+            d=${c%/device.conf}
+            [ -f $d/setup.sh ] || (. "$c"; info "$MODEL_NAME, ${MODEL_NUMBER:-${d##*/}}: $d/README.md")
+        done
+        printf '\n  Any other Echo does not work today: devices/MODELS.md\n\n'
+        exit 0
+    fi
     DEVICE=${models[m]}
 fi
 device_load

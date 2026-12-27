@@ -441,6 +441,8 @@ The Echo says why, and the AI page keeps the reason. Or ask: "What is not workin
 | What the AI asks a connected service for | that service | when it uses it |
 | Texts to your phone | the ntfy server, which can read them and keeps them for a while (ntfy.sh: twelve hours). So can whoever knows the address | when one is sent |
 | This Echo's version, and your internet address as on any website | GitHub | once a day, for a new version (**Online updates** > **Off** ends that) and for the suggested models |
+| A sign-in to your Amazon account | Amazon, only if you press **Download from Amazon** for another wake word | until you press **Sign out** there; the wake word stays |
+| The Echo's internet address | where the plugins' list is (GitHub) | once a day, only with **Plugins** on (off by default) |
 | Your key, and nothing else | each service you set up | about once a day, for its list of models |
 
 **What stays on the Echo:** past conversations, favorite stations and your places in podcasts, but for what an AI looks up in them. Sound detection keeps and sends no audio. A Drop In, announcements and copies go

@@ -2,6 +2,12 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-27 — Before you start
+
+- **What you do by hand, and what the installer does**, [in order](docs/start.md#what-happens-in-this-order), before the first command.
+- **Your Echo is not in the installer's menu?** A last line, "Mine is not here", says which ones have a page of their own.
+- [What leaves the Echo](docs/direct.md#what-leaves-the-echo) now names the Amazon sign-in, which happens only if you download a wake word from there. Phone calls on an Echo Show 8 (2nd gen) do not work yet, and the wiki says so.
+
 ## 2026-12-27 — What your agents do, at a glance on the Show
 
 - **"What are my agents doing?" shows a card beside the answer**: a row for each project, working, done, stopped or waiting for you. Those that wait for you come first, in color.

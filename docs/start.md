@@ -14,6 +14,20 @@ From an Echo in a drawer to one that answers, without Home Assistant.
    If you have never used a command line, have somebody with you who has.
 4. **Keep the folder** `~/echo-direct`, or at least `secrets/update.key` in it: without that key the PC cannot update the Echo.
 
+### What happens, in this order
+
+| | Who | |
+|---|---|---|
+| 1 | the installer | asks which Echo you have and gets its tools |
+| 2 | **you** | download one Fire OS file in the browser, from the page it names |
+| 3 | **you** | connect the Echo to the PC, as it says |
+| 4 | **you** | unlock the Echo as its forum thread says. The installer waits |
+| 5 | the installer | puts that Fire OS on the Echo |
+| 6 | **you**, but not on an Echo Show 5 or a first Echo Show 8 | one more file from the thread, for root |
+| 7 | the installer | asks for your Wi-Fi and does the rest. Then the Echo has a settings page |
+
+If you stop, the same command goes on where you were.
+
 ### From a live USB stick
 
 The stick forgets everything when the PC restarts, the update key too. Plug in a second drive, format it as Ext4 (in Ubuntu: the program **Disks**; it erases the drive),

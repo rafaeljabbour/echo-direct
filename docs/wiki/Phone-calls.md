@@ -22,7 +22,8 @@ its speaker and microphones. It uses Bluetooth's hands-free profile (HFP).
 | Echo | Status |
 |---|---|
 | Echo Dot 2, Echo Dot 3, Echo Dot 5, Echo Show 5 | works; measured where each model's Bluetooth chip puts a call's audio |
-| Echo 2nd gen, Echo 4, Echo Dot 4, Echo Show 5 2nd gen, Echo Show 8 (1st and 2nd gen) | set up from their firmware, not tried on them yet |
+| Echo 2nd gen, Echo 4, Echo Dot 4, Echo Show 5 2nd gen, Echo Show 8 1st gen | set up from their firmware, not tried on them yet |
+| Echo Show 8 2nd gen | **not usable yet**: it rings, but an answered call is only garbled noise ([#476](https://github.com/Gamer92000/echo-dot-assist/issues/476)) |
 | Echo Input | the same, from its firmware; the call plays on its jack or a Bluetooth speaker |
 
 The details for developers: [docs/re-hfp.md](../re-hfp.md); issue
@@ -31,7 +32,7 @@ The details for developers: [docs/re-hfp.md](../re-hfp.md); issue
 ## Setting it up
 
 1. On the [settings page](Settings-page.md), switch on **Features › Phone calls over Bluetooth** (off by default).
-2. In Home Assistant, switch on the Echo's **Bluetooth pairing** switch, as for
+2. Without Home Assistant, say "Alexa, let my phone connect". In Home Assistant, switch on the Echo's **Bluetooth pairing** switch, as for
    [music from a phone](Music-from-a-phone.md#pairing-a-phone). That switch is there only while
    **Music & Bluetooth › Bluetooth audio from phones** is on (it is by default).
 3. Pick the Echo in your phone's Bluetooth settings.

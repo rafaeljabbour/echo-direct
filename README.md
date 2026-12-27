@@ -10,7 +10,7 @@ You still say "Alexa". The Echo talks to the AI by itself, so no PC has to stay 
   [How it works](docs/wiki/Coding-agents.md), and [a skill](https://github.com/rafaeljabbour/agents-on-alexa) that teaches your agent when to speak up.
 - **It does the normal stuff**: timers, alarms, reminders, lists, weather, radio, podcasts. Lights and the rest of your home through Home Assistant.
 - **It still hears you across the room**, over its own music. With several Echos the nearest one answers.
-- **It no longer talks to Amazon**, and there are no ads. [What leaves the Echo](docs/direct.md#what-leaves-the-echo).
+- **It no longer talks to Amazon**, unless you download another wake word from there. No ads either. [What leaves the Echo](docs/direct.md#what-leaves-the-echo).
 
 It is built on [echo-dot-assist](https://github.com/Gamer92000/echo-dot-assist) and R0rt1z2's unlocks, which do the hard parts. [Thanks](#thanks).
 
@@ -67,7 +67,7 @@ You connect a USB cable to the board inside, usually by soldering. The last thre
    curl -fsSL https://raw.githubusercontent.com/rafaeljabbour/echo-direct/main/install.sh | bash
    ```
 
-   It guides you, and nothing touches the Echo until you type `yes`. Stop whenever you like and run it again to go on. Only looking? Put `-s -- --dry-run` after `bash`.
+   It guides you. Two or three steps [are yours](docs/start.md#what-happens-in-this-order), and nothing touches the Echo until you type `yes`. Stop whenever you like and run it again to go on. Only looking? Put `-s -- --dry-run` after `bash`.
 2. Open the address it shows, `http://<the Echo's address>:28931/`, and press the Echo's action button to log in (on an Echo Show both
    volume keys together, briefly).
 3. Press **Set up…** and paste your key. Gemini or OpenAI is enough on its own; Claude also needs [a service for the voice](docs/start.md#give-it-an-ai). At "Ready", say "Alexa, why is the sky blue?"

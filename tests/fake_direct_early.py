@@ -199,8 +199,8 @@ def louder_first(port):
         echo.room(False); time.sleep(0.5); echo.proc.send_signal(signal.SIGUSR1); time.sleep(0.4)
         at = (cap_pos(echo.proc.pid, echo.f("cap.raw")) // 2 + 8000) % 64000 * 2           # it begins half a second from now, wherever the microphone is in its four seconds
         with open(echo.f("cap.raw"), "r+b") as g: g.write(sound[len(sound) - at:] + sound[:len(sound) - at])
-        echo.until(echo.said, "an answer"); why = re.search(r"do not count: something was heard after it \(\d+ dB over the quietest tenth of a second, \d+ ms (?:after|before) it, (\d+) dB under the talker\)", echo.log())
-        assert n[0] == 2 and why and 18 <= int(why[1]) <= 24, (n, echo.log()[-600:])
+        echo.until(lambda: "speaking -> idle" in echo.log(), "an answer"); why = re.search(r"do not count: something was heard after it \(\d+ dB over the quietest tenth of a second, \d+ ms (?:after|before) it, (\d+) dB under the talker\)", echo.log())
+        assert n[0] == 2 and why and 18 <= int(why[1]) <= 24 and echo.log().count("direct: the first sound") == 1, (n, echo.log()[-600:])      # (what was begun at the pause without that word is not heard)
         yield f"a last word said softly after a request that began louder: found, {why[1]} dB under the talker of the last second"
     except BaseException: print(echo.log()[-3000:]); raise
     finally: echo.proc.kill()

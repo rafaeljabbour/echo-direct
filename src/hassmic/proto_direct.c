@@ -267,7 +267,7 @@ static int all_home(void)
 }
 static void spoke_near(const struct peers *who, const char *q, const char *did, const char *a, int home)
 {
-    talk_remember(q, did, a, home); past_add(q, a, home); peers_turn(who, q, did, a, home);
+    talk_remember(q, did, a, home); past_add(q, a, home, talk_did_outside(did)); peers_turn(who, q, did, a, home);
     if (talk_may(home, all_home())) learn_from(q);
 }
 static void spoke(const char *q, const char *did, const char *a, int home) { spoke_near(&near, q, did, a, home); }

@@ -20,6 +20,7 @@
 #include "direct_own.h"
 #include "direct_buf.h"
 #include "direct_radio.h"
+#include "direct_talk.h"
 #include "statefile.h"
 
 /* ---------------------------------------------------------------- the time */
@@ -65,7 +66,7 @@ static const struct kind { const char *name; int rings, ring_s, on_s, late_s, ti
 };
 /* DAYS: it comes again on these, a bit each, 0 not; at MINUTE of the day, which DUE is not on a day whose clocks skip it.  SNOOZED: rings then
  * instead, 0 not; DUE stays, for the next day.  BEGAN: when its ring did, 0 not yet.  RINGS: main.c has it now (not saved).  WITH: an alarm's station, without an id its tone */
-struct item { int number; enum item_kind kind; int days, minute; unsigned total; time_t due, snoozed, began; int rings, home; char text[400]; struct tune with; };       /* alerts and notes have numbers below 0, and are due at 0.  home: set through an AI at home (talk_may) */
+struct item { int number; enum item_kind kind; int days, minute; unsigned total; time_t due, snoozed, began; int rings, home, outside; char text[400]; struct tune with; };       /* alerts and notes have numbers below 0, and are due at 0.  home: set through an AI at home (talk_may); outside: its words were given after text from outside (talk_outside) */
 static struct item items[ITEMS_MAX + ASIDE_MAX]; static int nitems, last_number, last_aside, loaded;     /* items_lock; core_lock may be taken under it, never the other way */
 static pthread_mutex_t items_lock = PTHREAD_MUTEX_INITIALIZER;
 static struct plans_hooks hook;
@@ -86,7 +87,7 @@ static int save(void)
         struct item *t = &items[i];
         if (!own(t)) continue;
         putf(&b, "%s\n{\"number\":%d,\"reminder\":%d,\"days\":%d,\"minute\":%d,\"total\":%u,\"due\":%lld,\"snoozed\":%lld,\"began\":%lld,\"home\":%d,\"text\":", n++ ? "," : "", t->number, t->kind, t->days, t->minute, t->total, (long long)t->due, (long long)t->snoozed, (long long)t->began, t->home);
-        put_json(&b, t->text); if (t->with.id[0]) { puts_(&b, ",\"with\":"); radio_put(&b, &t->with); } puts_(&b, "}");
+        put_json(&b, t->text); if (t->outside) puts_(&b, ",\"outside\":1"); if (t->with.id[0]) { puts_(&b, ",\"with\":"); radio_put(&b, &t->with); } puts_(&b, "}");
     }
     puts_(&b, "]\n"); path(p, sizeof p);
     if (!b.bad) rc = statefile_write(p, 0600, b.p, b.n);
@@ -104,7 +105,7 @@ static void load(void)
             struct item *i = &items[nitems];
             if (owns() == ITEMS_MAX) break;
             memset(i, 0, sizeof *i); i->number = (int)json_int(&j, json_get(&j, k, "number"), 0); int kind = (int)json_int(&j, json_get(&j, k, "reminder"), 0); i->kind = kind >= 0 && kind < (int)(sizeof kinds / sizeof *kinds) && kinds[kind].name ? (enum item_kind)kind : ITEM_REMINDER;
-            i->total = (unsigned)json_int(&j, json_get(&j, k, "total"), 0); i->home = json_int(&j, json_get(&j, k, "home"), 0) != 0;
+            i->total = (unsigned)json_int(&j, json_get(&j, k, "total"), 0); i->home = json_int(&j, json_get(&j, k, "home"), 0) != 0; i->outside = json_int(&j, json_get(&j, k, "outside"), 0) != 0;
             i->due = (time_t)json_int(&j, json_get(&j, k, "due"), 0); json_str(&j, json_get(&j, k, "text"), i->text, sizeof i->text);
             if (i->number <= 0 || i->due <= 0) continue;
             if (!radio_get(&j, json_get(&j, k, "with"), &i->with)) memset(&i->with, 0, sizeof i->with);
@@ -331,7 +332,7 @@ static void list_put(struct buf *b, const char *kind, int but)
     puts_(b, "[");
     for (int i = 0; i < nitems; i++) if (own(&items[i]) && (!kind || !strcmp(kind, kinds[items[i].kind].name)) && items[i].number != but) {
         struct item *t = &items[i]; long left = at(t) > now ? (long)(at(t) - now) : 0;
-        putf(b, "%s{\"number\":%d,\"kind\":\"%s\",\"text\":", n++ ? "," : "", t->number, kinds[t->kind].name); put_json(b, t->text);
+        putf(b, "%s{\"number\":%d,\"kind\":\"%s\",\"text\":", n++ ? "," : "", t->number, kinds[t->kind].name); put_json(b, t->text); talk_told(t->outside);
         puts_(b, ",\"at\":"); when(b, at(t));
         if (t->rings) puts_(b, ",\"rings_now\":true"); else if (t->snoozed) puts_(b, ",\"snoozed\":true");
         if (t->with.id[0]) { puts_(b, ",\"wakes_with\":"); put_json(b, t->with.name); }
@@ -370,7 +371,7 @@ void plans_timer(const struct json *j, int a, struct buf *b)
 {
     struct item t = { 0 }; long long s = json_int(j, json_get(j, a, "seconds"), 0);
     if (s < 1 || s > 86400) { no(b, "a timer is between 1 second and 24 hours; use a reminder for later"); return; }
-    t.total = (unsigned)s; t.due = time(NULL) + (time_t)s; text_of(j, json_get(j, a, "label"), t.text, 60);
+    t.total = (unsigned)s; t.due = time(NULL) + (time_t)s; text_of(j, json_get(j, a, "label"), t.text, 60); t.outside = talk_outside();
     if (add(&t, b)) { putf(b, "{\"started\":true,\"number\":%d,\"rings_at\":", t.number); when(b, t.due); others(&t, b); }
 }
 /* The token of A's NAME, -1 for none: OpenAI's models send every argument there is, those they mean nothing by as null, "", 0 or [] */
@@ -404,7 +405,7 @@ static const char *time_of(const struct json *j, int a, struct item *t)
 }
 static void set(const struct json *j, int a, enum item_kind kind, int home, const struct limit *l, struct buf *b)     /* all that has a time of day */
 {
-    struct item t = { .kind = kind, .home = home }; const char *why, *silent = NULL; char play[100];
+    struct item t = { .kind = kind, .home = home, .outside = talk_outside() }; const char *why, *silent = NULL; char play[100];
     text_of(j, json_get(j, a, kind == ITEM_ALARM ? "label" : "text"), t.text, kind == ITEM_ALARM ? 60 : sizeof t.text);
     if (kind != ITEM_ALARM && !t.text[strspn(t.text, " ")]) { no(b, "what should be said?"); return; }
     if (kind == ITEM_REMINDER && json_bool(j, json_get(j, a, "carry_out"), 0)) t.kind = ITEM_ROUTINE;
@@ -448,12 +449,12 @@ void plans_change(const struct json *j, int a, int home, struct buf *b)
         struct item t = items[i], old = t;
         if ((why = changed(j, a, &t))) no(b, why);
         else {
-            char id[24]; item_id(&t, id); t.rings = 0; t.began = 0; if (given(j, a, "text") >= 0) t.home = home; items[i] = t;
+            char id[24]; item_id(&t, id); t.rings = 0; t.began = 0; if (given(j, a, "text") >= 0) { t.home = home; t.outside = talk_outside(); } items[i] = t;
             if (save()) { items[i] = old; no(b, "it could not be saved"); }
             else {
                 if (old.rings) { pthread_mutex_lock(&core_lock); core_timer_cancelled(id); pthread_mutex_unlock(&core_lock); }
                 show(&t);
-                putf(b, "{\"changed\":true,\"number\":%d,\"text\":", t.number); put_json(b, t.text); puts_(b, ",\"at\":"); when(b, at(&t));
+                putf(b, "{\"changed\":true,\"number\":%d,\"text\":", t.number); put_json(b, t.text); talk_told(t.outside); puts_(b, ",\"at\":"); when(b, at(&t));
                 if (t.kind) { puts_(b, ",\"repeat\":"); again(b, t.days); }
                 puts_(b, "}");
             }

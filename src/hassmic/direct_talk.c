@@ -27,22 +27,38 @@ static void expire(void) { if (turns && mono() - turn_at > patience(FORGET_S) / 
  * the tools take care (direct_tools.c tools_run); no later question, with every tool open again, finds it here.  That the tool was used stays, or the AI takes its
  * own answer for made up, and it can use it again.  To be freed; NULL: no memory, or not what tools_did writes */
 #define GONE "{\\\"gone\\\":\\\"what it told was text from outside, kept for that question only: use the tool again if you need it\\\"}"      /* (JSON, as all that a tool tells; inside a JSON string here) */
+/* And one asked for after such text was read (tools_did's "after"): what was asked of it may be the text's words as well, and what it told may repeat them */
+#define AFTER "{\\\"gone\\\":\\\"it was used after text from outside was read: what was asked of it and what it told are kept for that question only\\\"}"
 static char *did_kept(const char *did)
 {
     struct buf all = { 0 }, kept = { 0 }; struct json j = { 0 };
     puts_(&all, "["); puts_(&all, did); puts_(&all, "]");
     if (all.bad || json_parse(&j, all.p, all.n)) kept.bad = 1;
     else JSON_EACH(&j, 0, k) {
-        const int args = json_get(&j, k, "args"), whole = !json_bool(&j, json_get(&j, k, "outside"), 0), t = whole ? k : args; char *name = wire_string(&j, json_get(&j, k, "name"));
+        const int after = json_bool(&j, json_get(&j, k, "after"), 0), whole = !after && !json_bool(&j, json_get(&j, k, "outside"), 0), t = whole ? k : after ? -1 : json_get(&j, k, "args");
+        char *name = wire_string(&j, json_get(&j, k, "name"));
         puts_(&kept, kept.n ? "," : "");
         if (!whole) { puts_(&kept, "{\"name\":"); put_json(&kept, name ? name : ""); puts_(&kept, ",\"args\":"); }
         if (t >= 0) put(&kept, j.s + j.t[t].start, (size_t)(j.t[t].end - j.t[t].start)); else puts_(&kept, "{}");
-        if (!whole) puts_(&kept, ",\"told\":\"" GONE "\"}");
+        if (!whole) puts_(&kept, after ? ",\"told\":\"" AFTER "\"}" : ",\"told\":\"" GONE "\"}");
         free(name);
     }
     json_free(&j); buf_free(&all);
     if (kept.bad) { buf_free(&kept); return NULL; }
     return kept.p ? kept.p : strdup("");
+}
+static __thread int tool_after, tool_told;  /* direct_talk.h: of the tool that this thread runs */
+void talk_reads(int outside) { tool_after = outside != 0; tool_told = 0; }
+int  talk_outside(void) { return tool_after; }
+void talk_told(int outside) { tool_told |= outside != 0; }
+int  talk_was_told(void) { return tool_told; }
+int talk_did_outside(const char *did)
+{
+    struct buf all = { 0 }; struct json j = { 0 }; int any = 0;
+    puts_(&all, "["); puts_(&all, did ? did : ""); puts_(&all, "]");
+    if (!all.bad && !json_parse(&j, all.p, all.n)) JSON_EACH(&j, 0, k) any |= json_bool(&j, json_get(&j, k, "outside"), 0);
+    json_free(&j); buf_free(&all);
+    return any;
 }
 /* A turn, in turns or live, is remembered once something was said or done for it.  DID: what was done, NULL nothing; A: what
  * was said, "" nothing.  Without what was done, an AI asked again does it again */

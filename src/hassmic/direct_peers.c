@@ -28,6 +28,7 @@
 #include "direct_lists.h"
 #include "direct_notes.h"
 #include "direct_phone.h"
+#include "direct_talk.h"
 #include "direct_trust.h"
 #include "direct_tools.h"
 #include "direct_wire.h"
@@ -233,10 +234,10 @@ void peers_tool(const char *name, const char *tool, const struct json *j, int ar
 {
     char node[64], no[200], *text = NULL; const char *why = NULL; struct json r = { 0 }; struct buf q = { 0 }; peers_node(name, node);
     if (needs) { puts_(&q, "\"do\":\"room\""); if ((text = ask(node, &q, ASK_MS, l, &r, &why))) why = its_speaks(&r) < needs ? OLDER : NULL; json_free(&r); r = (struct json){ 0 }; free(text); text = NULL; q.n = 0; }
-    puts_(&q, "\"do\":\"tool\",\"name\":"); put_json(&q, tool); puts_(&q, ",\"args\":"); wire_raw(&q, j, args); if (home) puts_(&q, ",\"home\":true");
+    puts_(&q, "\"do\":\"tool\",\"name\":"); put_json(&q, tool); puts_(&q, ",\"args\":"); wire_raw(&q, j, args); if (home) puts_(&q, ",\"home\":true"); if (talk_outside()) puts_(&q, ",\"outside\":true");
     if (!why) text = ask(node, &q, TOOL_MS, l, &r, &why);
     int told = text ? json_get(&r, 0, "told") : -1;
-    if (told >= 0) wire_raw(b, &r, told);
+    if (told >= 0) { wire_raw(b, &r, told); talk_told(json_bool(&r, json_get(&r, 0, "outside"), 0)); }
     else {
         if (text && json_str(&r, json_get(&r, 0, "no"), no, sizeof no)) why = no;
         puts_(b, "{\"error\":"); put_json(b, why); puts_(b, "}");
@@ -309,8 +310,9 @@ static const char *tool_here(const struct json *j, struct buf *b)      /* NULL, 
     struct limit l = { NULL, limit_now() + TOOL_MS - 1000 }; struct buf told = { 0 }; char name[40]; const char *no = NULL;
     json_str(j, json_get(j, 0, "name"), name, sizeof name);
     if (!direct_running()) return "it answers through Home Assistant";
-    if (tools_run_asked(name, j, json_get(j, 0, "args"), json_bool(j, json_get(j, 0, "home"), 0), &l, &told)) no = OLDER;
-    else { puts_(b, "{\"told\":"); puts_(b, told.p ? told.p : "{}"); puts_(b, "}"); b->bad |= told.bad; }
+    const int outside = tools_run_asked(name, j, json_get(j, 0, "args"), json_bool(j, json_get(j, 0, "home"), 0), json_bool(j, json_get(j, 0, "outside"), 0), &l, &told);
+    if (outside < 0) no = OLDER;
+    else { puts_(b, "{\"told\":"); puts_(b, told.p ? told.p : "{}"); puts_(b, outside ? ",\"outside\":true}" : "}"); b->bad |= told.bad; }
     buf_free(&told);
     return no;
 }

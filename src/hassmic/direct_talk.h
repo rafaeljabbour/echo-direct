@@ -10,8 +10,18 @@
  * that is kept of a conversation: the turns here, the past conversations, what another Echo is told of it, a routine.  What was said to an AI in the cloud may go anywhere */
 static inline int talk_may(int said_home, int to_home) { return !said_home || to_home; }
 
+/* Words that an AI gives to be kept after it read text that strangers may have written carry that, and reading them again is reading such text.  The one rule for all
+ * that keeps an AI's words: a list's item, the words of a reminder or a timer, a past conversation.  Each keeps one bit with them and asks here, on the thread
+ * that runs the tool: direct_tools.c says before each tool what its question has read (talk_reads), whoever keeps words asks talk_outside(), and whoever hands kept
+ * words back to an AI says talk_told() of theirs.  Any other thread has read nothing: what is typed on the page is never marked */
+void talk_reads(int outside);               /* the tool that this thread runs now is asked for after such text, or not; nothing was handed back yet */
+int  talk_outside(void);                    /* so words kept now carry it */
+void talk_told(int outside);                /* kept words were handed back, with it or not */
+int  talk_was_told(void);                   /* some with it, since talk_reads */
+int  talk_did_outside(const char *did);     /* DID (tools_did, NULL nothing) has a tool that told such text: its question's answer may be the text's */
+
 /* A turn, in turns or live, is remembered once something was said or done for it.  DID: what was done (tools_did), NULL nothing; A: what was said, "" nothing;
- * HOME: it was said to an AI at home */
+ * HOME: it was said to an AI at home.  Of DID only what is no text from outside is kept, and of a tool asked for after such text only its name */
 void talk_remember(const char *q, const char *did, const char *a, int home);
 void talk_forget(void);                     /* all turns */
 /* TALK from its start, for WAY's API: with EARLIER the last turns that an AI at HOME or not may have, then Q, and what was DONE for it already; what was done only

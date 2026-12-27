@@ -13,7 +13,7 @@
 #define ENTRY_MARK 18                       /* "#" and 16 hex digits */
 #define ENTRIES 400                         /* what other Echos had before they were paired is taken however full it is here: else two full ones never become one.  Of more all leave out the same, the oldest */
 #define ENTRIES_GONE 1000                   /* the most that any set may ask for */
-struct entry { int number, noticed, gone; long long at; char text[ENTRY_TEXT + 1], mark[ENTRY_MARK]; };
+struct entry { int number, noticed, gone; long long at; char text[ENTRY_TEXT + 1], mark[ENTRY_MARK]; };      /* noticed: a note that an AI noticed by itself; of a list, what an AI put on it after text from outside (direct_lists.c) */
 
 struct shared {
     const char *file, *name, *sum;          /* in state/; what the Echos call it to each other, and its sum */

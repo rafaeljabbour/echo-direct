@@ -12,7 +12,7 @@
 #include "direct_talk.h"
 #include "statefile.h"
 
-/* state/direct-past: a line for each question, {"at", "user", "you"} and "home" where it was said to an AI at home, the oldest first.  state/direct-past-off is there while this is off */
+/* state/direct-past: a line for each question, {"at", "user", "you"}, "home" where it was said to an AI at home and "outside" where its question read text from outside (talk_told), the oldest first.  state/direct-past-off is there while this is off */
 #define DAYS 30
 #define MOST 600                            /* lines; past them, or a day after the oldest is too old, the file is written anew with at most KEEP */
 #define KEEP 500
@@ -72,11 +72,11 @@ static void put_text(struct buf *b, const char *s)
     if (n > TEXT) { n = TEXT; while (n && ((unsigned char)s[n] & 0xc0) == 0x80) n--; }
     memcpy(t, s, n); t[n] = 0; put_json(b, t);
 }
-void past_add(const char *q, const char *a, int home)
+void past_add(const char *q, const char *a, int home, int outside)
 {
     struct buf b = { 0 }; char p[300]; long long now = time(NULL); state_path(p, sizeof p);
     if (!clock_synced() || !q[0]) return;
-    putf(&b, "{\"at\":%lld,\"user\":", now); put_text(&b, q); puts_(&b, ",\"you\":"); put_text(&b, a); puts_(&b, home ? ",\"home\":true}\n" : "}\n");
+    putf(&b, "{\"at\":%lld,\"user\":", now); put_text(&b, q); puts_(&b, ",\"you\":"); put_text(&b, a); puts_(&b, home ? ",\"home\":true" : ""); puts_(&b, outside ? ",\"outside\":true}\n" : "}\n");
     pthread_mutex_lock(&lock);
     if (past_on() && !b.bad) {
         if (count < 0) lines(NULL, NULL);
@@ -99,12 +99,12 @@ void past_put(struct buf *b)
 /* ---------------------------------------------------------------- looked up */
 
 /* The words only sort: "restaurant" was perhaps never said where somebody asked for good pasta, and the AI sees that better than a search does */
-struct hit { long long at; int words, order; char *q, *a; };
+struct hit { long long at; int words, order, outside; char *q, *a; };
 struct look { char word[8][40]; int words, n, all, home; long long from; struct hit hit[FOUND]; };
 static int better(const struct hit *x, const struct hit *y) { return x->words != y->words ? x->words > y->words : x->order > y->order; }
 static void look_line(void *arg, const char *line, const struct json *j, long long at)
 {
-    struct look *l = arg; static char q[TEXT * 2], a[TEXT * 2]; struct hit h = { .at = at, .order = l->all }; (void)line;      /* (under the lock) */
+    struct look *l = arg; static char q[TEXT * 2], a[TEXT * 2]; struct hit h = { .at = at, .order = l->all, .outside = json_bool(j, json_get(j, 0, "outside"), 0) }; (void)line;      /* (under the lock) */
     if (at < l->from || !talk_may(json_bool(j, json_get(j, 0, "home"), 0), l->home)) return;
     json_str(j, json_get(j, 0, "user"), q, sizeof q); json_str(j, json_get(j, 0, "you"), a, sizeof a);
     for (int i = 0; i < l->words; i++) h.words += strcasestr(q, l->word[i]) || strcasestr(a, l->word[i]);
@@ -127,7 +127,7 @@ void past_tool(const struct json *j, int args, int home, struct buf *b)
     for (int i = 0; i < l.n; i++) {
         local_time((time_t)l.hit[i].at, &tm); strftime(when, sizeof when, "%A %Y-%m-%d %H:%M", &tm);
         putf(b, "%s{\"when\":\"%s\",\"user\":", i ? "," : "", when); put_json(b, l.hit[i].q ? l.hit[i].q : ""); puts_(b, ",\"you\":"); put_json(b, l.hit[i].a ? l.hit[i].a : ""); puts_(b, "}");
-        free(l.hit[i].q); free(l.hit[i].a);
+        talk_told(l.hit[i].outside); free(l.hit[i].q); free(l.hit[i].a);
     }
     putf(b, "],\"left_out\":%d}", l.all - l.n);
 }

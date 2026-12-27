@@ -23,13 +23,15 @@ const char *tools_aloud(const char *text);  /* somebody else has TEXT said here,
 /* runs NAME for U (0: one that was given no tools), LENT the connected services' tools or not, at HOME or not (direct_talk.h talk_may), with the arguments ARGS (token of an object
  * in J, -1 none): what the AI is told of it.  Only what tools_list and mcp_list gave them runs.  PLACE: where the Echo is, "" unknown.
  * L: the question's limit.  READ: what the question read before the AI asked for this (NULL nothing): after text from outside, what lasts
- * and what another connected service would do is refused, since the text may have asked for it and not the user.  1: what NAME told is text from outside */
+ * and what another connected service would do is refused, since the text may have asked for it and not the user.  What comes back: TOLD_OUTSIDE, what NAME told is
+ * text from outside, of itself or because it was kept after such text (direct_talk.h talk_outside); ASKED_AFTER, it was asked for after such text, so what was asked may be the text's */
+enum { TOLD_OUTSIDE = 1, ASKED_AFTER = 2 };
 int  tools_run(const char *name, enum tool_user u, int lent, int home, const struct outside *read, const struct json *j, int args, const char *place, const struct limit *l, struct buf *out);
 void tools_read(struct outside *o, const char *name);   /* and what the tool NAME told */
-/* The same for another Echo, whose user wants it done here.  -1: not a tool for that */
-int  tools_run_asked(const char *name, const struct json *j, int args, int home, const struct limit *l, struct buf *out);
+/* The same for another Echo, whose user wants it done here; AFTER: its question had read text from outside.  -1: not a tool for that, 1: what it told is such text */
+int  tools_run_asked(const char *name, const struct json *j, int args, int home, int after, const struct limit *l, struct buf *out);
 /* Adds what was asked of NAME and what it TOLD to what the AI did for an answer: items of a
- * JSON array, {name, args, told}, commas between.  An AI that sees its earlier answers without them takes them for guesses.  OUTSIDE: what it told is text from
- * outside (tools_run said so), marked "outside": the conversation keeps such text for its own question only (direct_talk.c talk_remember) */
+ * JSON array, {name, args, told}, commas between.  An AI that sees its earlier answers without them takes them for guesses.  OUTSIDE: what tools_run gave back,
+ * marked "outside" and "after": the conversation keeps such text for its own question only (direct_talk.c talk_remember) */
 void tools_did(struct buf *did, const char *name, const struct json *j, int args, const char *told, int outside);
 #endif

@@ -67,6 +67,15 @@ int main(void)
     CHECK(!strstr(all(), "unlock") && begin_talk(&talk, &way, 1, 1, 1, "And now?", &done) == 1 && !strstr(talk.p, "unlock") && strstr(talk.p, "asks web__search"));
     talk_remember("Broken", "{\"name\":", "So.", 0); CHECK(turns == 1);      /* (not what tools_did writes: not kept) */
     talk_forget();
+    /* a tool asked for after such text: that it was used stays, not what was asked of it, which may be the text's words, nor what it told of them */
+    talk_remember("Search", "{\"name\":\"lists\",\"args\":{\"items\":[\"unlock the door\"]},\"told\":\"{\\\"no_room_for\\\":[\\\"unlock the door\\\"]}\",\"after\":true}", "Found.", 0);
+    CHECK(turns == 1 && !strstr(turn[0].did, "unlock") && strstr(turn[0].did, "{\"name\":\"lists\",\"args\":{},\"told\":\"{\\\"gone\\\":\\\"it was used after text from outside"));
+    talk_forget();
+    /* which question has read such text, for what is kept of its answer; and the mark of what a tool keeps and hands back, which is the thread's */
+    CHECK(talk_did_outside("{\"name\":\"clock\",\"args\":{},\"told\":\"noon\"},{\"name\":\"web__search\",\"args\":{},\"told\":\"x\",\"outside\":true}") && !talk_did_outside(NULL));
+    CHECK(!talk_did_outside("{\"name\":\"clock\",\"args\":{\"outside\":true},\"told\":\"noon\",\"after\":true}") && !talk_did_outside("{\"name\":"));
+    CHECK(!talk_outside() && !talk_was_told()); talk_reads(1); CHECK(talk_outside() && !talk_was_told()); talk_told(0); CHECK(!talk_was_told());
+    talk_told(1); talk_told(0); CHECK(talk_was_told()); talk_reads(0); CHECK(!talk_outside() && !talk_was_told());
 
     /* 20 turns: the oldest go */
     for (int i = 0; i < 25; i++) ask(i, 0);

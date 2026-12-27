@@ -176,7 +176,7 @@ static void use_tools(struct ai_said *s, enum tool_user who, int lent, int home,
         struct ai_use *u = &s->use[i]; struct buf told = { 0 }; struct json args = { 0 }; const char *a = u->args[0] ? u->args : "{}";
         if (stop_is(stopper)) puts_(&told, "{\"error\":\"the user interrupted\"}");
         else if (json_parse(&args, a, strlen(a)) || json_type(&args, 0) != J_OBJ) puts_(&told, "{\"error\":\"the arguments were not valid JSON\"}");
-        else { const int outside = tools_run(u->name, who, lent, home, read, &args, 0, place, &l, &told); if (outside) tools_read(&now, u->name); tools_did(did, u->name, &args, 0, told.p, outside); }
+        else { const int outside = tools_run(u->name, who, lent, home, read, &args, 0, place, &l, &told); if (outside & TOLD_OUTSIDE) tools_read(&now, u->name); tools_did(did, u->name, &args, 0, told.p, outside); }
         s->own.bad |= told.bad; u->told = told.p; json_free(&args);
     }
     *read = now;

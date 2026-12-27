@@ -4,16 +4,19 @@
 #include <strings.h>
 #include "direct_buf.h"
 #include "direct_own.h"
+#include "direct_talk.h"
 #include "plugin_store.h"
 #include "screen.h"
 
-/* An entry's text is "<list>: <item>".  A list is there as long as something is on it */
+/* An entry's text is "<list>: <item>".  A list is there as long as something is on it.  An entry's `noticed` is its mark that an AI put it on after it read text
+ * from outside (direct_talk.h talk_outside): one that somebody says anew or types on the page loses it */
 #define MOST 200                            /* on all of them together */
 #define NAME 60                             /* letters' bytes of a list's */
 struct shared shared_lists = SHARED("direct-lists", "lists", "lists", 0, ENTRIES_GONE);       /* (all that is bought goes) */
 
 static const char *item_of(const struct entry *e) { const char *c = strstr(e->text, ": "); return c ? c + 2 : e->text; }
 static size_t name_of(const struct entry *e) { const char *c = strstr(e->text, ": "); return c ? (size_t)(c - e->text) : 0; }
+static const char *told(const struct entry *e) { talk_told(e->noticed); return item_of(e); }       /* for an AI */
 static int on(const struct entry *e, const char *list) { size_t n = name_of(e); return !e->gone && strlen(list) == n && !strncasecmp(e->text, list, n); }
 /* The entries that are there, those of LIST ("" all) in the order they were put on: the next one after *I, which begins at -1.  0: no more */
 static int next(const char *list, int *i)
@@ -27,7 +30,7 @@ static int next(const char *list, int *i)
     *i = best;
     return best >= 0;
 }
-static void items_put(struct buf *b, const char *list, int marks) { int i = -1, c = 0; puts_(b, "["); while (next(list, &i)) { if (c++) puts_(b, ","); put_json(b, marks ? shared_lists.e[i].mark : item_of(&shared_lists.e[i])); } puts_(b, "]"); }
+static void items_put(struct buf *b, const char *list, int marks) { int i = -1, c = 0; puts_(b, "["); while (next(list, &i)) { if (c++) puts_(b, ","); put_json(b, marks ? shared_lists.e[i].mark : told(&shared_lists.e[i])); } puts_(b, "]"); }
 /* The entry of LIST that ITEM means: the one that is called so, else the only one with a word that begins so ("milk" for "2 liters of milk"); -1 none, or several */
 static int meant(const char *list, const char *item)
 {
@@ -40,24 +43,35 @@ static int meant(const char *list, const char *item)
     }
     return c == 1 ? one : -1;
 }
-/* EACH with the name of every list, by its first entry */
-static void every(void (*each)(struct buf *b, const char *list, int count, int first), struct buf *b)
+/* EACH with the name of every list, by its first entry.  COUNT: what is on it; OWN: how much of that without the mark */
+static void every(void (*each)(struct buf *b, const char *list, int count, int own, int first), struct buf *b)
 {
     const struct shared *s = &shared_lists; int i = -1, first = 1;
     while (next("", &i)) {
-        char list[NAME + 1]; int k = -1, count = 0; snprintf(list, sizeof list, "%.*s", (int)name_of(&s->e[i]), s->e[i].text);
+        char list[NAME + 1]; int k = -1, count = 0, own = 0; snprintf(list, sizeof list, "%.*s", (int)name_of(&s->e[i]), s->e[i].text);
         next(list, &k); if (k != i) continue;
-        k = -1; while (next(list, &k)) count++;
-        each(b, list, count, first); first = 0;
+        k = -1; while (next(list, &k)) { count++; own += !s->e[k].noticed; }
+        each(b, list, count, own, first); first = 0;
     }
 }
 static void put_open(struct buf *b, const char *list, int first) { puts_(b, first ? "{\"list\":" : ",{\"list\":"); put_json(b, list); puts_(b, ",\"items\":"); items_put(b, list, 0); }
-static void put_one(struct buf *b, const char *list, int count, int first) { (void)count; put_open(b, list, first); puts_(b, "}"); }
-static void put_marked(struct buf *b, const char *list, int count, int first) { (void)count; put_open(b, list, first); puts_(b, ",\"marks\":"); items_put(b, list, 1); puts_(b, "}"); }
-static void tell_one(struct buf *b, const char *list, int count, int first) { puts_(b, first ? "Lists there are now: " : ", "); puts_(b, list); putf(b, " (%d)", count); }
-static void put_all(struct buf *b, void (*each)(struct buf *b, const char *list, int count, int first)) { shared_open(&shared_lists); puts_(b, "["); every(each, b); puts_(b, "]"); shared_close(&shared_lists); }
+static void put_one(struct buf *b, const char *list, int count, int own, int first) { (void)count; (void)own; put_open(b, list, first); puts_(b, "}"); }
+static void put_marked(struct buf *b, const char *list, int count, int own, int first) { (void)count; (void)own; put_open(b, list, first); puts_(b, ",\"marks\":"); items_put(b, list, 1); puts_(b, "}"); }
+/* Every question begins with these, and has read nothing then: so not the name of a list that has only what an AI put on it after text from outside.  That name is such
+ * text itself.  The tool tells it, and counts as having read it */
+static int unnamed;
+static void tell_one(struct buf *b, const char *list, int count, int own, int first) { (void)first; if (!own) { unnamed++; return; } puts_(b, ", "); puts_(b, list); putf(b, " (%d)", count); }
+static void put_all(struct buf *b, void (*each)(struct buf *b, const char *list, int count, int own, int first)) { shared_open(&shared_lists); puts_(b, "["); every(each, b); puts_(b, "]"); shared_close(&shared_lists); }
 void lists_put(struct buf *b) { put_all(b, put_marked); }
-void lists_tell(struct buf *b) { size_t n = b->n; shared_open(&shared_lists); every(tell_one, b); shared_close(&shared_lists); if (b->n > n) puts_(b, ".\n\n"); }
+void lists_tell(struct buf *b)
+{
+    struct buf named = { 0 };
+    shared_open(&shared_lists); unnamed = 0; every(tell_one, &named); const int more = unnamed; shared_close(&shared_lists);
+    if (named.n) { puts_(b, "Lists there are now: "); puts_(b, named.p + 2); }
+    if (more) putf(b, named.n ? ", and %d more that the tool lists names" : "Lists there are now: %d, which the tool lists names", more);
+    if (named.n || more) puts_(b, ".\n\n");
+    b->bad |= named.bad; buf_free(&named);
+}
 
 /* A list for a screen (screen_card): what was just put on or taken off, then the rest */
 static void card_row(struct screen_card *c, const char *left, int state)
@@ -96,14 +110,14 @@ void lists_tool(const struct json *j, int a, struct buf *b)
     if ((add || remove) && json_type(j, items) != J_ARR) { puts_(b, "{\"error\":\"items is missing\"}"); return; }
     struct buf did = { 0 }, not = { 0 }, full = { 0 }; int ndid = 0, nnot = 0, nfull = 0;
     shared_open(s);
-    if (clear) for (int i = -1; next(list, &i); i = -1) { word(&did, &ndid, item_of(&s->e[i])); card_row(&card, item_of(&s->e[i]), ROW_DONE); shared_drop(s, i); some = 1; }
+    if (clear) for (int i = -1; next(list, &i); i = -1) { word(&did, &ndid, told(&s->e[i])); card_row(&card, item_of(&s->e[i]), ROW_DONE); shared_drop(s, i); some = 1; }
     if (add || remove) JSON_EACH(j, items, k) {
         text_of(j, k, raw, sizeof raw); ps_utf8_mend(raw); const char *item = raw + strspn(raw, " "); if (!*item) continue;      /* (a long one is cut, but still too long) */
         int l = snprintf(text, sizeof text, "%s: %s", list, item), i = remove ? meant(list, item) : shared_find(s, text), is = i >= 0 && !s->e[i].gone;
-        if (remove && is) { word(&did, &ndid, item_of(&s->e[i])); card_row(&card, item_of(&s->e[i]), ROW_DONE); shared_drop(s, i); some = 1; }
-        else if (remove || is) word(&not, &nnot, item);
+        if (remove && is) { word(&did, &ndid, told(&s->e[i])); card_row(&card, item_of(&s->e[i]), ROW_DONE); shared_drop(s, i); some = 1; }
+        else if (remove || is) { word(&not, &nnot, item); if (is && s->e[i].noticed && !talk_outside()) { s->e[i].noticed = 0; shared_changed(&s->e[i]); some = 1; } }     /* (said anew) */
         else if (l > ENTRY_TEXT || shared_count(s, 0, 0, &old) >= MOST) word(&full, &nfull, item);
-        else { shared_add(s, text, 0); word(&did, &ndid, item); card_row(&card, item, ROW_NOW); some = 1; }
+        else { shared_add(s, text, talk_outside()); word(&did, &ndid, item); card_row(&card, item, ROW_NOW); some = 1; }
     }
     int bad = some && shared_keep(s);
     puts_(b, "{\"list\":"); put_json(b, list);

@@ -453,7 +453,7 @@ static int run_tool(const struct job *j, const struct outside *read, const struc
     else if (json_parse(&a, j->args, strlen(j->args)) || json_type(&a, 0) != J_OBJ) puts_(out, "{\"error\":\"the arguments were not valid JSON\"}");
     else {
         /* the conversation may end while it runs, and what was said and done is kept at once then (keep) */
-        long at = did(j, &a, "{\"error\":\"the conversation ended meanwhile: it may have been done or not\"}", -1, 0);
+        long at = did(j, &a, "{\"error\":\"the conversation ended meanwhile: it may have been done or not\"}", -1, read->any ? ASKED_AFTER : 0);
         outside = tools_run(j->name, FOR_LIVE, s.lent, s.home, read, &a, 0, s.place, l, out);
         did(j, &a, out->p, at, outside);
     }
@@ -487,7 +487,7 @@ static void *hands(void *arg)
         struct buf out = { 0 };
         if (!more) l.end = limit_now() + TOOLS_S * 1000;
         if (j.turn != turn) { turn = j.turn; memset(&read, 0, sizeof read); memset(&now, 0, sizeof now); }
-        if (!j.gone && run_tool(&j, &read, &l, &out)) tools_read(&now, j.name);
+        if (!j.gone && run_tool(&j, &read, &l, &out) & TOLD_OUTSIDE) tools_read(&now, j.name);
         free(j.args);
         pthread_mutex_lock(&mu);
         int gone = j.gone || s.job_stop, quiet = s.bye; job_now[0] = 0; s.active = tls_now_ms();

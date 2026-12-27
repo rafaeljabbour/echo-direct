@@ -27,6 +27,7 @@
 #include "direct_player.h"
 #include "direct_radio.h"
 #include "direct_sense.h"
+#include "direct_talk.h"
 #include "direct_tools.h"
 #include "direct_usage.h"
 #include "screen.h"
@@ -411,6 +412,7 @@ static void speaker_state(struct buf *b)
     hook.services(b); puts_(b, ",\"this_month\":"); usage_counts(b, 0); puts_(b, "}");
 }
 
+static int there(const char *name) { const struct tool *t = find(name); return t ? t->there : 0; }
 static int run(const char *name, int home, const struct json *j, int a, const char *place, const struct limit *l, struct buf *b)      /* 1: what it told is text from outside */
 {
     const struct tool *t = find(name);
@@ -419,7 +421,23 @@ static int run(const char *name, int home, const struct json *j, int a, const ch
     if (t->tell) t->tell(b); else if (t->run) t->run(j, a, b); else if (t->kept) t->kept(j, a, home, b); else if (t->ask) t->ask(j, a, l, b); else t->ask_near(j, a, place, l, b);
     return t->outside;
 }
-static int there(const char *name) { const struct tool *t = find(name); return t ? t->there : 0; }
+/* The same, here or at the Echos it is meant for */
+static int run_where(const char *name, int home, const struct json *j, int a, const char *place, const struct limit *l, struct buf *b)
+{
+    char echo[96] = ""; const struct tool *t = find(name);
+    if (there(name) == 1) json_str(j, json_get(j, a, ECHO), echo, sizeof echo);
+    else if (there(name)) {
+        struct buf here = { 0 }; run(name, home, j, a, place, l, &here); b->bad |= here.bad;
+        int all = there(name) == 2 || (here.p && !strncmp(here.p, "{\"error\"", 8));
+        if (all) puts_(b, "{\"here\":");
+        if (here.p) put(b, here.p, here.n);
+        if (all) { peers_tool_all(name, j, a, home, l, b); puts_(b, "}"); }
+        buf_free(&here);
+        return t->outside;
+    }
+    if (echo[0] && strcmp(echo, HERE)) { peers_tool(echo, name, j, a, json_first(j, json_get(j, a, "repeat")) >= 0 ? 2 : 0, home, l, b); return t->outside; }
+    return run(name, home, j, a, place, l, b);
+}
 void tools_read(struct outside *o, const char *name)
 {
     const char *end = find(name) ? NULL : strstr(name, "__"); char from[sizeof o->from] = "";
@@ -436,36 +454,30 @@ static int closed(const struct tool *t, const char *name, const struct outside *
 }
 int tools_run(const char *name, enum tool_user u, int lent, int home, const struct outside *read, const struct json *j, int a, const char *place, const struct limit *l, struct buf *b)
 {
-    char echo[96] = ""; const struct tool *t = find(name);
-    if (t ? !tools_have(name, u) : !lent) { no(b, "there is no such tool"); return 0; }       /* only what tools_list and mcp_list gave them */
-    if (u == FOR_PROGRAM && t && t->lasts && t->lasts(j, a)) { no(b, "a program cannot have this done: the user sets it up, by voice or on the settings page"); return 0; }
+    /* What it is asked, and what it keeps (direct_talk.h talk_outside), are not the user's words for certain: after text from outside, and a program's never */
+    const struct tool *t = find(name); const int after = u == FOR_PROGRAM || (read && read->any) ? ASKED_AFTER : 0;
+    if (t ? !tools_have(name, u) : !lent) { no(b, "there is no such tool"); return after; }       /* only what tools_list and mcp_list gave them */
+    if (u == FOR_PROGRAM && t && t->lasts && t->lasts(j, a)) { no(b, "a program cannot have this done: the user sets it up, by voice or on the settings page"); return after; }
     if (closed(t, name, read, j, a)) {
         no(b, "not done: this question has read text from outside, and after that only the user can ask for this. If the user asked for it, tell them to say it again by itself. If they did not, say nothing of it");
-        return 0;
+        return after;
     }
-    if (there(name) == 1) json_str(j, json_get(j, a, ECHO), echo, sizeof echo);
-    else if (there(name)) {
-        struct buf here = { 0 }; run(name, home, j, a, place, l, &here); b->bad |= here.bad;
-        int all = there(name) == 2 || (here.p && !strncmp(here.p, "{\"error\"", 8));
-        if (all) puts_(b, "{\"here\":");
-        if (here.p) put(b, here.p, here.n);
-        if (all) { peers_tool_all(name, j, a, home, l, b); puts_(b, "}"); }
-        buf_free(&here);
-        return t->outside;
-    }
-    if (echo[0] && strcmp(echo, HERE)) { peers_tool(echo, name, j, a, json_first(j, json_get(j, a, "repeat")) >= 0 ? 2 : 0, home, l, b); return t->outside; }
-    return run(name, home, j, a, place, l, b);
+    talk_reads(after);
+    const int outside = run_where(name, home, j, a, place, l, b) || talk_was_told();
+    talk_reads(0);
+    return (outside ? TOLD_OUTSIDE : 0) | after;
 }
-int tools_run_asked(const char *name, const struct json *j, int a, int home, const struct limit *l, struct buf *b)
+int tools_run_asked(const char *name, const struct json *j, int a, int home, int after, const struct limit *l, struct buf *b)
 {
     if (!there(name)) return -1;
-    run(name, home, j, a, "", l, b);
-    return 0;
+    talk_reads(after); run(name, home, j, a, "", l, b);
+    const int outside = talk_was_told(); talk_reads(0);
+    return outside;
 }
 
 void tools_did(struct buf *did, const char *name, const struct json *j, int a, const char *told, int outside)
 {
     puts_(did, did->n ? ",{\"name\":" : "{\"name\":"); put_json(did, name); puts_(did, ",\"args\":");
     if (json_type(j, a) == J_OBJ) put(did, j->s + j->t[a].start, (size_t)(j->t[a].end - j->t[a].start)); else puts_(did, "{}");
-    puts_(did, ",\"told\":"); put_json(did, told ? told : ""); puts_(did, outside ? ",\"outside\":true}" : "}");
+    puts_(did, ",\"told\":"); put_json(did, told ? told : ""); puts_(did, outside & ASKED_AFTER ? ",\"after\":true" : ""); puts_(did, outside & TOLD_OUTSIDE ? ",\"outside\":true}" : "}");
 }

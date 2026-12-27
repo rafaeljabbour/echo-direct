@@ -40,7 +40,6 @@ static struct {
 } F = { .lock = PTHREAD_MUTEX_INITIALIZER };
 static pthread_mutex_t save_lock = PTHREAD_MUTEX_INITIALIZER;      /* before F.lock */
 
-static long long now_ms(void) { return limit_now(); }
 static const char *test_directory(void) { const char *e = getenv("HASSMIC_RADIO_DIRECTORY"); return e && *e ? e : NULL; }     /* tests/fake_direct_radio.py: servers on this machine */
 
 /* ---------------------------------------------------------------- the favourites and the last station, kept */
@@ -153,7 +152,7 @@ static int ask(const char *path, const struct limit *l, struct buf *o, struct js
 {
     char base[4][80], url[1200], err[200] = "no server"; int n = servers(base, 4);
     for (int i = 0; i < n && !limit_stopped(l); i++) {
-        if (l->end - now_ms() < 500) break;
+        if (l->end - limit_now() < 500) break;
         snprintf(url, sizeof url, "%s%s", base[i], path); o->n = 0;
         struct http r = { .url = url, .agent = AGENT, .redirects = 2, .redirect_https = !test_directory(), .verify = 1, .connect_s = 4, .total_s = limit_s(limit_end(l, 7000)), .stop = l->stop, .data = collect, .arg = o };
         int rc = http_run(&r, err, sizeof err);
@@ -173,8 +172,8 @@ static void *began_thread(void *arg)
     snprintf(id, sizeof id, "%s", (char *)arg); free(arg);
     save();
     pthread_mutex_lock(&F.lock);
-    for (int i = 0; i < 8; i++) known |= !strcmp(told[i].id, id) && now_ms() - told[i].at < 86400000LL;
-    if (!known) { memcpy(told[next].id, id, sizeof id); told[next].at = now_ms(); next = (next + 1) % 8; }
+    for (int i = 0; i < 8; i++) known |= !strcmp(told[i].id, id) && limit_now() - told[i].at < 86400000LL;
+    if (!known) { memcpy(told[next].id, id, sizeof id); told[next].at = limit_now(); next = (next + 1) % 8; }
     pthread_mutex_unlock(&F.lock);
     int n = known ? 0 : servers(base, 4);
     for (int i = 0; i < n && i < 2; i++) {

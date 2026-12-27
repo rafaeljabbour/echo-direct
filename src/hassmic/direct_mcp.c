@@ -47,7 +47,6 @@
 enum { OK, REACH, CERT, KEY, WHERE, DOWN, REFUSED, ODD, CUT };
 static const char *const outcome[] = { "none", "unreachable", "cert", "key", "address", "down", "refused", "odd", "cut" };
 
-static long long now_ms(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec * 1000LL + t.tv_nsec / 1000000; }
 
 /* ---------------------------------------------------------------- one message and its answer */
 
@@ -181,7 +180,7 @@ static int post(const struct link *l, const char *method, const char *tool, cons
         /* a server of the old kind may hang up in the middle and be asked for the rest: the stream after its last event */
         if (rc != HTTP_OK || !id || r->done || !r->stream || !l->greets || !r->resumable || r->status != 200 || tries == 5) break;
         long wait = r->retry_ms > 200 ? r->retry_ms : 200;
-        if (wait > end - now_ms() - 1000) break;
+        if (wait > end - limit_now() - 1000) break;
         while (wait > 0 && !stop_is(stop)) { usleep(50000); wait -= 50; }
         n = 0; h[n++] = "Accept: text/event-stream";
         if (l->token[0]) h[n++] = auth;
@@ -361,7 +360,7 @@ static void tools_free(struct tool *t, int n) { for (int i = 0; i < n; i++) { fr
 /* L's tools into *OUT (tools_free), how many in *N; *BAD: left out, because no AI would take them or there are too many */
 static int read_list(struct link *l, struct tool **out, int *n, int *bad, struct reply *r)
 {
-    long long end = now_ms() + LIST_S * 1000; struct buf cursor = { 0 }, was = { 0 }; int rc;
+    long long end = limit_now() + LIST_S * 1000; struct buf cursor = { 0 }, was = { 0 }; int rc;
     struct tool *all = calloc(TOOLS_READ, sizeof *all); *out = NULL; *n = *bad = 0;
     if (!all) { snprintf(r->said, sizeof r->said, "out of memory"); return ODD; }
     for (int page = 0; ; page++) {
@@ -416,7 +415,7 @@ static struct conn *conn_of(const struct link *l)
 }
 static void failed(struct conn *c, int why, const char *said)
 {
-    c->up = 0; c->why = why; c->again_at = now_ms() + AGAIN_S * 1000; snprintf(c->said, sizeof c->said, "%s", said);
+    c->up = 0; c->why = why; c->again_at = limit_now() + AGAIN_S * 1000; snprintf(c->said, sizeof c->said, "%s", said);
 }
 
 /* The names the AIs know the tools by, "home_assistant__TurnOn": the service's, so that they never clash with the Echo's own, then
@@ -479,16 +478,16 @@ static void take_over(const struct json *c)
 
 static void *load(void *arg)
 {
-    struct link *l = arg, was = *l; struct tool *t; int n, bad; struct reply r = { 0 }; long long at = now_ms();
+    struct link *l = arg, was = *l; struct tool *t; int n, bad; struct reply r = { 0 }; long long at = limit_now();
     int rc = read_list(l, &t, &n, &bad, &r);
     pthread_mutex_lock(&lock);
     struct conn *c = conn_of(&was);
     if (c) {
-        c->loading = 0; c->reads++; c->ms = (long)(now_ms() - at);
+        c->loading = 0; c->reads++; c->ms = (long)(limit_now() - at);
         if (rc) { failed(c, rc, r.said); c->l = was; c->l.greets = c->l.known = c->l.older = 0; c->l.session[0] = c->l.version[0] = 0; }     /* the next one begins anew */
         else {
             tools_free(c->tool, c->n); c->tool = t; c->n = n; c->bad = bad; t = NULL; n = 0;
-            c->l = *l; c->up = 1; c->stale = 0; c->why = OK; c->said[0] = 0; c->read_at = now_ms(); name_tools();
+            c->l = *l; c->up = 1; c->stale = 0; c->why = OK; c->said[0] = 0; c->read_at = limit_now(); name_tools();
         }
         LOGT(LOG_REQUESTS, "direct: a connection's tools: %s, %d, %d left out (%ld ms)\n", outcome[rc], c->n, c->bad, c->ms);
         if (rc) log_private("direct: connection %s: %s", c->title, r.said);
@@ -510,7 +509,7 @@ static int start(struct conn *c)            /* (lock) */
 
 void mcp_fresh(const struct json *conf)
 {
-    long long now = now_ms();
+    long long now = limit_now();
     pthread_mutex_lock(&lock);
     take_over(conf);
     for (int i = 0; i < nconns; i++) {
@@ -568,11 +567,11 @@ void mcp_tell(const struct json *conf, struct buf *b, int up, int some)
 
 void mcp_about(struct buf *b, const volatile int *stop)
 {
-    long long until = now_ms() + FIRST_MS; int wait;
+    long long until = limit_now() + FIRST_MS; int wait;
     for (;;) {
         pthread_mutex_lock(&lock); wait = 0;
         for (int i = 0; i < nconns; i++) wait |= conns[i].on && conns[i].loading && !conns[i].reads;
-        if (!wait || now_ms() >= until || stop_is(stop)) break;
+        if (!wait || limit_now() >= until || stop_is(stop)) break;
         pthread_mutex_unlock(&lock); usleep(30000);
     }
     int any = 0;
@@ -660,7 +659,7 @@ int mcp_run(const char *name, const struct json *j, int a, const struct limit *q
     pthread_mutex_unlock(&lock);
     if (!real[0]) return 0;
     if (!up) { no(out, title, "this service does not answer at the moment", ""); goto done; }
-    if (end - now_ms() < 1000) { no(out, title, "this question has taken too long already: tell the user what was done so far", ""); goto done; }
+    if (end - limit_now() < 1000) { no(out, title, "this question has taken too long already: tell the user what was done so far", ""); goto done; }
     struct link was = l;
     if (!schema || json_parse(&s, schema, strlen(schema)) || mirror(&s, 0, j, a, more, &nm)) { no(out, title, "these arguments cannot be sent", ""); goto done; }
     puts_(&p, "\"name\":"); put_json(&p, real); puts_(&p, ",\"arguments\":");

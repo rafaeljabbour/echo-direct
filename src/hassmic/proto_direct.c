@@ -109,7 +109,7 @@ static void start(void)
     mic_open = 1; look = 1; early_at = early_n = 0; pthread_cond_signal(&wake_worker);
     follows = core_run_source() == PLUGIN_REQ_FOLLOW_UP ? follows + 1 : 0;
     if (!follows) alone = core_run_source() != PLUGIN_REQ_WAKE_WORD;
-    by_word = !follows && live_word[0] && !strcmp(core_wake_id(), live_word);
+    by_word = !follows && !alone && live_word[0] && !strcmp(core_wake_id(), live_word);     /* (after the button, main.c may still have the wake word of the run before) */
 }
 static void audio(const void *pcm, size_t len)
 {

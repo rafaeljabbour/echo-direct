@@ -418,6 +418,23 @@ def moved(port):
     finally: gate.set(); echo.proc.kill()
 
 
+def button(port):
+    """The button while the Echo speaks begins a question in turns, also when the wake word said last was the one of a live conversation"""
+    tmp = tempfile.mkdtemp(); models, second = os.path.join(tmp, "models"), os.path.join(tmp, "second")
+    for m in ("echo-en-US", "computer-en-US"): os.makedirs(os.path.join(models, m)); open(os.path.join(models, m, "pryon.manifest"), "w").close()
+    echo = Echo(port, lambda service, j: text("Fine."), HASSMIC_MODELS=models, HASSMIC_FAKE_WAKE_SECOND=second)
+    def long(h): out = SPEECH * 16; h.send_response(200); h.send_header("Content-Length", str(len(out))); h.end_headers(); h.wfile.write(out)
+    try:
+        word = next(w["id"] for w in echo.page()["wake"] if not w["on"]); echo.conf["routes"][0]["live"] = {"on": True, "service": "openai", "wake": word}; echo.configure(); echo.again()
+        assert [w["id"] for w in echo.page()["wake"] if w.get("live")] == [word], echo.page()["wake"]
+        echo.voice = long; open(second, "w").close(); echo.seen.clear(); echo.room(False); echo.proc.send_signal(signal.SIGUSR1)       # (no live service is there, and it says so for four seconds)
+        echo.until(echo.said, "why there is no conversation", 20); os.unlink(second); time.sleep(0.8); echo.voice = None; echo.words = "And now?"; echo.room(True); echo.button()
+        echo.until(echo.asked, "the question to the AI in turns"); echo.room(False)
+        yield "after that wake word, the button during what the Echo says: a question in turns, and no conversation"
+    except BaseException: print(echo.log()[-3000:]); raise
+    finally: echo.proc.kill()
+
+
 def back(port):
     """The computer at home that listens is switched off, and later on again"""
     echo = Echo(port, lambda service, j: text("Fine."), HASSMIC_DIRECT_PATIENCE="20"); home = port + 60; heard = []; server = None; ill = []
@@ -456,4 +473,4 @@ def play(scenes, first_port):
     print("PASS")
 
 
-if __name__ == "__main__": play([done, unsure, slow, slowly, refused, asks, clock, reminders, routines, back, certificate, moved], 26300)
+if __name__ == "__main__": play([done, unsure, slow, slowly, refused, asks, clock, reminders, routines, back, certificate, moved, button], 26300)

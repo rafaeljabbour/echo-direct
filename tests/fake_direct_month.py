@@ -194,9 +194,10 @@ class Watch:
             for f in os.listdir(f"{p}/fd"):
                 try: yield os.readlink(f"{p}/fd/{f}")
                 except OSError: pass
-        fds = list(links()); own = sum(int(l.split()[1]) for l in open(f"{p}/smaps_rollup") if l.startswith("Private_")); files = {n: os.path.getsize(e.f(n)) for n in os.listdir(e.dir)}
+        fds = list(links()); threads = len(os.listdir(f"{p}/task")); own = sum(int(l.split()[1]) for l in open(f"{p}/smaps_rollup") if l.startswith("Private_")); files = {n: os.path.getsize(e.f(n)) for n in os.listdir(e.dir)}
+        # (last: the page's question has a connection and a thread of its own, which may still be there after the answer)
         paces = e.get("/api/direct")["month"]["last"]
-        row = [own, clock.get(4 + e.slot) // 1024, len(fds), sum(x.startswith("socket:") for x in fds), len(os.listdir(f"{p}/task")), sum(files.values()) // 1024, sum(".tmp" in n for n in files), int(statistics.median(paces)) if paces else 0, (e.bytes - self.logged) // max(1, asked - self.asked)]
+        row = [own, clock.get(4 + e.slot) // 1024, len(fds), sum(x.startswith("socket:") for x in fds), threads, sum(files.values()) // 1024, sum(".tmp" in n for n in files), int(statistics.median(paces)) if paces else 0, (e.bytes - self.logged) // max(1, asked - self.asked)]
         self.asked, self.logged = asked, e.bytes; self.rows.append((clock.now(), row)); self.sizes.append(files); self.fds = fds
     def verdict(self, days):
         """the medians of the days after the first against those of the last ones; what grows is named"""

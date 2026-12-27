@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Runs the PC tests, each in a network namespace of its own, and prints the log of each one that fails.
 
-    tests/run.py [-j N] [-t secs] [--strict] [--skip name]... [--shard K/N] [--unit K/N] [--repeat N] [name ...]
+    tests/run.py [-j N] [-t secs] [--strict] [--skip name]... [--shard K/N] [--unit K/N] [--repeat N] [--at WHEN] [name ...]
                                                      names: see TESTS (default all); -l lists them
 
 The tests mostly wait (audio at real time, timers of hassmic's), so they overlap well beyond the CPUs.  Each one gets a
@@ -14,8 +14,8 @@ Ubuntu 24.04 lets only programs with an AppArmor profile make user namespaces: s
 kernel.apparmor_restrict_unprivileged_userns=0 (CI does).
 The time zone is UTC, as on CI's runners: a test that means another one says so.
 
---shard K/N runs the K-th of N shards: the tests packed by DURATIONS (each alone on this PC, 2026-12-08) onto -j
-lanes, longest first, so every shard ends at about the same time.  CI runs eight shards, two at a time each, with
+--shard K/N runs the K-th of N shards: the tests packed by DURATIONS onto -j
+lanes, longest first, so every shard ends at about the same time.  CI runs ten shards, two at a time each, with
 --strict (2026-12-08): before, all 70 ran at once on one runner's four cores and a test that failed under that load
 ran again alone and counted as flaky when it passed; in 100 runs that hid three races of hassmic's own among ~20
 tests whose checks ran ahead of what they checked, and every run had some.  At two at a time a failure is a failure.
@@ -26,10 +26,15 @@ run fails all the same, as it would in CI.  The fault is the test's (it looks be
 a race of hassmic's.  -j is half the CPUs, as crowded as CI's runners (two on four).  --unit K/N runs every
 N-th of make's unit tests from the K-th on (`make unit-list`) in place of `make unit`, for CI's two unit jobs.
 
+--at WHEN runs the tests as if they began then: the clock of a test and of all it starts is put forward
+(tests/clockstep.c).  WHEN is the next "23:30", "12-31 23:30" or "forward 01:50 Europe/Berlin" (the day the clocks go
+forward there, or "back"); a zone named is the tests' own too.  So a test that is right at noon only is found on purpose
+(nightly.yml), not by whoever pushes at midnight.  All but `unit`, whose make goes by the files' times.
+
 --repeat N hunts the unsteady ones: all of it N times, no reruns, the logs of the failures only
 (<name>.<round>.log), and a table of how often each failed and with what (hunt.json; --table DIR puts together those
 found under DIR: CI's hunt, DEVELOPMENT.md "CI and releases")."""
-import argparse, glob, json, os, re, shlex, shutil, subprocess, sys, tempfile, time
+import argparse, datetime, glob, json, os, re, shlex, shutil, subprocess, sys, tempfile, time, zoneinfo
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -146,6 +151,10 @@ TESTS = [
     ("otatool", ["sh", "tests/otatool_test.sh"]),
     ("overlay", [PY, "tests/overlay_test.py"]),
 ]
+# The part of a test that goes by the time of day, with every run as if it were these times as well (--at): it was wrong
+# around midnight three times in a day, each time for whoever pushed then.  All tests at other times: nightly.yml
+HOURS = {f"direct-alarm-{t.replace(':', '')}": t for t in ("22:30", "23:30", "00:06", "00:59")}
+TESTS += [(name, [PY, "tests/fake_direct_alarm.py", "clocks", "missed"]) for name in HOURS]
 # what a test needs from the network, made here before the namespaces (each a no-op once done); a test whose setup
 # failed says so itself
 SETUP = {"sendspin-9": [PY, "tests/fake_ma_sendspin.py", "--setup"],      # aiosendspin 9.1.1 and 14.0.0 beside .venv's
@@ -153,25 +162,29 @@ SETUP = {"sendspin-9": [PY, "tests/fake_ma_sendspin.py", "--setup"],      # aios
          "screen-9": [PY, "tests/fake_ma_sendspin.py", "--setup"]}
 RETRY_MAX = 4           # more failing at once than load makes (at most 2 a run seen): something is broken, no reruns
 
-# Seconds each takes, for --shard (CI: shards of the tests, each on a runner of its own, one test after the other).
-# Measured alone (tests/run.py -j 8 on a PC with cores to spare, 2026-12-08); build/test-logs/times.json has every
-# run's, to bring these up to date.  One missing counts as DEFAULT_SECS
+# Seconds each takes, for --shard (CI: shards of the tests, each on a runner of its own).  The middle one of five runs on
+# CI's runners, 2026-12-26; build/test-logs/times.json has every run's, to bring these up to date.  One missing counts as
+# DEFAULT_SECS
 DURATIONS = {
-    "plugins-request": 216, "improv": 196, "plugins": 191, "plugins-sync": 149, "web": 137, "plugins-selftest": 98,
-    "screen": 96, "plugins-net": 95, "wifi": 112, "zigbee-z2m": 87, "plugins-call": 82, "plugins-fetch": 82,
-    "arb-window": 80, "zigbee": 78, "zigbee-choice": 32, "zigbee-rejoin": 63, "screen-9": 77, "wifi-roam": 84, "ma-api": 69, "ota-port": 68,
-    "plugins-community": 61, "esphome": 58, "sources": 58, "screen-words": 57, "dropin": 56, "remote-retry": 55,
-    "wifi-join": 54, "arb-duck": 54, "esphome-features": 51, "arb-ringstop": 49, "plugins-race": 47, "plugins-music": 46,
-    "mww-migrate": 42, "wakealign": 40, "ring-live": 38, "stop-word": 35, "bt-reconnect": 42, "hfp": 34, "bt-chime": 32,
-    "end-of-request": 25, "esphome-timers": 25, "ota-push": 25, "arbitration": 23, "sounds": 22,
-    "plugins-lan": 21, "arb-kiosk": 19, "arb-rounds": 19, "wakesound": 19, "mww": 19, "wake-sound-auto": 19,
-    "sendspin": 17, "sendspin-14": 17, "update": 17, "esphome-buttons": 17, "time": 16, "plugins-ha": 16, "esphome-address": 15,
-    "sendspin-9": 15, "timer-sound": 13, "radio": 13, "talk-duplex": 12, "plugins-button": 12, "volumes": 15, "night": 15,
-    "plugins-listen": 11, "arb-join": 10, "clock-step": 9, "arb-ring": 9, "arb-afe": 16, "davs": 8, "remote-bargein": 7, "bt-proxy": 6,
-    "ring-live-acs": 6, "ring": 5, "ring-designs": 5, "wyoming": 4, "ring-acs": 28, "remote-followup": 2,
-    "direct-echos": 112, "direct-serve": 10, "direct-words": 10, "direct-faults": 74, "direct-memory": 116, "direct-phone": 50, "direct-ai": 36, "direct-alarm": 37, "direct-speak": 73, "direct-long": 40, "direct-along": 55, "direct-models": 13,
-    "direct": 230, "direct-connect": 52, "direct-radio": 48, "direct-senses": 52, "direct-early": 10, "direct-page": 2, "direct-own": 110, "direct-update": 2,
-    "direct-live-gemini": 120, "direct-live-openai": 128, "month": 45, "artifacts": 1, "otatool": 1, "overlay": 1, "log-detail": 36, "wake-clips": 24
+    "direct": 231, "plugins-request": 217, "improv": 210, "plugins": 201, "plugins-sync": 148, "direct-memory": 140,
+    "web": 137, "direct-echos": 131, "direct-live-openai": 126, "direct-live-gemini": 120, "wifi": 98,
+    "plugins-selftest": 97, "plugins-net": 96, "screen": 96, "zigbee-z2m": 87, "plugins-call": 82, "arb-window": 80,
+    "direct-ai": 80, "zigbee": 79, "wifi-roam": 78, "direct-along": 77, "ma-api": 76, "screen-9": 75,
+    "direct-faults": 74, "direct-speak": 73, "ota-port": 68, "direct-alarm": 66, "plugins-fetch": 63,
+    "zigbee-rejoin": 63, "direct-early": 62, "esphome": 61, "plugins-community": 61, "screen-words": 58,
+    "sources": 58, "dropin": 56, "direct-own": 55, "remote-retry": 55, "wifi-join": 55, "arb-duck": 54,
+    "direct-connect": 52, "direct-senses": 52, "esphome-features": 52, "direct-radio": 51, "month": 50,
+    "arb-ringstop": 49, "plugins-race": 46, "plugins-music": 45, "direct-phone": 43, "ring-live": 40, "wakealign": 40,
+    "bt-reconnect": 38, "log-detail": 36, "stop-word": 35, "hfp": 34, "bt-chime": 32, "esphome-timers": 32,
+    "zigbee-choice": 31, "ring-acs": 28, "direct-long": 27, "wake-clips": 26, "end-of-request": 25, "ota-push": 25,
+    "esphome-address": 24, "arbitration": 23, "plugins-lan": 22, "sendspin": 22, "sendspin-14": 22, "sendspin-9": 22,
+    "sounds": 22, "arb-rounds": 20, "arb-kiosk": 19, "wakesound": 19, "mww": 18, "wake-sound-auto": 18,
+    "esphome-buttons": 17, "time": 17, "update": 17, "arb-afe": 16, "direct-alarm-0006": 16, "direct-alarm-0059": 16,
+    "direct-alarm-2230": 16, "direct-alarm-2330": 16, "night": 16, "plugins-button": 16, "direct-lossy": 15,
+    "plugins-ha": 14, "timer-sound": 13, "plugins-listen": 12, "talk-duplex": 12, "volumes": 12, "direct-models": 11,
+    "radio": 11, "arb-join": 10, "arb-ring": 10, "davs": 10, "direct-words": 10, "clock-step": 9, "direct-serve": 7,
+    "remote-bargein": 7, "bt-proxy": 6, "direct-update": 6, "ring-designs": 6, "ring-live-acs": 6, "ring": 5,
+    "wyoming": 4, "artifacts": 2, "remote-followup": 2, "direct-page": 1, "mww-migrate": 1, "otatool": 1, "overlay": 1
 }
 DEFAULT_SECS = 60
 
@@ -278,6 +291,24 @@ def hunt(tests, rounds, jobs, timeout, logdir):
     return any(r["failures"] for r in res.values())
 
 
+AT = {}                 # --at: the environment that puts a test's clock elsewhere
+
+
+def clock_at(when):
+    """the environment for --at WHEN, and the time it stands for"""
+    m = re.fullmatch(r"(?:(\d\d-\d\d|forward|back) )?(\d\d):(\d\d)(?: (\S+))?", when)
+    if not m: sys.exit(f'--at "[MM-DD | forward | back] HH:MM [zone]": {when}')
+    day, zone = m[1], zoneinfo.ZoneInfo(m[4] or "UTC"); now = datetime.datetime.now(zone)
+    def longer(t):                                          # how much more than 24 hours the day of T has
+        a = t.replace(hour=0, minute=0, tzinfo=None); at = [(a + datetime.timedelta(days=d)).replace(tzinfo=zone).timestamp() for d in (0, 1)]
+        return at[1] - at[0] - 86400
+    for d in range(1500):                                   # (February 29 as well)
+        t = (now.replace(tzinfo=None) + datetime.timedelta(days=d)).replace(hour=int(m[2]), minute=int(m[3]), second=0, microsecond=0, tzinfo=zone)
+        if t > now and (not day or t.strftime("%m-%d") == day or day == "forward" and longer(t) < 0 or day == "back" and longer(t) > 0): break
+    else: sys.exit(f"--at {when}: there is no such day")
+    return t, {"LD_PRELOAD": os.path.join(ROOT, "build", "clockstep.so"), "CLOCKBASE": str(int(t.timestamp() - time.time())), "TZ": m[4] or "UTC"}
+
+
 def checkers(tmp):
     """for a build with GCC's checkers in it (make test-asan, test-tsan; no other build looks at these): where they
     write what they find"""
@@ -292,13 +323,13 @@ def run(name, argv, timeout, logdir, tag=""):
     log = os.path.join(logdir, name + tag + ".log")
     # a temporary folder of its own (TMPDIR, which tempfile and mktemp take): kept as files beside the log if it
     # fails.  Short, under /tmp: sockets go in there, and a unix socket's path has 108 bytes
-    tmp = tempfile.mkdtemp(prefix=f"hm-{name}-")
+    tmp = tempfile.mkdtemp(prefix=f"hm-{name}-"); at = AT or (clock_at(HOURS[name])[1] if name in HOURS else {})
     t0 = time.monotonic()
     with open(log, "w") as f:
         f.write("$ " + shlex.join(argv) + "\n"); f.flush()
         try:
             rc = subprocess.run(netns(argv, peer=name in PEER_TESTS, name=name), cwd=ROOT, stdout=f, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
-                                timeout=timeout, env=dict(os.environ, **checkers(tmp), TMPDIR=tmp, TZ="UTC", HASSMIC_LOG_TOPICS="all")).returncode
+                                timeout=timeout, env=dict(os.environ, **checkers(tmp), TMPDIR=tmp, HASSMIC_LOG_TOPICS="all", **{"TZ": "UTC", **at})).returncode
         except subprocess.TimeoutExpired:
             rc = "timeout"
             f.write(f"\n*** killed after {timeout} s\n")
@@ -320,11 +351,13 @@ def main():
     ap.add_argument("--shard", metavar="K/N", help="only the K-th of N shards (by DURATIONS; -l lists that shard's)")
     ap.add_argument("--unit", metavar="K/N", help="`unit` runs every N-th of make's UNIT_TESTS from the K-th on (CI: in halves)")
     ap.add_argument("--repeat", type=int, default=0, metavar="N", help="hunt: everything N times, and a table of what failed how often")
+    ap.add_argument("--at", metavar="WHEN", help='as if it were then: "23:30", "12-31 23:30", "forward 01:50 Europe/Berlin" (needs build/clockstep.so)')
     ap.add_argument("--table", metavar="DIR", help="only the table of the hunts' hunt.json under DIR")
     ap.add_argument("names", nargs="*")
     a = ap.parse_args()
     if a.table:
         print(table([json.load(open(f)) for f in glob.glob(os.path.join(a.table, "**", "hunt.json"), recursive=True)])); return
+    if a.at: t, env = clock_at(a.at); AT.update(env); a.skip += ["unit", *HOURS]; print(f"as if it were {t:%A %Y-%m-%d %H:%M %Z}", flush=True)
     known = TESTS
     if a.unit:
         try: k, n = (int(x) for x in a.unit.split("/")); assert 1 <= k <= n
@@ -362,7 +395,8 @@ def main():
     with ThreadPoolExecutor(max(1, a.j)) as ex:
         for fut in as_completed([ex.submit(run, n, argv, a.t, logdir) for n, argv in tests]):
             name, rc, secs, log = fut.result()
-            print(f"{'ok  ' if rc == 0 else 'FAIL'} {name:16} {secs:6.1f} s" + ("" if rc == 0 else f"  ({rc})"), flush=True)
+            skip = rc == 0 and next((l[5:].strip() for l in open(log, errors="replace") if l.startswith("skip:")), "")
+            print(f"{'skip' if skip else 'ok  ' if rc == 0 else 'FAIL'} {name:16} {secs:6.1f} s" + (f"  {skip}" if skip else "" if rc == 0 else f"  ({rc})"), flush=True)
             if rc != 0: failed.append((name, log))
             else: times[name] = round(secs, 1)
     with open(os.path.join(logdir, "times.json"), "w") as f: json.dump({"jobs": a.j, "times": times}, f, indent=0, sort_keys=True)
@@ -383,7 +417,7 @@ def main():
     for name, log in failed:
         print(f"::group::{name}" if gh else f"\n===== {name} ({os.path.relpath(log, ROOT)})")
         sys.stdout.write(open(log, errors="replace").read())
-        if gh: print("::endgroup::"); print(f"::error::{name} failed")
+        if gh: print("::endgroup::"); print(f"::error title={name} failed::{first_failure(log)[:300]}")     # (tools/unsteady.py reads these)
     print(f"\n{len(tests) - len(failed) - len(flaky)} of {len(tests)} passed in {time.monotonic() - t0:.1f} s" +
           (f"; FLAKY (failed with the others, passed alone: CI will fail on it now and then): {' '.join(n for n, _ in flaky)}" if flaky else "") +
           (f"; failed: {' '.join(n for n, _ in failed)}" if failed else ""))

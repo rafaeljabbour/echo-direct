@@ -1,6 +1,7 @@
 /* A time of day the test can put back or forward (LD_PRELOAD=build/clockstep.so, CLOCKSTEP=<file>: eight bytes, the
  * seconds it is off; tests/fake_clock_step.py), as Home Assistant or NTP do on an Echo.  CLOCK_MONOTONIC stays.  A
- * condition that waits by the time of day follows it while it waits, as Linux has it. */
+ * condition that waits by the time of day follows it while it waits, as Linux has it.
+ * CLOCKBASE=<seconds>: off by so much from the start, for a whole test and all it starts (tests/run.py --at) */
 #define _GNU_SOURCE
 #include <dlfcn.h>
 #include <errno.h>
@@ -17,18 +18,19 @@
 
 #define S 1000000000LL
 #define SLICE (20 * 1000000LL)              /* the longest wait at a time: the clock may be put elsewhere meanwhile */
-static _Atomic int64_t none, *off = &none;
+static _Atomic int64_t none, *off = &none; static int64_t base;
 
 __attribute__((constructor)) static void start(void)
 {
-    const char *e = getenv("CLOCKSTEP"); int fd = e ? open(e, O_RDONLY | O_CLOEXEC) : -1;
+    const char *b = getenv("CLOCKBASE"), *e = getenv("CLOCKSTEP"); if (b) base = atoll(b);
+    int fd = e ? open(e, O_RDONLY | O_CLOEXEC) : -1;
     if (fd < 0) return;
     void *m = mmap(NULL, sizeof *off, PROT_READ, MAP_SHARED, fd, 0);
     if (m != MAP_FAILED) off = m;
     close(fd);
 }
 static int64_t real(clockid_t c) { struct timespec t; syscall(SYS_clock_gettime, c, &t); return t.tv_sec * S + t.tv_nsec; }
-static int64_t wall(void) { return real(CLOCK_REALTIME) + *off * S; }
+static int64_t wall(void) { return real(CLOCK_REALTIME) + (base + *off) * S; }
 
 int clock_gettime(clockid_t c, struct timespec *t)
 {

@@ -1,6 +1,7 @@
 # Every night, what takes too long for each push or fails there by the clock alone (DEVELOPMENT.md "Checkers"): direct mode's
 # tests with GCC's race checker in hassmic, which makes it several times slower, and an hour of rubbish by libFuzzer, whose
-# inputs build.yml's fuzzing goes on from; and three months of direct mode ("A month in minutes" there).  Actions are pinned by their commit, as in build.yml.
+# inputs build.yml's fuzzing goes on from; three months of direct mode ("A month in minutes" there); and every test as if
+# it were another time ("The time of day" there).  Actions are pinned by their commit, as in build.yml.
 name: nightly
 
 on:
@@ -13,12 +14,20 @@ permissions:
 
 jobs:
   checkers:
+    name: ${{ matrix.what }}${{ matrix.when && format(' ({0})', matrix.when) }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     strategy:
       fail-fast: false
+      max-parallel: 5                   # the account has 20 jobs at once, and pushes want most of them
       matrix:
         what: [races, rubbish, month]
+        include:                        # tests/run.py --at: into midnight, into the new year, into both changes of the clocks, and far from UTC
+          - {what: hours, when: '23:30'}
+          - {what: hours, when: '12-31 23:30'}
+          - {what: hours, when: 'forward 01:50 Europe/Berlin'}
+          - {what: hours, when: 'back 02:50 Europe/Berlin'}
+          - {what: hours, when: '00:01 America/Los_Angeles'}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
         with:
@@ -42,6 +51,12 @@ jobs:
       - name: Races
         if: matrix.what == 'races'
         run: make -j"$(nproc)" test-tsan SAN_JOBS=2
+      - name: Hours
+        if: matrix.what == 'hours'
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund --prefix tests/zigbee-js
+          make -j"$(nproc)" host-tests
+          .venv/bin/python tests/run.py -j 3 --strict --at '${{ matrix.when }}'
       # three months at a time, other days each night
       - name: Month
         if: matrix.what == 'month'
@@ -66,7 +81,21 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7
         with:
-          name: checkers-${{ matrix.what }}
+          name: nightly-${{ matrix.what }}-${{ strategy.job-index }}
           path: |
             build/test-logs/
             build/direct_fuzz-crash-*
+
+  # The tests that failed on GitHub in the last two weeks, those first that passed later for the same commit
+  unsteady:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/unsteady.py 14 -R "$GITHUB_REPOSITORY" | tee -a "$GITHUB_STEP_SUMMARY"

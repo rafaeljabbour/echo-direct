@@ -318,12 +318,12 @@ def main(part):
             before = {"type": "http", "url": f"http://127.0.0.1:{DESK}/hook/claude/{'cd' * 16}", "timeout": 5}; other = [{"type": "http", "url": f"http://127.0.0.1:{DESK}/hooks"}, {"type": "command", "command": "mytool", "args": ["hook", "claude"]}, {"type": "command", "command": "mytool hook codex"}]
             theirs = {"PreToolUse": [], "Stop": [{"hooks": other}], "SessionEnd": [{"matcher": "clear", "hooks": other[:1]}]}
             s = {"model": "m", "hooks": {**theirs, "Stop": [{"hooks": [other[0], before, *other[1:]]}], "SessionEnd": theirs["SessionEnd"] + [{"hooks": [before]}], "PermissionRequest": [{"hooks": [before]}]}}
-            json.dump(s, open(dots, "w")); os.chmod(dots, 0o640); os.remove(there_); os.symlink(dots, there_); up(); echo.until(there, "the desk at the Echo"); new, c = json.load(open(there_)), json.load(open(conf))
+            json.dump(s, open(dots, "w")); os.chmod(dots, 0o640); os.remove(there_); os.symlink(dots, there_); up(); echo.until(lambda: len(json.load(open(conf)).get("hooks", {})) == 2, "the hooks, written anew"); echo.until(there, "the desk at the Echo"); new, c = json.load(open(there_)), json.load(open(conf))
             assert set(new["hooks"]) == {*EVENTS, "PreToolUse"} and all(new["hooks"][e][-1]["hooks"][0]["args"] == ["-I", DESK_PY, "-c", conf, "hook", "claude"] for e in EVENTS) and "cdcd" not in json.dumps(new) + json.dumps(c) and len(c["agents_key"]) == 32 and new["model"] == "m", new
             assert {e: new["hooks"][e][:len(g)] for e, g in theirs.items()} == theirs and os.path.islink(there_) and os.stat(dots).st_mode & 0o777 == 0o640 and its(at("codex", "hooks.json")) == codex, new
             quiet(); echo.seen.clear(); a = []; h = hook("PermissionRequest", a, cwd=at("blog"), session="w2", **bash("pytest")); allow(heard("wants to run pytest")); h.join(5); assert a == [ALLOW]
-            t = os.stat(dots).st_mtime_ns; up(); echo.until(there, "the desk at the Echo"); assert os.stat(dots).st_mtime_ns == t
-            json.dump({"hooks": theirs}, open(dots, "w")); c["hooks"]["claude"]["form"] = "of another desk"; json.dump(c, open(conf, "w")); up(); echo.until(there, "the desk at the Echo"); assert json.load(open(dots)) == {"hooks": theirs}
+            t = os.stat(dots).st_mtime_ns; up(); time.sleep(2); assert os.stat(dots).st_mtime_ns == t
+            json.dump({"hooks": theirs}, open(dots, "w")); c["hooks"]["claude"]["form"] = "of another desk"; json.dump(c, open(conf, "w")); up(); time.sleep(2); assert json.load(open(dots)) == {"hooks": theirs}
             yield "connected before the hooks were commands: a newer desk writes its own ones anew, once, with a new key, and leaves the user's and others', a link and the file's rights as they are; where they were taken out, they stay out"
             # twelve programs change the settings at the same moment
             for i in range(12): os.mkdir(at(f"many-{i}"))

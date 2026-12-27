@@ -2,6 +2,14 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-27 — Only the desk answers your coding agent
+
+- **Another program can no longer allow something in the desk's place.** Claude Code used to send its question, with a key, to whatever listened on the desk's port, and took its "allow".
+  Now the desk has to prove itself before it hears anything, and its answer is proven too. Where the proof is missing, your agent asks at the screen, as without the desk. This matters most on a computer that several people use.
+- **You need to do nothing.** The desk updates itself, changes its own lines in Claude Code's settings and leaves all others alone. If the Echo no longer hears of an agent that was already running, start that agent anew.
+- It costs a tenth of a second on Windows at the beginning and the end of an agent's turn, and when it asks.
+- `desk work off` can no longer be lost when the desk writes its settings at the same moment.
+
 ## 2026-12-27 — The next alarm on the Show's clock
 
 - **A small bell and "06:30" under the date** of the clock that an Echo Show shows when idle, with the day if the alarm is more than a day off. No alarm, no line. After "no alarm tomorrow" it shows the one that really rings next.

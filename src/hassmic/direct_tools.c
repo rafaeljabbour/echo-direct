@@ -50,7 +50,7 @@
 #define REQUIRED "\"required\":["
 #define PROPERTIES "{\"type\":\"object\",\"properties\":{"        /* every PARAMS begins with it */
 #define NO_PARAMS PROPERTIES "}}"
-#define AT "\"at\":{\"type\":\"string\",\"description\":\"Local date and time, YYYY-MM-DDTHH:MM, worked out from what the user said and the current time. Ask when they gave no time\"},"
+#define AT "\"at\":{\"type\":\"string\",\"description\":\"Local date and time, YYYY-MM-DDTHH:MM, for a time of day. Ask when they gave no time\"},\"seconds\":{\"type\":\"integer\",\"description\":\"In place of at, for \\\"in 20 minutes\\\", \\\"in two hours\\\": how long from now\"},"
 #define INSTEAD "Use change_timer when they correct or move one. If also_set in the result holds the one that this was to replace, delete that with cancel_timer."
 #define REPEAT "\"repeat\":{\"type\":\"string\",\"description\":\"How it comes again, as the RRULE of a calendar: FREQ=DAILY, or FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR, or FREQ=WEEKLY;INTERVAL=2;BYDAY=TU (every other Tuesday), " \
     "or FREQ=MONTHLY;BYMONTHDAY=31 (in a short month its last day), or FREQ=MONTHLY;BYDAY=1MO (the first Monday; -1FR: the last Friday), or FREQ=YEARLY, or FREQ=MINUTELY;INTERVAL=90, or FREQ=HOURLY. " \
@@ -88,7 +88,7 @@ static const struct tool { const char *name, *about, *params; int users, (*when)
       "{\"type\":\"object\",\"properties\":{" AT REPEAT ","
       "\"label\":{\"type\":\"string\",\"description\":\"What it is for, in a word or two. Leave out if not said\"},"
       "\"play\":{\"type\":\"string\",\"description\":\"Only if they want to wake to the radio: the station's name (CBC Radio One Toronto) or one kind of music. Say the station of the result. "
-      "Another station later is a new alarm in place of this one\"}},\"required\":[\"at\"]}", 0, NULL, 1, .ask = plans_alarm, .lasts = comes_again },
+      "Another station later is a new alarm in place of this one\"}}}", 0, NULL, 1, .ask = plans_alarm, .lasts = comes_again },
     { "ringing", "For the alarm or timer that rings now, or rang when the user began to speak: stop ends the ring, snooze lets an alarm ring again a little later. "
       "An alarm that repeats still comes on its next day. cancel_timer would delete it.",
       "{\"type\":\"object\",\"properties\":{\"do\":{\"type\":\"string\",\"enum\":[\"stop\",\"snooze\"]},"
@@ -97,14 +97,14 @@ static const struct tool { const char *name, *about, *params; int users, (*when)
       "{\"type\":\"object\",\"properties\":{\"text\":{\"type\":\"string\",\"description\":\"What to say, such as: take the bins out. With carry_out: the whole request, such as: tell me the weather, then play jazz radio\"},"
       "\"carry_out\":{\"type\":\"boolean\",\"description\":\"true when something has to be done or looked up at that time, such as the weather, the news, music or a device: "
       "you are then given text as a request, with your tools. Otherwise text is only read out\"},"
-      AT REPEAT "},\"required\":[\"text\",\"at\"]}", 0, NULL, 1, .kept = plans_reminder, .lasts = a_routine },
+      AT REPEAT "},\"required\":[\"text\"]}", 0, NULL, 1, .kept = plans_reminder, .lasts = a_routine },
     { "list_timers", "All running timers and coming alarms, reminders and routines in the home, with their numbers and the time left: those of this speaker, and by its name those of each other one. "
       "An error at a name: that one could not be asked, so what is set there is not known; say so. To change or cancel one there, give its name as echo.", NO_PARAMS, 0, NULL, 2, .tell = plans_list },
     { "change_timer", "Changes a timer, an alarm, a reminder or a routine that is set: more or less time, another time, another repeat, other words. For \"five more minutes\", \"no, make it eight\". "
       "What you leave out stays as it is: do not ask for it.",
       "{\"type\":\"object\",\"properties\":{\"kind\":{\"type\":\"string\",\"enum\":[\"timer\",\"alarm\",\"reminder\",\"routine\"]},"
       "\"number\":{\"type\":\"integer\",\"description\":\"Its number. Leave out when you do not know it: with one of that kind that one is meant, with several you are told them\"},"
-      "\"add_seconds\":{\"type\":\"integer\",\"description\":\"For a timer: so much more, or less with a minus\"},\"seconds\":{\"type\":\"integer\",\"description\":\"For a timer: so long from now, in place of what is left\"},"
+      "\"add_seconds\":{\"type\":\"integer\",\"description\":\"For a timer: so much more, or less with a minus\"},\"seconds\":{\"type\":\"integer\",\"description\":\"So long from now: for a timer in place of what is left, for the others in place of at\"},"
       "\"at\":{\"type\":\"string\",\"description\":\"For the others: the new local date and time, YYYY-MM-DDTHH:MM\"},"
       "\"repeat\":{\"type\":\"string\",\"description\":\"How it comes again from now on, an RRULE as set_reminder takes it; once: it no longer comes again\"},\"text\":{\"type\":\"string\",\"description\":\"Its new words\"}},\"required\":[\"kind\"]}", 0, NULL, 1, .kept = plans_change, .lasts = of_a_routine },
     { "cancel_timer", "Deletes a timer, an alarm, a reminder or a routine for good. For all of a kind use 0 straight away; for one, look up its number with list_timers first.",

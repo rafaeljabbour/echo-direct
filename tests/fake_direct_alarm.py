@@ -161,6 +161,8 @@ def repeats(port):
     def say(words, name, **args): script[:] = [use(name, **args)]; e.ask(words); return json.loads(e.asked()[1]["messages"][-1]["content"][0]["content"])
     now = time.time(); when = lambda s: time.strftime("%Y-%m-%dT%H:%M", time.localtime(now + s)); wday = lambda s: WEEK[time.localtime(now + s).tm_wday]; gone = lambda: say("Forget them.", "cancel_timer", number=0, kind="all")
     try:
+        due = lambda: e.left()[0]["due"] - time.time(); say("Stir it in half a minute.", "set_reminder", text="stir", seconds=30); assert 20 < due() <= 30, e.left()
+        say("No, in an hour.", "change_timer", kind="reminder", seconds=3600); assert 3590 < due() <= 3600, e.left(); gone()
         bins = "FREQ=WEEKLY;INTERVAL=2;BYDAY=" + wday(7200); a = say("The bins, every other week.", "set_reminder", text="bins", at=when(7200), repeat=bins); t, = e.left(); assert a["repeat"] == bins and a["at"].endswith(when(7200).replace("T", " ")), a
         # a version from before it knows DAYS alone: 0 is once
         assert (t["rule"], t["days"]) == (bins, 0) and say("What is set?", "list_timers")["here"]["timers_and_reminders"][0]["repeat"] == e.page()["timers"][0]["repeat"] == bins, t

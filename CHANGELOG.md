@@ -2,6 +2,10 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-27 — "In one minute" is one minute
+
+- **"Remind me in twenty minutes" is counted by the Echo**, to the second. Before, the AI had to work out the time of day, and one made 11:32 of "in one minute" at 11:28. Alarms and routines count the same way, and a reminder in half a minute, refused until now, works.
+
 ## 2026-12-27 — Say it in one breath
 
 - **"Alexa, will it rain today?" without a pause is understood.** Where the wake word ends is a guess, and one that was a little late cut your first word: "Will it rain" came out as "Le rain". The Echo now sends the wake word along and takes it off the text.

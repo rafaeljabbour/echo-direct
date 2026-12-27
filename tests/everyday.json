@@ -43,7 +43,7 @@
  "turns": [["Remind me tomorrow at 5 p.m. to call the dentist.", ["set_reminder", {"text": "Call the dentist.", "at": "{tomorrow}T17:00"}], "I will remind you tomorrow at 5."]],
  "want": {"plans": [{"kind": "reminder", "at": "tomorrow 17:00", "text": "dentist"}]}},
 {"id": "remind-in-20", "group": "alarms and reminders",
- "turns": [["Remind me in 20 minutes to take the bins out.", ["set_reminder", {"text": "Take the bins out.", "at": "{in 1200}"}], "I will remind you in 20 minutes."]],
+ "turns": [["Remind me in 20 minutes to take the bins out.", ["set_reminder", {"text": "Take the bins out.", "seconds": 1200}], "I will remind you in 20 minutes."]],
  "want": {"plans": [{"kind": "reminder", "in": 1200, "text": "bins"}]}},
 
 {"id": "list-add", "group": "lists",

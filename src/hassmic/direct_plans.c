@@ -377,15 +377,19 @@ static int given(const struct json *j, int a, const char *name)
     default: return -1;
     }
 }
-/* "at" and "repeat" of A into T, which keeps what is not given.  NULL, or why not */
+/* "at" or "seconds" from now, and "repeat" of A into T, which keeps what is not given.  NULL, or why not */
 static const char *time_of(const struct json *j, int a, struct item *t)
 {
     struct tm tm; char at[40], rule[REPEAT_MAX]; int y, mo, day, r = given(j, a, "repeat"), moved = given(j, a, "at") >= 0; time_t now = time(NULL); const char *why; struct repeat *g = &t->again;
+    const long long from_now = json_int(j, json_get(j, a, "seconds"), 0);
+    if (from_now < 0 || from_now > 366 * 86400LL) return "seconds is how long from now, a year at the most";
+    if (from_now) { t->due = now + (time_t)from_now; t->snoozed = 0; moved = 1; }
     local_time(t->due, &tm); day = tm.tm_mday;
-    if (!t->due || moved) {
+    if (from_now) t->minute = tm.tm_hour * 60 + tm.tm_min;
+    else if (!t->due || moved) {
         json_str(j, json_get(j, a, "at"), at, sizeof at); memset(&tm, 0, sizeof tm); tm.tm_isdst = -1;
         if (sscanf(at, "%4d-%2d-%2d%*[T ]%2d:%2d", &y, &mo, &tm.tm_mday, &tm.tm_hour, &tm.tm_min) != 5 || mo < 1 || mo > 12 || tm.tm_mday < 1 || tm.tm_mday > 31 ||
-            tm.tm_hour < 0 || tm.tm_hour > 23 || tm.tm_min < 0 || tm.tm_min > 59 || y < 2020 || y > 2037) return "at must be YYYY-MM-DDTHH:MM";
+            tm.tm_hour < 0 || tm.tm_hour > 23 || tm.tm_min < 0 || tm.tm_min > 59 || y < 2020 || y > 2037) return "at must be YYYY-MM-DDTHH:MM, or give seconds from now";
         tm.tm_year = y - 1900; tm.tm_mon = mo - 1; day = tm.tm_mday; if (day > repeat_month_days(y, mo - 1)) tm.tm_mday = repeat_month_days(y, mo - 1);        /* ("the 31st", in June) */
         t->minute = tm.tm_hour * 60 + tm.tm_min; tzset(); t->due = mktime(&tm); t->snoozed = 0;
     }
@@ -429,7 +433,7 @@ static const char *changed(const struct json *j, int a, struct item *t)
     int s = given(j, a, "seconds"), more = given(j, a, "add_seconds"), text = given(j, a, "text"), at = given(j, a, "at") >= 0 || given(j, a, "repeat") >= 0;
     if (s < 0 && more < 0 && text < 0 && !at) return "what should change?";
     if (text >= 0) text_of(j, text, t->text, t->kind == ITEM_TIMER || t->kind == ITEM_ALARM ? 60 : sizeof t->text);
-    if (t->kind != ITEM_TIMER) return s >= 0 || more >= 0 ? "only a timer has seconds: give at" : at ? time_of(j, a, t) : NULL;
+    if (t->kind != ITEM_TIMER) return more >= 0 ? "only a timer has add_seconds: give at or seconds" : at || s >= 0 ? time_of(j, a, t) : NULL;
     if (at) return "a timer has no time of day: give seconds or add_seconds";
     time_t now = time(NULL); long long left = s >= 0 ? json_int(j, s, 0) : (long long)(t->due - now), by = more >= 0 ? json_int(j, more, 0) : 0;
     if (by < -86400 || by > 86400 || left + by < 1 || left + by > 86400) return "a timer is between 1 second and 24 hours; cancel_timer ends it";

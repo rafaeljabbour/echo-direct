@@ -185,6 +185,14 @@ def changed(path):
 
 STOPPED = {"rate_limit": "its limit is reached", "billing_error": "there is no credit left, or a problem with the billing", "authentication_failed": "it has to sign in again", "oauth_org_not_allowed": "it has to sign in again",
            "account_on_hold": "its account is on hold", "cloud_credential_error": "it has to sign in again", "server_error": "its AI service has a fault", "model_not_found": "its AI model was not found"}      # StopFailure's "error"
+RESETS = re.compile(r"You've hit your [\w' ]{1,40}limit · (?:your \w+ limit )?resets (?:(Mon|Tue|Wed|Thu|Fri|Sat|Sun) )?(1[0-2]|[1-9])(?::([0-5]\d))?(am|pm)(?: ·.*|\n.*)?", re.S)      # (code.claude.com/docs/en/errors, "You've hit your session limit")
+
+
+def back_at(shown):
+    """Until when, if the sentence that Claude Code SHOWS at a limit is one of those that say it: a day and a time, made anew here, and nothing else of it.  A date or anything unknown: nothing"""
+    m = RESETS.fullmatch(shown.strip()); day, hour, minute, half = m.groups() if m else [None] * 4
+    return f" until {time.strftime('%A', time.strptime(day, '%a')) + ', ' if day else ''}{hour}{':' + minute if minute and minute != '00' else ''} {half.upper()}" if m else ""
+
 
 PAUSES = "subagent", "workflow", "cloud session"            # what of Stop's "background_tasks" is the agent's own work, done by others.  All else there can run for days: a server, a watcher, an idle teammate
 
@@ -196,7 +204,7 @@ def hook_read(j):
     if event == "Stop":                                     # (Stop input, Claude Code: what still runs, and the times that are set)
         runs_, times = ([x if isinstance(x, dict) else {} for x in j.get(k) or []] for k in ("background_tasks", "session_crons"))
         return ("pauses",) if any(x.get("type") in PAUSES for x in runs_) else ("done", j.get("last_assistant_message") or "", "runs" if runs_ else "time" if times else None, [str(x.get("prompt") or "") for x in times])
-    if event == "StopFailure": return "ends", STOPPED.get(str(j.get("error")), "there was an error")
+    if event == "StopFailure": return "ends", STOPPED.get(str(j.get("error")), "there was an error") + (back_at(str(j.get("last_assistant_message"))) if j.get("error") == "rate_limit" else "")
     if event in ("Interrupt", "SessionEnd"): return ("ends",)
     tool, given = j.get("tool_name"), j.get("tool_input") if isinstance(j.get("tool_input"), dict) else {}
     if event == "PostToolUse" and tool == "AskUserQuestion": return ("works",)      # its question is answered, wherever

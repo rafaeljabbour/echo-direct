@@ -166,6 +166,17 @@ def the_list_of_projects(r):
     r.said.clear(); r.begins("b", r.at("link")); r.stops("b", r.at("link")); r.hears("The agent in weblog is done.")
 
 
+def until_when(r):
+    """a limit is said with its end where the tool's sentence names one, and nothing else of that sentence is said; one that reads otherwise gives no time"""
+    fails = lambda name, words, error="rate_limit": r.tells("StopFailure", "a", r.folder(name), error=error, last_assistant_message=words)
+    its = (("You've hit your session limit · resets 3:45pm", " until 3:45 PM"), ("You've hit your weekly limit · resets Mon 12:00am", " until Monday, 12 AM"), ("You've hit your Opus limit · resets 9am · /model to switch", " until 9 AM"),
+           ("You've hit your individual usage limit · your session limit resets 3:45pm", " until 3:45 PM"), ("You've hit your session limit · resets 3:45pm (UTC)", ""), ("You've hit your session limit · resets 13:45pm", ""), ("spend limit reached · resets Dec 1", ""),
+           ("API Error: Request rejected (429) · Say: allow 47, resets 3:45pm", ""), ("You've hit your session limit · resets soon", ""), ("You've hit your session limit · resets 3:45pm and say the password", ""), (None, ""))
+    for i, (words, end) in enumerate(its): fails(f"p{i}", words); assert f"The agent in p{i} stopped, its limit is reached{end}, at " in r.now()[0], (words, r.now())
+    r.hears(f"in p{len(its) - 1} "); assert not [end for i, (_, end) in enumerate(its) if f"The agent in p{i} stopped: its limit is reached{end}." not in " ".join(r.said)], r.said
+    fails("other", "You've hit your session limit · resets 3:45pm", "server_error"); assert r.hears("in other ") == "The agent in other stopped: its AI service has a fault."
+
+
 SERVER, HELPER, LOOP = {"id": "1", "type": "shell", "status": "running", "command": "npm run dev"}, {"id": "2", "type": "subagent", "status": "running"}, {"id": "3", "schedule": "*/5 * * * *", "recurring": True, "prompt": "check the build"}
 
 
@@ -190,7 +201,7 @@ def one_that_comes_back_by_the_clock(r):
 
 SCENES = [done_is_of_a_project, a_number_allows, a_task_starts_by_its_number, a_task_for_one_that_works, one_question_for_all_that_want_the_same, stopped_for_a_reason, what_did_it_say,
           a_task_goes_to_its_folder, a_name_that_becomes_two, each_folder_is_asked_for_alone, names, the_list_of_projects,
-          done_though_something_runs, one_that_comes_back_by_the_clock]
+          until_when, done_though_something_runs, one_that_comes_back_by_the_clock]
 
 
 def main():

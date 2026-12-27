@@ -553,7 +553,7 @@ int run_sure(void)
     }
     int go = unsure.run == run_gen && job == JOB_ANSWER && early_good();
     early_on = 0;
-    if (go) { job = JOB_NONE; run_pace.end = ended; run_pace.last = last_word; buf_free(&mic); core_mic_off(); if (core_state() == LISTENING) core_set_state(THINKING); go = words_go(unsure.run, unsure.words); }      /* (as the worker takes a request) */
+    if (go) { job = JOB_NONE; run_pace.last = last_word; buf_free(&mic); core_mic_off(); if (core_state() == LISTENING) core_set_state(THINKING); go = words_go(unsure.run, unsure.words); }      /* (as the worker takes a request) */
     else if (unsure.run == run_gen) stop_set(&stop_run, 1);
     pthread_mutex_unlock(&core_lock);
     unsure.is = go ? 0 : -1;

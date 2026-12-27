@@ -8,7 +8,7 @@ What changed for people using the Echo, newest first. Details and measurements a
   It waits until no agent works or asks, tries the new version beside the old one, and changes over only when the new one has reached the Echo.
 - **One last time by hand:** a computer that you connected before this version needs **Connect another…** and the pasted line once more. The Echo's page tells you which one.
 - **Only a published release gets in.** The desk fetches it from the project's releases on GitHub, and takes it only if it is the very file that your Echo's signed software knows. A desk you changed yourself is left alone.
-- Tried on Windows with a pretend Echo. Not tried on macOS.
+- Tried on Windows with a pretend Echo, and on Linux with the real Echo software on a PC. Not tried on macOS, or on an Echo yet.
 
 ## 2026-12-27 — Your coding agent asks you out loud
 

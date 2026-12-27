@@ -183,5 +183,6 @@ With **Check HTTPS certificates** off, media and Music Assistant take any certif
 | `tests/fake_direct_update.py` | a new version from the settings page |
 | `tests/fake_direct_memory.py` | what it remembers, and the lists |
 | `tests/fake_direct_home.py` | that an AI in the cloud gets nothing of what was said to one at home |
+| `tests/everyday.py` | the everyday requests with a real AI, counted by what happened ([DEVELOPMENT.md](../DEVELOPMENT.md)) |
 | `tests/unit/direct_shared_test.c` | how paired Echos come to have the same |
 | `tests/fake_direct_live.py` | live conversations, against a stand-in of each provider |

@@ -1058,6 +1058,7 @@ def tools():
     if CONF["read_back"]: out.append(
            {"name": "said", "description": "Has the speaker read aloud, in a sentence or two, what a coding agent wrote last. For \"what did it say?\". The text does not come back here: the speaker says it itself.",
             "inputSchema": {"type": "object", "properties": {"project": {"type": "string", "description": "The project, when the user names one"}}}})
+    for t in out: t.setdefault("_meta", {})["echo-direct/goes-by"] = {"agents": "", "limits": "", "answer": "number"}.get(t["name"], "project")      # of several computers at one Echo: whose a call is (src/hassmic/direct_mcp.h MCP_GOES)
     return out
 
 

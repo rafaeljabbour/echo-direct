@@ -306,6 +306,20 @@ For those who write such a service: a tool that also returns a small table as `s
 One list, of objects with one or two texts or numbers each, shown in the order you write them. A `true` in a row colors it. The names of the fields do not matter. The title is the tool's `title`, else the
 connection's name. Twelve rows, one line each; the card says how many more there are. Any other shape is no card.
 
+### Several programs with the same tools
+
+For those who write a program that connects itself, as the one for [coding agents](wiki/Coding-agents.md) does: where it runs on several computers, the AIs get each tool once if the tool says
+in its `_meta` how to tell whose a call is.
+
+```json
+{"name": "answer", "inputSchema": {"type": "object", "properties": {"number": {"type": "integer"}}}, "_meta": {"echo-direct/goes-by": "number"}}
+```
+
+- **The name of an argument:** the call goes to the program whose `enum` for it has the value, else to the one in whose words the Echo said that name or number aloud (its `say`). Not known, or true of
+  several: the AI is told to ask the user, and passes the program's name as `at`.
+- **`""`:** all are asked at the same time, and the AI gets what each one tells.
+- The tools have to be the same but for that `enum`. Services under Connections never take part.
+
 ## Other programs
 
 **AI** > **Other programs** > **Switch on…** lets a program use the Echo: speak, set timers, alarms and reminders, play the radio, change the volume, ask the weather and the senses, and announce at

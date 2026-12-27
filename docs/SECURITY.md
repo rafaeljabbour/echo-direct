@@ -1075,6 +1075,10 @@ both. The Echo never goes to the computer.
   - *Somebody who can change the project's releases on GitHub, but cannot sign the Echo's software,* gains nothing here:
     the checksum differs. Whoever can do both can reach the computer, without a line being pasted. That is new, and it is
     the trust the Echo's own updates have. To do without, take the `program` part out of `.echo-desk/desk.json`.
+- **Several computers.** The Echo decides which one a call is for, not the AI. It remembers, in memory, the last words that it said for each, and gives a number only to the
+  one that said it. If two said the same number, neither gets it until you say which computer. A number that nobody said goes to each that waits for one, so that each counts the wrong
+  guess. No computer is told what is meant for another. After a question has read what they told, it can use none of their tools any more. A service under
+  **Connections** cannot join in by offering a tool of the same name; another program that you connected with a code can, but gets only what is its own by these rules.
 - **The key.** The computer does what the Echo's answers say, and that can be a task for a coding agent. So each
   answer has to prove that the Echo sent it. The computer and the Echo share a key, which both make of the code and
   which is never sent. Every request carries a sum that only the key gives, over what is sent, a count and a random

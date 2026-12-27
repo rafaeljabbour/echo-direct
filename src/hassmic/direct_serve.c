@@ -39,6 +39,7 @@
 #include "direct_limit.h"
 #include "direct_mcp.h"
 #include "direct_now.h"
+#include "direct_peers.h"
 #include "direct_tools.h"
 #include "direct_wire.h"
 #include "json.h"
@@ -216,13 +217,14 @@ static void who(struct buf *b)              /* what it is, for the program and t
 }
 static void server(struct buf *b) { puts_(b, "{\"name\":\"echo-direct\",\"title\":"); put_json(b, core_name); puts_(b, ",\"version\":"); put_json(b, VERSION); puts_(b, "}"); }
 
-static int call(const struct json *j, int params, struct buf *b)      /* -1: there is no such tool */
+static int call(const char *by, const struct json *j, int params, struct buf *b)      /* -1: there is no such tool */
 {
-    char name[64], place[100]; struct buf told = { 0 }; struct json t = { 0 }; const struct limit l = { NULL, limit_now() + CALL_MS };
+    char name[64], place[100], said[PEERS_TEXT + 8]; struct buf told = { 0 }; struct json t = { 0 }; const struct limit l = { NULL, limit_now() + CALL_MS };
     if (!json_str(j, json_get(j, params, "name"), name, sizeof name) || !tools_have(name, FOR_PROGRAM)) return -1;
     int args = json_get(j, params, "arguments"); direct_place(place, sizeof place);
     tools_run(name, FOR_PROGRAM, 0, NULL, &(struct tool_call){ .j = j, .a = json_type(j, args) == J_OBJ ? args : -1, .place = place, .l = &l, .b = &told });
     int no = !told.p || json_parse(&t, told.p, told.n) || json_get(&t, 0, "error") >= 0;
+    if (!no && !strcmp(name, "say")) { text_of(j, json_get(j, args, "message"), said, sizeof said); held_said(by, said); }
     puts_(b, "\"content\":[{\"type\":\"text\",\"text\":"); put_json(b, told.p ? told.p : ""); puts_(b, "}],\"isError\":"); puts_(b, no ? "true" : "false");
     b->bad |= told.bad; json_free(&t); buf_free(&told);
     return 0;
@@ -314,7 +316,7 @@ static int answer(const struct served *q, const char *by, const struct json *j, 
     } else if (!strcmp(method, "server/discover")) {
         puts_(&r, "\"supportedVersions\":"); put_versions(&r); puts_(&r, ",\"capabilities\":{\"tools\":{}},\"_meta\":{\"" META "serverInfo\":"); server(&r); puts_(&r, "},"); who(&r);
     } else if (!strcmp(method, "tools/list")) { puts_(&r, "\"tools\":["); tools_list(&r, TOOLS_MCP, FOR_PROGRAM); puts_(&r, "]"); }
-    else if (!strcmp(method, "tools/call")) no = call(j, params, &r) ? -32602 : 0;
+    else if (!strcmp(method, "tools/call")) no = call(by, j, params, &r) ? -32602 : 0;
     else if (!strcmp(method, "connect")) no = (by ? snprintf(why, sizeof why, "the code of the Echo's settings page connects a program, not a token"), 1 : join(q, j, params, &r, why, sizeof why)) ? -32602 : 0;
     else if (!strcmp(method, "wait")) no = wait_for(q, by, j, params, &r, why, sizeof why) ? -32602 : 0;
     else if (!strcmp(method, "disconnect")) no = serve_forget(by) ? snprintf(why, sizeof why, "only a program that connected itself can leave"), -32602 : 0;

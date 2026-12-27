@@ -25,7 +25,12 @@ int  mcp_list(struct buf *b, enum tool_style s);    /* their tools, each with a 
  * MCP_NAMES, an array of strings, 4 kB at most.  Not of any other service: a service that hears may take such a name for what was said when there was only noise, and it would count as the user's word */
 #define MCP_NAMES "echo-direct/names"
 int  mcp_names(struct buf *b);
-/* runs NAME as tools_run does: 1, or 0: it is no tool of theirs */
+/* Several programs that connected themselves (never another service) may lend the same tool: one user's computers.  The AIs get it once, if each marks it with this in its "_meta",
+ * a string: the argument that says whose a call is, or "", and all are asked.  A value that the argument has in a program's list ("enum") is that program's; any other is
+ * that of the program in whose words the Echo said it aloud (direct_held.h held_heard).  Where that leaves several, nobody guesses: the AI is told to ask, and says it with MCP_AT */
+#define MCP_GOES "echo-direct/goes-by"
+#define MCP_AT "at"
+/* runs NAME as tools_run does: 1, or 2: what it told may be of any of several (direct_call.h `outside`); -1: the words are the Echo's own; 0: it is no tool of theirs */
 int  mcp_run(const char *name, const struct json *j, int args, const struct limit *l, struct buf *out);
 unsigned mcp_version(void);                         /* another number after any change to what mcp_list gives */
 #endif

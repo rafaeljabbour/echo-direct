@@ -436,7 +436,7 @@ static void run(const char *name, struct tool_call *c)
 {
     const struct tool *t = find(name);
     LOGT(LOG_REQUESTS, "direct: tool %s\n", name);
-    if (!t) { if (mcp_run(name, c->j, c->a, c->l, c->b)) c->outside = 1; else put_error(c->b, "there is no such tool"); return; }
+    if (!t) { const int is = mcp_run(name, c->j, c->a, c->l, c->b); if (is > 0) c->outside = is; else if (!is) put_error(c->b, "there is no such tool"); return; }
     t->run(c); c->outside |= t->outside;
 }
 /* The version of the exchange that the repeat R needs (direct_peers.h) */
@@ -459,9 +459,9 @@ static void run_where(const char *name, struct tool_call *c)
     if (echo[0] && strcmp(echo, HERE)) peers_tool(echo, name, (t->run == set_volume && has_end(j, a)) || until_done(j, a) ? 5 : json_streq(j, json_get(j, a, "times"), "next") ? 4 : repeat_needs(j, json_get(j, a, "repeat")), c);
     else run(name, c);
 }
-void tools_read(struct outside *o, const char *name)
+void tools_read(struct outside *o, const char *name, int outside)
 {
-    const char *end = find(name) ? NULL : strstr(name, "__"); char from[sizeof o->from] = "";
+    const char *end = find(name) || outside == 2 ? NULL : strstr(name, "__"); char from[sizeof o->from] = "";
     if (end && (size_t)(end - name) < sizeof from) memcpy(from, name, (size_t)(end - name));
     if (!o->any) memcpy(o->from, from, sizeof from); else if (strcmp(o->from, from)) o->from[0] = 0;
     o->any = 1;

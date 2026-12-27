@@ -27,7 +27,7 @@ void tools_run(const char *name, enum tool_user u, int lent, const struct outsid
  * of it: that second question was half of the wait.  tools_list gives such a tool (the column `says`) one more argument for it, for a question's AI alone.  What the call of NAME has there, to be
  * freed, NULL: nothing.  It is for the user only where the tool did just that (direct_call.h as_asked) */
 char *tools_answer(const char *name, const struct json *j, int args);
-void tools_read(struct outside *o, const char *name);   /* and what the tool NAME told */
+void tools_read(struct outside *o, const char *name, int outside);   /* and what the tool NAME told, C's OUTSIDE */
 /* The same for another Echo, whose user wants it done here; C's `after`: its question had read text from outside.  0, -1: not a tool for that */
 int  tools_run_asked(const char *name, struct tool_call *c);
 /* Adds what was asked of NAME and what it TOLD to what the AI did for an answer: items of a

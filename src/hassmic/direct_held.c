@@ -10,6 +10,7 @@
  * A program is not trusted: it has one wait at a time, a wait ends by itself, a request waits for its answer no longer than
  * whoever asks says, and there are ASKS of them at most.  No thread of its own */
 #include "direct_held.h"
+#include <ctype.h>
 #include <pthread.h>
 #include <stdlib.h>
 #include <stdio.h>
@@ -26,7 +27,9 @@
 
 enum { FREE, ASKED, TAKEN, ANSWERED, LEFT };      /* LEFT: taken by a program that is ours no more, so no answer will come */
 static struct ask { char name[64]; int id, state; const char *body; struct buf answer; } asks[ASKS];
-static struct seat { char name[64]; unsigned turn; int waits, renews; long long seen; } seats[MCP_CONNS];     /* seen: when its last wait ended, 0 never */
+#define SAID 8
+struct said { char text[304]; long long at; int settled; };       /* words of its that the Echo said, when, and whether they have their answer */
+static struct seat { char name[64]; unsigned turn; int waits, renews; long long seen; struct said said[SAID]; } seats[MCP_CONNS];     /* seen: when its last wait ended, 0 never.  said: the newest first */
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER; MONO_COND(changed)
 
 static void nap(long long until)            /* (lock) until something changes, UNTIL at the latest, and never longer than LOOK_MS */
@@ -75,6 +78,41 @@ void held_answer(const char *name, long long id, const char *body)
         puts_(&asks[i].answer, body); asks[i].state = ANSWERED; pthread_cond_broadcast(&changed);
     }
     pthread_mutex_unlock(&lock);
+}
+
+void held_said(const char *name, const char *text)
+{
+    pthread_mutex_lock(&lock);
+    struct seat *s = name[0] ? seat_of(name, 0) : NULL;
+    if (s) { memmove(s->said + 1, s->said, (SAID - 1) * sizeof *s->said); snprintf(s->said[0].text, sizeof s->said[0].text, "%s", text); s->said[0].at = limit_now(); s->said[0].settled = 0; }
+    pthread_mutex_unlock(&lock);
+}
+/* WHAT in TEXT as whole words, whatever its capitals and what stands between them: "web shop" is web-shop, and neither is webshops */
+static int in_word(char c) { return isalnum((unsigned char)c) || (unsigned char)c >= 0x80; }
+static int spoken(const char *text, const char *what)
+{
+    while (*what && !in_word(*what)) what++;
+    for (const char *t = text; *what && *t; t++) {
+        if (!in_word(*t) || (t > text && in_word(t[-1]))) continue;
+        const char *a = t, *w = what;
+        while (*w && *a) if (!in_word(*w)) w++; else if (!in_word(*a)) a++; else if (tolower((unsigned char)*a) == tolower((unsigned char)*w)) a++, w++; else break;
+        while (*w && !in_word(*w)) w++;
+        if (!*w && !in_word(*a)) return 1;
+    }
+    return 0;
+}
+long long held_heard(const char *name, const char *what, int number, int settled)
+{
+    long long at = 0;
+    pthread_mutex_lock(&lock);
+    struct seat *s = name[0] ? seat_of(name, 0) : NULL;
+    for (int i = 0; s && i < SAID && !at; i++) {
+        struct said *w = &s->said[i];
+        if (!w->at || (w->settled && settled != 1) || !(what[0] ? spoken(w->text, what) : !number || strpbrk(w->text, "0123456789"))) continue;
+        at = w->at; if (settled < 0) w->settled = 1;
+    }
+    pthread_mutex_unlock(&lock);
+    return at;
 }
 
 int held_there(const char *name) { pthread_mutex_lock(&lock); const struct seat *s = seat_of(name, 0); int is = there(s) ? 1 + s->renews : 0; pthread_mutex_unlock(&lock); return is; }

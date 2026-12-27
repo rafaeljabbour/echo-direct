@@ -2,6 +2,14 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-27 — Coding agents on several computers
+
+- **"Alexa, allow 47" reaches the computer that asked**, when your agents work on more than one. Until now the AI had to guess which one you meant. A wrong guess did nothing, or counted as a wrong number there.
+- **"What are my agents doing?" asks all of them at once**, and one that just went to sleep holds up the others for five seconds at most.
+- **Where it cannot be known, you are asked.** Two computers wait and you say only "deny", or both have a project of that name: the AI asks which one.
+- **Quicker and cheaper questions:** the AI gets the agents' tools once, not once for each computer. The computers bring themselves to this version. With one computer nothing changes.
+- Tried with real desks and pretend agents on a PC, not with a real AI or Echo.
+
 ## 2026-12-27 — Which of your agents
 
 - **"The agent in shop, login, wants to run npm test."** Where agents work in several worktrees of one project, the Echo says which one asks, and "allow" counts for that one alone. Until now one answer was for all of them that wanted the same.

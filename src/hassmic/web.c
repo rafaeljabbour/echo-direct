@@ -2418,12 +2418,18 @@ static void peer_api(int fd, struct req *r)
     buf_free(&b);
 }
 
-/* /mcp   POST   another program uses the Echo's tools (direct_serve.c), with the token of "serve on" */
-static void mcp_api(int fd, struct req *r)
+/* /mcp   POST   another program uses the Echo's tools (direct_serve.c), with the token of "serve on".  One that waits there for what the
+ * Echo asks of it holds its place only until a newcomer needs it, and is asked now and then whether it still waits */
+static int mcp_gone(void *arg)
 {
-    struct buf b = { 0 }; struct sockaddr_in sa; socklen_t sl = sizeof sa; char from[INET_ADDRSTRLEN] = "";
-    if (!getpeername(fd, (struct sockaddr *)&sa, &sl) && sa.sin_family == AF_INET) inet_ntop(AF_INET, &sa.sin_addr, from, sizeof from);
-    int code = strcmp(r->method, "POST") ? 405 : serve_answer(&(struct served){ .token = r->bearer, .version = r->mcp[0], .method = r->mcp[1], .name = r->mcp[2], .body = r->body, .origin = r->origin[0] != 0, .from = from }, &b);
+    struct conn *c = arg; char x; ssize_t n;
+    if (conn_until(c, now_ms() + REQ_HEAD_MS)) return 1;
+    return !(n = recv(c->fd, &x, 1, MSG_PEEK | MSG_DONTWAIT)) || (n < 0 && errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR);
+}
+static void mcp_api(struct conn *c, struct req *r)
+{
+    struct buf b = { 0 }; int fd = c->fd;
+    int code = strcmp(r->method, "POST") ? 405 : serve_answer(&(struct served){ .token = r->bearer, .version = r->mcp[0], .method = r->mcp[1], .name = r->mcp[2], .body = r->body, .origin = r->origin[0] != 0, .gone = mcp_gone, .arg = c }, &b);
     const char *plain = code == 401 ? "{\"error\":\"the token is missing or wrong\"}" : code == 202 ? "" : "{\"error\":\"not here\"}"; int json = b.n && !b.bad;
     respond(fd, code, "application/json", code == 401 ? "WWW-Authenticate: Bearer\r\n" : code == 405 ? "Allow: POST\r\n" : NULL, json ? b.p : plain, json ? b.n : strlen(plain));
     crypto_wipe(r->bearer, sizeof r->bearer); buf_free(&b);
@@ -4260,7 +4266,7 @@ static void handle(struct conn *c)
     char *q = strchr(r.path, '?'); if (q) *q = 0;       /* no query strings in what we serve */
 
     if (!strcmp(r.method, "OPTIONS")) respond(fd, 204, "text/plain", NULL, NULL, 0);
-    else if (!strcmp(r.path, "/mcp")) mcp_api(fd, &r);
+    else if (!strcmp(r.path, "/mcp")) mcp_api(c, &r);
     else if (!strcmp(r.method, "GET") && strncmp(r.path, "/api/", 5)) {
         int found = 0;
         for (int i = 0; i < web_nassets; i++) if (!strcmp(web_assets[i].path, r.path)) {

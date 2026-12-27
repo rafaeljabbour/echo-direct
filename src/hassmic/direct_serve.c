@@ -6,7 +6,10 @@
  * HTTP, as the settings page does, so it is for the home network.
  *
  * "Streamable HTTP", each POST to /mcp answered at once as JSON: no sessions and no streams.  Both kinds of client are served
- * (direct_mcp.c has the difference): those that greet, and those of 2026-07-28 and later, whose headers have to say the same as the body */
+ * (direct_mcp.c has the difference): those that greet, and those of 2026-07-28 and later, whose headers have to say the same as the body.
+ *
+ * A program that connects itself ("connect") lends the AIs tools of its own.  It may be behind a firewall, so the Echo never goes to
+ * it: it comes for what is asked of it ("wait") and sends each answer as a request of its own (direct_held.c) */
 #include "direct_serve.h"
 #include <pthread.h>
 #include <stdio.h>
@@ -17,6 +20,7 @@
 #include "core.h"
 #include "direct.h"
 #include "direct_conf.h"
+#include "direct_held.h"
 #include "direct_limit.h"
 #include "direct_mcp.h"
 #include "direct_tools.h"
@@ -73,7 +77,7 @@ int serve_forget(const char *name)
 {
     char err[200];
     if (!name[0] || programs(name) == programs("")) return -1;
-    direct_connection(name, NULL, NULL, err, sizeof err);
+    direct_connection(name, NULL, 0, err, sizeof err); held_end(name);
     return keep(name, NULL);
 }
 int serve_switch(int on, char token[SERVE_TOKEN])
@@ -90,10 +94,10 @@ static int allowed(const char *token, char name[64])        /* NAME: whose it is
     EACH_LINE(all, l) if (!crypto_verify64((const uint8_t *)l, (const uint8_t *)hex)) { ok = 1; snprintf(name, 64, "%s", name_of(l)); }
     return ok;
 }
-void serve_programs(struct buf *b)
+void serve_programs(struct buf *b, int there)
 {
     char all[KEPT]; int n = 0; kept(all); puts_(b, "[");
-    EACH_LINE(all, l) if (*name_of(l)) { if (n++) puts_(b, ","); put_json(b, name_of(l)); }
+    EACH_LINE(all, l) if (*name_of(l) && (!there || held_there(name_of(l)))) { if (n++) puts_(b, ","); put_json(b, name_of(l)); }
     puts_(b, "]");
 }
 int serve_joined(void) { pthread_mutex_lock(&lock); int n = joined; pthread_mutex_unlock(&lock); return n; }
@@ -148,36 +152,50 @@ static int call(const struct json *j, int params, struct buf *b)      /* -1: the
     return 0;
 }
 
-/* "connect", which is not of MCP: the program that asks becomes a connection (direct_mcp.c) at the address it asks from, on its "port"
- * and "path", so that nobody carries a token or an address either way.  With the code of the settings page it says its "title" and
- * the "key" the Echo is to show there, and gets a token of its own; with that token later, that it has moved or has other tools
- * ("disconnect": that it leaves).  BY: its name, NULL
- * with the code.  0, or -1 and WHY */
-static int join(const struct served *q, const char *by, const struct json *j, int params, struct buf *r, char *why, size_t cap)
+/* What is not of MCP, for a program that lends the Echo tools of its own.
+ *
+ * "connect", with the code of the settings page as its token: the program says its "title", and gets a token of its own and the "name" by
+ * which the Echo is found in the network.  It is a connection from then on (direct_mcp.c), at an address that says that it comes to the Echo.
+ * 0, or -1 and WHY */
+static void held_url(const char *name, char url[100]) { snprintf(url, 100, HELD_URL "%s", name); }
+static int join(const struct json *j, int params, struct buf *r, char *why, size_t cap)
 {
-    char title[64], key[KEY_MAX], path[100], url[200], token[SERVE_TOKEN]; long long port = json_int(j, json_get(j, params, "port"), 0);
-    if (by ? !by[0] : conf_take(j, params, "title", 0, title, sizeof title) || !title[0] || conf_take(j, params, "key", 1, key, sizeof key) || !key[0]) {
-        snprintf(why, cap, by ? "only a program that connected itself with a code has a connection of its own" : "it takes a \"title\" and a \"key\""); return -1; }
-    if (conf_take(j, params, "path", 1, path, sizeof path) || (path[0] && path[0] != '/') || port < 1 || port > 65535 || !q->from || !q->from[0]) { snprintf(why, cap, "it takes a \"port\", and a \"path\" starts with /"); return -1; }
-    if (!by && programs(title) >= MCP_CONNS) { snprintf(why, cap, "at most %d programs: disconnect one on the settings page first", MCP_CONNS); return -1; }
-    snprintf(url, sizeof url, "http://%s:%lld%s", q->from, port, path[0] ? path : "/mcp");
-    int rc = direct_connection(by ? by : title, url, by ? NULL : key, why, cap); crypto_wipe(key, sizeof key);
-    if (rc) return -1;
-    puts_(r, "\"url\":"); put_json(r, url);
-    if (by) return 0;
+    char title[64], url[100], token[SERVE_TOKEN], name[80];
+    if (conf_take(j, params, "title", 0, title, sizeof title) || !title[0]) { snprintf(why, cap, "it takes a \"title\""); return -1; }
+    if (programs(title) >= MCP_CONNS) { snprintf(why, cap, "at most %d programs: disconnect one on the settings page first", MCP_CONNS); return -1; }
+    held_url(title, url);
+    if (direct_connection(title, url, 1, why, cap)) return -1;
     fresh(token);
     if (keep(title, token)) { snprintf(why, cap, "the Echo could not save it"); return -1; }
     pthread_mutex_lock(&lock); joined++; pthread_mutex_unlock(&lock);
-    fprintf(stderr, "serve: the program \"%s\" connected itself, at %s\n", title, url);
-    puts_(r, ",\"token\":"); put_json(r, token); crypto_wipe(token, sizeof token);
+    fprintf(stderr, "serve: the program \"%s\" connected itself\n", title);
+    snprintf(name, sizeof name, "%s.local", core_node_name());
+    puts_(r, "\"token\":"); put_json(r, token); puts_(r, ",\"name\":"); put_json(r, name); crypto_wipe(token, sizeof token);
     return 0;
+}
+/* "wait", with its own token: what the Echo asks of it meanwhile, as "requests", or none after half a minute.  A program that was away
+ * has its tools read anew.  And its notes and answers, which are MCP's own */
+static int wait_for(const struct served *q, const char *by, struct buf *r, char *why, size_t cap)
+{
+    char url[100]; unsigned turn; held_url(by, url);
+    if (!by[0]) { snprintf(why, cap, "only a program that connected itself with a code has a connection of its own"); return -1; }
+    if (held_sit(by, &turn) && direct_connection(by, url, 0, why, cap)) { held_end(by); return -1; }
+    puts_(r, "\"requests\":["); held_wait(by, turn, q->gone, q->arg, r); puts_(r, "]");
+    return 0;
+}
+static void told(const char *by, const struct json *j, const char *body)
+{
+    char url[100], err[200]; long long id = json_int(j, json_get(j, 0, "id"), 0);
+    if (!by || !by[0]) return;
+    if (json_streq(j, json_get(j, 0, "method"), "notifications/tools/list_changed")) { held_url(by, url); direct_connection(by, url, 0, err, sizeof err); }
+    else if (json_get(j, 0, "method") < 0 && id) held_answer(by, id, body);
 }
 
 static int answer(const struct served *q, const char *by, const struct json *j, struct buf *b)
 {
     char method[64], version[24] = "", name[64], why[300] = ""; int params = json_get(j, 0, "params"), meta = json_get(j, params, "_meta");
     if (json_type(j, 0) != J_OBJ) { error(b, j, 0, -32600, "one request at a time, as an object"); puts_(b, "}}"); return 400; }
-    if (!json_str(j, json_get(j, 0, "method"), method, sizeof method) || !strncmp(method, "notifications/", 14)) return 202;      /* an answer, or a note: nothing here waits for one */
+    if (!json_str(j, json_get(j, 0, "method"), method, sizeof method) || !strncmp(method, "notifications/", 14)) { told(by, j, q->body); return 202; }      /* an answer, or a note */
     if (!by && strcmp(method, "connect")) return 401;      /* (the code is for that alone) */
     if (json_get(j, 0, "id") < 0) { error(b, j, 0, -32600, "a request needs an \"id\", such as 1"); puts_(b, "}}"); return 400; }      /* (202 would tell whoever wrote it by hand that it was done) */
     json_str(j, json_get(j, meta, META "protocolVersion"), version, sizeof version);
@@ -201,7 +219,8 @@ static int answer(const struct served *q, const char *by, const struct json *j, 
         puts_(&r, "\"supportedVersions\":"); put_versions(&r); puts_(&r, ",\"capabilities\":{\"tools\":{}},\"_meta\":{\"" META "serverInfo\":"); server(&r); puts_(&r, "},"); who(&r);
     } else if (!strcmp(method, "tools/list")) { puts_(&r, "\"tools\":["); tools_list(&r, TOOLS_MCP, FOR_PROGRAM); puts_(&r, "]"); }
     else if (!strcmp(method, "tools/call")) no = call(j, params, &r) ? -32602 : 0;
-    else if (!strcmp(method, "connect")) no = join(q, by, j, params, &r, why, sizeof why) ? -32602 : 0;
+    else if (!strcmp(method, "connect")) no = (by ? snprintf(why, sizeof why, "this program is older than the Echo's software: connect it again, with a new line from the Echo's settings page"), 1 : join(j, params, &r, why, sizeof why)) ? -32602 : 0;
+    else if (!strcmp(method, "wait")) no = wait_for(q, by, &r, why, sizeof why) ? -32602 : 0;
     else if (!strcmp(method, "disconnect")) no = serve_forget(by) ? snprintf(why, sizeof why, "only a program that connected itself can leave"), -32602 : 0;
     else if (strcmp(method, "ping")) no = -32601;
     if (no) { error(b, j, 0, no, no == -32601 ? "Method not found" : why[0] ? why : "Unknown tool"); puts_(b, "}}"); buf_free(&r); return no == -32601 && newest ? 404 : 200; }

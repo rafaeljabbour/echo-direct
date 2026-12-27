@@ -12,6 +12,7 @@
 #include "direct_buf.h"
 #include "direct_conf.h"
 #include "direct_health.h"
+#include "direct_held.h"
 #include "direct_mcp.h"
 #include "direct_models.h"
 #include "direct_peers.h"
@@ -138,9 +139,11 @@ static int put_connection(struct buf *b, const struct json *j, int o, char *err,
 {
     char title[64], url[256], tool[136], key[KEY_MAX], keep_[20], now[256], was[256]; int n = 0;
     if (conf_take(j, o, "title", 0, title, sizeof title) || !title[0]) { snprintf(err, cap, "every connection needs a title of at most 63 letters"); return -1; }
-    if (conf_take(j, o, "url", 1, url, sizeof url) || !url[0]) { snprintf(err, cap, "%s: which address?", title); return -1; }
+    int held = !conf_take(j, o, "url", 0, url, sizeof url) && !strncmp(url, HELD_URL, strlen(HELD_URL));      /* a program that comes to the Echo (direct_held.c): its name, as it is */
+    if ((!held && conf_take(j, o, "url", 1, url, sizeof url)) || !url[0]) { snprintf(err, cap, "%s: which address?", title); return -1; }
     puts_(b, "{\"title\":"); put_json(b, title); puts_(b, json_bool(j, json_get(j, o, "on"), 1) ? ",\"on\":true" : ",\"on\":false");
-    if (put_service(b, j, o, title, NULL, err, cap)) return -1;
+    if (held) put_pair(b, "url", url);
+    else if (put_service(b, j, o, title, NULL, err, cap)) return -1;
     conf_take(j, o, "key", 1, key, sizeof key);
     if (!key[0] && !conf_take(j, o, "keep", 1, keep_, sizeof keep_) && !strncmp(keep_, "connection-", 11)) {
         int e = conf_entry(keep_);
@@ -264,10 +267,10 @@ static int save_alone(const char *text, int theirs, char *err, size_t cap) { pth
 int direct_save(const char *text, char *err, size_t cap) { return save_alone(text, 0, err, cap); }
 int direct_take(const char *text, char *err, size_t cap) { return save_alone(text, 1, err, cap); }
 
-/* The connection of a program that made itself one (direct_serve.c): the saved one of TITLE gets this address, and a KEY takes the
- * place of its key; where there is none it is added, which takes a KEY.  No address: it goes.  All else stays as it is saved, and
- * where it has the address already nothing is written: its tools are read anew */
-int direct_connection(const char *title, const char *url, const char *key, char *err, size_t cap)
+/* The connection of a program that made itself one (direct_serve.c): the saved one of TITLE gets this address, and has no key; where there is
+ * none it is added, if ADD.  No address: it goes.  All else stays as it is saved, and where it has the address already nothing is written: its
+ * tools are read anew */
+int direct_connection(const char *title, const char *url, int add, char *err, size_t cap)
 {
     struct buf b = { 0 }; int n = 0, found = 0, there = -1, rc = -1;
     pthread_mutex_lock(&save_lock);
@@ -276,19 +279,19 @@ int direct_connection(const char *title, const char *url, const char *key, char 
     JSON_EACH(&conf, json_get(&conf, 0, "connections"), o) {
         int same = json_streq(&conf, json_get(&conf, o, "title"), title);
         if (same && (!url || found++)) continue;
-        if (same && !key && json_streq(&conf, json_get(&conf, o, "url"), url)) there = n;
+        if (same && json_streq(&conf, json_get(&conf, o, "url"), url)) there = n;
         if (n++) puts_(&b, ",");
         if (!same) { wire_raw(&b, &conf, o); continue; }
-        puts_(&b, "{\"url\":"); put_json(&b, url); if (key) put_pair(&b, "key", key);
+        puts_(&b, "{\"url\":"); put_json(&b, url);
         for (int k = json_first(&conf, o), v; k >= 0; k = json_next(&conf, o, v)) {
             v = json_next(&conf, o, k);
-            if (!json_streq(&conf, k, "url") && !(key && json_streq(&conf, k, "key"))) { puts_(&b, ","); wire_raw(&b, &conf, k); puts_(&b, ":"); wire_raw(&b, &conf, v); }
+            if (!json_streq(&conf, k, "url") && !json_streq(&conf, k, "key")) { puts_(&b, ","); wire_raw(&b, &conf, k); puts_(&b, ":"); wire_raw(&b, &conf, v); }
         }
         puts_(&b, "}");
     }
-    if (url && !found && key) { puts_(&b, n ? ",{\"title\":" : "{\"title\":"); put_json(&b, title); put_pair(&b, "url", url); put_pair(&b, "key", key); puts_(&b, "}"); }
+    if (url && !found && add) { puts_(&b, n ? ",{\"title\":" : "{\"title\":"); put_json(&b, title); put_pair(&b, "url", url); puts_(&b, "}"); }
     puts_(&b, "]}");
-    if (url && !found && !key) snprintf(err, cap, "its connection is gone: connect again with a code from the settings page");
+    if (url && !found && !add) snprintf(err, cap, "its connection is gone: connect again with a code from the settings page");
     else if (b.bad) snprintf(err, cap, "out of memory");
     else if (there >= 0) { rc = 0; mcp_try(&conf, there); }
     else rc = save(b.p, 1, err, cap);

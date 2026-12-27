@@ -8,6 +8,9 @@
  *   - before: "initialize", then "notifications/initialized", and often a session that may run out (404)
  * The new kind is tried first; what a server of the old kind makes of that sends us to the greeting.
  *
+ * A service that the Echo cannot reach, but that reaches the Echo, gets the same messages another way (direct_held.c): its
+ * address begins with HELD_URL, and nothing but post() knows.
+ *
  * All that comes from a service is untrusted.  Its list is checked piece by piece, because an AI refuses a whole question for
  * one bad schema in it; its texts go to the AI marked as data. */
 #include <ctype.h>
@@ -19,6 +22,7 @@
 #include <time.h>
 #include <unistd.h>
 #include "direct_mcp.h"
+#include "direct_held.h"
 #include "hash.h"
 #include "http.h"
 #include "logread.h"
@@ -147,6 +151,7 @@ static int post(const struct link *l, const char *method, const char *tool, cons
 {
     static const char *const accept = "Accept: application/json, text/event-stream";
     struct buf b = { 0 }; char auth[440], version[60], session[1060], what[80], last[230], err[300] = ""; char *name = NULL, url[256]; const char *h[9 + MIRRORS]; int n = 0, rc, out = ODD;
+    const char *held = strncmp(l->url, HELD_URL, strlen(HELD_URL)) ? NULL : l->url + strlen(HELD_URL);
     reply_free(r); r->id = id;
     snprintf(url, sizeof url, "%.*s", (int)(strlen(l->url) - (l->older ? strlen("/assist") : 0)), l->url);
     puts_(&b, "{\"jsonrpc\":\"2.0\",\"method\":\""); puts_(&b, method); puts_(&b, "\"");
@@ -170,7 +175,8 @@ static int post(const struct link *l, const char *method, const char *tool, cons
                       .head = on_head, .field = on_field, .data = on_data, .arg = r };
     for (int tries = 0; ; tries++) {
         q.total_s = limit_s(end);
-        rc = b.bad ? HTTP_FAILED : http_run(&q, err, sizeof err);
+        if (held && !b.bad) { r->status = 200; rc = held_ask(held, b.p, id, end, stop, &r->body, &q.sent, err, sizeof err) ? stop_is(stop) ? HTTP_CANCELLED : HTTP_FAILED : HTTP_OK; }
+        else rc = b.bad ? HTTP_FAILED : http_run(&q, err, sizeof err);
         r->sent |= tool && q.sent;
         /* a server of the old kind may hang up in the middle and be asked for the rest: the stream after its last event */
         if (rc != HTTP_OK || !id || r->done || !r->stream || !l->greets || !r->resumable || r->status != 200 || tries == 5) break;

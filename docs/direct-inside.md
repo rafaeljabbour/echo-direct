@@ -91,16 +91,23 @@ the same as the chosen one but for the version, else the suggested one is taken:
 ## A program that connects itself
 
 **Connect a coding agent…** makes a code that works once, within ten minutes. Any program can use the same door: it sends the code as its
-token, with its name, the port it listens on and a key of its own choice, and becomes a connection of the Echo at the address it asked from.
+token, with its name, and becomes a connection of the Echo.
 
 ```sh
 curl http://192.168.1.50:28931/mcp -H "Authorization: Bearer echo_THE_CODE" -H "Content-Type: application/json" \
-  -d '{"jsonrpc":"2.0","id":1,"method":"connect","params":{"title":"Workshop","port":8000,"key":"a-key-of-its-own"}}'
+  -d '{"jsonrpc":"2.0","id":1,"method":"connect","params":{"title":"Workshop"}}'
 ```
 
-The answer has a `token` for this program alone, and the `url` at which the Echo will ask for its tools, with the key as its token there
-(`"path"`, if that is not `/mcp`). With its token it sends `connect` again when its address or its tools change (`"port"` is enough then),
-and `disconnect` to leave. At most four programs.
+The answer has a `token` for this program alone, and the `name` by which the Echo is found in the network should its address change.
+The Echo never goes to the program, so the program needs no open port and may sit behind a firewall
+([`direct_held.c`](../src/hassmic/direct_held.c)). With its token the program:
+
+- sends `wait`, again and again. The answer comes when the Echo asks something of it, as `{"requests": [...]}`, or empty after half a
+  minute. The requests are MCP's own: `tools/list`, `tools/call`. One wait at a time: a newer one ends the one before.
+- sends each answer as a POST of its own, the JSON-RPC response as it is, of at most 16 kB. It gets `202`.
+- sends `notifications/tools/list_changed` when its tools are others, and `disconnect` to leave.
+
+While it waits, the page shows it as there. A request that is not answered within some seconds is given up. At most four programs.
 
 ## Certificates
 

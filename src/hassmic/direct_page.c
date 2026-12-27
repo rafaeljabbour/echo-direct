@@ -39,87 +39,87 @@
 #include "sendspin.h"
 #include "update.h"
 
-#define SAY(d, ...) snprintf((d)->err, sizeof (d)->err, __VA_ARGS__)
+#define REFUSE(d, ...) snprintf((d)->err, sizeof (d)->err, __VA_ARGS__)
 #define BAD "bad request"
 
 /* Each gets the whole request ASK, or for a sealed one what was in it, and leaves D as it is when it is done and there is nothing to tell */
-static void save(const char *ask, struct direct_done *d) { if (direct_save(ask, d->err, sizeof d->err) == -2) d->code = 409; }
+static void save_sent(const char *ask, struct direct_done *d) { if (direct_save(ask, d->err, sizeof d->err) == -2) d->code = 409; }
 static void test(const char *ask, struct direct_done *d)
 {
     char what[20]; int i;
-    if (sscanf(ask, "test %19s", what) != 1) SAY(d, BAD);
-    else if (sscanf(what, "calendar-%d", &i) == 1 ? calendar_try(i) : direct_try(what)) SAY(d, "there is nothing like that to test, or it is being tested");
+    if (sscanf(ask, "test %19s", what) != 1) REFUSE(d, BAD);
+    else if (sscanf(what, "calendar-%d", &i) == 1 ? calendar_try(i) : direct_try(what)) REFUSE(d, "there is nothing like that to test, or it is being tested");
 }
-static void speech(const char *ask, struct direct_done *d) { char what[20]; if (sscanf(ask, "speech %19s", what) != 1 || direct_speech(what)) SAY(d, BAD); }
+static void speech(const char *ask, struct direct_done *d) { char what[20]; if (sscanf(ask, "speech %19s", what) != 1 || direct_speech(what)) REFUSE(d, BAD); }
 static void plan(const char *ask, struct direct_done *d) { plans_page(ask + 5, d->err, sizeof d->err); }
 static void cancel(const char *ask, struct direct_done *d)
 {
     const char *n = ask + 7;
-    if (!isdigit((unsigned char)*n) || strspn(n, "0123456789") != strlen(n) || strlen(n) >= 10) SAY(d, BAD);
-    else if (!plans_cancel(atoi(n))) SAY(d, "it is over already");
+    if (!isdigit((unsigned char)*n) || strspn(n, "0123456789") != strlen(n) || strlen(n) >= 10) REFUSE(d, BAD);
+    else if (!plans_cancel(atoi(n))) REFUSE(d, "it is over already");
 }
 static void ring(const char *ask, struct direct_done *d)
 {
     time_t then;
-    if (!plans_ring(ask[6] == 'n' ? PLANS_SNOOZE_MIN : 0, &then)) SAY(d, "it is over already");
+    if (!plans_ring(ask[6] == 'n' ? PLANS_SNOOZE_MIN : 0, &then)) REFUSE(d, "it is over already");
 }
 static void remember(const char *ask, struct direct_done *d)
 {
     int number; const char *why = notes_add(ask + 9, &number);
-    if (why) SAY(d, "%s", why);
+    if (why) REFUSE(d, "%s", why);
 }
 static void forget(const char *ask, struct direct_done *d)
 {
     char what[20];
-    if (sscanf(ask, "forget %9[0-9]", what) != 1) { SAY(d, BAD); return; }
+    if (sscanf(ask, "forget %9[0-9]", what) != 1) { REFUSE(d, BAD); return; }
     if (!atoi(what)) direct_unlearn();
-    if (!notes_forget(atoi(what))) SAY(d, "it is forgotten already");
+    if (!notes_forget(atoi(what))) REFUSE(d, "it is forgotten already");
 }
 static void list(const char *ask, struct direct_done *d) { lists_page(ask + 5, d->err, sizeof d->err); }
 static void learn(const char *ask, struct direct_done *d)
 {
-    int on = ask[7] == 'n'; if (notes_learning(on) != on) SAY(d, "it could not be saved"); if (!on) direct_unlearn();
+    int on = ask[7] == 'n'; if (notes_learning(on) != on) REFUSE(d, "it could not be saved"); if (!on) direct_unlearn();
 }
-static void past(const char *ask, struct direct_done *d) { if (ask[5] == 'f' ? past_forget() : past_switch(ask[6] == 'n')) SAY(d, "it could not be saved"); }
+static void past(const char *ask, struct direct_done *d) { if (ask[5] == 'f' ? past_forget() : past_switch(ask[6] == 'n')) REFUSE(d, "it could not be saved"); }
 static void calendar(const char *ask, struct direct_done *d) { calendar_add(ask, d->err, sizeof d->err); }
-static void uncalendar(const char *ask, struct direct_done *d) { if (calendar_remove(ask + 16)) SAY(d, "it is gone already"); }
+static void uncalendar(const char *ask, struct direct_done *d) { if (calendar_remove(ask + 16)) REFUSE(d, "it is gone already"); }
 static void trust(const char *ask, struct direct_done *d) { certs_page(ask, d->err, sizeof d->err); }
 static void update(const char *ask, struct direct_done *d)
 {
-    if (!direct_running() || update_channel(-1) == UPDATE_OFF) SAY(d, "online updates are off");
+    if (!direct_running() || update_channel(-1) == UPDATE_OFF) REFUSE(d, "online updates are off");
     else if (ask[7] == 'l') update_check();
     else { fprintf(stderr, "web: the newest version is to be installed\n"); update_install(); }
 }
-static void copy(const char *ask, struct direct_done *d) { (void)ask; if (!(d->json = direct_give())) { d->code = 503; SAY(d, "no memory"); } }
-static void disconnect(const char *ask, struct direct_done *d) { (void)ask; if (a2dp_leave_now() < 0) SAY(d, "Bluetooth audio is not available"); }
+static void copy(const char *ask, struct direct_done *d) { (void)ask; if (!(d->json = direct_give())) { d->code = 503; REFUSE(d, "no memory"); } }
+static void disconnect(const char *ask, struct direct_done *d) { (void)ask; if (a2dp_leave_now() < 0) REFUSE(d, "Bluetooth audio is not available"); }
 static void pairing(const char *ask, struct direct_done *d)
 {
     (void)ask;
-    if (!direct_running() || !core_sendspin_port) { d->code = 404; SAY(d, "not found"); return; }
+    if (!direct_running() || !core_sendspin_port) { d->code = 404; REFUSE(d, "not found"); return; }
     sendspin_pairing_token(d->secret, sizeof d->secret); d->name = "pairing";
     fprintf(stderr, "web: the pairing token was shown on the settings page\n");
 }
 static void serve(const char *ask, struct direct_done *d)
 {
     int on = ask[7] == 'n';
-    if (serve_switch(on, d->secret)) { SAY(d, "the Echo could not save it"); return; }
+    if (serve_switch(on, d->secret)) { REFUSE(d, "the Echo could not save it"); return; }
     fprintf(stderr, "web: other programs may use this Echo: %s\n", on ? "yes, with a new token" : "no");
     if (on) d->name = "token";
 }
 static void wake(const char *ask, struct direct_done *d)
 {
     int rc = direct_wake(ask + 5);
-    if (rc) SAY(d, rc == -2 ? "that word starts a live conversation: choose another one for that first" : "this Echo has no such wake word");
+    if (rc) REFUSE(d, rc == -2 ? "that word starts a live conversation: choose another one for that first" : "this Echo has no such wake word");
 }
 static void connect_to(const char *ask, struct direct_done *d)
 {
     int rc = direct_connect(ask[8] == 'd');
-    if (rc) SAY(d, "%s", rc == -2 ? "add an AI first" : "the Echo could not be asked to start again");
+    if (rc) REFUSE(d, "%s", rc == -2 ? "add an AI first" : "the Echo could not be asked to start again");
 }
 
 enum { ALONE, MORE, SEALED };       /* the words are the whole request; more comes after them; and that is sealed */
 static const struct kind { const char *words; void (*run)(const char *ask, struct direct_done *d); int then; } kinds[] = {
-    { "save ", save, SEALED }, { "test", test, MORE }, { "speech", speech, MORE },
+    { "save ", save_sent, SEALED }, { "test", test, MORE }, { "speech", speech, MORE },
     { "plan ", plan, MORE }, { "cancel ", cancel, MORE }, { "ring stop", ring, ALONE }, { "ring snooze", ring, ALONE },
     { "remember ", remember, MORE }, { "forget", forget, MORE }, { "list ", list, MORE },
     { "learn on", learn, ALONE }, { "learn off", learn, ALONE }, { "past on", past, ALONE }, { "past off", past, ALONE }, { "past forget", past, ALONE },
@@ -139,6 +139,6 @@ void direct_do(const char *ask, const char *opened, struct direct_done *d)
 {
     const struct kind *k = kind_of(ask);
     if (k && k->then == SEALED) ask = opened;
-    if (k && ask) k->run(ask, d); else SAY(d, BAD);
+    if (k && ask) k->run(ask, d); else REFUSE(d, BAD);
     if (d->err[0] && !d->code) d->code = 400;
 }

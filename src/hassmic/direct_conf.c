@@ -50,6 +50,7 @@ const char *service_url(const struct json *j, int obj, char *out, size_t cap)
 }
 int at_home(int o) { char u[256]; service_url(&conf, o, u, sizeof u); return direct_home_url(u); }
 
+const char *const conf_fields[] = { "title", "url", "model", "voice", "api", "effort", "language", NULL };
 const char *const part_names[] = { "listen", "speak", "ai", "live" };
 static const char *const jobs[] = { "listen", "speak", "think", "live" };       /* as catalog.json calls them */
 int part_of(const char *as) { int i = 0; while (strcmp(as, part_names[i])) i++; return i; }

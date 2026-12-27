@@ -77,6 +77,13 @@ def every_setting(b, state, get):
     change(("place",), "Bern"); change(("prompt",), "Be brief."); change(("ring",), {"v": 1, "home": "#112233"}); change(("language",), "fr"); change(("routes", 0, "names"), ["eins"])
     for path in ("routes", 0, "live"), ("routes", 0, "voices"), ("listen", "backup"), ("speak", "backup"), ("place",), ("prompt",), ("ring",): change(path, "")
     print("ok   every setting that the code reads: saved, shown, still there when the page saves something else, and cleared")
+    # a page that does not know a setting keeps it, and an older one has all of it, so what it leaves out is cleared
+    new = {**json.loads(json.dumps(SETTINGS)), "later": {"x": [1]}}; new["routes"].pop(); open(os.path.join(state, "direct.json"), "w").write(json.dumps(new))
+    c = page(); old = {k: v for k, v in c.items() if k != "partial"}; own = ("place", "prompt", "ring"); assert c["partial"] and all(k in c for k in own), c
+    s = save({k: v for k, v in c.items() if k not in own}); assert not lost(new, s), lost(new, s)
+    s = save({k: v for k, v in {**old, "rev": s["rev"]}.items() if k != "place"}); assert "place" not in s and "later" not in s and not lost({k: v for k, v in new.items() if k not in ("place", "later")}, s), s
+    s = save({"rev": s["rev"], "partial": True, "place": "Bern"}); assert s["place"] == "Bern" and not lost({k: v for k, v in new.items() if k not in ("place", "later")}, s), s
+    print("ok   a page that does not know a setting keeps it; an older one still clears what it leaves out")
 
 
 def main():

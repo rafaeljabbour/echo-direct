@@ -195,6 +195,8 @@ def main():
         json.dump(theirs, open(os.path.join(b.dir, "direct.json"), "w")); assert post(b.web, sent[-1][0])[0] == 403 and kept(b) == theirs
         json.dump({"listen": {}, "routes": [{"title": ""}]}, open(os.path.join(a.dir, "direct.json"), "w")); d_ = page(a, b"copy"); assert d_["copied_to"] == [] and "title" in d_["not_copied_to"][0]["why"] and kept(b) == theirs, d_
         mine = {k: v for k, v in mine.items() if k != "rev"}; mine["routes"].pop(); mine["keys"] = mine["connections"] = []; mine.pop("prompt"); json.dump(mine, open(os.path.join(a.dir, "direct.json"), "w"))
+        json.dump({**theirs, "prompt": "Be brief.", "place": "Bern"}, open(os.path.join(b.dir, "direct.json"), "w")); assert page(a, b"copy")["copied_to"] == ["K\u00fcche"] and not {"prompt", "place"} & set(kept(b)), kept(b)      # (what is not set here is not set there)
+        json.dump(theirs, open(os.path.join(b.dir, "direct.json"), "w"))
         print("ok   the AIs, keys and connections are copied to the other Echo, sealed; a recording of it and nonsense change nothing there")
         # ------------------------------------------------------------ and which certificate is trusted: at once, also for a question on its way
         came, hold = [], threading.Event()

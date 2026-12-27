@@ -28,11 +28,12 @@ struct tried tried[USES]; static int ntried;     /* the oldest first; tried_lock
 pthread_mutex_t tried_lock = PTHREAD_MUTEX_INITIALIZER;
 void use_id_of(struct use u, use_id id)
 {
-    static const char *const f[] = { "service", "voice", "api", "effort", "language" }; struct buf b = { 0 }; char v[KEY_MAX], usual[100]; int part = part_of(u.as), from = entry_of(part, u.o);
+    struct buf b = { 0 }; char v[KEY_MAX], usual[100]; int part = part_of(u.as), from = entry_of(part, u.o);
     puts_(&b, u.as);
     put_json(&b, conf_str(from, "model", usual_of(part, u.o, "model", usual, sizeof usual), v, sizeof v));
     put_json(&b, service_url(&conf, u.o, v, sizeof v)); put_json(&b, service_key(u.o, v, sizeof v));
-    for (size_t i = 0; i < sizeof f / sizeof *f; i++) put_json(&b, conf_str(from, f[i], "", v, sizeof v));
+    put_json(&b, conf_str(from, "service", "", v, sizeof v));       /* (a live conversation's) */
+    for (int i = FIELDS_KNOWN; conf_fields[i]; i++) put_json(&b, conf_str(from, conf_fields[i], "", v, sizeof v));
     if (part == SAY) puts_(&b, speech_of(u.o)->way->id);
     crypto_blake2b(id, sizeof(use_id), (const uint8_t *)b.p, b.p ? b.n : 0);
     crypto_wipe(v, sizeof v); if (b.p) crypto_wipe(b.p, b.n);

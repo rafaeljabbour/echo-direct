@@ -27,7 +27,7 @@ What changed for people using the Echo, newest first. Details and measurements a
 - **"Unmute" goes back to the volume before**, and "volume eight" is confirmed as eight, not as eighty percent.
 - **"Take the milk off" with two kinds of milk on the list** gets told which two there are. Before, the Echo said that there was no milk.
 - **"Never mind" may get no answer.** When the AI had nothing to say, the Echo spoke of a fault.
-- Tried aloud on a real Echo with Claude: a ringing alarm and a ringing timer, tomorrow's alarm, sunset, Tokyo, what's playing, the lists. With ChatGPT and Gemini not yet.
+- Tried aloud on a real Echo with Claude: a ringing alarm and a ringing timer, tomorrow's alarm, sunset, Tokyo, what's playing, the lists. Parts of it with ChatGPT and Gemini too.
 
 ## 2026-12-27 — The settings page without eyes, without a mouse
 

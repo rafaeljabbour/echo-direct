@@ -1824,7 +1824,7 @@ static void heard_end(void)
 {
     const int lg = log_on(LOG_REQUESTS);                /* one look for the line's pieces */
     if (lg) fprintf(stderr, "end of request: heard here (talker %.1f dBFS, nothing within %.0f dB of it for %d ms; ",
-            mic_end.talker_db, micend_margin(mic_end.mode), micend_hold_ms(mic_end.mode));
+            mic_end.talker_db, micend_margin(mic_end.mode), mic_end.quiet * 10);
     if (lg && mic_end.vad_frames) fprintf(stderr, "Amazon's VAD heard no speech in %d of %d loud frames)\n", mic_end.vad_vetoed, mic_end.vad_frames);
     else if (lg) fprintf(stderr, "no VAD in the stream)\n");
     req_ending(PLUGIN_REQEND_HEARD_HERE);
@@ -2444,6 +2444,7 @@ static void send_out(const int16_t *pcm, size_t n, int sound)
     /* -D: the reply is our own sound too.  The echo canceller leaves a trace of it that the gain would bring up to
      * speech level (up to +36 dB), and the client would answer it as the talker */
     mic_gain.hold = sound || (core_duplex && atomic_load(&tts_on));
+    mic_end.listen_on = proto->listen_on && proto->listen_on();
     micend_run(&mic_end, pcm, n, mic_gain.hold);        /* the level as heard, before the gain; heard_end() acts on it */
     switch (wakeauto_run(&wake_auto, pcm, n, mic_gain.hold)) {      /* setting wake_sound "auto" */
     case WAKEAUTO_PAUSE:

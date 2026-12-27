@@ -2,6 +2,11 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-26 — A little longer to go on
+
+- **You are cut off less often when you pause in the middle of a sentence, and the answer comes as soon as before.** A pause of 0.7 seconds ended a request, though your words so far were still being written down.
+  Now the Echo listens until they are there, 1.25 seconds at most. On recordings of 330 people who thought while they spoke, 14 in 100 were cut off instead of 24.
+
 ## 2026-12-27 — The settings page stays reachable when connections hang
 
 - **Connections that send nothing, or only a byte now and then, no longer keep the settings page away.** The Echo serves

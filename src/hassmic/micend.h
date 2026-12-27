@@ -30,6 +30,7 @@ struct micend {
     float talker_db;                    /* the talker's level, dBFS */
     int heard, quiet;                   /* 10 ms frames: the talker so far; since the talker was last heard */
     int under;                          /* such frames with our own sound in them: the talker, or that sound's echo */
+    int listen_on;                      /* set by the caller: a pause does not end it yet.  micend_start: 0 */
     int ended;
     double acc; int acc_n;              /* the frame being summed */
     uint64_t at;                        /* the stream's sample index of the next sample */

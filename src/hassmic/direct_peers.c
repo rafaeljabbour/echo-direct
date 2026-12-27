@@ -82,7 +82,7 @@ static char *ask(const char *node, const struct buf *ask, int ms, const struct l
 {
     uint8_t key[32], id[8], nonce[NONCE], back[NONCE]; unsigned ip; char at[80], where[INET_ADDRSTRLEN], *text = NULL; int port = core_web_port;
     struct buf q = { 0 }, body = { 0 }, out = { 0 }; struct fault f; const char *t = getenv("HASSMIC_PEER_PORTS"), *p;     /* (tests: "node=port ...", all on one address) */
-    *why = "it is not there now";
+    *why = "it does not answer now";
     if (arb_member(node, id, &ip) || arb_derive(LABEL, key)) return NULL;
     if (t && (p = strstr(t, node)) && p[strlen(node)] == '=') port = atoi(p + strlen(node) + 1);
     inet_ntop(AF_INET, &(struct in_addr){ ip }, where, sizeof where); snprintf(at, sizeof at, "http://%s:%d", where, port);

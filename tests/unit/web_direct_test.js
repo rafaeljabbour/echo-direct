@@ -202,9 +202,9 @@ async function main() {
 
   // the timers of the other rooms: under the room's name, without buttons; one that was not reached is said to be so, and of one with nothing nothing
   const pasta = { number: 1, kind: 'timer', text: 'pasta', rings: false, snoozed: false, total_s: 600, left_s: 300, repeat: 'once', with: '' }, whole = (r) => (r && typeof r === 'object' ? (r.kids.length ? r.kids.map(whole).filter(Boolean).join(' ') : r.text) : r ? String(r) : '').trim();
-  const page = ctx.curPage; ctx.curPage = 'overview'; calls.length = 0; answer = [{ echo: 'Kitchen', timers: [pasta] }, { echo: 'Attic', why: 'it is not there now' }, { echo: 'Hall', timers: [] }];
+  const page = ctx.curPage; ctx.curPage = 'overview'; calls.length = 0; answer = [{ echo: 'Kitchen', timers: [pasta] }, { echo: 'Attic', why: 'it does not answer now' }, { echo: 'Hall', timers: [] }];
   ctx.d = { ...all(ai(works), part(works), part(works)), timers: [], known: 3 }; await run('dir = d, homeOthers()'); assert.deepEqual(calls.map((c) => c.slice(0, 2)), [['GET', '/api/direct-timers']]);
-  const card = run('homeTimers()'); assert.match(whole(card), /Nothing is planned here\..*Kitchen Pasta timer (5:00|4:59) rings at .*Attic What is set there is not known: it is not there now\./); assert.doesNotMatch(whole(card), /Hall/); assert.deepEqual(find(card, 'button').map((b) => b.text), ['Plan something…']);
+  const card = run('homeTimers()'); assert.match(whole(card), /Nothing is planned here\..*Kitchen Pasta timer (5:00|4:59) rings at .*Attic What is set there cannot be shown: it does not answer now\./); assert.doesNotMatch(whole(card), /Hall/); assert.deepEqual(find(card, 'button').map((b) => b.text), ['Plan something…']);
   calls.length = 0; answer = []; ctx.d = { ...ctx.d, known: 0 }; await run('dir = d, homeOthers()'); await run('homeOthers()'); assert.equal(calls.length, 1, 'an Echo alone asks nobody'); assert.match(whole(run('homeTimers()')), /Nothing is planned\. Say/); ctx.curPage = page; answer = null;
 
   // a coding agent: one line per system, which fetches this version's own program and brings the code; who is connected; and no line where the build is not published

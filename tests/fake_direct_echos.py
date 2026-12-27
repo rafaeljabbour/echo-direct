@@ -158,7 +158,7 @@ def main():
         fast = lambda e: json.loads(e.page.call("GET", "/api/direct")[2])["speed"]; d_ = use(a, "set_speed", echo="K\u00fcche", how="slower"); assert d_ == {"speed_percent": 85} and (fast(a), fast(b)) == (100, 85), (d_, fast(a), fast(b))
         d_ = use(a, "set_speed", echo="K\u00fcche", how="normal"); assert d_ == {"speed_percent": 100} == {"speed_percent": fast(b)}, d_
         d_ = use(a, "cancel_timer", echo="K\u00fcche", number=0); assert "error" not in d_ and not timers(b), d_
-        d_ = use(a, "set_timer", echo="Attic", seconds=60); assert "not there" in d_["error"] and not timers(a), d_
+        d_ = use(a, "set_timer", echo="Attic", seconds=60); assert "does not answer" in d_["error"] and not timers(a), d_
         print("ok   timers, the volume, the speed and the rest at the other Echo, by its room; what is wrong comes back in words")
         # ------------------------------------------------------------ the AI page's settings, taken over there
         kept = lambda e: json.load(open(os.path.join(e.dir, "direct.json"))); page = lambda e, body=None: json.loads(e.page.call("POST" if body else "GET", "/api/direct", *([body] if body else []))[2])
@@ -242,7 +242,7 @@ def main():
         print("ok   switched on with an old time and then told the right one: an Echo takes what another sends, and not what it was sent before")
         n = len(between); assert announce(a, "K\u00fcche")["said_at"] == ["K\u00fcche"]; once = [x for x, *_ in between[n:] if post(PORTS["echo-b"], x)[0] == 403]; assert once          # (what is taken once only, sent again)
         b.stop(); d_ = announce(a, "K\u00fcche"); assert d_["said_at"] == [] and d_["not_said_at"][0]["echo"] == "K\u00fcche" and d_["not_said_at"][0]["why"], d_
-        d_ = use(a, "list_timers"); assert d_["here"] == {"timers_and_reminders": []} and "not there" in d_["K\u00fcche"]["error"], d_; began = time.monotonic(); d_, = at_others(a); assert time.monotonic() - began < 6; assert d_["echo"] == "K\u00fcche" and "not there" in d_["why"] and "timers" not in d_, d_
+        d_ = use(a, "list_timers"); assert d_["here"] == {"timers_and_reminders": []} and "does not answer" in d_["K\u00fcche"]["error"], d_; began = time.monotonic(); d_, = at_others(a); assert time.monotonic() - began < 6; assert d_["echo"] == "K\u00fcche" and "does not answer" in d_["why"] and "timers" not in d_, d_
         open(os.path.join(b.dir, "direct-timers.json"), "w").write(json.dumps([{"number": 1, "reminder": 3, "days": 127, "total": 0, "due": int(time.time()) + 3, "text": "work"}]))
         b.start(ARB); together(a, b); print("ok   one that is not there, or off: the AI is told")
         assert [post(PORTS["echo-b"], x)[0] for x in once] == [403] * len(once); print("ok   what one Echo sent another is not taken a second time, after a restart neither")

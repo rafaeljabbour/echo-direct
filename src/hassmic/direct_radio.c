@@ -28,6 +28,7 @@
 #include "duck.h"
 #include "http.h"
 #include "statefile.h"
+#include "../third_party/monocypher.h"
 
 #define AGENT "hassmic"                     /* (they ask for the app's name; nothing about whose Echo it is) */
 #define LIST_MAX 12                         /* stations a search keeps */
@@ -102,7 +103,7 @@ void radio_home(char cc[3], char *town, size_t cap)
     cc[0] = town[0] = 0;
     if (t && !json_parse(&j, t, n)) { json_str(&j, json_get(&j, 0, "zone"), zone, sizeof zone); json_str(&j, json_get(&j, 0, "place"), town, cap); }
     json_free(&j);
-    if (t) { memset(t, 0, n); __asm__ volatile("" : : "r"(t) : "memory"); }         /* (the AIs' keys are in it) */
+    if (t) crypto_wipe(t, n);           /* (the AIs' keys are in it) */
     free(t);
     town[strcspn(town, ",")] = 0;
     if (zone[0]) clock_zone_country(zone, cc);

@@ -44,23 +44,24 @@ static int fresh_id(char id[17])            /* a word nothing had before: 0, or 
  * here), as "keys" has them.  0, or -1 and why in ERR */
 static int put_service(struct buf *b, const struct json *j, int obj, const char *who, struct buf *own, char *err, size_t cap)
 {
-    char url[256], model[100], key[KEY_MAX], label[20] = ""; int mine = json_get(j, obj, "own"), typed;
+    char url[256], model[100], key[KEY_MAX], label[20] = ""; int mine = json_get(j, obj, "own"), typed, rc = -1;
     if (conf_take(j, obj, "url", 1, url, sizeof url) || (url[0] && strncmp(url, "http://", 7) && strncmp(url, "https://", 8)) || strpbrk(url, "@?#")) {
         snprintf(err, cap, "%s: the address must start with https:// or http://", who); return -1; }
     if (!strncmp(url, "http://", 7) && !direct_home_url(url)) {     /* (as a calendar's and the phone's: direct_calendar.c, direct_phone.c) */
         snprintf(err, cap, "%s: an address outside your home network must start with https://, or everybody on the way could read the key and what is said", who); return -1; }
     if (conf_take(j, obj, "model", 1, model, sizeof model)) { snprintf(err, cap, "%s: that is not a model's name", who); return -1; }
-    if (conf_take(j, obj, "key", 1, key, KEY_MAX)) { snprintf(err, cap, "%s: that is not a key", who); return -1; }
+    if (conf_take(j, obj, "key", 1, key, KEY_MAX)) { snprintf(err, cap, "%s: that is not a key", who); goto out; }
     if (url[0]) put_pair(b, "url", url);
     if (model[0]) put_pair(b, "model", model);
-    if (!own || mine < 0) return 0;
+    if (!own || mine < 0) { rc = 0; goto out; }
     service_url(j, obj, url, sizeof url); typed = key[0] != 0;
     if (typed ? fresh_id(label) : conf_take(j, obj, "own", 1, label, sizeof label) || (!own_key(j, label, url, key, sizeof key) && !own_key(&conf, label, url, key, sizeof key))) {
-        snprintf(err, cap, "%s: its own key has to be typed again", who); return -1; }
+        snprintf(err, cap, "%s: its own key has to be typed again", who); goto out; }
     put_pair(b, "own", label);
-    puts_(own, ",{\"url\":"); put_json(own, url); put_pair(own, "own", label); put_pair(own, "key", key); puts_(own, "}");
+    puts_(own, ",{\"url\":"); put_json(own, url); put_pair(own, "own", label); put_pair(own, "key", key); puts_(own, "}"); rc = 0;
+out:
     crypto_wipe(key, sizeof key);
-    return 0;
+    return rc;
 }
 
 /* The keys of all that J uses: the one it brings, else the one the Echo has for that address, and OWN.  Others are forgotten */

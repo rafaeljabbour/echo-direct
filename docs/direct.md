@@ -263,7 +263,7 @@ calendar.** If it got out, make a new one where you found it.
 ## Other programs
 
 **AI** > **Other programs** > **Switch on…** lets a program use the Echo: speak, set timers, alarms and reminders, play the radio, change the volume, ask the weather and the senses, and announce at
-your other Echos. It cannot hear the room, start a Drop In, set a routine, or reach your phone, your lists or your connections.
+your other Echos. It cannot hear the room, start a Drop In, set a routine or anything that comes again by itself, or reach your phone, your lists or your connections.
 
 **The token is the key to all of it.** It goes over your network unencrypted, so do not open the port to the internet. **New token…** ends the old one.
 

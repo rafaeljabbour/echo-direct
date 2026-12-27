@@ -15,6 +15,7 @@ What changed for people using the Echo, newest first. Details and measurements a
 - **Plan something…** on the Overview has the repeats that a date can say. Every few hours, or an end, you set by voice; the list shows all of them.
 - The least is every 30 minutes, so a slip cannot make the Echo talk every few minutes for ever. If you go back to an older version, such an item comes once more, at its right time, and then no more;
   what repeats on days of the week is not touched. Another Echo has to be updated too before a repeat can be set at it from here.
+- **Only you set what comes again.** After an AI read a web page or a calendar, it cannot set such an alarm or reminder in that question: say it by itself. Another program cannot either.
 
 ## 2026-12-27 — BBC Radio 4 plays
 

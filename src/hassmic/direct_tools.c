@@ -67,8 +67,9 @@ static int can_drop_in(void) { return dropin_running() && dropin_enable(-1); }
 /* What lasts: it is kept and acts again by itself, in questions to come; or costs money and rings at a stranger's.  A program cannot have it done, and no AI after it read text from outside (tools_run) */
 typedef int lasts_fn(const struct json *j, int a);
 static int always(const struct json *j, int a) { (void)j; (void)a; return 1; }
-static int a_routine(const struct json *j, int a) { return json_bool(j, json_get(j, a, "carry_out"), 0); }
-static int of_a_routine(const struct json *j, int a) { char kind[12]; return json_str(j, json_get(j, a, "kind"), kind, sizeof kind) && !strcmp(kind, "routine"); }
+static int comes_again(const struct json *j, int a) { char r[8]; return json_str(j, json_get(j, a, "repeat"), r, sizeof r) && r[0] && strcmp(r, "once"); }
+static int a_routine(const struct json *j, int a) { return json_bool(j, json_get(j, a, "carry_out"), 0) || comes_again(j, a); }
+static int of_a_routine(const struct json *j, int a) { char kind[12]; return (json_str(j, json_get(j, a, "kind"), kind, sizeof kind) && !strcmp(kind, "routine")) || comes_again(j, a); }
 static int another(const struct json *j, int a) { char use[16]; return !json_str(j, json_get(j, a, "use"), use, sizeof use) || strcmp(use, "just tell me"); }
 static const struct tool { const char *name, *about, *params; int users, (*when)(void), there; tell_fn *tell; run_fn *run; kept_fn *kept; ask_fn *ask; ask_near_fn *ask_near; const char *instead; lasts_fn *lasts; int outside, asked; } tools[] = {
                                             /* users: enum tool_user, 0 for all; when: only while this is not 0, NULL always;
@@ -84,7 +85,7 @@ static const struct tool { const char *name, *about, *params; int users, (*when)
       "{\"type\":\"object\",\"properties\":{" AT REPEAT ","
       "\"label\":{\"type\":\"string\",\"description\":\"What it is for, in a word or two. Leave out if not said\"},"
       "\"play\":{\"type\":\"string\",\"description\":\"Only if they want to wake to the radio: the station's name (CBC Radio One Toronto) or one kind of music. Say the station of the result. "
-      "Another station later is a new alarm in place of this one\"}},\"required\":[\"at\"]}", 0, NULL, 1, .ask = plans_alarm },
+      "Another station later is a new alarm in place of this one\"}},\"required\":[\"at\"]}", 0, NULL, 1, .ask = plans_alarm, .lasts = comes_again },
     { "ringing", "For the alarm or timer that rings now, or rang when the user began to speak: stop ends the ring, snooze lets an alarm ring again a little later. "
       "An alarm that repeats still comes on its next day. cancel_timer would delete it.",
       "{\"type\":\"object\",\"properties\":{\"do\":{\"type\":\"string\",\"enum\":[\"stop\",\"snooze\"]},"

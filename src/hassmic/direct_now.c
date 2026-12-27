@@ -33,7 +33,7 @@ static void add(struct some *all, const struct some *s) { if (!all->n) *all = *s
 
 void now_show(void)
 {
-    struct some waits = { 0 }, works = { 0 }; char marked[OWN_MAX] = "", quiet[OWN_MAX] = "", n[12];
+    struct some waits = { .n = 0 }, works = { .n = 0 }; char marked[OWN_MAX] = "", quiet[OWN_MAX] = "", n[12];
     pthread_mutex_lock(&lock);
     for (int i = 0; i < MCP_CONNS; i++) if (told[i].by[0] && held_there(told[i].by)) { add(&waits, &told[i].waits); add(&works, &told[i].works); }
     if (waits.n == 1) own_say(marked, sizeof marked, OWN_NOW_WAITS, waits.first, NULL);

@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <unistd.h>
 #include "clock.h"
 #include "direct_limit.h"
 #include "direct_wire.h"
@@ -112,6 +113,14 @@ void models_want(const char *base, const struct model_list *how, const char *key
         if (pthread_create(&t, NULL, reader, a)) { crypto_wipe(a, sizeof *a); free(a); } else { pthread_detach(t); l->reading = 1; }
     }
     pthread_mutex_unlock(&lock);
+}
+
+void models_wait(const char *base, int ms, const volatile int *stop)
+{
+    for (long long end = limit_now() + ms; limit_now() < end && !stop_is(stop); usleep(10000)) {
+        pthread_mutex_lock(&lock); const struct list *l = list_of(base); int reading = l && l->reading; pthread_mutex_unlock(&lock);
+        if (!reading) return;
+    }
 }
 
 /* ---------------------------------------------------------------- what it says */

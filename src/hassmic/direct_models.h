@@ -10,6 +10,8 @@
 struct model_list { const char *cut, *path, *before, *auth, *const *headers, *id; const struct model_list *voices; };
 /* The list of the service at BASE is wanted: read now if it is older than a day, or FRESH: in any case */
 void models_want(const char *base, const struct model_list *l, const char *key, int fresh);
+/* until the list that is being read for BASE is there or could not be read, at most MS, and only while *STOP is 0 */
+void models_wait(const char *base, int ms, const volatile int *stop);
 void models_put(struct buf *b, const char *base);      /* for the settings page: {reading, models: [{id, title, ends, created, does}], voices: [{id, title}]}, voices only where it lists some.  title, ends, created and does only where the service says so */
 
 enum { DOES_THINK = 1, DOES_LIVE = 2, DOES_OTHER = 4, DOES_LISTEN = 8, DOES_SPEAK = 16 };

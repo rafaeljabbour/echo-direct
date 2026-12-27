@@ -78,6 +78,7 @@ void spare_it(struct use u, int no)  /* U answered without NO */
 /* ---------------------------------------------------------------- another model or voice for one that is gone */
 
 #define MODELS_TRIED 4
+#define LIST_MS 2000                /* a service that says no answers at once: its list too, or what was known has to do */
 /* ONE with O's names.  Where its service does not have the model or the voice, with another: a retired name must not make the
  * Echo deaf, mute or without an answer.  What went well is in `names_took` for did_go */
 enum trouble with_names(int part, int o, enum trouble (*one)(int o, const struct names *n, void *arg), void *arg)
@@ -87,7 +88,7 @@ enum trouble with_names(int part, int o, enum trouble (*one)(int o, const struct
     char seen[MODELS_TRIED][100], base[256], key[KEY_MAX], why[sizeof fault_said]; int models = 1, owns = part == SAY && own_voice(o, own.voice);
     memcpy(seen[0], n.model, sizeof seen[0]);
     enum trouble t = one(o, owns ? &own : &n, arg), first = t; snprintf(why, sizeof why, "%s", fault_said);
-    if (t == T_MODEL) { models_want(service_url(&conf, o, base, sizeof base), model_list_of(o), service_key(o, key, sizeof key), 1); crypto_wipe(key, sizeof key); }     /* (for the next time) */
+    if (t == T_MODEL) { models_want(service_url(&conf, o, base, sizeof base), model_list_of(o), service_key(o, key, sizeof key), 1); crypto_wipe(key, sizeof key); models_wait(base, LIST_MS, stopper); }     /* (what was known may be a day old, and name others that are gone too) */
     for (;;) {
         if (t == T_MODEL && models < MODELS_TRIED) {
             char *next = seen[models]; int found = 0, last = 0;

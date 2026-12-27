@@ -32,13 +32,13 @@ class OpenAI(Service):
     def __init__(self, key="K-openai-1"):
         self.key, self.echo, self.sessions, self.script, self.lists = key, None, [], [], 0
         self.models, self.hears, self.says, self.voices, self.older = {HEARS: None, SAYS: None, "gpt-6-mini": None}, {HEARS}, {SAYS}, set(CATALOG["speak"]["voices"]), set()
-        self.voice, self.refuse, self.list_status = tone(0.25), None, 200
+        self.voice, self.refuse, self.list_status = tone(0.25), None, 200; self.list_s = 0
         self.serve([web.get("/v1/realtime", self.realtime), web.get("/v1/models", self.list), web.post("/v1/audio/transcriptions", self.hear), web.post("/v1/audio/speech", self.old)])
         self.url = f"http://{CLOUD}:{self.port}/v1"
 
     async def old(self, req): self.echo.seen.append(("old", "openai", None, now())); return web.json_response({"error": fault("unknown_url", "Unknown request URL")}, status=404)
     async def list(self, req):
-        assert req.headers["Authorization"] == f"Bearer {self.key}"; self.lists += 1
+        assert req.headers["Authorization"] == f"Bearer {self.key}"; self.lists += 1; await asyncio.sleep(self.list_s)
         return web.json_response({"object": "list", "data": [{"id": m, "object": "model", "created": 1700000000 + i, "owned_by": "openai", "shutdown_date": day} for i, (m, day) in enumerate(self.models.items())]}, status=self.list_status)
     async def hear(self, req):
         f = [(p.name, p.filename or (await p.read()).decode()) async for p in await req.multipart()]; d = dict(f); self.echo.seen.append(("heard", "openai", d, now()))
@@ -198,8 +198,8 @@ def names(port):
         s.says.add("tomorrow-9"); s.voices.add("zoe"); echo.conf["speak"] = {"model": "tomorrow-9", "voice": "zoe"}; s.hears.add("ear-9"); echo.conf["listen"] = {"model": "ear-9"}; echo.configure(); assert ask() == (["tomorrow-9"], ["ear-9"]) and at() == "zoe"
         yield "a model and a voice nobody here has heard of work by their names alone"
         next_ = re.sub(r"\d[\d.]*", "77", SAYS); hears = HEARS + "-77"
-        s.models = {"gpt-6-mini": None, "gpt-realtime-whisper": None, next_ + "-old": "2099-01-01", next_: None, hears: None}; s.says, s.hears = {next_}, {hears}; echo.conf.update(speak={}, listen={}); echo.configure(); ask(); assert ask() == ([next_], [hears]), how(echo)
-        yield "the suggested ones are gone as well: the likest that the service lists"
+        s.models = {"gpt-6-mini": None, "gpt-realtime-whisper": None, next_ + "-old": "2099-01-01", next_: None, hears: None}; s.says, s.hears = {next_}, {hears}; echo.conf.update(speak={}, listen={}); echo.configure(); s.list_s = 0.3; said, was = ask(); assert set(said) == {SAYS, next_} and set(was) == {HEARS, hears}, (said, was); s.list_s = 0; assert ask() == ([next_], [hears]), how(echo)
+        yield "the suggested ones are gone as well: the likest that the service lists now, in the same question, not one of those it had"
         s.models = {"x-ear": "2020-01-01", hears: None, "x-say": "2099-02-26", next_: None, SAYS: None}; s.says |= {"x-say", SAYS}; s.hears |= {"x-ear"}; echo.conf.update(speak={"model": "x-say"}, listen={"model": "x-ear"}); echo.configure(); n = s.lists; echo.again()
         echo.until(lambda: s.lists > n, "the list"); time.sleep(0.3); assert ask() == (["x-say"], [hears]); d = how(echo); assert d[1]["now"]["ends"] == "2099-02-26" and d[2]["now"] == {"model": hears}, d
         yield "a model past its last day is not asked for any more; one that has a day is, and the page knows it"

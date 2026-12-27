@@ -10,6 +10,7 @@ from webclient import SLOW, req
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PORT = 26830; WEB = PORT + 1
 OPEN = {"/api/hello"}                                   # what anybody may ask: the Echo's name and key, for the login page
+OWN = {"direct-usage", "direct-tried"}                   # what the Echo writes by itself: its questions counted, and which service answered
 PLACES = 8                                              # as many connections web.c serves at a time
 
 
@@ -62,7 +63,7 @@ def main():
         assert echo.proc.poll() is None, f"{what}: the Echo died"
         st, _, body = req(WEB, "GET", "/api/hello"); assert st == 200 and json.loads(body)["name"], (what, st)
         assert "Fine." in echo.ask()[1], what
-        now = kept(); same = {n for n in was if n != "direct-usage" and now.get(n) != was[n]}; assert not same, f"{what}: written: {same}"
+        now = kept(); same = {n for n in was if n not in OWN and now.get(n) != was[n]}; assert not same, f"{what}: written: {same}"
     try:
         assert "Fine." in echo.ask()[1]; was = kept(); before = fds()
         ports = doors(echo.proc.pid); assert WEB in ports and len(ports) > 1, ports

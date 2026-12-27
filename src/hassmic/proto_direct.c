@@ -829,9 +829,10 @@ static void *worker(void *arg)
             unsigned run = run_gen; int quiet = alone, on = goes_on() && draft.gen == run_gen && mic_open && early_good();
             const char *no = draft.t ? "its words were not found out" : core_may_stop() ? "there is something that a \"stop\" would be for" : NULL; if (on && !no) put(&pcm, mic.p, mic.n);
             pthread_mutex_unlock(&core_lock);
-            if (on && !no) no = pcm.bad || !*word_start(draft.text) ? "it has no words" : hushed((const int16_t *)pcm.p, draft.n, pcm.n / 2) ? NULL : "something was heard after it";
+            char how[120] = "";
+            if (on && !no) no = pcm.bad || !*word_start(draft.text) ? "it has no words" : hushed((const int16_t *)pcm.p, draft.n, pcm.n / 2, how) ? NULL : "something was heard after it: ";
             buf_free(&pcm);
-            if (on && no) LOGT(LOG_REQUESTS, "direct: no answer is begun at the pause: %s\n", no);
+            if (on && no) LOGT(LOG_REQUESTS, "direct: no answer is begun at the pause: %s%s\n", no, how);
             if (on && !no) {
                 pthread_mutex_lock(&core_lock); early_on = EARLY_ANSWER; pthread_mutex_unlock(&core_lock);
                 unsure.is = 1; unsure.run = run; unsure.words = draft.text; run_pace.end = limit_now(); with = "an answer at a pause";      /* (the request would have ended about now) */

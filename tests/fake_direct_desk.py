@@ -350,7 +350,7 @@ def main(part):
             quiet(); echo.seen.clear(); a = []; many = ["Login", "Search"]
             for i, qs in enumerate(([DB, ("Which color?", ["Blue", "Red"], False)], [("Which parts?", many, True)], [("Is " + "x " * 80 + "right?", many, False)], [(f"Is {SECRET} the key?", many, False)], [("Which one?", ["src/a/b.py", "src/a/c.py"], False)], [("Run `rm -rf x`?", many, False)], [("Only one?", ["Yes"], False)], [("Remove /srv/photos and all in it?", many, False)])):
                 window(a, *qs, cwd=f"/home/dev/p{i}", session=f"p{i}").join(5); heard(f"The agent in p{i} asks you something. That waits at your screen.")
-            assert a == [{}] * 7 and not [s for s in echo.said() if "asks:" in s or "take" in s] and SECRET not in json.dumps(echo.seen, default=str), echo.said()
+            assert a == [{}] * 8 and not [s for s in echo.said() if "asks:" in s or "take" in s] and SECRET not in json.dumps(echo.seen, default=str), echo.said()
             yield "several questions, several answers, one too long, one with a key, code or paths, and one without a choice: the screen's, and said to be there"
             quiet(); echo.seen.clear(); fails = lambda s, why, d="/home/dev/mill": tells("StopFailure", s, d, error=why, last_assistant_message=f"API Error {SECRET}")
             for s in ("m1", "m2", "m3"): tells("UserPromptSubmit", s, "/home/dev/mill"); fails(s, "rate_limit")

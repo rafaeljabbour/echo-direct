@@ -170,7 +170,7 @@ RETRY_MAX = 4           # more failing at once than load makes (at most 2 a run 
 # CI's runners, 2026-12-26; build/test-logs/times.json has every run's, to bring these up to date.  One missing counts as
 # DEFAULT_SECS
 DURATIONS = {
-    "direct": 231, "plugins-request": 217, "improv": 210, "plugins": 201, "direct-desk": 46, "plugins-sync": 148, "direct-memory": 140,
+    "direct": 231, "plugins-request": 217, "improv": 210, "plugins": 201, "direct-desk": 58, "plugins-sync": 148, "direct-memory": 140,
     "web": 137, "direct-echos": 131, "direct-live-openai": 126, "direct-live-gemini": 120, "wifi": 98,
     "plugins-selftest": 97, "plugins-net": 96, "screen": 96, "zigbee-z2m": 87, "plugins-call": 82, "arb-window": 80,
     "direct-ai": 80, "zigbee": 79, "wifi-roam": 78, "direct-along": 77, "ma-api": 76, "screen-9": 75,

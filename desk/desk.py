@@ -4,10 +4,12 @@
     agent --asks, is done-->  desk  --"say"-->  the speaker         (the speaker is an MCP server: Echo Direct's "Other programs")
     agent <--allow, a task--  desk  <--tools--  the speaker's AI    (desk is an MCP server: a "Connection" there)
 
-    python desk.py setup      finds the Echo, writes the hooks into your coding tool's settings after asking, and runs
-    python desk.py            runs
-    python desk.py work DIR   lets a voice hand tasks to the agent of that project (off until then); "work off" ends it
-    python desk.py remove     takes the hooks out again
+The Echo's page gives one line to paste (AI > Coding agents).  It fetches this file and runs `connect`, which shows what it adds to your
+coding tool's settings, asks once, and does the rest: the Echo and the desk get each other's token, and the desk runs without a window
+and starts with the computer.  After that, with `desk` in ~/.echo-desk:
+
+    desk work DIR   lets a voice hand tasks to the agent of that project (off until then); "work off" ends it
+    desk remove     takes all of it off this computer again
 
 The speaker knows no coding tool, and desk knows of the speaker only its tool "say".  A coding tool is one entry in TOOLS.
 
@@ -21,11 +23,12 @@ Many agents work at once.  So the room hears of a project, which is a repository
 at a time, and "done" once, when nothing has worked there for a short while.
 
 Python 3.8 or later, nothing to install.  docs/wiki/Coding-agents.md"""
-import argparse, json, os, re, secrets, select, shutil, signal, socket, subprocess, sys, threading, time, urllib.request
-from concurrent.futures import ThreadPoolExecutor
+import argparse, json, os, re, secrets, select, shutil, signal, socket, subprocess, sys, threading, time, urllib.error, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HOME = os.path.join(os.path.expanduser("~"), ".echo-desk")
+NAME = os.environ.get("DESK_NAME", "echo-desk")             # what starts it with the computer is called so (the tests have a name of their own)
+QUIET = {"creationflags": 0x08000000} if os.name == "nt" else {}      # CREATE_NO_WINDOW: the desk has no window, and what it starts opens none
 DEFAULTS = {"port": 28940, "wait_s": 90, "lock_s": 600, "away_after_s": 60, "settle_s": 30, "silent_s": 1800, "work": False, "projects": {}, "read_back": True, "tools": {},
             "voice_may_allow": ["npm test", "npm run (test|lint|build)", "pytest", "make( test| check)?", "cargo (test|build|check)", "git (status|diff|log)"]}
 CONF = {}
@@ -42,11 +45,18 @@ def log(*words): sys.stderr.write(" ".join([time.strftime("%H:%M:%S"), "desk:", 
 
 
 def load(path):
-    CONF.clear(); CONF.update(json.loads(json.dumps(DEFAULTS)), file=path); CONF.update(json.load(open(path, encoding="utf-8")))
-    for name, p in list(CONF["projects"].items()):
+    """The settings, all at once: the desk reads them anew while it runs"""
+    new = {**json.loads(json.dumps(DEFAULTS)), "file": path, **json.load(open(path, encoding="utf-8"))}
+    for name, p in list(new["projects"].items()):
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 _.-]{0,39}", name): sys.exit(f"desk: a project's name is letters and digits, at most 40: {name!r}")
-        CONF["projects"][name] = {"tool": "claude", **(p if isinstance(p, dict) else {"path": p})}
-        if CONF["projects"][name]["tool"] not in TOOLS: sys.exit(f"desk: {name}: no such tool, there are {', '.join(TOOLS)}")
+        new["projects"][name] = {"tool": "claude", **(p if isinstance(p, dict) else {"path": p})}
+        if new["projects"][name]["tool"] not in TOOLS: sys.exit(f"desk: {name}: no such tool, there are {', '.join(TOOLS)}")
+    if "speaker" in new and "from" not in new:              # the speaker's address: nobody else is the speaker, whatever token they have
+        host = re.sub(r"^\w+://|[:/].*$", "", new["speaker"]["url"])
+        try: new["from"] = socket.gethostbyname(host)
+        except OSError: sys.exit(f"desk: I cannot find the Echo by its name, {host}. Connect again with a line from its page.")
+    CONF.update(new)
+    for k in [k for k in CONF if k not in new]: del CONF[k]
 
 
 def save(conf, path):
@@ -136,12 +146,19 @@ def program(tool):
 
 # ---------------------------------------------------------------- the room
 
+def speaker(method, params, token=None):
+    """One request at the Echo's door for programs: what it answers.  OSError: it was not reached.  ValueError: it says no, and why"""
+    s = CONF["speaker"]; body = {"jsonrpc": "2.0", "id": 1, "method": method, "params": params}
+    try:
+        with urllib.request.urlopen(urllib.request.Request(s["url"], json.dumps(body).encode(), {"Authorization": "Bearer " + (token or s["token"]), "Content-Type": "application/json"}), timeout=8) as r: j = json.load(r)
+    except urllib.error.HTTPError as e: raise ValueError({401: "it does not take this token", 404: "its Other programs is switched off"}.get(e.code, f"it answers {e.code}"))
+    if not isinstance(j, dict) or "result" not in j: raise ValueError(str((j.get("error") or {}).get("message") if isinstance(j, dict) else j))
+    return j["result"]
+
+
 def say(message):
     """True: the speaker took it.  False: it is off, cannot be reached, or on do not disturb, and then nobody is asked by voice"""
-    s = CONF["speaker"]; body = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "say", "arguments": {"message": message[:300]}}}
-    try:
-        with urllib.request.urlopen(urllib.request.Request(s["url"], json.dumps(body).encode(), {"Authorization": "Bearer " + s["token"], "Content-Type": "application/json"}), timeout=5) as r: out = json.load(r)["result"]
-        why = out["content"][0]["text"] if out["isError"] else ""
+    try: out = speaker("tools/call", {"name": "say", "arguments": {"message": message[:300]}}); why = out["content"][0]["text"] if out["isError"] else ""
     except (OSError, KeyError, ValueError) as e: why = repr(e)
     log("the speaker did not say it:", why) if why else log("said in the room")
     return not why
@@ -316,7 +333,7 @@ def start(project, task, session):
     if why: return why
     try:
         proc = subprocess.Popen(program(p["tool"]) + tool["argv"](session), cwd=p["path"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, encoding="utf-8", errors="replace",
-                                **({"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt" else {"start_new_session": True}))
+                                **({"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP | QUIET["creationflags"]} if os.name == "nt" else {"start_new_session": True}))
     except OSError as e: log(f"could not start the agent in {project}: {e}"); return "its program could not be started on the computer"
     run = runs[project] = {"project": project, "tool": p["tool"], "proc": proc, "session": session, "since": time.strftime("%H:%M"), "said": "", "error": False, "refused": 0, "stopped": False}
     sessions[project] = {"id": session, "tool": p["tool"], "idle": False}
@@ -344,7 +361,7 @@ def follow(run):
 def halt(run):
     """Ends a run and what it started (Claude Code ends its commands itself when it is told to end, code.claude.com/docs/en/headless)"""
     try:
-        if os.name == "nt": subprocess.run(["taskkill", "/PID", str(run["proc"].pid), "/T", "/F"], capture_output=True)
+        if os.name == "nt": subprocess.run(["taskkill", "/PID", str(run["proc"].pid), "/T", "/F"], capture_output=True, **QUIET)
         else: os.killpg(run["proc"].pid, signal.SIGTERM)
     except OSError: pass
 
@@ -486,11 +503,14 @@ class Desk(BaseHTTPRequestHandler):
         if self.path == "/mcp":                             # the speaker, from the home network: by its token, and from its address
             if not secrets.compare_digest(self.headers.get("Authorization", "").encode(), ("Bearer " + CONF["token"]).encode()): return self.refuse(401)
             if CONF["from"] not in ("*", self.client_address[0]): log(f"refused: {self.client_address[0]} has the token and is not the speaker ({CONF['from']})"); return self.refuse(403)
-        elif not self.path.startswith("/hook/") or tool not in TOOLS or self.client_address[0] != "127.0.0.1" or not secrets.compare_digest(key.encode(), CONF["hook_key"].encode()): return self.refuse(404)
+        elif not self.path.startswith("/hook/") or tool not in (*TOOLS, "desk") or self.client_address[0] != "127.0.0.1" or not secrets.compare_digest(key.encode(), CONF["hook_key"].encode()): return self.refuse(404)
         try: j = json.loads(self.rfile.read(max(0, int(self.headers.get("Content-Length") or 0))) or b"{}")
         except ValueError: return self.refuse(400)
         if not isinstance(j, dict): return self.give(403, {})
         if self.path == "/mcp": return self.give(*mcp(j))
+        if tool == "desk":                                  # the desk's own commands: whether the Echo has read its tools, and that it is to end
+            self.give(200, {"read": bool(state.get("read"))})
+            return j.get("stop") and threading.Thread(target=lambda: (time.sleep(0.3), leave(), os._exit(0))).start()
         what = TOOLS[tool]["read"](j); cwd = str(j.get("cwd") or ""); project = project_of(cwd); session = str(j.get("session_id") or "")
         if not re.fullmatch(r"\w[\w-]{0,99}", session): session = None      # (it is an argument of a program later)
         with lock:
@@ -502,22 +522,36 @@ class Desk(BaseHTTPRequestHandler):
         self.give(200, {})
 
 
+def stay():
+    """The Echo knows where the desk is and what its tools are: it is told at the start, when this computer has another address, and when the tools
+    are others (a project was added).  The settings are read anew when their file changes"""
+    told = None; stamp = os.stat(CONF["file"]).st_mtime
+    while True:
+        try:
+            if os.stat(CONF["file"]).st_mtime != stamp: stamp = os.stat(CONF["file"]).st_mtime; load(CONF["file"]); log("the settings were read anew")
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s: s.connect((CONF["from"], 9)); now = s.getsockname()[0], json.dumps(tools())      # (sends nothing: which of our addresses leads there)
+            if now != told and CONF["speaker"]["token"]: speaker("connect", {"port": CONF["port"]}); told = now; state["untold"] = None; log(f"the Echo knows where the desk is: {now[0]}")
+        except (OSError, ValueError, SystemExit) as e:
+            if state.get("untold") != str(e): state["untold"] = str(e); log("the Echo was not told where the desk is:", e)
+        time.sleep(5)
+
+
 def serve():
-    host = re.sub(r"^\w+://|[:/].*$", "", CONF["speaker"]["url"])
-    try: CONF.setdefault("from", socket.gethostbyname(host))
-    except OSError: sys.exit(f"desk: I cannot find the Echo by its name, {host}. Run setup again, or put its address into {CONF['file']}")
     server = ThreadingHTTPServer((CONF.get("listen", "0.0.0.0"), CONF["port"]), Desk); server.daemon_threads = True; server.handle_error = lambda *a: None      # (a tool that hangs up is no news)
-    threading.Thread(target=server.serve_forever, daemon=True).start(); threading.Thread(target=settle, daemon=True).start()
+    for work in server.serve_forever, settle, stay: threading.Thread(target=work, daemon=True).start()
     log(f"listening on {CONF['port']}: the agents of {', '.join(TOOLS)} from this computer, the speaker from {CONF['from']}; work by voice: {', '.join(CONF['projects']) if CONF['work'] and CONF['projects'] else 'off'}")
     return server
+
+
+def leave():
+    for run in list(runs.values()): run["stopped"] = True; halt(run)      # what was started by voice does not go on without the desk
 
 
 def forever():
     try:
         while True: time.sleep(3600)
     except KeyboardInterrupt: pass
-    finally:
-        for run in list(runs.values()): run["stopped"] = True; halt(run)      # what was started by voice does not go on without the desk
+    finally: leave()
 
 
 # ---------------------------------------------------------------- setup
@@ -536,83 +570,138 @@ def hooked(settings, tool, on):
     return out, lines
 
 
-def rewrite(tool, path, on, ask):
-    """The desk's hooks into the settings file at PATH, or out of it: shown first, and a copy of the file as it was is kept beside it"""
+def planned(tool, path, on):
+    """What becomes of the settings file at PATH with the desk's hooks in it, or out of it: said here, and returned to be written.  None: nothing to do"""
     name = TOOLS[tool]["name"]
     try: old = json.load(open(path, encoding="utf-8")) if os.path.exists(path) else {}
-    except ValueError: print(f"  {name}: {path} is not valid JSON, so I leave it alone."); return False
+    except ValueError: print(f"  {name}: {path} is not valid JSON, so I leave it alone."); return None
     new, lines = hooked(old, tool, on)
-    if new == old: print(f"  {name}: {'the hooks are there already' if on else 'no hooks of the desk'} in {path}"); return on
-    if on: print(f"  {name}: these lines would be added to \"hooks\" in {path}\n" + "\n".join(lines))
-    else: print(f"  {name}: the desk's hooks would be taken out of {path}")
+    if new == old: print(f"  {name}: {'the hooks are there already' if on else 'no hooks of the desk'} in {path}"); return None
+    if on: print(f"  {name}: these lines are added to \"hooks\" in {path}\n" + "\n".join(lines))
+    else: print(f"  {name}: the desk's hooks are taken out of {path}")
     if os.path.exists(path): print(f"  A copy of the file as it is now: {path}.before-desk")
-    if not ask(f"  Change the file? [y/N] ").strip().lower().startswith("y"): print("  Left as it is."); return False
+    return new
+
+
+def write(path, new):
     if os.path.exists(path): shutil.copyfile(path, path + ".before-desk")
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path + ".new", "w", encoding="utf-8") as f: json.dump(new, f, indent=2); f.write("\n")
-    os.replace(path + ".new", path); print(f"  Written. {TOOLS[tool]['then'] if on else ''}"); return True
+    os.replace(path + ".new", path)
 
 
-def find_echos():
-    """The Echos on this network: (address, name).  Each address of the computer's own network is asked for the page's greeting, which needs no login"""
-    net = os.environ.get("DESK_NET")                        # another network to look in, for the tests
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
-        try: net or s.connect(("192.0.2.1", 9)); net = net or s.getsockname()[0].rsplit(".", 1)[0]      # (sends nothing: it only tells which of our addresses leads out)
-        except OSError: return []
-    def hello(i):
-        try:
-            with urllib.request.urlopen(f"http://{net}.{i}:28931/api/hello", timeout=0.7) as r: j = json.load(r)
-            return f"{net}.{i}", " ".join(str(j.get(k) or "") for k in ("note", "name") if j.get(k)) if "pub" in j else None
-        except (OSError, ValueError, AttributeError): return None
-    with ThreadPoolExecutor(64) as pool: return [e for e in pool.map(hello, range(1, 255)) if e and e[1]]
+def command(*more):
+    """This program as it was started, and what is needed to start it again"""
+    return [sys.executable, os.path.abspath(__file__), "-c", CONF["file"], *more]
 
 
-def speaker_takes(url, token):
-    """Whether the Echo's door for programs is open for TOKEN: "" or why not"""
-    try: urllib.request.urlopen(urllib.request.Request(url, b'{"jsonrpc":"2.0","id":1,"method":"ping"}', {"Authorization": "Bearer " + token, "Content-Type": "application/json"}), timeout=5).read(); return ""
-    except urllib.error.HTTPError as e: return {404: "Other programs is not switched on there yet", 401: "it does not take this token"}.get(e.code, f"it answers {e.code}")
-    except OSError as e: return f"I cannot reach it ({e})"
+def background(on):
+    """The desk runs without a window, now and whenever the computer starts; or it does so no longer.  How, in a few words"""
+    argv = command("run"); log_to = os.path.join(os.path.dirname(CONF["file"]), "desk.log"); run = lambda *a: subprocess.run(a, capture_output=True, **QUIET).returncode == 0
+    def file(path, text):
+        if not on: return os.path.exists(path) and os.remove(path)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f: f.write(text)
+    if os.name == "nt":                                     # pythonw has no window; what it would print goes to desk.log (main)
+        import winreg
+        windowless = os.path.join(os.path.dirname(sys.executable), "pythonw.exe"); argv[0] = windowless if os.path.exists(windowless) else argv[0]
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run", 0, winreg.KEY_SET_VALUE) as k:
+            if on: winreg.SetValueEx(k, NAME, 0, winreg.REG_SZ, subprocess.list2cmdline(argv))
+            else:
+                try: winreg.DeleteValue(k, NAME)
+                except OSError: pass
+        if on: subprocess.Popen(argv, creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP, close_fds=True)
+        return f'the entry "{NAME}" among the programs that Windows starts for you (Run, in your part of the registry)'
+    if sys.platform == "darwin":
+        import plistlib
+        path = os.path.expanduser(f"~/Library/LaunchAgents/{NAME}.plist"); run("launchctl", "bootout", f"gui/{os.getuid()}/{NAME}")
+        file(path, plistlib.dumps({"Label": NAME, "ProgramArguments": argv, "RunAtLoad": True, "StandardErrorPath": log_to}).decode())
+        if on: run("launchctl", "bootstrap", f"gui/{os.getuid()}", path)
+        return path
+    path = os.path.expanduser(f"~/.config/systemd/user/{NAME}.service"); quoted = " ".join(f'"{a}"' for a in argv)
+    if shutil.which("systemctl") and run("systemctl", "--user", "show-environment"):
+        if not on: run("systemctl", "--user", "disable", "--now", NAME)
+        file(path, f"[Unit]\nDescription=desk: your coding agents and the Echo in the room\n\n[Service]\nExecStart={quoted}\nStandardError=append:{log_to}\nRestart=on-failure\n\n[Install]\nWantedBy=default.target\n")
+        run("systemctl", "--user", "daemon-reload")
+        if on: run("systemctl", "--user", "enable", NAME); run("systemctl", "--user", "restart", NAME)
+        return path
+    path = os.path.expanduser(f"~/.config/autostart/{NAME}.desktop"); file(path, f"[Desktop Entry]\nType=Application\nName=desk\nExec={quoted}\n")
+    if on: subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=open(log_to, "a"), start_new_session=True)
+    return path
 
 
-def setup(args, ask=input):
+def desk(what, port=None, key=None):
+    """A word with the desk that runs on this computer: what it answers, or None when there is none"""
+    try:
+        r = urllib.request.Request(f"http://127.0.0.1:{port or CONF['port']}/hook/desk/{key or CONF['hook_key']}", json.dumps(what).encode(), {"Content-Type": "application/json"})
+        return json.load(urllib.request.urlopen(r, timeout=3))
+    except (OSError, ValueError): return None
+
+
+def tools_here(args):
+    """The coding tools on this computer, each with its settings file"""
+    return dict(h.split("=", 1) for h in args.hooks) or {t: TOOLS[t]["hooks"]() for t in TOOLS if shutil.which(TOOLS[t]["program"])}
+
+
+def yes(question):
+    """The one question before anything changes.  Nobody at the keyboard: no"""
+    try: return input(question).strip().lower().startswith("y")
+    except EOFError: return False
+
+
+def connect(args):
+    """All of the setup, from the line that the Echo's page gives: what changes is shown, asked for once, and done"""
+    at, code = (args.what + ["", ""])[:2]; at = re.sub(r"^\w+://|/.*$", "", at); at = at if ":" in at else at + ":28931"
+    if not code: sys.exit("desk: connect takes the Echo's address and the code from its page (AI > Coding agents)")
     path = args.config; old = json.load(open(path, encoding="utf-8")) if os.path.exists(path) else {}
-    print("1. The Echo")
-    at = args.echo
-    if not at:
-        print("  Looking for it on this network...", flush=True); found = find_echos()
-        for i, (a, name) in enumerate(found): print(f"  {i + 1}. {name} at {a}")
-        at = found[0][0] if len(found) == 1 else found[int(ask("  Which one? ") or 1) - 1][0] if found else ask("  I found none. Its address (as in the address of its settings page): ").strip()
-    at = re.sub(r"^\w+://|/.*$", "", at); at = at if ":" in at else at + ":28931"; url = f"http://{at}/mcp"
-    print(f"  Open its page: http://{at}/#/ai\n  Switch 1 of 2: AI > Other programs > Switch on...  Copy the token: it starts with echo_")
-    token = (old.get("speaker") or {}).get("token") if (old.get("speaker") or {}).get("url") == url else None
-    while not token or speaker_takes(url, token):
-        if token: print(f"  Not yet: {speaker_takes(url, token)}.")
-        token = ask("  Paste the token here: ").strip()
-    print("  The Echo takes it.")
-    conf = {"port": DEFAULTS["port"], "token": "desk_" + secrets.token_hex(16), "hook_key": secrets.token_hex(16), **old, "speaker": {"url": url, "token": token}}
-    for k in ("wait_s", "away_after_s", "voice_may_allow", "read_back", "work", "projects"): conf.setdefault(k, DEFAULTS[k])
-    save(conf, path); load(path); print(f"  Its settings, and the list of what a voice may allow: {path}")
-    print("2. Your coding tools")
-    files = dict(h.split("=", 1) for h in args.hooks) or {t: TOOLS[t]["hooks"]() for t in TOOLS if shutil.which(TOOLS[t]["program"])}
-    if not files: print("  I found none of " + ", ".join(t["name"] for t in TOOLS.values()) + ". Install one and run this again.")
-    for tool, file in files.items(): rewrite(tool, file, True, ask)
-    serve()
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s: s.connect((at.split(":")[0], 9)); mine = s.getsockname()[0]
-    print(f"3. The Echo, once more\n  Switch 2 of 2: AI > Connections > Add another service...\n    Title:    Agents\n    Address:  http://{mine}:{CONF['port']}/mcp\n    Token:    {CONF['token']}")
-    print("  I wait until the Echo has connected (it is there already: press Test at it). If your computer asks whether Python may be reached from the network: allow it for private networks.", flush=True)
-    until = time.time() + args.wait
-    while not state.get("read") and time.time() < until: time.sleep(0.2)
-    print("  The Echo has the desk's tools." if state.get("read") else "  It did not connect yet. The desk runs on: add it when you like, and press Test there.")
-    words = "Your coding agents can reach you here now. Ask me what they are doing."
-    print(f"4. The Echo says: {words}" if say(words) else "4. The Echo did not say its sentence: is do not disturb on?")
-    print(f"\nThe desk runs. Leave this window open; next time: python {os.path.basename(__file__)}\nTo hand over tasks by voice: python {os.path.basename(__file__)} work <the project's folder>", flush=True)
+    conf = {"port": DEFAULTS["port"], "token": "desk_" + secrets.token_hex(16), "hook_key": secrets.token_hex(16), **old, "speaker": {"url": f"http://{at}/mcp", "token": ""}}; conf.pop("from", None)
+    for k in ("wait_s", "away_after_s", "voice_may_allow", "read_back", "work", "projects"): conf.setdefault(k, DEFAULTS[k])      # (what somebody may want to change is there to be seen)
+    if not old:                                             # its port, or another where something else has that one
+        with socket.socket() as s: conf["port"] = conf["port"] if s.connect_ex(("127.0.0.1", conf["port"])) else 0
+        with socket.socket() as s: s.bind(("", conf["port"])); conf["port"] = s.getsockname()[1]
+    CONF.clear(); CONF.update(DEFAULTS, **conf, file=path); name = (socket.gethostname().split(".")[0] or "Computer")[:60]
+    print(f"This connects the coding agents on this computer, {name}, with the Echo at {at.split(':')[0]}.\n")
+    files = {tool: (file, planned(tool, file, True)) for tool, file in tools_here(args).items()}
+    if not files: sys.exit("  I found none of " + ", ".join(t["name"] for t in TOOLS.values()) + " here. Install one, then press the button on the Echo's page again.")
+    print(f"  A small program, the desk, runs without a window and starts with the computer. It lies in {os.path.dirname(path)}")
+    if not yes("\nGo on? [y/N] "): sys.exit("\nNothing was changed.")
+    def gone(port, key):
+        desk({"stop": True}, port, key); until = time.time() + 5
+        while desk({}, port, key) and time.time() < until: time.sleep(0.2)
+    gone(old.get("port"), old.get("hook_key")); save(conf, path); how = background(True); until = time.time() + 15      # the desk first: the Echo reads its tools the moment it is connected
+    while desk({}) is None and time.time() < until: time.sleep(0.2)
+    try: conf["speaker"]["token"] = speaker("connect", {"title": name, "port": conf["port"], "key": conf["token"]}, code)["token"]
+    except (OSError, ValueError, KeyError) as e:
+        gone(None, None); save(old, path) if old else os.remove(path); background(bool(old))
+        sys.exit(f"The Echo did not take it: {e}.\nNothing was changed. The line works once, for ten minutes: press the button on the Echo's page again.")
+    save(conf, path); load(path); stem = os.path.join(os.path.dirname(path), "desk")
+    for file, new in files.values(): new is None or write(file, new)
+    if os.name == "nt": open(stem + ".cmd", "w").write("@" + subprocess.list2cmdline(command()) + " %*\n")
+    else: open(stem, "w").write("#!/bin/sh\nexec " + " ".join(f'"{a}"' for a in command()) + ' "$@"\n'); os.chmod(stem, 0o755)
+    print(f"\nConnected. The Echo's page shows it: {name}.\n  What starts the desk with the computer: {how}", flush=True)
+    start = time.time(); hinted = False
+    while not (desk({}) or {}).get("read") and time.time() < start + args.wait:      # the Echo reaches the desk, or something between them does not let it
+        time.sleep(1)
+        if not hinted and time.time() > start + 6: hinted = True; print("  The Echo does not reach this computer yet. If the computer asks whether Python may be reached from the network: allow it, for private networks.", flush=True)
+        if int(time.time() - start) % 5 == 4:
+            try: speaker("connect", {"port": conf["port"]})
+            except (OSError, ValueError): pass
+    if not (desk({}) or {}).get("read"): print("  It still does not. The agents can speak in the room, but the room cannot answer them or hand them tasks until it does.")
+    say("Your coding agents can reach you here now.") or print("  The Echo did not say its sentence: is do not disturb on?")
+    print("".join(f"  {TOOLS[t]['then']}\n" for t in files if TOOLS[t]["then"]) + f"To hand over tasks by voice:  {stem} work <a project's folder>\nTo take all of it off again:  {stem} remove")
 
 
-def remove(args, ask=input):
-    for tool in TOOLS:
-        file = dict(h.split("=", 1) for h in args.hooks).get(tool) or TOOLS[tool]["hooks"]()
-        if os.path.exists(file): rewrite(tool, file, False, ask)
-    print(f"On the Echo: remove the connection, and switch Other programs off if nothing else uses it.\nThe desk's own settings stay in {args.config}; delete the file to forget its tokens.")
+def remove(args):
+    conf = json.load(open(args.config, encoding="utf-8")) if os.path.exists(args.config) else {}; CONF.clear(); CONF.update(DEFAULTS, **conf, file=args.config)
+    files = {tool: (file, planned(tool, file, False)) for tool, file in ((t, dict(h.split("=", 1) for h in args.hooks).get(t) or TOOLS[t]["hooks"]()) for t in TOOLS) if os.path.exists(file)}
+    print("  The desk stops, no longer starts with the computer, and leaves the Echo.")
+    if not yes("\nGo on? [y/N] "): sys.exit("\nNothing was changed.")
+    for file, new in files.values(): new is None or write(file, new)
+    if conf:
+        desk({"stop": True}); background(False)
+        try: speaker("disconnect", {})
+        except (OSError, ValueError, KeyError) as e: print(f"  The Echo was not told ({e}): press Disconnect on its page, AI > Coding agents.")
+    print(f"Done. Its folder stays, with its settings: {os.path.dirname(args.config)}. Delete it when you like.")
 
 
 def work_setting(args):
@@ -623,7 +712,7 @@ def work_setting(args):
         folder = os.path.realpath(folder); name = re.sub(r"[^A-Za-z0-9 _.-]", "", os.path.basename(folder))[:40]
         if not os.path.isdir(folder) or not name: sys.exit(f"desk: {folder} is no folder with a name I can say")
         conf.setdefault("projects", {})[name] = {"path": folder, "tool": args.tool}; conf["work"] = True
-    if args.what: save(conf, args.config); print("Start the desk again, and press Test at the connection on the Echo's page, so that it reads the tools anew.")
+    if args.what: save(conf, args.config)                   # (the desk reads it anew, and tells the Echo: stay)
     print(f"Work by voice is {'on' if conf.get('work') and conf.get('projects') else 'off'}." + "".join(f"\n  {n}: {p['path'] if isinstance(p, dict) else p}" for n, p in (conf.get("projects") or {}).items()))
 
 
@@ -638,16 +727,17 @@ def hook(tool):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description="Your coding agents and the Echo in the room. docs/wiki/Coding-agents.md")
     ap.add_argument("-c", "--config", default=os.path.join(HOME, "desk.json"), help="the desk's settings (default: %(default)s)")
-    ap.add_argument("command", nargs="?", default="run", choices=["run", "setup", "remove", "work", "hook"])
-    ap.add_argument("what", nargs="*", help="work: the folders of projects, or off. hook: the tool")
-    ap.add_argument("--echo", help="setup: the Echo's address, if you know it")
-    ap.add_argument("--hooks", action="append", default=[], metavar="TOOL=FILE", help="setup, remove: another settings file for a tool's hooks, such as one project's")
+    ap.add_argument("command", nargs="?", default="run", choices=["run", "connect", "remove", "work", "hook"])
+    ap.add_argument("what", nargs="*", help="connect: the Echo's address and the code of its page. work: the folders of projects, or off. hook: the tool")
+    ap.add_argument("--hooks", action="append", default=[], metavar="TOOL=FILE", help="connect, remove: another settings file for a tool's hooks, such as one project's")
     ap.add_argument("--tool", default="claude", choices=list(TOOLS), help="work: whose agent works there (default: %(default)s)")
-    ap.add_argument("--wait", type=int, default=600, help=argparse.SUPPRESS)
+    ap.add_argument("--wait", type=int, default=60, help=argparse.SUPPRESS)
     args = ap.parse_intermixed_args(); args.config = os.path.abspath(args.config)
-    if args.command == "setup": setup(args); forever()
+    if sys.stderr is None:                                  # without a window (pythonw): what the desk tells goes into a file beside its settings
+        log_to = os.path.join(os.path.dirname(args.config), "desk.log"); sys.stderr = sys.stdout = open(log_to, "a" if os.path.exists(log_to) and os.path.getsize(log_to) < 1 << 20 else "w", encoding="utf-8")
+    if args.command == "connect": connect(args)
     elif args.command == "remove": remove(args)
-    elif not os.path.exists(args.config): sys.exit(f"desk: no settings yet. Run: python {os.path.basename(__file__)} setup")
+    elif not os.path.exists(args.config): sys.exit("desk: not connected yet. The Echo's page gives the line for it: AI > Coding agents")
     elif args.command == "work": work_setting(args)
     else:
         load(args.config)

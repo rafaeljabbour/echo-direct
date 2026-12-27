@@ -2,6 +2,14 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-26 — Where the software comes from, checked once more
+
+- **An Echo installs only a release that is newer than its own.** An older one keeps its genuine signature for good, with the faults that were mended since.
+- **Speech on your own computer: its installer checks every download.** It runs as root, so a file that is not the one it names is deleted and nothing of it runs. Run it again to update.
+- The guides for Windows, Echo Dot 4, Echo 4 and Echo Dot 5 install Echo Direct. They still named the project it grew from.
+- The code that reads internet radio is its author's newest, with three faults mended. Once a month GitHub looks for newer versions of all code of others.
+- [SECURITY.md](SECURITY.md) says how to tell us of a hole in private.
+
 ## 2026-12-26 — A calendar on the internet cannot send the Echo to a server at home
 
 - A calendar's address may lead on to another one, and the Echo follows. From a server on the internet it no longer follows to an address in your home network. A calendar that you keep at home is

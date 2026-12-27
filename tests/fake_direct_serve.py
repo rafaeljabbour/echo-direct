@@ -70,6 +70,7 @@ def main():
         no, r = call("say", message='The "build" is done.'); assert not no and r["said"]; echo.until(lambda: echo.said() == ['The "build" is done.'], "it said aloud")
         assert call("say", message="")[0] and call("say", message="x" * 301)[0] and call("say")[0]
         no, r = call("set_timer", seconds=600, label="build"); assert not no and [t["text"] for t in echo.page()["timers"]] == ["build"], r; assert "build" in json.dumps(call("list_timers")[1])
+        no, r = call("speech_service", use="just tell me"); assert not no and r == {"speech": "listening: home, speaking: home"}, r
         yield "it says something, sets a timer, and tells of a mistake as one"
         echo.idle(); echo.seen.clear(); st, a = home_assistant(token, None); assert st == 200 and not a["result"]["isError"], a; echo.until(lambda: echo.said() == ["The washing machine is done."], "it said aloud")
         words = 'It\'s 21 °C, "nice"\\ and\nsunny.'; st, a = home_assistant(token, {"message": words}); assert st == 200 and not a["result"]["isError"], a; echo.until(lambda: len(echo.said()) == 2, "it said aloud"); assert '21 °C, "nice"\\ and' in echo.said()[1], echo.said()

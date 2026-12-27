@@ -157,6 +157,8 @@ static int conf_load(void)
     fprintf(stderr, "direct: %s is not valid JSON\n", p);
     return -1;
 }
+/* For what the tools ask for, on whatever thread: the worker has the settings already, a live conversation and a program's request do not.  1: loaded now, conf_free() after it */
+static int conf_need(void) { return !conf.t && !conf_load(); }
 /* OBJ's KEY, or DEF where it has none */
 static const char *field(const struct json *j, int obj, const char *key, const char *def, char *out, size_t cap)
 {
@@ -592,8 +594,7 @@ static int colour_of(int home)
 }
 static void colour(unsigned run, int home) { int c = colour_of(home); pthread_mutex_lock(&core_lock); if (run == gen) core_tint(c); pthread_mutex_unlock(&core_lock); }
 
-/* The tools' (direct_tools.c): what is used now, after a change to WHERE when given */
-static int speech_choice(const char *where, char *out, size_t cap)
+static int speech_use(const char *where, char *out, size_t cap)
 {
     char p[300], w[16];
     if (where) {
@@ -608,6 +609,8 @@ static int speech_choice(const char *where, char *out, size_t cap)
     snprintf(out, cap, "listening: %s, speaking: %s", l ? "home" : "cloud", s ? "home" : "cloud");
     return 0;
 }
+/* The tools' (direct_tools.c): what is used now, after a change to WHERE when given */
+static int speech_choice(const char *where, char *out, size_t cap) { int mine = conf_need(), rc = speech_use(where, out, cap); if (mine) conf_free(); return rc; }
 
 /* The seconds a request to BASE may take */
 static int time_for(const char *base)

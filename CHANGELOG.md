@@ -2,6 +2,10 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-26 — Where speech goes, told right
+
+- **In a live conversation, and to a program that controls the Echo, "where does my speech go?" was always answered with "cloud".** "Use home speech" was refused there too. Both now know the services you set up.
+
 ## 2026-12-26 — What the ring shows can be heard
 
 - **When something fails and the Echo can't say so aloud, you now hear two short falling notes.** Until now only the ring showed it. It is on; its switch is **Something failed** under **Sounds**.

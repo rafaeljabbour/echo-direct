@@ -37,10 +37,12 @@ static int put_name(struct buf *b, const struct json *j, int t, size_t cap)
     put_json(b, s);
     return 0;
 }
-static int put_job(struct buf *b, const struct json *j, int job)
+/* J's JOB: its names.  What else there is about it stays as OWN has it, the built-in one, at MINE */
+static int put_job(struct buf *b, const struct json *j, int job, const struct json *own, int mine)
 {
-    static const struct { const char *what; size_t cap; int many; } has[] = { { "model", 100, 0 }, { "models", 100, 1 }, { "voice", 64, 0 }, { "voices", 64, 1 } };
-    for (size_t i = 0, k = 0; i < sizeof has / sizeof *has; i++) {
+    enum { HAS = 4 };
+    static const struct { const char *what; size_t cap; int many; } has[HAS] = { { "model", 100, 0 }, { "models", 100, 1 }, { "voice", 64, 0 }, { "voices", 64, 1 } };
+    for (int i = 0, k = 0; i < HAS; i++) {
         int t = json_get(j, job, has[i].what), n = 0;
         if (t < 0 && i) continue;           /* (a model there must be) */
         puts_(b, k++ ? "," : "{"); put_json(b, has[i].what); puts_(b, has[i].many ? ":[" : ":");
@@ -49,11 +51,16 @@ static int put_job(struct buf *b, const struct json *j, int job)
         JSON_EACH(j, t, x) { if (n++) puts_(b, ","); if (put_name(b, j, x, has[i].cap)) return -1; }
         puts_(b, "]");
     }
+    for (int f = json_first(own, mine), v, i; f >= 0; f = json_next(own, mine, v)) {
+        v = json_next(own, mine, f);
+        for (i = 0; i < HAS && !json_streq(own, f, has[i].what); ) i++;
+        if (i == HAS) { puts_(b, ","); wire_raw(b, own, f); puts_(b, ":"); wire_raw(b, own, v); }
+    }
     puts_(b, "}");
     return 0;
 }
 /* The N bytes at S written anew into B, from what the built-in one has as well and nothing else: its version, its services, their jobs, and
- * for these names of plain characters.  What is no job (an address, a link, a note) stays the built-in one's.  0, or -1: something of that is odd.  So
+ * for these names of plain characters.  All else (an address, a link, a note, how a job is asked for) stays the built-in one's.  0, or -1: something of that is odd.  So
  * the worst that a wrong file can do is to suggest a name that a service does not have: a key goes nowhere else for it */
 static int checked(const char *s, size_t n, struct buf *b)
 {
@@ -74,7 +81,7 @@ static int checked(const char *s, size_t n, struct buf *b)
             put_json(b, job); puts_(b, ":");
             if (json_type(&own, v) != J_OBJ) { wire_raw(b, &own, v); continue; }
             int new = json_get(&j, json_get(&j, its, service), job);        /* (a job that it does not have stays as it is here) */
-            if (put_job(b, new < 0 ? &own : &j, new < 0 ? v : new)) goto out;
+            if (put_job(b, new < 0 ? &own : &j, new < 0 ? v : new, &own, v)) goto out;
         }
         puts_(b, "}");
     }

@@ -15,7 +15,7 @@ struct telling;
  * All bytes of sound here are as they are heard, at SPEED (direct_speed.h) */
 struct speech {
     unsigned gen; int began, odd; char half; int more, speed; atomic_size_t sent; atomic_int all; size_t heard; int cut;
-    const char *by; atomic_llong at;
+    char by[20]; atomic_llong at;
     struct telling *held;                   /* its sound waits for what the AI does after these words (tell_more); NULL: it is played as it comes */
     int screen; long text, sound, rate;      /* (core_lock) for the Show: at that byte of the answer the voice is after that byte of its sound, RATE bytes of sound for one of text */
     char *show;                             /* the answer's words for the Show, which wait for the first sound: the request is still open (run_sure) */

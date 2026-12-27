@@ -1,13 +1,11 @@
 # Add a service
 
 A service hears, thinks, speaks or talks live. What there is to know of it is an entry in [`catalog.json`](../catalog.json). The Echo and its
-settings page read it there, and no other place knows a service's address. Code is needed for a service that speaks a language of its own, and for one
-that hears and is to be told names (below).
+settings page read it there, and no other place knows a service's address. Code is needed only for a service that speaks a language of its own.
 
 ## One that speaks OpenAI's: only data
 
-Most do: OpenRouter, xAI and DeepSeek are nothing but such an entry, and so are Groq, Mistral and Together but for one thing: how a service that hears is
-told the names of the home is a row in [`speech.c`](../src/hassmic/speech.c). Without one it hears as well, and is not told them.
+Most do: OpenRouter, Groq, Mistral, xAI, DeepSeek and Together are nothing but such an entry.
 
 ```json
 "groq": {
@@ -15,7 +13,7 @@ told the names of the home is a row in [`speech.c`](../src/hassmic/speech.c). Wi
   "keys": "https://console.groq.com/keys", "list": "https://console.groq.com/docs/models",
   "note": "It runs open models very fast. Its free tier takes about one question a minute.",
   "think": { "model": "openai/gpt-oss-120b", "models": ["openai/gpt-oss-120b", "openai/gpt-oss-20b"] },
-  "listen": { "model": "whisper-large-v3-turbo" }
+  "listen": { "model": "whisper-large-v3-turbo", "names": "prompt", "names_most": 100, "names_bytes": 400 }
 }
 ```
 
@@ -29,6 +27,7 @@ told the names of the home is a row in [`speech.c`](../src/hassmic/speech.c). Wi
 | `effort` | how long its models think when nobody chose: `none`, `low`. Left out: the model's own |
 | `more` | it is under "More services". Those without it are the few that the page suggests: leave them few |
 | `think`, `listen`, `speak`, `live` | only what it does, each with the suggested `model` (and `models`), and `voice` and `voices`. `"voices": []`: the service lists them itself |
+| `names`, `names_most`, `names_bytes` | in `listen`: the field that takes names which may be said (of the AIs and the lists), so that it hears them right, and how many. With `names_bytes` they are one text, no longer than that. Left out: it is told none |
 
 `listen` needs `/audio/transcriptions`, `speak` needs `/audio/speech` with bare samples (`pcm`, 24 kHz). Leave out what it has in another form.
 
@@ -75,7 +74,7 @@ Its entry in `catalog.json`:
   connection made ahead, being interrupted, a second service, another voice or model where the service does not have the one that is set.
 - An error is a status and words in `struct fault`. The Echo reads OpenAI's form; for another one, translate it as
   [`speech_elevenlabs.c`](../src/hassmic/speech_elevenlabs.c) does: 401 a wrong key, 402 no credit, 404 no such model, 400 with "voice" no such voice.
-- To hear as well, add a function (`speech_hear`, `.hear`): with `speech_form()` it is two lines. If it can be told names that may be said, `.names` says what it calls them and how many it takes. To list its models and voices, add `.list`. ElevenLabs has both.
+- To hear as well, add a function (`speech_hear`, `.hear`): with `speech_form()` it is two lines. It finds the names that may be said in what it is asked (`name`), as many as its entry allows. To list its models and voices, add `.list`. ElevenLabs has both.
 
 **An AI** with a language of its own is a file as well, `ai_<way>.c` with a row in [`ai.c`](../src/hassmic/ai.c) ([`ai.h`](../src/hassmic/ai.h) says
 what it does), and **live conversations** are `live_<id>.c` ([live.md](live.md)).

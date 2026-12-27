@@ -11,7 +11,7 @@
         "voice": "marin",
         "voices": ["alloy", "ash", "ballad", "cedar", "coral", "echo", "marin", "sage", "shimmer", "verse"]
       },
-      "listen": { "model": "gpt-transcribe" },
+      "listen": { "model": "gpt-transcribe", "names": "keywords[]", "names_most": 100 },
       "speak": {
         "model": "gpt-realtime-2.1-mini",
         "voice": "marin",
@@ -37,7 +37,7 @@
           "Pulcherrima", "Rasalgethi", "Sadachbia", "Sadaltager", "Schedar", "Sulafat", "Umbriel", "Vindemiatrix", "Zephyr", "Zubenelgenubi"
         ]
       },
-      "listen": { "model": "gemini-transcribe-1" },
+      "listen": { "model": "gemini-transcribe-1", "names": "customVocabulary", "names_most": 100 },
       "speak": {
         "model": "gemini-3.8-flash-lite-tts",
         "voices": [
@@ -51,7 +51,7 @@
       "name": "ElevenLabs", "url": "https://api.elevenlabs.io/v1", "more": true,
       "keys": "https://elevenlabs.io/app/developers/api-keys", "list": "https://elevenlabs.io/docs/overview/models",
       "note": "Let the key use Text to Speech and Speech to Text, and read Voices and Models. The free plan has about 20 minutes of speaking a month, for private use, and not the voices of its Voice Library.",
-      "listen": { "model": "scribe_v3" },
+      "listen": { "model": "scribe_v3", "names": "keyterms", "names_most": 100 },
       "speak": { "model": "eleven_flash_v2_5", "models": ["eleven_flash_v2_5", "eleven_multilingual_v2"], "voice": "JBFqnCBsd6RMkjVDRZzb", "voices": [] }
     },
     "openrouter": {
@@ -65,13 +65,13 @@
       "keys": "https://console.groq.com/keys", "list": "https://console.groq.com/docs/models",
       "note": "It runs open models very fast. Its free tier takes about one question a minute.",
       "think": { "model": "openai/gpt-oss-120b", "models": ["openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b"] },
-      "listen": { "model": "whisper-large-v3-turbo" }
+      "listen": { "model": "whisper-large-v3-turbo", "names": "prompt", "names_most": 100, "names_bytes": 400 }
     },
     "mistral": {
       "name": "Mistral", "title": "Mistral", "names": "mistral", "api": "openai", "url": "https://api.mistral.ai/v1", "more": true,
       "keys": "https://console.mistral.ai/home?profile_dialog=api-keys", "list": "https://docs.mistral.ai/models",
       "think": { "model": "mistral-small-latest", "models": ["mistral-small-latest", "mistral-medium-latest", "mistral-large-latest"] },
-      "listen": { "model": "voxtral-mini-latest" }
+      "listen": { "model": "voxtral-mini-latest", "names": "context_bias", "names_most": 100 }
     },
     "xai": {
       "name": "Grok (xAI)", "title": "Grok", "names": "grok", "api": "openai", "url": "https://api.grok.com/v1", "more": true,
@@ -90,7 +90,7 @@
       "keys": "https://api.together.ai/settings/projects/~current/api-keys", "list": "https://docs.together.ai/docs/serverless/models",
       "note": "It runs open models of many makers.",
       "think": { "model": "zai-org/GLM-5.3-Flash", "models": ["zai-org/GLM-5.3-Flash", "moonshotai/Kimi-K3.1-Pro"] },
-      "listen": { "model": "openai/whisper-large-v3" }
+      "listen": { "model": "openai/whisper-large-v3", "names": "prompt", "names_most": 100, "names_bytes": 400 }
     },
     "other": {
       "name": "Your own server, or another service", "api": "openai",

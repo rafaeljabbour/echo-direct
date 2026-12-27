@@ -113,7 +113,7 @@ and the old one is said until then. A failure waits an hour, then twice as long 
 [`catalog.json`](../catalog.json), with all else there is to know of a service, and many services are nothing more than an entry there
 ([Add a service](add-a-service.md)). Any other model works by its name alone. To suggest a new model, change that file: Echos in direct mode
 read it from the default branch within a day (a fork's Echos from the fork, as its updates). `HASSMIC_CATALOG` is another address for tests.
-Only what this version has as well is taken from it: the same `version`, services and jobs, and names of plain characters. Addresses, links and notes stay this version's. If anything of
+Only what this version has as well is taken from it: the same `version`, services and jobs, and names of plain characters. Addresses, links, notes and how a service is told names stay this version's. If anything of
 that is missing or odd, all of it is left out, and the last good one stays (`state/catalog.json`, else the built-in one). So the worst a
 wrong file can do is to suggest a name that a service does not have. Raise `version` only for a form that older Echos would misread; they
 then keep the names they have.

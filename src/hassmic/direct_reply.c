@@ -118,7 +118,7 @@ static enum trouble say_piece(int o, const char *text, struct speech *s, size_t 
     size_t most = speech_of(o)->most; enum trouble t; const size_t before = atomic_load(&s->sent); char base[256]; service_url(&conf, o, base, sizeof base);
     if (!strcmp(base, takes_less.base) && takes_less.most < most) most = takes_less.most;
     for (;;) {
-        *n = spoken_piece(text, most); s->odd = 0; s->by = speech_name(o); stretch_begin(&bent, SPEECH_RATE, 1);
+        *n = spoken_piece(text, most); s->odd = 0; speech_name(o, s->by); stretch_begin(&bent, SPEECH_RATE, 1);
         char *piece = strndup(text, *n); if (!piece) { snprintf(fault_said, sizeof fault_said, "no memory"); return T_DOWN; }
         t = ask_voice(o, piece, speech_data, s); free(piece);
         if (t != T_REFUSED || atomic_load(&s->sent) > before || *n < 200 || !(fault_wants(fault_said) & WANTS_SHORTER)) break;

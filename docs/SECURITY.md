@@ -24,7 +24,7 @@ Put the Echo on a network without internet as a second layer.
 - **ESPHome**: encrypted like an ESPHome device with `api: encryption` but no key in its YAML. Home Assistant generates
   the key when you add the Echo, sets it over an encrypted connection, and clears it when you delete the device.
   **Until then anyone on the network can connect**, or set a key first (then see
-  [When something is wrong](../README.md#when-something-is-wrong)). The key lives in `/data/local/hassmic/state/api_key`.
+  [When something is wrong](echo-dot-assist.md#when-something-is-wrong)). The key lives in `/data/local/hassmic/state/api_key`.
 - **Wyoming**: unencrypted and unauthenticated, like every Wyoming satellite.
 - **HTTPS out** (replies and media from a Home Assistant that serves HTTPS, online updates, the plugin index,
   Amazon's downloads, a Music Assistant given as `https://`/`wss://`): hassmic's own TLS client (mbedTLS 3.6 LTS, TLS

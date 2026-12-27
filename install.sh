@@ -12,7 +12,7 @@ main() {
     die() { printf '\n  %s\n\n' "$*" >&2; exit 1; }
     case $(uname -s) in
     Linux|MINGW*|MSYS*) ;;
-    *) die "This needs a Linux PC (a live USB stick is enough): the Echo's unlock talks to it over USB. An Echo that is unlocked already can be set up from Windows too, in Git Bash.";;
+    *) die "This needs a Linux PC (a live USB stick is enough): the Echo's unlock talks to it over USB. A Mac with Apple's own chip cannot start from such a stick: borrow a PC for the evening. An Echo that is unlocked already can be set up from Windows too, in Git Bash.";;
     esac
     [ "$(id -u)" != 0 ] || die "Run it as yourself, without sudo: it asks when it needs more."
     for c in git curl; do command -v $c > /dev/null || missing="$missing $c"; done

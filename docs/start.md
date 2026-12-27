@@ -7,9 +7,11 @@ From an Echo in a drawer to one that answers, without Home Assistant.
 
 ## Install
 
-1. **Find your model number** in [the list](../README.md#supported-echos), and read [Before you start](../README.md#before-you-start). Do not plug the Echo in to try it: on Wi-Fi it may update itself.
-2. **Open its page** from that list, for what you need: a cable that carries data, or a soldering iron.
+1. **Find your model number** in [the list](../README.md#supported-echos). Do not plug the Echo in to try it: on Wi-Fi it may update itself.
+2. **Open its unlock thread** from that list and read the first post before you buy a cable or an Echo: which Echos still open, and what you need for it. A used Echo
+   was most likely updated until the day it was unplugged. The Echo Dot 5, Dot 4 and Echo 4 have steps on their own page instead, and no guided setup.
 3. **Run the command** under [Install](../README.md#install) on the Linux PC. It sends you to the forum thread for the unlock, waits, and does the rest.
+   If you have never used a command line, have somebody with you who has.
 4. **Keep the folder** `~/echo-direct`, or at least `secrets/update.key` in it: without that key the PC cannot update the Echo.
 
 ### From a live USB stick
@@ -25,7 +27,7 @@ An Echo Show takes about 7 GB there, the others under 1 GB.
 
 ### From echo-dot-assist
 
-No unlock and no cable: run the [update command](../README.md#updating) on the PC you set the Echo up from. It finds the key in `~/echo-dot-assist` (elsewhere: put `ECHO_DOT_ASSIST_DIR=/your/folder` before `bash`).
+No unlock and no cable: run the [update command](#updates) on the PC you set the Echo up from. It finds the key in `~/echo-dot-assist` (elsewhere: put `ECHO_DOT_ASSIST_DIR=/your/folder` before `bash`).
 Your settings stay. Home Assistant goes on answering until you add an AI on the **AI** page and press **Answer directly…**.
 
 To go back to the original, run `DEVICE=<model> scripts/ota-push.sh <the Echo's address>` in your old folder (the model's short name:
@@ -76,6 +78,14 @@ On the **AI** page:
 
 The Overview says when there is a new version. Nothing is installed until you press **Install…**, and one that does not start is undone by itself. To stop the daily look:
 **System** > **Online updates** > **Off**.
+
+Or update from the PC you installed from. An Echo set up before 2026-12-26 needs this once:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/rafaeljabbour/echo-direct/main/install.sh | bash -s -- update <the Echo's address>
+```
+
+Your settings stay.
 
 ## New router, new password
 

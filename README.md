@@ -1,123 +1,111 @@
 # Echo Direct: Claude, Gemini or ChatGPT on an Amazon Echo
 
-[![Build](https://github.com/rafaeljabbour/echo-direct/actions/workflows/build.yml/badge.svg)](https://github.com/rafaeljabbour/echo-direct/actions/workflows/build.yml)
-[![Release](https://img.shields.io/github/v/release/rafaeljabbour/echo-direct)](https://github.com/rafaeljabbour/echo-direct/releases/latest)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+<!-- The video: when docs/img/echo-direct-loop.webp is here, delete this line and the arrow after the picture.
+<a href="https://github.com/rafaeljabbour/echo-direct/releases/latest"><img src="docs/img/echo-direct-loop.webp" width="830" alt="Animation: an Echo on a shelf says 'The agent in shop wants to run npm test. Say: allow 47, or deny.' Somebody in the next room answers 'Alexa, allow 47', and the agent goes on"></a>
+-->
 
-**Turn an old Amazon Echo into a voice assistant that talks straight to the AI you choose: Claude, Gemini, OpenAI or
-your own server. No Alexa, no hub, and no PC once it is installed.**
+**Echos have really good hardware, but Alexa's AI is bad. So this keeps the hardware and swaps out the AI: Claude, ChatGPT, Gemini or a model on your own server.**
+You still say "Alexa". The Echo talks to the AI by itself, so no PC has to stay on.
 
-[Supported Echos](#supported-echos) · [Install](#install) · [What you can say](#what-you-can-say) · [Documentation](#documentation) · [Questions](https://github.com/rafaeljabbour/echo-direct/discussions)
+- **Your coding agents can ask you things.** "The agent in shop wants to run npm test. Say: allow 47, or deny." You say "Alexa, allow 47" from the next room.
+  [How it works](docs/wiki/Coding-agents.md), and [a skill](https://github.com/rafaeljabbour/agents-on-alexa) that teaches your agent when to speak up.
+- **It does the normal stuff**: timers, alarms, reminders, lists, weather, radio, podcasts. Lights and the rest of your home through Home Assistant.
+- **It still hears you across the room**, over its own music. With several Echos the nearest one answers.
+- **It no longer talks to Amazon**, and there are no ads. [What leaves the Echo](docs/direct.md#what-leaves-the-echo).
 
-<img src="docs/img/show-weather.png" width="560" alt="An Echo Show's screen: the question 'What's the weather like?' with the answer below it, and a card beside it with the weather in Oslo for seven days">
+It is built on [echo-dot-assist](https://github.com/Gamer92000/echo-dot-assist) and R0rt1z2's unlocks, which do the hard parts. [Thanks](#thanks).
 
-<sub>An answer on an Echo Show, drawn on the PC by the Echo's own code. Echos without a screen just say it.</sub>
+## Is it for you?
 
-- **A name picks the AI.** "Alexa, ..." asks your usual one, "Alexa, smart ..." a stronger one.
-- **One key is enough.** Paste it on the page that the Echo serves itself.
-- **It answers in the language you ask in.** Its own sentences, such as "your timer is done", are in your household's language.
-- **It hears you across the room**, over its own music, and you can interrupt it. Amazon's microphone processing and wake word engine stay.
-- **It does the everyday things too**: alarms, timers, reminders, lists, the weather, radio, podcasts.
-- **It answers and is quiet.** No ads, no "by the way", and with several Echos only the nearest one answers.
-- **It works with your home**, through Home Assistant or any MCP server.
-- **It no longer talks to Amazon.** Your voice goes out only when you say the wake word or press the button. [What leaves the Echo](docs/direct.md#what-leaves-the-echo).
+- **Which Echo.** One [on this list](#supported-echos).
+- **How hard.** You unlock it by hand, in a terminal, as a forum thread says. My estimate: an evening if a cable is enough, a weekend if you have to open it.
+- **What you need.** A PC running Linux, and a key for an AI. A [live USB stick](docs/start.md#from-a-live-usb-stick) will do, a virtual machine will not. A Mac with Apple's own chip cannot start from such a stick.
+- **What it costs.** The software is free. The AI is [about $4 a month](docs/direct.md#what-a-question-costs) for 30 questions a day, or nothing with Gemini's free tier (it has a daily limit) or your own server.
+- **What you lose.** The Alexa app, Alexa's skills and ordering from Amazon. Songs by name, from Spotify say, need [Music Assistant](docs/direct.md#music-assistant), and lights need [Home Assistant](docs/direct.md#connections). Both run on a computer of yours.
+
+> [!WARNING]
+> **It can break the Echo for good.** Use one you can do without. And **keep it off Wi-Fi and out of the Alexa app from now on**: an update from Amazon can close the way in.
 
 ## Supported Echos
 
-**Turn your Echo over: the model number is on the bottom.**
+I only own the two marked **tried**. The others should work the same, but nobody has told me yet.
+Turn yours over: the model number is on the bottom, and here it leads to the details.
+Read the unlock thread before you buy anything: it may say whether yours still opens.
 
-| Model number | Echo | Way in | Has run Echo Direct |
-|---|---|---|---|
-| C7H6N3 | [Echo Show 8](devices/crown/README.md) (1st gen, 2019) | a cable | **yes** |
-| RS03QR | [Echo Dot 2](devices/biscuit/README.md) (2016) | a cable | not reported yet |
-| H23K37 | [Echo Show 5](devices/checkers/README.md) (1st gen, 2019) | a cable | not reported yet |
-| C76N8S | [Echo Show 5](devices/cronos/README.md) (2nd gen, 2021) | a cable | not reported yet |
-| A8H3N2 | [Echo Show 8](devices/athena/README.md) (2nd gen, 2021) | a cable | not reported yet |
-| C1125P | [Echo Input](devices/cupcake/README.md) (2018), which needs a speaker | a cable | not reported yet |
-| XC56PY | [Echo 2](devices/radar/README.md) (2017) | open it and solder | **yes** |
-| D9N29T | [Echo Dot 3](devices/donut/README.md) (2018) | open it, wires on test pads | not reported yet |
-| B7W64E | [Echo Dot 4](devices/brownie/README.md) (2020) | open it and solder, no guided setup | not reported yet |
-| L4S3RE | [Echo 4](devices/laser/README.md) (2020) | open it and solder, no guided setup | not reported yet |
-| C2N6L4 | [Echo Dot 5](devices/cannoli/README.md) (2022) | open it and solder, no guided setup | not reported yet |
+**A cable is enough for these:**
 
-**Not on the list? Then it does not work today**, look-alikes such as the Echo Dot 3 with C78MP8 or with a clock (36EBT3) included: [every other Echo](devices/MODELS.md).
+| Number | Echo | Unlock |
+|---|---|---|
+| [C7H6N3](devices/crown/README.md) | Echo Show 8 (1st gen, 2019), **tried** | [thread](https://xdaforums.com/t/unlock-root-twrp-unbrick-amazon-echo-show-8-1st-gen-2019-crown.4766687/) |
+| [RS03QR](devices/biscuit/README.md) | Echo Dot 2 (2016) | [thread](https://xdaforums.com/t/unlock-root-twrp-unbrick-amazon-echo-dot-2nd-gen-2016-biscuit.4761416/) |
+| [H23K37](devices/checkers/README.md) | Echo Show 5 (1st gen, 2019) | [thread](https://xdaforums.com/t/unlock-root-twrp-unbrick-amazon-echo-show-5-1st-gen-2019-checkers.4762900/) |
+| [C76N8S](devices/cronos/README.md) | Echo Show 5 (2nd gen, 2021) | [thread](https://xdaforums.com/t/unlock-root-twrp-unbrick-amazon-echo-show-5-2nd-gen-2021-cronos.4772596/) |
+| [A8H3N2](devices/athena/README.md) | Echo Show 8 (2nd gen, 2021) | [thread](https://xdaforums.com/t/unlock-root-twrp-unbrick-amazon-echo-show-8-2nd-gen-2021-athena.4804958/) |
+| [C1125P](devices/cupcake/README.md) | Echo Input (2018), needs a speaker | [thread](https://xdaforums.com/t/unlock-root-twrp-unbrick-amazon-echo-input-2018-cupcake.4797603/) |
 
-## Before you start
+<details>
+<summary><b>You have to open these: Echo 2 (tried), Dot 3, Dot 4, Dot 5, Echo 4</b></summary>
 
-> [!WARNING]
-> - **Keep the Echo off Wi-Fi and out of the Alexa app from now on.** An update from Amazon can close the way in.
-> - **A used Echo was most likely updated until the day it was unplugged.** Look in its forum thread (each model's page links it) whether yours still opens, before you buy a cable or an Echo.
-> - **It can break the Echo for good.** Use one you can do without. No warranty.
-> - **You unlock it by hand**, as a forum thread says, on a PC running Linux. If you have never used a command line, have
->   somebody with you who has. Our estimate: an evening with a cable, a weekend with soldering.
+You connect a USB cable to the board inside, usually by soldering. The last three have no guided setup: you follow their page by hand.
+
+| Number | Echo | Unlock |
+|---|---|---|
+| [XC56PY](devices/radar/README.md) | Echo 2 (2017), **tried** | [thread](https://xdaforums.com/t/unlock-root-twrp-unbrick-amazon-echo-2nd-gen-2017-radar.4801290/) |
+| [D9N29T](devices/donut/README.md) | Echo Dot 3 (2018) | [thread](https://xdaforums.com/t/unlock-root-twrp-unbrick-amazon-echo-dot-3rd-gen-2018-donut.4801400/) |
+| [B7W64E](devices/brownie/README.md) | Echo Dot 4 (2020) | [steps](devices/brownie/README.md#install) |
+| [L4S3RE](devices/laser/README.md) | Echo 4 (2020) | [steps](devices/laser/README.md#install) |
+| [C2N6L4](devices/cannoli/README.md) | Echo Dot 5 (2022) | [steps](devices/cannoli/README.md#install) |
+
+</details>
+
+**Not on the list? Then it does not work today**, and that includes look-alikes such as the Echo Dot 3 with C78MP8 or with a clock. [Every other Echo](devices/MODELS.md).
 
 ## Install
 
-**You need** a PC running Linux and a key for one AI. A live USB stick will do, with [a second drive](docs/start.md#from-a-live-usb-stick); a virtual machine will not. Gemini has a free tier;
-the others bill you for what you use ([about half a cent a question](docs/direct.md#what-a-question-costs)), so set a spending limit there. [Some subscriptions include it](docs/direct.md#what-a-question-costs).
-
-1. On the PC, run:
+1. On the Linux PC, run:
 
    ```sh
    curl -fsSL https://raw.githubusercontent.com/rafaeljabbour/echo-direct/main/install.sh | bash
    ```
 
-   It guides you, and nothing touches the Echo until you type `yes`. Stop whenever you like: run it again to go on. Only looking? Put `-s -- --dry-run` after `bash`.
+   It guides you, and nothing touches the Echo until you type `yes`. Stop whenever you like and run it again to go on. Only looking? Put `-s -- --dry-run` after `bash`.
 2. Open the address it shows, `http://<the Echo's address>:28931/`, and press the Echo's action button to log in (on an Echo Show both
    volume keys together, briefly).
-3. Press **Set up…** and paste a key. At "Ready", say "Alexa, why is the sky blue?"
+3. Press **Set up…** and paste your key. Gemini or OpenAI is enough on its own; Claude also needs [a service for the voice](docs/start.md#give-it-an-ai). At "Ready", say "Alexa, why is the sky blue?"
 
-**Next: [the first day](docs/start.md).** Is your Echo unlocked already? You can also set it up [from Windows](docs/WINDOWS.md). Does it run echo-dot-assist? Then it needs [no cable](docs/start.md#from-echo-dot-assist).
+**Next: [the first day](docs/start.md)**, with updates and [going back to Alexa](docs/start.md#going-back). Is your Echo unlocked already? You can also set it up
+[from Windows](docs/WINDOWS.md). Does it run echo-dot-assist? Then it needs [no cable](docs/start.md#from-echo-dot-assist).
 
 ## What you can say
 
 | Say "Alexa, ..." | What happens |
 |---|---|
 | "why is the sky blue?", then "Alexa, and at sunset?" | your usual AI answers, and knows what you mean |
-| "smart, plan my weekend" | the AI you named "smart" answers |
-| "talk to Gemini" | a live conversation, until you say "stop" |
+| "ask Gemini ...", "talk to Gemini" | another AI answers, or you just talk with it until you say "stop" |
 | "wake me at seven", "set a timer for ten minutes" | they ring without the internet too |
-| "put milk on the shopping list" | "send me the shopping list" puts it on your phone |
+| "answer shop: SQLite" | your coding agent gets your words and goes on |
 | "play some jazz radio", "play the latest Daily" | radio and podcasts, no account |
-| "turn off the kitchen lights" | through Home Assistant, if you connect it |
 | "drop in on the kitchen" | you talk to whoever is there |
 
 [Everything it can do](docs/direct.md#what-it-can-do). Not "Alexa"? There are [other wake words](docs/wiki/Wake-words.md).
 
-## Updating
+<img src="docs/img/show-weather.png" width="560" alt="An Echo Show's screen: the question 'What's the weather like?' with the answer below it, and a card beside it with the weather in Oslo for seven days">
 
-The Echo looks for a new version once a day, and the Overview shows **Install…**. Nothing is installed until you press it. Or, on the PC you installed from:
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/rafaeljabbour/echo-direct/main/install.sh | bash -s -- update <the Echo's address>
-```
-
-Your settings stay, and an update that does not start is undone by itself. An Echo set up before 2026-12-26 needs the command once.
-
-## Going back to Amazon's software
-
-On the PC you installed from, with the USB cable in: `scripts/install-system.sh --uninstall`. [What differs between models](docs/start.md#going-back). Once Amazon has updated the Echo,
-you may not be able to install Echo Direct again.
-
-## When something is wrong
-
-The Echo says aloud why it cannot answer: [what to do](docs/direct.md#when-something-fails). For the rest: [the original's
-help](docs/echo-dot-assist.md#when-something-is-wrong), or [ask](https://github.com/rafaeljabbour/echo-direct/discussions).
+<sub>An answer on an Echo Show, drawn on the PC by the Echo's own code. Echos without a screen just say it.</sub>
 
 ## Documentation
 
 - [The first day](docs/start.md): from the drawer to the first answer, a second Echo, a new router
-- [Direct mode](docs/direct.md): everything it can do, and how to set it up
+- [Direct mode](docs/direct.md): everything it can do, and [what to do when it does not answer](docs/direct.md#when-something-fails)
 - [Speech at home](docs/helper.md): your voice stays in your own network
-- [Coding agents](docs/wiki/Coding-agents.md): Claude Code or Codex asks in the room, and takes a task by voice
 - [The original's features](docs/echo-dot-assist.md) and [wiki](docs/wiki/Home.md): buttons, ring, sounds, Bluetooth
 - [Security](docs/SECURITY.md), and [found a hole?](SECURITY.md)
-- For developers: [architecture](docs/architecture.md), [development](DEVELOPMENT.md)
+- For developers: [architecture](docs/architecture.md), [development](DEVELOPMENT.md), [contributing](CONTRIBUTING.md)
 
 ## Help out
 
-**It is early: only two models have run it.** [Tell us how yours went](https://github.com/rafaeljabbour/echo-direct/issues/new?template=it-works.yml): that helps
-most. Then [what went wrong](https://github.com/rafaeljabbour/echo-direct/issues/new/choose), and [code](CONTRIBUTING.md). A star helps others find the project.
+If you try it, [let me know how it went](https://github.com/rafaeljabbour/echo-direct/issues/new?template=it-works.yml), I need more people testing it.
+Something [went wrong](https://github.com/rafaeljabbour/echo-direct/issues/new/choose), or you have [a question](https://github.com/rafaeljabbour/echo-direct/discussions)? Ask.
 
 ## Thanks
 

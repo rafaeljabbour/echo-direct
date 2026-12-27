@@ -320,7 +320,7 @@ void live_heard(const char *words, const char *item)
     if (!s.stop) {
         struct turn *t = turn_of(item); add(t->q, sizeof t->q, words, strlen(words));
         if (s.words_done || now - s.words_at > 3000) { s.words[0] = 0; s.words_done = 0; }
-        size_t l = strlen(s.words); snprintf(s.words + l, sizeof s.words - l, "%s", words);
+        add(s.words, sizeof s.words, words, strlen(words));
         s.words_at = s.active = now; s.words_new = 1;
         pthread_cond_broadcast(&moved);
     }

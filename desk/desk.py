@@ -91,7 +91,7 @@ DEFAULTS = {"port": 28940, "wait_s": 90, "lock_s": 600, "away_after_s": 60, "set
 CONF = {}
 lock = threading.Lock()
 waiting, finished, runs, sessions, heard = {}, {}, {}, {}, {}      # waiting: by the number of each.  finished: how each project's agent ended last, in a word and in a sentence, the newest last.  runs, sessions, heard: by project
-working, rested, at_screen, asked = {}, {}, set(), []                # working: the sessions that work or pause, by (project, session): when each was last heard of, and where it writes.  rested: by project, who finished
+working, rested, at_screen, asked = {}, {}, set(), []                # working: the sessions that work, pause or wait, by (project, session): when each was last heard of and with what, and where it writes.  rested: by project, who finished
                                                                     # since "done" was said there, with what is said of it, and when the project was last heard of.  at_screen: (project, session, agent) that the room was told of, and
                                                                     # that wait at a screen.  asked: the questions for the room, the one that is said and those behind it
 stopped = {}                                                # by project: when an agent there last stopped for a reason that is not its user's, and why, until that is said
@@ -165,6 +165,9 @@ def changed(path):
 #   argv     its documented way without a screen: a new session, or one that goes on.  The task comes on standard input, never on the command line
 #   line     one line of what it prints then: the session, whether it would ask nothing ("unasked"), its last words, whether it failed, how often it was refused
 #   widest   why a task may not start as its settings are, or None
+#   now      its own list of its sessions, where it has one: what the program is started with for it, and how one session of it is read: a state of STATES, and what is
+#            waited for.  Without one, what the hooks told has to do (sessions_now)
+#   edits    how its user lets it change files in a project (a folder) without being asked, to be told, never written by us
 
 STOPPED = {"rate_limit": "its limit is reached", "billing_error": "there is no credit left, or a problem with the billing", "authentication_failed": "it has to sign in again", "oauth_org_not_allowed": "it has to sign in again",
            "account_on_hold": "its account is on hold", "cloud_credential_error": "it has to sign in again", "server_error": "its AI service has a fault", "model_not_found": "its AI model was not found"}      # StopFailure's "error"
@@ -210,6 +213,15 @@ def claude_argv(session):
     return ["-p", "--output-format", "stream-json", "--verbose", "--settings", narrow] + (["--resume", session] if session else [])
 
 
+def claude_now(j):
+    """One of `claude agents --json`, "the supported way to read session state from outside" (code.claude.com/docs/en/agent-view, List sessions as JSON).  "status" is that
+    of its process, "state" that of a background session.  A word that is not known here is said to be unknown, never "works" """
+    status, state = j.get("status"), j.get("state")
+    if status == "waiting" or state == "blocked": return "waits for you", {"permission prompt": " for a permission", "input needed": " with a question"}.get(str(j.get("waitingFor")), "")
+    if status == "busy" or state == "working": return "working", ""
+    return "idle" if status == "idle" or state in ("done", "failed", "stopped") else "not known", ""
+
+
 def codex_line(j, run):
     """codex exec --json (developers.openai.com/codex/noninteractive)"""
     if j.get("type") == "thread.started": run["session"] = j.get("thread_id")
@@ -230,11 +242,13 @@ def console():
 
 
 TOOLS = {
-    "claude": {"name": "Claude Code", "program": "claude", "read": hook_read, "answer": hook_answer, "argv": claude_argv, "line": claude_line, "widest": lambda: None,
+    "claude": {"name": "Claude Code", "program": "claude", "read": hook_read, "answer": hook_answer, "argv": claude_argv, "line": claude_line, "widest": lambda: None, "now": (["agents", "--json"], claude_now),
+               "edits": lambda folder: f'{{"permissions": {{"allow": ["Edit", "Write"]}}}} in {os.path.join(folder, ".claude", "settings.local.json")}',
                "hooks": lambda: os.path.join(os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude"), "settings.json"),
                "handler": lambda seconds: {"type": "command", "command": console(), "args": ["-I", ME, "-c", CONF["file"], "hook", "claude"], "timeout": seconds},      # (with "args" no shell is between; -I: a project's own json.py is not taken for Python's)
                "ours": lambda h: (h.get("args") or [])[-2:] == ["hook", "claude"] and any(str(a).endswith("desk.py") for a in h["args"]) or re.match(r"http://127\.0\.0\.1:\d+/hook/claude/", str(h.get("url", ""))), "only": {"PostToolUse": "AskUserQuestion"}, "then": ""},
     "codex": {"name": "Codex", "program": "codex", "read": hook_read, "answer": hook_answer, "line": codex_line, "widest": codex_widest,
+              "edits": lambda folder: 'sandbox_mode = "workspace-write" in ' + os.path.join(os.environ.get("CODEX_HOME") or os.path.expanduser("~/.codex"), "config.toml"),
               "argv": lambda session: ["exec", "--json"] + (["resume", session] if session else []) + ["-"],
               "hooks": lambda: os.path.join(os.environ.get("CODEX_HOME") or os.path.expanduser("~/.codex"), "hooks.json"),
               "handler": lambda seconds: {"type": "command", "command": f'"{console()}" "{ME}" -c "{CONF["file"]}" hook codex', "timeout": seconds},
@@ -245,8 +259,14 @@ EVENTS = {"PermissionRequest": lambda: CONF["wait_s"] + 30, "PostToolUse": lambd
 
 def program(tool):
     """What starts it.  On Windows a tool is often a .cmd, which only its whole path starts"""
-    given = CONF["tools"].get(tool, {}).get("command")
-    return list(given) if given else [shutil.which(TOOLS[tool]["program"]) or TOOLS[tool]["program"]]
+    given = CONF["tools"].get(tool, {}).get("command"); its = TOOLS[tool]["program"]
+    return list(given) if given else [shutil.which(its) or shutil.which(its, path=os.path.expanduser("~/.local/bin")) or its]      # (what starts with the computer may have a shorter PATH than a terminal, without the folder that Claude Code installs itself in)
+
+
+def without_screen(tool, argv, folder, **more):
+    """The program of TOOL, started with ARGV in FOLDER: no window, and in a group of its own, to be ended with all that it starts (halt)"""
+    return subprocess.Popen(program(tool) + argv, cwd=folder, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, encoding="utf-8", errors="replace",
+                            **({"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP | QUIET["creationflags"]} if os.name == "nt" else {"start_new_session": True}), **more)
 
 
 # ---------------------------------------------------------------- the room
@@ -523,7 +543,7 @@ def told(project, tool, session, cwd, what, writes):
     """What a session at a screen told of itself: it works, pauses, is done, or ended.  (lock held)"""
     kind = what[0]; busy = kind not in ("done", "ends"); own = CONF["projects"].get(project)
     if kind != "asks": log(f"{project}: one {kind}"); [at_screen.discard(x) for x in list(at_screen) if x[:2] == (project, session)]
-    if busy: working[project, session] = {"at": time.time(), "writes": writes}; rested.get(project, {"who": {}})["who"].pop(session, None)
+    if busy: working[project, session] = {"tool": tool, "at": time.time(), "last": what[:2], "writes": writes}; rested.get(project, {"who": {}})["who"].pop(session, None)
     else: working.pop((project, session), None)
     if kind == "done": keep(project, what[1]); rested.setdefault(project, {"who": {}})["who"][session] = in_short(what[1])
     if kind == "ends" and what[1:]:                         # said once for a project, not for each agent there nor each time one tries again: anew only once one got somewhere, or nothing stopped there for long
@@ -557,6 +577,51 @@ def settle():
         if due: log(f"done or stopped: {len(due)} project(s)"); away() and say(" ".join(due))
 
 
+# ---------------------------------------------------------------- what the agents do now
+#
+# Asked for when somebody asks, and never kept: no hook tells that a question was answered at the screen, nor that a window was closed.
+
+LIST_S = 2                                                  # so long a tool's own list is waited for: somebody waits for the answer
+STATES = "waits for you", "working", "not known", "idle"    # what comes first is said of a project where several are true
+SAYS = {"waits for you": ("waits at the screen", "wait at the screen"), "working": ("works", "work"), "not known": ("is open, and what it does is not known", "are open, and what they do is not known"), "idle": ("is open and has nothing to do", "are open and have nothing to do")}
+
+
+def listed(tool):
+    """The sessions in TOOL's own list: {session: (project, state, what it waits for)}.  None: it has no list, or none that came in time and can be read.  What
+    came is data: a state of ours, an id and a folder, of which only the project's name goes on"""
+    if "now" not in TOOLS[tool]: return None
+    argv, read = TOOLS[tool]["now"]; got = []
+    try: proc = without_screen(tool, argv, os.path.dirname(CONF["file"]), stdin=subprocess.DEVNULL)
+    except OSError as e: log(f"no list of the sessions of {tool}: {e}"); return None
+    def reads():
+        try:
+            its = json.loads(proc.communicate()[0])
+            if not isinstance(its, list): raise ValueError
+            got.append({str(j.get("sessionId") or j.get("id") or j.get("pid")): (project_of(str(j["cwd"])), *read(j)) for j in its})
+        except (ValueError, KeyError, TypeError, AttributeError): log(f"the list of the sessions of {tool} cannot be read: is it an older version?"); got.append(None)
+    t = threading.Thread(target=reads, daemon=True); t.start(); t.join(LIST_S)      # (all of it has that time: a .cmd that is ended leaves what it started, and a folder may be on a network drive that is away)
+    if not got: threading.Thread(target=halt, args=({"proc": proc},), daemon=True).start(); log(f"no list of the sessions of {tool} in {LIST_S} s")
+    return got[0] if got else None
+
+
+def sessions_now():
+    """Each open session as (project, session, state, what it waits for).  The tool's own list says it.  The hooks add what that cannot know: that one which rests goes on
+    by itself, and what it told while the list was made.  Where there is no list they are all there is"""
+    began = time.time(); lists = {t: listed(t) for t in TOOLS}; out = []
+    with lock: told_ = [(p, s, dict(a)) for (p, s), a in working.items()]
+    for tool, its in lists.items():
+        known = {s or (p, s): (p, a) for p, s, a in told_ if a["tool"] == tool}; home = plain(os.path.dirname(TOOLS[tool]["hooks"]())) + "/"
+        def by_hooks(p, s, a):
+            asks = a["last"][0] == "asks" and written(a["writes"]) < a["at"] + 3      # (it writes again once it goes on)
+            return p, s, "waits for you" if asks else "working", (" with a question" if a["last"][1] == "question" else " for a permission") + time.strftime(", since %H:%M", time.localtime(a["at"])) if asks else ""
+        for s, (project, state, wants) in (its or {}).items():
+            p, a = known.pop(s, (project, None))
+            out.append(by_hooks(p, s, a) if a and state != "waits for you" and (a["last"][0] == "pauses" or a["at"] > began - 1) else (p, s, state, wants))
+        for s, (p, a) in known.items():                     # not in the list: it has ended without a word, unless it began just now, or belongs to a profile that is not the list's
+            if its is None or a["at"] > began - 5 or not plain(a["writes"]).startswith(home): out.append(by_hooks(p, s, a))
+    return out
+
+
 # ---------------------------------------------------------------- work by voice
 
 def start(project, task, session):
@@ -564,8 +629,7 @@ def start(project, task, session):
     p = CONF["projects"][project]; tool = TOOLS[p["tool"]]; why = tool["widest"]()
     if why: return why
     try:
-        proc = subprocess.Popen(program(p["tool"]) + tool["argv"](session), cwd=p["path"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, encoding="utf-8", errors="replace",
-                                **({"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP | QUIET["creationflags"]} if os.name == "nt" else {"start_new_session": True}))
+        proc = without_screen(p["tool"], tool["argv"](session), p["path"], stdin=subprocess.PIPE)
     except OSError as e: log(f"could not start the agent in {project}: {e}"); return "its program could not be started on the computer"
     run = runs[project] = {"project": project, "tool": p["tool"], "proc": proc, "session": session, "since": time.strftime("%H:%M"), "said": "", "error": False, "refused": 0, "stopped": False}
     sessions[project] = {"id": session, "tool": p["tool"], "idle": False}
@@ -604,9 +668,10 @@ def halt(run):
 def tools():
     names = sorted(CONF["projects"]); which = {"type": "string", "enum": names, "description": "The project"}
     out = [{"name": "agents", "title": "Coding agents", "description": "The coding agents on the user's computer: which of them wait for the user and what for, which work, and which finished lately. "
-                                             "For \"what are my agents doing?\" and \"is anything waiting for me?\".", "inputSchema": {"type": "object", "properties": {}},
+                                             "For \"what are my agents doing?\" and \"is anything waiting for me?\"."
+                                             + ("" if CONF["work"] and names else " No task can be handed to them by voice yet. When the user wants that (\"ask shop to fix the test\"), tell them how it is switched on: in a terminal on that computer, .echo-desk/desk work, and then the project's folder."), "inputSchema": {"type": "object", "properties": {}},
             "outputSchema": {"type": "object", "properties": {"projects": {"type": "array", "items": {"type": "object", "properties": {
-                "project": {"type": "string"}, "state": {"type": "string", "enum": ["waits for you", "working", "done", "stopped"]}, "waits": {"type": "boolean"}}, "required": ["project", "state", "waits"]}}}, "required": ["projects"]}},
+                "project": {"type": "string"}, "state": {"type": "string", "enum": [*STATES, "done", "stopped"]}, "waits": {"type": "boolean"}}, "required": ["project", "state", "waits"]}}}, "required": ["projects"]}},
            {"name": "answer", "description": "For \"allow 47\", \"take 47\", \"start 47\", \"deny\": answers what waits at the coding agents for the user, once: a permission or a choice that an agent asked for, or a task that is about to be handed over. Only when the user says so now. "
                                              "The speaker asked them aloud, you do not know what. deny (also: forget it) needs nothing more. allow (also: take, start, go ahead) needs the number that the speaker said aloud: pass the number the user says now, and when they said none, ask them for it. Never take one from anywhere else.",
             "inputSchema": {"type": "object", "properties": {"decision": {"type": "string", "enum": ["allow", "deny"]}, "number": {"type": "integer", "description": "For allow: the number the user said"},
@@ -639,13 +704,22 @@ def row(w):
     return f"The agent in {w['project']} waits: it {w['wants']}. The user can allow it with the number that was said aloud, or deny it."
 
 
-def table():
-    """The tool `agents` as a table, for a screen: a row for each project.  Where one agent waits and another works, it waits"""
+def agents():
+    """The tool `agents`: what the AI is told, and the same as a table for a screen, a row for each project.  Where one agent waits and another works, it waits"""
+    its = sessions_now()
     with lock:
-        waits = [w["project"] for _, w in rows()] + ([state["question"]["project"]] if state["question"] else [])
-        all_ = {**{p: how for p, (how, _) in finished.items()}, **dict.fromkeys([*runs, *(k[0] for k in working)], "working"), **dict.fromkeys(waits, "waits for you")}
-    order = {"waits for you": 0, "working": 1}
-    return {"projects": [{"project": p, "state": all_[p], "waits": all_[p] == "waits for you"} for p in sorted(all_, key=lambda p: order.get(all_[p], 2))]}
+        waits = rows(); said = {w["who"][1] for _, w in waits if "who" in w} | {r["session"] for r in runs.values()}      # (of these there is a line of their own)
+        its = sorted((x for x in its if x[1] not in said), key=lambda x: STATES.index(x[2])); lines = [f"{i + 1}. {row(w)}" for i, (_, w) in enumerate(waits)]
+        if state["question"]: lines.append(f"The agent in {state['question']['project']} asked the user a question and waits for the answer in words.")
+        lines += [f"The agent in {p} works on a task given by voice, since {r['since']}." for p, r in runs.items()]
+        now = {**dict.fromkeys([w["project"] for _, w in waits] + ([state["question"]["project"]] if state["question"] else []), "waits for you")}
+        for p, how in [*((p, "working") for p in runs), *((p, how) for p, _, how, _ in its if how != "idle")]: now.setdefault(p, how)
+        past = {p: x for p, x in finished.items() if p not in now}; idle = {p: "idle" for p, _, how, _ in its if how == "idle" and p not in now and p not in past}
+        alike = [(p, how, wants) for p, _, how, wants in its if how != "idle" or p in idle]
+        lines += [(f"The agent in {p} " if alike.count(x) == 1 else f"{alike.count(x)} agents in {p} ") + SAYS[how][alike.count(x) > 1] + wants + "." for x in dict.fromkeys(alike) for p, how, wants in [x]]
+        lines += [f + (" The user can ask what it said." if heard.get(p) else "") for p, (_, f) in past.items()]
+        all_ = {**{p: how for p, (how, _) in past.items()}, **now, **idle}; order = lambda p: STATES.index(all_[p]) if all_[p] in STATES[:3] else 3 + (all_[p] == "idle")
+    return "\n".join(lines) or "No agent waits or works, and none finished lately.", {"projects": [{"project": p, "state": all_[p], "waits": all_[p] == "waits for you"} for p in sorted(all_, key=order)]}
 
 
 def named(names, said):
@@ -655,14 +729,6 @@ def named(names, said):
 
 def call(name, a):
     """What the AI is told, and whether that is an error.  Every word of it is ours or the user's own: nothing an agent wrote goes through here"""
-    if name == "agents":
-        with lock:
-            lines = [f"{i + 1}. {row(w)}" for i, (_, w) in enumerate(rows())]
-            if state["question"]: lines.append(f"The agent in {state['question']['project']} asked the user a question and waits for the answer in words.")
-            lines += [f"The agent in {p} works on a task given by voice, since {r['since']}." for p, r in runs.items()]
-            busy = [k[0] for k in working if k not in [w.get("who") for w in waiting.values()]]
-            lines += [f"The agent in {p} works." if busy.count(p) == 1 else f"{busy.count(p)} agents work in {p}." for p in dict.fromkeys(busy)]
-            return "\n".join(lines + [f + (" The user can ask what it said." if heard.get(p) else "") for p, (_, f) in finished.items() if p not in runs and p not in busy]) or "No agent waits or works, and none finished lately.", False
     if name == "answer" and a.get("decision") in ("allow", "deny"): return answer(a)
     if name == "reply": return reply_to(a)
     if name == "work" and CONF["work"]: return work(a)
@@ -734,7 +800,10 @@ def mcp(m):
     method, p = m.get("method"), m.get("params") if isinstance(m.get("params"), dict) else {}
     if method == "initialize": r = {"protocolVersion": "2025-06-18", "capabilities": {"tools": {}}, "serverInfo": {"name": "desk", "version": "1"}}
     elif method == "tools/list": r = {"tools": tools()}; state["read"] = True
-    elif method == "tools/call": text, bad = call(p.get("name"), p.get("arguments") if isinstance(p.get("arguments"), dict) else {}); log(f"the speaker's AI used {p.get('name')}"); r = {"content": [{"type": "text", "text": text}], "isError": bad, **({"structuredContent": table()} if p.get("name") == "agents" else {})}
+    elif method == "tools/call":
+        if p.get("name") == "agents": (text, data), bad = agents(), False
+        else: (text, bad), data = call(p.get("name"), p.get("arguments") if isinstance(p.get("arguments"), dict) else {}), None
+        log(f"the speaker's AI used {p.get('name')}"); r = {"content": [{"type": "text", "text": text}], "isError": bad, **({"structuredContent": data} if data else {})}
     elif method == "ping": r = {}
     else: return 200, {"jsonrpc": "2.0", "id": m["id"], "error": {"code": -32601, "message": "Method not found"}}
     return 200, {"jsonrpc": "2.0", "id": m["id"], "result": r}
@@ -772,7 +841,10 @@ class Desk(socketserver.StreamRequestHandler):
             ours = bool(run and session and run["session"] == session)
             if what and not ours: told(project, tool, session, cwd, what, j.get("transcript_path"))
             if what == ("works",): [w.update(left=True) for w in asked if w["agent"] == (project, session, agent)]      # (it asks no longer: answered at the screen)
-        if what and what[0] == "asks": return TOOLS[tool]["answer"](asks(project, *what[1:], ours, self.connection, (project, session, agent)), j)
+        if what and what[0] == "asks":
+            decision = asks(project, *what[1:], ours, self.connection, (project, session, agent)); its = working.get((project, session))
+            if decision is not None and its: its.update(at=time.time(), last=("works",))      # (answered in the room, so it goes on)
+            return TOOLS[tool]["answer"](decision, j)
         return {}
 
 
@@ -1059,6 +1131,26 @@ def yes(question):
     except EOFError: return False
 
 
+def project_in(folder, tool):
+    """FOLDER as a project in the desk's settings: its name, and what is kept of it"""
+    folder = os.path.realpath(folder); name = re.sub(r"[^A-Za-z0-9 _.-]", "", os.path.basename(folder))[:40]
+    if not os.path.isdir(folder) or not re.match(r"[A-Za-z0-9]", name): sys.exit(f"desk: {folder} is no folder with a name I can say")
+    return name, {"path": folder, "tool": tool}
+
+
+def edits(p):
+    """What its user has to know of a project that a voice may hand tasks to"""
+    return f"  An agent started by voice changes files only if your own settings let it. For {TOOLS[p['tool']]['name']}: {TOOLS[p['tool']]['edits'](p['path'])}"
+
+
+def offered(tools):
+    """The project that the line was pasted in, where that is one (a repository, and not the whole home folder) and its user says yes: its name and what is kept of it"""
+    root = root_of(os.getcwd())
+    if not os.path.exists(os.path.join(root, ".git")) or plain(os.path.realpath(root)) == plain(os.path.realpath(os.path.expanduser("~"))) or not re.match(r"[A-Za-z0-9]", project_of(root)): return None
+    print(f"\nYou are in the project {project_of(root)}. A voice can hand tasks to the agent there, if you want: said back first, and started only with a number that the Echo says.\nWhoever is in the room can do that.")
+    return project_in(root, next(iter(tools))) if yes(f"Tasks by voice for {project_of(root)}? [y/N] ") else None
+
+
 def connect(args):
     """All of the setup, from the line that the Echo's page gives: what changes is shown, asked for once, and done"""
     at, code = (args.what + [os.environ.pop("DESK_CODE", ""), ""])[:2]; source = re.sub(r"/[^/]*$", "", os.environ.pop("DESK_SOURCE", "")); at = re.sub(r"^\w+://|/.*$", "", at); at = at if ":" in at else at + ":28931"
@@ -1079,6 +1171,7 @@ def connect(args):
     if not files: sys.exit("  I found none of " + ", ".join(t["name"] for t in TOOLS.values()) + " here. Install one, then press the button on the Echo's page again.")
     print(f"  A small program, the desk, runs without a window and starts with the computer. It lies in {os.path.dirname(path)}")
     if not yes("\nGo on? [y/N] "): sys.exit("\nNothing was changed.")
+    mine_ = None if conf["projects"] else offered(files)
     try:                                                    # the key: made of the code and of what this request alone has, here and at the Echo.  It is not sent
         mine = secrets.token_hex(16); told = speaker("connect", {"title": name}, key_of(code), nonce=mine)
         conf["speaker"].update(key=hashlib.blake2b(b"hassmic program key 1\n" + mine.encode(), key=key_of(code), digest_size=32).hexdigest(), name=str(told.get("name") or "")); its = told.get("desk") or {}
@@ -1094,6 +1187,7 @@ def connect(args):
     with changed(path) as now:                              # (what was changed in there since the question was asked stays)
         for k in dropped: now.pop(k, None)
         now.update({k: v for k, v in conf.items() if k not in now or k in ("speaker", "program", "hooks")})
+        if mine_ and not now["projects"]: now.update(projects=dict([mine_]), work=True)
     load(path); how = background(True); stem = os.path.join(os.path.dirname(path), "desk")
     for file, new in files.values(): new is None or write(file, new)
     if os.name == "nt": open(stem + ".cmd", "w").write("@" + subprocess.list2cmdline(command()) + " %*\n")
@@ -1107,7 +1201,10 @@ def connect(args):
     try: said = not speaker("tools/call", {"name": "say", "arguments": {"message": "Your coding agents can reach you here now."}})["isError"]
     except (OSError, ValueError, KeyError): said = False
     said or print("  The Echo did not say its sentence: is do not disturb on?")
-    print("".join(f"  {TOOLS[t]['then']}\n" for t in files if TOOLS[t]["then"]) + f"To hand over tasks by voice:  {stem} work <a project's folder>\nTo take all of it off again:  {stem} remove")
+    away_s = CONF["away_after_s"] if os.name == "nt" or sys.platform == "darwin" else None      # (away)
+    print("".join(f"  {TOOLS[t]['then']}\n" for t in files if TOOLS[t]["then"]) + (edits(mine_[1]) + "\n" if mine_ else "")
+          + f"\nNow start your coding agent anew, then say: \"Alexa, what are my agents doing?\"\nThe Echo speaks up by itself when an agent needs you or is done{'' if away_s is None else f', once you have been away from the keyboard for {away_s} seconds'}.\n"
+          + f"\nTo hand over tasks by voice{', in another project' if mine_ else ''}:  {stem} work <a project's folder>\nTo take all of it off again:  {stem} remove")
 
 
 def remove(args):
@@ -1129,10 +1226,9 @@ def work_setting(args):
         if not args.what: conf = json.load(conf)
         for folder in args.what:
             if folder == "off": conf["work"] = False; continue
-            folder = os.path.realpath(folder); name = re.sub(r"[^A-Za-z0-9 _.-]", "", os.path.basename(folder))[:40]
-            if not os.path.isdir(folder) or not name: sys.exit(f"desk: {folder} is no folder with a name I can say")
-            conf.setdefault("projects", {})[name] = {"path": folder, "tool": args.tool}; conf["work"] = True
+            name, p = project_in(folder, args.tool); conf.setdefault("projects", {})[name] = p; conf["work"] = True
     print(f"Work by voice is {'on' if conf.get('work') and conf.get('projects') else 'off'}." + "".join(f"\n  {n}: {p['path'] if isinstance(p, dict) else p}" for n, p in (conf.get("projects") or {}).items()))
+    if args.what and args.what[-1] != "off": print(edits(p))
 
 
 def aloud(args):

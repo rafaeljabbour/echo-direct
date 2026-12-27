@@ -8,10 +8,10 @@ it.  Pretend: the Echo's microphone, voice and AI
 agents: AGENT below stands in for `claude` and for `codex`, found on PATH as the real ones are.  It prints what their documentation says
 they print, and sends their hook messages.  tests/desk_real_claude.py does the same with Claude Code itself.
 
-Seven scenes side by side, each with an Echo, a desk and a home of its own: the first evening and what the connection lives through, somebody
+Eight scenes side by side, each with an Echo, a desk and a home of its own: the first evening and what the connection lives through, somebody
 else at the Echo's address, an agent that says and asks something of its own accord, the coding tool's own question window with what an agent stopped for,
-a newer desk that belongs to a newer Echo, the room with its agents, and
-what an Echo with a screen shows of them."""
+a newer desk that belongs to a newer Echo, the room with its agents,
+what an Echo with a screen shows of them, and what the agents do now."""
 import functools, hashlib, http.client, http.server, itertools, json, os, pty, re, select, shutil, signal, socket, socketserver, subprocess, sys, tempfile, threading, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "desk"))
@@ -28,6 +28,11 @@ WROTE = f"I fixed the failing test: `parse_date` in `src/dates.py` read the mont
 AGENT = r'''#!/usr/bin/env python3
 """A pretend coding agent, as `claude -p` or `codex exec`: what it was started with goes to $PRETEND/<n>.json, its task comes on standard input"""
 import json, os, subprocess, sys, time, uuid
+if sys.argv[1:] == ["agents", "--json"]:                    # its list of its sessions, as the test wrote it; without one it is an older version, which does not know that
+    try: sessions = open(os.environ["PRETEND"] + "-now.json").read()
+    except OSError: sys.exit("error: unknown option '--json'")
+    if sessions == "hangs": subprocess.run(["sleep", "30"])      # (and one that it started holds what it prints open)
+    print(sessions); sys.exit(0)
 me, args, task, out = os.path.basename(sys.argv[0]), sys.argv[1:], sys.stdin.read(), os.environ["PRETEND"]
 n = len(os.listdir(out)); note = os.path.join(out, f"{n}.json")
 resumed = args[args.index("--resume") + 1] if "--resume" in args else args[args.index("resume") + 1] if "resume" in args else None
@@ -135,10 +140,10 @@ def main(part):
     relay = http.server.ThreadingHTTPServer(("", RELAY), Relay); relay.daemon_threads = True; threading.Thread(target=relay.serve_forever, daemon=True).start(); ids = itertools.count(1)
     def code():
         st, _, out = echo.browser.call("POST", "/api/direct", b"serve code"); t = json.loads(out)["code"]; return echo.browser.seal2(echo.browser.ctr, bytes.fromhex(t["sealed"]), b"hassmic seal back 3", bytes.fromhex(t["nonce"])).decode()
-    def pasted(line, keys, env=env):
-        """LINE as somebody pastes it into a terminal, who then types KEYS when asked: what the terminal showed"""
-        pid, fd = pty.fork()
-        if not pid: os.execve("/bin/sh", ["sh", "-c", line], env)
+    def pasted(line, keys, env=env, cwd=tmp):
+        """LINE as somebody pastes it into a terminal in CWD, who then types a line of KEYS each time they are asked: what the terminal showed"""
+        pid, fd = pty.fork(); keys, n = (keys or "").splitlines(True), 0
+        if not pid: os.chdir(cwd); os.execve("/bin/sh", ["sh", "-c", line], env)
         shown = b""; until = time.time() + 90
         while time.time() < until:
             if not select.select([fd], [], [], 0.5)[0]: continue
@@ -146,7 +151,7 @@ def main(part):
             except OSError: break
             if not more: break
             shown += more
-            if keys and b"[y/N]" in shown: os.write(fd, keys.encode()); keys = None
+            if n < len(keys) and shown.count(b"[y/N]") > n: os.write(fd, keys[n].encode()); n += 1
         os.waitpid(pid, 0); os.close(fd); return shown.decode().replace("\r\n", "\n")
     def own(what): return json.loads(through(json.load(open(conf)), "desk", json.dumps(what).encode(), 5))
     started = lambda: [json.load(open(at("pretend", f))) for f in sorted(os.listdir(at("pretend")), key=lambda f: int(f.split(".")[0])) if f.endswith(".json")]
@@ -186,9 +191,9 @@ def main(part):
         r = echo.until(lambda: Relay.answers.pop(n, None), f"the desk's answer to {name}")["result"]; return r["content"][0]["text"], r["isError"]
     there = lambda: echo.page()["there"] == [name] and echo.page()["connections"][0]["up"]
     lent = lambda: sorted(t["name"] for t in echo.page()["connections"][0].get("tools", []))
-    def connected():
+    def connected(keys="y\n", cwd=tmp):
         """After the first evening: the computer is connected, and the test stands between its desk and the Echo (Relay).  The code that was used"""
-        os.mkdir(at("home", ".echo-desk")); json.dump({"port": DESK}, open(conf, "w")); used = code(); shown = pasted(f"curl -fsSL {src}/desk/connect.sh | sh -s -- {src} {HOME}:{PORT + 1} {used}", "y\n"); assert "Connected." in shown, shown
+        os.mkdir(at("home", ".echo-desk")); json.dump({"port": DESK}, open(conf, "w")); used = code(); shown = connected.shown = pasted(f"curl -fsSL {src}/desk/connect.sh | sh -s -- {src} {HOME}:{PORT + 1} {used}", keys, cwd=cwd); assert "Connected." in shown, shown
         own({"stop": True}); echo.until(lambda: socket.socket().connect_ex(("127.0.0.1", DESK)), "the end of the desk in the background")
         c = json.load(open(conf)); c["speaker"].update(url=f"http://{HOME}:{RELAY}/mcp", name=""); json.dump(c, open(conf, "w")); up(); echo.until(there, "the desk at the Echo"); return used
     try:
@@ -204,7 +209,7 @@ def main(part):
             assert os.listdir(at("home", ".echo-desk")) == ["desk.py"] and open(DESK_PY).read() == open(os.path.join(ROOT, "desk", "desk.py")).read() and os.stat(at("home", ".echo-desk")).st_mode & 0o777 == 0o700
             yield "the line fetches the desk of the Echo's own version; without it nothing happens, and what is not the Python fetcher by its checksum is not run"
             shown = pasted(line(), "n\n"); assert "Go on? [y/N]" in shown and "Nothing was changed." in shown and not os.path.exists(conf) and json.load(open(at("claude", "settings.json"))) == mine and echo.page()["programs"] == [], shown
-            shown = subprocess.run(["setsid", "sh", "-c", line()], env=env, capture_output=True, text=True, timeout=60).stderr; assert "Nothing was changed." in shown and not os.path.exists(conf), shown
+            shown = subprocess.run(["setsid", "sh", "-c", line()], env=env, cwd=tmp, capture_output=True, text=True, timeout=60).stderr; assert "Nothing was changed." in shown and not os.path.exists(conf), shown
             yield "it shows what it would change and asks once: no, or nobody at the keyboard, changes nothing"
             used = code(); shown = pasted(f"curl -fsSL {src}/desk/connect.sh | sh -s -- {src} {HOME}:{PORT + 1} {used}", "y\n"); c = json.load(open(conf))
             assert shown.count("[y/N]") == 1 and f"Connected. The Echo's page shows it: {name}." in shown and "has not reached" not in shown and "Traceback" not in shown, shown
@@ -214,12 +219,13 @@ def main(part):
             assert s["model"] == "m" and s["hooks"]["Stop"][0] == mine["hooks"]["Stop"][0] and [s["hooks"][e][-1]["hooks"][0]["args"] for e in EVENTS] == [args] * 7 and [e for e in EVENTS if "matcher" in s["hooks"][e][-1]] == ["PostToolUse"] and s["hooks"]["PostToolUse"][0]["matcher"] == "AskUserQuestion" and s["hooks"]["PermissionRequest"][0]["hooks"][0]["timeout"] > c["wait_s"], s
             assert json.load(open(at("claude", "settings.json.before-desk"))) == mine and '"PermissionRequest": {"hooks": [{"type": "command"' in shown
             x = json.load(open(at("codex", "hooks.json")))["hooks"]; assert set(x) == set(EVENTS) - {"StopFailure", "PostToolUse"} and x["Stop"][0]["hooks"][0]["command"].endswith(f'"{DESK_PY}" -c "{conf}" hook codex') and "open /hooks" in shown, x
+            assert 'Now start your coding agent anew, then say: "Alexa, what are my agents doing?"' in shown and "The Echo speaks up by itself when an agent needs you or is done." in shown and "Tasks by voice for" not in shown, shown
             page = echo.page(); [conn] = page["connections"]; assert page["serves"] and page["programs"] == [name] and (conn["title"], conn["url"], conn["has_key"], conn["up"]) == (name, f"held:{name}", False, True) and page["there"] == [name], page["connections"]
             assert heard("Your coding agents can reach you here now") and lent() == ["agents", "answer", "reply", "said"], lent()
             yield "yes: the hooks are written beside what was there, the desk has a key that it shares with the Echo and waits there, the Echo's page shows the computer and the Echo says a sentence; work by voice is off"
             auto = open(at("home", ".config", "autostart", "echo-desk.desktop")).read(); assert re.search(rf'(?m)^Exec="[^"]+python[^"]*" "{DESK_PY}" "-c" "{conf}" "run"$', auto) and at("home", ".config", "autostart", "echo-desk.desktop") in shown, (auto, shown)
             assert own({}) == {"read": True} and "listening on" in open(at("home", ".echo-desk", "desk.log")).read() and open(at("home", ".echo-desk", "desk")).read().startswith("#!/bin/sh\nexec ")
-            out = subprocess.run([at("home", ".echo-desk", "desk"), "work", at("shop")], env=env, capture_output=True, text=True, timeout=30).stdout; assert "Work by voice is on" in out, out
+            out = subprocess.run([at("home", ".echo-desk", "desk"), "work", at("shop")], env=env, capture_output=True, text=True, timeout=30).stdout; assert "Work by voice is on" in out and f'{{"permissions": {{"allow": ["Edit", "Write"]}}}} in {at("shop", ".claude", "settings.local.json")}' in out, out
             echo.until(lambda: "work" in lent(), "the Echo reading the desk's tools anew", 20); subprocess.run([at("home", ".echo-desk", "desk"), "work", "off"], env=env, capture_output=True, timeout=30); echo.until(lambda: "work" not in lent(), "the Echo reading them once more", 20)
             c = json.load(open(conf)); c["projects"] = {}; json.dump(c, open(conf, "w")); own({"stop": True}); echo.until(lambda: socket.socket().connect_ex(("127.0.0.1", DESK)), "the end of the desk in the background")
             echo.until(lambda: echo.page()["there"] == [], "the page showing that the computer is away"); up(); echo.until(there, "the desk, back at the Echo")
@@ -331,7 +337,8 @@ def main(part):
             c = json.load(open(conf)); assert sorted(c["projects"]) == sorted(f"many-{i}" for i in range(12)) and c["work"] and c["agents_key"], c["projects"]
             yield "twelve that change the desk's settings at the same moment: nobody's change is lost"
         elif part == "words":
-            connected()
+            os.mkdir(at("blog", ".git")); connected("y\n\n", at("blog")); c = json.load(open(conf)); assert "Tasks by voice for blog? [y/N]" in connected.shown and c["work"] is False and c["projects"] == {}, (connected.shown, c)
+            yield "the line is pasted in a project: tasks by voice are offered for it, and just Enter is no"
             # An agent says something of its own accord, or asks and gets the answer's words
             def cli(*a, cwd="shop"): return subprocess.Popen([sys.executable, DESK_PY, "-c", conf, *a], env=env, cwd=at(cwd), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
             def came(p): out, err = p.communicate(timeout=60); return p.returncode, out.strip(), err.strip()
@@ -367,7 +374,8 @@ def main(part):
             r = came(cli("say", "Hello there")); assert r[0] == 4 and "do not disturb" in r[2] and came(cli("ask", "Are you there?"))[0] == 4 and not echo.said(), r
             yield "do not disturb: nothing is said, and the agent is told"
         elif part == "window":
-            connected(); echo.idle(); echo.seen.clear(); set_ = lambda **more: (lambda c: (c.update(more), json.dump(c, open(conf, "w")), up(), echo.until(there, "the desk at the Echo")))(json.load(open(conf)))
+            os.mkdir(at("home", ".git")); connected(cwd=at("home")); assert "Tasks by voice for" not in connected.shown      # (some keep their whole home folder in a repository)
+            echo.idle(); echo.seen.clear(); set_ = lambda **more: (lambda c: (c.update(more), json.dump(c, open(conf, "w")), up(), echo.until(there, "the desk at the Echo")))(json.load(open(conf)))
             def window(answers, *questions, tool_name="AskUserQuestion", **more):
                 """The question window of Claude Code, as its PermissionRequest hook tells of it (tried with the real one: tests/desk_real_setup.py)"""
                 return hook("PermissionRequest", answers, tool_name=tool_name, tool_input={"questions": [{"question": q, "header": "Pick", "options": [{"label": o, "description": f"About {o}"} for o in os_], "multiSelect": multi} for q, os_, multi in questions]}, **more)
@@ -381,7 +389,7 @@ def main(part):
             set_(voice_may_choose=True, wait_s=20, silent_s=6); echo.seen.clear(); a = []; h = window(a, DB); q = heard("The agent in shop asks"); one, two = take(q, "Postgres"), take(q, "SQLite (Recommended)")
             assert q == f"The agent in shop asks: Which database shall I use? For Postgres, say: take {one}. For SQLite (Recommended): take {two}." and one != two, q
             b = []; h2 = window(b, ("Blue or red?", ["Blue", "Red"], False), cwd="/home/dev/blog", session="b1"); said, bad = tool("reply", words="SQLite"); assert bad and "ask the user for the number" in said and not a, said
-            said = tool("agents")[0]; assert "with a number for each choice" in said and said.count("The agent in shop") == 1 and "database" not in said and str(two) not in said, said
+            said = tool("agents")[0]; assert "with a number for each choice" in said and said.count("The agent in shop") == 1 and "The agent in blog waits at the screen with a question" in said and "database" not in said and str(two) not in said, said
             assert tool("answer", decision="allow", number=next(n for n in range(10, 100) if n not in (one, two)))[1] and not a and not [s for s in echo.said() if "Blue" in s]
             said = ask(f"Allow {two}."); assert tool("answer", decision="allow", number=one)[1]; h.join(5); assert chose(a) == {DB[0]: "SQLite (Recommended)"} and a[0]["hookSpecificOutput"]["decision"]["updatedInput"]["questions"][0]["options"][0]["description"] == "About Postgres" and said.startswith("The agent in shop gets that choice"), (a, said)
             assert heard("gets the answer") == "The agent in shop gets the answer: SQLite (Recommended)." and "SQLite" not in json.dumps(echo.asked()) + open(at("desk.log")).read() and not re.search(rf"(?<![\d:]){one}(?![\d:])", open(at("desk.log")).read())      # (the times in the log are full of such numbers)
@@ -406,6 +414,45 @@ def main(part):
             set_(say_what_was_done=True)
             for d, words, says in (("d2", WROTE, " It said: I fixed the failing test: parse_date in a file read the month first."), ("d3", f"The key is {SECRET}. It works.", ""), ("d4", "word " * 40 + ".", ""), ("d5", "", "")): done(d, words); assert heard(f"in {d}") == f"The agent in {d} is done.{says}", echo.said()
             yield "with say_what_was_done, the first sentence goes after \"is done\" where it is short and fit to be said; without it, as before"
+        elif part == "now":
+            # pasted in a project, and yes to tasks there
+            os.mkdir(at("shop", ".git")); connected("y\ny\n", at("shop")); c = json.load(open(conf)); shown = connected.shown
+            assert c["work"] is True and c["projects"] == {"shop": {"path": at("shop"), "tool": "claude"}} and shown.count("[y/N]") == 2 and f'in {at("shop", ".claude", "settings.local.json")}' in shown and not os.path.exists(at("shop", ".claude")), (shown, c)
+            yield "the line is pasted in a project, and yes to tasks by voice there: it is listed, and the setting for edits is shown, not written"
+            c.update(wait_s=2); json.dump(c, open(conf, "w")); up(); echo.until(there, "the desk at the Echo"); listing = at("pretend") + "-now.json"
+            def its(*sessions):
+                """What `claude agents --json` prints from now on (code.claude.com/docs/en/agent-view, List sessions as JSON; seen so with 2.1.358)"""
+                with open(listing + ".new", "w") as f: f.write(sessions[0] if sessions == ("hangs",) else json.dumps([{"pid": 1, "cwd": cwd, "kind": "interactive", "startedAt": 1, "sessionId": id_, "name": SECRET, **more} for id_, cwd, more in sessions]))
+                os.replace(listing + ".new", listing)
+            def now():
+                """What the AI is told, and the table for a screen"""
+                n = f"test-{next(ids)}"; Relay.asks.append({"jsonrpc": "2.0", "id": n, "method": "tools/call", "params": {"name": "agents", "arguments": {}}}); r = echo.until(lambda: Relay.answers.pop(n, None), "what the agents do")["result"]
+                return r["content"][0]["text"], {p["project"]: p["state"] for p in r["structuredContent"]["projects"]}
+            busy, idle, permission, question = {"status": "busy"}, {"status": "idle"}, {"status": "waiting", "waitingFor": "permission prompt"}, {"status": "waiting", "waitingFor": "input needed"}
+            # a tool without such a list, as Codex or an older Claude Code: what the hooks told
+            writes = at("m1.jsonl"); open(writes, "w").close(); edit = dict(tool_name="Edit", tool_input={"file_path": "/x", "old_string": "a", "new_string": "b"}); a = []
+            hook("PermissionRequest", a, cwd="/home/dev/mill", session="m1", transcript_path=writes, **edit).join(5); said, card = now(); assert a == [{}] and re.search(r"The agent in mill waits at the screen for a permission, since \d\d:\d\d\.", said) and "works" not in said and card == {"mill": "waits for you"}, (said, card)
+            yield "an agent that waits at the screen is said to wait, not to work, and so on the Show's card"
+            hook("PermissionRequest", a, cwd="/home/dev/farm", session="f1", **bash("npm test")).join(10); said, card = now(); assert a == [{}] * 2 and "The agent in farm waits at the screen for a permission" in said and "works" not in said and card["farm"] == "waits for you", (said, card)
+            yield "so is one whose question nobody answered in the room"
+            os.utime(writes, (time.time() + 4,) * 2); said, card = now(); assert "The agent in mill works." in said and card["mill"] == "working", (said, card)
+            yield "a tool without a list of its own: one that was allowed at the screen works again, once it writes"
+            # the tool's own list
+            its(("o1", at("blog"), permission), ("o2", at("engine"), question), ("o3", at("engine"), busy), ("o4", "/home/dev/lone", idle), ("o5", "/home/dev/odd", {"status": "compacting"}), ("o6", "/home/dev/bg", {"kind": "background", "state": "blocked"}), ("o7", "/home/dev/loop", {"kind": "background", "state": "working", "status": "idle"}))
+            said, card = now(); assert "The agent in blog waits at the screen for a permission." in said and "The agent in engine waits at the screen with a question." in said and "The agent in engine works." in said and "The agent in lone is open and has nothing to do." in said and "The agent in bg waits at the screen." in said and "The agent in loop works." in said, said
+            assert "The agent in odd is open, and what it does is not known." in said and "odd works" not in said and {k: card[k] for k in ("blog", "engine", "lone", "odd", "bg", "loop")} == {"blog": "waits for you", "engine": "waits for you", "lone": "idle", "odd": "not known", "bg": "waits for you", "loop": "working"} and SECRET not in said, (said, card)
+            yield "sessions that were open before the desk came are known, by the tool's own list: which waits and for what, which works, which rests; a state that is not known is never called work"
+            mine_ = at("claude", "projects", "x.jsonl"); tells("UserPromptSubmit", "g1", "/home/dev/gone", transcript_path=mine_); tells("UserPromptSubmit", "p1", "/home/dev/pause"); tells("Stop", "p1", "/home/dev/pause", background_tasks=[{"id": "t1"}], session_crons=[])
+            its(("m1", "/home/dev/mill", busy), ("f1", "/home/dev/farm", idle), ("p1", "/home/dev/pause", idle)); assert "The agent in gone works." in now()[0]; time.sleep(5.2); said, card = now()
+            assert "The agent in mill works." in said and "The agent in farm is open and has nothing to do." in said and "The agent in pause works." in said and "gone" not in said and set(card) == {"mill", "farm", "pause"}, (said, card)
+            yield "the list wins over what the hooks told long ago: answered at the screen, stopped there, or its window closed; and the hooks know that one which rests goes on by itself"
+            its("hangs"); t = time.time(); said, card = now(); assert time.time() - t < 4 and "The agent in farm waits at the screen for a permission, since" in said, (time.time() - t, said)
+            echo.until(lambda: not [p for p in os.listdir("/proc") if p.isdigit() and os.path.exists(f"/proc/{p}/environ") and b"sleep\x0030" in open(f"/proc/{p}/cmdline", "rb").read() and at("pretend").encode() in open(f"/proc/{p}/environ", "rb").read()], "the end of the list that hung, with what it had started", 5)
+            for bad in ("5", "{}", '[{"pid": 5}]', "[1]"): open(listing, "w").write(bad); assert "The agent in farm waits at the screen" in now()[0]
+            yield "a list that does not come, or that nobody can read: the answer comes in time all the same, from the hooks, and nothing goes on running"
+            about = lambda: (lambda n: (Relay.asks.append({"jsonrpc": "2.0", "id": n, "method": "tools/list"}), echo.until(lambda: Relay.answers.pop(n, None), "the desk's tools"))[1]["result"]["tools"][0]["description"])(f"test-{next(ids)}")
+            assert "switched on" not in about(); run("work", "off"); echo.until(lambda: ".echo-desk/desk work" in about(), "how tasks by voice are switched on, for the AI", 10); assert len(about().encode()) <= 600
+            yield "without tasks by voice the AI knows from the desk how they are switched on"
         elif part == "card":
             connected(); assert echo.browser.call("POST", "/api/set", b"screen_text=on\n")[0] == 200; c = json.load(open(conf)); c.update(settle_s=1); json.dump(c, open(conf, "w")); up(); echo.until(there, "the desk at the Echo"); quiet(); echo.seen.clear()
             told = lambda: open(at("ui.log"), "rb").read().decode("utf-8", "replace")
@@ -442,7 +489,7 @@ def main(part):
             yield "three agents of one project that want the same at once: one question in the room, and its answer is for the three"
             a1, a2 = [], []; h1 = hook("PermissionRequest", a1, cwd="/home/dev/api", session="e1", **bash("pytest")); q1 = heard("The agent in api wants to run pytest")
             h2 = hook("PermissionRequest", a2, cwd="/home/dev/web", session="e2", **bash("git status")); time.sleep(1); said = tool("agents")[0]
-            assert not [s for s in echo.said() if "git status" in s] and "The agent in api waits: it wants to run pytest" in said and "The agent in web works." in said, (echo.said(), said)
+            assert not [s for s in echo.said() if "git status" in s] and "The agent in api waits: it wants to run pytest" in said and "The agent in web waits at the screen for a permission" in said, (echo.said(), said)
             allow(q1); h1.join(5); q2 = heard("The agent in web wants to run git status"); assert a1 == [ALLOW] and not a2, (a1, a2)
             said = tool("answer", decision="deny")[0]; h2.join(5); assert a2[0]["hookSpecificOutput"]["decision"]["behavior"] == "deny" and said == "Denied: the agent in web, to run git status.", (a2, said)
             yield "two that want different things: one question at a time, the second once the first is answered"
@@ -546,7 +593,7 @@ def main(part):
         subprocess.run(["pkill", "-f", DESK_PY])            # (the one in the background, should the test have ended before it did)
 
 
-SCENES = ("first", "stranger", "words", "window", "renews", "room", "card")
+SCENES = ("first", "stranger", "words", "window", "renews", "room", "card", "now")
 def first(port): yield from main("first")
 def stranger(port): yield from main("stranger")
 def words(port): yield from main("words")
@@ -554,6 +601,7 @@ def window(port): yield from main("window")
 def renews(port): yield from main("renews")
 def room(port): yield from main("room")
 def card(port): yield from main("card")
+def now(port): yield from main("now")
 
 
-if __name__ == "__main__": play([first, stranger, words, window, renews, room, card], 0)
+if __name__ == "__main__": play([first, stranger, words, window, renews, room, card, now], 0)

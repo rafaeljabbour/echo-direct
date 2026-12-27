@@ -128,10 +128,10 @@ def until(pred, what, timeout=30):
 
 def pasted(line, keys, env):
     """LINE as somebody pastes it into a terminal, who then types KEYS when asked: what the terminal showed"""
-    if WINDOWS: r = subprocess.run(line, shell=True, input=keys, capture_output=True, text=True, env=env, timeout=900); return r.stdout + r.stderr
+    if WINDOWS: r = subprocess.run(line, shell=True, input=keys, capture_output=True, text=True, env=env, cwd=env["TEMP"], timeout=900); return r.stdout + r.stderr      # (in no project: it would be offered)
     import pty, select
     pid, fd = pty.fork()
-    if not pid: os.execve("/bin/sh", ["sh", "-c", line], env)
+    if not pid: os.chdir("/"); os.execve("/bin/sh", ["sh", "-c", line], env)      # (in no project: it would be offered)
     shown = b""; end = time.time() + 900
     while time.time() < end:
         if not select.select([fd], [], [], 0.5)[0]: continue

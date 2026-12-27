@@ -247,6 +247,8 @@ const HELP = {
   sound_volume: { help: 'The tone at each press of the volume keys. Off keeps the sound you chose.' },
   sound_bluetooth_on: { help: 'The chime when a phone connects. The spoken "Connected to …" is a setting of its own, "Bluetooth announcements": either can be off without the other. A login on this page, a phone\'s setup and pairing Echos borrow this sound and play it either way. Off keeps the sound you chose.' },
   sound_bluetooth_off: { help: 'The chime when a phone leaves. The spoken "Disconnected from …" is a setting of its own, "Bluetooth announcements": either can be off without the other. A refused login on this page and a failed pairing of Echos borrow this sound and play it either way. Off keeps the sound you chose.' },
+  sound_failed: { help: 'A falling tone when a request failed and nothing could tell you: the voice, the network or the connection is what failed. The ring shows it too. Where the Echo can say what went wrong, it says it and there is no tone. Not in do not disturb. On by default.' },
+  sound_thinking: { help: 'A soft tone while an answer takes long: after 5 seconds, then every 15. It stops the moment the answer starts, or you do. For an Echo whose ring you do not see. Not in do not disturb. Off by default.' },
   wake_sound_removal: { tag: 'Experimental', help: 'Takes the wake sound back out of what speech-to-text hears, so you can speak straight on without waiting for the tone. The Echo\'s own echo canceller leaves part of it in, about as loud as a quiet voice. Each time, the Echo finds the tone in the microphone and turns down only its few pitches. Your first second of speech then reaches Home Assistant all at once, a moment later. The log says how much was taken off each time.' },
   mute: { ha: true, help: 'Stops listening for the wake word, as the switch in Home Assistant does. The mic-off button on the Echo is a separate, hardware mute: only the button can lift it.' },
   do_not_disturb: { ha: true, help: 'Drops announcements from Home Assistant while on. The ring pulses purple when you switch it on.' },
@@ -256,7 +258,7 @@ const HELP = {
     before: (c) => c !== 'custom' || (state.timer_sound || {}).custom_ms > 0 || (timerSoundBox().file.click(), false),
     status: () => timerSoundBox().el },
   wake_word_in_request: { help: 'Sends the wake word to Home Assistant too: speech-to-text hears "Alexa, turn on the light" instead of "turn on the light". Speech-to-text then gets the whole sentence: nothing of your first word can be cut off, and no stray end of the wake word turns up in front of the command. Meant for an AI (LLM) conversation agent, which takes the sentence either way. Home Assistant\'s built-in sentences may not recognise a command with the wake word in front; with "Prefer handling commands locally" such commands then go to the agent. "<wake word>, stop" still stops a ringing timer or music, and the wake word with nothing after it still ends quietly. No effect with Home Assistant\'s wake word engine. Off by default.' },
-  end_of_request: { tag: 'Experimental', help: 'Lets the Echo end a request once the person who said the wake word stops talking, not when the room goes quiet. Home Assistant ends a request on silence, so with others talking in the room it stays open and speech-to-text writes down their words after your command. The Echo knows how loud you said the wake word: quieter voices (from about 17, 14 or 11 dB under yours) no longer keep the request open, and on the Echo Dots Amazon\'s own speech detector keeps the dishes or a kettle from doing so. Relaxed waits 1.25 s after you stop, Normal 0.7 s, Aggressive 0.45 s and lets in the least of the others. It cannot tell a voice as loud as yours, and if you turn away or drop your voice mid-sentence it may end too soon: start with Relaxed. Home Assistant\'s own end still applies, so a request never runs longer than before. ESPHome only. Off by default.' },
+  end_of_request: { tag: 'Experimental', help: 'Lets the Echo end a request once the person who said the wake word stops talking, not when the room goes quiet. Home Assistant ends a request on silence, so with others talking in the room it stays open and speech-to-text writes down their words after your command. The Echo knows how loud you said the wake word: quieter voices (from about 17 dB under yours, 14 with Normal, 11 with Aggressive) no longer keep the request open, and on the Echo Dots Amazon\'s own speech detector keeps the dishes or a kettle from doing so. Relaxed waits 1.25 s after you stop, Normal 0.7 s, Aggressive 0.45 s and lets in the least of the others. Take your time waits 2.5 s, for longer pauses while you speak, but Home Assistant itself waits 1.25 s at most. It cannot tell a voice as loud as yours, and if you turn away or drop your voice mid-sentence it may end too soon: start with Relaxed. Home Assistant\'s own end still applies, so a request never runs longer than before. ESPHome only. Off by default.' },
   multi_press: { help: 'Press the action button twice quickly to skip to the next track, three times to go back to the previous one, for Music Assistant and for a phone over Bluetooth. With nothing playing (or the assistant busy) it acts as a single press. The price: a single press waits about half a second to see whether another follows, so the assistant starts, and music pauses, a moment later than without. Home Assistant\'s "Button" event hears whatever acts as a single press, never a skip. Off by default.' },
   button_reset: { help: 'Holding the action button for 10 seconds resets the Echo: its settings, its Wi-Fi and Home Assistant\'s key are gone, with a warning on the ring from 5 seconds on. Switch this off where children or guests reach the button. Holding it then shows no warning and resets nothing, and Amazon\'s own reset, at 21 seconds, is stopped too (within about 10 seconds of the switch). Short presses and Home Assistant\'s "Button" event stay as they are. You can still reset the Echo from Home Assistant ("Factory reset") and on this page (System). Keep in mind: an Echo that lost its Wi-Fi is reached by neither, and the button no longer resets it. After ten minutes without a network you can give it a new one from a phone instead, with a short press of the action button. On by default.' },
   stop_ends_listening: { help: 'Makes "<wake word>, stop" mean "be quiet". An Echo that woke up by mistake (the TV, someone talking in the room) listens for up to 15 seconds, and Home Assistant carries out whatever it heard. With this on, "<wake word>, stop" ends that at once: the Echo stops listening and nothing of it reaches Home Assistant, and when it hears both words together it does not start at all. A ringing timer, a reply, a Drop In call and music on this Echo stop as before. The cost: "<wake word>, stop the timer" no longer reaches Home Assistant (say "<wake word>, cancel the timer"), media Home Assistant plays elsewhere is paused with "<wake word>, pause" instead, and now and then the engine hears "stop" in a short command (about 2 in 350): that command is lost, say it again. Off by default.' },
@@ -525,6 +527,8 @@ const SUB = {
   sound_volume: 'Each press of the volume keys',
   sound_bluetooth_on: 'A phone connects to play',
   sound_bluetooth_off: 'The phone leaves',
+  sound_failed: 'A request failed, and nothing could say so',
+  sound_thinking: 'The answer takes longer than 5 seconds',
   wake_sound_removal: 'Speak straight on, without waiting for the tone',
   mute: 'Stops listening for the wake word',
   do_not_disturb: 'Drops announcements from Home Assistant',
@@ -648,7 +652,7 @@ const CHOICE_NAMES = {
   radio_program: { ours: 'Ours (Thread 1.4)', amazon: 'Amazon\'s' },
   music_on_screen: { off: 'Off', face: 'In place of the face', home: 'In place of the home app too' },
   timer_sound: { beep: 'Beep', timer: 'Alexa timer', alarm: 'Alexa alarm', custom: 'Your own' },
-  end_of_request: { off: 'Off', relaxed: 'Relaxed', normal: 'Normal', aggressive: 'Aggressive' },
+  end_of_request: { off: 'Off', patient: 'Take your time: 2.5 s', relaxed: 'Relaxed: 1.25 s', normal: 'Normal: 0.7 s', aggressive: 'Aggressive: 0.45 s' },
   bluetooth_announcement_language: { en: 'English', de: 'Deutsch', fr: 'Français', es: 'Español', it: 'Italiano', pt: 'Português', nl: 'Nederlands',
     sv: 'Svenska', da: 'Dansk', nb: 'Norsk', fi: 'Suomi', pl: 'Polski', ro: 'Română' },
 };
@@ -1016,6 +1020,8 @@ function timerSoundBox() {
 const SOUNDS = {
   wake: ['Wake sound', 'The Echo starts listening after the wake word'],
   touch: ['Action button', 'The button starts listening'],
+  failed: ['Something failed', 'A request failed, and nothing could say so'],
+  thinking: ['Still thinking', 'The answer takes longer than 5 seconds'],
   mics_off: ['Microphone off', 'The mic button turns the microphones off'],
   mics_on: ['Microphone on', 'The mic button turns them back on'],
   volume: ['Volume keys', 'Each press, at the volume it just set'],
@@ -1029,10 +1035,11 @@ const SOUNDS = {
   ring_out: ['Outgoing call', 'Rings while the other Echo does'],
 };
 // The sounds with a switch, its setting by sounds.c's id.  Identify and Drop In's have none (main.c sound_request)
-const SOUND_SWITCH = { wake: 'wake_sound', touch: 'sound_touch', mics_off: 'sound_mics_off', mics_on: 'sound_mics_on', volume: 'sound_volume',
+const SOUND_SWITCH = { wake: 'wake_sound', touch: 'sound_touch', failed: 'sound_failed', thinking: 'sound_thinking', mics_off: 'sound_mics_off', mics_on: 'sound_mics_on', volume: 'sound_volume',
   bluetooth_on: 'sound_bluetooth_on', bluetooth_off: 'sound_bluetooth_off' };
 const soundSwitch = (name) => Object.values(SOUND_SWITCH).includes(name);
 const BLIP = ['wake', 'touch', 'identify'];       // main.c earcon_thread: where none is on the firmware, the short blip plays
+const BUILT_IN = ['failed', 'thinking'];          // sounds.c made(): Alexa has none for these
 const sndBusy = {};
 let sndCtl = null;
 
@@ -1058,7 +1065,7 @@ const soundUpload = (snd, file) => soundDo(snd.id, 'Converting…', async () => 
   let lv = { pcm, said: 'as it is' };
   if (snd.stock) {
     const target = await stockLufs(snd.id).catch(() => NaN);        // the match is an offer: without it, as it is
-    if (isFinite(target)) lv = await timerSoundLevel(pcm, l, { lufs: target, ref: `Alexa's ${soundWord(name)}`, volume: 'sounds volume' });
+    if (isFinite(target)) lv = await timerSoundLevel(pcm, l, { lufs: target, ref: `${BUILT_IN.includes(snd.id) ? 'the built-in' : 'Alexa\'s'} ${soundWord(name)}`, volume: 'sounds volume' });
   }
   if (!lv) return;
   sndBusy[snd.id] = 'Uploading…'; renderSounds();
@@ -1069,14 +1076,14 @@ const soundUpload = (snd, file) => soundDo(snd.id, 'Converting…', async () => 
 const soundDelete = async (snd) => {
   const [name] = SOUNDS[snd.id] || [snd.id];
   if (await ask({ title: `Delete your ${soundWord(name)}?`, ok: 'Delete', danger: true,
-    body: snd.stock ? 'Alexa\'s own plays again in its place.' : 'This Echo\'s firmware has none of Alexa\'s for it: ' + (BLIP.includes(snd.id) ? 'a short blip plays instead.' : 'it is silent again.') }))
+    body: BUILT_IN.includes(snd.id) ? 'The built-in one plays again in its place.' : snd.stock ? 'Alexa\'s own plays again in its place.' : 'This Echo\'s firmware has none of Alexa\'s for it: ' + (BLIP.includes(snd.id) ? 'a short blip plays instead.' : 'it is silent again.') }))
     soundDo(snd.id, 'Deleting…', () => echo.call('POST', `/api/sound/${snd.id}`, ''));
 };
 
 // Laid out as the light ring's animations (ring.js): full width, a group per kind, a tile per sound.  The tile's face plays
 // it, as a design's plays; its foot has what changes it.  The file pickers are built once (a refresh must not take one
 // away while it is open), the tiles painted again at every refresh
-const SOUND_GROUPS = [['Voice', 'wake', 'touch'], ['Microphone', 'mics_off', 'mics_on'], ['Volume', 'volume'], ['Bluetooth', 'bluetooth_on', 'bluetooth_off'],
+const SOUND_GROUPS = [['Voice', 'wake', 'touch', 'failed', 'thinking'], ['Microphone', 'mics_off', 'mics_on'], ['Volume', 'volume'], ['Bluetooth', 'bluetooth_on', 'bluetooth_off'],
   ['Identify', 'identify'], ['Drop In', 'drop_in', 'call_on', 'call_off', 'ring_in', 'ring_out']];
 
 // The wake sound's tile: a switch as every tile has.  When it plays (always, or only after a pause) is the row of the
@@ -1217,11 +1224,11 @@ function renderSounds() {
     if (!c) continue;
     c.main.disabled = !!busy || (!snd.own_ms && !snd.stock && !BLIP.includes(snd.id));
     c.main.classList.toggle('custom', !!snd.own_ms);
-    c.sub.textContent = busy || (snd.own_ms ? `Yours · ${(snd.own_ms / 1000).toFixed(1)} s` : snd.stock ? 'Alexa\'s' : BLIP.includes(snd.id) ? 'A short blip' : 'None on this firmware')
+    c.sub.textContent = busy || (snd.own_ms ? `Yours · ${(snd.own_ms / 1000).toFixed(1)} s` : BUILT_IN.includes(snd.id) ? 'Built in' : snd.stock ? 'Alexa\'s' : BLIP.includes(snd.id) ? 'A short blip' : 'None on this firmware')
       + (!busy && snd.id === 'wake' && settingValue('wake_sound') === 'auto' ? ' · after a pause' : '');
     c.acts.replaceChildren(...[
       h('button', { class: 'link', disabled: !!busy, onclick: () => c.file.click() }, snd.own_ms ? 'Replace…' : 'Upload…'),
-      snd.own_ms ? h('button', { class: 'link', disabled: !!busy, title: 'Delete yours: Alexa\'s again', 'aria-label': 'Delete yours', onclick: () => soundDelete(snd) }, icon('trash')) : null].filter(Boolean));
+      snd.own_ms ? h('button', { class: 'link', disabled: !!busy, title: `Delete yours: ${BUILT_IN.includes(snd.id) ? 'the built-in one' : 'Alexa\'s'} again`, 'aria-label': 'Delete yours', onclick: () => soundDelete(snd) }, icon('trash')) : null].filter(Boolean));
   }
 }
 

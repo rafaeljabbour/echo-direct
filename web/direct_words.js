@@ -31,6 +31,7 @@ const DIRECT_PAGES = {
 
 const DIRECT_SUB = {
   mic_level: 'How loud your voice is sent to be understood',
+  end_of_request: 'After this pause you are done. Answers wait as long',
   do_not_disturb: 'No Drop In from your other Echos',
   night_do_not_disturb: 'No Drop In from your other Echos',
   night_quieter: 'Timers and alarms ring as loud as by day',
@@ -55,7 +56,7 @@ const DIRECT_HELP = {
   night_quieter: 'How loud answers, reminders, music and the Echo\'s sounds are at night. Timers and alarms ring as loud as by day; a Bluetooth speaker keeps its own volume.',
   timer_ring: 'How long a finished timer rings before it gives up. All the way left: until someone stops it ("<wake word>, stop", or the action button). Default 1 min.',
   wake_word_in_request: 'Sends the wake word along: "Alexa, what is the time" instead of "what is the time". Nothing of your first word can be cut off then. The AIs understand it either way. Off by default.',
-  end_of_request: 'How soon the Echo takes it that you are done. Relaxed waits 1.25 s after you stop, Normal 0.7 s, Aggressive 0.45 s. If it cuts you off, choose Relaxed. Off is the same as Normal here.',
+  end_of_request: 'How soon the Echo takes it that you are done. It waits so long after you stop, and every answer comes that much later. If it cuts you off, choose Relaxed; if you like to think while you speak, Take your time. A long wait also gives a TV more time to talk into it. Off is the same as Normal here.',
   multi_press: 'Press the action button twice quickly to skip to the next track, three times for the previous one. The price: a single press waits about half a second to see whether another follows. Off by default.',
   stop_ends_listening: 'For when the Echo woke by mistake: "<wake word>, stop" then ends the listening at once, and nothing is sent. The cost: "<wake word>, stop the timer" no longer works as a question (say "cancel the timer"). Off by default.',
   stop_check: 'The wake word engine listens for "stop" right after the wake word, and sometimes hears it where nobody said it. With this on, "stop" only counts when you said nothing after it; anything longer goes to the AI. A ringing timer stops at once either way. On by default.',

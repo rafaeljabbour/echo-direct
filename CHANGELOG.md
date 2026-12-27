@@ -2,6 +2,31 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-26 — An alarm that nobody stopped
+
+- **Your phone can get a text when an alarm or a timer rang until its end and nobody stopped it**, with its name and the Echo's room. Switch it on under **AI** > **Your phone**; it is off at first.
+  It is a hint, not a safeguard: without power or the internet no text comes.
+
+## 2026-12-26 — Ask the Echo how it is
+
+- **"Is everything all right?", "What is not working?", "What is your address?" and "Which version are you?" have an answer now.** The Echo knows its page's address, its version and whether a newer one waits,
+  its microphone, volume and night mode, and which of your services answered last and which failed, and why. Keys and what you said are not part of it.
+
+## 2026-12-26 — Where speech goes, told right
+
+- **In a live conversation, and to a program that controls the Echo, "where does my speech go?" was always answered with "cloud".** "Use home speech" was refused there too. Both now know the services you set up.
+
+## 2026-12-26 — What the ring shows can be heard
+
+- **When something fails and the Echo can't say so aloud, you now hear two short falling notes.** Until now only the ring showed it. It is on; its switch is **Something failed** under **Voice** > **Sounds**.
+- **Still thinking**, off at first, is a soft note when an answer takes longer than five seconds, and seldom after that. It ends as soon as the answer comes or you stop it.
+- Both take a sound of your own, and both are silent in do not disturb.
+
+## 2026-12-26 — "Take your time"
+
+- **Does the Echo cut you off while you think, or while you look for a word?** Under **Voice** > **End of request heard on the Echo** there is now **Take your time**: a pause of up to 2.5 seconds
+  is part of your question. The price: every answer comes 1.8 seconds later than on **Normal**. With Home Assistant it adds nothing, as that ends a request itself after 1.25 seconds at most.
+
 ## 2026-12-26 — Five faults that needed two things at once
 
 - **A reminder or routine that you move to later while the Echo is saying it stays on the list.** It was taken off when the sentence ended, wherever it had been moved to. A new reminder that got

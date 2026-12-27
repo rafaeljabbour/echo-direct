@@ -6,10 +6,10 @@
  * The gain then brings those quieter voices up to speech level too (micgain.c learns from any speech).
  *
  * Here the talker is the one who said the wake word: its level is the keyword's rms (after a button or a follow-up,
- * the gain's talker level from before).  10 ms frames within the mode's margin of it are the talker (relaxed 12 dB,
- * normal 9, aggressive 6), unless Amazon's front end is sure there is no speech in them (afemeta.h: its DNN VAD 0,
+ * the gain's talker level from before).  10 ms frames within the mode's margin of it are the talker (patient and
+ * relaxed 12 dB, normal 9, aggressive 6), unless Amazon's front end is sure there is no speech in them (afemeta.h: its DNN VAD 0,
  * where the stream carries it): a kettle, the dishes or a door as loud as the voice do not count.  Once the talker has spoken for
- * 300 ms, a pause without such a frame (1.25, 0.7, 0.45 s) ends the request (end of audio: Home Assistant goes on with
+ * 300 ms, a pause without such a frame (2.5, 1.25, 0.7, 0.45 s) ends the request (end of audio: Home Assistant goes on with
  * what it has).  Quieter voices then neither keep it open nor follow the command into speech-to-text.  Home
  * Assistant's VAD stays on: the Echo can only end a request sooner, never later.  Our own sounds (the wake sound
  * after the echo canceller is as loud as a quiet talker) stop the clock: they count as neither.
@@ -22,8 +22,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
-enum { MICEND_OFF, MICEND_RELAXED, MICEND_NORMAL, MICEND_AGGRESSIVE, MICEND_MODES };
-extern const char *const micend_names[MICEND_MODES];         /* "off", "relaxed", "normal", "aggressive" */
+enum { MICEND_OFF, MICEND_PATIENT, MICEND_RELAXED, MICEND_NORMAL, MICEND_AGGRESSIVE, MICEND_MODES };     /* kept by name */
+extern const char *const micend_names[MICEND_MODES];         /* "off", "patient", "relaxed", "normal", "aggressive" */
 
 struct micend {
     int mode;

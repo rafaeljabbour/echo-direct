@@ -27,6 +27,7 @@
 #include "direct_mcp.h"
 #include "direct_models.h"
 #include "direct_peers.h"
+#include "direct_phone.h"
 #include "direct_radio.h"
 #include "direct_serve.h"
 #include "direct_usage.h"
@@ -45,6 +46,7 @@
 #include "json.h"
 #include "live.h"
 #include "logread.h"
+#include "micend.h"
 #include "net.h"
 #include "plugin.h"
 #include "screen.h"
@@ -70,6 +72,7 @@
 #define ASKS 5                              /* questions of the AI that open the microphone in a row, without a wake word between: a TV answers them all */
 #define ROUNDS 6                            /* times an AI may use its tools for one question */
 #define PAUSE 30                            /* 10 ms frames without the talker after which the words so far are found out: mostly it was the end already (early_words) */
+#define AHEAD 100                           /* so many before the pause that ends the request, where that is a longer one ("Take your time"): no try is spent on each pause of somebody who makes many */
 #define EARLY 3                             /* times in one request: somebody who thinks aloud pauses often */
 #define EARLY_MS 1500                       /* a computer at home that needs longer is left alone until the request is over: it may go on with words that nobody wants any more */
 #define THERE_MS 500                        /* a speech service that is there answers sooner (look_ahead) */
@@ -98,8 +101,9 @@ static long long ended;                     /* when the request did (limit_now) 
 static void submit(int what) { mic_open = 0; job = what; ended = limit_now(); stop_set(&stop_run, !(early_on && early_good())); pthread_cond_signal(&wake_worker); }     /* (all that runs now is look_ahead and early_words) */
 static void pausing(void)
 {
+    const int late = micend_hold_ms(core_end_of_request(-1)) / 10 - AHEAD, wait = late > PAUSE ? late : PAUSE;
     if (early_at && !early_good()) { early_at = 0; if (early_on) stop_set(&stop_run, 1); }
-    if (early_at || early_n >= EARLY || by_word || core_talker_heard() < HEARD_MIN || core_talker_quiet() < PAUSE) return;
+    if (early_at || early_n >= EARLY || by_word || core_talker_heard() < HEARD_MIN || core_talker_quiet() < wait) return;
     early_at = core_talker_heard(); early_n++; pthread_cond_signal(&wake_worker);
 }
 
@@ -150,10 +154,12 @@ static int conf_load(void)
         size_t got = fread(conf_text, 1, (size_t)n, f); conf_text[got] = 0;
         if (!json_parse(&conf, conf_text, got) && json_type(&conf, 0) == J_OBJ) { fclose(f); return 0; }
     }
-    fclose(f);
+    fclose(f); conf_free();
     fprintf(stderr, "direct: %s is not valid JSON\n", p);
     return -1;
 }
+/* For what the tools ask for, on whatever thread: the worker has the settings already, a live conversation and a program's request do not.  1: loaded now, conf_free() after it */
+static int conf_need(void) { return !conf.t && !conf_load(); }
 /* OBJ's KEY, or DEF where it has none */
 static const char *field(const struct json *j, int obj, const char *key, const char *def, char *out, size_t cap)
 {
@@ -596,8 +602,7 @@ static int colour_of(int home)
 }
 static void colour(unsigned run, int home) { int c = colour_of(home); pthread_mutex_lock(&core_lock); if (run == gen) core_tint(c); pthread_mutex_unlock(&core_lock); }
 
-/* The tools' (direct_tools.c): what is used now, after a change to WHERE when given */
-static int speech_set(const char *where, char *out, size_t cap)
+static int speech_use(const char *where, char *out, size_t cap)
 {
     char p[300], w[16];
     if (where) {
@@ -612,14 +617,13 @@ static int speech_set(const char *where, char *out, size_t cap)
     snprintf(out, cap, "listening: %s, speaking: %s", l ? "home" : "cloud", s ? "home" : "cloud");
     return 0;
 }
-/* The tool speech_service (tool_hooks), on whichever thread runs it: the worker has the settings of its question, a live conversation's
- * thread and a program's have none, and without them every service looked like one in the cloud */
+/* The tool speech_service (tool_hooks), on whichever thread runs it: what is used now, after a change to WHERE when given */
 static int speech_choice(const char *where, char *out, size_t cap)
 {
-    const int own = conf.t != NULL;
-    if (!own && conf_load()) { conf_free(); snprintf(out, cap, "the settings could not be read"); return -1; }
-    int rc = speech_set(where, out, cap);
-    if (!own) conf_free();
+    const int mine = conf_need();
+    if (!conf.t) { snprintf(out, cap, "the settings could not be read"); return -1; }
+    int rc = speech_use(where, out, cap);
+    if (mine) conf_free();
     return rc;
 }
 
@@ -2210,6 +2214,26 @@ static void status_service(struct buf *b, struct use u)
     status_now(b, "now", u);
     status_tried(b, "tried", u);
 }
+/* The tools' too: which services did what they were asked last, which did not and why, as the Echo says it, and which nobody used yet.  No address, no key,
+ * and not a service's own words: they can be about what was said */
+static void services_tell(struct buf *b)
+{
+    static const char *const list[] = { "\"works\":[", "],\"fails\":[", "],\"not_used_yet\":[" }, *const does[] = { "listening", "speaking", "answers", "live conversation" };
+    struct use u[USES]; int mine = conf_need(), n = conf.t ? uses(&conf, u) : 0;
+    for (int l = 0; l < 3; l++) {
+        int some = 0; puts_(b, list[l]);
+        for (int i = 0; i < n; i++) {
+            char who[80], what[120], why[OWN_MAX]; use_id id; int part = part_of(u[i].as), speech = part == HEAR || part == SAY; id_of(u[i], id);
+            pthread_mutex_lock(&tried_lock); int k = tried_at(id); enum trouble t = k < 0 ? T_NONE : tried[k].what; pthread_mutex_unlock(&tried_lock);
+            if (l != (k < 0 ? 2 : t ? 1 : 0)) continue;
+            if (speech) snprintf(who, sizeof who, "%s", at_home(u[i].o) ? "home" : speech_of(u[i].o)->id); else conf_str(u[i].o, "title", "that AI", who, sizeof who);
+            snprintf(what, sizeof what, "%s: %s%s", who, does[part], speech && u[i].o != json_get(&conf, 0, parts[part]) ? ", backup" : "");
+            puts_(b, some++ ? "," : ""); if (l == 1) { puts_(b, "["); put_json(b, what); puts_(b, ","); put_json(b, own_say(why, sizeof why, part == HEAR ? troubles[t].hears : troubles[t].say, who, NULL)); puts_(b, "]"); } else put_json(b, what);
+        }
+        if (l < 2 && conf.t) mcp_tell(&conf, b, l == 0, some);
+    }
+    puts_(b, "]"); if (mine) conf_free();
+}
 void direct_place(char *out, size_t cap)
 {
     char p[300]; state_path(p, sizeof p, "direct.json"); out[0] = 0;
@@ -2305,7 +2329,7 @@ void direct_start(void)
     pthread_detach(t);
     if (!conf_load()) { zone_tell(); own_set(); mcp_fresh(&conf); models_look(0); peers_fresh(1); wake_apply(); }        /* (said at once what is wrong with it) */
     conf_free();
-    tools_start(&(struct tool_hooks){ { due, name_voice, name_first }, speech_choice });
+    tools_start(&(struct tool_hooks){ { due, name_voice, name_first }, speech_choice, services_tell });
     sense_start();
     radio_begin();
     update_start(NULL, UPDATE_RELEASE, 24 * 3600);          /* it offers a new version on the page, and installs none by itself */
@@ -2334,4 +2358,4 @@ static void print_mdns(void)
 }
 
 const struct proto proto_direct = { .id = "direct", .port = 26055, .timeout_s = 2 * QUESTION_S, .serve = serve, .start = start, .audio = audio, .stop = drop,
-                                    .cancel = drop, .end = end, .sound = sense_heard, .arb_send = arb_send, .print_mdns = print_mdns };
+                                    .cancel = drop, .end = end, .sound = sense_heard, .rang_out = phone_rang_out, .arb_send = arb_send, .print_mdns = print_mdns };

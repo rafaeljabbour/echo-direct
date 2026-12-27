@@ -106,10 +106,13 @@
 #include "mass.h"
 #include "screen.h"
 #include "sendspin.h"
+#include <arpa/inet.h>
 #include <errno.h>
+#include <ifaddrs.h>
 #include <limits.h>
 #include <fcntl.h>
 #include <math.h>
+#include <net/if.h>
 #include <netinet/in.h>
 #include <pthread.h>
 #include <stdatomic.h>
@@ -1385,6 +1388,20 @@ void web_note_load(void)
     pthread_mutex_lock(&note_lk); note_clean(note, t, strlen(t)); pthread_mutex_unlock(&note_lk);
 }
 
+void web_url(char *out, size_t n)
+{
+    struct ifaddrs *ifa, *i; out[0] = 0;
+    if (!core_web_port || getifaddrs(&ifa)) return;
+    for (i = ifa; i; i = i->ifa_next) {
+        char a[INET_ADDRSTRLEN];
+        if (!i->ifa_addr || i->ifa_addr->sa_family != AF_INET || (i->ifa_flags & IFF_LOOPBACK)) continue;
+        if (!inet_ntop(AF_INET, &((struct sockaddr_in *)i->ifa_addr)->sin_addr, a, sizeof a)) continue;
+        snprintf(out, n, "http://%s:%d", a, core_web_port);
+        break;
+    }
+    freeifaddrs(ifa);
+}
+
 void web_note(char *out, size_t cap) { pthread_mutex_lock(&note_lk); snprintf(out, cap, "%s", note); pthread_mutex_unlock(&note_lk); }
 
 void web_bluetooth_name(char *out, size_t cap)
@@ -2455,6 +2472,7 @@ static void sense_api(int fd, struct req *r)
 
 /* /api/phone   GET   whether a phone is set up, how the last text did (direct_phone.c); of its address only the server
  *              POST  "save <hex>"   {"phone": address, "" for none}, sealed (seal2) -> as GET
+ *                    "rings on" | "rings off"   a text when a ring ended and nobody had stopped it -> as GET
  *                    "test" | "ring"   a text to the phone, in the background: GET has the outcome.  All signed */
 static void phone_api(int fd, struct req *r)
 {
@@ -2465,6 +2483,8 @@ static void phone_api(int fd, struct req *r)
         if (n < 0 || unhex(pub, r->pub, 32) || seal2(pub, r->ctr, NULL, "hassmic seal 2", (uint8_t *)t, (size_t)n)) snprintf(err, sizeof err, "bad request");
         else phone_save(t, err, sizeof err);
         crypto_wipe(t, sizeof t);
+    } else if (post && (!strcmp(r->body, "rings on") || !strcmp(r->body, "rings off"))) {
+        if (phone_rings(r->body[7] == 'n')) snprintf(err, sizeof err, "it could not be saved");
     } else if (post && (!strcmp(r->body, "test") || !strcmp(r->body, "ring"))) {
         if (phone_try(r->body[0] == 'r')) snprintf(err, sizeof err, "set up a phone first, or wait for the last test");
     } else if (post) snprintf(err, sizeof err, "bad request");

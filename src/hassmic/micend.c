@@ -6,16 +6,19 @@
  * compared with the keyword's rms, and voiced frames peak ~5 dB over their own rms (the unit test's syllables too):
  * other voices are left out from 17, 14 or 11 dB under the talker, and a command 6 dB quieter than its wake word
  * still reaches the keyword's rms within 1 dB.  Not measured on the user's kitchen yet: hence the modes, and the log
- * line with the talker's level for each request. */
+ * line with the talker's level for each request.
+ *
+ * Patient is for somebody whose pauses are longer than that: of the requests of 61 people who stutter a usual detector cut
+ * 24 % short, 1.2 s more of waiting 5 %, 1.7 s more under 3 % (Lea et al., CHI 2023, arXiv 2302.09044). */
 #include "micend.h"
 #include <math.h>
 
 #define FRAME 160
 #define SPEECH_MIN 30                   /* frames: the talker heard for 300 ms before anything ends */
 
-const char *const micend_names[MICEND_MODES] = { "off", "relaxed", "normal", "aggressive" };
-static const float margin[MICEND_MODES] = { 0, 12, 9, 6 };
-static const int hold[MICEND_MODES] = { 0, 1250, 700, 450 };
+const char *const micend_names[MICEND_MODES] = { "off", "patient", "relaxed", "normal", "aggressive" };
+static const float margin[MICEND_MODES] = { 0, 12, 12, 9, 6 };
+static const int hold[MICEND_MODES] = { 0, 2500, 1250, 700, 450 };
 
 float micend_margin(int mode) { return mode > 0 && mode < MICEND_MODES ? margin[mode] : 0; }
 int micend_hold_ms(int mode) { return mode > 0 && mode < MICEND_MODES ? hold[mode] : 0; }

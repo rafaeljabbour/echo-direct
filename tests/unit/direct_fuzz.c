@@ -435,7 +435,7 @@ int LLVMFuzzerInitialize(int *argc, char ***argv)
     write_settings();
     atomic_store(&running, 1); core_name = "Echo";
     if (serve_switch(1, token)) abort();
-    tools_start(&(struct tool_hooks){ { nothing, no_name, not_first }, speech_choice });
+    tools_start(&(struct tool_hooks){ { nothing, no_name, not_first }, speech_choice, services_tell });
     fuzz_radio_ready();
     usleep(300000);                         /* (the timers' list is read by its thread) */
     counts = 1;

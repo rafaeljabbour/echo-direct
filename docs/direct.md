@@ -29,6 +29,10 @@ says **Ready**. OpenAI and Claude bill for what you use, apart from a ChatGPT or
 **Without paying:** Google has a free tier for Gemini. It ends at a number of requests a day (for listening 300, on 2026-12-26), and Google
 may use what is sent there [to improve its products](https://ai.google.dev/gemini-api/docs/pricing). With billing switched on at Google it does not.
 
+**How old one has to be:** Google wants users of its API to be [18 or older](https://ai.google.dev/gemini-api/terms), and no use in a service that is meant for people under 18 or that they are likely to use.
+OpenAI wants [a parent's consent](https://openai.com/policies/services-agreement/) for minors, [more safeguards](https://developers.openai.com/api/docs/guides/safety-checks/under-18-api-guidance) in what serves them, and no personal data of children under 13.
+Anthropic has [guidelines for organizations that serve minors](https://support.claude.com/en/articles/9307344). (Read on 2026-12-26.) An AI on a server of your own has no such terms but its model's.
+
 - **Who answers**: the first one answers when no name is said; to choose another, tick **Answers when you say no name** under its **Change**. The others answer to their **names**, said at the start
   of a request ("Alexa, smart ...", "Alexa, ask smart ..."). A name may be several words, and an AI may have several.
 - **Service**: OpenAI, Claude, Gemini, or any server with an OpenAI-style API (Ollama, LM Studio, vLLM and others). A new AI
@@ -105,6 +109,7 @@ The AI chooses these by itself; just ask. They run on the Echo ([`direct_tools.c
 | Announcements, once [paired](#several-echos) | "Announce that dinner is ready", "Tell the kitchen I'm on my way" |
 | Movement, told once | "Tell me when something moves" |
 | Where speech goes | "Use home speech" |
+| The Echo itself: its address, version, microphone, volume, and which services work | "Is everything all right?", "What is not working?", "What is your address?" |
 
 **A timer with a name says it** when its time is up: "Your pasta timer is done", then it rings. Two at once say both names, then ring together. An alarm with a name says that too ("Your alarm: work"),
 no louder than the Echo is turned to. The ring never waits: without the internet or a voice it rings on time without the name. During a question or a conversation the name comes once the Echo is free, if it still
@@ -163,6 +168,10 @@ when the connection broke in between, that nobody knows. On ntfy.sh 250 texts a 
 
 **What could go wrong with it:** a text that the AI reads, such as a web page, could try to have something sent. It can only go to your own address, which no tool can change, so nothing
 gets to a stranger that way. Look at a link before you open it, as always.
+
+**An alarm or a timer that nobody stopped:** switch on **Tell me when nobody stops an alarm or a timer** in the same place, and a text comes when the ring ends by itself: an alarm after an
+hour, a timer after a minute (**Voice** > **Timers ring for**; at 0 it rings until it is stopped, so none comes). It says which one, by its name, and which Echo. It is off at first, each Echo has its own switch,
+and it is a hint, not a safeguard: without power or the internet nothing comes, and a ring that somebody ended tells nothing about how they are.
 
 **With Home Assistant connected,** its own app can do this instead: [expose](#connections) a script there that notifies your phone, and the AI has it as a tool.
 
@@ -557,6 +566,9 @@ The Echo says why, and the AI page keeps the last reason with the service's own 
 slow. A cloud service has 30 seconds of that until its first word, and then as long as it goes on writing. The same goes for a service at home that has a second one to stand in for it. The
 voice may last as long as it goes on speaking. The button or the wake word ends the wait at any time.
 
+**It cuts you off while you think?** On the **Voice** page, **End of request heard on the Echo** says how long a pause ends your question: 0.7 seconds, unless you choose. **Relaxed** waits
+1.25, **Take your time** 2.5. Every answer comes that much later, and a TV has more time to talk into it.
+
 **Now and then one question takes much longer?** The log then has a line with `direct: slow:` that says which step it was, how long it took and otherwise takes, whether the
 connection was a new one, and how many packets had to be sent again. Many of those point to a weak Wi-Fi. It has no words of yours in it.
 
@@ -566,7 +578,10 @@ done, so nothing needs to be undone or repeated by hand.
 **When a speech service at home is off**, the Echo finds out while you are still talking, and the backup hears and speaks at once. Is it on again, the next
 question goes there.
 
-If the speaking service fails there is no voice to say it: the ring shows an error, and the page has the reason.
+If the speaking service fails there is no voice to say it: the ring shows an error, two falling notes tell that it failed, and the page has the reason. The notes have a
+switch under **Voice** > **Sounds** (**Something failed**). A second one there, **Still thinking**, is off at first: it plays a soft note when an answer takes longer than five seconds.
+
+Or ask the Echo: "**What is not working?**" It says which services did not answer last, and why. If the AI itself or the speech is what fails, the page is the place to look.
 
 ## What leaves the Echo
 

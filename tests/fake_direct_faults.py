@@ -2,7 +2,7 @@
 """Direct mode when something goes wrong in the middle of a question, on build/hassmic-host against stand-ins of the services:
 what was done for it stays known, and nobody claims to know what they cannot.  Each scene has an Echo of its own, and they run at the same time:
 `fake_direct_faults.py [scene ...]`."""
-import array, hashlib, json, math, os, signal, ssl, subprocess, sys, tempfile, threading, time
+import array, hashlib, json, math, os, re, signal, ssl, subprocess, sys, tempfile, threading, time, wave
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from webclient import SLOW, Browser, microphone, wait_port
@@ -460,6 +460,61 @@ def back(port):
     finally: echo.proc.kill(); server and server.shutdown()
 
 
+def heard(port):
+    """What the ring shows, for whoever does not see it: a request failed and nothing can say so; the answer takes long"""
+    wait = [0]; down = (500, {"error": {"message": "Down"}}); echo = Echo(port, lambda service, j: time.sleep(wait[0]) or text("Fine."))
+    def voice(h): out = json.dumps(down[1]).encode(); h.send_response(500); h.send_header("Content-Length", str(len(out))); h.end_headers(); h.wfile.write(out)
+    plays = lambda what: echo.log().count(f"sound: {what}\n"); failed = lambda: echo.log().count("thinking -> idle")
+    def fails():
+        n = failed(); echo.begin(); echo.until(lambda: failed() > n, "the end of it"); time.sleep(1); return plays("failed")
+    def switch(**to): assert echo.page() and echo.browser.call("POST", "/api/set", "".join(f"{k}={v}\n" for k, v in to.items()).encode())[0] == 200
+    try:
+        echo.voice = voice; assert fails() == 1, echo.log()[-2000:]
+        yield "the voice fails: one falling tone"
+        echo.voice = None; echo.brain = lambda service, j: down; _, words = echo.ask(); assert "having trouble" in words and plays("failed") == 1
+        yield "the AI fails, and the voice says so: no tone"
+        echo.voice = voice; switch(do_not_disturb="on"); assert fails() == 1; switch(do_not_disturb="off", sound_failed="off"); assert fails() == 1; switch(sound_failed="on"); assert fails() == 2
+        yield "none in do not disturb, nor with its switch off"
+        echo.voice = None; echo.brain = lambda service, j: time.sleep(wait[0]) or text("Fine."); wait[0] = 6; echo.ask(); assert plays("thinking") == 0
+        yield "an answer after six seconds: silence, unless it is switched on"
+        switch(sound_thinking="on"); echo.ask(); assert plays("thinking") == 1
+        wait[0] = 4; echo.ask(); assert plays("thinking") == 1
+        yield "switched on: a soft tone after five seconds, none before"
+        with wave.open(echo.f("long.wav"), "wb") as w: w.setparams((1, 2, 48000, 0, "NONE", "")); w.writeframes(bytes(2 * 96000))
+        assert echo.browser.call("POST", "/api/sound/thinking", open(echo.f("long.wav"), "rb").read())[0] == 200
+        wait[0] = 9; echo.begin(); echo.until(lambda: plays("thinking") == 2, "the tone"); time.sleep(0.5); echo.button(); at = echo.until(lambda: re.findall(r"earcon: cut at (\d+) ms", echo.log()), "its end", 1); assert int(at[0]) < 1000, at
+        wait[0] = 5.6; echo.ask(); at = echo.until(lambda: re.findall(r"earcon: cut at (\d+) ms", echo.log())[1:], "its end", 1); assert plays("thinking") == 3 and int(at[0]) < 1000, at
+        yield "the button and the answer end it in its middle"
+        switch(do_not_disturb="on"); echo.ask(); assert plays("thinking") == 3
+        yield "none in do not disturb"
+    except BaseException: print(echo.log()[-3000:]); raise
+    finally: echo.proc.kill()
+
+
+def itself(port):
+    """The Echo asked how it is"""
+    script = []; no = (401, {"error": {"type": "authentication_error", "message": "invalid x-api-key: K-kimi, for what is my secret"}})
+    routes = lambda at: [{"title": name, "names": [name.lower()], "api": "anthropic", "url": at(name.lower()), "key": f"K-{name.lower()}", "model": "m"} for name in ("Haiku", "Kimi", "Sage")]
+    echo = Echo(port, lambda service, j: no if service == "kimi" else script.pop(0) if script else text("Fine."), routes)
+    def how():
+        script[:] = [use("speaker_state"), text("Fine.")]; asked, _ = echo.ask("Is everything all right?"); return asked[1]["messages"][-1]["content"][0]["content"]
+    try:
+        tool = next(t for t in echo.ask("Hello?")[0][0]["tools"] if t["name"] == "speaker_state"); told = json.loads(how()); url = told["address"]
+        assert re.fullmatch(rf"http://[\d.]+:{port + 1}|not known", url) and re.fullmatch(r"\d+\.\d+.*", told["version"]) and told["newer_version"] == "not looked yet", told
+        assert told["works"] == ["Haiku: answers", "home: listening", "home: speaking"] and told["fails"] == [] and told["not_used_yet"] == ["Kimi: answers", "Sage: answers"], told
+        assert (told["microphone"], told["do_not_disturb"], told["night_mode"], told["phone"]) == ("on", "off", "not now", "not set up") and 0 <= told["volume"] <= 100, told
+        yield "it knows its address, its version, and which services it has used"
+        script.clear(); echo.ask("Kimi, are you there?"); raw = how(); told = json.loads(raw); [[what, why]] = told["fails"]
+        assert what == "Kimi: answers" and why.startswith("Kimi doesn't accept its key.") and "Haiku: answers" in told["works"] and told["not_used_yet"] == ["Sage: answers"], told
+        assert not re.search(r"K-|secret|api-key", raw) and str(echo.server.server_port) not in raw, raw
+        yield f"the one with a wrong key is named, in words; no key, no other address, not what the service said ({len(json.dumps(tool, separators=(',', ':')))} letters with every question, {len(raw)} when it is asked)"
+        echo.conf["routes"].pop(1); echo.configure(); assert echo.page() and echo.browser.call("POST", "/api/set", b"do_not_disturb=on\n")[0] == 200
+        told = json.loads(how()); assert told["fails"] == [] and told["do_not_disturb"] == "on", told
+        yield "it tells of what is there now"
+    except BaseException: print(echo.log()[-3000:]); raise
+    finally: echo.proc.kill()
+
+
 def play(scenes, first_port):
     """SCENES of the test that was started, each in a process of its own, all at the same time; or the one its command line names"""
     if len(sys.argv) == 3 and sys.argv[1] == "-1":
@@ -473,4 +528,4 @@ def play(scenes, first_port):
     print("PASS")
 
 
-if __name__ == "__main__": play([done, unsure, slow, slowly, refused, asks, clock, reminders, routines, back, certificate, moved, button], 26300)
+if __name__ == "__main__": play([done, unsure, slow, slowly, refused, asks, clock, reminders, routines, back, certificate, moved, button, heard, itself], 26300)

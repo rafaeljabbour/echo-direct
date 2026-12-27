@@ -115,16 +115,18 @@ async def main(e):
     # without the error ring; another error still shows it
     leds = e.env["HASSMIC_FAKE_LED"]
     errs = lambda: open(leds).read().count("anim_start_error_short") if os.path.exists(leds) else 0
+    falls = lambda: e.log().count("sound: failed")
     no_text = {"code": "stt-no-text-recognized", "message": "No text recognized"}
-    n0 = errs(); started.clear(); proc.send_signal(signal.SIGUSR1); await asyncio.wait_for(started.wait(), 5)
+    await until(lambda: falls()); await asyncio.sleep(0.7)      # the error before is heard to its end
+    n0, f0 = errs(), falls(); started.clear(); proc.send_signal(signal.SIGUSR1); await asyncio.wait_for(started.wait(), 5)
     c.send_voice_assistant_event(Ev.VOICE_ASSISTANT_RUN_START, None)
     c.send_voice_assistant_event(Ev.VOICE_ASSISTANT_ERROR, no_text)
     await sync(c); await asyncio.sleep(0.3)
-    check(errs() == n0, f"nothing said after the wake word: no error ring ({errs() - n0})")
+    check(errs() == n0 and falls() == f0, f"nothing said after the wake word: no error ring, and no sound of it ({errs() - n0}, {falls() - f0})")
     started.clear(); proc.send_signal(signal.SIGUSR1); await asyncio.wait_for(started.wait(), 5)
     c.send_voice_assistant_event(Ev.VOICE_ASSISTANT_ERROR, {"code": "x", "message": "end of test pipeline"})
-    await until(lambda: errs() > n0)
-    check(errs() == n0 + 1, f"the Echo listens again, and another error shows the error ring ({errs() - n0})")
+    await until(lambda: errs() > n0 and falls() > f0)
+    check(errs() == n0 + 1 and falls() == f0 + 1, f"the Echo listens again, and another error shows the error ring and is heard, once ({errs() - n0}, {falls() - f0})")
 
     # The "Wake word" event entity (issue #48): off by default; switched on on the page, Home Assistant lists it again
     check("wake_word" not in cby and e.pv("wake_events") == 0, "wake word events off by default: no entity in Home Assistant")

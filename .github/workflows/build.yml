@@ -316,6 +316,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
         with:
           fetch-depth: 0
+      # First, since it takes a second: what our code and echo-dot-assist's call of each other (docs/architecture.md, "Rules")
+      - name: What we call of echo-dot-assist
+        run: python3 tools/seam.py
       # What the tests need of Ubuntu's packages: the programs (sbcenc/sbcdec for fake_hfp.py and the sbc unit tests,
       # mksh, nc) and libraries (libopus: hassmic-host and the unit tests link it), as dpkg lists their files, under
       # ci-root/ in the same layout; the build here and every shard take them from there (PATH, LD_LIBRARY_PATH,

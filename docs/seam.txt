@@ -1,0 +1,241 @@
+# Where Echo Direct's files and echo-dot-assist's meet (docs/architecture.md, "Rules").  Made by tools/seam.py --write
+# and checked by make unit-seam and CI: a change of this file is a change of what we depend on.
+
+[our files that all reach each other: may only get shorter]
+ai.c
+ai_along.c
+direct_calendar.c
+direct_catalog.c
+direct_lists.c
+direct_match.c
+direct_mcp.c
+direct_models.c
+direct_notes.c
+direct_own.c
+direct_past.c
+direct_peers.c
+direct_phone.c
+direct_plans.c
+direct_player.c
+direct_podcast.c
+direct_radio.c
+direct_sense.c
+direct_serve.c
+direct_shared.c
+direct_spoken.c
+direct_tools.c
+direct_trust.c
+direct_usage.c
+direct_wire.c
+live.c
+proto_direct.c
+speech.c
+
+[our files that call main.c: may only get shorter]
+direct_peers.c
+direct_plans.c
+direct_player.c
+direct_sense.c
+direct_tools.c
+live.c
+proto_direct.c
+
+[their functions that ours call]
+a2dp.c a2dp_leave_now
+a2dp.c a2dp_pair
+a2dp.c a2dp_pairing
+a2dp_codecs.c aac_stream_close
+a2dp_codecs.c aac_stream_frame
+a2dp_codecs.c aac_stream_open
+a2dp_codecs.c aac_stream_usable
+ambtemp.c ambtemp_celsius
+ambtemp.c ambtemp_enable
+ambtemp.c ambtemp_present
+ambtemp.c ambtemp_start
+arb.c arb_derive
+arb.c arb_member
+arb.c arb_members_json
+arb.c arb_round_claimed
+audio_android.c radio_close
+audio_android.c radio_open
+audio_android.c radio_queued_us
+audio_android.c radio_write
+call.c call_begin
+call.c call_claim
+call.c call_claimed
+call.c call_end
+call.c call_release
+call.c call_rx
+call.c call_stats
+clock.c clock_synced
+clock.c clock_zone_country
+clock.h local_time
+dropin.c dropin_call
+dropin.c dropin_enable
+dropin.c dropin_last
+dropin.c dropin_running
+duck.c duck_active
+hash.c b64_decode
+hash.c b64_encode
+http.c http_cert_refused
+http.c http_dial
+http.c http_join
+http.c http_line_drop
+http.c http_line_open
+http.c http_line_to
+http.c http_run
+http.c http_too_slow
+json.c json_bool
+json.c json_esc
+json.c json_first
+json.c json_free
+json.c json_get
+json.c json_int
+json.c json_len
+json.c json_lines
+json.c json_next
+json.c json_num
+json.c json_parse
+json.c json_str
+json.c json_streq
+json.c json_type
+logread.c log_private
+logread.c log_unnamed
+main.c core_alarm_rings
+main.c core_alarm_stop
+main.c core_call
+main.c core_call_status
+main.c core_dnd
+main.c core_error
+main.c core_link
+main.c core_lux
+main.c core_may_stop
+main.c core_mic_off
+main.c core_music
+main.c core_music_do
+main.c core_muted
+main.c core_no_speech
+main.c core_node_name
+main.c core_pipeline_finish
+main.c core_restart_after
+main.c core_ring_says
+main.c core_rings
+main.c core_run_source
+main.c core_set_state
+main.c core_set_volume
+main.c core_sound
+main.c core_sound_failed
+main.c core_speech_locale
+main.c core_state
+main.c core_talk_stop
+main.c core_talker_heard
+main.c core_talker_quiet
+main.c core_talker_under
+main.c core_timer_cancelled
+main.c core_timer_finished
+main.c core_timer_running
+main.c core_timers_ringing
+main.c core_tint
+main.c core_transcript
+main.c core_transcript_stop
+main.c core_tts_begin
+main.c core_tts_data
+main.c core_tts_end
+main.c core_tts_flushing
+main.c core_tts_queued
+main.c core_volume
+main.c core_wake_active
+main.c core_wake_id
+main.c core_wake_max
+main.c core_wake_set
+main.c core_wake_word
+main.c core_wake_words
+main.c music_register
+musiclight.c musiclight_feed
+net.c net_home_name
+plugin_store.c ps_utf8_char
+plugin_store.c ps_utf8_mend
+resample.c music_duck
+screen.c screen_words
+sendspin.c sendspin_mdns
+settings.c settings_duck_gain
+sntp.c sntp_enabled
+sound_none.c sound_model
+statefile.c statefile_write
+tls.c tls_now_ms
+ultrasound.c ultrasound_enable
+ultrasound.c ultrasound_motion
+ultrasound.c ultrasound_present
+ultrasound.c ultrasound_start
+update.c update_channel
+update.c update_get
+update.c update_newer
+update.c update_start
+web.c web_note
+wifimotion.c wifimotion_enable
+wifimotion.c wifimotion_motion
+wifimotion.c wifimotion_present
+wifimotion.c wifimotion_start
+wifirssi.c wifirssi_read
+ws.c ws_close
+ws.c ws_dial
+ws.c ws_hang_up
+ws.c ws_random
+ws.c ws_recv
+ws.c ws_send
+ws.c ws_timeout
+
+[our functions that theirs call]
+a2dp.c mono_in
+audio_android.c mono_cond
+audio_android.c mono_in
+btout.c mono_in
+davs.c mono_in
+ledq.c mono_in
+main.c direct_start
+main.c live_stop
+mass.c mono_in
+plugin.c mono_in
+plugin_fetch.c mono_in
+ring_band.c mono_in
+ringlive.c mono_in
+screen.c mono_in
+sendspin.c mono_in
+tls.c trust_at
+tls.c trust_pin
+tls.c trust_saw
+update.c mono_in
+wakeclip.c mono_in
+web.c buf_free
+web.c calendar_add
+web.c calendar_remove
+web.c calendar_try
+web.c certs_page
+web.c direct_connect
+web.c direct_give
+web.c direct_models
+web.c direct_running
+web.c direct_save
+web.c direct_speech
+web.c direct_status
+web.c direct_try
+web.c direct_unlearn
+web.c direct_wake
+web.c lists_page
+web.c notes_add
+web.c notes_forget
+web.c notes_learning
+web.c past_forget
+web.c past_switch
+web.c peers_answer
+web.c phone_save
+web.c phone_status
+web.c phone_try
+web.c plans_cancel
+web.c plans_page
+web.c plans_ring
+web.c radio_page
+web.c radio_page_do
+web.c sense_status
+web.c serve_answer
+web.c serve_switch

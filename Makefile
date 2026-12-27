@@ -567,7 +567,7 @@ UNIT := $(MBEDTLS_INC) src/hassmic/hash.c src/hassmic/ws.c src/hassmic/tls.c bui
 UNIT_TESTS := hash http roots ws noise ble_crypto micgain micend wakeauto afemeta wordtail scorebias stopcheck wakealign wifimotion wifirssi ultrasound ambtemp jack spkgain tz apcountry geo statefile ledq micdenoise earsup dha_jwt a2dp_codecs cvsd msbc scoaudio \
 	sbc web_crypto web_tar web_soundpack web_matrix web_loudness ring_pack mww blueprint_dropin buttons buttons_privacy buttons_grab afe_parcel lux ring_band ringlive ringviz sounds wifictl ringbar volcurve band_map setup_wipe setup_fixed firmware kiosk backlight avahi hasslink stockreset ledc alexaoff trial setup_answer \
 	screen ui touch json pb uninstall_boot sysinstall_aligners resample mixsteer tsguard playclose fork_release plugrun plugmsg hmplugin plugin_store plugin_broker plugin_index logread ha_names call dropin web_browse web_rows web_wall netio \
-	zb_crypto notice triage esphome_version wiki web_peer_labels web_contrast web_direct helper_speech direct_podcast direct_radio direct_shared direct_spoken direct_own catalog ical
+	zb_crypto notice triage esphome_version wiki seam web_peer_labels web_contrast web_direct helper_speech direct_podcast direct_radio direct_shared direct_spoken direct_own catalog ical
 unit: $(addprefix unit-,$(UNIT_TESTS))
 unit-list:                              # CI splits make unit by these
 	@echo $(UNIT_TESTS)
@@ -907,6 +907,10 @@ unit-triage:
 # the wiki's pages (docs/wiki/): every link resolves; tools/wiki.py's checker and converter on made-up pages
 unit-wiki:
 	python3 tests/unit/wiki_test.py
+# what our code and echo-dot-assist's call of each other is what docs/seam.txt says; tools/seam.py itself on files made up
+unit-seam:
+	python3 tests/unit/seam_test.py
+	python3 tools/seam.py
 # tools/esphome-version.py (the ESPHome release DeviceInfoResponse names, esphome_api.h) against a stand-in GitHub
 unit-esphome_version:
 	python3 tests/unit/esphome_version_test.py

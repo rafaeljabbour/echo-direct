@@ -137,9 +137,13 @@ struct wtimer { char name[64]; int total, active; long long end, left; };
 /* a line of the reply as it is wrapped: where it begins in it, and its bytes */
 struct wline { int a, n; };
 #define WLINES 700
+/* "cd", "cr": what a tool of the assistant found, as a table (day: 0 Sunday to 6, 7 none) */
+#define WROWS 12
+struct wcard { char title[128], big[32]; int day, n, more, stays; struct { char left[128], right[32]; int state, day; } row[WROWS]; };
 struct words {
     int on, timers_on, hold_s;                  /* "wo": the settings */
     char heard[1024], reply[16384]; int idle; long long idle_at;    /* "wh", "wr" and "w+" (a tab: a new line), "ws" */
+    struct wcard card;
     /* the reply's layout, made anew when what hassmic told changes: its lines, their size, and where they begin.  grown:
      * more of the same came, so what stands there stays where it is.  was, was_n: a hash of the reply that `line` is of */
     struct wline line[WLINES]; int lines, fit, grown, was_n; unsigned was, laid; float size, top, above;
@@ -217,6 +221,7 @@ struct scene {
     unsigned rnd;
 };
 
+void copy_field(char *out, size_t n, const char **p);          /* scene.c: a message's words up to the next tab, P after it */
 /* scene.c: the display list */
 struct item *emit(struct scene *s, int id, int kind);
 void fill(struct scene *s, int id, struct rect r, uint32_t rgb);
@@ -293,6 +298,7 @@ long long face_due(struct scene *s);
 int  face_act(struct scene *s, int a, int arg, int ev);
 int  face_mode(struct scene *s);
 struct tm;
+const char *ui_day(int wday, const char *lang);                /* lang.c: "Miercuri" */
 void ui_date(char *out, size_t cap, const struct tm *tm, const char *lang);    /* lang.c: "Miercuri, 11 noiembrie" */
 /* something happened: the screen saver's timeout from now; what it was goes to hassmic's log when it ends the clock */
 void scene_active(struct scene *s, const char *why, ...) __attribute__((format(printf, 2, 3)));
@@ -312,7 +318,7 @@ void drawer_close(struct scene *s, int back_to_app);
 void drawer_close_now(struct scene *s);                        /* gone at once, nothing launched */
 
 /* words.c */
-int  words_msg(struct scene *s, const char *cmd, const char *a);   /* 1: one of its messages (wo wh wr w+ wa ws tl) */
+int  words_msg(struct scene *s, const char *cmd, const char *a);   /* 1: one of its messages (wo wh wr w+ wa cd cr ws tl) */
 int  words_shown(const struct scene *s);                           /* the layer is up over our own screen: its touches */
 long long face_talks(const struct scene *s);                      /* since when the reply is spoken (the pattern), 0: it is not */
 void words_tap(struct scene *s, int x, int y);                     /* a tap on it */

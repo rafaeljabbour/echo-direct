@@ -611,7 +611,7 @@ const dirPromptRow = () => h('div', { class: 'row info beside', id: 'dir-card-pr
   h('div', { class: 'ctl btns' }, dirBtn('prompt', 'Change…', dirPromptForm, { 'aria-label': 'Change the instructions' })));
 // An Echo Show: what is said there can be read by all in the room, so the page says it, and where the switch is
 const dirScreenRow = () => { const on = settingValue('screen_text'); return on === undefined ? null : h('div', { class: 'row info beside', id: 'dir-card-screen' }, h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, 'On the screen'),
-  h('p', { class: 'help' }, on ? 'Shows what you ask and the answer. Anybody in the room can read it.' : 'What you ask and the answer are not shown.')), h('div', { class: 'ctl btns' }, dirBtn('screen', 'Change…', () => { location.hash = '#/screen'; }, { 'aria-label': 'Change what the screen shows' }))); };
+  h('p', { class: 'help' }, on ? 'Shows what you ask, the answer, the weather, lists and the calendar. Anybody in the room can read it.' : 'What you ask and the answer are not shown.')), h('div', { class: 'ctl btns' }, dirBtn('screen', 'Change…', () => { location.hash = '#/screen'; }, { 'aria-label': 'Change what the screen shows' }))); };
 const dirCopyRow = () => h('div', { class: 'row info beside', id: 'dir-card-copy' }, h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, 'Your other Echos'), h('p', { class: 'help' }, `Copy all of this page to ${dirAnd(dir.echos)}, with the keys.`)),
   h('div', { class: 'ctl btns' }, dirBtn('copy', 'Copy…', dirCopyAll, { disabled: !dir.routes.length })));
 

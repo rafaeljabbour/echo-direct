@@ -22,6 +22,7 @@ int  screen_set_home(const char *pkg) { (void)pkg; return -1; }
 int  screen_music_page(int set) { (void)set; return 0; }
 void screen_words(int what, const char *text) { (void)what; (void)text; }
 void screen_words_at(size_t bytes) { (void)bytes; }
+void screen_card(const struct screen_card *c) { (void)c; }
 int  screen_words_on(int set) { (void)set; return -1; }
 int  screen_words_hold(int set) { (void)set; return -1; }
 int  screen_timers_on(int set) { (void)set; return -1; }

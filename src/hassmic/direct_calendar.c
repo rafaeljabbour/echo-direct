@@ -8,8 +8,10 @@
 #include <time.h>
 #include "clock.h"
 #include "direct.h"
+#include "direct_own.h"
 #include "http.h"
 #include "ical.h"
+#include "screen.h"
 #include "statefile.h"
 #include "../third_party/monocypher.h"
 
@@ -178,6 +180,24 @@ static void when(struct buf *b, const char *key, long long t, const char *form)
     char s[60]; struct tm tm; local_time(stamp(t), &tm); strftime(s, sizeof s, form, &tm);
     puts_(b, ",\""); puts_(b, key); puts_(b, "\":"); put_json(b, s);
 }
+/* The same for a screen (screen_card): of several DAYS each line says its day */
+static void card(const struct finds *s, long days, const char *search, time_t first)
+{
+    struct screen_card c = { .day = NO_DAY, .stays = 20, .more = s->n > SCREEN_ROWS ? s->n - SCREEN_ROWS : 0 }; struct tm tm; const time_t now = time(NULL); int on = 0;
+    local_time(first, &tm);
+    if (search[0]) snprintf(c.title, sizeof c.title, "%s", search); else if (days == 1) c.day = tm.tm_wday; else own_say(c.title, sizeof c.title, OWN_CARD_CALENDAR, NULL, NULL);
+    for (; c.n < s->n && c.n < SCREEN_ROWS; c.n++) {
+        const struct ical_event *e = &s->f[c.n].e; struct screen_row *r = &c.row[c.n]; local_time(stamp(e->start > first ? e->start : first), &tm);
+        snprintf(r->left, sizeof r->left, "%s", e->what[0] ? e->what : "?"); if (!e->all_day) { local_time(stamp(e->start), &tm); strftime(r->right, sizeof r->right, "%H:%M", &tm); }
+        r->day = days == 1 ? NO_DAY : tm.tm_wday;
+        if (!e->all_day && !on && e->end > now && e->start <= now) { r->state = ROW_NOW; on = 1; }      /* it is on now */
+    }
+    if (search[0]) for (int i = 0; i < c.n; i++) if (s->f[i].e.start > now + 6 * 86400LL) {        /* a weekday does not say which week: the date does */
+        local_time(stamp(s->f[i].e.start), &tm); strftime(c.row[i].right, sizeof c.row[i].right, "%Y-%m-%d", &tm);
+    }
+    if (!c.n) { own_say(c.row[0].left, sizeof c.row[0].left, OWN_CARD_NOTHING, NULL, NULL); c.row[0].day = NO_DAY; c.n = 1; }
+    screen_card(&c);
+}
 void calendar_tool(const struct json *j, int a, const struct limit *l, struct buf *b)
 {
     char from[20], search[80], why[200]; struct tm tm; time_t now = time(NULL), first, last; struct finds s = { 0 }; int read = 0, told;
@@ -219,6 +239,7 @@ void calendar_tool(const struct json *j, int a, const struct limit *l, struct bu
     }
     if (notes.n) { puts_(b, "\"trouble\":["); put(b, notes.p, notes.n); puts_(b, "]"); }
     puts_(b, "}"); b->bad |= notes.bad;
+    if (read) card(&s, days, search, first);
     pthread_mutex_unlock(&work);
     free(s.f); buf_free(&notes);
 }

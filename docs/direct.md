@@ -557,7 +557,11 @@ on it speaks while the server writes. **Test** on the AI page counts as that fir
 
 What you said, the answer and running timers are on the screen. A long answer moves along with the voice.
 
-Your first save on the AI page switches this on. **Speech on screen** and **Timers on screen** on the settings page switch it off. An
+Beside the answer there is a card with what the Echo found: the weather, a list or your calendar. A list shows what was just put on it, and
+what was taken off is struck through. The card comes from the Echo, not from the AI, so it shows the same figures the AI was given. It stays a little
+longer than the words and goes with your next request.
+
+Your first save on the AI page switches this on. **Speech on screen** and **Timers on screen** on the settings page switch it off, the cards with the words. An
 Echo that was set up before keeps what it has.
 
 ## A server of your own needs room

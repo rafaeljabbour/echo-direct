@@ -318,7 +318,31 @@ int main(int argc, char **argv)
          "4. Turn it when the top is dry, after about a minute, and give the other side half a minute.\tKeep the finished ones warm under a plate."); line("ws -1");
     words_png("answer_long", 0);
     line("wa 330"); run(1); words_png("answer_long_later", 0);
-    line("wh "); line("wr "); line("ws -1");
+    /* cards (scene.h "cd"): what a tool found, first alone with the question, then beside the answer */
+#define DEG "\u00b0"
+    line("cd 7 0 15 7\tToronto\t4" DEG);
+    line("cr 2 1\tRain\t6" DEG " / 1" DEG); line("cr 0 2\tCloudy\t5" DEG " / -1" DEG); line("cr 0 3\tSnow\t0" DEG " / -6" DEG); line("cr 0 4\tSunny\t-2" DEG " / -11" DEG);
+    line("cr 0 5\tThunderstorm\t12" DEG " / 10" DEG); line("cr 0 6\tCloudy\t9" DEG " / 3" DEG); line("cr 0 0\tFog\t7" DEG " / 2" DEG);
+    line("wh What's the weather like?"); line("wr "); line("ws -1"); words_png("card_weather_first", 0);
+    line("wr It is four degrees and raining. Tomorrow stays cloudy, and on Wednesday it snows."); line("ws -1"); words_png("card_weather", 0);
+    line("cd 3 0 30 7\tShopping\t"); line("cr 2 7\toat milk\t"); line("cr 0 7\teggs\t"); line("cr 0 7\tbread\t");
+    line("wh Put oat milk on the shopping list."); line("wr Oat milk is on it."); line("ws -1"); words_png("card_list", 0);
+    line("cd 12 9 30 7\tShopping\t"); line("cr 1 7\t2 liters of milk\t"); line("cr 1 7\ttoilet paper, the soft kind in the large pack\t");
+    { static const char *const l[] = { "eggs", "bread", "butter", "tomatoes", "a bag of potatoes", "coffee beans", "dish soap", "bananas", "yogurt", "rice" };
+      for (int i = 0; i < 10; i++) { char b[64]; snprintf(b, sizeof b, "cr 0 7\t%s\t", l[i]); line("%s", b); } }
+    line("wh We have milk and toilet paper now."); line("wr Both are off the list. There are nineteen things left on it."); line("ws -1"); words_png("card_list_long", 0);
+    line("cd 1 0 30 7\tShopping\t"); line("cr 0 7\tNothing there\t"); line("wh What's on the shopping list?"); line("wr It is empty."); line("ws -1"); words_png("card_list_empty", 0);
+    line("cd 4 0 20 1\t\t"); line("cr 0 7\tGarbage day\t"); line("cr 2 7\tTeam meeting\t09:00"); line("cr 0 7\tLunch with Anna at the market\t12:30"); line("cr 0 7\tDentist\t16:00");
+    line("wh What's on today?"); line("wr The team meeting is on now. Then lunch with Anna at half past twelve, and the dentist at four."); line("ws -1"); words_png("card_calendar", 0);
+    line("h12 1"); line("ws -1"); words_png("card_calendar_12h", 0); line("h12 0");
+    line("lg de"); line("cd 9 0 20 7\tKalender\t"); line("cr 0 1\tTeamtreffen\t09:00"); line("cr 0 1\tMittagessen mit Anna im Café am Markt\t12:30"); line("cr 0 2\tZahnarzt\t16:00"); line("cr 0 3\tMüllabfuhr\t");
+    line("cr 0 3\tElternabend\t19:30"); line("cr 0 5\tKonzert\t20:00"); line("cr 0 5\tHans hat Geburtstag\t"); line("cr 0 6\tFlohmarkt\t10:00"); line("cr 0 0\tBrunch\t11:00");
+    line("wh Was steht diese Woche an?");
+    line("wr Am Montag um neun das Teamtreffen und um halb eins das Mittagessen mit Anna. Am Dienstag um vier der Zahnarzt. Am Mittwoch wird der Müll abgeholt, und abends um halb acht ist Elternabend. "
+         "Am Freitag hat Hans Geburtstag, und um acht ist das Konzert. Am Samstag ist Flohmarkt, am Sonntag Brunch."); line("ws -1"); words_png("card_week", 0);
+    line("wa 190"); words_png("card_week_later", 0); line("lg -");
+    line("wh "); line("wr "); line("ws -1"); line("cd 1 0 30 7\tShopping\t"); line("cr 0 7\teggs\t"); words_png("card_alone", 0);
+    line("cd 0 0 0 7\t\t"); line("wh "); line("wr "); line("ws -1");
     line("tl 3\t299000 600 1 Pizza\t3725000 7200 1 2 h\t1200000 2400 0 Kuchen");
     words_png("timers", 0); words_png("timers_over_app", 1);
     line("tl 1\t2700000 3600 1 Laundry"); words_png("timer_one", 0);

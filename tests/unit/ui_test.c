@@ -1188,6 +1188,13 @@ int main(int argc, char **argv)
           msg("wr Short. And more."); msg("ws -1"); const float top = w->top; WSTEP(100); assert(w->top <= top);
           /* nobody says where the voice is: by the time since it began */
           msg("wh "); msg("wr "); msg("ws -1"); msg(l); msg("ws -1"); msg("p+ active-talking 0"); WSTEP(1000); assert(w->roll == 0); WSTEP(25000); assert(w->roll > 0); msg("p- active-talking"); }
+        /* a card: its rows, the days in the language spoken, the time as the clock has it; it goes with the words after the longer of their times */
+        { msg("wo 1 0 8"); msg("wr Three things."); msg("cd 3 4 15 1\t\t"); msg("cr 2 7\tDentist\t15:00"); msg("cr 1 7\tmilk\t"); msg("cr 0 3\tBins \xff\xe2\x82\t"); msg("cr 0 1"); msg("wh What is on?"); msg("wr Three things."); msg("ws -1");
+          WSTEP(300); scene_words_draw(S, &wg); assert(S->wd.card.n == 3 && TEXT_IS("Monday") && TEXT_IS("Dentist") && TEXT_IS("15:00") && TEXT_IS("Wed") && TEXT_IS("+ 4") && TEXT_IS("What is on?"));
+          msg("h12 1"); msg("ws -1"); WSTEP(100); scene_words_draw(S, &wg); assert(TEXT_IS("3:00 PM")); msg("h12 0"); if (shots) ppm("card", wb);
+          msg("ws 0"); WSTEP(14000); assert(k == 1); WSTEP(2000); assert(k == 0);
+          msg("cd 99 -5 0 99\tT"); for (int i = 0; i < 30; i++) msg("cr 9 -4\tx\ty\tz"); assert(S->wd.card.n == WROWS && S->wd.card.day == 7); msg("ws -1"); WSTEP(300); scene_words_draw(S, &wg);
+          msg("cd 0 0 0 7\t\t"); msg("wh "); msg("wr "); msg("ws -1"); assert(scene_words(S, now, &a, &nx) == 0); }
         msg("wo 0 0 8"); WSTEP(700); assert(k == 0);               /* off: gone */
         /* timers: counted down here from what hassmic told, the one that ends first on top, a paused one last */
         msg("wh "); msg("wr "); msg("ws -1");

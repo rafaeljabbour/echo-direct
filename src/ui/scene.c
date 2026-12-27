@@ -946,7 +946,7 @@ void scene_invalidate(struct scene *s) { s->full = 1; }
 
 /* ---------------------------------------------------------------- messages */
 
-static void copy_field(char *out, size_t n, const char **p)       /* up to the next tab */
+void copy_field(char *out, size_t n, const char **p)       /* up to the next tab */
 {
     size_t k = 0;
     while (**p && **p != '\t') { if (k + 1 < n) out[k++] = **p; (*p)++; }

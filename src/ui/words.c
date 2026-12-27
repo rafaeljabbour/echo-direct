@@ -24,6 +24,9 @@
  * time since it began.  One that comes in pieces keeps its size and its place as long as it fits, then takes the size of
  * a long one once: nothing jumps with every sentence.
  *
+ * A card (scene.h "cd": what a tool found, as a table) stands on a panel of one size on the right, the words beside it in
+ * a column on the left, from the top so that nothing moves when the answer comes, and both go together, after the longer of their times.  Without words it has the middle.
+ *
  * Sizes in shares of the layer's height: the first try (an Echo Show 5, 2026-11-03, the text in a strip of 55 % at the
  * bottom, the reply at 15 % of it, four lines at most) was small and cut short on a screen black above it, so the
  * words take the whole layer, the reply from 14 % of its height down to 9 %, as many lines as fit, in the middle.
@@ -48,6 +51,8 @@
 #define SIZE_MOST    0.14f
 #define SIZE_LEAST   0.09f              /* read from three metres; more of it than fits moves along */
 #define LINE_H       1.05f
+#define ROW_H        1.15f              /* a card's rows, and the smallest of them: a week and a day fit */
+#define ROW_LEAST    0.0365f            /* (of the width: a Show 8 is less wide for its height) */
 #define ROLL_MS      140                /* how soon a move is mostly done */
 #define SLACK        0.4f               /* of a line may go into the margins before all of it has to move */
 #define TIMED        14                 /* bytes a second, where nobody says how far the voice is */
@@ -68,6 +73,18 @@ int words_msg(struct scene *s, const char *cmd, const char *a)
     else if (eq(cmd, "wr")) snprintf(w->reply, sizeof w->reply, "%s", a);
     else if (eq(cmd, "w+")) { size_t n = strlen(w->reply); snprintf(w->reply + n, sizeof w->reply - n, "%s", a); }
     else if (eq(cmd, "wa")) { w->at = atol(a); w->at_told = 1; return 1; }        /* (no new picture by itself) */
+    else if (eq(cmd, "cd")) {
+        struct wcard *c = &w->card; int rows = 0; const char *tab = strchr(a, '\t'); memset(c, 0, sizeof *c); c->day = 7;
+        sscanf(a, "%d %d %d %d", &rows, &c->more, &c->stays, &c->day);
+        if (tab) { tab++; copy_field(c->title, sizeof c->title, &tab); copy_field(c->big, sizeof c->big, &tab); }
+        if (c->day < 0 || c->day > 7) c->day = 7;
+    } else if (eq(cmd, "cr")) {
+        struct wcard *c = &w->card; const char *tab = strchr(a, '\t'); int state = 0, day = 7;
+        if (c->n < WROWS && tab && sscanf(a, "%d %d", &state, &day) == 2) {
+            tab++; copy_field(c->row[c->n].left, sizeof c->row[0].left, &tab); copy_field(c->row[c->n].right, sizeof c->row[0].right, &tab);
+            c->row[c->n].state = state; c->row[c->n++].day = day < 0 || day > 7 ? 7 : day;
+        }
+    }
     else if (eq(cmd, "ws")) { long long ago = atoll(a); w->idle = ago >= 0; w->idle_at = s->now - (ago > 0 ? ago : 0); }
     else if (eq(cmd, "tl")) {                                   /* <n>\t<left ms> <total s> <active> <name>... */
         w->nt = 0; w->timers_hidden = 0;                        /* (tapped away: back with a change) */
@@ -98,10 +115,14 @@ static long long left_ms(const struct scene *s, const struct wtimer *t)
     return l < 0 ? 0 : l;
 }
 
+static int carded(const struct words *w) { return w->card.n || w->card.title[0]; }
+static int some(const struct words *w) { return w->heard[0] || w->reply[0] || carded(w); }
+static int holds(const struct words *w) { return !w->hold_s ? 0 : carded(w) && w->card.stays > w->hold_s ? w->card.stays : w->hold_s; }
+
 static int what(const struct scene *s)
 {
     const struct words *w = &s->wd;
-    if (w->on && (w->heard[0] || w->reply[0]) && (!w->idle || !w->hold_s || s->now - w->idle_at < w->hold_s * 1000LL)) return W_WORDS;
+    if (w->on && some(w) && (!w->idle || !w->hold_s || s->now - w->idle_at < holds(w) * 1000LL)) return W_WORDS;
     if (w->timers_on && s->timers[0]) return W_RING;
     if (w->timers_on && w->nt && !w->timers_hidden) return W_TIMERS;
     return W_NONE;
@@ -169,7 +190,7 @@ int scene_words(struct scene *s, long long now, float *alpha, int *next_ms)
         rolls = words_roll(s);
         if (w->roll != was) redraw = 1;
     }
-    if (k == W_NONE && w->pic == W_WORDS && !(w->heard[0] || w->reply[0])) w->alpha = 0;   /* a new request: gone at once */
+    if (k == W_NONE && w->pic == W_WORDS && !some(w)) w->alpha = 0;   /* a new request: gone at once */
     float target = k == W_NONE ? 0 : 1;
     if (k == W_RING) {
         float ph = (float)(now % PULSE_MS) / PULSE_MS;
@@ -183,7 +204,7 @@ int scene_words(struct scene *s, long long now, float *alpha, int *next_ms)
     if (k == W_RING) *next_ms = PULSE_STEP;
     else if (w->alpha != target) *next_ms = STEP_MS;
     else if (k == W_TIMERS && tick) *next_ms = (int)tick;
-    else if (k == W_WORDS && w->idle && w->hold_s) *next_ms = (int)(w->idle_at + w->hold_s * 1000LL - now);
+    else if (k == W_WORDS && w->idle && w->hold_s) *next_ms = (int)(w->idle_at + holds(w) * 1000LL - now);
     if (rolls && (*next_ms < 0 || rolls < *next_ms)) *next_ms = rolls;
     if (*next_ms == 0) *next_ms = 1;
     if (k == W_NONE) *next_ms = STEP_MS;                        /* (fading out) */
@@ -209,7 +230,7 @@ void words_tap(struct scene *s, int x, int y)
 {
     struct words *w = &s->wd;
     if (w->pic == W_WORDS) {                                    /* gone, here and in hassmic (a new UI gets none) */
-        w->heard[0] = w->reply[0] = 0; w->ver++;
+        w->heard[0] = w->reply[0] = 0; memset(&w->card, 0, sizeof w->card); w->ver++;
         send(s, "words clear");
     } else if (w->pic == W_TIMERS) { w->timers_hidden = 1; send(s, "timers hide %u", w->tl_seq); }   /* (hassmic: the screen not held on) */
     else if (w->pic == W_RING && x >= w->stop.x0 && x < w->stop.x1 && y >= w->stop.y0 && y < w->stop.y1) send(s, "timer stop");
@@ -266,14 +287,14 @@ static float put_text(struct scene *s, struct gfx *g, const char *str, size_t n,
     return t ? (float)t->w : 0;
 }
 
-/* the words' column */
+/* the words' column: the whole width, or left of a card's panel */
 struct column { float bar, x, w; };
 static struct column column(const struct scene *s)
 {
-    float side = s->w * 0.05f, bar = fmaxf(3, s->w * 0.004f);
-    return (struct column){ side, side + bar * 4, s->w - 2 * side - bar * 4 };
+    float side = s->w * 0.05f, bar = fmaxf(3, s->w * 0.004f), right = carded(&s->wd) ? s->w * 0.57f : side;
+    return (struct column){ side, side + bar * 4, s->w - side - bar * 4 - right };
 }
-static float heard_size(const struct scene *s, float size) { return fmaxf(size * 0.62f, s->h * 0.065f); }
+static float heard_size(const struct scene *s, float size) { return carded(&s->wd) ? s->h * 0.065f : fmaxf(size * 0.62f, s->h * 0.065f); }
 
 /* the lines of the reply, the largest that fit with what was said over them.  above: what that takes; fit: how many lines
  * there is room for once it has moved off */
@@ -288,7 +309,7 @@ static void words_layout(struct scene *s)
     w->grown = more; w->was = hash; w->was_n = n; w->laid = (unsigned)c.w;
     if (!more) { w->roll = 0; w->roll_at = 0; w->at = 0; w->at_told = 0; }
     struct wline hl[HEARD_LINES + 1];
-    for (float size = more ? w->size : H * SIZE_MOST; ; size *= 0.93f) {
+    for (float size = more ? w->size : H * (carded(w) ? 0.11f : SIZE_MOST); ; size *= 0.93f) {
         const int last = size <= least; if (last) size = least;
         const float hs = heard_size(s, size), lh = size * LINE_H; const int same = more && size == w->size;
         int nh = wrap(s, w->heard, hs, c.w, hl, 0, 0, HEARD_LINES);
@@ -299,7 +320,7 @@ static void words_layout(struct scene *s)
         w->size = size;
         if (w->lines <= fits || last) {
             const float spare = fmaxf(-SLACK * lh, room - w->above - w->lines * lh);
-            w->top = H * MARGIN + (more ? fminf(w->top - H * MARGIN, spare) : spare / 2);
+            w->top = H * MARGIN + (carded(w) ? 0 : more ? fminf(w->top - H * MARGIN, spare) : spare / 2);
             return;
         }
         if (more) size = least;                                 /* one step, not one with every sentence */
@@ -355,6 +376,70 @@ static void words_draw(struct scene *s, struct gfx *g)
     for (int i = 0; i < w->lines; i++, y += lh)
         if (y > -lh && y < s->h && (a = shows(s, y, w->size))) put_text(s, g, w->reply + w->line[i].a, (size_t)w->line[i].n, w->size, 0, c.w, c.x, y, FG, a);
     gfx_rrect(g, c.bar, from, c.bar + (c.x - c.bar) / 4, to, (c.x - c.bar) / 8, CYAN, 255);   /* the band's listening colour */
+}
+
+/* the first three letters of a day's name */
+static const char *day_short(char *b, size_t cap, int day, const char *lang)
+{
+    const char *d = ui_day(day, lang); size_t n = 0;
+    for (int k = 0; d[n] && k < 3 && n + 4 < cap; k++) do n++; while (((unsigned char)d[n] & 0xC0) == 0x80);
+    snprintf(b, cap, "%.*s", (int)n, d);
+    return b;
+}
+/* a time, "15:00", as the clock of this screen has it */
+static const char *right_text(const struct scene *s, char *b, size_t cap, const char *t)
+{
+    int h, m, n = 0;
+    if (s->h12 && strlen(t) == 5 && sscanf(t, "%2d:%2d%n", &h, &m, &n) == 2 && n == 5) snprintf(b, cap, "%d:%02d %s", h % 12 ? h % 12 : 12, m, h < 12 ? "AM" : "PM");
+    else snprintf(b, cap, "%s", t);
+    return b;
+}
+
+static float days_width(struct scene *s, int n, float rs)
+{
+    float dw = 0; char b[32];
+    for (int i = 0; i < n; i++) if (s->wd.card.row[i].day < 7) { day_short(b, sizeof b, s->wd.card.row[i].day, s->lang); dw = fmaxf(dw, width(s, b, strlen(b), rs, 0) + rs * 0.5f); }
+    return dw;
+}
+static int rows_fit(struct scene *s, float rs, float w)        /* none of them is cut at its end */
+{
+    const struct wcard *c = &s->wd.card; char b[64]; w -= days_width(s, c->n, rs);
+    for (int i = 0; i < c->n; i++) {
+        const char *l = c->row[i].left, *r = right_text(s, b, sizeof b, c->row[i].right);
+        if (width(s, l, strlen(l), rs, 0) + (r[0] ? width(s, r, strlen(r), rs, 0) + rs * 0.5f : 0) > w) return 0;
+    }
+    return 1;
+}
+
+static void card_draw(struct scene *s, struct gfx *g)
+{
+    const struct wcard *c = &s->wd.card; const float H = (float)s->h, W = (float)s->w, pw = W * 0.5f, pad = H * 0.045f;
+    const float x0 = s->wd.heard[0] || s->wd.reply[0] ? W * 0.97f - pw : (W - pw) / 2, x = x0 + pad, w = pw - 2 * pad;
+    const float y0 = H * 0.05f, inner = H - 2 * y0 - 2 * pad, ts = H * 0.08f, bs = H * 0.17f, head = c->big[0] ? bs * 1.1f : c->title[0] || c->day < 7 ? ts * 1.45f : 0;
+    const char *title = c->day < 7 ? ui_day(c->day, s->lang) : c->title; char b[64]; float y = y0 + pad;
+    gfx_rrect(g, x0, y0, x0 + pw, H - y0, H * 0.04f, SURF, 255);
+    if (head > 0) {
+        float bw = c->big[0] ? fminf(width(s, c->big, strlen(c->big), bs, 1), w * 0.6f) : 0;
+        put_text(s, g, title, strlen(title), ts, 0, w - bw - (bw > 0 ? pad / 2 : 0), x, y + (c->big[0] ? (bs - ts) / 2 : 0), DIM, 255);
+        if (bw > 0) put_text(s, g, c->big, strlen(c->big), bs, 1, w * 0.6f, x + w - bw, y, FG, 255);
+        y += head;
+    }
+    /* rows as large as all of them fit, never smaller than is read; the last place says how many there are beyond */
+    const float room = inner - head; int n = c->n, places; float rs = H * 0.1f, dw = 0;
+    while (((places = (int)(room / (rs * ROW_H))) < n + (c->more > 0) || !rows_fit(s, rs, w)) && rs > W * ROW_LEAST) rs = fmaxf(W * ROW_LEAST, rs * 0.95f);
+    int more = c->more; if (n + (more > 0) > places) { more += n - (places - 1); n = places - 1; }
+    dw = days_width(s, n, rs);
+    for (int i = 0; i < n; i++, y += rs * ROW_H) {
+        const int done = c->row[i].state == 1, now = c->row[i].state == 2; const uint32_t col = done ? FAINT : now ? CYAN : FG;
+        right_text(s, b, sizeof b, c->row[i].right);
+        float rw = b[0] ? width(s, b, strlen(b), rs, 0) : 0, lw = w - dw - rw - (rw > 0 ? rs * 0.5f : 0);
+        if (rw > 0) put_text(s, g, b, strlen(b), rs, 0, w, x + w - rw, y, done ? FAINT : now ? CYAN : DIM, 255);
+        const char *l = c->row[i].left;
+        const float to = put_text(s, g, l, strlen(l), rs, 0, lw, x + dw, y, col, 255);
+        if (done) { float m = y + rs * 0.54f; gfx_rrect(g, x + dw, m, x + dw + to, m + fmaxf(2, H * 0.005f), 1, FAINT, 255); }
+        if (c->row[i].day < 7 && (!i || c->row[i].day != c->row[i - 1].day)) { day_short(b, sizeof b, c->row[i].day, s->lang); put_text(s, g, b, strlen(b), rs, 0, dw, x, y, now ? CYAN : DIM, 255); }
+    }
+    if (more > 0) { snprintf(b, sizeof b, "+ %d", more); put_text(s, g, b, strlen(b), rs, 0, w, x + dw, y, DIM, 255); }
 }
 
 /* the time left and its unit (SI's symbols, the same in every language): "1:02:05" h, "4:59" min, under a minute the
@@ -417,13 +502,14 @@ static void timers_draw(struct scene *s, struct gfx *g, int ringing)
 
 void scene_words_draw(struct scene *s, struct gfx *g)
 {
+    const uint32_t shade = s->wd.pic == W_WORDS && carded(&s->wd) ? 0xFF000000u : SHADE;      /* (beside a card half a face would look out) */
     for (int y = 0; y < g->h; y++) {                            /* the shade: the layer's own alpha, not a blend */
         uint32_t *row = g->px + (size_t)y * g->stride;
-        for (int x = 0; x < g->w; x++) row[x] = SHADE;
+        for (int x = 0; x < g->w; x++) row[x] = shade;
     }
     struct rect clip = g->clip;
     g->clip = (struct rect){ 0, 0, g->w, g->h };
-    if (s->wd.pic == W_WORDS) words_draw(s, g);
+    if (s->wd.pic == W_WORDS) { words_draw(s, g); if (carded(&s->wd)) card_draw(s, g); }
     else if (s->wd.pic == W_RING) timers_draw(s, g, 1);
     else if (s->wd.pic == W_TIMERS) timers_draw(s, g, 0);
     g->clip = clip;

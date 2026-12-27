@@ -60,10 +60,17 @@ static const struct lang langs[] = {
         "noiembrie", "decembrie" } },
 };
 
+static const struct lang *lang_of(const char *code)
+{
+    for (size_t i = 0; code && i < sizeof langs / sizeof *langs; i++) if (!strcmp(code, langs[i].code)) return &langs[i];
+    return &langs[0];
+}
+
+const char *ui_day(int wday, const char *code) { return lang_of(code)->days[(unsigned)wday % 7]; }
+
 void ui_date(char *out, size_t cap, const struct tm *tm, const char *code)
 {
-    const struct lang *l = &langs[0];
-    for (size_t i = 0; code && i < sizeof langs / sizeof *langs; i++) if (!strcmp(code, langs[i].code)) l = &langs[i];
+    const struct lang *l = lang_of(code);
     size_t n = 0;
     if (!cap) return;
     for (const char *f = l->fmt; *f && n < cap - 1; f++) {

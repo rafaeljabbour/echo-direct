@@ -180,6 +180,7 @@ through it, as only text passes. **Not planned until somebody wants it;** the co
 | What is written, as it is said | brain | `direct_spoken.c`: text in, text out, for every AI and every voice. It also cuts off the first piece of a longer text, and says how much of a text that is still being written is final (`spoken_so_far()`): a long answer is said while the AI writes it |
 | What the Echo says by itself, in the user's language | brain | `direct_own.c`: one list of English sentences as data, translated once by the usual AI. The language comes from the body: `core_speech_locale()`, unless one is set for listening |
 | Words on the Show's screen | brain, through the door | `screen_words()`, called by direct mode too, and `screen_words_at()`: how far the voice is; not for live conversations |
+| A card on the Show's screen | brain, through the door | `screen_card()`: a title, something big, rows. The tool that found it makes it, never the AI, and does not know whether there is a screen |
 | Touch buttons for lights and scenes | drawing in the body, contents from the brain | touch works; no screen of this kind yet |
 | Music on several Echos | nothing to build | Music Assistant groups |
 | Routines | brain | at a time, once or again and again: `direct_plans.c`, a row for each kind; by a phrase: something remembered (`direct_notes.c`), which the AI acts on by itself; not yet by what the Echo senses |

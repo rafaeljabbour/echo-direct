@@ -124,7 +124,7 @@ static atomic_int ui_front;                                     /* the UI's "fro
 static atomic_int slept;                                        /* the UI's "slept": the drawer put the screen out (screen.h) */
 static atomic_int ui_keep;                                      /* the UI's "keep": its Party tab shows the guests' QR code, */
                                                                 /* the screen stays on (screen_keep_on) */
-static char heard[1000], reply[16000]; static size_t w_at, at_sent; static int w_idle = 1; static long long w_idle_at;   /* (lock; a line holds 1023: the reply goes in several) */
+static char heard[1000], reply[16000]; static struct screen_card card = { .day = NO_DAY }; static size_t w_at, at_sent; static int w_idle = 1; static long long w_idle_at;   /* (lock; a line holds 1023: the reply goes in several) */
 static unsigned words_gen, words_sent, wo_gen, wo_sent;
 static atomic_int timers_now, keep_on;                          /* a change to read now; timers shown: the screen stays on */
 static atomic_uint hide_req;                                    /* the UI's "timers hide <seq>" + 1: the list of that "tl" */
@@ -273,11 +273,24 @@ int screen_band(const void *argb, int w)
 
 int screen_width(void) { return atomic_load(&ui_width); }
 
+static void no_card(void) { card = (struct screen_card){ .day = NO_DAY }; w_at = 0; }        /* (lock) with the reply's place */
 /* the reply: as clean_cut, its lines' ends as tabs (scene.h "wr") */
 static void clean_lines(char *out, size_t n, const char *in)
 {
     clean_cut(out, n, in);
     for (size_t i = 0; out[i]; i++) if (in[i] == '\n') out[i] = '\t';
+}
+
+void screen_card(const struct screen_card *c)
+{
+    pthread_mutex_lock(&lock);
+    if (words_on && !w_idle) {
+        card = *c; clean_cut(card.title, sizeof card.title, c->title); clean_cut(card.big, sizeof card.big, c->big);
+        if (card.n > SCREEN_ROWS) card.n = SCREEN_ROWS;
+        for (int i = 0; i < card.n; i++) { clean_cut(card.row[i].left, sizeof card.row[i].left, c->row[i].left); clean_cut(card.row[i].right, sizeof card.row[i].right, c->row[i].right); }
+        words_gen++; kick();
+    }
+    pthread_mutex_unlock(&lock);
 }
 
 void screen_words_at(size_t bytes)                              /* (asked many times a second: told every few words) */
@@ -291,8 +304,8 @@ void screen_words(int what, const char *text)
 {
     pthread_mutex_lock(&lock);
     if (words_on) {
-        if (what == SCREEN_WORDS_RUN) { heard[0] = reply[0] = 0; w_at = 0; w_idle = 0; words_gen++; }
-        else if (what == SCREEN_WORDS_HEARD) { clean_cut(heard, sizeof heard, text); reply[0] = 0; w_at = 0; w_idle = 0; words_gen++; }
+        if (what == SCREEN_WORDS_RUN) { heard[0] = reply[0] = 0; no_card(); w_idle = 0; words_gen++; }
+        else if (what == SCREEN_WORDS_HEARD) { clean_cut(heard, sizeof heard, text); reply[0] = 0; no_card(); w_idle = 0; words_gen++; }
         else if (what == SCREEN_WORDS_REPLY) { clean_lines(reply, sizeof reply, text ? text : ""); w_idle = 0; words_gen++; }
         else if (what == SCREEN_WORDS_IDLE && !w_idle) { w_idle = 1; w_idle_at = mono_ms(); words_gen++; }
         kick();
@@ -309,7 +322,7 @@ static int setting(int *v, int set, int lo, int hi)
         int n = set < lo ? lo : set > hi ? hi : set;
         if (n != *v) {
             *v = n; wo_gen++;
-            if (v == &words_on && !n) { heard[0] = reply[0] = 0; w_at = 0; words_gen++; }   /* off: nothing kept */
+            if (v == &words_on && !n) { heard[0] = reply[0] = 0; no_card(); words_gen++; }   /* off: nothing kept */
             kick();
         }
     }
@@ -659,6 +672,8 @@ static int put(struct out *o, const char *fmt, ...)
 
 static void put_words(struct out *o, long long now)             /* (lock held) */
 {
+    put(o, "cd %d %d %d %d\t%s\t%s", card.n, card.more, card.stays, card.day, card.title, card.big);
+    for (int i = 0; i < card.n; i++) put(o, "cr %d %d\t%s\t%s", card.row[i].state, card.row[i].day, card.row[i].left, card.row[i].right);
     put(o, "wh %s", heard);
     for (size_t at = 0, n; at == 0 || reply[at]; at += n) {     /* in lines of 1000 bytes, cut between code points */
         n = strlen(reply + at); if (n > 1000) for (n = 1000; n > 996 && ((unsigned char)reply[at + n] & 0xC0) == 0x80; ) n--;

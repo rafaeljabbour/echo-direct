@@ -40,6 +40,11 @@ int  screen_band(const void *argb, int w);
  * Any thread, core_lock or not.  Nothing is kept while "Speech on screen" is off.  A line's end in the reply stays one.
  * screen_words_at: the voice is at that byte of the reply; one longer than the screen moves along with it (never told: by
  * the time).
+ * screen_card: what a tool found for the request that runs, as a small table beside the words, until the next request, or
+ * STAYS seconds after the satellite is idle again (the words stay as long).  Another one takes its place; with no request
+ * running, "Speech on screen" off or no screen, nothing is shown, so whoever has a card need not know.  Its text is drawn
+ * as it is, cut to fit.  day: a weekday (0 Sunday to 6), named in the language of this Echo: the title, or before LEFT;
+ * NO_DAY none.  RIGHT "15:00": a time, as this screen writes times.  more: how many rows there are beyond these.
  * screen_words_on, _hold, screen_timers_on: the settings "Speech on screen", "Speech stays for" (s, 0 until the next
  * request), "Timers on screen"; -1 where there is no screen; set < 0 reads.
  * screen_timers_changed (lock held): the core's running or ringing timers changed (core_timers_running); told now, not
@@ -48,6 +53,11 @@ int  screen_band(const void *argb, int w);
 enum { SCREEN_WORDS_RUN, SCREEN_WORDS_HEARD, SCREEN_WORDS_REPLY, SCREEN_WORDS_IDLE };
 void screen_words(int what, const char *text);
 void screen_words_at(size_t bytes);
+#define SCREEN_ROWS 12
+#define NO_DAY 7
+enum { ROW_PLAIN, ROW_DONE, ROW_NOW };
+struct screen_card { char title[96], big[24]; int day, n, more, stays; struct screen_row { char left[96], right[24]; int state, day; } row[SCREEN_ROWS]; };
+void screen_card(const struct screen_card *c);
 int  screen_words_on(int set);
 int  screen_words_hold(int set);
 int  screen_timers_on(int set);

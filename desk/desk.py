@@ -581,20 +581,19 @@ def worktree_of(folder, git):
     except OSError: return None
 
 
-def root_of(folder, known={}):
-    """The repository that FOLDER is in, else the folder; and for a worktree the repository it belongs to, and the worktree: agents in the worktrees of one project are that project's"""
-    folder = real(folder)                                   # (a link may lead elsewhere tomorrow)
-    if folder not in known:
-        d = folder; known[folder] = d, None
-        while os.path.isabs(d):
-            git = os.path.join(d, ".git")
-            try:
-                if os.path.isfile(git): of = worktree_of(d, git); known[folder] = (of, d) if of else (d, None); break
-                if os.path.exists(git): known[folder] = d, None; break
-            except OSError: break
-            if os.path.dirname(d) == d: break
-            d = os.path.dirname(d)
-    return known[folder]
+def root_of(folder):
+    """The repository that FOLDER is in, else the folder; and for a worktree the repository it belongs to, and the worktree: agents in the worktrees of one project are that project's.
+    Looked at anew each time: a link, or a worktree that was removed, may be something else tomorrow"""
+    d = folder = real(folder)
+    while os.path.isabs(d):
+        git = os.path.join(d, ".git")
+        try:
+            if os.path.isfile(git): of = worktree_of(d, git); return (of, d) if of else (d, None)
+            if os.path.exists(git): return d, None
+        except OSError: break
+        if os.path.dirname(d) == d: break
+        d = os.path.dirname(d)
+    return folder, None
 
 
 def place_of(cwd):
@@ -866,8 +865,8 @@ def listed(tool):
     def read(text):
         its = json.loads(text)
         if not isinstance(its, list): raise ValueError
-        return {str(j.get("sessionId") or j.get("id") or j.get("pid")): (place_of(str(j["cwd"])), *one(j)) for j in its}
-    return printed(tool, argv, read, LIST_S, "list of the sessions")
+        return {str(j.get("sessionId") or j.get("id") or j.get("pid")): (place_of(str(j["cwd"])), *one(j)) for j in its if real(str(j["cwd"])) != own}      # (the desk's own look at the limits is none of the user's agents)
+    own = real(os.path.dirname(CONF["file"])); return printed(tool, argv, read, LIST_S, "list of the sessions")
 
 
 LEFT_S, ANSWER_S, ANEW_S = 60, 12, 300                      # the limits: so long they may take (about 8 s with a login, 2.1.358); so long somebody who asked waits for them, as the Echo gives an answer up after 15 (CALL_S in

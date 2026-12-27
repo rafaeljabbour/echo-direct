@@ -139,10 +139,11 @@ def a_worktree_is_its_repository(r):
         with open(at, "w") as f: f.write(text + "\n")
     for at in tree, other: write(os.path.join(at, ".git"), f"gitdir: {of}")
     write(os.path.join(of, "gitdir"), os.path.join(tree, ".git")); assert str(r.desk.project_of(tree)) == "shop" and r.desk.project_of(tree) is r.desk.project_of(shop) and str(r.desk.project_of(other)) == "other"
-    write(os.path.join(tree, ".git"), "gitdir: " + os.path.relpath(of, tree)); write(os.path.join(of, "gitdir"), os.path.relpath(os.path.join(tree, ".git"), of)); r.desk.root_of.__defaults__[0].clear(); assert str(r.desk.project_of(tree)) == "shop"      # (worktree.useRelativePaths)
-    write(os.path.join(other, ".git"), f"gitdir: {shop}/.git/worktrees/gone"); r.desk.root_of.__defaults__[0].clear(); assert str(r.desk.project_of(other)) == "other"
+    write(os.path.join(tree, ".git"), "gitdir: " + os.path.relpath(of, tree)); write(os.path.join(of, "gitdir"), os.path.relpath(os.path.join(tree, ".git"), of)); assert str(r.desk.project_of(tree)) == "shop"      # (worktree.useRelativePaths)
+    write(os.path.join(other, ".git"), f"gitdir: {shop}/.git/worktrees/gone"); assert str(r.desk.project_of(other)) == "other"
+    os.remove(os.path.join(tree, ".git")); os.mkdir(os.path.join(tree, ".git")); assert str(r.desk.project_of(tree)) == "shop-login"      # (it was removed, and something else is there now)
     opened, r.desk.open = [], lambda path, *a, **k: opened.append(path) or open(path, *a, **k)
-    for far in ["//192.0.2.1/x"] + [r"\\192.0.2.1\x"] * (os.name == "nt"): write(os.path.join(other, ".git"), f"gitdir: {far}/.git/worktrees/x"); r.desk.root_of.__defaults__[0].clear(); assert str(r.desk.project_of(other)) == "other" and opened.pop() == os.path.join(other, ".git") and not [p for p in opened if "192" in p], opened      # (Windows would sign in there)
+    for far in ["//192.0.2.1/x"] + [r"\\192.0.2.1\x"] * (os.name == "nt"): write(os.path.join(other, ".git"), f"gitdir: {far}/.git/worktrees/x"); assert str(r.desk.project_of(other)) == "other" and opened.pop() == os.path.join(other, ".git") and not [p for p in opened if "192" in p], opened      # (Windows would sign in there)
 
 
 def which_worktree(r):
@@ -273,6 +274,7 @@ def how_much_is_left(r):
     assert f": 62% of the session limit is left, it starts anew {d.when(soon)}; 19% of the weekly limit is left, it starts anew on {time.strftime('%A', time.localtime(later))} at " in said and "; 95% of the weekly limit for Fable 5 is left; 0% of another limit is left." in said and "Codex: how much is left is not known" in said, said
     its = asked()[0]; assert its["settings"] == {"disableAllHooks": True} and os.path.realpath(its["cwd"]) == os.path.realpath(r.tmp) and "--no-session-persistence" in its["args"]
     lately = lambda: d.left_lately["claude"]; lately()["at"] -= 200; r.says("limits"); assert len(asked()) == 1; lately()["at"] -= 101; r.says("limits"); assert len(asked()) == 2
+    r.sessions(("usage", r.tmp, "busy")); assert r.now()[0].startswith("No agent waits or works"), r.now()      # (Claude Code lists the desk's own look as a session)
     lately().update(at=time.time() - 9, its=[("the session limit", 100, time.time() - 5)]); r.says("limits"); assert len(asked()) == 3      # (it has started anew since)
     open(r.at("takes-long"), "w").close(); prints(row("session", 38, at(soon))); d.ANSWER_S = 1; began = time.time(); said = r.says("limits")[0]; assert time.time() - began < 3 and "Claude Code is still looking" in said and "%" not in said, said      # (longer than the Echo waits: it goes on, and the next question has it)
     os.remove(r.at("takes-long")); d.ANSWER_S = 12; assert "62% of the session limit is left" in r.says("limits")[0] and len(asked()) == 4

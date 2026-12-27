@@ -2,6 +2,10 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-27 — A reminder that repeats keeps its words
+
+- **After reading a calendar, a web page or a connected service, your AI can no longer change a reminder or an alarm that comes again by itself.** Such a text could have had it say something else every day, or ring at another time. Say it by itself, and it is changed as before. Connected programs cannot change those, either.
+
 ## 2026-12-27 — Coding agents on several computers
 
 - **"Alexa, allow 47" reaches the computer that asked**, when your agents work on more than one. Until now the AI had to guess which one you meant. A wrong guess did nothing, or counted as a wrong number there.

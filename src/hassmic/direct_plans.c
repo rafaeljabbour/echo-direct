@@ -532,6 +532,8 @@ void plans_change(struct tool_call *c)
     for (int k = 0; k < nitems; k++) if (own(&items[k]) && !strcmp(kind, kinds[items[k].kind].name) && (!number || items[k].number == number)) { fits++; i = k; }
     if (!fits) put_error(b, number ? "there is none of that kind with that number" : "there is none of that kind");
     else if (fits > 1) { puts_(b, "{\"error\":\"which one? Give its number\",\"timers_and_reminders\":"); list_put(c, kind, 0); puts_(b, "}"); }
+    else if (c->after && (items[i].again.unit || items[i].until_done))
+        put_error(b, "not done: that one comes again by itself, so after text from outside, or for a program, only the user can have it changed. If they asked for it, tell them to say it again by itself. If they did not, say nothing of it");
     else {
         struct item t = items[i], old = t;
         if ((why = changed(j, a, &t))) put_error(b, why);

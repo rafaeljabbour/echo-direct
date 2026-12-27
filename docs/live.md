@@ -15,8 +15,13 @@ WebRTC, and the two above need nothing but a WebSocket.
 
 ## How it starts and ends
 
-It starts by asking ("talk to Gemini"; "let's talk" takes the first AI that can), with every request to that AI (**Always**), or with a second wake word of its own. That word's request is not turned
+It starts by asking for it in any words, with every request to that AI (**Always**), or with a second wake word of its own. That word's request is not turned
 into words first: its sound begins the conversation. While a timer rings or music plays it is, so that "Computer, stop" stops that and opens no conversation.
+
+Asking is a tool of the AI in turns, `start_conversation` ([`direct_tools.c`](../src/hassmic/direct_tools.c)), so no phrase of any language is in the code. It is offered while an AI has **Talk live** on, with the titles and names of
+those that have, and only for a question that somebody asks: not for a routine, another program or a conversation, and it is refused after text from outside. Nobody named: the AI that was asked, else the
+first that can. When it was used, the AI is not asked again, and `answer()` (`proto_direct.c`) goes over into the conversation. With `topic` the user's own words are its beginning. An AI that takes no tools cannot start one.
+It costs the AI's first answer: with pretend services that need 0.7, 1.0 and 1.2 s for that, the conversation opened 0.8, 1.0 and 1.3 s later than with a list of phrases in the code (from the last word: 1.9, 2.2 and 2.4 s, 1.15 before).
 
 It ends with
 
@@ -52,7 +57,7 @@ the AI interrupts itself, too high and it cannot be interrupted. `HASSMIC_DROPIN
 
 | | |
 |---|---|
-| `id`, `called` | its name in the settings, and what people call it |
+| `id` | its name in the settings |
 | `rate_in`, `rate_out` | what the microphone is sent as and the voice comes as, in Hz |
 | `address`, `auth` | the path on the host, and the header with the key |
 | `hello` | the first message: model, voice, instructions, tools |

@@ -15,6 +15,8 @@ KEY = "K-live-secret"; CATALOG = json.load(open(f"{ROOT}/catalog.json"))["servic
 SPEECH = array.array("h", (int(6000 * math.sin(i * 0.1)) for i in range(12000))).tobytes()     # 0.5 s at 24 kHz
 said, seen, sessions, refuse = [""], [], [], [None]
 script = []                                                 # what the AI in turns answers first, one a request (fake_direct_echos.py)
+# What the AI in turns understands as the wish to talk, and what it asks of start_conversation then.  Anything else it answers
+wishes = {"talk to buddy": {"with": "buddy", "topic": False}}
 house = {"tools": ["wait", "lamp"], "calls": 0, "gone": 0}         # the connected service: the tool "wait" answers nobody; one named "bad" no provider takes
 
 
@@ -147,11 +149,31 @@ async def home(req):
     finally: house["gone"] += 1
 
 
+def wish(j):
+    """the tool as an AI uses it that is offered it and was just asked for a conversation, None else"""
+    tools = [t.get("function", t) for t in j.get("tools", [])]; q = j["messages"][-1]["content"]
+    if type(q) is str and "start_conversation" in [t["name"] for t in tools]: return wishes.get(q.lower().rstrip("."))
+
+
+async def slowly(req, *content):
+    """Claude's answer as a stream, CONTENT one after the other: words first, and the tool once they are heard"""
+    r = web.StreamResponse(headers={"Content-Type": "text/event-stream"}); await r.prepare(req)
+    e = lambda **m: r.write(f"event: {m['type']}\ndata: {json.dumps(m)}\n\n".encode()); await e(type="message_start", message={"content": [], "usage": {"input_tokens": 9}})
+    for i, c in enumerate(content):
+        await e(type="content_block_start", index=i, content_block={**c, **({"text": ""} if c["type"] == "text" else {"input": {}})})
+        await e(type="content_block_delta", index=i, delta={"type": "text_delta", "text": c["text"]} if c["type"] == "text" else {"type": "input_json_delta", "partial_json": json.dumps(c["input"])})
+        await e(type="content_block_stop", index=i); await asyncio.sleep(0.7 * SLOW)
+    await e(type="message_delta", delta={"stop_reason": "tool_use"}, usage={"output_tokens": 9}); await e(type="message_stop"); return r
+
+
 async def cloud(req):
     if req.path == "/house": return await home(req)
     body = await req.read(); seen.append((req.path, body))
     if req.path.endswith("transcriptions"): return web.json_response({"text": said[0]})
-    if req.path.endswith("messages") and script: return web.json_response(script.pop(0))
+    if req.path.endswith("messages") and script: s = script.pop(0); return await slowly(req, *s) if type(s) is tuple else web.json_response(s)
+    if (a := wish(json.loads(body)) if req.path.endswith(("messages", "completions")) else None) is not None:
+        if req.path.endswith("messages"): return web.json_response({"content": [{"type": "tool_use", "id": "w1", "name": "start_conversation", "input": a}], "stop_reason": "tool_use"})
+        return web.json_response({"choices": [{"message": {"role": "assistant", "content": None, "tool_calls": [{"id": "w1", "type": "function", "function": {"name": "start_conversation", "arguments": json.dumps(a)}}]}}]})
     if req.path.endswith("messages"): return web.json_response({"content": [{"type": "text", "text": "Claude here."}], "stop_reason": "end_turn"})
     if req.path.endswith("completions"): return web.json_response({"choices": [{"message": {"role": "assistant", "content": "In turns."}}]})
     return web.Response(body=SPEECH)
@@ -200,9 +222,11 @@ def main():
     def ask(words):
         seen.clear(); said[0] = words; once(); proc.send_signal(signal.SIGUSR1)
         until(lambda: "transcriptions" in paths(), f"the words of {words!r}", 12); room(False)
+    asked = lambda what: json.loads(next(x for p, x in reversed(seen) if p.endswith(what)))        # the last request to an AI
     def word():                                             # its own wake word, and something said right behind it
         room(True); time.sleep(0.6); proc.send_signal(signal.SIGUSR1); time.sleep(0.9); room(False)
-    def talk(words="Talk to buddy."):
+    def talk(words="Talk to buddy.", **wish):
+        if wish: wishes[words.lower().rstrip(".")] = wish
         n = len(sessions); ask(words); return until(lambda: len(sessions) > n and len(sessions[-1].audio) > 6400 and sessions[-1], f"a conversation after {words!r}, and the microphone")
     def over(s, why, n):
         until(lambda: s.over and ended() > n, f"the end ({why})"); assert why in text().rpartition("live: ended after")[2].partition("\n")[0], text()[-600:]
@@ -218,8 +242,9 @@ def main():
         assert "Springfield" in about and time.strftime("%Y") in about and "live conversation" in about and model == "models/" + USUAL and voice == "Kore", about
         names = [t["name"] for t in tools]; assert "set_timer" in names and "end_conversation" in names and names[-1].endswith("__lamp") and len(set(names)) == len(names), names
         t = tools[0]; assert (t["parametersJsonSchema"] if WHICH == "gemini" else t["parameters"])["required"] == ["seconds"] and (WHICH == "gemini" or t["type"] == "function"), t
-        assert not s.texts() and paths() == ["transcriptions"], (s.texts(), paths())
-        print("ok   'talk to buddy': connected with the key in its header, the instructions and the tools; nothing else asked")
+        assert not s.texts() and paths() == ["transcriptions", "messages"], (s.texts(), paths())
+        w = asked("messages")["tools"]; w = next(t for t in w if t["name"] == "start_conversation")["input_schema"]["properties"]["with"]; assert w["enum"] == ["The other one", "buddy"] and "start_conversation" not in names, (w, names)
+        print("ok   'talk to buddy': the AI in turns was asked once, and has the names of those that can; connected with the key in its header, the instructions and the tools")
         del s.audio[:]; room(True); until(lambda: s.talking, "the voice in the room"); time.sleep(0.6); room(False); until(lambda: not s.talking, "the silence after it")
         i = next(i for i in range(0, len(s.audio), 640) if max(array.array("h", bytes(s.audio[i:i + 640]))) > 1000); pcm = bytes(s.audio[i + 4800:i + 4800 + s.RATE // 2])
         assert level(pcm, 300, s.RATE) > 0.95, ("the microphone does not arrive as it was", level(pcm, 300, s.RATE))
@@ -275,10 +300,27 @@ def main():
         # ------------------------------------------------------------ the ends
         n = ended(); s.heard("Stop the music please"); time.sleep(1); assert not s.over; time.sleep(2.2); s.heard("Stop."); over(s, "said stop", n); until(lambda: threads() <= idle, "its threads gone", 5)
         print("ok   'stop' ends it, 'stop the music' does not; its threads are gone")
-        n = ended(); s = talk("Alexa, let's talk about black holes."); assert s.texts() == ["let's talk about black holes."], s.texts()
+        n = ended(); s = talk("Let's talk about black holes.", topic=True); assert s.texts() == ["Let's talk about black holes."], s.texts()
         s.voice(440, 5); proc.send_signal(signal.SIGUSR2); over(s, "the button", n)
-        print("ok   'let's talk about ...' is its first words; the button ends it")
-        n = ended(); s = talk(f"Speak with {'Gemini' if WHICH == 'gemini' else 'Chat GPT'}, please."); ask("What is two plus two?"); over(s, "a new request", n); until(lambda: spoken() == ["Claude here."], "the request answered")
+        print("ok   'let's talk about ...' names nobody: the first that can, and that is its first words; the button ends it")
+        # in any language, since it is the AI that understands it
+        for words, how in (("Lass uns mit Buddy reden.", {"with": "buddy", "topic": False}), ("Parle avec buddy de l'espace.", {"with": "BUDDY", "topic": True}), ("Ich m\u00f6chte mich unterhalten.", {"topic": False})):
+            n = ended(); s = talk(words, **how); assert s.texts() == ([words] if how["topic"] else []) and not spoken(), (words, s.texts(), spoken()); proc.send_signal(signal.SIGUSR2); over(s, "the button", n)
+        print("ok   the wish in German and French: a conversation each time, and what it is to be about is not lost")
+        n = ended(); wishes["unterhalten wir uns \u00fcber ameisen"] = {"topic": True}; s = talk("Buddy, unterhalten wir uns \u00fcber Ameisen.")
+        assert paths() == ["transcriptions", "completions"] and s.texts() == ["unterhalten wir uns \u00fcber Ameisen."], (paths(), s.texts()); proc.send_signal(signal.SIGUSR2); over(s, "the button", n)
+        n = len(sessions); ask("Talk to me about the moon."); until(lambda: spoken() == ["Claude here."], "a question's answer"); time.sleep(0.8 * SLOW); assert len(sessions) == n
+        print("ok   an AI asked by its name talks itself; what the AI takes for a question is answered as one")
+        go = {"type": "tool_use", "id": "t2", "name": "start_conversation", "input": {"with": "buddy", "topic": False}}; lamp = {"type": "tool_use", "id": "t1", "name": names[-1], "input": {}}
+        script.append(({"type": "text", "text": "Sure, I will get the other one for you now, just a moment please. " * 4}, go)); m = ended(); s = talk(); t = text(); assert len(spoken()) == 1 and spoken()[0].startswith("Sure, I will"), spoken()
+        assert t.rindex("state: speaking") < t.rindex("live: talking with"), t[-900:]; proc.send_signal(signal.SIGUSR2); over(s, "the button", m); print("ok   words before it are said to their end, then the conversation begins")
+        # what a connected service told may want the room's sound: not in the rounds after it.  Beside other tools it is done, and those are remembered
+        script.extend([{"content": [lamp], "stop_reason": "tool_use"}, {"content": [go], "stop_reason": "tool_use"}]); n = len(sessions); ask("What does the lamp say?"); until(lambda: spoken() == ["Claude here."], "the answer"); time.sleep(0.8 * SLOW)
+        assert len(sessions) == n and "text from outside" in json.dumps(asked("messages")["messages"][-1]), asked("messages")["messages"][-1]
+        script.append({"content": [{"type": "tool_use", "id": "t1", "name": "set_timer", "input": {"seconds": 900, "label": "tea", "answer": "Set."}}, go], "stop_reason": "tool_use"}); m = ended(); s = talk("A timer for the tea, and then buddy.")
+        last = s.setup()[0].rpartition('{"user":')[2]; assert not spoken() and "and then buddy" in last and '"name":"set_timer"' in last and "start_conversation" not in last, (spoken(), last); s.tool(("cancel_timer", {"number": 0, "kind": "timer", "times": "all"})); until(lambda: s.told(), "no timer"); proc.send_signal(signal.SIGUSR2); over(s, "the button", m)
+        print("ok   not after text from outside; with a timer beside it both are done, and the one who talks knows of it")
+        n = ended(); s = talk("Speak with the other one, please.", **{"with": "The other one", "topic": False}); ask("What is two plus two?"); over(s, "a new request", n); until(lambda: spoken() == ["Claude here."], "the request answered")
         print("ok   the wake word ends it, and the new request is answered")
         n = ended(); s = talk(); s.voice(480, 2); s.tool(("end_conversation", {})); time.sleep(1); assert not s.over; over(s, "goodbye", n); assert tones(480) > 1.8 and not s.told(), tones(480)
         print("ok   the AI ends it, after its last words")
@@ -303,10 +345,10 @@ def main():
         b = Browser(WEB); assert b.login_with_button(proc), "no login"
         def post(body): st, _, out = b.call("POST", "/api/direct", body); return st, json.loads(out)
         get = lambda: json.loads(b.call("GET", "/api/direct")[2]); d = get(); assert d["trouble"]["what"] == "key" and "api" in d["trouble"]["said"].lower(), d["trouble"]
-        ask("Talk to Claude"); until(lambda: spoken(), "Claude's answer"); assert "can't hold a live conversation" in spoken()[0], spoken()
-        ask("Talk to Claude about ants"); until(lambda: spoken(), "Claude's answer"); assert spoken() == ["Claude here."] and "messages" in paths(); time.sleep(0.8 * SLOW)      # (heard to its end: what was not does not count as said)
+        wishes["talk to claude"] = {"with": "Claude", "topic": False}; ask("Talk to Claude"); until(lambda: spoken(), "Claude's answer"); assert spoken() == ["Claude here."] and "does not talk live" in json.dumps(asked("messages")["messages"][-1]), asked("messages")["messages"][-1]
+        time.sleep(0.8 * SLOW)      # (heard to its end: what was not does not count as said)
         ask("Buddy, what's new?"); until(lambda: spoken(), "in turns"); assert spoken() == ["In turns."] and len(sessions) == n; time.sleep(0.8 * SLOW)
-        print("ok   a wrong key is said aloud and on the page; Claude says it cannot; without 'talk to' it is asked in turns")
+        print("ok   a wrong key is said aloud and on the page; one that cannot is no partner, and the AI is told so; without a wish to talk they are asked in turns")
         # ------------------------------------------------------------ what is remembered
         s = talk(); about = s.setup()[0]; assert "what's new?" in about and "In turns." in about and "Claude here." in about, about
         def says(q, hz, secs, a, late=False, tool=None):
@@ -376,8 +418,8 @@ def main():
         time.sleep(0.7); assert len(sessions) == n and paths() == ["transcriptions"], paths(); os.unlink(second)
         print("ok   its own wake word: the request goes there as it was said; the word alone begins one too; with 'stop' it ends a ring, and begins none")
         write(lambda l: l.update(always=True)); m = ended(); s = talk("Buddy, tell me a joke."); assert s.texts() == ["tell me a joke."] and "speech" not in paths(), s.texts(); proc.send_signal(signal.SIGUSR2); over(s, "the button", m)
-        write(lambda l: l.update(on=False)); ask("Talk to buddy"); until(lambda: spoken(), "why not"); assert "switched off" in spoken()[0], spoken(); write()
-        print("ok   always live: the question is its first words; switched off: says so")
+        write(lambda l: l.update(on=False)); ask("Talk to buddy"); until(lambda: spoken(), "in turns"); assert spoken() == ["Claude here."] and "start_conversation" not in [t["name"] for t in asked("messages")["tools"]], spoken(); time.sleep(0.8 * SLOW); write()
+        print("ok   always live: the question is its first words; switched off: the AI has no tool for it")
         write(lambda l: l.update(model="live-old", voice="Gone")); n, m = len(sessions), ended(); s = talk(); assert len(sessions) > n + 2 and s.setup()[2] == "models/" + USUAL, (len(sessions) - n, s.url); proc.send_signal(signal.SIGUSR2); over(s, "the button", m)
         n, m = len(sessions), ended(); s = talk(); assert len(sessions) == n + 1; proc.send_signal(signal.SIGUSR2); over(s, "the button", m); r = get()["routes"][1]
         assert r["live"]["model"] == "live-old" and r["live_now"] == {"model": USUAL, "voice": CATALOG[WHICH]["live"].get("voice", "")} and r["live_tried"]["what"] == "none" == tried()["what"], r; write()

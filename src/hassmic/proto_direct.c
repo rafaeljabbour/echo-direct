@@ -453,43 +453,6 @@ static void kept_begin(void)                /* the worker's, now and then */
 
 /* ---------------------------------------------------------------- a live conversation (live.c, docs/live.md) */
 
-/* A word of the list NAMES (commas between) that T begins with: what follows it, else NULL */
-static const char *after_any(const char *t, const char *names)
-{
-    char one[64];
-    while (names && *names) {
-        size_t n = strcspn(names, ","); const char *a;
-        snprintf(one, sizeof one, "%.*s", (int)n, names);
-        if ((a = after_name(t, one))) return a;
-        names += n + (names[n] == ',');
-    }
-    return NULL;
-}
-/* The AI that TEXT wants to talk with ("talk to Gemini about ...", "let's talk"), by its names, its title or what its
- * service is called: its route, or -1.  *REST: what is said after it */
-static int partner_of(const char *text, const char **rest)
-{
-    static const char lead[] = "alexa,hey,please,can i,could i,i want to,i'd like to,let me,let's,let\u2019s,lets";
-    static const char with[] = "talk to,talk with,speak to,speak with,chat to,chat with,have a conversation with,start a conversation with,start a live conversation with";
-    static const char any[] = "let's talk,let\u2019s talk,lets talk,let's chat,let\u2019s chat,talk live,start a conversation,start a live conversation,have a conversation";
-    const char *t = text, *a; int routes = json_get(&conf, 0, "routes"); char name[80], service[20];
-    if ((a = after_any(t, "alexa,hey")) && *a) t = a;
-    if ((a = after_any(t, any)) && (!*a || after_any(a, "about,live,now,please"))) {
-        *rest = a;
-        JSON_EACH(&conf, routes, r) if (live_of(r) >= 0) return r;
-        return -1;
-    }
-    for (int i = 0; i < 2; i++) if ((a = after_any(t, lead)) && *a) t = a;
-    if (!(t = after_any(t, with)) || !*t) return -1;
-    JSON_EACH(&conf, routes, r) {
-        JSON_EACH(&conf, json_get(&conf, r, "names"), k) if (json_str(&conf, k, name, sizeof name) && (*rest = after_name(t, name))) return r;
-        if (json_str(&conf, json_get(&conf, r, "title"), name, sizeof name) && (*rest = after_name(t, name))) return r;
-    }
-    JSON_EACH(&conf, routes, r)
-        if (live_of(r) >= 0 && (*rest = after_any(t, live_named(conf_str(live_of(r), "service", "", service, sizeof service))))) return r;
-    return -1;
-}
-
 static void live_over(const char *name, long seconds, const struct fault *f);
 
 enum trouble live_as(int route, const struct names *names, void *arg)
@@ -647,27 +610,26 @@ static void answer(unsigned run, const int16_t *pcm, size_t n, int word, int kno
     run_colour(run, at_home(used));
     int route, go = 1;
     if (!unsure.is) { pthread_mutex_lock(&core_lock); go = words_go(run, text); pthread_mutex_unlock(&core_lock); }
-    else if (partner_of(text, &q) >= 0 || (route = route_for(text, follow, &q)) < 0 || live_flag(route, "always")) go = run_sure();     /* (a conversation, or nothing to ask: as after the request) */
+    else if ((route = route_for(text, follow, &q)) < 0 || live_flag(route, "always")) go = run_sure();     /* (a conversation, or nothing to ask: as after the request) */
     if (!go) return;
     log_private("direct: heard: %s", text);
-    route = partner_of(text, &q);
-    if (route >= 0 && live_of(route) >= 0) { mcp_fresh(&conf); go_live(run, route, *q ? text : NULL, NULL, 0); return; }
-    if (route >= 0 && !*q) {                /* nothing but its name, and it cannot */
-        own_say(sorry, sizeof sorry, json_get(&conf, route, "live") >= 0 ? OWN_LIVE_OFF : OWN_LIVE_NOT, conf_str(route, "title", "that AI", name, sizeof name), NULL);
-        if (!reply_say(run, sorry)) failed(run);
-        return;
-    }
-    if (route < 0) route = route_for(text, follow, &q);
+    route = route_for(text, follow, &q);
     if (route >= 0 && live_flag(route, "always")) { go_live(run, route, q, NULL, 0); return; }
     if (route < 0) { fprintf(stderr, "direct: no routes in direct.json\n"); failed(run); return; }
     conf_str(route, "title", "that AI", name, sizeof name);
     LOGT(LOG_REQUESTS, "direct: asking %s\n", name);
     speaker = route; early_open();
-    struct buf did = { 0 }; struct telling w = { .run = run, .screen = 1 }; char *a = ask_think(route, q, FOR_TURN, &did, &w, &t), *heard = NULL;
+    struct buf did = { 0 }; struct telling w = { .run = run, .screen = 1 }; struct goes_live live = { 0 }; char *a = ask_think(route, q, FOR_TURN, &did, &w, &live, &t), *heard = NULL;
     /* Of an answer begun at a pause the voice is asked while the microphone is still open, and its first sound ends the request (speech_data): until there is
      * something to play nobody waits for the talker.  That there is no answer ends it here */
     const int gone = !a && !run_sure(), on = !gone && mine(run);
     if (on) { health_noted(t, name); did_go((struct use){ "ai", route }, t, 0); }
+    if (a && live.to) {                     /* the user wants to talk: with whom, the AI has understood */
+        if (w.on) tell_end(&w, a, "", 0, NULL);       /* (a word before it, "Sure": to its end) */
+        if (did.n) spoke(q, did.bad ? NULL : did.p, "", at_home(route));
+        counted(name, 1, T_NONE, &w); buf_free(&did); free(a);
+        go_live(run, live.to, live.topic ? q : NULL, NULL, 0); return;
+    }
     if (on && !a) {
         size_t k = did.n ? strlen(own_say(sorry, OWN_MAX, OWN_HALF_DONE, NULL, NULL)) : 0;
         if (k) sorry[k++] = ' ';
@@ -716,7 +678,7 @@ static int carry_out(unsigned run, const char *words, int home, int *aloud)
     LOGT(LOG_REQUESTS, "direct: a routine, asking %s\n", name);
     snprintf(whole, sizeof whole, "(The user planned this earlier, and now is its time. Do it now and say what there is to say. Nobody can answer, so ask nothing.) %s", q);
     speaker = route; early_open();
-    struct telling w = { .run = run, .screen = 1, .unasked = 1 }; char *a = ask_think(route, whole, FOR_PLANNED, &did, &w, &t);
+    struct telling w = { .run = run, .screen = 1, .unasked = 1 }; char *a = ask_think(route, whole, FOR_PLANNED, &did, &w, NULL, &t);
     const int some = tell_began(&w); int on = mine(run), over = on || did.n || some;
     if (on) {
         health_noted(t, name); did_go((struct use){ "ai", route }, t, 0);

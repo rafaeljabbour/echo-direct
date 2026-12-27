@@ -131,5 +131,5 @@ static void told(const struct live_told *t, int n)
     answer();
 }
 
-const struct live_service live_openai = { .id = "openai", .called = "openai,chat gpt,chatgpt,gpt", .api = "openai",
+const struct live_service live_openai = { .id = "openai", .api = "openai",
     .rate_in = 24000, .rate_out = 24000, .auth = OPENAI_AUTH, .tools = TOOLS_OPENAI, .address = openai_address, .hello = hello, .audio = audio, .text = text, .event = event, .told = told };

@@ -274,7 +274,7 @@ class Month:
         self.tool("radio", action="stop"); self.a.until(lambda: not radio.listening, "the end of the stream")
     def talk(self, how=None):
         """a live conversation, with a tool, talked over, and one of its ends"""
-        n = len(live.sessions); self.begin("Talk to buddy."); s = self.a.until(lambda: len(live.sessions) > n and len(live.sessions[-1].audio) > 6400 and live.sessions[-1], "a conversation"); self.a.room(False)
+        n = len(live.sessions); self.begin("Talk to buddy.", use("start_conversation", **{"with": "buddy", "topic": False})); s = self.a.until(lambda: len(live.sessions) > n and len(live.sessions[-1].audio) > 6400 and live.sessions[-1], "a conversation"); self.a.room(False)
         for i in range(self.rng.randrange(1, 4)):
             s.voice(440, 6); clock.sleep(2)
             if i: self.a.room(True); clock.sleep(1.5); self.a.room(False); clock.sleep(1.5)

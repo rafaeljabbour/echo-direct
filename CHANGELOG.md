@@ -2,6 +2,15 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-27 — Start a conversation in any language
+
+- **"Parle avec Gemini" or "Lass uns reden" starts a live conversation**, and so does any other way to say it. Until now it took one of a few English phrases, and anything else was an ordinary question.
+  Your AI understands the wish now, as it does everything else you say. If you also say what about, that is not lost.
+- **It opens about a second later than "talk to Gemini" did**, since the AI is asked first: 0.8 to 1.3 seconds with pretend services as fast as the real ones. The sound at its start tells you that it listens.
+  The wake word of its own and **Always** are as fast as before.
+- **"Let's talk" goes to the AI you ask**, if it can talk live, else to the first that can. Name one that cannot, and your AI tells you so.
+- Tried with pretend AIs, not with the real ones yet.
+
 ## 2026-12-27 — A reminder until it is done
 
 - **"Remind me at eight to take my pill, and keep reminding me until I've done it."** It is said again every ten minutes, five times at most. "Alexa, I took it" ends it.

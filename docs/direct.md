@@ -180,13 +180,14 @@ and reminders go to every AI, and names of timers to the service that speaks.
 
 With Gemini or OpenAI you can just talk, back and forth and without the wake word, and interrupt.
 
-**Set it up:** **Change** at that AI, and switch on **Talk live**. **Say** "Alexa, talk to Gemini", or "let's talk". **End it** with "stop", the button or a goodbye. It also ends after 20
+**Set it up:** **Change** at that AI, and switch on **Talk live**. **Say** that you want to talk, in your own words and language: "Alexa, talk to Gemini", "let's talk about space",
+"parle avec Gemini". Your usual AI understands it and hands over, which takes about a second. **End it** with "stop", the button or a goodbye. It also ends after 20
 seconds of silence, and after ten minutes at the latest.
 
 > [!IMPORTANT]
 > While it runs, **everything the Echo hears goes to that provider**, and it costs more than questions do. The ring is lit all the time.
 
-- **Always** makes every question to that AI a conversation. **A wake word of its own** leads straight into one; one AI can have it.
+- **Always** makes every question to that AI a conversation. If that is your usual AI, begin with another one's name to reach that one: "ChatGPT, let's talk". **A wake word of its own** leads straight into one; one AI can have it.
 - Claude has no such service.
 - We have tried it with both services on one Echo 2, not on other models yet. [How it is built](live.md).
 
@@ -377,7 +378,7 @@ An Echo that was set up before this came keeps what it had.
 
 ## What direct mode does not do
 
-- "Talk to ..." and the settings page are in English only.
+- The settings page is in English only.
 - Playing from an address and the Bluetooth proxy need Home Assistant's own connection.
 
 ## A server at home with its own certificate

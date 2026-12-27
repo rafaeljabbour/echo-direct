@@ -39,8 +39,6 @@ OWN(NO_HELP, "Sorry, I can't help with that.")
 OWN(MORE, "There is more, but I stop here. Ask me to go on.")
 OWN(HALF_DONE, "I started on that, but couldn't finish.")
 /* a live conversation */
-OWN(LIVE_OFF, "Live conversations are switched off for {name}. My settings page has the switch.")
-OWN(LIVE_NOT, "{name} can't hold a live conversation. Just ask it something.")
 OWN(LIVE_ENDING, "Sorry, not now: the last conversation is still ending.")
 OWN(LIVE_IN_CALL, "Sorry, not now: I'm in a call.")
 OWN(LIVE_TAKEN, "Sorry, not now: the speaker is taken.")

@@ -982,7 +982,7 @@ is in a calendar. Such text can ask the AI for something, and an AI may do it. A
 not to; that is no limit. The limit is in the tools (`direct_tools.c` `tools_run`):
 
 - Once such text came back in a question, the AI can no longer keep or forget a note, set a routine or give one other
-  words, set anything that comes again by itself, change where speech is processed, or use the tools of another connected service than the one the text came
+  words, set anything that comes again by itself, change where speech is processed, start a live conversation, or use the tools of another connected service than the one the text came
   from. It is told to ask the user to say it again. What it asked for together with the reading is still done, since
   it could not have seen the text yet.
 - This holds until the next question, and the text does not get there. Of a tool that told such text, the conversation keeps that it was asked and for what; of a

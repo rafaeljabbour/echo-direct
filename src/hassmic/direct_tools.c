@@ -13,6 +13,8 @@
 #include "core.h"
 #include "direct.h"
 #include "direct_calendar.h"
+#include "direct_conf.h"
+#include "direct_health.h"
 #include "direct_mcp.h"
 #include "direct_music.h"
 #include "direct_own.h"
@@ -56,11 +58,22 @@
     "With an end: ;UNTIL=20270131T180000, local time. HOURLY and MINUTELY go on day and night without one. No other parts; at is the first time. Leave out for once\"}"
 #define ROOMS "%r"                          /* in PARAMS: the names of Music Assistant's speakers */
 #define OTHERS "%s"                         /* in PARAMS: the names of the other Echos there are now.  Without any the tool is not given */
-static tool_fn bluetooth_pairing, bluetooth_disconnect, speaker_state, drop_in, announce, set_volume, music, call, say, remember, notice, forget, speech_service;
+#define TALKERS "%t"                        /* in PARAMS: what the AIs that can talk live are called */
+static tool_fn start_conversation, bluetooth_pairing, bluetooth_disconnect, speaker_state, drop_in, announce, set_volume, music, call, say, remember, notice, forget, speech_service;
 static int phone_connected(void) { return hfp_status(NULL, 0, NULL, 0) != HFP_NONE; }
+/* What people call the AI of ROUTE, its title and its names, added to B, commas between and each once: a service may refuse a list that has one twice */
+static void put_name(struct buf *b, int k)
+{
+    char name[80]; struct buf one = { 0 }; if (!json_str(&conf, k, name, sizeof name) || !name[0]) return;
+    put_json(&one, name); b->bad |= one.bad;
+    if (one.p && !(b->p && strcasestr(b->p, one.p))) { if (b->n) puts_(b, ","); puts_(b, one.p); }
+    buf_free(&one);
+}
+static void put_called(struct buf *b, int route) { put_name(b, json_get(&conf, route, "title")); JSON_EACH(&conf, json_get(&conf, route, "names"), k) put_name(b, k); }
+static int talkers(void) { JSON_EACH(&conf, json_get(&conf, 0, "routes"), r) if (live_of(r) >= 0) return 1; return 0; }
 static int can_drop_in(void) { return dropin_running() && dropin_enable(-1); }
 /* parameters: JSON Schema.  Descriptions are the AI's only manual: what for, and what to do in doubt */
-/* What lasts: it is kept and acts again by itself, in questions to come; or costs money and rings at a stranger's.  A program cannot have it done, and no AI after it read text from outside (tools_run) */
+/* What lasts: it is kept and acts again by itself, in questions to come; or costs money and rings at a stranger's, or sends the room's sound away.  A program cannot have it done, and no AI after it read text from outside (tools_run) */
 typedef int lasts_fn(const struct json *j, int a);
 static int always(const struct json *j, int a) { (void)j; (void)a; return 1; }
 static int comes_again(const struct json *j, int a) { char r[8]; return json_str(j, json_get(j, a, "repeat"), r, sizeof r) && r[0] && strcmp(r, "once"); }
@@ -197,6 +210,10 @@ static const struct tool { const char *name, *about, *params; int users, (*when)
       "{\"type\":\"object\",\"properties\":{\"use\":{\"type\":\"string\",\"enum\":[\"home\",\"cloud\",\"just tell me\"]}},\"required\":[\"use\"]}", ASKS | FOR_LIVE, NULL, 0, .run = speech_service, .lasts = another },
     { "speaker_state", "How you, this speaker, are doing: address of the settings page, version and updates, microphone, volume, night mode, which services work or fail, how many questions were answered this month, how fast, and which part of the wait takes how long. "
       "Only for questions about the speaker itself (\"is everything all right with you?\", \"what is not working?\").", NO_PARAMS, 0, NULL, 0, .run = speaker_state },
+    { "start_conversation", "Opens a live conversation: the user and an AI talk back and forth, without the wake word, until one of them ends it. Only when the user asks to talk with an AI, to have a conversation or a chat, in whatever words and language. "
+      "A question or a request is none, also where they say talk or tell (\"talk to me about the moon\"): answer that yourself. Say nothing beside it: the conversation begins at once.",
+      "{\"type\":\"object\",\"properties\":{\"with\":{\"type\":\"string\",\"enum\":[" TALKERS "],\"description\":\"The AI they name; leave out if they name none. If they name one that is not here, it cannot talk live: do not use this, tell them so\"},"
+      "\"topic\":{\"type\":\"boolean\",\"description\":\"true if they also said what about, or asked something: the AI is given their words then\"}},\"required\":[\"topic\"]}", FOR_TURN, talkers, 0, .run = start_conversation, .lasts = always },
     { "end_conversation", "Ends this live conversation. Say goodbye before you use it: nothing is heard after it.", NO_PARAMS, FOR_LIVE, NULL, 0, .run = live_goodbye },
     { "say", "Says a message aloud at this speaker, once, as soon as it is not busy. Write it in the language of those who hear it, as they should be told.",
       "{\"type\":\"object\",\"properties\":{\"message\":{\"type\":\"string\",\"description\":\"At most 300 letters\"}},\"required\":[\"message\"]}", FOR_PROGRAM, NULL, 0, .run = say },
@@ -241,12 +258,13 @@ static void put_answer(struct buf *b, const char *params)
 }
 void tools_list(struct buf *b, enum tool_style s, enum tool_user u)
 {
-    struct buf names = { 0 }, rooms = { 0 }; int others = peers_names(&names); b->bad |= names.bad;
+    struct buf names = { 0 }, rooms = { 0 }, live = { 0 }; int others = peers_names(&names); b->bad |= names.bad;
     for (size_t i = 0, n = 0; i < sizeof tools / sizeof *tools; i++) {
-        struct buf about = { 0 }, params = { 0 }; const struct tool *t = &tools[i]; const char *to = strstr(t->params, OTHERS), *in = strstr(t->params, ROOMS); const struct buf *who = &names;
+        struct buf about = { 0 }, params = { 0 }; const struct tool *t = &tools[i]; const char *to = strstr(t->params, OTHERS), *in = strstr(t->params, ROOMS), *with = strstr(t->params, TALKERS); const struct buf *who = &names;
         if (!given(t, u, others)) continue;
         if (in && !music_rooms(&rooms)) continue;       /* (it went just now) */
         if (in) { to = in; who = &rooms; }
+        if (with) { JSON_EACH(&conf, json_get(&conf, 0, "routes"), r) if (live_of(r) >= 0) put_called(&live, r); to = with; who = &live; b->bad |= live.bad; }
         put_json(&about, t->about);
         if (to) { put(&params, t->params, (size_t)(to - t->params)); put(&params, who->p, who->n); puts_(&params, to + sizeof OTHERS - 1); }
         else if (t->there == 1 && others && !names.bad) put_there(&params, t->params, &names); else puts_(&params, t->params);
@@ -255,7 +273,7 @@ void tools_list(struct buf *b, enum tool_style s, enum tool_user u)
         if (n++) puts_(b, ",");
         tool_put(b, s, t->name, about.p ? about.p : "\"\"", params.p ? params.p : "{}"); buf_free(&about); buf_free(&params);
     }
-    buf_free(&names); buf_free(&rooms);
+    buf_free(&names); buf_free(&rooms); buf_free(&live);
 }
 int tools_replace(const char *name, enum tool_user u)
 {
@@ -330,6 +348,19 @@ static void call(struct tool_call *c)
     if (!notes_number(n) && !json_bool(j, json_get(j, a, "said_back"), 0)) { put_error(b, "not called yet, as this number is not one you were asked to remember: read it to the user digit by digit and ask whether it is right"); return; }
     if (hfp_dial(n, why, sizeof why)) { put_error(b, why); return; }
     puts_(b, "{\"calling\":"); put_json(b, n); puts_(b, "}");
+}
+/* The run goes over into it once the AI is done (proto_direct.c).  Nobody named: the AI that is asked, else the first that can */
+static void start_conversation(struct tool_call *c)
+{
+    char with[80]; struct buf called = { 0 }, name = { 0 }; int to = 0; const int routes = json_get(&conf, 0, "routes");
+    if (!json_str(c->j, json_get(c->j, c->a, "with"), with, sizeof with)) with[0] = 0;
+    if (with[0]) put_json(&name, with); else if (live_of(speaker) >= 0) to = speaker;
+    JSON_EACH(&conf, routes, r) if (!to && live_of(r) >= 0) {
+        called.n = 0; put_called(&called, r); if (!with[0] || (name.p && called.p && strcasestr(called.p, name.p))) to = r;
+    }
+    buf_free(&called); buf_free(&name);
+    if (!to) { put_error(c->b, "that AI does not talk live. If it can, the user switches it on under Change at that AI on the settings page"); return; }
+    c->live = (struct goes_live){ to, json_bool(c->j, json_get(c->j, c->a, "topic"), 0) }; puts_(c->b, "{\"begins\":true}");
 }
 static void drop_in(struct tool_call *c)
 {

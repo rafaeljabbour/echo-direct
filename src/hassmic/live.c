@@ -146,12 +146,6 @@ void live_goodbye(struct tool_call *c)
     puts_(c->b, on ? "{\"ending\":true}" : "{\"error\":\"there is no live conversation\"}");
 }
 
-const char *live_named(const char *service)
-{
-    for (size_t i = 0; i < sizeof services / sizeof *services; i++) if (!strcmp(services[i]->id, service)) return services[i]->called;
-    return NULL;
-}
-
 int live_fits(const char *service, const char *api)
 {
     for (size_t i = 0; i < sizeof services / sizeof *services; i++) if (!strcmp(services[i]->id, service)) return !strcmp(services[i]->api, api);

@@ -375,7 +375,7 @@ function dirLiveFields(was, now, service, called) {
   const words = (dir.wake || []).filter((w) => !w.on || w.live), taken = dir.routes.find((r) => r.live && r.live !== was && r.live.on && r.live.wake);
   const wake = h('select', { id: 'dir-live-wake', disabled: !!taken }, h('option', { value: '' }, 'None'), words.map((w) => h('option', { value: w.id }, w.name)));
   wake.value = l.wake || ''; if (wake.selectedIndex < 0) wake.value = '';
-  const more = h('div', { class: 'dir-live-more' }, h('p', { class: 'help dir-live-how' }, 'Say ', says, ' to start. “Stop”, the action button or 20 seconds of silence end it. It costs more than single questions do.'), alwaysField,
+  const more = h('div', { class: 'dir-live-more' }, h('p', { class: 'help dir-live-how' }, 'Say ', says, ' to start, or the same in your own words and language. “Stop”, the action button or 20 seconds of silence end it. It costs more than single questions do.'), alwaysField,
     words.length ? dirField('dir-live-wake', 'A wake word of its own', wake, taken ? `${taken.title} has one, and only one AI can.` : 'This word leads straight into a conversation, faster than asking for one. Your usual wake word stays.') : null,
     voice.el, model.el);
   const box = h('div', { class: 'dir-live' }, onField, more);

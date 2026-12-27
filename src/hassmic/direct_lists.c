@@ -3,7 +3,9 @@
 #include <string.h>
 #include <strings.h>
 #include "direct_buf.h"
+#include "direct_own.h"
 #include "plugin_store.h"
+#include "screen.h"
 
 /* An entry's text is "<list>: <item>".  A list is there as long as something is on it */
 #define MOST 200                            /* on all of them together */
@@ -57,34 +59,62 @@ static void put_all(struct buf *b, void (*each)(struct buf *b, const char *list,
 void lists_put(struct buf *b) { put_all(b, put_marked); }
 void lists_tell(struct buf *b) { size_t n = b->n; shared_open(&shared_lists); every(tell_one, b); shared_close(&shared_lists); if (b->n > n) puts_(b, ".\n\n"); }
 
+/* A list for a screen (screen_card): what was just put on or taken off, then the rest */
+static void card_row(struct screen_card *c, const char *left, int state)
+{
+    if (c->n == SCREEN_ROWS) { c->more++; return; }
+    snprintf(c->row[c->n].left, sizeof c->row[0].left, "%s", left); c->row[c->n].day = NO_DAY; c->row[c->n++].state = state;
+}
+static void card_show(struct screen_card *c)
+{
+    char nothing[96]; if (!c->n) card_row(c, own_say(nothing, sizeof nothing, OWN_CARD_NOTHING, NULL, NULL), ROW_PLAIN);
+    screen_card(c);
+}
+static int fresh(const struct screen_card *c, int n, const char *item) { while (n-- > 0) if (!strncmp(c->row[n].left, item, sizeof c->row[n].left - 1)) return 1; return 0; }
+static void card_all(struct screen_card *c)        /* all of them: which list a thing is on stands beside it */
+{
+    shared_open(&shared_lists);
+    for (int i = -1; next("", &i); ) {
+        const int n = c->n; card_row(c, item_of(&shared_lists.e[i]), ROW_PLAIN);
+        if (c->n > n) snprintf(c->row[n].right, sizeof c->row[n].right, "%.*s", (int)name_of(&shared_lists.e[i]), shared_lists.e[i].text);
+    }
+    shared_close(&shared_lists); card_show(c);
+}
+
 static void word(struct buf *b, int *c, const char *item) { puts_(b, (*c)++ ? "," : "["); put_json(b, item); }
 static void words(struct buf *b, const char *name, struct buf *w, int c) { if (c) { puts_(b, ",\""); puts_(b, name); puts_(b, "\":"); puts_(b, w->p ? w->p : "["); puts_(b, "]"); b->bad |= w->bad; } buf_free(w); }
 void lists_tool(const struct json *j, int a, struct buf *b)
 {
+    struct screen_card card = { .day = NO_DAY, .stays = 30 };
     struct shared *s = &shared_lists; char what[12], list[ENTRY_TEXT + 1] = "", raw[ENTRY_TEXT + 8], text[2 * ENTRY_TEXT + 80]; int items = json_get(j, a, "items"), old, some = 0;
     json_str(j, json_get(j, a, "do"), what, sizeof what); json_str(j, json_get(j, a, "list"), raw, sizeof raw); shared_text(raw, list);
     for (char *c = list; *c; c++) if (*c == ':') *c = ' ';
     int add = !strcmp(what, "add"), remove = !strcmp(what, "remove"), clear = !strcmp(what, "clear");
     if (!add && !remove && !clear && strcmp(what, "read")) { puts_(b, "{\"error\":\"do is one of read, add, remove, clear\"}"); return; }
-    if (!add && !remove && !clear && !list[0]) { puts_(b, "{\"lists\":"); put_all(b, put_one); puts_(b, "}"); return; }
+    if (!add && !remove && !clear && !list[0]) { puts_(b, "{\"lists\":"); put_all(b, put_one); puts_(b, "}"); card_all(&card); return; }
     if (!list[0] || strlen(list) > NAME) { puts_(b, "{\"error\":\"which list? A short name is needed\"}"); return; }
     if ((add || remove) && json_type(j, items) != J_ARR) { puts_(b, "{\"error\":\"items is missing\"}"); return; }
     struct buf did = { 0 }, not = { 0 }, full = { 0 }; int ndid = 0, nnot = 0, nfull = 0;
     shared_open(s);
-    if (clear) for (int i = -1; next(list, &i); i = -1) { word(&did, &ndid, item_of(&s->e[i])); shared_drop(s, i); some = 1; }
+    if (clear) for (int i = -1; next(list, &i); i = -1) { word(&did, &ndid, item_of(&s->e[i])); card_row(&card, item_of(&s->e[i]), ROW_DONE); shared_drop(s, i); some = 1; }
     if (add || remove) JSON_EACH(j, items, k) {
         text_of(j, k, raw, sizeof raw); ps_utf8_mend(raw); const char *item = raw + strspn(raw, " "); if (!*item) continue;      /* (a long one is cut, but still too long) */
         int l = snprintf(text, sizeof text, "%s: %s", list, item), i = remove ? meant(list, item) : shared_find(s, text), is = i >= 0 && !s->e[i].gone;
-        if (remove && is) { word(&did, &ndid, item_of(&s->e[i])); shared_drop(s, i); some = 1; }
+        if (remove && is) { word(&did, &ndid, item_of(&s->e[i])); card_row(&card, item_of(&s->e[i]), ROW_DONE); shared_drop(s, i); some = 1; }
         else if (remove || is) word(&not, &nnot, item);
         else if (l > ENTRY_TEXT || shared_count(s, 0, 0, &old) >= MOST) word(&full, &nfull, item);
-        else { shared_add(s, text, 0); word(&did, &ndid, item); some = 1; }
+        else { shared_add(s, text, 0); word(&did, &ndid, item); card_row(&card, item, ROW_NOW); some = 1; }
     }
     int bad = some && shared_keep(s);
     puts_(b, "{\"list\":"); put_json(b, list);
     words(b, add ? "added" : "removed", &did, ndid); words(b, add ? "on_it_already" : "not_on_it", &not, nnot); words(b, "no_room_for", &full, nfull);
     puts_(b, ",\"now_on_it\":"); items_put(b, list, 0); puts_(b, bad ? ",\"error\":\"it could not be saved\"}" : "}");
+    const int news = card.n; snprintf(card.title, sizeof card.title, "%s", list); if (card.title[0] >= 'a' && card.title[0] <= 'z') card.title[0] -= 32;
+    int all = 0;
+    for (int i = -1; next(list, &i); all++) if (!add || !fresh(&card, news, item_of(&s->e[i]))) card_row(&card, item_of(&s->e[i]), ROW_PLAIN);
+    if (add) card.more = all - card.n;      /* (of many new ones only those with a row are known by it) */
     shared_close(s);
+    card_show(&card);
 }
 
 static void take_off(const struct json *j, int marks, char *err, size_t cap)

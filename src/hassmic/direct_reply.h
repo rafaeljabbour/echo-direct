@@ -10,7 +10,10 @@
 #include "direct_fault.h"
 
 /* What is being said.  heard: the bytes of its sound that were played, which `listening` follows; cut: the wake word, the button or "stop" ended it */
-struct speech { unsigned gen; int began, odd; char half; int more; atomic_size_t sent; atomic_int all; size_t heard; int cut; };
+struct speech {
+    unsigned gen; int began, odd; char half; int more; atomic_size_t sent; atomic_int all; size_t heard; int cut;
+    int screen; long text, sound, rate;      /* (core_lock) for the Show: at that byte of the answer the voice is after that byte of its sound, RATE bytes of sound for one of text */
+};
 
 /* s: what the voice gave of it.  o, then: who speaks, and who else could.  over: nothing more of it will be said: the voice failed (T), it is LEFT there after ten
  * minutes, or somebody cut it.  words: all that went to the voice, the first BEFORE bytes of it were of an earlier text; marks: where a piece of it ended.  at: how far

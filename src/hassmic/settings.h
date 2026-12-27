@@ -55,6 +55,8 @@ int  settings_choices(const struct setting *s, const char *const **names);   /* 
 /* Set from text ("on"/"off"/"1"/"0", a number, a choice's value name).  0 ok, -1 unknown or out of range: err says why.
  * Saves, and has the protocol show it (proto->settings_changed). */
 int  settings_set(const char *name, const char *value, char *err, size_t errsz);
+/* Direct mode is set up here for the first time (core_lock held): a screen shows what is said and the timers from then on */
+void settings_first_direct(void);
 /* "name=value" lines: every setting (or only the exportable ones); returns the length written (truncated to cap) */
 size_t settings_text(char *out, size_t cap, int export_only);
 /* an export's first line (web.c /api/export), the Echo's name, model and version after it: settings_apply_text tells an

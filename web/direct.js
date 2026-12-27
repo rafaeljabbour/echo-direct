@@ -609,6 +609,9 @@ const dirPlaceRow = () => h('div', { class: 'row info beside' }, h('div', { clas
 h('div', { class: 'ctl btns' }, dirBtn('place', dir.place ? 'Change…' : 'Set…', dirPlaceForm, { 'aria-label': dir.place ? 'Change the town' : 'Set the town' })));
 const dirPromptRow = () => h('div', { class: 'row info beside', id: 'dir-card-prompt' }, h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, 'Instructions'), h('p', { class: 'help dir-prompt' }, dir.prompt || 'Who they are and how long they answer: the usual ones')),
   h('div', { class: 'ctl btns' }, dirBtn('prompt', 'Change…', dirPromptForm, { 'aria-label': 'Change the instructions' })));
+// An Echo Show: what is said there can be read by all in the room, so the page says it, and where the switch is
+const dirScreenRow = () => { const on = settingValue('screen_text'); return on === undefined ? null : h('div', { class: 'row info beside', id: 'dir-card-screen' }, h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, 'On the screen'),
+  h('p', { class: 'help' }, on ? 'Shows what you ask, the answer, the weather, lists and the calendar. Anybody in the room can read it.' : 'What you ask and the answer are not shown.')), h('div', { class: 'ctl btns' }, dirBtn('screen', 'Change…', () => { location.hash = '#/screen'; }, { 'aria-label': 'Change what the screen shows' }))); };
 const dirCopyRow = () => h('div', { class: 'row info beside', id: 'dir-card-copy' }, h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, 'Your other Echos'), h('p', { class: 'help' }, `Copy all of this page to ${dirAnd(dir.echos)}, with the keys.`)),
   h('div', { class: 'ctl btns' }, dirBtn('copy', 'Copy…', dirCopyAll, { disabled: !dir.routes.length })));
 
@@ -616,7 +619,7 @@ const dirCopyRow = () => h('div', { class: 'row info beside', id: 'dir-card-copy
 const DIR_GROUPS = [
   { id: 'speech', title: 'Hearing and speaking', rows: () => [dirSpeechRow('listen'), dirSpeechRow('speak'), dirWishRow()] },
   { id: 'knows', title: 'What the AIs know', rows: () => [dirPlaceRow(), dirPromptRow()] },
-  { id: 'does', title: 'What the Echo can do', rows: () => [] },
+  { id: 'does', title: 'What the Echo can do', rows: () => [dirScreenRow()] },
   { id: 'beyond', title: 'Other Echos and programs', rows: () => [dir.echos.length ? dirCopyRow() : null, serveRow(), dir.direct ? dirMode() : null] },
 ];
 const dirGroupOf = (id) => dirGroups.find((g) => g.id === id) || dirGroups[dirGroups.length - 1];

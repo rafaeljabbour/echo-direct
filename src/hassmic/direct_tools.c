@@ -2,11 +2,13 @@
  * weather, the volume, and which speech services are used.  The AI asks for a tool by name with JSON arguments and is
  * told in JSON what came of it (direct_ask.c think). */
 #include <ctype.h>
+#include <math.h>
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include <time.h>
 #include <unistd.h>
 #include "a2dp.h"
 #include "arb.h"
@@ -15,6 +17,7 @@
 #include "direct_calendar.h"
 #include "direct_mcp.h"
 #include "direct_music.h"
+#include "direct_own.h"
 #include "direct_lists.h"
 #include "direct_match.h"
 #include "direct_notes.h"
@@ -25,6 +28,7 @@
 #include "direct_radio.h"
 #include "direct_sense.h"
 #include "direct_tools.h"
+#include "screen.h"
 #include "settings.h"
 #include "update.h"
 #include "web.h"
@@ -242,6 +246,27 @@ static int fetch(const char *url, const struct limit *l, struct buf *out, struct
     if (rc || r.status != 200 || !out->p || json_parse(j, out->p, out->n)) { fprintf(stderr, "direct: weather: %s (HTTP %d)\n", err, r.status); return -1; }
     return 0;
 }
+/* The same for a screen (screen_card): the temperature now, and a line for each day */
+static void weather_card(const struct json *j, const char *place)
+{
+    struct screen_card c = { .day = NO_DAY, .stays = 15 }; char d[24];
+    const int now = json_get(j, 0, "current"), days = json_get(j, 0, "daily"), code = json_get(j, days, "weather_code"), most = json_get(j, days, "temperature_2m_max"), least = json_get(j, days, "temperature_2m_min");
+    snprintf(c.title, sizeof c.title, "%s", place); snprintf(c.big, sizeof c.big, "%ld\u00b0", lround(json_num(j, json_get(j, now, "temperature_2m"), 0)));
+    int w = json_first(j, code), hi = json_first(j, most), lo = json_first(j, least);
+    JSON_EACH(j, json_get(j, days, "time"), t) {
+        struct tm tm = { .tm_hour = 12, .tm_isdst = -1 }; struct screen_row *r = &c.row[c.n];
+        if (c.n == 7 || w < 0 || hi < 0 || lo < 0) break;
+        json_str(j, t, d, sizeof d); if (sscanf(d, "%4d-%2d-%2d", &tm.tm_year, &tm.tm_mon, &tm.tm_mday) != 3) break;
+        tm.tm_year -= 1900; tm.tm_mon--; mktime(&tm);        /* (for its weekday) */
+        const int k = (int)json_int(j, w, -1);
+        own_say(r->left, sizeof r->left, k < 0 ? OWN_NONE : k < 2 ? OWN_CARD_CLEAR : k < 45 ? OWN_CARD_CLOUDS : k < 51 ? OWN_CARD_FOG : (k > 70 && k < 80) || k == 85 || k == 86 ? OWN_CARD_SNOW
+                                       : k < 95 ? OWN_CARD_RAIN : OWN_CARD_THUNDER, NULL, NULL);
+        snprintf(r->right, sizeof r->right, "%ld\u00b0 / %ld\u00b0", lround(json_num(j, hi, 0)), lround(json_num(j, lo, 0)));
+        r->day = tm.tm_wday; r->state = c.n++ ? ROW_PLAIN : ROW_NOW;
+        w = json_next(j, code, w); hi = json_next(j, most, hi); lo = json_next(j, least, lo);
+    }
+    if (now >= 0) screen_card(&c);
+}
 static void get_weather(const struct json *a, int args, const char *home, const struct limit *l, struct buf *b)
 {
     char place[120], name[120], country[80], *comma; struct buf u = { 0 }, o = { 0 }; struct json j = { 0 };
@@ -269,6 +294,7 @@ static void get_weather(const struct json *a, int args, const char *home, const 
     puts_(b, "{\"place\":"); put_json(b, name); puts_(b, ",\"country\":"); put_json(b, country);
     puts_(b, ",\"weather_code\":\"WMO code: 0 clear, 1-3 more and more clouds, 45-48 fog, 51-57 drizzle, 61-67 rain, 71-77 snow, 80-82 showers, 85-86 snow showers, 95-99 thunderstorm\",\"forecast\":");
     put(b, o.p, o.n); puts_(b, "}");
+    weather_card(&j, name);
 out:
     json_free(&j); buf_free(&u); buf_free(&o);
 }

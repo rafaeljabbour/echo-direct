@@ -65,8 +65,13 @@
  *                                  the screen in place of dark, once nothing happened that long (face.c)
  *   mo <moving 0|1> <keeps 0|1> <wakes 0|1>   Wi-Fi motion and "Motion keeps the screen on", "Motion wakes the screen":
  *                                  while it moves no clock (keeps), its start ends the clock (wakes); not in DND
- *   wh <text>, wr <text>, ws <ms|-1>   what was said, the reply, and how long ago the satellite was idle again (-1: not
- *                                  yet); sent together, in that order, whenever one changes
+ *   wh <text>, wr <text>, ws <ms|-1>   what was said, the reply (a tab: a new line in it), and how long ago the satellite
+ *                                  was idle again (-1: not yet); sent together, in that order, whenever one changes;
+ *                                  w+ <text>: a long reply goes on
+ *   cd <rows> <more> <stays s> <day>\t<title>\t<big>, and for each row cr <0|1 done|2 now> <day>\t<left>\t<right>
+ *                                  before wh: a card beside the words (screen.h screen_card; no rows and no title: none).
+ *                                  more: rows there are beyond these;  day: 0 Sunday to 6, 7 none
+ *   wa <bytes>                     the voice is at that byte of the reply: one longer than the screen moves along
  *   tl <n> <seq>\t<left ms> <total s> <active 0|1> <name>...   the running timers (the name: its length where it has none)
  * To hassmic, on stdout (screen.c acts on them):
  *   cmd <play|pause|next|previous|volume N|mute 0/1|repeat_off|repeat_one|repeat_all|shuffle|unshuffle|seek MS>

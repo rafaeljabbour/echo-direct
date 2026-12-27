@@ -2,6 +2,13 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-27 — An Echo Show shows the answer, and what it found
+
+- **What you said, the answer and timers are on the screen of an Echo Show without Home Assistant, from the first setup on.** Before, two switches had to be found first. An Echo that is
+  already set up keeps what it has: **Speech on screen** and **Timers on screen**.
+- **The weather, lists and the calendar show as a card beside the answer**, large enough for across the room. The figures come from what the Echo found, not from the AI.
+- **A long answer moves along with the voice.** It was cut off at the bottom. Its lines stay as they were written, without asterisks and other marks. With Home Assistant too.
+
 ## 2026-12-27 — The press that ends a ring lets nobody in
 
 - **A press that ends a timer's or an alarm's ring, or a call, no longer lets a browser into the settings page.** A browser that asked to be let in at that moment was approved by

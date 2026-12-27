@@ -202,8 +202,8 @@ an app (Kiosk Satellite too). Not over the menu at the top, which hides them whi
 ### Speech on screen
 
 What you said and the assistant's reply, in large letters: your words smaller and grey above the reply in white
-(beside a cyan bar), as large as they fit, over a darkened screen. A very long reply is cut off at the bottom of the
-screen.
+(beside a cyan bar), as large as they fit, over a darkened screen. A reply that is longer than the
+screen moves along with the voice.
 
 ![Speech on screen: the question "What's the weather like tomorrow?" small and grey, the reply below it in large white letters.](img/screen/words.png)
 
@@ -211,7 +211,8 @@ screen.
   (8 seconds by default, up to 120; 0 keeps them until the next request or a ringing timer), then fade. The next
   request takes them away at once.
 - With Wyoming only your words show: Wyoming does not pass on the reply's text.
-- Off by default, so what people say shows only where someone wants it to.
+- Off by default, so what people say shows only where someone wants it to. Without Home Assistant the first setup of an
+  AI switches it on.
 
 ### Timers on screen
 

@@ -54,6 +54,15 @@ OWN(RANG_OUT, "It rang, and nobody stopped it: {names}.")
 /* from another Echo */
 OWN(FROM_ROOM, "From {room}: {message}")
 OWN(FROM_HOME, "Announcement: {message}")
+/* on the screen of an Echo Show, a word or two: the weather of a day, the calendar's title, and that there is nothing */
+OWN(CARD_CLEAR, "Sunny")
+OWN(CARD_CLOUDS, "Cloudy")
+OWN(CARD_FOG, "Fog")
+OWN(CARD_RAIN, "Rain")
+OWN(CARD_SNOW, "Snow")
+OWN(CARD_THUNDER, "Thunderstorm")
+OWN(CARD_CALENDAR, "Calendar")
+OWN(CARD_NOTHING, "Nothing there")
 /* on the phone */
 OWN(PHONE_RING, "Here I am! Your Echo is looking for this phone.")
 OWN(PHONE_WORKS, "It works: your Echo can send messages to this phone.")

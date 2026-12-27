@@ -185,18 +185,19 @@ static void stop(struct buf *b)
     if (p > from && !one_before(from, p, stops) && !one_before(from, p, pauses)) puts_(b, ".");
 }
 
-/* As spoken(), into OUT, which is empty.  Where in it S's last line begins, one that may still go on */
-static size_t lines(struct buf *out, const char *s)
+/* As spoken(), into OUT, which is empty, or for a SCREEN as spoken_lines().  Where in it S's last line begins, one that may still go on */
+static size_t lines(struct buf *out, const char *s, int screen)
 {
+    const char *const gap = screen ? "\n" : " ";
     int code = 0, whole = 0; size_t last = 0;        /* whole: the last line was a heading or of a list */
     while (*s) {
         size_t n = strcspn(s, "\n"); struct part t = { s, s + n }; int item = 0; last = out->n;
         s += n + (s[n] == '\n'); trim(&t);
         if (begins(t.p, t.e, "```") || begins(t.p, t.e, "~~~")) {
             struct part rest = { t.p + 3, t.e };
-            if (!memchr(rest.p, '`', left(&rest))) { if ((code = !code)) stop(out); whole = 1; continue; }        /* (```all on one line``` is no fence) */
+            if (!memchr(rest.p, '`', left(&rest))) { if ((code = !code) && !screen) stop(out); whole = 1; continue; }        /* (```all on one line``` is no fence) */
         }
-        if (code) { if (out->n) add(out, " ", 1); add(out, t.p, left(&t)); continue; }
+        if (code) { if (out->n) add(out, gap, 1); add(out, t.p, left(&t)); continue; }
         while (t.p < t.e && *t.p == '>' && (left(&t) == 1 || space(t.p[1]) || t.p[1] == '>')) { t.p++; trim(&t); }
         if (t.p == t.e) { whole = 1; continue; }        /* a new paragraph */
         if (rule(t) || (*t.p == '|' && under_head(t))) { whole = 1; continue; }
@@ -214,8 +215,8 @@ static size_t lines(struct buf *out, const char *s)
             size_t d = strspn(t.p, "0123456789");
             item = d && d < 4 && d + 1 < left(&t) && strchr(".)", t.p[d]) && space(t.p[d + 1]);
         }
-        if (whole || item) stop(out);
-        if (out->n) add(out, " ", 1);
+        if ((whole || item) && !screen) stop(out);
+        if (out->n) add(out, gap, 1);
         last = out->n;
         if (*t.p == '|' && left(&t) > 2 && t.e[-1] == '|') {        /* a table's row: its cells */
             int some = 0; item = 1;
@@ -228,15 +229,17 @@ static size_t lines(struct buf *out, const char *s)
         whole = item;
         if (s[-1] == '\n') last = out->n;
     }
-    while (!out->bad && out->n && space(out->p[out->n - 1])) out->n--;
+    while (!out->bad && out->n && strchr(" \t\n", out->p[out->n - 1])) out->n--;
     return last < out->n ? last : out->n;
 }
-void spoken(struct buf *b, const char *written)
+static void all_of(struct buf *b, const char *written, int screen)
 {
-    struct buf out = { 0 }; lines(&out, written);
+    struct buf out = { 0 }; lines(&out, written, screen);
     if (out.n) put(b, out.p, out.n);
     b->bad |= out.bad; buf_free(&out);
 }
+void spoken(struct buf *b, const char *written) { all_of(b, written, 0); }
+void spoken_lines(struct buf *b, const char *written) { all_of(b, written, 1); }
 
 /* The end of the sentence that a stop at P ends, *SURE 0: it may be none ("Dr.", "3."); NULL: there is no stop, or it ends nothing ("3.5") */
 static const char *sentence_end(const char *from, const char *p, const char *e, int *sure)
@@ -249,11 +252,11 @@ static const char *sentence_end(const char *from, const char *p, const char *e, 
     while ((n = one_at(q, e, closing))) q += n;
     return gapless || q == e || strchr(" \n\t", *q) ? q : NULL;
 }
-size_t spoken_so_far(struct buf *b, const char *written)
+static size_t so_far(struct buf *b, const char *written, int screen)
 {
     size_t n = strlen(written), end = 0, k; const char *p, *e, *line = strrchr(written, '\n'); int sure; struct buf w = { 0 };
     while (n && strchr("*_`~", written[n - 1])) n--;        /* (whether they close depends on what follows) */
-    put(&w, written, n); b->n = 0; size_t last = w.p && !w.bad ? lines(b, w.p) : 0; b->bad |= w.bad; buf_free(&w);
+    put(&w, written, n); b->n = 0; size_t last = w.p && !w.bad ? lines(b, w.p, screen) : 0; b->bad |= w.bad; buf_free(&w);
     if (b->bad || !b->n) return 0;
     /* Up to a mark in the last line, which may find its other half yet; a table's row is known by its end */
     e = b->p + b->n;
@@ -263,8 +266,11 @@ size_t spoken_so_far(struct buf *b, const char *written)
         if (q && sure && q < e && q[strspn(q, " \n")]) end = (size_t)(q - b->p);       /* (with something after it) */
         if (q && q > p) k = (size_t)(q - p); else char_at(p, b->p + b->n, &k);
     }
-    return end;
+    if (screen && last && last < b->n && b->p[last - 1] == '\n') last--;
+    return screen && last > end ? last : end;       /* (a line that is over stays, with a stop or without) */
 }
+size_t spoken_so_far(struct buf *b, const char *written) { return so_far(b, written, 0); }
+size_t spoken_lines_so_far(struct buf *b, const char *written) { return so_far(b, written, 1); }
 
 /* Where a cut at N is not inside a character: up to three bytes before it.  In broken text, with more of such bytes than a character has, at N */
 static size_t whole_character(const char *s, size_t n)

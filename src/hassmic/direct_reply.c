@@ -51,8 +51,10 @@ static void *listening(void *arg)
         pthread_mutex_lock(&core_lock);
         s->cut = s->gen != gen || (atomic_load(&s->sent) && core_tts_flushing());
         if (s->cut && s->gen == gen) stop_set(&stop_run, 1);
-        pthread_mutex_unlock(&core_lock);
         if (!s->cut && sent > left && sent - left > s->heard) s->heard = sent - left;
+        long at = s->screen && s->heard && !s->cut ? s->text + ((long)s->heard - s->sound) / s->rate : 0;
+        pthread_mutex_unlock(&core_lock);
+        if (at > 0) screen_words_at((size_t)at);
         on = !s->cut && !(all && !left);
         if (on) nanosleep(&(struct timespec){ 0, 20000000 }, NULL);
     }
@@ -110,7 +112,11 @@ static double pace_text = 15.0 / (SPEECH_RATE * 2);      /* bytes of text for a 
 #define SOON_S 10                           /* so much is left to play: what is written until then can wait, in a larger piece */
 int told(const struct telling *w) { return w->on; }
 int spent(const struct telling *w) { return w->over; }
-void tell_anew(struct telling *w) { w->before = w->words.n; w->at = 0; }
+static void told_screen(struct telling *w, size_t sound)
+{
+    pthread_mutex_lock(&core_lock); w->s.rate = 1 + (long)(1 / pace_text); w->s.text = (long)w->words.n - (long)w->before; w->s.sound = (long)sound; pthread_mutex_unlock(&core_lock);
+}
+void tell_anew(struct telling *w) { w->before = w->words.n; w->at = 0; told_screen(w, atomic_load(&w->s.sent)); }
 
 /* The next piece of TEXT.  It is asked for as soon as the one before is there and half a minute of it at most is still to play (speech_data), so none is
  * paid for that nobody waits for, and what plays bridges the wait */
@@ -118,7 +124,7 @@ static void tell_piece(struct telling *w, const char *text)
 {
     size_t before = atomic_load(&w->s.sent), n = 0; const int gap = !w->at || strchr(" \n", text[w->at - 1]);
     if (!w->on) {
-        w->on = 1; w->s.gen = w->run; w->o = service_of(SAY, &w->then); pace.thought = limit_now();
+        w->on = 1; w->s.gen = w->run; w->s.screen = w->screen; told_screen(w, 0); w->o = service_of(SAY, &w->then); pace.thought = limit_now();
         w->hears = !pthread_create(&w->ear, NULL, listening, &w->s);
         if (!at_home(w->o)) colour(w->run, 0);
     }
@@ -136,6 +142,15 @@ static void tell_piece(struct telling *w, const char *text)
     size_t sent = atomic_load(&w->s.sent);
     if ((w->over = w->t || w->left) || sent == before) return;
     put(&w->marks, &(struct mark){ w->words.n, sent }, sizeof(struct mark)); if (n > 30) pace_text = (double)n / (double)(sent - before);
+    told_screen(w, sent);
+}
+/* WRITTEN, or what of it stays as it is, on the Show's screen */
+static void tell_screen(struct telling *w, const char *written, int all)
+{
+    struct buf b = { 0 };
+    if (all) spoken_lines(&b, written); else { size_t n = spoken_lines_so_far(&b, written); if (b.p && !b.bad) b.p[n] = 0; }
+    pthread_mutex_lock(&core_lock); if (w->run == gen) screen_words(SCREEN_WORDS_REPLY, b.n && !b.bad ? b.p : all ? written : ""); pthread_mutex_unlock(&core_lock);
+    buf_free(&b);
 }
 int tell(struct telling *w, const char *written, enum tell how)
 {
@@ -145,8 +160,9 @@ int tell(struct telling *w, const char *written, enum tell how)
     if (how == ALL) spoken(&plain, written); else end = spoken_so_far(&plain, written);
     const char *text = plain.n && !plain.bad ? plain.p : how == ALL && !w->at ? written : "";       /* (nothing but a picture: the voice has a word for it) */
     if (how == ALL) { end = strlen(text); w->asks = asks(text); } else if (*text) plain.p[end] = 0; else end = 0;
-    if (w->screen && (how == ALL || end > w->at)) { pthread_mutex_lock(&core_lock); if (w->run == gen) screen_words(SCREEN_WORDS_REPLY, written); pthread_mutex_unlock(&core_lock); }
-    if (!part || w->on || end >= (how == SURE ? FIRST_LEAST : ASIDE_LEAST))
+    const int now = !part || w->on || end >= (how == SURE ? FIRST_LEAST : ASIDE_LEAST);
+    if (w->screen && now && (how == ALL || end > w->at)) tell_screen(w, written, how == ALL);
+    if (now)
         for (int more = 1; more && !w->over && w->at < end; more = !part) {
             w->at += strspn(text + w->at, " \n");
             if (w->at < end) tell_piece(w, text);

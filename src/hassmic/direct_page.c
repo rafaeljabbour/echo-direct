@@ -58,6 +58,7 @@
 #include "json.h"
 #include "live.h"
 #include "sendspin.h"
+#include "settings.h"
 #include "sntp.h"
 #include "speech.h"
 #include "statefile.h"
@@ -228,8 +229,8 @@ static int save(const char *text, int theirs, char *err, size_t cap)       /* TH
     err[0] = 0;
     if (json_parse(&j, text, strlen(text)) || json_type(&j, 0) != J_OBJ) { json_free(&j); snprintf(err, cap, "not understood"); return -1; }
     pthread_mutex_lock(&save_lock);
-    state_path(p, sizeof p, "direct.json");
-    if (access(p, F_OK) || conf_load()) conf_free();       /* (it has the keys that stay) */
+    state_path(p, sizeof p, "direct.json"); const int first = access(p, F_OK) != 0;
+    if (first || conf_load()) conf_free();       /* (it has the keys that stay) */
     /* A save says all of it, so it must have begun with what is saved now: else it would undo what another page changed */
     if (!theirs && strcmp(conf_str(0, "rev", "", had, sizeof had), field(&j, 0, "rev", "", rev, sizeof rev))) {
         snprintf(err, cap, "these settings were changed on another page meanwhile, so nothing was saved"); rc = -2; goto out; }
@@ -293,6 +294,7 @@ write:
     if (b.bad) { snprintf(err, cap, "out of memory"); goto out; }
     if (statefile_write(p, 0600, b.p, b.n)) { snprintf(err, cap, "could not be saved: %s", strerror(errno)); goto out; }
     fprintf(stderr, "direct: settings saved, %d AI%s\n", n, n == 1 ? "" : "s");
+    if (first) { pthread_mutex_lock(&core_lock); settings_first_direct(); pthread_mutex_unlock(&core_lock); }
     pthread_mutex_lock(&note_lock); note.what = T_NONE; voice_gone[0] = 0; pthread_mutex_unlock(&note_lock);      /* it may be what was just put right */
     if (!conf_load()) { try_changed(old, nold); zone_tell(); own_set(); if (direct_running()) { mcp_fresh(&conf); models_look(1); wake_apply(); } }
     rc = 0;

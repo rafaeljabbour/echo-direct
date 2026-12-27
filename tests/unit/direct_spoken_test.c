@@ -24,6 +24,13 @@ static void cuts(const char *s, size_t most, const char *want)
     if (strcmp(b.p, want)) { printf("BAD  pieces of %zu\n  is   %s\n  want %s\n", most, b.p, want); bad = 1; }
     buf_free(&b); free(exact);
 }
+/* The same for a screen: all of it, and so far */
+static void seen(const char *written, const char *want, const char *sure)
+{
+    struct buf b = { 0 }, c = { 0 }; char *exact = strdup(written); spoken_lines(&b, exact); size_t n = spoken_lines_so_far(&c, exact);
+    if (strcmp(b.p ? b.p : "", want) || n != strlen(sure) || memcmp(c.p ? c.p : "", sure, n)) { printf("BAD  shown %s\n  is   %s\n  want %s\n  so far %.*s\n", written, b.p ? b.p : "", want, (int)n, c.p ? c.p : ""); bad = 1; }
+    buf_free(&b); buf_free(&c); free(exact);
+}
 /* Of WRITTEN, this is sure while more of it may come */
 static void sure(const char *written, const char *want)
 {
@@ -58,6 +65,8 @@ static int utf8(const char *s, size_t n)
 
 int main(void)
 {
+    seen("## Shopping\n\n- **milk**\n- eggs\n", "Shopping\nmilk\neggs", "Shopping\nmilk\neggs"); seen("Three. Two *is", "Three. Two *is", "Three."); seen("1. Whisk\n2. Rest", "1. Whisk\n2. Rest", "1. Whisk");
+    seen("```\na = 1\nb\n```\nDone.", "a = 1\nb\nDone.", "a = 1\nb"); seen("", "", "");
     /* marks */
     is("It is **four**. \U0001f600 - [source](https://x.org)", "It is four. - source");
     is("*Yes*, a **very *good* one** and ***this*** too, __really__, _so_ it is.", "Yes, a very good one and this too, really, so it is.");

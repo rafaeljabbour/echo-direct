@@ -148,9 +148,12 @@ net.c net_home_name
 plugin_store.c ps_utf8_char
 plugin_store.c ps_utf8_mend
 resample.c music_duck
+screen.c screen_card
 screen.c screen_words
+screen.c screen_words_at
 sendspin.c sendspin_mdns
 sendspin.c sendspin_pairing_token
+settings.c settings_first_direct
 settings.c settings_night_active
 sntp.c sntp_enabled
 sound_none.c sound_model

@@ -371,6 +371,7 @@ int main(int argc, char **argv)
         ui_date(en, sizeof en, &tm, NULL); assert(!strcmp(en, "Wednesday, 11 November"));
         ui_date(d, sizeof d, &tm, "ro"); assert(!strcmp(d, "Miercuri, 11 noiembrie"));
         ui_date(d, sizeof d, &tm, "de"); assert(!strcmp(d, "Mittwoch, 11. November"));
+        assert(!strcmp(ui_day_short(d, sizeof d, 2, "de"), "Di") && !strcmp(ui_day_short(d, sizeof d, 3, "pl"), "Śro") && !strcmp(ui_day_short(d, sizeof d, 3, NULL), "Wed"));
         ui_date(d, sizeof d, &tm, "pl"); assert(!strcmp(d, "Środa, 11 listopada"));
         tm.tm_wday = 0; tm.tm_mday = 1; tm.tm_mon = 0;
         ui_date(d, sizeof d, &tm, "es"); assert(!strcmp(d, "Domingo, 1 de enero"));
@@ -1174,6 +1175,27 @@ int main(int argc, char **argv)
           WSTEP(100); scene_words_draw(S, &wg); }
         { char word[600]; memset(word, 'W', sizeof word - 1); word[sizeof word - 1] = 0; char l[700]; snprintf(l, sizeof l, "wr %s", word); msg(l);
           WSTEP(100); scene_words_draw(S, &wg); }                  /* one word longer than a line: broken */
+        /* one longer than the screen moves along with the voice, a step at a time, and never back; its lines as written */
+        { msg("wh "); msg("wr "); msg("ws -1"); msg("wh Pancakes?"); char l[900] = "wr Pancakes for four:\t"; for (int i = 0; i < 12; i++) strcat(l, "Whisk the eggs with the milk and the salt.\t");
+          msg(l); msg("w+ Enjoy them."); msg("ws -1"); WSTEP(300); struct words *w = &S->wd;
+          assert(TEXT_IS("Pancakes for four:") && w->lines > 13 && w->roll == 0 && k == 1 && !strcmp(w->reply + strlen(w->reply) - 12, "\tEnjoy them."));
+          msg("wa 300"); k = scene_words(S, now, &a, &nx); assert(k == 2 && nx > 0 && nx <= 33); float was = w->roll;
+          for (int i = 0; i < 60; i++) { now += 33; scene_words(S, now, &a, &nx); assert(w->roll >= was && w->roll - was < H * 0.25f); was = w->roll; }
+          assert(was > 0 && scene_words(S, now, &a, &nx) == 1 && nx == -1);       /* there, and still again */
+          msg("wa 99999"); WSTEP(3000); assert(w->roll > was); scene_words_draw(S, &wg); assert(TEXT_IS("Enjoy them."));
+          /* more of the same: what stands there stays; another reply begins at its top */
+          float at = w->roll, size = w->size; msg(l); msg("w+ Enjoy them. All of them."); msg("ws -1"); scene_words(S, now, &a, &nx); assert(w->size == size && w->roll >= at);
+          msg("wr Short."); msg("ws -1"); WSTEP(300); assert(w->roll == 0 && w->size > size);
+          msg("wr Short. And more."); msg("ws -1"); const float top = w->top; WSTEP(100); assert(w->top <= top);
+          /* nobody says where the voice is: by the time since it began */
+          msg("wh "); msg("wr "); msg("ws -1"); msg(l); msg("ws -1"); msg("p+ active-talking 0"); WSTEP(1000); assert(w->roll == 0); WSTEP(25000); assert(w->roll > 0); msg("p- active-talking"); }
+        /* a card: its rows, the days in the language spoken, the time as the clock has it; it goes with the words after the longer of their times */
+        { msg("wo 1 0 8"); msg("wr Three things."); msg("cd 3 4 15 1\t\t"); msg("cr 2 7\tDentist\t15:00"); msg("cr 1 7\tmilk\t"); msg("cr 0 3\tBins \xff\xe2\x82\t"); msg("cr 0 1"); msg("wh What is on?"); msg("wr Three things."); msg("ws -1");
+          WSTEP(300); scene_words_draw(S, &wg); assert(S->wd.card.n == 3 && TEXT_IS("Monday") && TEXT_IS("Dentist") && TEXT_IS("15:00") && TEXT_IS("Wed") && TEXT_IS("+ 4") && TEXT_IS("What is on?"));
+          msg("h12 1"); msg("ws -1"); WSTEP(100); scene_words_draw(S, &wg); assert(TEXT_IS("3:00 PM")); msg("h12 0"); if (shots) ppm("card", wb);
+          msg("ws 0"); WSTEP(14000); assert(k == 1); WSTEP(2000); assert(k == 0);
+          msg("cd 99 -5 0 99\tT"); for (int i = 0; i < 30; i++) msg("cr 9 -4\tx\ty\tz"); assert(S->wd.card.n == WROWS && S->wd.card.day == 7); msg("ws -1"); WSTEP(300); scene_words_draw(S, &wg);
+          msg("cd 0 0 0 7\t\t"); msg("wh "); msg("wr "); msg("ws -1"); assert(scene_words(S, now, &a, &nx) == 0); }
         msg("wo 0 0 8"); WSTEP(700); assert(k == 0);               /* off: gone */
         /* timers: counted down here from what hassmic told, the one that ends first on top, a paused one last */
         msg("wh "); msg("wr "); msg("ws -1");

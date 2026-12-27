@@ -40,7 +40,6 @@ static struct { int was, any; time_t since, last; } moved[WAYS] = { { .was = -1 
 static struct { const char *event; int times; time_t last; } heard[HEARD_MAX]; static int nheard;        /* mu; the newest first */
 static struct { time_t from, until; } notify;                           /* mu; "tell me when something moves", until 0: nobody asked */
 
-static time_t mono(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec; }
 
 /* ---------------------------------------------------------------- telling: aloud, and on the phone */
 

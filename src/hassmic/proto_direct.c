@@ -326,16 +326,10 @@ static const struct { const char *id; enum own say, hears; } troubles[T_KINDS] =
 };
 
 static __thread long long question_end;    /* the worker's question must be answered by then (limit_now's clock); 0: none runs, a request has its own time */
-static int patience(int s)                  /* S seconds in ms; HASSMIC_DIRECT_PATIENCE: so many percent of it (tests) */
-{
-    const char *e = getenv("HASSMIC_DIRECT_PATIENCE"); int p = e ? atoi(e) : 0;
-    return s * 10 * (p > 0 ? p : 100);
-}
 
 /* the last one, until something works again */
 static pthread_mutex_t note_lock = PTHREAD_MUTEX_INITIALIZER;
 static struct { enum trouble what; char who[80], said[240]; time_t at; } note;
-static time_t mono(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec; }
 
 static __thread char said[240];             /* what the service itself said of this thread's last failure */
 static __thread const volatile int *stopper = &stop_run;       /* ends this thread's request (a test has none) */
@@ -502,16 +496,6 @@ static int tidy(int route, int is)
  * fails.  Which comes first is as saved, or the one at home or in the cloud when somebody asked for that (state/speech) */
 static struct { char base[256]; time_t until; } down[4]; static int down_at;        /* note_lock.  The speech services that failed: until they answer again, and not before UNTIL */
 
-/* a server in this home: a private address (net.h), or a name only the home network knows */
-int direct_home_url(const char *u)
-{
-    char host[256];
-    const char *h = strstr(u, "://"); if (!h) return 0;
-    h += 3; int v6 = *h == '['; h += v6;
-    size_t l = strcspn(h, v6 ? "]" : ":/?#"); if (l >= sizeof host) return 0;
-    memcpy(host, h, l); host[l] = 0;
-    return net_home_name(host);
-}
 static int at_home(int o) { char u[256]; service_url(&conf, o, u, sizeof u); return direct_home_url(u); }
 static int speech_wish(void)                /* 1 home, 0 cloud, -1 as saved */
 {

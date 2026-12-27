@@ -7,7 +7,7 @@
 #include <strings.h>
 #include <time.h>
 #include "clock.h"
-#include "direct.h"
+#include "direct_wire.h"
 #include "http.h"
 #include "ical.h"
 #include "statefile.h"

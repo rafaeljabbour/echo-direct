@@ -20,7 +20,7 @@
 #include <time.h>
 #include <unistd.h>
 #include "core.h"
-#include "direct.h"
+#include "direct_wire.h"
 #include "hash.h"
 #include "http.h"
 #include "statefile.h"
@@ -36,7 +36,6 @@
 static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
 static struct { int any, busy, ok; char why[200]; time_t at; } last;    /* mu; how the last text did; busy: a test is under way */
 
-static time_t mono(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec; }
 
 static void path_of(char *out, size_t cap)
 {

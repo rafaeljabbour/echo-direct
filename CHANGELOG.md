@@ -8,7 +8,7 @@ What changed for people using the Echo, newest first. Details and measurements a
 - **No second agent starts beside one that works at your screen.** That is what a task by voice did until now, in the same folder. Where several work in a project, the Echo says so and does not guess; a new one beside them starts only if you ask for a new one.
 - **"Never mind" takes it back** until the agent has it, and "What are my agents doing?" names it. If the agent is stopped, reaches its limit or works on for half an hour, the Echo tells you what it did not get.
 - **An agent that does everything without asking gets nothing by voice.**
-- Tried with the real Claude Code on Windows, not aloud on a real Echo. For Codex it is built from its documentation and not tried.
+- Tried with the real Claude Code on Windows, and said aloud to a real Echo 2. For Codex it is built from its documentation and not tried.
 
 ## 2026-12-27 — "What are my agents doing?" is true now
 

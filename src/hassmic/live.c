@@ -61,6 +61,7 @@ static struct {
     char said[3000]; int voiced, cut; unsigned part_of; size_t said_at; long long part, part_in;     /* what the AI says: see live_said */
     char words[400]; long long words_at; int words_new, words_done;      /* what the user said; not looked at yet; the AI answers it already */
     int leaving, bye; long long leave_by;
+    int lent;                                           /* it was given the connected services' tools too */
     struct job *job; int jobs, given, busy; volatile int job_stop;     /* given: how many of them may run, whole batches */
 } s;
 static char job_now[100];                               /* mu: the tool that runs */
@@ -453,7 +454,7 @@ static void run_tool(const struct job *j, const struct limit *l, struct buf *out
     else {
         /* the conversation may end while it runs, and what was said and done is kept at once then (keep) */
         long at = did(j, &a, "{\"error\":\"the conversation ended meanwhile: it may have been done or not\"}", -1);
-        tools_run(j->name, &a, 0, s.place, l, out);
+        tools_run(j->name, FOR_LIVE, s.lent, &a, 0, s.place, l, out);
         did(j, &a, out->p, at);
     }
     if (out->bad || !out->n) { buf_free(out); puts_(out, "{\"error\":\"no memory\"}"); }
@@ -619,7 +620,7 @@ static int reach(const struct live_ask *a, struct fault *f)
     pthread_mutex_lock(&mu); s.wired = 1; int stop = s.stop; pthread_mutex_unlock(&mu);
     ws_timeout(&s.ws, SETUP_S);
     tools_list(&tools, s.sv->tools, FOR_LIVE);
-    int lent = a->lent && mcp_list(&tools, s.sv->tools) > 0;
+    int lent = s.lent = a->lent && mcp_list(&tools, s.sv->tools) > 0;
     if (!stop && !tools.bad) s.sv->hello(a, tools.p);
     buf_free(&tools);
     for (long long until = tls_now_ms() + SETUP_S * 1000; !s.ready && !stop_is(&s.stop); ) {

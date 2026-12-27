@@ -275,6 +275,9 @@ void peers_give(const char *settings, struct buf *b)
 
 /* ---------------------------------------------------------------- being asked */
 
+/* When this process began: what was sent before it may have been taken already, by the one before */
+static long long began;
+__attribute__((constructor)) static void began_now(void) { began = time(NULL); }
 /* 1: a request with this nonce was not taken before.  Those too old to be taken anyway are forgotten */
 static int first_time(const uint8_t nonce[NONCE])
 {
@@ -333,7 +336,7 @@ int peers_answer(const char *body, struct buf *out)
     for (size_t i = 0; i < SAME; i++) if (!strcmp(what, same[i]->name)) s = same[i];
     if (!strcmp(what, "room")) { struct sums now = sums_now(); web_note(room, sizeof room); puts_(&a, "{"); put_speaks(&a); puts_(&a, "\"room\":"); put_json(&a, room); for (size_t i = 0; i < SAME; i++) putf(&a, ",\"%s\":\"%s\"", same[i]->sum, now.of[i]); puts_(&a, "}"); }
     else if (s) { shared_take(s, &j, json_get(&j, 0, s->name)); putf(&a, "{\"%s\":", s->name); shared_give(s, &a, NULL, -1, its_speaks(&j) >= 2, 0); puts_(&a, "}"); }     /* (twice does no harm) */
-    else if (!first_time(nonce)) goto out;
+    else if (at <= began || !first_time(nonce)) goto out;
     else if (!strcmp(what, "say")) { if (!(no = say_here(&j))) puts_(&a, "{\"said\":true}"); }
     else if (!strcmp(what, "tool")) no = tool_here(&j, &a);
     else if (!strcmp(what, "turn")) { turn_here(&j); puts_(&a, "{\"known\":true}"); }

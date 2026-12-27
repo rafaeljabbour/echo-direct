@@ -18,9 +18,10 @@ void tool_put(struct buf *b, enum tool_style s, const char *name, const char *ab
 void tools_list(struct buf *b, enum tool_style s, enum tool_user u);     /* U's, commas between: the inside of an array */
 int  tools_have(const char *name, enum tool_user u);    /* NAME is among them */
 const char *tools_aloud(const char *text);  /* somebody else has TEXT said here, once the Echo is free: NULL, or why not */
-/* runs NAME with the arguments ARGS (token of an object in J, -1 none): what the AI is told of it.  PLACE: where the
- * Echo is, "" unknown.  L: the question's limit */
-void tools_run(const char *name, const struct json *j, int args, const char *place, const struct limit *l, struct buf *out);
+/* runs NAME for U (0: one that was given no tools), LENT the connected services' tools or not, with the arguments ARGS (token of an object
+ * in J, -1 none): what the AI is told of it.  Only what tools_list and mcp_list gave them runs.  PLACE: where the Echo is, "" unknown.
+ * L: the question's limit */
+void tools_run(const char *name, enum tool_user u, int lent, const struct json *j, int args, const char *place, const struct limit *l, struct buf *out);
 /* The same for another Echo, whose user wants it done here.  -1: not a tool for that */
 int  tools_run_asked(const char *name, const struct json *j, int args, const struct limit *l, struct buf *out);
 /* Adds what was asked of NAME and what it TOLD to what the AI did for an answer: items of a

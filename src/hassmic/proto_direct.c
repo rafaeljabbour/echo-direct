@@ -928,15 +928,14 @@ static int begin_talk(struct buf *talk, const struct ai_way *way, int earlier, i
     return before;
 }
 /* The tools the AI asked for, run, and added to DID */
-static void use_tools(struct ai_said *s, enum tool_user who, const char *place, struct buf *did)
+static void use_tools(struct ai_said *s, enum tool_user who, int lent, const char *place, struct buf *did)
 {
     const struct limit l = { stopper, question_end - patience(CLOUD_S) };       /* the AI has yet to say what came of it */
     for (int i = 0; i < s->n; i++) {
         struct ai_use *u = &s->use[i]; struct buf told = { 0 }; struct json args = { 0 }; const char *a = u->args[0] ? u->args : "{}";
         if (stop_is(&stop_run)) puts_(&told, "{\"error\":\"the user interrupted\"}");
-        else if (who == FOR_LEARNING && !tools_have(u->name, who)) puts_(&told, "{\"error\":\"there is no such tool\"}");
         else if (json_parse(&args, a, strlen(a)) || json_type(&args, 0) != J_OBJ) puts_(&told, "{\"error\":\"the arguments were not valid JSON\"}");
-        else { tools_run(u->name, &args, 0, place, &l, &told); tools_did(did, u->name, &args, 0, told.p); }
+        else { tools_run(u->name, who, lent, &args, 0, place, &l, &told); tools_did(did, u->name, &args, 0, told.p); }
         s->own.bad |= told.bad; u->told = told.p; json_free(&args);
     }
 }
@@ -1042,7 +1041,7 @@ static enum trouble think_as(int route, const struct names *names, void *arg)
             if (of->most || (s.n && of->try_)) answer = strdup("");
             else if (along && spent(of->tell)) answer = strdup("");        /* (nobody hears it) */
             else if (s.n && round < ROUNDS) {
-                use_tools(&s, of->who, place, did); more = 1;
+                use_tools(&s, no & NO_TOOLS ? 0 : of->who, lent, place, did); more = 1;
                 ai_comma(&talk); put(&talk, s.own.p, s.own.n); way->told(&talk, s.use, s.n); talk.bad |= s.own.bad;
             } else if (s.refused) { char no_[OWN_MAX]; answer = strdup(own_say(no_, sizeof no_, OWN_NO_HELP, NULL, NULL)); }
             else if (s.text.n && s.cut) { cut_short(&s.text); if (!s.text.bad) { answer = s.text.p; s.text = (struct buf){ 0 }; } }

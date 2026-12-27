@@ -1,7 +1,6 @@
 # An Echo from Windows, step by step
 
-> **Using Echo Direct without Home Assistant?** This page holds for you too, but for the parts on Home Assistant: go on
-> [here](start.md#give-it-an-ai) in their place.
+> **Without Home Assistant?** This page is for you too. In place of the parts on Home Assistant, go on [here](start.md#give-it-an-ai).
 
 This page is for you if you have never used a command line, git or adb, and want to turn an Echo into a Home
 Assistant voice satellite from a **Windows** PC. Every command on this page is copied and pasted in full; nothing has
@@ -107,12 +106,10 @@ curl -fsSL https://raw.githubusercontent.com/rafaeljabbour/echo-direct/main/inst
 cd ~/echo-direct
 ```
 
-The first line copies Echo Direct's newest release into a folder `echo-direct` in your user folder
-(`C:\Users\<you>\echo-direct`) and walks through every step of the setup without touching the Echo: it only shows the
-commands. The setup takes the Echo's software as GitHub built and published it for that release, so nothing has to be
-compiled on your PC.
+The first line puts Echo Direct's newest release into the folder `C:\Users\<you>\echo-direct` and shows every step of
+the setup, without touching the Echo.
 
-Does your user folder have a space in its name (`C:\Users\Jane Doe`)? It says so and stops. Choose a folder without
+Does your user folder have a space in its name (`C:\Users\Jane Doe`)? Then it stops. Choose a folder without
 one: put `ECHO_DIRECT_DIR=/c/echo-direct` and a space before `bash` in the first line, and use `cd /c/echo-direct`.
 
 ## 5. Run the setup
@@ -186,7 +183,7 @@ when you ask for help with the setup. For the unlock and boot-root, ask in the m
 | `On Windows this needs an Echo that is unlocked already` | No Echo on adb over USB. Unlock it first, as the XDA thread says (section 2), leave it in TWRP with the USB cable in, and run the setup again. |
 | `missing: python3` although you installed Python | Python's installer ran without "Add python.exe to PATH". Run it again: "Modify", "Next", tick "Add Python to environment variables", "Install". Open Git Bash anew. |
 | `missing: adb` | Close Git Bash and open it anew (it only sees tools installed before it started). Still missing: run the `winget` line again. |
-| `no release build of this commit on GitHub` | The folder is not at a release (somebody changed it by hand). Paste the first line of section 4 again, without ` --dry-run`: it takes the newest release and goes on where the setup stopped. |
+| `no release build of this commit on GitHub` | The folder was changed by hand. Paste the first line of section 4 again, without ` --dry-run`: it takes the newest release and goes on where the setup stopped. |
 | `bash: scripts/setup.sh: No such file or directory` | You are not in the project folder: `cd ~/echo-direct` first. |
 | The ring **restarts** again and again | That USB port cannot power the Echo. Use a port on the PC itself with nothing else plugged in next to it. |
 | Step 7 says `No root adb` | boot-root is not in place yet, or the Echo has not started its own software again. Go on in the XDA thread, then press Enter to look again. |

@@ -1,0 +1,125 @@
+# Direct mode inside
+
+For whoever changes it. How to use it: [Direct mode](direct.md).
+
+```
+"Alexa, smart, why is the sky blue?"
+   Echo: wake word, microphones, the end of the request
+     -> speech to text                       (listen)
+     -> the AI that "smart" names            (routes)
+     -> text to speech                       (speak)
+   Echo: speaker
+```
+
+It is a third way for `hassmic` to connect, beside ESPHome and Wyoming ([`proto_direct.c`](../src/hassmic/proto_direct.c)
+behind `struct proto`, [`core.h`](../src/hassmic/core.h)).
+
+## Which file does what
+
+| | |
+|---|---|
+| The tools | [`direct_tools.c`](../src/hassmic/direct_tools.c) |
+| What has a time: timers, alarms, reminders, routines | [`direct_plans.c`](../src/hassmic/direct_plans.c) |
+| Lists, memory, past conversations | [`direct_lists.c`](../src/hassmic/direct_lists.c), [`direct_notes.c`](../src/hassmic/direct_notes.c), [`direct_past.c`](../src/hassmic/direct_past.c) |
+| Texts to the phone | [`direct_phone.c`](../src/hassmic/direct_phone.c) |
+| Other Echos | [`direct_peers.c`](../src/hassmic/direct_peers.c) |
+| Radio, podcasts, sleep sounds, Music Assistant | [`direct_radio.c`](../src/hassmic/direct_radio.c), [`direct_podcast.c`](../src/hassmic/direct_podcast.c), [`direct_noise.c`](../src/hassmic/direct_noise.c), [`direct_music.c`](../src/hassmic/direct_music.c) |
+| Connections and calendars | [`direct_mcp.c`](../src/hassmic/direct_mcp.c), [`direct_calendar.c`](../src/hassmic/direct_calendar.c) |
+| Other programs | [`direct_serve.c`](../src/hassmic/direct_serve.c) |
+| Live conversations | [live.md](live.md) |
+
+## Settings and state
+
+The page writes `/data/local/hassmic/state/direct.json`, read again for every request, and `state/connect` for the mode,
+which goes over `PROTO` in [`hassmic.conf`](wiki/Advanced.md#hassmicconf). Keys are in it by address (`keys`), one that is
+only one entry's with a label both have (`own`), and a connection's token with the connection. `rev` changes with every save. In files from before 2026-12-26 each entry had its own key: they are read as they are, and written the
+new way with the next save. `state/direct-tried` has how each service did last, found by a hash of what it was asked with, so
+the result of another key, model or address does not count. Beside it is the model and voice the service took in the place of the ones that are set.
+`state/direct-usage` has this month's questions and seconds of live talk for each AI, counts only, and begins anew with the next month.
+
+## Asking an AI
+
+There is one file for each kind of interface, `ai_<way>.c` ([`ai.h`](../src/hassmic/ai.h)): Claude's Messages, OpenAI's
+Responses, and Chat Completions for Gemini, your own server and everybody else. A way writes the request and reads the answer; the tools, the
+memory and what is done after a refusal are the same for all. A way also reads its service's stream (`part()`): it puts the events together to the same answer that
+would have come at once, so there is one place that decides what an answer means. [`ai_along.c`](../src/hassmic/ai_along.c) does the asking on a thread of its own, so reading goes on
+while the voice speaks. A server that answers at once although a stream was asked for is read as always; one that refuses a stream is asked again without. Which service has which is said once, in [`ai.c`](../src/hassmic/ai.c).
+
+## Sound
+
+How a text becomes sound is one file for each kind of interface, `speech_<way>.c`, behind three functions (`struct speech_way`,
+[`speech.h`](../src/hassmic/speech.h)): get ready, say this, give up. Only the second must be there. There are four: `speech_http.c` for `/audio/speech`,
+`speech_realtime.c` for OpenAI, which ends `/audio/speech` on January 6, 2027, `speech_gemini.c` and `speech_elevenlabs.c`. **How sound becomes words** is one function
+(`speech_hear`) in the same files. Which service has which is one table in [`speech.c`](../src/hassmic/speech.c). Another is one file, one line
+there and its entry in `catalog.json`: [Add a service](add-a-service.md).
+
+## Saying an answer
+
+`struct telling` in [`direct_reply.c`](../src/hassmic/direct_reply.c). What a model thought is taken out where the answer is read
+(`ai_chat.c`, for servers that leave it in the text), so nothing after that sees it. [`direct_spoken.c`](../src/hassmic/direct_spoken.c) turns the written text into spoken text just before the voice, for
+every service alike, and cuts it into pieces that end with a sentence. How much a service says at once is its own limit, in the table of `speech.c`; one that takes less says so and gets less.
+The next piece is asked for once the one before is there and at most 30 seconds are left to play, so those bridge the wait and little is paid for that nobody hears.
+While the AI still writes, only whole sentences are said that nothing to come can change (`spoken_so_far()`). The first piece has 60 bytes at least, so that it bridges the wait for the
+second. It has 200 while the AI may still use a tool: what it says before that ("Let me look") is a sentence or two and not the answer. The log says how much was
+left ("the next piece of it comes with ... ms still to play"; 0 is a gap). How far the speaker came is known by the sound; within a piece the words are taken to be evenly spread.
+
+## What the Echo says by itself
+
+It is in one list, [`direct_own_words.h`](../src/hassmic/direct_own_words.h), and nowhere else. A sentence is whole, with places such as `{timer}` in it, because other
+languages order their words otherwise. No translation is shipped: [`direct_own.c`](../src/hassmic/direct_own.c) hands the AI the list in parts, each with what is translated already, so that all
+have the same tone. What comes back is not trusted: a sentence with a place lost or made up, a `%`, bytes that are no UTF-8 or far too many of them stays in English, alone. A translation is kept
+with the English it was made from, so a changed sentence is translated anew. To add one, add a line to the list; a new kind of place is explained to the AI in `own_task()`.
+
+## Models and services
+
+**No name of a model or a voice and no address of a service is in the code** (`make unit-catalog` looks). They are in
+[`catalog.json`](../catalog.json), with all else there is to know of a service, and many services are nothing more than an entry there
+([Add a service](add-a-service.md)). Any other model works by its name alone. To suggest a new model, change that file: Echos in direct mode
+read it from the default branch within a day (a fork's Echos from the fork, as its updates). `HASSMIC_CATALOG` is another address for tests.
+Only what this version has as well is taken from it: the same `version`, services and jobs, and names of plain characters. Addresses, links and notes stay this version's. If anything of
+that is missing or odd, all of it is left out, and the last good one stays (`state/catalog.json`, else the built-in one). So the worst a
+wrong file can do is to suggest a name that a service does not have. Raise `version` only for a form that older Echos would misread; they
+then keep the names they have.
+
+Each service's own list (its form is in [`ai.c`](../src/hassmic/ai.c), or [`speech.c`](../src/hassmic/speech.c) for one that only hears and speaks, the reading in
+[`direct_models.c`](../src/hassmic/direct_models.c)) is read in the background, never while somebody waits. A model past its last day, or
+one the service refuses, gives way to the one on the list whose name is most like the suggested one. For thinking it has to be called
+the same as the chosen one but for the version, else the suggested one is taken: another word in the name may stand for a dearer model.
+
+## Certificates
+
+Which one counts is decided in one place for every connection, [`tls.c`](../src/hassmic/tls.c), before anything is sent. What somebody trusted is in `state/trusted-certs`
+([`trust.c`](../src/hassmic/trust.c)): host, port and the SHA-256 of the whole certificate, not of its key. That is the fingerprint browsers and `openssl` show, so it can be
+compared; the price is another click after a renewal, even with the same key. The page can trust only the certificate that was refused there last, by its fingerprint. A trusted one
+takes the place of the usual check for that server, names and dates included. For all others the authorities on Mozilla's list count, which is
+[built in](../DEVELOPMENT.md#root-certificates) and as new as the release. A public name that somebody makes lead to a device at home gets no offer, because the name has to be one of the home as well.
+The usual updates and plugins come from GitHub, a public service, so nothing here applies to them. An update or plugin server of your own at home can be trusted like any other; the signature is checked all the same.
+With **Check HTTPS certificates** off, media and Music Assistant take any certificate, also in place of a trusted one.
+
+## Tests
+
+| | On a PC, against stand-ins of the services |
+|---|---|
+| `tests/fake_direct.py` | runs it on a PC against stand-ins of the services, the settings page included |
+| `tests/fake_direct_ai.py` | the ways to ask an AI |
+| `tests/fake_direct_own.py` | what the Echo says by itself in another language: its translation, a bad one, and none |
+| `tests/fake_direct_alarm.py` | alarms and timers, and what says its name before it rings |
+| `tests/fake_direct_faults.py` | what happens when something goes wrong in the middle of a question, and servers with a certificate of their own |
+| `tests/fake_direct_lossy.py` | a network that loses what is sent |
+| `tests/fake_direct_models.py` | the services' lists and the suggested names |
+| `tests/fake_direct_speak.py` | speaking and listening at OpenAI and Gemini, retired models and voices |
+| `tests/fake_direct_along.py` | answers that are said while they are written, and how soon the Echo begins (`pace`) |
+| `tests/fake_direct_long.py` | long answers, the silence between their pieces, and what counts as said |
+| `tests/fake_direct_radio.py` | the radio, podcasts, sleep sounds and the sleep timer |
+| `tests/unit/direct_noise_test.c` | ten minutes of each sleep sound: their level and spectrum |
+| `tests/fake_direct_music.py` | music by name, against a stand-in of Music Assistant |
+| `tests/fake_direct_senses.py` | the senses, the alarms and what they tell |
+| `tests/fake_direct_phone.py` | texts to the phone |
+| `tests/fake_direct_connect.py` | the connections |
+| `tests/fake_direct_serve.py` | other programs |
+| `tests/fake_direct_desk.py` | coding agents: the desk between a stand-in agent and the Echo (`tests/desk_real_claude.py` is the same with the real Claude Code, and costs a few cents) |
+| `tests/fake_direct_page.py` | what the Overview shows and does |
+| `tests/fake_direct_update.py` | a new version from the settings page |
+| `tests/fake_direct_memory.py` | what it remembers, and the lists |
+| `tests/unit/direct_shared_test.c` | how paired Echos come to have the same |
+| `tests/fake_direct_live.py` | live conversations, against a stand-in of each provider |

@@ -38,6 +38,7 @@
 #include "arb.h"
 #include "board.h"
 #include "core.h"
+#include "web.h"
 #include "call.h"
 #include "dropin.h"
 #include "http.h"
@@ -53,10 +54,8 @@
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
-#include <ifaddrs.h>
 #include <limits.h>
 #include <math.h>
-#include <net/if.h>
 #include <netinet/in.h>
 #include <poll.h>
 #include <pthread.h>
@@ -675,21 +674,6 @@ static int write_all(int fd, const void *p, size_t n, long long wait_ms)
         b += r; n -= (size_t)r; since = mono_ms();
     }
     return 0;
-}
-
-/* the settings page's address: the Wi-Fi's IPv4 one */
-static void web_url(char *out, size_t n)
-{
-    struct ifaddrs *ifa, *i; out[0] = 0;
-    if (!core_web_port || getifaddrs(&ifa)) return;
-    for (i = ifa; i; i = i->ifa_next) {
-        char a[INET_ADDRSTRLEN];
-        if (!i->ifa_addr || i->ifa_addr->sa_family != AF_INET || (i->ifa_flags & IFF_LOOPBACK)) continue;
-        if (!inet_ntop(AF_INET, &((struct sockaddr_in *)i->ifa_addr)->sin_addr, a, sizeof a)) continue;
-        snprintf(out, n, "http://%s:%d", a, core_web_port);
-        break;
-    }
-    freeifaddrs(ifa);
 }
 
 #define NTIMERS 8

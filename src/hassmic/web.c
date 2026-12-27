@@ -106,10 +106,13 @@
 #include "mass.h"
 #include "screen.h"
 #include "sendspin.h"
+#include <arpa/inet.h>
 #include <errno.h>
+#include <ifaddrs.h>
 #include <limits.h>
 #include <fcntl.h>
 #include <math.h>
+#include <net/if.h>
 #include <netinet/in.h>
 #include <pthread.h>
 #include <stdatomic.h>
@@ -1383,6 +1386,20 @@ void web_note_load(void)
     snprintf(p, sizeof p, "%s/note", state_dir());
     if ((f = fopen(p, "r"))) { if (!fgets(t, sizeof t, f)) t[0] = 0; fclose(f); }
     pthread_mutex_lock(&note_lk); note_clean(note, t, strlen(t)); pthread_mutex_unlock(&note_lk);
+}
+
+void web_url(char *out, size_t n)
+{
+    struct ifaddrs *ifa, *i; out[0] = 0;
+    if (!core_web_port || getifaddrs(&ifa)) return;
+    for (i = ifa; i; i = i->ifa_next) {
+        char a[INET_ADDRSTRLEN];
+        if (!i->ifa_addr || i->ifa_addr->sa_family != AF_INET || (i->ifa_flags & IFF_LOOPBACK)) continue;
+        if (!inet_ntop(AF_INET, &((struct sockaddr_in *)i->ifa_addr)->sin_addr, a, sizeof a)) continue;
+        snprintf(out, n, "http://%s:%d", a, core_web_port);
+        break;
+    }
+    freeifaddrs(ifa);
 }
 
 void web_note(char *out, size_t cap) { pthread_mutex_lock(&note_lk); snprintf(out, cap, "%s", note); pthread_mutex_unlock(&note_lk); }

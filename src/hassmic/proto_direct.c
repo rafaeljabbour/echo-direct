@@ -1741,6 +1741,8 @@ static int put_service(struct buf *b, const struct json *j, int obj, const char 
     char url[256], model[100], key[KEY_MAX], label[20] = ""; int mine = json_get(j, obj, "own"), typed;
     if (take(j, obj, "url", 1, url, sizeof url) || (url[0] && strncmp(url, "http://", 7) && strncmp(url, "https://", 8)) || strpbrk(url, "@?#")) {
         snprintf(err, cap, "%s: the address must start with https:// or http://", who); return -1; }
+    if (!strncmp(url, "http://", 7) && !direct_home_url(url)) {     /* (as a calendar's and the phone's: direct_calendar.c, direct_phone.c) */
+        snprintf(err, cap, "%s: an address outside your home network must start with https://, or everybody on the way could read the key and what is said", who); return -1; }
     if (take(j, obj, "model", 1, model, sizeof model)) { snprintf(err, cap, "%s: that is not a model's name", who); return -1; }
     if (take(j, obj, "key", 1, key, KEY_MAX)) { snprintf(err, cap, "%s: that is not a key", who); return -1; }
     if (url[0]) put_pair(b, "url", url);

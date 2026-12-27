@@ -615,7 +615,8 @@ If the speaking service fails there is no voice to say it: the ring shows an err
 - Each key goes only to its own service, and is never logged: where a service quotes it in an answer, it is struck out first. The settings page seals it on the way to the Echo and
   never shows it again; a new address takes its key again. On the Echo the keys are in a file that root and `hassmic`
   can read: whoever gets a root shell there has them.
-- A server with an `http://` address gets its key and your audio unencrypted: only for your own network.
+- A server with an `http://` address gets its key and your audio unencrypted. The Echo takes such an address only for a server in your own network
+  (a private address, or a name like `nas.local` or `nas`); anywhere else it must be `https://`.
 - The time comes from an NTP server (pool.ntp.org), which is not authenticated: whoever can answer in its place sets the Echo's clock, and with it
   which certificates count as valid. What one Echo sent another is taken once all the same, also with the clock put back.
 

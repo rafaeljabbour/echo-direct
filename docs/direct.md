@@ -308,7 +308,7 @@ MCP over Streamable HTTP without sessions, versions 2026-07-28, 2025-11-25, 2025
 
 ## What an Echo Show shows
 
-What you said, the answer and running timers. Beside the answer is a card with the weather, your list or your calendar. **Speech on screen** switches off words and cards, **Timers on screen** the timers.
+What you said, the answer and running timers. Beside the answer is a card with the weather, your list or your calendar. Reminders and routines show theirs too. **Speech on screen** switches off words and cards, **Timers on screen** the timers.
 An Echo that was set up before this came keeps what it had.
 
 ## What direct mode does not do
@@ -372,6 +372,7 @@ The Echo says why, and the AI page keeps the reason. Or ask: "What is not workin
 | Your question, with the time, your town, what it remembers, the names of your lists, other Echos and connected tools, and the last five minutes' questions and answers | the AI you asked, also when another one gave those answers | each question |
 | What a tool found: a list, calendar events (name, place and time, not notes or guests), the states of your devices, what the senses noticed | the AI you asked | when it uses that tool |
 | Your own words of a conversation, once more | the AI you spoke with last | after the conversation; [can be switched off](#memory) |
+| What the Echo says by itself, such as "your timer is done", without names | your usual AI, [to translate it](#in-your-language) | once for a language other than English |
 | The answer, and the names of timers, alarms and reminders | the service for speaking | when they are said |
 | **All the sound of the room** | the provider of a [live conversation](#live-conversations) | while it runs |
 | The town asked for | Open-Meteo | the weather |

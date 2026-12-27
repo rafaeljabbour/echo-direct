@@ -320,7 +320,7 @@ int main(int argc, char **argv)
     line("wa 330"); run(1); words_png("answer_long_later", 0);
     /* cards (scene.h "cd"): what a tool found, first alone with the question, then beside the answer */
 #define DEG "\u00b0"
-    line("cd 7 0 15 7\tToronto\t4" DEG);
+    line("cd 7 0 15 7\tOslo\t4" DEG);
     line("cr 2 1\tRain\t6" DEG " / 1" DEG); line("cr 0 2\tCloudy\t5" DEG " / -1" DEG); line("cr 0 3\tSnow\t0" DEG " / -6" DEG); line("cr 0 4\tSunny\t-2" DEG " / -11" DEG);
     line("cr 0 5\tThunderstorm\t12" DEG " / 10" DEG); line("cr 0 6\tCloudy\t9" DEG " / 3" DEG); line("cr 0 0\tFog\t7" DEG " / 2" DEG);
     line("wh What's the weather like?"); line("wr "); line("ws -1"); words_png("card_weather_first", 0);

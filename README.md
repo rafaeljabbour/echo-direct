@@ -9,7 +9,7 @@ your own server. No Alexa, no hub, and no PC once it is installed.**
 
 [Supported Echos](#supported-echos) · [Install](#install) · [What you can say](#what-you-can-say) · [Documentation](#documentation) · [Questions](https://github.com/rafaeljabbour/echo-direct/discussions)
 
-<img src="docs/img/show-weather.png" width="560" alt="An Echo Show's screen: the question 'What's the weather like?' with the answer below it, and a card beside it with the weather in Toronto for seven days">
+<img src="docs/img/show-weather.png" width="560" alt="An Echo Show's screen: the question 'What's the weather like?' with the answer below it, and a card beside it with the weather in Oslo for seven days">
 
 <sub>An answer on an Echo Show, drawn on the PC by the Echo's own code. Echos without a screen just say it.</sub>
 

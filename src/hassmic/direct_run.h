@@ -21,6 +21,9 @@ extern volatile int stop_run;               /* it ends within 250 ms (http.h).  
 /* How long the parts of an answer took, for the log.  The worker's; end 0: nobody waits.  For the month's numbers: last, when the user's last word was,
  * first, how long after it the first sound came (0 none yet), and late: the worker was busy when the request ended */
 extern struct run_pace { long long end, heard, thought, last; long first; int late; } run_pace;
+/* Before anything of an answer can be noticed (a tool, the voice, the screen): 1 the request is over, 0 the talker went on and nothing comes of the answer.
+ * It may have been begun at a pause, while the microphone is still open (proto_direct.c) */
+int run_sure(void);
 void run_colour(unsigned run, int home);        /* the ring's colour while the Echo thinks and speaks: where speech goes */
 
 /* After a save, with the new settings loaded (conf) */

@@ -236,6 +236,7 @@ int tell_more(struct telling *w, const char *written, enum tell how)
     const char *text = plain.n && !plain.bad ? plain.p : how == TELL_ALL && !w->at ? written : "";       /* (nothing but a picture: the voice has a word for it) */
     if (how == TELL_ALL) { end = strlen(text); w->asks = asks(text); } else if (*text) plain.p[end] = 0; else end = 0;
     const int now = !part || w->on || end >= (how == TELL_SURE ? FIRST_LEAST : ASIDE_LEAST), ahead = !now && how == TELL_GROWS && w->writes && !w->tried && end >= bytes_of(AHEAD_MS);
+    if (now && !w->on && !run_sure()) { w->over = 1; w->t = T_CUT; buf_free(&plain); return 1; }
     if (w->screen && now && (how == TELL_ALL || end > w->at)) tell_screen(w, written, how == TELL_ALL);
     if (ahead) { w->tried = 1; w->ahead = written; }
     if (now || ahead)

@@ -569,7 +569,8 @@ done, so nothing needs to be undone or repeated by hand.
 **When a speech service at home is off**, the Echo finds out while you are still talking, and the backup hears and speaks at once. Is it on again, the next
 question goes there.
 
-If the speaking service fails there is no voice to say it: the ring shows an error, and the page has the reason.
+If the speaking service fails there is no voice to say it: the ring shows an error, two falling notes tell that it failed, and the page has the reason. The notes have a
+switch under **Sounds** (**Something failed**). A second one there, **Still thinking**, is off at first: it plays a soft note when an answer takes longer than five seconds.
 
 ## What leaves the Echo
 

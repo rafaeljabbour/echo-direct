@@ -14,9 +14,9 @@ const dirAgo = (s) => s < 90 ? 'just now' : s < 5400 ? `${Math.round(s / 60)} mi
 function homeMissing() {
   const out = [];
   if (settingValue('mute')) out.push(['The microphones are off', 'Switch Mute off below, or press the microphone button on the Echo.', null]);
-  if (!dir.routes.length) out.push(['No AI yet', `${dirOneKey()} To try it without paying, take ${dirOr(dirNamed.filter((id) => DIR_SERVICE[id].free))}.${dir.echos.length ? ' Or copy it all from another Echo: on its AI page, under Your other Echos.' : ''}`, () => dirAiForm()]);
-  else if (!dirReady(dir.listen)) out.push(['Nothing turns your voice into words yet', `It needs a speech service: one ${dirOr(dirNamed.filter(dirSpeaks))} key does listening and speaking.`, () => dirSpeechForm('listen')]);
-  else if (!dirReady(dir.speak)) out.push(['Nothing reads the answers aloud yet', `It needs a speech service, such as ${dirOr(dirNamed.filter(dirSpeaks))}.`, () => dirSpeechForm('speak')]);
+  if (!dir.routes.length) out.push(['No AI yet', `${dirOneKey()} To try it without paying, take ${dirOr(dirFew('think').filter((id) => dir.services[id].free))}.${dir.echos.length ? ' Or copy it all from another Echo: on its AI page, under Your other Echos.' : ''}`, () => dirAiForm()]);
+  else if (!dirReady(dir.listen)) out.push(['Nothing turns your voice into words yet', `It needs a speech service: one ${dirOr(dirFew('listen', 'speak'))} key does listening and speaking.`, () => dirSpeechForm('listen')]);
+  else if (!dirReady(dir.speak)) out.push(['Nothing reads the answers aloud yet', `It needs a speech service, such as ${dirOr(dirFew('speak'))}.`, () => dirSpeechForm('speak')]);
   if (state.clock && state.clock.warn) out.push(['The Echo does not know the time yet', 'It asks the internet for it: check that it is online. Until then no alarm rings, and no reminder comes.', '#/system/clock']);
   return out;
 }

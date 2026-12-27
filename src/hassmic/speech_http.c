@@ -16,22 +16,8 @@ static int say(void *line, const struct speech_ask *a, const char *text, int (*d
 
 const struct speech_way speech_http = { .id = "", .say = say };
 
-#define EDGE "hassmic7d1f0c52e9"
 int speech_http_hear(const struct hear_ask *a, char *text, size_t cap, struct fault *f)
 {
-    static const char *const headers[] = { "Content-Type: multipart/form-data; boundary=" EDGE, NULL };
-    const char *const part[][2] = { { "model", a->model }, { "response_format", "json" }, { a->language_as, a->language_as ? a->language : "" } };
-    struct buf b = { 0 }, out = { 0 }; struct json j = { 0 };
-    for (size_t i = 0; i < sizeof part / sizeof *part; i++) if (part[i][1][0]) {
-        puts_(&b, "--" EDGE "\r\nContent-Disposition: form-data; name=\""); puts_(&b, part[i][0]); puts_(&b, "\"\r\n\r\n"); puts_(&b, part[i][1]); puts_(&b, "\r\n");
-    }
-    puts_(&b, "--" EDGE "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"request.wav\"\r\nContent-Type: audio/wav\r\n\r\n");
-    speech_wav(&b, a); puts_(&b, "\r\n--" EDGE "--\r\n");
-    int rc = wire_post(&(struct post){ .base = a->base, .path = "/audio/transcriptions", .auth = OPENAI_AUTH, .key = a->key, .headers = headers,
-                                       .connect_s = a->connect_s, .total_s = a->total_s, .stop = a->stop }, &b, &out, f), t;
-    text[0] = 0;
-    if (!rc && (!out.p || json_parse(&j, out.p, out.n) || (t = json_get(&j, 0, "text")) < 0)) rc = fault_is(f, FAULT_ODD, "an answer without text");
-    else if (!rc) json_str(&j, t, text, cap);
-    json_free(&j); buf_free(&b); buf_free(&out);
-    return rc;
+    const char *const part[][2] = { { "model", a->model }, { "response_format", "json" }, { a->language_as, a->language } };
+    return speech_form(a, "/audio/transcriptions", OPENAI_AUTH, part, sizeof part / sizeof *part, text, cap, f);
 }

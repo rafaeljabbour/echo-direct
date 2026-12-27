@@ -204,9 +204,11 @@ def main():
         d_ = use(a, "past_conversations", search="eat"); assert [x["you"] for x in d_["here"]["newest_first"]][-1] == "At the pizza place." and [x["you"] for x in d_["K\u00fcche"]["newest_first"]] == ["At the sushi place."] and len(d_) == 2, d_
         assert "echo" not in tool(a, "past_conversations")["input_schema"]["properties"]; print("ok   past conversations: those at the other Echo are found too")
         d_ = announce(a, "Bathroom"); assert d_["said_at"] == [] and "no such Echo" in d_["error"], d_
+        n = len(between); assert announce(a, "K\u00fcche")["said_at"] == ["K\u00fcche"]; once = [x for x, *_ in between[n:] if post(PORTS["echo-b"], x)[0] == 403]; assert once          # (what is taken once only, sent again)
         b.stop(); d_ = announce(a, "K\u00fcche"); assert d_["said_at"] == [] and d_["not_said_at"][0]["echo"] == "K\u00fcche" and d_["not_said_at"][0]["why"], d_
         open(os.path.join(b.dir, "direct-timers.json"), "w").write(json.dumps([{"number": 1, "reminder": 3, "days": 127, "total": 0, "due": int(time.time()) + 3, "text": "work"}]))
         b.start(ARB); together(a, b); print("ok   one that is not there, or off: the AI is told")
+        assert [post(PORTS["echo-b"], x)[0] for x in once] == [403] * len(once); print("ok   what one Echo sent another is not taken a second time, after a restart neither")
         # ------------------------------------------------------------ an alarm rings where it was set
         until(lambda: "alarm: work rings" in b.text(), "the alarm"); d_ = use(a, "ringing", do="snooze"); assert "error" in d_["here"] and "rings_again_at" in d_["K\u00fcche"] and "work rings" not in a.text(), d_
         assert "error" in use(a, "ringing", do="stop")["K\u00fcche"]; at_ = time.strftime("%Y-%m-%dT%H:%M", time.localtime(time.time() + 7200)); assert use(a, "set_alarm", echo="K\u00fcche", at=at_, repeat=["sat", "sun"])["repeat"] == ["sat", "sun"]

@@ -39,7 +39,6 @@ int  live_on(void);
 void live_goodbye(struct buf *out);     /* the tool end_conversation: what is being said is said to its end */
 
 const char *live_named(const char *service);    /* what people call SERVICE, a word or more with commas between; NULL: there is no such service */
-void live_services(struct buf *b);              /* for the settings page: [{id, live}], live as catalog.json has it */
 
 /* ---------------------------------------------------------------- a provider: live_<provider>.c */
 

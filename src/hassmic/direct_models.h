@@ -1,17 +1,18 @@
-/* The models of a service, as it lists them itself.  Which there are, and which end when, is the
+/* The models of a service, and its voices, as it lists them itself.  Which there are, and which end when, is the
  * service's to say: no name of a model is known here.  Read in the background only, now and then; whoever asks gets what is
  * known by now, which may be nothing */
 #ifndef DIRECT_MODELS_H
 #define DIRECT_MODELS_H
 #include "direct_buf.h"
 
-/* Where a service has its list (ai.c).  cut: what its address ends with that the list's does not, NULL nothing.  before: what stands before each name in the list, NULL nothing.  auth, headers as struct post's */
-struct model_list { const char *cut, *path, *before, *auth, *const *headers; };
+/* Where a service has its list (ai.c, speech.c).  cut: what its address ends with that the list's does not, NULL nothing.  before: what stands before each name in the list, NULL nothing.  auth, headers as struct post's.
+ * id: what it calls a name, NULL "id" or "name".  voices: where it lists those, NULL nowhere */
+struct model_list { const char *cut, *path, *before, *auth, *const *headers, *id; const struct model_list *voices; };
 /* The list of the service at BASE is wanted: read now if it is older than a day, or FRESH: in any case */
 void models_want(const char *base, const struct model_list *l, const char *key, int fresh);
-void models_put(struct buf *b, const char *base);      /* for the settings page: {reading, models: [{id, title, ends, created, does}]}.  title, ends, created and does only where the service says so */
+void models_put(struct buf *b, const char *base);      /* for the settings page: {reading, models: [{id, title, ends, created, does}], voices: [{id, title}]}, voices only where it lists some.  title, ends, created and does only where the service says so */
 
-enum { DOES_THINK = 1, DOES_LIVE = 2, DOES_OTHER = 4 };
+enum { DOES_THINK = 1, DOES_LIVE = 2, DOES_OTHER = 4, DOES_LISTEN = 8, DOES_SPEAK = 16 };
 /* title: what people call it, "" none; ends: "2027-02-26", "" nobody said so; stays: it goes on after that day while it is listed;
  * created: 0 not told; does: which of these, 0 not told */
 struct model { char id[100], title[80], ends[11], stays, does; long long created; };

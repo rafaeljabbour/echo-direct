@@ -2,6 +2,34 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-26 — Five faults that needed two things at once
+
+- **A reminder or routine that you move to later while the Echo is saying it stays on the list.** It was taken off when the sentence ended, wherever it had been moved to. A new reminder that got
+  the number of one cancelled just then went the same way.
+- **The button while the Echo speaks begins a question, never a live conversation.** When the wake word of a live conversation had been said last, it began one.
+- **"Where does speech go?" is answered right in a live conversation, and to programs that use the Echo.** There the Echo said "cloud" whatever was set, and refused to switch to "home".
+- **One voice that takes less text at once no longer makes every voice speak in small pieces.** After one speech service had refused a long text, all of them got their texts in pieces of that
+  size until the Echo started again.
+- **A timer lasts as long as you set it for when the Echo's clock is corrected meanwhile.** With the clock put forward it rang that much early, put back that much late. Reminders, routines and
+  alarms are set for a time of day and keep it.
+- Found by going through what can happen at the same time in direct mode, each with a test that failed before. Which threads there are, which lock comes before which, and what each fault
+  taught is now in [docs/architecture.md](docs/architecture.md#threads-and-locks-today).
+
+## 2026-12-26 — An AI uses only the tools it was given
+
+- **An AI can use only the tools it was offered for that question.** Until now the Echo also ran a tool that was not on the AI's list, when the AI asked for it by name: one meant for programs only, or one
+  that is offered only once something is set up. Now the answer is "there is no such tool", in a question, in a live conversation and for the connected services' tools alike.
+- What one Echo sent to another is not taken a second time, after a restart of the receiving Echo neither.
+
+## 2026-12-26 — More services to choose from
+
+- **OpenRouter, Groq, Mistral, Grok, DeepSeek and Together AI are in the list of services**, under "More services". Pick one and paste its key: address, model and names are filled in. The first choices stay
+  ChatGPT, Claude and Gemini. Groq, Mistral and Together also turn your voice into words with the same key.
+- **ElevenLabs can speak and listen**, and it is quick: on an Echo Show 8 the first sound of a sentence came after 0.15 to 0.28 seconds. You choose its voices by their names, also one for each AI.
+- ElevenLabs and Groq were tried with real keys on December 26. **The others were built from their documentation** and tested against stand-ins only: press **Test** after you set one up. Groq's free tier takes about one question a minute.
+- For your own server, the form says which port Ollama, LM Studio, llama.cpp and vLLM usually have.
+- For developers: a service that speaks OpenAI's language is now only an entry in a data file, and a new voice is one file: [Add a service](docs/add-a-service.md).
+
 ## 2026-12-26 — "Alexa, louder" in one breath
 
 - **A short command said while the wake sound still plays is answered now.** Without Home Assistant, the Echo could not tell it from the echo of its own sound and dropped it: six seconds later it stopped

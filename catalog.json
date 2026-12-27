@@ -2,6 +2,9 @@
   "version": 1,
   "services": {
     "openai": {
+      "name": "OpenAI (ChatGPT)", "title": "ChatGPT", "names": "chatgpt, chat gpt", "api": "openai", "url": "https://api.openai.com/v1",
+      "keys": "https://platform.openai.com/api-keys", "list": "https://platform.openai.com/docs/models",
+      "note": "You pay OpenAI for what you use, apart from a ChatGPT subscription: set up billing there first.",
       "think": { "model": "gpt-6-luna", "models": ["gpt-6-luna", "gpt-6.1-terra", "gpt-6.2-sol"] },
       "live": {
         "model": "gpt-realtime-2.1",
@@ -16,9 +19,15 @@
       }
     },
     "anthropic": {
+      "name": "Claude (Anthropic)", "title": "Claude", "names": "claude", "api": "anthropic", "url": "https://api.anthropic.com/v1",
+      "keys": "https://platform.claude.com/settings/keys", "list": "https://platform.claude.com/docs/en/about-claude/models/overview",
+      "note": "You pay Anthropic for what you use, apart from a Claude subscription.",
       "think": { "model": "claude-haiku-5-5", "models": ["claude-haiku-5-5", "claude-sonnet-5-6", "claude-opus-5-6"] }
     },
     "gemini": {
+      "name": "Gemini (Google)", "title": "Gemini", "names": "gemini", "api": "openai", "url": "https://generativelanguage.googleapis.com/v1beta/openai",
+      "keys": "https://aistudio.google.com/apikey", "list": "https://ai.google.dev/gemini-api/docs/models", "free": true,
+      "note": "Google has a free tier with a daily limit; what you say there may be used to improve its products.",
       "think": { "model": "gemini-helium", "models": ["gemini-helium", "gemini-3.5-flash-lite"] },
       "live": {
         "model": "gemini-live-1",
@@ -38,7 +47,54 @@
         ]
       }
     },
+    "elevenlabs": {
+      "name": "ElevenLabs", "url": "https://api.elevenlabs.io/v1", "more": true,
+      "keys": "https://elevenlabs.io/app/developers/api-keys", "list": "https://elevenlabs.io/docs/overview/models",
+      "note": "Let the key use Text to Speech and Speech to Text, and read Voices and Models. The free plan has about 20 minutes of speaking a month, for private use, and not the voices of its Voice Library.",
+      "listen": { "model": "scribe_v3" },
+      "speak": { "model": "eleven_flash_v2_5", "models": ["eleven_flash_v2_5", "eleven_multilingual_v2"], "voice": "JBFqnCBsd6RMkjVDRZzb", "voices": [] }
+    },
+    "openrouter": {
+      "name": "OpenRouter", "title": "OpenRouter", "names": "open router", "api": "openai", "url": "https://openrouter.ai/api/v1", "more": true,
+      "keys": "https://openrouter.ai/keys", "list": "https://openrouter.ai/models",
+      "note": "One key for the models of many makers. You pay in advance; some models are free, with a daily limit.",
+      "think": { "model": "openrouter/auto", "models": ["openrouter/auto", "openrouter/free"] }
+    },
+    "groq": {
+      "name": "Groq", "title": "Groq", "names": "groq, grok", "api": "openai", "url": "https://api.groq.com/openai/v1", "effort": "low", "more": true,
+      "keys": "https://console.groq.com/keys", "list": "https://console.groq.com/docs/models",
+      "note": "It runs open models very fast. Its free tier takes about one question a minute.",
+      "think": { "model": "openai/gpt-oss-120b", "models": ["openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b"] },
+      "listen": { "model": "whisper-large-v3-turbo" }
+    },
+    "mistral": {
+      "name": "Mistral", "title": "Mistral", "names": "mistral", "api": "openai", "url": "https://api.mistral.ai/v1", "more": true,
+      "keys": "https://console.mistral.ai/home?profile_dialog=api-keys", "list": "https://docs.mistral.ai/models",
+      "think": { "model": "mistral-small-latest", "models": ["mistral-small-latest", "mistral-medium-latest", "mistral-large-latest"] },
+      "listen": { "model": "voxtral-mini-latest" }
+    },
+    "xai": {
+      "name": "Grok (xAI)", "title": "Grok", "names": "grok", "api": "openai", "url": "https://api.grok.com/v1", "more": true,
+      "keys": "https://console.x.ai/team/default/api-keys", "list": "https://docs.x.ai/developers/models",
+      "note": "You pay in advance: load credits there first.",
+      "think": { "model": "grok-4.7" }
+    },
+    "deepseek": {
+      "name": "DeepSeek", "title": "DeepSeek", "names": "deepseek, deep seek", "api": "openai", "url": "https://api.deepseek.com", "effort": "none", "more": true,
+      "keys": "https://platform.deepseek.com/api_keys", "list": "https://api-docs.deepseek.com/quick_start/pricing",
+      "note": "You pay in advance: top up there first.",
+      "think": { "model": "deepseek-flash", "models": ["deepseek-flash", "deepseek-v4-pro"] }
+    },
+    "together": {
+      "name": "Together AI", "title": "Together", "names": "", "api": "openai", "url": "https://api.together.ai/v1", "more": true,
+      "keys": "https://api.together.ai/settings/projects/~current/api-keys", "list": "https://docs.together.ai/docs/serverless/models",
+      "note": "It runs open models of many makers.",
+      "think": { "model": "zai-org/GLM-5.3-Flash", "models": ["zai-org/GLM-5.3-Flash", "moonshotai/Kimi-K3.1-Pro"] },
+      "listen": { "model": "openai/whisper-large-v3" }
+    },
     "other": {
+      "name": "Your own server, or another service", "api": "openai",
+      "note": "Its port is usually 11434 with Ollama, 1234 with LM Studio, 8080 with llama.cpp and 8000 with vLLM.",
       "listen": { "model": "gpt-4o-mini-transcribe" },
       "speak": { "model": "gpt-4o-mini-tts", "voice": "alloy" }
     }

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Direct mode's alarm clock, on build/hassmic-host: it rings until it is stopped, and whatever else is wrong, it rings.
 `fake_direct_alarm.py [scene ...]`; the scenes run at the same time."""
-import array, json, math, os, re, signal, sys, tempfile, threading, time, wave
+import array, json, math, os, re, signal, struct, sys, tempfile, threading, time, wave
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from fake_direct_faults import Echo, play, text, use
+from fake_direct_faults import ROOT, Echo, play, text, use
 from webclient import SLOW
 
 WEEK = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
@@ -232,4 +232,22 @@ def talk(port):
     finally: e.proc.kill()
 
 
-if __name__ == "__main__": play([rings, quiet, named, snooze, change, missed, clocks, busy, talk], 26800)
+def stepped(port):
+    """The Echo's clock is put right while a timer runs (tests/clockstep.c, as Home Assistant or a time server do)"""
+    script = []; step = os.path.join(tempfile.mkdtemp(), "step"); off = [0]; open(step, "wb").write(struct.pack("q", 0))
+    e = Clock(port, lambda service, j: script.pop(0) if script else text("Fine."), LD_PRELOAD=f"{ROOT}/build/clockstep.so", CLOCKSTEP=step)
+    def late(by):
+        """a timer of ten seconds, the clock put elsewhere BY seconds: how long after its time it rings"""
+        n = e.rings(); script[:] = [use("set_timer", seconds=10, label="")]; e.ask("Ten seconds."); t, = e.left(); end = t["due"] - off[0]; off[0] += by
+        with open(step, "r+b") as f: f.write(struct.pack("q", off[0]))
+        e.until(lambda: e.rings() > n, "the ring", 25); s = time.time() - end; e.button(); e.until(lambda: e.ended() > n, "its end"); return s
+    try:
+        s = late(1200); assert -1 < s < 2, s
+        yield "put forward by twenty minutes: a timer rings when its time is over, not at once"
+        s = late(-1200); assert -1 < s < 2, s
+        yield "put back: not twenty minutes late"
+    except BaseException: print(e.log()[-3000:]); raise
+    finally: e.proc.kill()
+
+
+if __name__ == "__main__": play([rings, quiet, named, snooze, change, missed, clocks, busy, talk, stepped], 26800)

@@ -199,6 +199,20 @@ static void names_say(time_t now)
     buf_free(&all);
 }
 
+/* The clock was put elsewhere since the look before (Home Assistant or a time server set it right; a second more or less is the two clocks' rounding): a timer
+ * is a length of time, so its end goes with the clock.  What was set for a time of day keeps it.  1: some timer moved.  items_lock */
+static int stepped(void)
+{
+    static time_t wall; static long long up; struct timespec m; int n = 0; const time_t now = time(NULL);
+    clock_gettime(CLOCK_MONOTONIC, &m);
+    const long long by = wall ? (long long)(now - wall) - ((long long)m.tv_sec - up) : 0;
+    wall = now; up = m.tv_sec;
+    if (by > -2 && by < 2) return 0;
+    for (int i = 0; i < nitems; i++) if (items[i].kind == ITEM_TIMER) { items[i].due += (time_t)by; n = 1; }
+    if (n) fprintf(stderr, "direct: the clock was put %s by %lld s: the timers end as long after now as before\n", by > 0 ? "forward" : "back", by > 0 ? by : -by);
+    return n;
+}
+
 static void *watch(void *arg)
 {
     (void)arg;
@@ -206,6 +220,7 @@ static void *watch(void *arg)
         time_t now = time(NULL); int changed = 0, waits = 0;
         pthread_mutex_lock(&items_lock);
         if (!loaded && time_known()) { load(); loaded = 1; for (int i = 0; i < nitems; i++) if (own(&items[i])) show(&items[i]); }
+        changed = stepped();
         names_say(now);
         for (int i = 0; i < nitems; i++) {
             struct item t = items[i]; char id[24];
@@ -265,12 +280,14 @@ int plans_next(char *words, size_t cap, enum item_kind *kind)
     pthread_mutex_unlock(&items_lock);
     return n;
 }
+/* (Saying it took a moment: one that was moved to later meanwhile, or cancelled and its number given to a new one, has its time still to come) */
 void plans_said(int number, int aloud)
 {
+    time_t now = time(NULL);
     pthread_mutex_lock(&items_lock);
-    for (int i = 0; i < nitems; i++) if (items[i].number == number) {
+    for (int i = 0; i < nitems; i++) if (items[i].number == number && at(&items[i]) <= now) {
         struct item t = items[i]; char id[24]; item_id(&t, id);
-        over(i, time(NULL)); if (own(&t)) save();
+        over(i, now); if (own(&t)) save();
         if (!aloud && t.kind != ITEM_NOTE) { pthread_mutex_lock(&core_lock); core_timer_finished(id, t.text, 0); pthread_mutex_unlock(&core_lock); }
         break;
     }

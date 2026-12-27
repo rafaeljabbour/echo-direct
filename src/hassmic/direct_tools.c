@@ -232,7 +232,7 @@ void tool_put(struct buf *b, enum tool_style s, const char *name, const char *ab
 static const struct tool *find(const char *name) { for (size_t i = 0; i < sizeof tools / sizeof *tools; i++) if (!strcmp(tools[i].name, name)) return &tools[i]; return NULL; }
 static int given(const struct tool *t, enum tool_user u, int others)
 {
-    return ((!t->users && u != FOR_LEARNING) || (t->users & (int)u)) && (!t->when || t->when()) && (others || !strstr(t->params, OTHERS));
+    return ((!t->users && u && u != FOR_LEARNING) || (t->users & (int)u)) && (!t->when || t->when()) && (others || !strstr(t->params, OTHERS));
 }
 /* PARAMS and which Echo is to do it: NAMES the others there are now.  It has to be chosen each time, HERE too: left out when it is this one,
  * AIs forgot it for another, or went on with the one they had named before */
@@ -418,9 +418,10 @@ static void run(const char *name, const struct json *j, int a, const char *place
     else if (t->tell) t->tell(b); else if (t->run) t->run(j, a, b); else if (t->ask) t->ask(j, a, l, b); else t->ask_near(j, a, place, l, b);
 }
 static int there(const char *name) { const struct tool *t = find(name); return t ? t->there : 0; }
-void tools_run(const char *name, const struct json *j, int a, const char *place, const struct limit *l, struct buf *b)
+void tools_run(const char *name, enum tool_user u, int lent, const struct json *j, int a, const char *place, const struct limit *l, struct buf *b)
 {
     char echo[96] = "";
+    if (find(name) ? !tools_have(name, u) : !lent) { no(b, "there is no such tool"); return; }       /* only what tools_list and mcp_list gave them */
     if (there(name) == 1) json_str(j, json_get(j, a, ECHO), echo, sizeof echo);
     else if (there(name)) {
         struct buf here = { 0 }; run(name, j, a, place, l, &here); b->bad |= here.bad;

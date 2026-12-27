@@ -18,8 +18,8 @@
  * /releases?per_page=10, the newest of all: GitHub's list is not newest first (it starts with the release it marks
  * latest; 2026-10-02 an Echo on beta was offered the release before a newer beta that way).  Versions are the commit's time in UTC (2026.10.02.091530), the same for a commit published as beta
  * (tag v<version>-beta) and as release (v<version>): Home Assistant compares them as numbers and offers what is newer
- * than what runs, so a release of the commit a beta user runs already is not offered again.  Install takes whatever is
- * newest on the channel.
+ * than what runs, so a release of the commit a beta user runs already is not offered again.  Install takes the newest
+ * on the channel, and only when it is newer than what runs (update_newer), whoever asks.
  */
 #include "update.h"
 #include <ctype.h>
@@ -326,10 +326,12 @@ static void install(int ch)
     if (look(ch)) return;
     pthread_mutex_lock(&ulock);
     snprintf(t, sizeof t, "%s", tag);
-    int same = !strcmp(st.latest, st.current);
-    if (!same) { st.in_progress = 1; st.progress = 0; }
+    /* Only what is offered: an older release keeps its signature for good, and has the faults that were mended since.
+     * The server's word that it is the newest (somebody in its place, a release taken back) puts none back on the Echo */
+    int newer = update_newer(&st);
+    if (newer) { st.in_progress = 1; st.progress = 0; }
     pthread_mutex_unlock(&ulock);
-    if (same) { fprintf(stderr, "update: %s runs already, nothing to install\n", CURRENT); return; }
+    if (!newer) { fprintf(stderr, "update: %s is not newer than %s, which runs: nothing to install\n", t, CURRENT); return; }
     if (notify) notify();
     fprintf(stderr, "update: downloading %s for %s\n", t, board.codename);
     snprintf(url, sizeof url, "%s/%s/hassmic-%s.bundle", dl_base(db, sizeof db), t, board.codename);

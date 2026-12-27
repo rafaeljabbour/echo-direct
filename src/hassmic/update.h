@@ -22,7 +22,7 @@ void update_start(void (*changed)(void), int usual, int every_s);
 int  update_channel(int ch);                /* UPDATE_*, or -1 to read; a new channel is looked at at once */
 int  update_chosen(void);                   /* somebody chose the channel, "off" too: only then it is saved */
 void update_check(void);                    /* look now */
-void update_install(void);                  /* download and install the newest on the channel, if it is not what runs */
+void update_install(void);                  /* download and install the newest on the channel, if it is newer than what runs */
 void update_get(struct update_state *s);
 int  update_newer(const struct update_state *s);  /* LATEST is newer than what runs, not only another one (after a beta, the last release) */
 int  update_probe(char *err, size_t cap);         /* reaches GitHub? 0, or -1 with why; blocks up to 15 s, no locks held */

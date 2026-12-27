@@ -58,8 +58,11 @@ def main():
         u = get(); assert u["channel"] == "off" and not (u["newer"] or u["busy"] or u["looked"] or u["failed"]), u
         for what in (b"look", b"install"): st, a = post(what); assert st == 400 and "off" in a["error"], a
         assert not GitHub.hits, f"looked while it is off: {GitHub.hits}"; print("ok   off: nothing is looked for or installed")
-        GitHub.releases.clear(); GitHub.releases.append(release("v2020.01.01.000000", False, "Old.")); b.set(online_updates="release"); until(lambda: get()["looked"], "a look")
+        GitHub.releases.clear(); publish("v2020.01.01.000000", key); b.set(online_updates="release"); until(lambda: get()["looked"], "a look")
         u = get(); assert not u["newer"] and u["latest"] == "2020.01.01.000000", f"an older release offered: {u}"; print("ok   an older version is not offered")
+        # its signature is as good as ever: asked for all the same (a page that does not look at "newer", the server's word that it is the newest), it stays where it is
+        assert post(b"install")[0] == 200; until(lambda: "v2020.01.01.000000 is not newer" in open(f("log")).read(), "the older release left alone")
+        assert not any("/dl/" in h for h in GitHub.hits) and not os.path.exists(f("state/installed1")), f"an older release downloaded: {GitHub.hits}"; print("ok   nor installed when asked for: no way back to a version from before a fix")
         publish("v2099.01.01.093000", f("evil.key")); assert post(b"look")[0] == 200; until(lambda: get()["newer"], "the new version")
         u = get(); assert u["latest"] == "2099.01.01.093000" and u["url"].endswith("/v2099.01.01.093000") and not u["failed"], u; print("ok   a newer one is, with the page of its notes")
         assert post(b"install")[0] == 200; until(lambda: get()["failed"], "the refusal"); u = get(); assert "not installed" in u["failed"] and u["newer"] and not u["busy"] and not os.path.exists(os.path.join(state, "installed1", "VERSION")), u

@@ -11,6 +11,7 @@
 - [Wake words](Wake-words.md)
 - [Timers](Timers.md)
 - [Several Echos](Several-Echos.md)
+- [Coding agents](Coding-agents.md)
 
 **On the Echo**
 - [Buttons](Buttons.md)

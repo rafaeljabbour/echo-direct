@@ -106,13 +106,10 @@ static void *plays(void *arg)
 }
 void fuzz_radio_ready(void) { pthread_t t; cond_mono(&R.cond); R.src = 0; pthread_create(&t, NULL, plays, NULL); atomic_store(&begun, 1); }
 
-#elif PART == 3         /* ---------------------------------------------- the other Echos: a request's nonce is known for minutes, and there is room for 32 */
-#include "../../src/hassmic/direct_limit.h"
-static long long hours;
-static inline long long now_later(void) { return limit_now() + __atomic_load_n(&hours, __ATOMIC_RELAXED) * 3600000; }
-void fuzz_later(void) { __atomic_fetch_add(&hours, 1, __ATOMIC_RELAXED); }
-#define limit_now now_later
+#elif PART == 3         /* ---------------------------------------------- the other Echos: what was taken once is known until its time is over, and there is room for 32 */
 #include "../../src/hassmic/direct_peers.c"
+/* the time stands still here (NOW), so nothing would be over: forgotten, and the process began long before the seeds were sent */
+void fuzz_later(void) { pthread_mutex_lock(&lock); memset(taken, 0, sizeof taken); floor_ = 0; began_ms = limit_now() - 3600000; pthread_mutex_unlock(&lock); }
 
 #elif PART == 4         /* ---------------------------------------------- the project's list of names */
 #include "../../src/hassmic/direct_catalog.c"
@@ -436,7 +433,7 @@ int LLVMFuzzerInitialize(int *argc, char ***argv)
     atomic_store(&running, 1); core_name = "Echo";
     if (serve_switch(1, token)) abort();
     tools_start(&(struct tool_hooks){ { nothing, no_name, not_first }, speech_choice });
-    fuzz_radio_ready();
+    fuzz_radio_ready(); fuzz_later();
     usleep(300000);                         /* (the timers' list is read by its thread) */
     counts = 1;
     return 0;

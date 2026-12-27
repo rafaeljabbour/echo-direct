@@ -275,18 +275,26 @@ void peers_give(const char *settings, struct buf *b)
 
 /* ---------------------------------------------------------------- being asked */
 
-/* When this process began: what was sent before it may have been taken already, by the one before */
-static long long began;
-__attribute__((constructor)) static void began_now(void) { began = time(NULL); }
-/* 1: a request with this nonce was not taken before.  Those too old to be taken anyway are forgotten */
-static int first_time(const uint8_t nonce[NONCE])
+/* What is taken once only is taken if it was sent after FLOOR, by the sender's clock, and not taken yet.  FLOOR is when this
+ * process began (what was sent before may have been taken by the one before, whose memory is gone) and then follows the
+ * clock, SKEW_S behind.  It never goes back: a clock that is put back, by whoever answers for the time server too, makes
+ * nothing fresh again.  The start is counted back from now, so a clock that was wrong when the Echo was switched on does not
+ * matter once it is right.  What was taken is remembered until FLOOR has passed it: with a clock that was put back that is
+ * longer, and with 32 remembered nothing more is taken */
+static long long began_ms, floor_; static struct { uint8_t nonce[NONCE]; long long at; } taken[32];       /* lock */
+__attribute__((constructor)) static void began_now(void) { began_ms = limit_now(); }
+static int first_time(const uint8_t nonce[NONCE], long long at, long long now)
 {
-    static struct { uint8_t nonce[NONCE]; long long until; } had[32]; int free_ = -1, first = 1;
+    int free_ = -1, first = 1;
+    long long start = now - (limit_now() - began_ms) / 1000;
     pthread_mutex_lock(&lock);
-    for (int i = 0; i < 32; i++) if (had[i].until < limit_now()) free_ = i; else if (!memcmp(had[i].nonce, nonce, NONCE)) first = 0;
-    if (first && free_ >= 0) { memcpy(had[free_].nonce, nonce, NONCE); had[free_].until = limit_now() + 2 * SKEW_S * 1000LL + 1000; }
+    if (floor_ < start) floor_ = start;
+    if (floor_ < now - SKEW_S - 1) floor_ = now - SKEW_S - 1;
+    for (int i = 0; i < 32; i++) if (taken[i].at <= floor_) free_ = i; else if (!memcmp(taken[i].nonce, nonce, NONCE)) first = 0;
+    first &= at > floor_ && free_ >= 0;
+    if (first) { memcpy(taken[free_].nonce, nonce, NONCE); taken[free_].at = at; }
     pthread_mutex_unlock(&lock);
-    return first && free_ >= 0;
+    return first;
 }
 static const char *say_here(const struct json *j)      /* NULL, or why not */
 {
@@ -336,7 +344,7 @@ int peers_answer(const char *body, struct buf *out)
     for (size_t i = 0; i < SAME; i++) if (!strcmp(what, same[i]->name)) s = same[i];
     if (!strcmp(what, "room")) { struct sums now = sums_now(); web_note(room, sizeof room); puts_(&a, "{"); put_speaks(&a); puts_(&a, "\"room\":"); put_json(&a, room); for (size_t i = 0; i < SAME; i++) putf(&a, ",\"%s\":\"%s\"", same[i]->sum, now.of[i]); puts_(&a, "}"); }
     else if (s) { shared_take(s, &j, json_get(&j, 0, s->name)); putf(&a, "{\"%s\":", s->name); shared_give(s, &a, NULL, -1, its_speaks(&j) >= 2, 0); puts_(&a, "}"); }     /* (twice does no harm) */
-    else if (at <= began || !first_time(nonce)) goto out;
+    else if (!first_time(nonce, at, now)) goto out;
     else if (!strcmp(what, "say")) { if (!(no = say_here(&j))) puts_(&a, "{\"said\":true}"); }
     else if (!strcmp(what, "tool")) no = tool_here(&j, &a);
     else if (!strcmp(what, "turn")) { turn_here(&j); puts_(&a, "{\"known\":true}"); }

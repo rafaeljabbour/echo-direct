@@ -82,6 +82,8 @@ What changed for people using the Echo, newest first. Details and measurements a
   that the Echo said.
 - **"Alexa, ask shop to fix the failing test."** Off until you name a project. The Echo says back what it understood, and the agent starts with the number. It runs with your own permission settings and never with more.
 - "What are my agents doing?", "What did it say?", "Stop the agent in shop." What an agent wrote is read aloud in a sentence or two, without code, paths or anything that looks like a key.
+- **Many agents at once keep the room quiet.** "Done" is said once for a project, worktrees included, when nothing works there any more: "The 3 agents in shop are done." An agent that only pauses for its subagents is
+  not done. The room hears one question at a time, and the same question of several agents once.
 - Tried with the real Claude Code, without its screen. Codex is built from its documentation. No real Echo yet: [Coding agents](docs/wiki/Coding-agents.md) says what is not tested.
 
 ## 2026-12-26 — An alarm that nobody stopped

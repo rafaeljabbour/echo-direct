@@ -21,6 +21,8 @@ asked for ten minutes. It never goes back to an older version, and it leaves you
 
 ## What you can say
 
+<img src="../img/show-agents.png" width="480" alt="The screen of an Echo Show after 'What are my agents doing?': shop waits for you, website is working, api is done, docs stopped">
+
 | The Echo says, or you say | What happens |
 |---|---|
 | *"The agent in shop wants to run npm test. Say: allow 47, or deny."* | An agent waits for you. The number is new each time. |

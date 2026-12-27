@@ -1,8 +1,6 @@
 # Echo Direct: Claude, Gemini or ChatGPT on an Amazon Echo
 
-<!-- The video: when docs/img/echo-direct-loop.webp is here, delete this line and the arrow after the picture (no quotes at src: the link check would miss the file today).
-<a href="https://github.com/rafaeljabbour/echo-direct/releases/latest"><img src=docs/img/echo-direct-loop.webp width="830" alt="Animation: an Echo on a shelf says 'The agent in shop wants to run npm test. Say: allow 47, or deny.' Somebody in the next room answers 'Alexa, allow 47', and the agent goes on"></a>
--->
+<a href="https://github.com/rafaeljabbour/echo-direct/releases/latest"><img src="docs/img/echo-direct-loop.webp" width="830" alt="Animation: an Echo on a shelf says 'The agent in shop wants to run npm test. Say: allow 47, or deny.' Somebody in the next room answers 'Alexa, allow 47', and the agent goes on"></a>
 
 **Echos have really good hardware, but Alexa's AI is bad. So this keeps the hardware and swaps out the AI: Claude, ChatGPT, Gemini or a model on your own server.**
 You still say "Alexa". The Echo talks to the AI by itself, so no PC has to stay on.

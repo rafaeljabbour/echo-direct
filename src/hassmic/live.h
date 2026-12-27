@@ -18,13 +18,13 @@
  * model that writes down what the user says, for a service that wants one named.  name: as said and shown.  about: the instructions.  lent: with the connected services' tools (mcp_list).  first: what the user said to
  * begin with, NULL nothing; or pcm, N samples at 16 kHz of it.  over: the conversation ended after SECONDS, by a fault or (NULL)
  * otherwise.  kept: a question, what was done for it (tools_did, NULL nothing) and its answer (what was heard of it), each
- * "" where there was none, for each of the last turns, as soon as it ends.
+ * "" where there was none, and home as it was asked with, for each of the last turns, as soon as it ends.
  * Both on a thread of live.c's without a lock.  All is copied */
 struct live_ask {
     const char *service, *url, *key, *model, *voice, *hears, *name, *about, *place, *first;
     int lent, home; const int16_t *pcm; size_t n;       /* home: the service is at home (direct_talk.h talk_may) */
     void (*over)(const char *name, long seconds, const struct fault *f);
-    void (*kept)(const char *q, const char *did, const char *a);
+    void (*kept)(const char *q, const char *did, const char *a, int home);
 };
 /* Connects, and has the conversation run when it returns 0; -1 with the reason in F.  Any thread, no lock held.  *STOP
  * is looked at once; from then on live_cancel gives up */

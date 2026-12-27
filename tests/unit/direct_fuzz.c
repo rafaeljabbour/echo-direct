@@ -34,7 +34,7 @@ static int sent(struct ws *w, int op, const void *d, size_t n) { static volatile
 #include "../../src/hassmic/live.c"
 #include <unistd.h>
 
-static void kept(const char *q, const char *did, const char *a) { (void)!strlen(q); (void)!strlen(a); if (did) (void)!strlen(did); }
+static void kept(const char *q, const char *did, const char *a, int home) { (void)home; (void)!strlen(q); (void)!strlen(a); if (did) (void)!strlen(did); }
 void fuzz_live(int which, const char *text, size_t n)
 {
     const struct live_ask a = { .service = "", .url = "", .key = "", .model = "m", .voice = "", .hears = "h", .name = "Buddy", .about = "", .place = "" };

@@ -280,7 +280,7 @@ static void counted(const char *name, int told, enum trouble t, const struct tel
 
 /* A question of somebody here (no routine), kept in all three memories.  HOME: it was said to an AI at home, and each of them keeps that with it (talk_may).  What is
  * noticed of it would be a note, and notes go to every AI: so nobody looks through it while one of them is in the cloud */
-static struct peers near, live_near; static int live_home;      /* the Echos that heard this conversation's wake word as well: the worker's, and those of the live one; that one's service is at home */
+static struct peers near, live_near;       /* the Echos that heard this conversation's wake word as well: the worker's, and those of the live one */
 static int all_home(void)
 {
     const int mine = conf_need(); int all = conf.t != NULL;
@@ -294,7 +294,7 @@ static void spoke_near(const struct peers *who, const char *q, const char *did, 
     if (talk_may(home, all_home())) learn_from(q);
 }
 static void spoke(const char *q, const char *did, const char *a, int home) { spoke_near(&near, q, did, a, home); }
-static void spoke_live(const char *q, const char *did, const char *a) { spoke_near(&live_near, q, did, a, live_home); }
+static void spoke_live(const char *q, const char *did, const char *a, int home) { spoke_near(&live_near, q, did, a, home); }
 
 /* A conversation is over: the AI that somebody spoke with last keeps of the people's own words what will still help in a year.  It had these turns
  * already, or may have them (spoke_near), so nothing goes to anybody new.  Not of the answers, nor of what a tool or a web page told: nobody outside is to put something into its
@@ -518,9 +518,9 @@ static void go_live(unsigned run, int route, const char *first, const int16_t *p
     char name[80], sorry[SORRY];
     conf_str(route, "title", "that AI", name, sizeof name);
     run_colour(run, at_home(route)); talks_to(name);
-    live_near = near; live_home = at_home(route);
     enum trouble t = with_names(LIVE, route, live_as, &(struct opening){ first, pcm, n, 0 });
     if (!t) {
+        live_near = near;                           /* (now: the conversation before this one still kept its turns until this one had its place) */
         health_noted(T_NONE, name); did_go((struct use){ "live", route }, T_NONE, 0);
         pthread_mutex_lock(&core_lock); int gone = run != run_gen; if (!gone) core_pipeline_finish(); pthread_mutex_unlock(&core_lock);
         if (gone) live_stop("given up");            /* dropped in the moment it began, when drop() could not cancel it any more */

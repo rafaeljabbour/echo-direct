@@ -53,7 +53,7 @@ MONO_COND(moved) MONO_COND(mic_more) MONO_COND(job_more)     /* anything the own
 static struct {
     int phase, try, id, ready, failed; volatile int stop; const char *why; struct fault fault;
     const struct live_service *sv; struct ws ws; int wired;     /* the connection stands: it may be hung up */
-    char name[80], place[100], key[400]; void (*over)(const char *, long, const struct fault *); void (*kept)(const char *, const char *, const char *);
+    char name[80], place[100], key[400]; void (*over)(const char *, long, const struct fault *); void (*kept)(const char *, const char *, const char *, int);
     int16_t *mic; size_t mic_at, mic_n; unsigned lost;
     struct block *play, *play_end; size_t play_at, play_to, play_n;     /* the next sample in the first block, the room in the last, how many there are */
     int play_full, speed; struct stretch bend; long long play_got;                  /* PLAY_MAX was reached: nothing more until all is played or cut; at what speed it is heard (direct_speed.h); when the last of it came */
@@ -562,7 +562,7 @@ static void keep(void)
     struct call_stats st; call_stats(&st);
     pthread_mutex_lock(&mu); said_cut(unheard(&st)); said_all(); pthread_mutex_unlock(&mu);
     for (unsigned n = s.turns < LIVE_TURNS ? 1 : s.turns - LIVE_TURNS + 1; s.kept && n <= s.turns; n++)     /* (s.stop: nobody writes there now) */
-        s.kept(turn_no(n)->q, turn_no(n)->did.bad ? NULL : turn_no(n)->did.p, turn_no(n)->a);
+        s.kept(turn_no(n)->q, turn_no(n)->did.bad ? NULL : turn_no(n)->did.p, turn_no(n)->a, s.home);
 }
 static void *owner(void *arg)
 {

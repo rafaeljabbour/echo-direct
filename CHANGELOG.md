@@ -2,6 +2,11 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-27 — A text that your AI reads cannot start a Drop In
+
+- **After reading a calendar, a web page or a connected service, your AI can no longer open a Drop In** to another of your Echos, nor let a new Bluetooth device pair. Such a text could have asked for it: strangers can write into a calendar. A call to a stranger was never possible that way. "Drop in on the kitchen" by itself works as before.
+- **The number of a question is not given again soon after.** An "allow 47" said a moment too late could, by a rare chance, have hit the next question.
+
 ## 2026-12-27 — Your coding agents, told apart
 
 - **A task by voice could reach the wrong project** when two folders had the same name, such as `client/app` and `server/app`. The Echo calls them "client app" and "server app" now, and asks which one you mean when you say only "app". Your list of projects stays as it is.

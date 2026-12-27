@@ -443,8 +443,7 @@ static void forget_all(void)
 {
     wire_rest();
     while (nfar) close(far[--nfar]);
-    if (turns) forget(turns);
-    if (to_learn.n) unlearned(to_learn.n);
+    talk_forget(); direct_unlearn();
     ntried = 0; memset(spare, 0, sizeof spare); memset(down, 0, sizeof down); voice_gone[0] = 0; memset(&took, 0, sizeof took); memset(&note, 0, sizeof note);
     plans_cancel(0); notes_forget(0); plans_ring(0, NULL); past_forget(); fuzz_no_shows();
     for (int i = 0; i < 2; i++) { struct shared *s = i ? &shared_notes : &shared_lists; shared_open(s); if (s->n) { s->n = 0; shared_keep(s); } shared_close(s); }

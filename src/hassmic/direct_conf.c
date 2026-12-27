@@ -44,7 +44,7 @@ void direct_place(char *out, size_t cap)
 const char *service_url(const struct json *j, int obj, char *out, size_t cap)
 {
     char api[24], usual[256]; field_str(j, obj, "api", "openai", api, sizeof api);
-    field_str(j, obj, "url", catalog_url(strcmp(api, "anthropic") ? "openai" : api, usual, sizeof usual), out, cap);
+    field_str(j, obj, "url", catalog_url(ai_api(api), usual, sizeof usual), out, cap);
     for (size_t l = strlen(out); l && out[l - 1] == '/'; ) out[--l] = 0;
     return out;
 }

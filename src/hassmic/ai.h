@@ -53,6 +53,9 @@ struct ai_service {
     const struct model_list *list;
 };
 const struct ai_service *ai_at(const char *api, const char *base);     /* never NULL */
+/* What the settings' API stands for: itself where a row has it, else the first row's, which is also what an entry without one speaks.  The catalog has
+ * a service of that name, whose address is the one of an entry without an address */
+const char *ai_api(const char *api);
 
 /* for the ways, and the same in all of them */
 void ai_message(struct buf *talk, const char *role, const char *text);

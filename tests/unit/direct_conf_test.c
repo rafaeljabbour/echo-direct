@@ -20,6 +20,7 @@ const char *catalog_at(const char *api, const char *base, const char *job, char 
 const char *catalog_name(const char *service, const char *job, const char *what, char *out, size_t cap) { snprintf(out, cap, "%s/%s/%s", service, job, what); return out; }
 static const struct model_list models_ai, models_speech;
 static char kind[24]; static struct ai_service ai = { .api = kind, .list = &models_ai }; static struct speech_service speech;
+const char *ai_api(const char *api) { return strcmp(api, "anthropic") ? "openai" : api; }
 const struct ai_service *ai_at(const char *api, const char *base) { (void)base; snprintf(kind, sizeof kind, "%s", api); return &ai; }
 const struct speech_service *speech_at(const char *base) { (void)base; return &speech; }
 int direct_home_url(const char *u) { return strstr(u, "://192.168.") != NULL; }

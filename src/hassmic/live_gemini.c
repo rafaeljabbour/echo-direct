@@ -87,5 +87,5 @@ static void told(const struct live_told *t, int n)
     live_send(&b);
 }
 
-const struct live_service live_gemini = { .id = "gemini", .called = "gemini",
+const struct live_service live_gemini = { .id = "gemini", .called = "gemini", .api = "openai",
     .rate_in = 16000, .rate_out = 24000, .auth = GEMINI_AUTH, .tools = TOOLS_GEMINI, .address = address, .hello = hello, .audio = audio, .text = text, .event = event, .told = told };

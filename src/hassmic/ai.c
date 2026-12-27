@@ -22,10 +22,15 @@ static const struct ai_service services[] = {
     { NULL, "openai", &ai_chat, "", "none", &list_openai },          /* others that say they are as OpenAI are as it was first */
     { NULL, "anthropic", &ai_messages, "low", "", &list_claude },
 };
+const char *ai_api(const char *api)
+{
+    for (size_t i = 0; i < sizeof services / sizeof *services; i++) if (!strcmp(services[i].api, api)) return services[i].api;
+    return services[0].api;
+}
 const struct ai_service *ai_at(const char *api, const char *base)
 {
     size_t i = 0; char id[20];
-    if (strcmp(api, "anthropic")) api = "openai";
+    api = ai_api(api);
     catalog_at(api, base, "think", id);
     while (strcmp(services[i].api, api) || (services[i].id && strcmp(services[i].id, id))) i++;
     return &services[i];

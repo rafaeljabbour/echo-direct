@@ -9,6 +9,7 @@
 #include <string.h>
 #include <strings.h>
 #include <unistd.h>
+#include "ai.h"
 #include "clock.h"
 #include "core.h"
 #include "direct.h"
@@ -87,7 +88,7 @@ static int put_live(struct buf *b, const struct json *j, int l, const char *who,
 {
     static const char *const key[] = { "service", "model", "voice", "wake" }; char v[4][100]; int on = json_bool(j, json_get(j, l, "on"), 0);
     for (int i = 0; i < 4; i++) if (conf_take(j, l, key[i], 1, v[i], i == 1 ? 100 : 64)) { snprintf(err, cap, "%s: that is not a live %s", who, i == 3 ? "wake word" : key[i]); return -1; }
-    if (!strcmp(api, "anthropic") || !live_named(v[0])) { snprintf(err, cap, "%s cannot talk live", who); return -1; }
+    if (!live_fits(v[0], api)) { snprintf(err, cap, "%s cannot talk live", who); return -1; }
     if (on && v[3][0] && ++*wakes > 1) { snprintf(err, cap, "only one AI can have a wake word of its own"); return -1; }
     puts_(b, on ? ",\"live\":{\"on\":true" : ",\"live\":{\"on\":false");
     puts_(b, json_bool(j, json_get(j, l, "always"), 0) ? ",\"always\":true" : ",\"always\":false");
@@ -115,7 +116,7 @@ static int put_route(struct buf *b, const struct json *j, int r, struct buf *own
 {
     char title[80], api[16], effort[16]; int k = 0;
     if (conf_take(j, r, "title", 0, title, sizeof title) || !title[0]) { snprintf(err, cap, "every AI needs a title of at most 79 letters"); return -1; }
-    if (conf_take(j, r, "api", 1, api, sizeof api) || (strcmp(api, "anthropic") && strcmp(api, "openai"))) { snprintf(err, cap, "%s: unknown kind of service", title); return -1; }
+    if (conf_take(j, r, "api", 1, api, sizeof api) || strcmp(ai_api(api), api)) { snprintf(err, cap, "%s: unknown kind of service", title); return -1; }
     if (conf_take(j, r, "effort", 1, effort, sizeof effort)) { snprintf(err, cap, "%s: unknown effort", title); return -1; }
     if (json_get(j, r, "model") < 0 || !j->t[json_get(j, r, "model")].end || json_streq(j, json_get(j, r, "model"), "")) { snprintf(err, cap, "%s: which model?", title); return -1; }
     puts_(b, "{\"title\":"); put_json(b, title); put_pair(b, "api", api);

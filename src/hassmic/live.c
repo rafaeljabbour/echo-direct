@@ -152,6 +152,12 @@ const char *live_named(const char *service)
     return NULL;
 }
 
+int live_fits(const char *service, const char *api)
+{
+    for (size_t i = 0; i < sizeof services / sizeof *services; i++) if (!strcmp(services[i]->id, service)) return !strcmp(services[i]->api, api);
+    return 0;
+}
+
 /* ---------------------------------------------------------------- what the provider's file calls */
 
 int live_send(struct buf *b)

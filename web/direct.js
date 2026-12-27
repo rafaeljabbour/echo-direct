@@ -102,7 +102,7 @@ const dirFew = (...jobs) => dirFor(...jobs).filter((id) => !dir.services[id].mor
 const dirLive = (id) => (dir.services[id] || {}).live;
 const dirNames = (text) => text.split(',').map((x) => x.trim()).filter(Boolean);
 // Where a request goes, and which of the services with that JOB is there
-const dirGoesTo = (e) => (e.url || dir.services[e.api === 'anthropic' ? 'anthropic' : 'openai'].url).replace(/\/+$/, '');
+const dirGoesTo = (e) => (e.url || (dir.services[e.api] || dir.services.openai).url).replace(/\/+$/, '');
 const dirServiceOf = (e, job) => dirFor(job).find((id) => (dir.services[id].api || 'openai') === (e.api || 'openai') && dirGoesTo(dir.services[id]) === dirGoesTo(e)) || 'other';
 // Its address as a save has it: one that its api has anyway is left out, so nothing counts as set up for that alone
 const dirUrl = (id) => (id === dir.services[id].api ? '' : dir.services[id].url);

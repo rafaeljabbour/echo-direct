@@ -2,6 +2,13 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-27 — Wake up to the radio
+
+- **An alarm can ring with a radio station.** "Wake me at seven with CBC Radio One": the Echo looks for the station right then and tells you which one it found. It starts softly and gets louder like any
+  alarm, and "stop", "snooze" and the button do what they always do.
+- **It never leaves you asleep in silence.** If nothing is heard of the station for ten seconds, because the internet is down, the station is gone or it only sends silence, the alarm sound rings instead.
+  If another alarm or a timer rings at the same time, you hear the alarm sound for both.
+
 ## 2026-12-27 — "Read me Treasure Island"
 
 - **The Echo reads books aloud, without an account.** "Read me Treasure Island" begins the first chapter, and the end of a chapter begins the next. "Go on with my book" goes on where you stopped,

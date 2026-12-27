@@ -103,6 +103,7 @@ main.c core_no_speech
 main.c core_node_name
 main.c core_pipeline_finish
 main.c core_restart_after
+main.c core_ring_music
 main.c core_ring_says
 main.c core_rings
 main.c core_run_source

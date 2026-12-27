@@ -23,6 +23,8 @@ int radio_write(const void *d, size_t n) { (void)d; atomic_fetch_add(&wrote, (in
 long long radio_queued_us(void) { return 0; }
 void radio_close(void) { atomic_store(&opened, 0); }
 int duck_active(void) { return 0; }
+static _Atomic float ring = -1; static atomic_int heard;       /* an alarm's: what its station is multiplied by, and how often it was heard */
+float core_ring_music(int sound) { atomic_fetch_add(&heard, sound); return atomic_load(&ring); }
 float duck_gain(void) { return 1; }
 void duck_sleep(int s) { (void)s; }
 int duck_sleep_left(void) { return 0; }
@@ -115,6 +117,12 @@ int main(void)
     assert(src_button(1)); until(sounds, "the button goes on with it"); assert(src_button(0)); until(silent, "the button stops it");
     int n = atomic_load(&wrote); for (int i = 0; i < 60; i++) { player_start(&source, &st, 1, 0); usleep((useconds_t)(rand() % 20000)); if (i % 2) src_stop(); }
     src_stop(); until(silent, "after a storm of requests"); usleep(100000); int m = atomic_load(&wrote); usleep(300000); assert(atomic_load(&wrote) == m && m >= n);
-    printf("ok   calls, other music, the button, many requests at once\nPASS\n");
+    printf("ok   calls, other music, the button, many requests at once\n");
+
+    assert(!atomic_load(&heard)); atomic_store(&ring, 0.5f); radio_wake(&st); until(sounds, "an alarm's station plays"); usleep(100000); assert(atomic_load(&heard) > 0);
+    atomic_store(&ring, -1); until(silent, "it ends with the ring"); struct player_now now; player_now(&now); assert(now.state == PLAYER_OFF && !src_button(1));
+    m = atomic_load(&wrote); radio_wake(&st); usleep(500000); assert(atomic_load(&wrote) == m && silent());      /* the ring was over before it came */
+    struct buf kept = { 0 }; struct json j = { 0 }; struct tune back; radio_put(&kept, &st); assert(!json_parse(&j, kept.p, kept.n) && radio_get(&j, 0, &back) && !strcmp(back.url, st.url) && !strcmp(back.name, st.name)); json_free(&j); buf_free(&kept);
+    printf("ok   an alarm's station: heard as long as it rings, and kept\nPASS\n");
     return 0;
 }

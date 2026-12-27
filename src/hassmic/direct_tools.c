@@ -78,7 +78,9 @@ static const struct tool { const char *name, *about, *params; int users, (*when)
       "\"label\":{\"type\":\"string\",\"description\":\"What it is for, in a word or two, such as pasta. Leave out if not said\"}},\"required\":[\"seconds\"]}", 0, NULL, 1, .run = plans_timer },
     { "set_alarm", "An alarm clock: rings at a time of day, on and on until somebody stops it. For waking up (\"wake me at seven\") and whatever the user calls an alarm. " INSTEAD,
       "{\"type\":\"object\",\"properties\":{" AT REPEAT ","
-      "\"label\":{\"type\":\"string\",\"description\":\"What it is for, in a word or two. Leave out if not said\"}},\"required\":[\"at\"]}", 0, NULL, 1, .run = plans_alarm },
+      "\"label\":{\"type\":\"string\",\"description\":\"What it is for, in a word or two. Leave out if not said\"},"
+      "\"play\":{\"type\":\"string\",\"description\":\"Only if they want to wake to the radio: the station's name (CBC Radio One Toronto) or one kind of music. Say the station of the result. "
+      "Another station later is a new alarm in place of this one\"}},\"required\":[\"at\"]}", 0, NULL, 1, .ask = plans_alarm },
     { "ringing", "For the alarm or timer that rings now, or rang when the user began to speak: stop ends the ring, snooze lets an alarm ring again a little later. "
       "An alarm that repeats still comes on its next day. cancel_timer would delete it.",
       "{\"type\":\"object\",\"properties\":{\"do\":{\"type\":\"string\",\"enum\":[\"stop\",\"snooze\"]},"

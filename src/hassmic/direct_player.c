@@ -40,6 +40,7 @@
 #define RING (256 * 1024)                   /* 16 s at 128 kbit/s: what a server sends ahead */
 #define TRY_MAX 4                           /* stations tried for one request, when one does not play */
 #define NOTHING_AFTER (128 * 1024)          /* so much of a stream without a sound in it is not one */
+#define SOUND_MIN 328                       /* 1% of full scale: a sample of an alarm's station that somebody may wake by */
 #define RESUME_MS (30 * 60 * 1000)          /* the button goes on with it so long after a stop */
 
 static struct {
@@ -296,22 +297,26 @@ static void state_set(unsigned gen, int state)
     if (R.gen == gen && R.want && R.state != state) { R.state = state; pthread_cond_broadcast(&R.cond); }
     pthread_mutex_unlock(&R.lock);
 }
-struct player { uint8_t in[16384]; size_t n; mp3dec_t mp3; struct aac_stream *aac; int16_t pcm[8192], st[8192]; float g; unsigned rate; int open, still, dark; };       /* still: silent under the assistant, not only quieter; dark: the ring does not dance to it */
+struct player { uint8_t in[16384]; size_t n; mp3dec_t mp3; struct aac_stream *aac; int16_t pcm[8192], st[8192]; float g; unsigned rate; int open, still, dark, wakes; };       /* still: silent under the assistant, not only quieter; dark: the ring does not dance to it; wakes: tune_source.wakes */
 
+static int stops(const struct player *p, unsigned gen) { return stale(gen) || (p->wakes && core_ring_music(0) < 0); }
 static void out_close(struct player *p) { if (p->open) radio_close(); p->open = 0; }
 static int out(struct player *p, unsigned frames, unsigned ch, unsigned rate, unsigned gen)       /* nonzero: no output */
 {
     if (p->still) while (p->g == 0 && duck_active() && !stale(gen)) { out_close(p); usleep(20000); }
     if (p->open && p->rate != rate) out_close(p);
-    if (!p->open) { if (radio_open(rate, 2)) return -1; p->open = 1; p->rate = rate; if (!p->still) p->g = duck_gain(); }
-    float to = p->still && duck_active() ? 0 : duck_gain();
-    int16_t *o = p->pcm;
+    if (!p->open) { if (radio_open(rate, 2)) return -1; p->open = 1; p->rate = rate; if (!p->still) p->g = p->wakes ? 0 : duck_gain(); }
+    float to = p->wakes ? core_ring_music(0) : p->still && duck_active() ? 0 : duck_gain();
+    int16_t *o = p->pcm; int sound = 0;
+    if (p->wakes) { for (unsigned i = 0; i < frames * ch && !sound; i++) sound = abs(o[i]) >= SOUND_MIN; if (to < 0) to = 0; }
     if (ch != 2) { for (unsigned i = 0; i < frames; i++) p->st[2 * i] = p->st[2 * i + 1] = p->pcm[i * ch]; o = p->st; }
     music_duck(o, frames, rate, &p->g, to);
-    while (radio_queued_us() > 120000 && !stale(gen)) usleep(5000);         /* a little ahead only: a pause and the duck are heard at once */
-    if (stale(gen)) return 0;
+    while (radio_queued_us() > 120000 && !stops(p, gen)) usleep(5000);         /* a little ahead only: a pause and the duck are heard at once */
+    if (stops(p, gen)) return 0;
     if (!p->dark) musiclight_feed(o, frames, 2, rate, radio_queued_us());
-    return radio_write(o, frames * 4) < 0 ? -1 : 0;
+    if (radio_write(o, frames * 4) < 0) return -1;
+    if (sound) core_ring_music(1);
+    return 0;
 }
 /* one frame of what is in p->in: how many bytes of it are done with (0: more is needed), *FRAMES of sound */
 static size_t decode(struct player *p, int kind, unsigned *frames, unsigned *ch, unsigned *rate)
@@ -341,7 +346,7 @@ static void sounded(unsigned gen)           /* its first sound */
 static int play_made(struct player *p, const struct tune *t, const struct tune_source *of, unsigned gen, char *why, size_t cap)
 {
     enum { AT_ONCE = 2048 }; int played = 0;
-    p->still = 0; p->dark = 1; p->g = duck_gain();
+    p->still = p->wakes = 0; p->dark = 1; p->g = duck_gain();
     for (int first = 1; !stale(gen); first = 0) {
         of->make(t, first, p->pcm, AT_ONCE);
         if (out(p, AT_ONCE, 1, NOISE_RATE, gen)) { snprintf(why, cap, "the speaker is not free"); break; }
@@ -356,8 +361,8 @@ static int play(struct player *p, struct tune *t, const struct tune_source *of, 
     const struct place from = t->at; long long upto = from.byte, base = -1, kept = now_ms(); double ms = 0; int last = 0;
     struct stream *s = stream_open(t, of->live); int played = 0, filling = 1, kind = 0; long long first = 0, dry = 0; size_t silent = 0;
     if (!s) { snprintf(why, cap, "too many connections still end; try again in a minute"); return 0; }
-    p->n = 0; p->aac = NULL; p->still = !of->live; p->dark = 0; p->g = duck_active() ? 0 : 1;
-    while (!stale(gen)) {
+    p->n = 0; p->aac = NULL; p->still = !of->live; p->dark = p->wakes = of->wakes; p->g = p->wakes || duck_active() ? 0 : 1;
+    while (!stops(p, gen)) {
         size_t want = sizeof p->in - p->n, got = 0; int over, dropped;
         pthread_mutex_lock(&s->m);
         if (!s->over && (filling || !s->n)) wait_ms(&s->c, &s->m, 100);
@@ -385,7 +390,7 @@ static int play(struct player *p, struct tune *t, const struct tune_source *of, 
         }
         dry = 0;
         /* whole frames as long as there is enough behind them for the decoder to be sure of the next */
-        for (int more = 1; more && !stale(gen); ) {
+        for (int more = 1; more && !stops(p, gen); ) {
             unsigned frames, ch = 0, rate = 0; size_t need = kind == K_MP3 && !over ? 4096 : 0;
             if (p->n <= need) break;
             size_t used = decode(p, kind, &frames, &ch, &rate);
@@ -464,6 +469,7 @@ static void *player(void *arg)
         if (played) on = 1;
         if (played && of->left) of->left(&st, played == 2);
         pthread_mutex_lock(&R.lock);
+        if (R.gen == gen && of->wakes && core_ring_music(0) < 0) { R.want = 0; R.state = PLAYER_OFF; }
         if (R.gen != gen || !R.want) { pthread_mutex_unlock(&R.lock); if (p) out_close(p); continue; }
         if (played == 2) {
             memset(&R.list[R.at].at, 0, sizeof R.list[R.at].at);
@@ -494,7 +500,7 @@ static int halt(int state, long long paused_at)     /* 1: it was on */
 static int go_on(void)                              /* it was paused not long ago */
 {
     pthread_mutex_lock(&R.lock);
-    int ok = !R.want && R.n && R.paused_at && now_ms() - R.paused_at < RESUME_MS;
+    int ok = !R.want && R.n && !R.of->wakes && R.paused_at && now_ms() - R.paused_at < RESUME_MS;
     if (ok) go_locked();
     pthread_mutex_unlock(&R.lock);
     return ok;

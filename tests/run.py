@@ -175,7 +175,7 @@ DURATIONS = {
     "web": 137, "direct-echos": 131, "direct-live-openai": 126, "direct-live-gemini": 120, "wifi": 98,
     "plugins-selftest": 97, "plugins-net": 96, "screen": 96, "zigbee-z2m": 87, "plugins-call": 82, "arb-window": 80,
     "direct-ai": 80, "zigbee": 79, "wifi-roam": 78, "direct-along": 77, "ma-api": 76, "screen-9": 75,
-    "direct-faults": 74, "direct-speak": 73, "ota-port": 68, "direct-alarm": 66, "plugins-fetch": 63,
+    "direct-faults": 74, "direct-speak": 73, "ota-port": 68, "direct-alarm": 130, "plugins-fetch": 63,
     "zigbee-rejoin": 63, "direct-early": 62, "esphome": 61, "plugins-community": 61, "screen-words": 58,
     "sources": 58, "dropin": 56, "direct-own": 55, "remote-retry": 55, "wifi-join": 55, "arb-duck": 54,
     "direct-connect": 52, "direct-senses": 52, "esphome-features": 52, "direct-radio": 80, "direct-music": 60, "month": 50,

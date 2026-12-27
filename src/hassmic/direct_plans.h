@@ -3,6 +3,7 @@
 #define DIRECT_PLANS_H
 #include <time.h>
 #include "direct_buf.h"
+#include "direct_limit.h"
 #include "json.h"
 /* due: something waits to be said (plans_next); called again and again as long as it does.  voice: TEXT as sound, with the usual voice; it takes its time, -1: there
  * is none.  first: that sound is said before what rings now, or in its middle; -1: the Echo is busy.  No core_lock held for any */
@@ -17,7 +18,7 @@ void plans_said(int number, int aloud);             /* it was; not ALOUD: there 
 /* The tools of the AIs: the arguments A of J, what came of it into B as JSON.  HOME: the AI that gives the words is at home, and a routine of them is for such a one */
 void plans_timer(const struct json *j, int a, struct buf *b);
 void plans_reminder(const struct json *j, int a, int home, struct buf *b);       /* or a routine */
-void plans_alarm(const struct json *j, int a, struct buf *b);
+void plans_alarm(const struct json *j, int a, const struct limit *l, struct buf *b);
 void plans_change(const struct json *j, int a, int home, struct buf *b);     /* one that is there: its time, days or words */
 void plans_list(struct buf *b);
 void plans_ringing(const struct json *j, int a, struct buf *b);

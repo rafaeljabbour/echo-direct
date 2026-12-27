@@ -192,7 +192,7 @@ static void began(const struct tune *t)
     if (!id) return;
     if (pthread_create(&th, NULL, began_thread, id)) free(id); else pthread_detach(th);
 }
-static const struct tune_source source = { .live = 1, .began = began };
+static const struct tune_source source = { .live = 1, .began = began }, waking = { .live = 1, .wakes = 1, .began = began };
 
 /* ---------------------------------------------------------------- finding a station */
 
@@ -331,17 +331,17 @@ static int refreshed(struct tune *s, const struct limit *l)
     return moved;
 }
 /* a station by itself that player_start() began: 1 it plays, 0 not known yet, -1 not (WHY) */
-static int settled_one(struct tune *s, const struct limit *l, char *why, size_t cap)
+static int settled_one(const struct tune_source *of, struct tune *s, const struct limit *l, char *why, size_t cap)
 {
     int r = player_settled(9000, l, s, why, cap);
-    if (r < 0 && refreshed(s, l)) { player_start(&source, s, 1, 0); r = player_settled(9000, l, s, why, cap); }
+    if (r < 0 && refreshed(s, l)) { player_start(of, s, 1, 0); r = player_settled(9000, l, s, why, cap); }
     return r;
 }
 
 /* ---------------------------------------------------------------- the AIs' tool */
 
 static void no(struct buf *b, const char *why) { puts_(b, "{\"error\":"); put_json(b, why); puts_(b, "}"); }
-static int station_on(const struct player_now *n) { return n->has && n->of == &source; }
+static int station_on(const struct player_now *n) { return n->has && (n->of == &source || n->of == &waking); }
 static void told(struct buf *b, int r, const struct tune *s, const char *why)
 {
     char t[260];
@@ -371,6 +371,22 @@ static int unstar(const char *id)
     return gone ? 0 : -1;
 }
 
+/* A station that is known: by a favourite's name, or for no words the last one.  1: S, 0: none is meant, -1: a favourite, and there is none.  ANY: the words say no more than a name */
+static int known(const char *words, int any, struct tune *s)
+{
+    char q[100]; fold(words, q, sizeof q); int fav = !q[0] || strstr(q, "favourite") || strstr(q, "favorite"), at = -1;
+    pthread_mutex_lock(&F.lock);
+    if (!q[0] && F.last.id[0]) *s = F.last, at = 0;             /* "play the radio": the last one, else a favourite */
+    else if (F.nfav && (fav || any)) {
+        at = fav_named(words); if (at < 0 && fav) at = 0;
+        if (at >= 0) *s = F.fav[at];
+    }
+    pthread_mutex_unlock(&F.lock);
+    return at >= 0 ? 1 : fav ? -1 : 0;
+}
+static const char no_favourite[] = "there is no favourite station yet: ask which station or kind of music to play", no_directory[] = "the directory of radio stations cannot be reached",
+    no_station[] = "no station was found that this speaker can play; try the station's name alone, or a kind of music";
+
 static void act_on(const struct json *j, int a, const struct limit *l, struct buf *b)
 {
     char act[16], words[100], kind[12], cc[4], why[160] = ""; struct tune s, *all; struct player_now now; int n;
@@ -397,21 +413,14 @@ static void act_on(const struct json *j, int a, const struct limit *l, struct bu
         if ((n = noise_named(words)) < 0) { no(b, "the sounds are white noise, pink noise, brown noise, rain and sea; nothing was started"); return; }
         noise_start(n); n = player_settled(3000, l, &s, why, sizeof why); told(b, n, &s, why);
     } else if (!strcmp(act, "play")) {
-        char q[100]; fold(words, q, sizeof q); int fav = !q[0] || strstr(q, "favourite") || strstr(q, "favorite"), at = -1;
-        pthread_mutex_lock(&F.lock);
-        if (!q[0] && F.last.id[0]) s = F.last, at = 0;              /* "play the radio": the last one, else a favourite */
-        else if (F.nfav && (fav || (!cc[0] && strcmp(kind, "genre")))) {
-            at = fav_named(words); if (at < 0 && fav) at = 0;
-            if (at >= 0) s = F.fav[at];
-        }
-        pthread_mutex_unlock(&F.lock);
-        if (at >= 0) { player_start(&source, &s, 1, 0); n = settled_one(&s, l, why, sizeof why); told(b, n, &s, why); return; }
-        if (fav) { no(b, "there is no favourite station yet: ask which station or kind of music to play"); return; }
+        n = known(words, !cc[0] && strcmp(kind, "genre"), &s);
+        if (n > 0) { player_start(&source, &s, 1, 0); n = settled_one(&source, &s, l, why, sizeof why); told(b, n, &s, why); return; }
+        if (n < 0) { no(b, no_favourite); return; }
         if (!(all = calloc(LIST_MAX, sizeof *all))) { no(b, "out of memory"); return; }
         n = find(words, kind, cc, all, LIST_MAX, l);
         if (limit_stopped(l)) no(b, "it was stopped");
-        else if (n < 0) no(b, "the directory of radio stations cannot be reached");
-        else if (!n) no(b, "no station was found that this speaker can play; try the station's name alone, or a kind of music");
+        else if (n < 0) no(b, no_directory);
+        else if (!n) no(b, no_station);
         else { player_start(&source, all, n, 0); n = player_settled(12000, l, &s, why, sizeof why); told(b, n, &s, why); }
         free(all);
     } else no(b, "action is play, stop, next, previous, resume, seek or keep");
@@ -424,6 +433,18 @@ void radio_tool(const struct json *j, int a, const struct limit *l, struct buf *
     act_on(j, a, l, b);
     if (set && !b->bad && !strncmp(b->p + from, "{\"error\"", 8)) duck_sleep(was);        /* nothing of it was started: what plays has the timer it had */
 }
+
+/* ---------------------------------------------------------------- an alarm's */
+
+const char *radio_find(const char *words, const struct limit *l, struct tune *s)
+{
+    int n = known(words, 1, s);
+    if (!n) n = find(words, "", "", s, 1, l) + 1;       /* 0: no directory, 1: none, 2: S */
+    else return n > 0 ? NULL : no_favourite;
+    return n == 2 ? NULL : n ? no_station : no_directory;
+}
+void radio_put(struct buf *b, const struct tune *s) { put_station(b, s, 1); }
+int radio_get(const struct json *j, int t, struct tune *s) { return get_station(j, t, s); }
 
 /* ---------------------------------------------------------------- the page */
 
@@ -451,7 +472,7 @@ void radio_page(struct buf *b)
     pthread_mutex_unlock(&F.lock);
 }
 
-struct job { char words[80]; struct tune s; };
+struct job { char words[80]; struct tune s; const struct tune_source *of; };
 static void *search_thread(void *arg)
 {
     struct job *k = arg; struct tune *l = calloc(LIST_MAX, sizeof *l);
@@ -464,7 +485,18 @@ static void *search_thread(void *arg)
     free(l); free(k);
     return NULL;
 }
-static void *play_thread(void *arg) { struct job *k = arg; char why[160]; settled_one(&k->s, NULL, why, sizeof why); free(k); return NULL; }
+static void *play_thread(void *arg) { struct job *k = arg; char why[160]; settled_one(k->of, &k->s, NULL, why, sizeof why); free(k); return NULL; }
+static int play_job(struct job *k)          /* K->s from K->of, for nobody who waits; K is gone after it.  -1: no memory */
+{
+    pthread_t t; player_start(k->of, &k->s, 1, 0);
+    if (!pthread_create(&t, NULL, play_thread, k)) { pthread_detach(t); return 0; }
+    free(k); return -1;
+}
+void radio_wake(const struct tune *s)
+{
+    struct job *k = player_ready() ? calloc(1, sizeof *k) : NULL;
+    if (k) { k->s = *s; k->of = &waking; play_job(k); }
+}
 
 int radio_page_do(const char *what, char *err, size_t cap)
 {
@@ -496,7 +528,7 @@ int radio_page_do(const char *what, char *err, size_t cap)
     pthread_mutex_unlock(&F.lock);
     int rc = 0;                             /* (S is read where FOUND only) */
     if (!found) { snprintf(err, cap, "that station is not known any more: search again"); rc = -1; }
-    else if (IS("play")) { k->s = s; player_start(&source, &s, 1, 0); if (!pthread_create(&t, NULL, play_thread, k)) { pthread_detach(t); return 0; } snprintf(err, cap, "out of memory"); rc = -1; }
+    else if (IS("play")) { k->s = s; k->of = &source; if (!play_job(k)) return 0; snprintf(err, cap, "out of memory"); return -1; }
     else if (IS("star")) rc = star(&s, err, cap);
     else if (IS("unstar")) unstar(id);
     else if (IS("name") && fav >= 0) save();

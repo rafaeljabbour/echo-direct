@@ -116,6 +116,7 @@ We have not tried this on phones here; it is from ntfy's documentation.
 - **It rings until you end it**: "Alexa, stop", the action button, or **Stop** on the Overview. After an hour it stops by itself.
 - **"Snooze"** is nine minutes, or as long as you say.
 - **It starts softly** and is at full volume after half a minute, at 60 at least, even when the Echo is turned down. To choose that volume: **Sound** > **Separate volumes**.
+- **It can wake you with the radio**: "wake me at seven with CBC Radio One". If nothing is heard of the station for ten seconds, the alarm sound rings instead.
 - **It rings without the internet too**, and in Do not disturb.
 
 > [!IMPORTANT]

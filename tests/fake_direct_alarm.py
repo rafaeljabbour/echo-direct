@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Direct mode's alarm clock, on build/hassmic-host: it rings until it is stopped, and whatever else is wrong, it rings.
 `fake_direct_alarm.py [scene ...]`; the scenes run at the same time."""
-import array, json, math, os, re, signal, struct, sys, tempfile, threading, time, wave
+import array, json, math, os, re, signal, struct, sys, tempfile, threading, time, urllib.parse, wave
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from fake_direct_faults import ROOT, Echo, play, text, use
 from webclient import SLOW
@@ -232,6 +233,126 @@ def talk(port):
     finally: e.proc.kill()
 
 
+MP3 = open(f"{ROOT}/testdata/sine440_24k.mp3", "rb").read()     # 1 s
+HUSH = (b"\xff\xfb\x90\x44" + bytes(413)) * 39                      # 1 s of MP3 in which nothing is heard
+class Station:
+    """A directory with one station in it.  how: "plays", "mute" (it connects and sends nothing), "hush" (it sends silence), "breaks" (it plays for four seconds, and never again)"""
+    def __init__(self, how):
+        self.how, self.played, self.on, self.asked = how, 0, 0, []; me = self
+        class Web(BaseHTTPRequestHandler):
+            def log_message(self, *a): pass
+            def do_GET(self):
+                u = urllib.parse.urlparse(self.path); q = dict(urllib.parse.parse_qsl(u.query))
+                if u.path.startswith("/json/"):
+                    me.asked.append(q); hit = "uuids" in q or "cbc" in q.get("name", "").lower()
+                    out = json.dumps([{"stationuuid": "00000000-0000-4000-8000-000000000001", "name": "CBC Radio One", "url": f"http://127.0.0.1:{self.server.server_port}/live", "codec": "MP3", "countrycode": "CA", "lastcheckok": 1}] if hit else []).encode()
+                    self.send_response(200); self.send_header("Content-Length", str(len(out))); self.end_headers(); self.wfile.write(out); return
+                me.played += 1
+                if me.how == "breaks" and me.played > 1: return self.send_error(503)
+                me.on += 1; t, sent, sound = time.time(), 0, HUSH if me.how == "hush" else MP3
+                try:
+                    if me.how == "mute": self.connection.recv(1); return
+                    self.send_response(200); self.send_header("Content-Type", "audio/mpeg"); self.end_headers()
+                    while me.how != "breaks" or time.time() < t + 4:
+                        if sent < (time.time() - t + 1.5) * len(sound): self.wfile.write(sound[sent % len(sound):][:500]); sent += len(sound[sent % len(sound):][:500])
+                        else: time.sleep(0.02)
+                except OSError: pass
+                finally: me.on -= 1
+        s = ThreadingHTTPServer(("127.0.0.1", 0), Web); s.daemon_threads = True; threading.Thread(target=s.serve_forever, daemon=True).start(); self.at = f"http://127.0.0.1:{s.server_port}"
+    kept = lambda self, url=None: {"with": {"id": "00000000-0000-4000-8000-000000000001", "name": "CBC Radio One", "url": url or self.at + "/live", "country": "CA", "codec": "MP3", "kbps": 128}}
+
+
+class Waker(Clock):
+    def __init__(self, port, how, **more):
+        self.script = []; self.station = Station(how); radio = tempfile.mktemp()
+        super().__init__(port, lambda service, j: self.script.pop(0) if self.script else text("Fine."), HASSMIC_RADIO_DIRECTORY=self.station.at, HASSMIC_RADIO_MUSIC=radio, HASSMIC_RADIO_BACKOFF_MS="200", HASSMIC_LOG_TOPICS="all", **more); self.radio = radio
+    def say(self, words, name, **args): self.script[:] = [use(name, **args)]; self.ask(words); return json.loads(self.asked()[1]["messages"][-1]["content"][0]["content"])
+    heard = lambda self: open(self.radio, "rb").read() if os.path.exists(self.radio) else b""
+    def level(self): d = self.heard(); a = array.array("h", d[len(d) % 4:][-24000:]); return math.sqrt(sum(x * x for x in a) / len(a)) if a else 0
+    def when(self, what, after=""):
+        """the second of the hour at which the log first says so"""
+        l = next(l for l in (self.log().split(after, 1)[-1] if after else self.log()).splitlines() if what in l); return int(l[14:16]) * 60 + float(l[17:23])
+
+
+def radio(port):
+    """It wakes with a radio station"""
+    e = Waker(port, "plays")
+    try:
+        at = time.strftime("%Y-%m-%dT%H:%M", time.localtime(time.time() + 7200)); a = e.say("Wake me with CBC.", "set_alarm", at=at, play="CBC Radio One"); assert a["set"] and a["wakes_with"] == "CBC Radio One", a
+        assert e.left()[0]["with"]["url"].endswith("/live") and e.say("What is set?", "list_timers")["timers_and_reminders"][0]["wakes_with"] == "CBC Radio One" and not e.station.played
+        a = e.say("Later.", "change_timer", kind="alarm", at=time.strftime("%Y-%m-%dT%H:%M", time.localtime(time.time() + 9000))); assert a["changed"] and e.left()[0]["with"]["name"] == "CBC Radio One", a
+        a = e.say("Wake me with that.", "set_alarm", at=at, play="xyzzy"); assert a["set"] and "tone" in a["wakes_with"] and "no station" in a["why"] and len(e.left()) == 2 and "with" not in e.left()[1], a
+        yield "found when it is set, its name told then, and kept when the time changes; one that is not there: an alarm all the same, and it says so"
+        e.main(10); t = e.left()[0]; t["due"] = int(time.time()) + 4; e.stop(signal.SIGKILL); e.station.asked.clear(); e.write("direct-timers.json", json.dumps([t])); e.start(); e.until(e.rings, "the ring"); e.until(lambda: e.station.on == 1 and len(e.heard()) > 60000, "the station")
+        assert not [q for q in e.station.asked if "name" in q] and e.main() == 60, e.main(); soft = e.level(); time.sleep(8); assert 0 < soft and e.level() > soft * 1.3, (soft, e.level())
+        time.sleep(3.5); assert not e.loud() and not e.ended() and e.station.on == 1 and e.left()[0]["began"], e.loud()
+        yield "started again before its time: it rings with the station, softly at first, at an alarm's volume, and the tone is not heard"
+        loud = e.level(); e.words = "Is it raining?"; e.seen.clear(); e.room(True); e.proc.send_signal(signal.SIGUSR1); e.until(lambda: e.level() < loud * 0.5, "quieter while the Echo listens"); e.until(lambda: any(s[0] == "heard" for s in e.seen), "the words"); e.room(False); e.until(e.said, "the answer"); e.until(lambda: e.level() > loud * 0.9, "loud again"); assert not e.ended() and not e.loud()
+        yield "a question in between: quieter, and then on"
+        n = len(e.log()); e.say("Snooze.", "ringing", do="snooze"); e.until(lambda: not e.station.on, "the station's end"); e.until(lambda: e.main() == 10, "the volume of before"); time.sleep(1); assert not e.loud() and e.left()[0]["snoozed"], e.left()
+        t = e.left()[0]; t["snoozed"] = int(time.time()) + 1; e.stop(); e.write("direct-timers.json", json.dumps([t])); e.start(); e.until(lambda: e.station.on == 1 and e.rings() == 2, "it is back"); e.stop(signal.SIGKILL); e.start(); e.until(lambda: e.station.on == 1 and e.rings() == 3, "it plays on after a restart")
+        n = len(e.heard()); e.until(lambda: len(e.heard()) > 60000, "its sound"); e.button(); e.until(lambda: not e.station.on, "the button ends it"); e.until(lambda: not e.left(), "it is over"); time.sleep(1); n = len(e.heard()); e.button(); time.sleep(1); assert len(e.heard()) == n and not e.loud() and not e.station.on
+        yield "snooze ends the station and brings it back, a restart in the middle too; the button ends it for good"
+    except BaseException: print(e.log()[-3000:]); raise
+    finally: e.proc.kill()
+
+
+def falls_back(e, after="", within=11):
+    """the tone rings so soon after the ring began, or after AFTER, and goes on"""
+    e.until(e.loud, "the tone", 30); wait = (e.when("until stopped, peak", "rings (") - e.when(*after or ("rings (",))) % 3600; assert 9 < wait < within + SLOW, (wait, e.log()[-2000:])
+    n = len(e.loud()); time.sleep(2); assert len(e.loud()) > n and not e.ended() and not e.station.on and e.left(), "the tone does not go on, or beside the station"; assert e.main() == 60; e.button(); e.until(lambda: not e.left(), "the button ends it")
+
+
+def nowhere(port):
+    e = Waker(port, "plays", **{})
+    try:
+        e.main(10); e.env["HASSMIC_RADIO_DIRECTORY"] = "http://127.0.0.1:9"; e.plan((3, 1, "", e.station.kept("http://127.0.0.1:9/live"))); falls_back(e)
+        yield "no network at its time: the tone, ten seconds late"
+    except BaseException: print(e.log()[-3000:]); raise
+    finally: e.proc.kill()
+
+
+def mute(port):
+    e = Waker(port, "mute")
+    try:
+        e.main(10); e.plan((3, 1, "", e.station.kept())); e.until(lambda: e.station.on, "the connection"); falls_back(e)
+        yield "a station that connects and sends nothing: the tone"
+    except BaseException: print(e.log()[-3000:]); raise
+    finally: e.proc.kill()
+
+
+def hush(port):
+    e = Waker(port, "hush")
+    try:
+        e.main(10); e.plan((3, 1, "", e.station.kept())); e.until(lambda: len(e.heard()) > 60000, "its silence"); falls_back(e)
+        yield "a station that sends silence: the tone, and not beside it"
+    except BaseException: print(e.log()[-3000:]); raise
+    finally: e.proc.kill()
+
+
+def breaks(port):
+    e = Waker(port, "breaks")
+    try:
+        e.main(10); e.plan((3, 1, "", e.station.kept())); e.until(lambda: len(e.heard()) > 200000 and not e.station.on, "it breaks off"); assert not e.loud(); falls_back(e, ("it dropped",), 14)
+        yield "a station that breaks off after some seconds: the tone"
+    except BaseException: print(e.log()[-3000:]); raise
+    finally: e.proc.kill()
+
+
+def others(port):
+    """What moved, and what else happens while the station plays"""
+    e = Waker(port, "plays")
+    try:
+        e.main(10); e.plan((3, 1, "", e.station.kept("http://127.0.0.1:9/old"))); e.until(lambda: e.station.on == 1 and len(e.heard()) > 60000, "the station at its new address"); assert not e.loud()
+        yield "a station whose address moved since is found again"
+        e.button(); e.until(lambda: not e.left(), "the end"); e.plan((3, 1, "work", e.station.kept()), (0, 6, "")); e.until(lambda: e.station.on == 1, "the station"); e.until(e.loud, "the timer's ring"); e.until(lambda: not e.station.on, "the station gives way"); assert e.left() and not e.log().split("work rings")[-1].count("alarm: off")
+        yield "a timer that ends meanwhile is heard: the tone, for both"
+        e.button(); e.until(lambda: not e.left(), "the end"); n = len(e.loud()); e.plan((3, 1, "work", e.station.kept())); e.until(lambda: e.station.on == 1 and len(e.heard()) > 60000, "the station"); assert "stopped" in json.dumps(e.say("Stop the radio.", "radio", action="stop")); e.until(lambda: len(e.loud()) > n, "the tone", 15); assert e.left()
+        yield "who stops only the radio is still woken"
+    except BaseException: print(e.log()[-3000:]); raise
+    finally: e.proc.kill()
+
+
 def stepped(port):
     """The Echo's clock is put right while a timer runs (tests/clockstep.c, as Home Assistant or a time server do)"""
     script = []; step = os.path.join(tempfile.mkdtemp(), "step"); off = [0]; open(step, "wb").write(struct.pack("q", 0))
@@ -250,4 +371,4 @@ def stepped(port):
     finally: e.proc.kill()
 
 
-if __name__ == "__main__": play([rings, quiet, named, snooze, change, missed, clocks, busy, talk, stepped], 26800)
+if __name__ == "__main__": play([rings, quiet, named, snooze, change, missed, clocks, busy, talk, stepped, radio, nowhere, mute, hush, breaks, others], 26800)

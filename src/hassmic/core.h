@@ -290,9 +290,14 @@ void   core_timer_cancelled(const char *id);
  * after it; whatever ends the ring ends this too */
 void   core_ring_says(unsigned rate, const void *pcm, size_t len);
 /* An alarm clock (direct mode), lock held: rings as a finished timer does, and stops by the same, but with stock's alarm tone, for S
- * seconds, and loud enough to wake somebody whatever the volume is, which is as before afterwards.  core_rings: ID rings, one or the other */
-void   core_alarm_rings(const char *id, const char *name, int s);
+ * seconds, and loud enough to wake somebody whatever the volume is, which is as before afterwards.  MUSIC: a music source plays instead of the tone,
+ * if it does: core_ring_music.  core_rings: ID rings, one or the other */
+void   core_alarm_rings(const char *id, const char *name, int s, int music);
 int    core_rings(const char *id);
+/* The music that is an alarm's sound (core_alarm_rings), any thread, no lock: what its samples are multiplied by now, or -1: it is not any more,
+ * the ring is over or rings by its tone, and the source ends.  SOUND: some was just played.  Ten seconds without any, at the beginning or later, and
+ * it rings by its tone, whatever became of the source: nobody has to say that it failed */
+float  core_ring_music(int sound);
 /* Running timers (lock held): Home Assistant's started and updated events (a pause, a resume, time added) with the
  * seconds left, so the Echo can say which ends next; finished and cancelled ones go, and so does one Home Assistant
  * never finished (it restarted and forgot it) a while after its end.  core_timer_next: 1 and the one that ends first

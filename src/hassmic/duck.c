@@ -227,11 +227,8 @@ void duck_message(const unsigned char from[8], const char *node, const unsigned 
 static atomic_int rings;
 void duck_ring(int on) { atomic_store(&rings, on); }
 
-int duck_active(void)
-{
-    if (core_state() != IDLE || atomic_load(&rings)) return 1;
-    return atomic_load(&on) && mono_ms() < atomic_load(&until);
-}
+int duck_asked(void) { return core_state() != IDLE || (atomic_load(&on) && mono_ms() < atomic_load(&until)); }
+int duck_active(void) { return atomic_load(&rings) || duck_asked(); }
 
 #define FADE_MS 20000
 #define TAIL_MS 2000                        /* still silent after the end: what plays takes a moment to hear of its pause */

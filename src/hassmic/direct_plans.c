@@ -3,7 +3,8 @@
  * It is kept here and in state/direct-timers.json, by the wall clock, so that a restart or a power cut
  * loses none.  A timer rings as Home Assistant's do (core_timer_running, core_timer_finished): the ring's animation,
  * "stop", the button and the screen are main.c's.  So does an alarm (core_alarm_rings), which stays in the file until its ring
- * was ended, with the time that began, so a restart in the middle of it rings on for the rest; it needs no network, no AI and no voice.  One with a name says it first, if its sound is there in time (names).  A reminder is spoken, a routine is a question
+ * was ended, with the time that began, so a restart in the middle of it rings on for the rest; it needs no network, no AI and no voice.  Its sound may be a
+ * radio station, found when it was set: that needs a network, so where it does not play, the alarm rings by its tone (core_ring_music).  One with a name says it first, if its sound is there in time (names).  A reminder is spoken, a routine is a question
  * kept for later: the AI is asked it when its time comes. */
 #include "direct_plans.h"
 #include <errno.h>
@@ -18,6 +19,7 @@
 #include "core.h"
 #include "direct_own.h"
 #include "direct_buf.h"
+#include "direct_radio.h"
 #include "statefile.h"
 
 /* ---------------------------------------------------------------- the time */
@@ -62,8 +64,8 @@ static const struct kind { const char *name; int rings, ring_s, on_s, late_s, ti
     [ITEM_NOTE] = { .words = OWN_NONE },
 };
 /* DAYS: it comes again on these, a bit each, 0 not; at MINUTE of the day, which DUE is not on a day whose clocks skip it.  SNOOZED: rings then
- * instead, 0 not; DUE stays, for the next day.  BEGAN: when its ring did, 0 not yet.  RINGS: main.c has it now (not saved) */
-struct item { int number; enum item_kind kind; int days, minute; unsigned total; time_t due, snoozed, began; int rings, home; char text[400]; };       /* alerts and notes have numbers below 0, and are due at 0.  home: set through an AI at home (talk_may) */
+ * instead, 0 not; DUE stays, for the next day.  BEGAN: when its ring did, 0 not yet.  RINGS: main.c has it now (not saved).  WITH: an alarm's station, without an id its tone */
+struct item { int number; enum item_kind kind; int days, minute; unsigned total; time_t due, snoozed, began; int rings, home; char text[400]; struct tune with; };       /* alerts and notes have numbers below 0, and are due at 0.  home: set through an AI at home (talk_may) */
 static struct item items[ITEMS_MAX + ASIDE_MAX]; static int nitems, last_number, last_aside, loaded;     /* items_lock; core_lock may be taken under it, never the other way */
 static pthread_mutex_t items_lock = PTHREAD_MUTEX_INITIALIZER;
 static struct plans_hooks hook;
@@ -84,7 +86,7 @@ static int save(void)
         struct item *t = &items[i];
         if (!own(t)) continue;
         putf(&b, "%s\n{\"number\":%d,\"reminder\":%d,\"days\":%d,\"minute\":%d,\"total\":%u,\"due\":%lld,\"snoozed\":%lld,\"began\":%lld,\"home\":%d,\"text\":", n++ ? "," : "", t->number, t->kind, t->days, t->minute, t->total, (long long)t->due, (long long)t->snoozed, (long long)t->began, t->home);
-        put_json(&b, t->text); puts_(&b, "}");
+        put_json(&b, t->text); if (t->with.id[0]) { puts_(&b, ",\"with\":"); radio_put(&b, &t->with); } puts_(&b, "}");
     }
     puts_(&b, "]\n"); path(p, sizeof p);
     if (!b.bad) rc = statefile_write(p, 0600, b.p, b.n);
@@ -94,10 +96,10 @@ static int save(void)
 }
 static void load(void)
 {
-    char p[300], *t = malloc(65536); FILE *f; struct json j = { 0 };
+    enum { FILE_MAX = 1 << 18 }; char p[300], *t = malloc(FILE_MAX); FILE *f; struct json j = { 0 };       /* (40 of them, each with a text and a station) */
     path(p, sizeof p);
     if (t && (f = fopen(p, "r"))) {
-        size_t n = fread(t, 1, 65535, f); t[n] = 0; fclose(f);
+        size_t n = fread(t, 1, FILE_MAX - 1, f); t[n] = 0; fclose(f);
         if (!json_parse(&j, t, n)) JSON_EACH(&j, 0, k) {
             struct item *i = &items[nitems];
             if (owns() == ITEMS_MAX) break;
@@ -105,6 +107,7 @@ static void load(void)
             i->total = (unsigned)json_int(&j, json_get(&j, k, "total"), 0); i->home = json_int(&j, json_get(&j, k, "home"), 0) != 0;
             i->due = (time_t)json_int(&j, json_get(&j, k, "due"), 0); json_str(&j, json_get(&j, k, "text"), i->text, sizeof i->text);
             if (i->number <= 0 || i->due <= 0) continue;
+            if (!radio_get(&j, json_get(&j, k, "with"), &i->with)) memset(&i->with, 0, sizeof i->with);
             struct tm tm; local_time(i->due, &tm); i->snoozed = (time_t)json_int(&j, json_get(&j, k, "snoozed"), 0); i->began = (time_t)json_int(&j, json_get(&j, k, "began"), 0);
             int old = (int)json_int(&j, json_get(&j, k, "repeat"), 0);      /* (until December 2026: 1 daily, 2 on weekdays, 3 weekly) */
             i->days = (int)json_int(&j, json_get(&j, k, "days"), old == 1 ? EVERY_DAY : old == 2 ? WORK_DAYS : old == 3 ? 1 << tm.tm_wday : 0) & EVERY_DAY;
@@ -236,7 +239,8 @@ static void *watch(void *arg)
             if (!late && k->rings == RINGS_ON) {
                 items[i].rings = 1;
                 if (!t.began) { t.began = items[i].began = now; changed = 1; }
-                pthread_mutex_lock(&core_lock); core_alarm_rings(id, t.text[0] ? t.text : "Alarm", (int)(t.began + k->on_s - now)); pthread_mutex_unlock(&core_lock);
+                pthread_mutex_lock(&core_lock); core_alarm_rings(id, t.text[0] ? t.text : "Alarm", (int)(t.began + k->on_s - now), t.with.id[0] != 0); pthread_mutex_unlock(&core_lock);
+                if (t.with.id[0]) radio_wake(&t.with);
                 continue;
             }
             over(i--, now); changed = 1;
@@ -330,6 +334,7 @@ static void list_put(struct buf *b, const char *kind, int but)
         putf(b, "%s{\"number\":%d,\"kind\":\"%s\",\"text\":", n++ ? "," : "", t->number, kinds[t->kind].name); put_json(b, t->text);
         puts_(b, ",\"at\":"); when(b, at(t));
         if (t->rings) puts_(b, ",\"rings_now\":true"); else if (t->snoozed) puts_(b, ",\"snoozed\":true");
+        if (t->with.id[0]) { puts_(b, ",\"wakes_with\":"); put_json(b, t->with.name); }
         if (t->kind) { puts_(b, ",\"repeat\":"); again(b, t->days); puts_(b, "}"); }
         else putf(b, ",\"left\":\"%ld h %ld min %ld s\"}", left / 3600, left % 3600 / 60, left % 60);
     }
@@ -397,17 +402,23 @@ static const char *time_of(const struct json *j, int a, struct item *t)
     if (t->days && (t->due <= now || !(t->days >> tm.tm_wday & 1))) t->due = following(t, now);
     return NULL;
 }
-static void set(const struct json *j, int a, enum item_kind kind, int home, struct buf *b)     /* all that has a time of day */
+static void set(const struct json *j, int a, enum item_kind kind, int home, const struct limit *l, struct buf *b)     /* all that has a time of day */
 {
-    struct item t = { .kind = kind, .home = home }; const char *why;
+    struct item t = { .kind = kind, .home = home }; const char *why, *silent = NULL; char play[100];
     text_of(j, json_get(j, a, kind == ITEM_ALARM ? "label" : "text"), t.text, kind == ITEM_ALARM ? 60 : sizeof t.text);
     if (kind != ITEM_ALARM && !t.text[strspn(t.text, " ")]) { no(b, "what should be said?"); return; }
     if (kind == ITEM_REMINDER && json_bool(j, json_get(j, a, "carry_out"), 0)) t.kind = ITEM_ROUTINE;
     if ((why = time_of(j, a, &t))) { no(b, why); return; }
-    if (add(&t, b)) { putf(b, "{\"set\":true,\"number\":%d,\"repeat\":", t.number); again(b, t.days); puts_(b, ",\"at\":"); when(b, t.due); others(&t, b); }
+    text_of(j, kind == ITEM_ALARM ? given(j, a, "play") : -1, play, sizeof play);
+    if (play[0] && (silent = radio_find(play, l, &t.with))) memset(&t.with, 0, sizeof t.with);      /* (an alarm all the same) */
+    if (!add(&t, b)) return;
+    putf(b, "{\"set\":true,\"number\":%d,\"repeat\":", t.number); again(b, t.days); puts_(b, ",\"at\":"); when(b, t.due);
+    if (t.with.id[0]) { puts_(b, ",\"wakes_with\":"); put_json(b, t.with.name); }
+    if (silent) { puts_(b, ",\"wakes_with\":\"the alarm tone, not the radio\",\"why\":"); put_json(b, silent); }
+    others(&t, b);
 }
-void plans_reminder(const struct json *j, int a, int home, struct buf *b) { set(j, a, ITEM_REMINDER, home, b); }
-void plans_alarm(const struct json *j, int a, struct buf *b) { set(j, a, ITEM_ALARM, 0, b); }
+void plans_reminder(const struct json *j, int a, int home, struct buf *b) { set(j, a, ITEM_REMINDER, home, NULL, b); }
+void plans_alarm(const struct json *j, int a, const struct limit *l, struct buf *b) { set(j, a, ITEM_ALARM, 0, l, b); }
 void plans_list(struct buf *b)
 {
     pthread_mutex_lock(&items_lock); puts_(b, "{\"timers_and_reminders\":"); list_put(b, NULL, 0); puts_(b, "}"); pthread_mutex_unlock(&items_lock);
@@ -456,7 +467,7 @@ int plans_page(const char *args, char *err, size_t cap)
     snprintf(err, cap, "bad request");
     if (!json_parse(&j, args, strlen(args)) && json_type(&j, 0) == J_OBJ) {
         if (json_get(&j, 0, "number") >= 0) plans_change(&j, 0, 0, &b);
-        else set(&j, 0, json_bool(&j, json_get(&j, 0, "alarm"), 0) ? ITEM_ALARM : ITEM_REMINDER, 0, &b);
+        else set(&j, 0, json_bool(&j, json_get(&j, 0, "alarm"), 0) ? ITEM_ALARM : ITEM_REMINDER, 0, NULL, &b);
         if (!b.bad && !json_parse(&r, b.p, b.n)) { int e = json_get(&r, 0, "error"); if (e < 0) { err[0] = 0; rc = 0; } else json_str(&r, e, err, cap); }
     }
     json_free(&j); json_free(&r); buf_free(&b);

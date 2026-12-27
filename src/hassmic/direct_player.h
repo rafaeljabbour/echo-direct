@@ -18,6 +18,7 @@ struct tune {
 /* Who a list is from */
 struct tune_source {
     int live;                               /* 1: a station, or a sound made here; 0: files, with a place and an end */
+    int wakes;                              /* it is an alarm's sound (core_ring_music), and ends with that */
     void (*began)(const struct tune *t);    /* may be NULL.  its first sound; the player's thread, which must not wait */
     void (*left)(const struct tune *t, int ended);      /* may be NULL.  a file: T->at is where it stopped, or passes, once a minute; the same thread */
     void (*make)(const struct tune *t, int first, int16_t *o, int n);      /* NULL, or nothing is fetched: the next N samples, mono, at NOISE_RATE; the same thread.  FIRST: it begins */

@@ -19,6 +19,7 @@ void duck_won(int round);
 void duck_message(const unsigned char from[8], const char *node, const unsigned char *p, size_t n);
 /* The music goes down now: our own run, our round, a ring, or another Echo answering what we heard too.  Any thread, no lock */
 int  duck_active(void);
+int  duck_asked(void);                          /* the same, but for a ring */
 /* The music's sleep timer: whatever plays fades out over the last seconds and is paused SECS from now (0: no more). duck_sleep_over: once
  * 1, when it is to be paused (main.c).  Any thread, no lock */
 void duck_sleep(int secs);

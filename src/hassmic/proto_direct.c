@@ -739,9 +739,9 @@ void direct_start(void)
     pthread_detach(t);
     if (!conf_load()) { zone_tell(); own_set(); mcp_fresh(&conf); models_look(0); peers_fresh(1); wake_apply(); }        /* (said at once what is wrong with it) */
     conf_free();
+    radio_begin();                          /* before what has a time: an alarm that rang before a restart rings on, perhaps with a station */
     tools_start(&(struct tool_hooks){ { due, name_voice, name_first }, speech_choice, services_tell });
     sense_start();
-    radio_begin();
     mass_start();                           /* music by name, once the page has its address (direct_music.c); no session without */
     update_start(NULL, UPDATE_RELEASE, 24 * 3600);          /* it offers a new version on the page, and installs none by itself */
     pthread_mutex_lock(&core_lock);

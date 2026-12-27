@@ -248,15 +248,13 @@ static void early_words(const int16_t *pcm, size_t n, int follow)
 }
 
 /* Nothing was said in PCM after FROM, where a pause had lasted for PAUSE, softly neither (the talker's frames, which end a pause, are the loud ones): its
- * loudest tenth of a second is no more than 4 dB above the quietest one since the pause began, or more than 25 dB under the talker's loudest.  Above the quietest
- * since the pause, not of the whole: the gain goes up while somebody speaks lower than the wake word was said, and the room's noise with it (micgain.c; 6 dB lower:
- * 25 of 77 early words were lost by that).  What is digital silence tells nothing of the room: the Echo put it there itself.  Under the talker: in a quiet room
- * a breath, a word's echo and the room's own ups and downs stand 4 dB over its quietest tenth every other time, and no word does that so far down (a real Echo
- * dropped the early words of 55 spoken requests in 118 for it, 2026-12-27; of ten more, the four it dropped had 26 to 30 dB).  The number is from 459 recorded
- * requests with their own quiet and 489 with a room's noise 20 dB under them (finished-trial.md's; micend.c and micgain.c as here): the early words count in
- * 92 % and 81 % of them when nothing more was said, without it in 55 % and 80 %.  Of softer last words 0.45 s after them, 14 dB down, 69 % and 70 % are found,
- * two in three as before in the noise; with 24 dB it is 63 %, with 26 dB a real Echo's fourth is not let through for sure.  HOW, for the log: how loud what
- * was heard after it was, over the room and under the talker, and whether it began or ended there */
+ * loudest tenth of a second is no more than 4 dB above the quietest one since the pause began, or more than 24 dB under the talker's loudest in the second before
+ * it.  Above the quietest since the pause, not of the whole: the gain goes up while somebody speaks lower than the wake word was said, and the room's noise with
+ * it (micgain.c).  What is digital silence tells nothing of the room: the Echo put it there itself.  Under the talker: in a quiet room a breath, a word's echo and
+ * the room's own ups and downs stand 4 dB over its quietest tenth every other time, and no word is that far down.  The talker of the last second, not of the
+ * whole: a wake word said louder than the request is no measure of its last word.  On 459 recorded requests the early words count in 87 % when nothing more was
+ * said (55 % without the second bound), and a last word 14 dB down is found in 84 %.  HOW, for the log: how loud what was heard after it was, over the room and
+ * under that talker, and whether it began or ended there */
 static int hushed(const int16_t *pcm, size_t from, size_t n, char how[120])
 {
     enum { STEP = MIC_RATE / 100, TENTH = 10 }; double step[TENTH] = { 0 }, sum, low = 1e18, high = 0, top = 1; size_t low_at = 0, high_at = 0;
@@ -265,14 +263,14 @@ static int hushed(const int16_t *pcm, size_t from, size_t n, char how[120])
         double p = 0; for (size_t i = k * STEP; i < (k + 1) * STEP; i++) p += (double)pcm[i] * pcm[i];
         step[k % TENTH] = p; if (k + 1 < TENTH) continue;
         int heard = 1; sum = 0; for (int i = 0; i < TENTH; i++) { sum += step[i]; heard &= step[i] > 0; }
-        if (sum > top) top = sum;
+        if (sum > top && (k + 1 - TENTH) * STEP < from && (k + 1 - TENTH) * STEP + MIC_RATE >= from) top = sum;
         if (heard && sum < low && (k + 1 - TENTH + PAUSE) * STEP >= from) { low = sum; low_at = k; }
         if ((k + 1 - TENTH) * STEP >= from && sum > high) { high = sum; high_at = k; }
     }
     low += STEP * TENTH;                    /* (one unit each: hardly more than digital silence) */
     snprintf(how, 120, "%.0f dB over the quietest tenth of a second, %zu ms %s it, %.0f dB under the talker", 10 * log10(high / low + 1e-9), (high_at > low_at ? high_at - low_at : low_at - high_at) * 10,
              high_at > low_at ? "after" : "before", 10 * log10(top / (high + 1)));
-    return high <= 2.5 * low || high * 316 < top;
+    return high <= 2.5 * low || high * 251 < top;
 }
 
 /* ---------------------------------------------------------------- an answer's times, who heard it too, and what is learned of it */

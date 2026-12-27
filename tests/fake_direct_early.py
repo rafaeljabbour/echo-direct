@@ -5,7 +5,7 @@ import array, math, os, random, re, signal, sys, tempfile, time, wave
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from esphome_common import tls_files
 from fake_direct_faults import SPEECH, Echo, now, play, text
-from webclient import CHECKED
+from webclient import CHECKED, cap_pos
 
 heard = lambda echo: [s for s in list(echo.seen) if s[0] == "heard"]
 question = lambda request: request["messages"][-1]["content"]
@@ -189,6 +189,23 @@ def breath(port):
     finally: echo.proc.kill()
 
 
+def louder_first(port):
+    """A request that begins much louder than it goes on, and its last word said softly after the pause: 21 dB under what was said in the second before it"""
+    echo = Echo(port, lambda service, j: text("Fine.")); n = numbered(echo, 0.2); dice = random.Random(3)
+    try:
+        echo.stop(); echo.write("config", "even_volume=off\nwake_sound=off\nlog_requests=on\n"); echo.start()
+        loud = lambda i: 438 if i < 1600 else 146 if i < 24000 else 13 if 25280 <= i < 33280 else 0
+        sound = array.array("h", (round(loud(i) * math.sin(i * 0.15) + dice.gauss(0, 1.6)) for i in range(64000))).tobytes()
+        echo.room(False); time.sleep(0.5); echo.proc.send_signal(signal.SIGUSR1); time.sleep(0.4)
+        at = (cap_pos(echo.proc.pid, echo.f("cap.raw")) // 2 + 8000) % 64000 * 2           # it begins half a second from now, wherever the microphone is in its four seconds
+        with open(echo.f("cap.raw"), "r+b") as g: g.write(sound[len(sound) - at:] + sound[:len(sound) - at])
+        echo.until(echo.said, "an answer"); why = re.search(r"do not count: something was heard after it \(\d+ dB over the quietest tenth of a second, \d+ ms (?:after|before) it, (\d+) dB under the talker\)", echo.log())
+        assert n[0] == 2 and why and 18 <= int(why[1]) <= 24, (n, echo.log()[-600:])
+        yield f"a last word said softly after a request that began louder: found, {why[1]} dB under the talker of the last second"
+    except BaseException: print(echo.log()[-3000:]); raise
+    finally: echo.proc.kill()
+
+
 def lower(port):
     """A question said 8 dB lower than the last one (the gain starts from that talker), and what is written to flash"""
     echo = Echo(port, lambda service, j: text("Fine.")); n = numbered(echo, 0.2); told = []
@@ -238,4 +255,4 @@ def straight_on(port):
     finally: echo.proc.kill()
 
 
-if __name__ == "__main__": play([pauses, patient, on_the_way, lower, under, straight_on, softly, breath, long, interrupted, endless, slow, lines], 26740)
+if __name__ == "__main__": play([pauses, patient, on_the_way, lower, under, straight_on, softly, breath, louder_first, long, interrupted, endless, slow, lines], 26740)

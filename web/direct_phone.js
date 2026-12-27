@@ -1,7 +1,7 @@
 // The AI page's card "Your phone" (direct_phone.c): texts to it through the app ntfy, and a ring to find it by.  GET /api/phone says of
 // its address only the server.  What the server took is known here; what the phone made of it is not, so the page asks the reader to look.
 
-let phone = null, phoneTimer = null;
+let phone = null, phoneTimer = null, phoneAsked = 0;        // (an answer that a later question overtook is not taken)
 
 const phoneCard = directCard({
   id: 'phone', title: 'Your phone', group: 'does', order: 30, open: false, of: () => dir.certs,
@@ -64,9 +64,11 @@ function phoneForm() {
 }
 
 async function phonePost(body) {
+  phoneAsked++;
   try { phone = (await echo.call('POST', '/api/phone', body)).json(); phoneCard.redraw(); phoneNext(); } catch (e) { toast(errText(e)); }
 }
 async function phoneSave(address) {
+  phoneAsked++;
   phone = (await echo.call('POST', '/api/phone', (ctr) => `save ${hex(seal2(echo.k, ctr, enc.encode(JSON.stringify({ phone: address })), 'hassmic seal 2'))}`)).json();
   dirOpen.set('phone', true); if (phoneCard.el) phoneCard.el.open = true;
   phoneCard.redraw();
@@ -77,8 +79,8 @@ async function phoneOff() {
 }
 // Read when the page opens, then now and then while the card is unfolded, and soon after something was sent
 async function phoneRead() {
-  const sending = phone && phone.last && phone.last.busy;
-  try { phone = (await echo.call('GET', '/api/phone')).json(); phoneCard.redraw(); if (sending && !phone.last.busy && !phone.last.ok) dirRefresh(); } catch (e) { /* the next look */ }
+  const n = ++phoneAsked, sending = phone && phone.last && phone.last.busy;
+  try { const p = (await echo.call('GET', '/api/phone')).json(); if (n === phoneAsked) { phone = p; phoneCard.redraw(); if (sending && !p.last.busy && !p.last.ok) dirRefresh(); } } catch (e) { /* the next look */ }
   phoneNext();
 }
 function phoneNext() {

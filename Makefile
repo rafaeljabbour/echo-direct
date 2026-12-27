@@ -543,9 +543,14 @@ build/fasttime.so: tests/fasttime.c
 	@mkdir -p build
 	cc -O2 -Wall -Wextra -shared -fPIC -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0 $< -o $@ -ldl
 
+# every name hassmic looks up is the test's own server (tests/everyday.py)
+build/onedoor.so: tests/onedoor.c
+	@mkdir -p build
+	cc -O2 -Wall -Wextra -shared -fPIC $< -o $@ -ldl
+
 # What tests/run.py needs built (CI's test job builds exactly this: a stand-in plugin left out of a list of its own
 # there failed five tests on the runner only, where a PC had it from an earlier make host)
-HOST_TESTS := build/hassmic-host build/hassmic-host-screen build/otatool-host build/plugrun-host build/rcpbridge-host build/zigbeed-host build/testwake build/testnet build/testmusic build/testcall build/testreq build/testbutton build/testlisten build/testptp build/fasttime.so build/clockstep.so build/fakeff/libavcodec.so
+HOST_TESTS := build/hassmic-host build/hassmic-host-screen build/otatool-host build/plugrun-host build/rcpbridge-host build/zigbeed-host build/testwake build/testnet build/testmusic build/testcall build/testreq build/testbutton build/testlisten build/testptp build/fasttime.so build/clockstep.so build/onedoor.so build/fakeff/libavcodec.so
 host-tests: $(HOST_TESTS)
 host: $(HOST_TESTS) $(OUT)/hassmic-qemu
 

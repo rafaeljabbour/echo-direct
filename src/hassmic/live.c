@@ -446,19 +446,20 @@ static long did(const struct job *j, const struct json *a, const char *told, lon
     pthread_mutex_unlock(&mu);
     return at;
 }
-static void run_tool(const struct job *j, const struct limit *l, struct buf *out)
+static int run_tool(const struct job *j, const struct outside *read, const struct limit *l, struct buf *out)      /* as tools_run */
 {
-    struct json a = { 0 };
+    struct json a = { 0 }; int outside = 0;
     if (!j->args) puts_(out, "{\"error\":\"too many tools at once: this one was not run\"}");
     else if (json_parse(&a, j->args, strlen(j->args)) || json_type(&a, 0) != J_OBJ) puts_(out, "{\"error\":\"the arguments were not valid JSON\"}");
     else {
         /* the conversation may end while it runs, and what was said and done is kept at once then (keep) */
         long at = did(j, &a, "{\"error\":\"the conversation ended meanwhile: it may have been done or not\"}", -1);
-        tools_run(j->name, FOR_LIVE, s.lent, &a, 0, s.place, l, out);
+        outside = tools_run(j->name, FOR_LIVE, s.lent, read, &a, 0, s.place, l, out);
         did(j, &a, out->p, at);
     }
     if (out->bad || !out->n) { buf_free(out); puts_(out, "{\"error\":\"no memory\"}"); }
     json_free(&a);
+    return outside;
 }
 struct done { char id[100], name[80]; struct buf out; };
 /* The answers of all the tools that were asked for together; freed here */
@@ -473,6 +474,8 @@ static void tell(struct done *d, int n, int quiet)
 static void *hands(void *arg)
 {
     struct job j; struct done *d = NULL; int n = 0, more = 0; struct limit l = { &s.job_stop, 0 }; (void)arg;       /* more: these are not all yet */
+    /* A question is what the user said last, and a round what the AI asks for at once: what one round read (now) holds for the next ones (read), until the user speaks again */
+    struct outside read = { 0 }, now = { 0 }; unsigned turn = 0;
     for (;;) {
         pthread_mutex_lock(&mu);
         s.busy = more;
@@ -483,7 +486,8 @@ static void *hands(void *arg)
         pthread_mutex_unlock(&mu);
         struct buf out = { 0 };
         if (!more) l.end = limit_now() + TOOLS_S * 1000;
-        if (!j.gone) run_tool(&j, &l, &out);
+        if (j.turn != turn) { turn = j.turn; memset(&read, 0, sizeof read); memset(&now, 0, sizeof now); }
+        if (!j.gone && run_tool(&j, &read, &l, &out)) tools_read(&now, j.name);
         free(j.args);
         pthread_mutex_lock(&mu);
         int gone = j.gone || s.job_stop, quiet = s.bye; job_now[0] = 0; s.active = tls_now_ms();
@@ -493,6 +497,7 @@ static void *hands(void *arg)
         else { d = a; a = &d[n++]; a->out = out; snprintf(a->id, sizeof a->id, "%s", j.id); snprintf(a->name, sizeof a->name, "%s", j.name); }
         more = !j.last;
         if (more) continue;
+        read = now;
         tell(d, n, quiet);                  /* (after a goodbye there is nothing more to say) */
         d = NULL; n = 0;
     }

@@ -79,7 +79,7 @@ static int call(const struct json *j, int params, struct buf *b)      /* -1: the
     char name[64], place[100]; struct buf told = { 0 }; struct json t = { 0 }; const struct limit l = { NULL, limit_now() + CALL_MS };
     if (!json_str(j, json_get(j, params, "name"), name, sizeof name) || !tools_have(name, FOR_PROGRAM)) return -1;
     int args = json_get(j, params, "arguments"); direct_place(place, sizeof place);
-    tools_run(name, FOR_PROGRAM, 0, j, json_type(j, args) == J_OBJ ? args : -1, place, &l, &told);
+    tools_run(name, FOR_PROGRAM, 0, NULL, j, json_type(j, args) == J_OBJ ? args : -1, place, &l, &told);
     int no = !told.p || json_parse(&t, told.p, told.n) || json_get(&t, 0, "error") >= 0;
     puts_(b, "\"content\":[{\"type\":\"text\",\"text\":"); put_json(b, told.p ? told.p : ""); puts_(b, "}],\"isError\":"); puts_(b, no ? "true" : "false");
     b->bad |= told.bad; json_free(&t); buf_free(&told);

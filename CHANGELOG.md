@@ -2,6 +2,12 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-26 — Text from outside cannot make an AI change something for good
+
+- **What a connected service or a calendar says can no longer make an AI keep a note, set a routine or change your speech service.** Such text is written by others, and an AI may take a request in it for
+  yours. From then on in that question, the Echo refuses those tools and the tools of other connected services, and the AI asks you to say it again. Timers, plain reminders, lists and your phone work as
+  before, and the next question is free again. What is left is in [SECURITY.md](docs/SECURITY.md#direct-mode-what-an-ai-reads).
+
 ## 2026-12-26 — An AI uses only the tools it was given
 
 - **An AI can use only the tools it was offered for that question.** Until now the Echo also ran a tool that was not on the AI's list, when the AI asked for it by name: one meant for programs only, or one

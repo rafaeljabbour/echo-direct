@@ -928,16 +928,18 @@ static int begin_talk(struct buf *talk, const struct ai_way *way, int earlier, i
     return before;
 }
 /* The tools the AI asked for, run, and added to DID */
-static void use_tools(struct ai_said *s, enum tool_user who, int lent, const char *place, struct buf *did)
+static void use_tools(struct ai_said *s, enum tool_user who, int lent, struct outside *read, const char *place, struct buf *did)
 {
+    struct outside now = *read;             /* what they asked for at once is run alike: none of them was asked for by what another one told */
     const struct limit l = { stopper, question_end - patience(CLOUD_S) };       /* the AI has yet to say what came of it */
     for (int i = 0; i < s->n; i++) {
         struct ai_use *u = &s->use[i]; struct buf told = { 0 }; struct json args = { 0 }; const char *a = u->args[0] ? u->args : "{}";
         if (stop_is(&stop_run)) puts_(&told, "{\"error\":\"the user interrupted\"}");
         else if (json_parse(&args, a, strlen(a)) || json_type(&args, 0) != J_OBJ) puts_(&told, "{\"error\":\"the arguments were not valid JSON\"}");
-        else { tools_run(u->name, who, lent, &args, 0, place, &l, &told); tools_did(did, u->name, &args, 0, told.p); }
+        else { if (tools_run(u->name, who, lent, read, &args, 0, place, &l, &told)) tools_read(&now, u->name); tools_did(did, u->name, &args, 0, told.p); }
         s->own.bad |= told.bad; u->told = told.p; json_free(&args);
     }
+    *read = now;
 }
 
 /* What every AI is told before a question: what always holds, how to talk, what it was asked to remember, the time, the place */
@@ -1000,6 +1002,7 @@ static enum trouble think_as(int route, const struct names *names, void *arg)
     service_url(&conf, route, base, sizeof base); service_key(route, key, sizeof key); catalog_name(id_in_catalog(THINK, route, id), NULL, "effort", usual, sizeof usual);
     conf_str(route, "effort", usual[0] ? usual : at->effort, effort, sizeof effort);
     conf_str(0, "place", "", place, sizeof place);
+    struct outside read = { 0 };            /* by the tools of the rounds before */
     for (int round = 0, more = 1, anew = 1; more && round <= ROUNDS; round++) {
         struct buf b = { 0 }, out = { 0 }; struct json j = { 0 }; struct ai_said s = { 0 };
         const char *e = no & NO_EFFORT ? at->least : effort;
@@ -1041,7 +1044,7 @@ static enum trouble think_as(int route, const struct names *names, void *arg)
             if (of->most || (s.n && of->try_)) answer = strdup("");
             else if (along && spent(of->tell)) answer = strdup("");        /* (nobody hears it) */
             else if (s.n && round < ROUNDS) {
-                use_tools(&s, no & NO_TOOLS ? 0 : of->who, lent, place, did); more = 1;
+                use_tools(&s, no & NO_TOOLS ? 0 : of->who, lent, &read, place, did); more = 1;
                 ai_comma(&talk); put(&talk, s.own.p, s.own.n); way->told(&talk, s.use, s.n); talk.bad |= s.own.bad;
             } else if (s.refused) { char no_[OWN_MAX]; answer = strdup(own_say(no_, sizeof no_, OWN_NO_HELP, NULL, NULL)); }
             else if (s.text.n && s.cut) { cut_short(&s.text); if (!s.text.bad) { answer = s.text.p; s.text = (struct buf){ 0 }; } }

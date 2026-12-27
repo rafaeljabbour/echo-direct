@@ -967,6 +967,30 @@ someone else's native code on the Echo, so what holds it matters:
 
 Not seen on an Echo yet (2026-11-18): the launcher, the users, the filter's ARM program.
 
+## Direct mode: what an AI reads
+
+In direct mode an AI reads text that strangers may have written: what a service under **Connections** answers, and what
+is in a calendar. Such text can ask the AI for something, and an AI may do it. A sentence in its instructions tells it
+not to; that is no limit. The limit is in the tools (`direct_tools.c` `tools_run`):
+
+- Once such text came back in a question, the AI can no longer keep or forget a note, set a routine or give one other
+  words, change where speech is processed, or use the tools of another connected service than the one the text came
+  from. It is told to ask the user to say it again. What it asked for together with the reading is still done, since
+  it could not have seen the text yet.
+- This holds until the next question. In a live conversation, until the user speaks again.
+- A routine is treated the same. Nobody is there to say it again, so it stays undone.
+
+What can still happen:
+
+- The text can make the AI **say** anything, send a text to your phone, set a timer, an alarm or a plain reminder, add
+  to a list, play something, or use more tools of the same connected service. A service that controls your home can so
+  be made to switch something by what one of its own devices or entities is named.
+- The text stays in the conversation for the next questions (five minutes), and there the tools are open again. An AI
+  that kept the request in mind can act on it then, if you ask it anything.
+- The names of radio stations and podcasts are strangers' text too, and are not counted here.
+- An AI service itself sees all you say to it and decides what its AI asks for. This limit does not help against the
+  service, only against what the AI reads.
+
 ## Drop In
 
 A call opens the called Echo's microphone, at once by default. Only a member of the Echo network can ask for one (the

@@ -54,14 +54,15 @@ int held_sit(const char *name, unsigned *turn)
 
 void held_wait(const char *name, unsigned turn, int (*gone)(void *arg), void *arg, struct buf *out)
 {
-    const char *e = getenv("HASSMIC_HELD_WAIT_MS"); long long end = limit_now() + (e ? atoll(e) : WAIT_MS); int n = 0, left = 0;
+    const char *e = getenv("HASSMIC_HELD_WAIT_MS"); long long end = limit_now() + (e ? atoll(e) : WAIT_MS); int n = 0;
     pthread_mutex_lock(&lock);
     struct seat *s = seat_of(name, 0);
-    while (s && s->turn == turn && !left) {
+    while (s && s->turn == turn) {
+        pthread_mutex_unlock(&lock); int left = gone && gone(arg); pthread_mutex_lock(&lock);       /* (first: nothing is given to one that has hung up) */
+        if (left || s->turn != turn) break;
         for (int i = 0; i < ASKS; i++) if (asks[i].state == ASKED && !strcmp(asks[i].name, name)) { if (n++) puts_(out, ","); puts_(out, asks[i].body); asks[i].state = TAKEN; }
         if (n || !gone || limit_now() >= end) { pthread_cond_broadcast(&changed); break; }
         nap(end);
-        pthread_mutex_unlock(&lock); left = gone(arg); pthread_mutex_lock(&lock);
     }
     if (s && s->turn == turn) { s->waits = 0; s->seen = limit_now(); }
     pthread_mutex_unlock(&lock);

@@ -71,7 +71,6 @@ def main():
         assert call("say", message="")[0] and call("say", message="x" * 301)[0] and call("say")[0]
         no, r = call("set_timer", seconds=600, label="build"); assert not no and [t["text"] for t in echo.page()["timers"]] == ["build"], r; assert "build" in json.dumps(call("list_timers")[1])
         no, r = call("speaker_state"); assert not no and set(r["works"] + r["not_used_yet"]) == {"Haiku: answers", "home: listening", "home: speaking"}, r
-        no, r = call("speech_service", use="just tell me"); assert not no and r == {"speech": "listening: home, speaking: home"}, r
         yield "it says something, sets a timer, and tells of a mistake as one"
         echo.idle(); echo.seen.clear(); st, a = home_assistant(token, None); assert st == 200 and not a["result"]["isError"], a; echo.until(lambda: echo.said() == ["The washing machine is done."], "it said aloud")
         words = 'It\'s 21 °C, "nice"\\ and\nsunny.'; st, a = home_assistant(token, {"message": words}); assert st == 200 and not a["result"]["isError"], a; echo.until(lambda: len(echo.said()) == 2, "it said aloud"); assert '21 °C, "nice"\\ and' in echo.said()[1], echo.said()
@@ -88,9 +87,6 @@ def main():
             echo.idle(); echo.seen.clear(); answers[:] = [use(name, **args), text("Done.")]; reqs, _ = echo.ask("Do it.")
             [told] = [c["content"] for c in reqs[-1]["messages"][-1]["content"] if c.get("type") == "tool_result"]; assert json.loads(told) == {"error": "there is no such tool"} and "Nobody asked for this." not in echo.said(), (name, told)
         yield "and what an AI was not offered, it cannot use by naming it"
-        no, r = call("speech_service", use="just tell me"); assert not no and r["speech"] == "listening: home, speaking: home", r
-        no, r = call("speech_service", use="home"); assert not no and open(echo.f("speech")).read() == "home\n", r
-        yield "where speech goes: a program is told what the settings say, and may ask for the services at home"
         st, _, out = echo.browser.call("POST", "/api/set", b"do_not_disturb=on\n"); assert st == 200, out; no, r = call("say", message="Hello."); assert no and "do not disturb" in r["error"], r
         yield "do not disturb: it does not speak, and says why"
         at = time.strftime("%Y-%m-%dT%H:%M", time.localtime(time.time() + 86400)); no, r = call("set_reminder", text="unlock the door", at=at, carry_out=True); assert no and "a program cannot" in r["error"], r

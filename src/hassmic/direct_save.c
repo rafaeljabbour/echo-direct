@@ -1,12 +1,15 @@
 /* The save: what the settings page, another Echo or a program that connects itself sends becomes state/direct.json.  All of it is
  * looked at first, so nothing half or wrong is ever written, and a key that was not typed again stays with its address.  Then what
  * changed is tried once (direct_try.c) */
+#include <ctype.h>
 #include <errno.h>
 #include <pthread.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include <strings.h>
 #include <unistd.h>
+#include "clock.h"
 #include "core.h"
 #include "direct.h"
 #include "direct_buf.h"
@@ -179,11 +182,33 @@ static int put_connections(struct buf *b, const struct json *j, char *err, size_
     return 0;
 }
 
+/* A language as a browser names it, "de", "pt-BR", "zh-Hant-TW", made lower case up to its first hyphen: 1.  It goes into a question to an AI and into an address */
+static int language_ok(char *l)
+{
+    size_t n = strlen(l), first = strcspn(l, "-");
+    for (size_t i = 0; i < n; i++) if (!isalnum((unsigned char)l[i]) && (l[i] != '-' || !i || l[i - 1] == '-' || !l[i + 1])) return 0;
+    for (size_t i = 0; i < first; i++) { if (!isalpha((unsigned char)l[i])) return 0; l[i] = (char)tolower((unsigned char)l[i]); }
+    return n < 20 && (first == 2 || first == 3);
+}
+/* The household's language into LANG: the one sent, else the one saved, which stays.  A home that has none learns the BROWSER's: always at the first save,
+ * which is the setup; later only if nobody chose one for listening either and the browser's country is the home's (ZONE's): a German phone in Germany.  So a
+ * home that works in English does not turn German because a guest's phone saved something, and one that says nothing changes nothing */
+static int household(const struct json *j, int first, const char *zone, char lang[20])
+{
+    char b[20], cc[3], hears[20]; const char *region; const int sent = json_get(j, 0, "language");
+    if (sent < 0) { conf_str(0, "language", "", lang, 20); if (lang[0] && !language_ok(lang)) lang[0] = 0; }
+    else if (conf_take(j, 0, "language", 1, lang, 20) || (lang[0] && !language_ok(lang))) return -1;
+    if (lang[0] || sent >= 0 || conf_take(j, 0, "browser", 1, b, sizeof b) || !b[0] || !language_ok(b)) return 0;
+    conf_take(j, json_get(j, 0, "listen"), "language", 0, hears, sizeof hears);
+    if (first || (!hears[0] && (region = strrchr(b, '-')) && strlen(region + 1) == 2 && clock_zone_country(zone, cc) && !strcasecmp(region + 1, cc))) memcpy(lang, b, 20);
+    return 0;
+}
+
 #define ZONE_SET "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789/_+-"
 static int colour_ok(const char *c) { return !c[0] || (c[0] == '#' && strlen(c) == 7 && strspn(c + 1, "0123456789abcdefABCDEF") == 6); }
 static int save(const char *text, int theirs, char *err, size_t cap)       /* THEIRS: another Echo's, not begun from what is saved here */
 {
-    struct json j = { 0 }; struct buf b = { 0 }, own = { 0 }; struct use u[USES]; use_id old[USES]; int nold; char p[300], sys[4096], v[64], rev[20], had[20]; int n = 0, nn = 0, wakes = 0, rc = -1; static char names[ROUTES_MAX * NAMES_MAX + 1][64];
+    struct json j = { 0 }; struct buf b = { 0 }, own = { 0 }; struct use u[USES]; use_id old[USES]; int nold; char p[300], sys[4096], v[64], rev[20], had[20], lang[20]; int n = 0, nn = 0, wakes = 0, rc = -1; static char names[ROUTES_MAX * NAMES_MAX + 1][64];
     err[0] = 0;
     if (json_parse(&j, text, strlen(text)) || json_type(&j, 0) != J_OBJ) { json_free(&j); snprintf(err, cap, "not understood"); return -1; }
     state_path(p, sizeof p, "direct.json"); const int first = access(p, F_OK) != 0;
@@ -222,6 +247,8 @@ static int save(const char *text, int theirs, char *err, size_t cap)       /* TH
     }
     if (conf_take(&j, 0, "zone", 1, v, sizeof v) || strspn(v, ZONE_SET) != strlen(v)) { snprintf(err, cap, "that is not a time zone"); goto out; }
     if (v[0]) put_pair(&b, "zone", v);
+    if (household(&j, first, v, lang)) { snprintf(err, cap, "that is not a language: two letters, such as de or pt-BR"); goto out; }
+    if (lang[0]) put_pair(&b, "language", lang);
     if (conf_take(&j, 0, "place", 0, sys, 100)) { snprintf(err, cap, "the town is too long"); goto out; }
     if (sys[0]) put_pair(&b, "place", sys);
     int ring = json_get(&j, 0, "ring");

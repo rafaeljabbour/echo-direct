@@ -314,9 +314,10 @@ static void learn(void)
 /* The usual AI translates them, while nobody talks, a few at a time (direct_own.c).  A request ends that: a computer at home does one thing at a time */
 #define OWN_ONCE 15                         /* sentences for one answer: half a minute at most, as any answer has.  Fewer after a failure, so one that an AI does not take holds up no other */
 #define OWN_AGAIN_S 60                      /* after a failure; twice as long after each */
-struct own_now own_now;    /* core_lock.  hears: the language that the settings give for listening */
+struct own_now own_now;    /* core_lock.  hears: the language that the settings give: the household's, else the one for listening */
 
-/* Which language: the one set for listening, else the one spoken here (settings.c SPEECH_LANG, or the time zone's).  The latter knows the country as well */
+/* Which language: the household's (direct_save.c: the page's "language"), else the one set for listening, else the one spoken here (settings.c SPEECH_LANG, or
+ * the time zone's).  The last knows the country as well */
 static int own_look(void)                   /* how many sentences are missing */
 {
     char set[20], here[20]; core_speech_locale(here, sizeof here);
@@ -326,7 +327,9 @@ static int own_look(void)                   /* how many sentences are missing */
 }
 void own_set(void)                    /* the settings (conf) are new */
 {
-    char set[20]; conf_str(json_get(&conf, 0, "listen"), "language", "", set, sizeof set);
+    char set[20], home[20]; conf_str(json_get(&conf, 0, "listen"), "language", "", set, sizeof set);
+    if (conf_str(0, "language", "", home, sizeof home)[0]) memcpy(set, home, sizeof set);
+    if (direct_running()) core_household(home);         /* the screen's date and the wake word's sounds go by it too (main.c speech_locale) */
     pthread_mutex_lock(&core_lock); memcpy(own_now.hears, set, sizeof set); own_now.tries = 0; own_now.next = 0; pthread_mutex_unlock(&core_lock);
     own_look();
 }

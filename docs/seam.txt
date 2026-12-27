@@ -93,6 +93,7 @@ main.c core_call_status
 main.c core_dnd
 main.c core_end_of_request
 main.c core_error
+main.c core_household
 main.c core_link
 main.c core_lux
 main.c core_may_stop

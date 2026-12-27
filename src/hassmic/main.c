@@ -2642,7 +2642,20 @@ static int align_lang(const char *loc)
     return 0;
 }
 
-/* The language spoken here, as a locale: the page's speech_language, else the time zone Home Assistant gave where it is
+/* The household's language, "de-AT" or "tr", "" none: where the Echo has no Home Assistant to learn the place from, direct mode's page
+ * says what its browser speaks (direct_save.c).  Any thread */
+static char household[20]; static pthread_mutex_t household_mu = PTHREAD_MUTEX_INITIALIZER;
+void core_household(const char *language)
+{
+    pthread_mutex_lock(&household_mu);
+    int new = strncmp(household, language, sizeof household - 1) != 0;
+    if (new) snprintf(household, sizeof household, "%s", language);
+    pthread_mutex_unlock(&household_mu);
+    if (new) screen_language_changed();
+}
+
+/* The language spoken here, as a locale: the page's speech_language, else the household's as it is (core_household; for the aligner as a
+ * language picked), else the time zone Home Assistant gave where it is
  * known (clock.c clock_zone: the Wi-Fi's country's, or the one set; a German speaker's "Alexa" with the English wake word is found far better with German sounds,
  * settings.c SPEECH_LANG), else the word's own ("computer-en-US"); "" when none of them says.  A language picked on the
  * page in the zone's variety of it where the zone has one (en in London: en-GB).  For the aligner (aligner 1) a
@@ -2691,8 +2704,13 @@ static void speech_locale(const struct core_wake_word *w, int aligner, char *out
         { "Europe/Chisinau", "ro-RO" }, { "Europe/Tiraspol", "ro-RO" },
         { "Europe/London", "en-GB" }, { "Europe/Dublin", "en-GB" }, { "Australia/", "en-AU" }, { "Asia/Kolkata", "en-IN" },
         { "Asia/Calcutta", "en-IN" }, { "Canada/", "en-CA" }, { "America/", "en-US" }, { "US/", "en-US" } };
-    const char *l = settings_speech_language(), *zl = NULL; char zone[100]; size_t ln = strlen(l);
+    const char *l = settings_speech_language(), *zl = NULL; char zone[100], home[20]; size_t ln = strlen(l);
     out[0] = 0;
+    if (!ln) {
+        pthread_mutex_lock(&household_mu); memcpy(home, household, sizeof home); pthread_mutex_unlock(&household_mu);
+        if (home[0] && !aligner) { snprintf(out, cap, "%s", home); return; }
+        home[strcspn(home, "-")] = 0; l = home; ln = strlen(l);
+    }
     clock_zone(zone, sizeof zone);
     for (size_t i = 0; zone[0] && !zl && i < sizeof zones / sizeof *zones; i++) {
         size_t zn = strlen(zones[i][0]);

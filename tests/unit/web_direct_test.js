@@ -9,7 +9,7 @@ const read = (n) => fs.readFileSync(path.join(__dirname, '../../web', n), 'utf8'
 const OPENAI = 'https://api.openai.com/v1', HOME = 'http://192.168.1.20:8790/v1', GEMINI = 'https://generativelanguage.googleapis.com/v1beta/openai';
 const values = {}, kept = {}, listeners = {}, calls = [], timers = []; let answer = null;
 const ctx = vm.createContext({
-  console, Intl, URL, crypto, btoa, Uint8Array, setInterval: () => 0, clearTimeout: () => {}, setTimeout: (f, ms) => { timers.push(ms); return 0; },
+  console, Intl, URL, crypto, btoa, Uint8Array, navigator: { language: 'de-AT', languages: ['de-AT', 'de', 'en-US', 'en'] }, setInterval: () => 0, clearTimeout: () => {}, setTimeout: (f, ms) => { timers.push(ms); return 0; },
   window: { addEventListener: () => {} }, document: { hidden: false, addEventListener: (n, f) => { listeners[n] = f; } },
   h: (tag, attrs, ...kids) => ({ tag, attrs, kids: kids.flat(Infinity), text: kids.flat(Infinity).filter((k) => k != null && k !== false).map((k) => (typeof k === 'object' ? k.text : String(k))).join('') }),
   titled: (title, ...rows) => ({ tag: 'div', attrs: {}, kids: rows.flat(Infinity), text: title }), settingValue: (n) => values[n], toast: () => {}, errText: String, icon: () => null, directHomePaint: () => {}, store: (k, v) => (v === undefined ? kept[k] : void (kept[k] = v)), renderTop: () => {}, paintStatus: () => {}, state: { direct: true }, curPage: 'overview',
@@ -86,10 +86,14 @@ async function main() {
   values.mute = true; assert.deepEqual([look(ready).cls, look(ready).title], ['bad', 'Not ready']); delete values.mute; delete values.online_updates; assert.deepEqual([...(look(ready), run('directMark()'))], ['ok', 'Answers directly']);
   assert.equal(look(all(ai(works, { goes_to: 'https://api.anthropic.com/v1' }), none, none)).title, 'Almost there'); assert.equal(run('homeMissing()').length, 1);
 
-  // the Echo's own sentences: a word on them where another language than English is spoken
-  const own = (o) => { ctx.d = { ...all(ai(works), part(works, { now: { model: 'm' } }), part(works, { now: { model: 'm', voice: 'v' } })), own: o }; run('have(d)'); return run('dirOwnSays()'); };
-  assert.equal(own({ language: '', state: 'ready' }), null); assert.equal(own({ language: 'pt-BR', state: 'ready' }), 'What the Echo says by itself is in Portuguese too'); assert.match(own({ language: 'ar', state: 'preparing' }), /being translated into Arabic$/);
-  assert.match(own({ language: 'x?', state: 'failed' }), /into x\? yet: the rest stays in English/); assert.match(run("dirSpeechRow('speak').text"), /stays in English/); assert.doesNotMatch(run("dirSpeechRow('listen').text"), /English/);
+  // the Echo's own sentences: what they are, how far their translation is, and the household's language to choose: the one of now, this browser's, English, another
+  const own = (o, more) => { ctx.d = { ...all(ai(works), part(works, { now: { model: 'm' } }), part(works, { now: { model: 'm', voice: 'v' } }), more), own: o }; run('have(d)'); return run('dirOwnSays()'); };
+  assert.equal(own({ language: '', state: 'ready' }), 'Timers, reminders and when something is wrong.'); assert.match(own({ language: 'pt-BR', state: 'ready' }), /wrong\. Your AI translated them\.$/); assert.match(own({ language: 'ar', state: 'preparing' }), /translating them into Arabic: until then in English\.$/);
+  assert.match(own({ language: 'x?', state: 'failed' }), /into x\? yet: the rest stays in English/); assert.doesNotMatch(run("dirSpeechRow('speak').text + dirSpeechRow('listen').text"), /English/);
+  const choice = () => { const pick = run('dirOwnRow()').kids[1].kids[0]; return [pick.kids.find((o) => o.attrs.selected).text, pick.kids.map((o) => o.attrs.value)]; };
+  own({ language: 'pt-BR', state: 'ready' }, { language: 'pt-BR' }); assert.deepEqual(choice(), ['Portuguese', ['pt-BR', 'de-AT', 'en-US', '']]); assert.equal(run('dirConfig(dir).browser'), undefined);
+  own({ language: '', state: 'ready' }); assert.deepEqual(choice(), ['English', ['en', 'de-AT', '']]); assert.equal(run('dirConfig(dir).browser'), 'de-AT'); assert.equal(run('dirConfig(dir).language'), undefined);
+  own({ language: 'de', state: 'ready' }, { routes: [] }); assert.equal(run('dirOwnRow()'), null);
 
   // a key is known by its address, and a save names none
   ctx.d = all(ai(works), part(works), part(works, { url: HOME, goes_to: HOME, has_key: false })); run('have(d)');

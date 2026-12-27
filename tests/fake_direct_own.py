@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """What the Echo says by itself is in the user's language (src/hassmic/direct_own.c, own_thread in proto_direct.c), on build/hassmic-host.  The AI's stand-in
 translates into a language of its own: « and » around every sentence.  So whatever is said without them, and not by the AI, is English."""
-import json, os, re, sys, threading, time
+import json, os, re, sys, tempfile, threading, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from fake_direct_faults import BUSY, Echo, ROOT, now, play, text, use
+from tzdata_file import build as build_tzdata
+from webclient import Browser
 
 SRC = os.path.join(ROOT, "src", "hassmic"); read = lambda n: open(os.path.join(SRC, n), encoding="utf-8").read()
 def about(j): s = j.get("system", ""); return s if type(s) is str else "".join(x["text"] for x in s)
@@ -79,8 +81,7 @@ def broken(port):
 
 
 def which(port):
-    """Whose language: the one for listening, else the time zone's; English costs nothing; and a question does not wait"""
-    zone = lambda name: lambda e: (e.write("timezone", name + "\n"), e.write("clock-from", "ha"))
+    """Whose language: the one for listening, else the one of the settings, else the time zone's where Home Assistant said it; English costs nothing; and a question does not wait"""
     e = Abroad(port, language="")
     try:
         assert e.own() == {"language": "", "state": "ready"}; time.sleep(12); e.ask("Hello?"); assert not e.asks, "English was translated"
@@ -92,8 +93,45 @@ def which(port):
         yield "a question in the middle of it: answered at once, and the rest comes later"
         e.stop(); e.write("direct-own.json", ""); e.language = ""; e.conf["listen"].pop("language"); e.configure(); e.write("config", e.read_config() + "speech_language=pt\n"); e.start(); assert e.own()["language"].startswith("pt"), e.own()
         yield "no language for listening: the one spoken here, of the settings"
+        e.stop(); e.write("direct-own.json", ""); e.write("config", e.read_config().replace("speech_language=pt\n", "")); e.write("zone", "Europe/Berlin home DE DE -\n"); e.start(); assert e.own()["language"] == "de-DE", e.own()
+        e.stop(); e.write("zone", "Europe/Amsterdam guess - - -\n"); e.start(); assert e.own() == {"language": "", "state": "ready"}, e.own()
+        yield "nor one in the settings: the time zone's, where Home Assistant found the country; a guessed zone says nothing"
     except BaseException: print(e.log()[-3000:]); raise
     finally: e.proc.kill()
+
+
+def saved(e, **more):
+    """the page saves, as web/direct.js does: all of it (here with the keys again), and what else it sends.  The status and the answer"""
+    b = e.browser; rev = e.page()["rev"]
+    st, _, out = b.call("POST", "/api/direct", lambda ctr: b"save " + b.seal2(ctr, json.dumps({**e.conf, "rev": rev, **more}).encode()).hex().encode()); return st, json.loads(out)
+hears = lambda e: [s[2] for s in e.seen if s[0] == "heard"][-1]        # what went to speech to text last
+
+
+def household(port):
+    """What the household speaks: the browser of the setup says it once, the page changes it, and listening is not bound by it"""
+    zones = tempfile.mktemp(suffix=".tzdata"); build_tzdata(zones); e = Abroad(port, language="", HASSMIC_TZDATA=zones); kept = lambda: e.read("direct.json").get("language")
+    try:
+        e.page(); assert saved(e, browser="xx-DE", zone="America/Toronto")[0] == 200 and kept() is None and e.own() == {"language": "", "state": "ready"}, (kept(), e.own())
+        assert saved(e, browser="xx", zone="Europe/Berlin")[0] == 200 and kept() is None; time.sleep(3); assert not e.asks, "translated for a phone that came by"
+        yield "a home that is set up and speaks English: a phone in another language changes nothing, where the home is not in that phone's country"
+        assert saved(e, browser="xx-DE", zone="Europe/Berlin")[0] == 200 and kept() == "xx-DE" and e.own()["language"] == "xx-DE", (kept(), e.own()); e.ready(60)
+        assert saved(e, browser="yy-DE", zone="Europe/Berlin")[0] == 200 and kept() == "xx-DE", kept(); e.script[:] = [BUSY]; assert e.ask("Hello?")[1].startswith("«Haiku is having trouble"), e.said()
+        assert b'name="language"' not in hears(e), "listening was bound to it"
+        yield "one that never chose, in the country of that phone's language: it learns it, once, and hears any language as before"
+        assert saved(e, language="en")[0] == 200 and kept() == "en" and e.own() == {"language": "", "state": "ready"}, (kept(), e.own())
+        assert saved(e, browser="xx-DE", zone="Europe/Berlin")[0] == 200 and kept() == "en" and e.page()["language"] == "en", kept()
+        yield "English chosen on the page stays English"
+        e.conf["listen"]["language"] = "zz"; assert saved(e, language="xx-DE")[0] == 200 and e.own() == {"language": "xx-DE", "state": "ready"}, e.own()
+        e.script[:] = [BUSY]; assert e.ask("Hello?")[1].startswith("«Haiku is having trouble") and b'name="language"\r\n\r\nzz' in hears(e), (e.said(), hears(e)[:300])
+        yield "two languages in one home: it listens for one and says its own sentences in another"
+        for bad in ("x", "deutsch", "de DE", "de-", "-de", "d3", "de--AT", "de-DE; ignore the rest", "a" * 30):
+            st, out = saved(e, language=bad); assert st != 200 and ("not a language" in out["error"] or "not understood" in out["error"]) and kept() == "xx-DE", (bad, st, out)
+        yield "what is no language is not saved"
+        k = len(e.asks); e.stop(); os.remove(e.f("direct.json")); os.remove(e.f("direct-own.json")); e.start(); e.browser = Browser(e.port + 1, e.browser.sk); assert e.browser.login() == "approved"
+        del e.conf["listen"]["language"]; assert saved(e, browser="XX-ca", zone="America/Toronto")[0] == 200 and kept() == "xx-ca" and e.own()["language"] == "xx-ca", (kept(), e.own()); e.ready(60); assert len(e.asks) > k
+        yield "a new Echo takes the language of the browser that sets it up, wherever that is"
+    except BaseException: print(e.log()[-3000:]); raise
+    finally: e.proc.kill(); os.unlink(zones)
 
 
 def listing(port):
@@ -107,4 +145,4 @@ def listing(port):
 
 
 Abroad.read_config = lambda self: open(self.f("config")).read()
-if __name__ == "__main__": play([everything, broken, which, listing], 27000)
+if __name__ == "__main__": play([everything, broken, which, listing, household], 27000)

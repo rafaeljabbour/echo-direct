@@ -129,6 +129,7 @@ function dirConfig(d) {
   const o = { rev: d.rev, listen: dirEntry(d.listen), speak: dirEntry(d.speak), routes: d.routes.map(dirEntry) };
   for (const f of ['prompt', 'place']) if (d[f]) o[f] = d[f];
   o.zone = Intl.DateTimeFormat().resolvedOptions().timeZone || d.zone;       // the Echo has nobody else to ask
+  if (!d.language) o.browser = navigator.language;        // nor for what the household speaks: the Echo keeps it once (direct_save.c household), and Hearing and speaking shows it
   if (d.ring) o.ring = { home: d.ring.home, cloud: d.ring.cloud };
   return o;
 }
@@ -477,7 +478,7 @@ function dirSpeechForm(what, second) {
     return null;
   }, (at) => { const x = second ? at[what].backup : at[what]; return x ? { ...dirEntry(x), backup: 0 } : null; }, second && dir[what].backup ? { label: 'Remove', do: () => dirChange((c) => { delete c[what].backup; }, 'Removed', began) } : null);
   f.show(dirField('dir-service', 'Service', service), urlField, h('div', { class: 'field' }, h('label', { for: 'dir-key' }, 'Key'), key, keyHelp), own.box,
-    hears ? dirField('dir-extra', 'Language', language, 'Two letters, such as en, fr or de: it understands better when it knows. What the Echo says by itself is in it too. Empty: any.') : voice.el, model.el);
+    hears ? dirField('dir-extra', 'Language', language, 'Two letters, such as en, fr or de: it understands better when it knows, and hears nothing else. Empty: any.') : voice.el, model.el);
   key.focus();
   dirRead(f.m.dlg, paint);
 }
@@ -512,12 +513,29 @@ function dirAiRow(r, i) {
     h('div', { class: 'ctl btns' }, [r.tried, live && r.live_tried].some(dirUntrusted) && certBtn(`test ${i}`, r.goes_to) || dirBtn(`test ${i}`, 'Test', () => dirTry(String(i), ...(live ? [`live-${i}`] : [])), { 'aria-label': `Test ${r.title}` }),
       dirBtn(`change ${i}`, 'Change…', () => dirAiForm(i), { 'aria-label': `Change ${r.title}` })));
 }
-// What the Echo says without an AI: English is there, any other language the user's AI translates it into
+// What the Echo says without an AI, and in which language: English is there, any other the user's AI translates once.  Which one is the
+// household's (dir.language: the first browser's, kept by the Echo), else what own.language found; changed here.  The choice: that one, what this
+// browser speaks, English, and any other by its code
+const dirTongue = (l) => l.split('-')[0].toLowerCase();
+function dirTongueName(l) { const code = dirTongue(l); try { return new Intl.DisplayNames(['en'], { type: 'language' }).of(code) || code; } catch { return code; } }
 function dirOwnSays() {
-  const o = dir.own, code = o && o.language.split('-')[0]; if (!code || !dir.direct) return null;
-  let name = code; try { name = new Intl.DisplayNames(['en'], { type: 'language' }).of(code) || code; } catch { /* no such code */ }
-  return { ready: `What the Echo says by itself is in ${name} too`, preparing: `What the Echo says by itself is being translated into ${name}`,
-    failed: `What the Echo says by itself could not all be translated into ${name} yet: the rest stays in English. The Echo tries again by itself` }[o.state];
+  const o = dir.own, name = dirTongueName(o.language || 'en'), what = 'Timers, reminders and when something is wrong.';
+  return !o.language ? what : { ready: `${what} Your AI translated them.`, preparing: `${what} Your AI is translating them into ${name}: until then in English.`,
+    failed: `${what} Not all could be translated into ${name} yet: the rest stays in English. The Echo tries again by itself.` }[o.state];
+}
+function dirOwnRow() {
+  if (!dir.direct || !dir.routes.length || !dir.own) return null;
+  const at = dir, now = dir.own.language || 'en', all = [now, ...(navigator.languages || []), 'en'].filter((l, i, a) => a.findIndex((x) => dirTongue(x) === dirTongue(l)) === i);
+  const pick = h('select', { id: 'dir-own-language', 'data-k': 'language', 'aria-label': 'What the Echo says by itself: language' }, all.map((l) => h('option', { value: l, selected: l === now }, dirTongueName(l))), h('option', { value: '' }, 'Another…'));
+  const set = (l) => dirChange((c) => { c.language = l; }, 'Saved', at);
+  pick.onchange = async () => {
+    if (pick.value) return set(pick.value);
+    const l = await ask({ title: 'Another language', ok: 'Save', input: { label: 'Its code', max: 19 }, body: ['Two letters, such as de, fr or es. With a country where that matters: pt-BR.'], check: (v) => (/^[a-z]{2,3}(-[a-z0-9]+)*$/i.test(v) ? null : 'Two letters, such as de.') });
+    if (l) set(l); else pick.value = now;
+  };
+  return h('div', { class: 'row info' },
+    h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, 'What the Echo says by itself'), h('p', { class: 'help', role: 'status' }, dirOwnSays())),
+    h('div', { class: 'ctl' }, pick));
 }
 const dirPlaceOf = (s, job) => { const at = dirServiceOf(s, job); return `${s.home ? 'At home' : 'In the cloud'} · ${at === 'other' ? s.goes_to : dirCalled(at)}`; };
 function dirSpeechRow(what, second) {
@@ -526,7 +544,7 @@ function dirSpeechRow(what, second) {
   return h('div', { class: 'row info' },
     h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, h('span', {}, name), ready ? dirBadge(s.tried) : second ? null : h('span', { class: 'badge warn' }, 'Not set up')),
       h('p', { class: 'help' }, second ? (ready ? 'Stands in by itself when the first one fails' : `None: when the first one fails, the Echo cannot ${hears ? 'understand you' : 'answer aloud'}`) : hears ? 'Turns what you say into words' : 'Reads the answers aloud'),
-      ready ? h('div', { class: 'row-val' }, h('span', { class: 'row-val-sub' }, [dirPlaceOf(s, what), s.now.model, hears ? s.language : s.now.voice && dirVoiceName(s, s.now.voice), s.own && 'its own key'].filter(Boolean).join(' · '))) : null, ready ? dirInstead(s) : null, ready ? dirWhy(s.tried, s.goes_to) : null, !hears && !second && ready && dirOwnSays() ? h('p', { class: 'help', role: 'status' }, dirOwnSays()) : null),
+      ready ? h('div', { class: 'row-val' }, h('span', { class: 'row-val-sub' }, [dirPlaceOf(s, what), s.now.model, hears ? s.language : s.now.voice && dirVoiceName(s, s.now.voice), s.own && 'its own key'].filter(Boolean).join(' · '))) : null, ready ? dirInstead(s) : null, ready ? dirWhy(s.tried, s.goes_to) : null),
     h('div', { class: 'ctl btns' }, second && ready ? dirBtn(`swap ${what}`, 'Use first', swap) : null, ready ? dirUntrusted(s.tried) && certBtn(`test ${slot}`, s.goes_to) || dirBtn(`test ${slot}`, 'Test', () => dirTry(slot), { 'aria-label': `Test ${name.toLowerCase()}` }) : null,
       dirBtn(`change ${slot}`, ready ? 'Change…' : second ? 'Add…' : 'Set up…', () => dirSpeechForm(what, second), { 'aria-label': `${ready ? 'Change' : second ? 'Add' : 'Set up'} ${name.toLowerCase()}${second ? ', backup service' : ''}`, disabled: second && !dirReady(dir[what]) })));
 }
@@ -632,7 +650,7 @@ const dirCopyRow = () => h('div', { class: 'row info beside', id: 'dir-card-copy
 
 // The parts of the page after "Who answers": the rows that are always there, then what is folded, by its group
 const DIR_GROUPS = [
-  { id: 'speech', title: 'Hearing and speaking', rows: () => [dirSpeechRow('listen'), dirSpeechRow('speak'), dirSpeedRow(), dirWishRow()] },
+  { id: 'speech', title: 'Hearing and speaking', rows: () => [dirSpeechRow('listen'), dirSpeechRow('speak'), dirOwnRow(), dirSpeedRow(), dirWishRow()] },
   { id: 'knows', title: 'What the AIs know', rows: () => [dirPlaceRow(), dirPromptRow()] },
   { id: 'does', title: 'What the Echo can do', rows: () => [dirScreenRow()] },
   { id: 'beyond', title: 'Other Echos and programs', rows: () => [dir.echos.length ? dirCopyRow() : null, agentRow(), serveRow(), dir.direct ? dirMode() : null] },

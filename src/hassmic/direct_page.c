@@ -129,7 +129,7 @@ char *direct_status(void)
     int any = conf.t != NULL;
     put_pair(&b, "rev", any ? conf_str(0, "rev", "", v, sizeof v) : "");
     put_pair(&b, "prompt", any ? conf_str(0, "prompt", "", v, sizeof v) : "");
-    put_pair(&b, "zone", any ? conf_str(0, "zone", "", v, sizeof v) : ""); put_pair(&b, "place", any ? conf_str(0, "place", "", v, sizeof v) : "");
+    put_pair(&b, "zone", any ? conf_str(0, "zone", "", v, sizeof v) : ""); put_pair(&b, "place", any ? conf_str(0, "place", "", v, sizeof v) : ""); put_pair(&b, "language", any ? conf_str(0, "language", "", v, sizeof v) : "");
     int ring = any ? json_get(&conf, 0, "ring") : -1;
     puts_(&b, ",\"ring\":"); if (ring < 0) puts_(&b, "null"); else { puts_(&b, "{\"v\":1"); put_pair(&b, "home", conf_str(ring, "home", "", v, sizeof v)); put_pair(&b, "cloud", conf_str(ring, "cloud", "", v, sizeof v)); puts_(&b, "}"); }
     pthread_mutex_lock(&core_lock); int stuck = own_now.tries > 0; pthread_mutex_unlock(&core_lock);

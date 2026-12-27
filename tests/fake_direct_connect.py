@@ -97,8 +97,8 @@ class Server(BaseHTTPRequestHandler):
         if method == "tools/list": r = {"tools": [tool("play_media", schema=obj({"what": {"type": "string"}})), tool("stop")]}
         else: calls.append((p["name"], p["arguments"])); r = {"content": [{"type": "resource", "resource": {"uri": "x:y", "text": "playing"}}], "structuredContent": {"a": 1}} if p["name"] == "play_media" else {"structuredContent": {"stopped": "yes"}, "content": []}
         text = json.dumps(ok(r), indent=1).split("\n"); answer = b"id: e2\r" + b"".join(b"data:" + x.encode() + b"\r" for x in text) + b"\r"
-        if method == "tools/call" and p["name"] == "stop":  # hangs up, to be asked for the rest
-            streams["e1"] = answer; return self.give(200, b"retry: 300\n" + first, "text/event-stream")
+        if method == "tools/call" and p["name"] == "stop":  # hangs up in the middle of its answer, to be asked for all after the last event that was whole
+            streams["e1"] = answer; return self.give(200, b"retry: 300\n" + first + answer[:30], "text/event-stream")
         self.send_response(200); self.send_header("Content-Type", "text/event-stream; charset=utf-8"); self.send_header("Connection", "close"); self.end_headers()
         try:
             for i in range(0, len(first + answer), 7): self.wfile.write((first + answer)[i:i + 7]); self.wfile.flush()

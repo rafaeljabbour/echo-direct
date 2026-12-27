@@ -22,6 +22,7 @@
 #include <time.h>
 #include <unistd.h>
 #include "direct_mcp.h"
+#include "direct_events.h"
 #include "direct_held.h"
 #include "hash.h"
 #include "http.h"
@@ -56,12 +57,12 @@ struct link { char url[256], token[400], session[1024], version[16]; int greets,
 #define ASSIST "/api/mcp/assist"
 
 struct reply {
-    int status, stream, done, big, resumable, sent; long retry_ms; char event[200];   /* event: the stream's last id.  sent: the tool's request may have reached the service */
+    int status, stream, done, big, sent;    /* sent: the tool's request may have reached the service */
     char session[1024]; int id;
-    struct buf body, line, data; int cr;
+    struct buf body; struct events in;
     struct json j; int result, code; char said[240];    /* tokens of J; the error's number (0 none) and words */
 };
-static void reply_free(struct reply *r) { json_free(&r->j); buf_free(&r->body); buf_free(&r->line); buf_free(&r->data); memset(r, 0, sizeof *r); r->result = -1; }
+static void reply_free(struct reply *r) { json_free(&r->j); buf_free(&r->body); events_free(&r->in); memset(r, 0, sizeof *r); r->result = -1; }
 
 /* Text of the service's made fit to be sent on: whole characters only, no control characters, no half of a surrogate pair and
  * no NUL in its escapes (an AI's server refuses the question for either), and not the token, should it come back */
@@ -85,25 +86,14 @@ static void clean(struct buf *b, const char *token)
     mask_key(b->p, b->n, token);
 }
 
-/* A line of an event stream; 1: the answer is there */
-static int stream_line(struct reply *r)
+/* An event: the answer, which is all that is wanted, or a note or question of the server's, passed over */
+static int event(void *arg, struct buf *data)
 {
-    char *l = r->line.p ? r->line.p : ""; int mine = 0;
-    if (!r->line.n) {                       /* the end of an event: the answer, or a note or question of the server's, passed over */
-        struct json j = { 0 };
-        if (r->data.n && !json_parse(&j, r->data.p, r->data.n)) mine = json_get(&j, 0, "method") < 0 && json_int(&j, json_get(&j, 0, "id"), -1) == r->id;
-        json_free(&j);
-        if (mine) { buf_free(&r->body); r->body = r->data; memset(&r->data, 0, sizeof r->data); r->done = 1; }
-        r->data.n = 0;
-        return mine;
-    }
-    char *v = strchr(l, ':'); size_t kl = v ? (size_t)(v - l) : r->line.n;
-    v = v ? v + 1 + (v[1] == ' ') : "";
-    if (kl == 4 && !memcmp(l, "data", 4)) { if (r->data.n) puts_(&r->data, "\n"); puts_(&r->data, v); }
-    else if (kl == 2 && !memcmp(l, "id", 2)) { r->resumable = v[0] && strlen(v) < sizeof r->event; for (const char *c = v; *c; c++) r->resumable &= *c >= 0x20 && *c < 0x7f;      /* (it goes back in a header) */
-        snprintf(r->event, sizeof r->event, "%s", r->resumable ? v : ""); }
-    else if (kl == 5 && !memcmp(l, "retry", 5) && isdigit((unsigned char)v[0])) r->retry_ms = strtol(v, NULL, 10);
-    return 0;
+    struct reply *r = arg; struct json j = { 0 };
+    int mine = !json_parse(&j, data->p, data->n) && json_get(&j, 0, "method") < 0 && json_int(&j, json_get(&j, 0, "id"), -1) == r->id;
+    json_free(&j);
+    if (mine) { buf_free(&r->body); r->body = *data; memset(data, 0, sizeof *data); r->done = 1; }
+    return mine;
 }
 static void on_field(void *arg, const char *name, const char *value)
 {
@@ -119,17 +109,10 @@ static void on_field(void *arg, const char *name, const char *value)
 static int on_head(void *arg, int status, long long length) { struct reply *r = arg; r->status = status; r->big = length > REPLY_MAX; return r->big; }
 static int on_data(void *arg, const void *d, size_t n)
 {
-    struct reply *r = arg; const char *c = d;
-    if (r->body.n + r->line.n + r->data.n + n > REPLY_MAX) { r->big = 1; return 1; }
+    struct reply *r = arg;
+    if (r->body.n + r->in.line.n + r->in.data.n + n > REPLY_MAX) { r->big = 1; return 1; }
     if (!r->stream) { put(&r->body, d, n); return r->body.bad; }
-    for (; n--; c++) {                      /* lines end with CR, LF or both */
-        int half = *c == '\n' && r->cr; r->cr = *c == '\r';
-        if (half) continue;
-        if (*c != '\r' && *c != '\n') { put(&r->line, c, 1); continue; }
-        int end = stream_line(r); r->line.n = 0; if (r->line.p) r->line.p[0] = 0;
-        if (end) return 1;
-    }
-    return r->line.bad | r->data.bad;
+    return events_take(&r->in, d, n);
 }
 
 /* "NAME: VALUE" as a new string, the value encoded where a header cannot carry it as it is; NULL: no memory */
@@ -152,7 +135,7 @@ static int post(const struct link *l, const char *method, const char *tool, cons
     static const char *const accept = "Accept: application/json, text/event-stream";
     struct buf b = { 0 }; char auth[440], version[60], session[1060], what[80], last[230], err[300] = ""; char *name = NULL, url[256]; const char *h[9 + MIRRORS]; int n = 0, rc, out = ODD;
     const char *held = strncmp(l->url, HELD_URL, strlen(HELD_URL)) ? NULL : l->url + strlen(HELD_URL);
-    reply_free(r); r->id = id;
+    reply_free(r); r->id = id; r->in = (struct events){ .most = REPLY_MAX, .event = event, .arg = r };
     snprintf(url, sizeof url, "%.*s", (int)(strlen(l->url) - (l->older ? strlen("/assist") : 0)), l->url);
     puts_(&b, "{\"jsonrpc\":\"2.0\",\"method\":\""); puts_(&b, method); puts_(&b, "\"");
     if (id) putf(&b, ",\"id\":%d", id);
@@ -179,16 +162,16 @@ static int post(const struct link *l, const char *method, const char *tool, cons
         else rc = b.bad ? HTTP_FAILED : http_run(&q, err, sizeof err);
         r->sent |= tool && q.sent;
         /* a server of the old kind may hang up in the middle and be asked for the rest: the stream after its last event */
-        if (rc != HTTP_OK || !id || r->done || !r->stream || !l->greets || !r->resumable || r->status != 200 || tries == 5) break;
-        long wait = r->retry_ms > 200 ? r->retry_ms : 200;
+        if (rc != HTTP_OK || !id || r->done || !r->stream || !l->greets || !r->in.id[0] || r->status != 200 || tries == 5) break;
+        long wait = r->in.retry_ms > 200 ? r->in.retry_ms : 200;
         if (wait > end - limit_now() - 1000) break;
         while (wait > 0 && !stop_is(stop)) { usleep(50000); wait -= 50; }
         n = 0; h[n++] = "Accept: text/event-stream";
         if (l->token[0]) h[n++] = auth;
         h[n++] = version;
         if (l->session[0]) h[n++] = session;
-        snprintf(last, sizeof last, "Last-Event-ID: %s", r->event); h[n++] = last; h[n] = NULL;
-        q.body = NULL; q.body_len = 0; r->line.n = r->data.n = 0; r->cr = 0;
+        snprintf(last, sizeof last, "Last-Event-ID: %s", r->in.id); h[n++] = last; h[n] = NULL;
+        q.body = NULL; q.body_len = 0; events_again(&r->in);
     }
     crypto_wipe(auth, sizeof auth); free(name); buf_free(&b);
     if (rc == HTTP_CANCELLED) return CUT;

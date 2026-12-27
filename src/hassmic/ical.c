@@ -170,7 +170,7 @@ static void rule_of(const char *s, struct rule *r)
     }
     if (odd) memset(r, 0, sizeof *r);
 }
-static long offset_of(const char *s) { int h = two(s + 1), m = h < 0 ? -1 : two(s + 3), x = m < 0 ? 0 : h * 3600 + m * 60 + (two(s + 5) > 0 ? two(s + 5) : 0); return *s == '-' ? -x : x; }
+static long offset_of(const char *s) { if (!*s) return 0; int h = two(s + 1), m = h < 0 ? -1 : two(s + 3), x = m < 0 ? 0 : h * 3600 + m * 60 + (two(s + 5) > 0 ? two(s + 5) : 0); return *s == '-' ? -x : x; }
 static long long duration(const char *s)        /* P1DT2H30M, P2W */
 {
     long long t = 0; int minus = *s == '-', clock = 0; s += *s == '-' || *s == '+';

@@ -94,6 +94,11 @@ int main(void)
     static const char ends[] = HEAD EVENT("UID:e\r\nSUMMARY:Rent\r\nDTSTART;VALUE=DATE:20260115\r\nRRULE:FREQ=DAILY;BYMONTHDAY=15,-1") "END:VCALENDAR\r\n";
     c = read_all(ends, sizeof ends - 1, 1000, &kept); assert(kept == 1);
     is(on(c, at(2026, 2, 1), at(2026, 3, 1), NULL), "02-15 00:00 all day 02-16 00:00 Rent\n02-28 00:00 all day 03-01 00:00 Rent\n"); ical_free(c);
+    /* a zone's offset that is empty is none: not what the line before happened to have at that place */
+    static const char empty[] = HEAD "BEGIN:VTIMEZONE\r\nTZID:Odd\r\nBEGIN:STANDARD\r\nDTSTART:19700101T000000\r\nTZOFFSETFROM:+0000\r\nX-AAAAAAAAA:0900\r\nTZOFFSETTO:\r\nEND:STANDARD\r\nEND:VTIMEZONE\r\n"
+        EVENT("UID:n\r\nSUMMARY:Noon\r\nDTSTART;TZID=Odd:20260610T120000") "END:VCALENDAR\r\n";
+    c = read_all(empty, sizeof empty - 1, 1000, &kept); assert(kept == 1);
+    is(on(c, at(2026, 6, 1), at(2026, 7, 1), NULL), "06-10 08:00 06-10 08:00 Noon\n"); ical_free(c);
     /* rubbish: nothing breaks (the sanitizers watch), and nothing takes forever */
     srand(1); char *t = malloc(sizeof family);
     for (int i = 0; i < 500; i++) {

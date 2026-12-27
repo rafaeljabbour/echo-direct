@@ -54,7 +54,7 @@ agent's settings it changes its own lines only, where a new version needs others
   its subagents is not done. One that set itself a time, such as with `/loop`, is done for now: you hear that once, not each time it wakes.
 - **Several agents in worktrees of one project?** Then you also hear which one: *"The agent in shop, login, wants to run npm test"*.
   The second name is the worktree's folder, or "main folder" for the project's own. Your answer counts for that one alone. While
-  only one works there, you hear "shop" as ever.
+  only one works there, you hear "shop" as ever. "That waits at your screen" is said once for each of them.
 - **"What are my agents doing?" also knows the agents you started before you connected the computer.** For Claude Code the
   desk reads `claude agents --json`, Claude Code's own list, when you ask, and once a minute for [the clock](#on-the-clock-of-an-echo-show) while one waits or works. Codex has no such list here: there the desk goes by
   what the agent told it last, and says since when it waits. So it does with an older Claude Code, or where the list takes
@@ -66,8 +66,8 @@ agent's settings it changes its own lines only, where a new version needs others
 
 *"62% of the session limit is left, it starts anew at 3:45 PM."*
 
-- **Only when you ask.** The desk then starts `claude -p "/usage"`, Claude Code's own report. That takes a few seconds and uses nothing of
-  the limit. For five minutes you get the same answer again, with the time it is from.
+- **Only when you ask.** The desk then starts `claude -p "/usage"`, Claude Code's own report. That uses nothing of the limit and takes
+  about eight seconds. If it takes longer, the Echo says so, and has it when you ask again in half a minute. For five minutes you get the same answer again, with the time it is from.
 - **"Not known"** means that Claude Code did not say: it is signed in with an API key or not at all, it is older than about September 2026, or it was asked
   too often. Nothing is guessed. `/usage` in Claude Code shows it, too.
 - **Codex** does not tell the desk.

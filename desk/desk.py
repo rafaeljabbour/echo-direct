@@ -683,8 +683,8 @@ def asks(tree, kind, command, question, by_voice_only, sock, who, tool, writes):
     with lock: project.sessions[who[1]].at_screen.discard(who[2])      # (what it waited for before is answered: it asks anew)
     if not by_voice_only and not away(): return None
     if not by_voice:
-        with lock: first = not by_voice_only and not any(x.at_screen for x in project.sessions.values()); by_voice_only or project.sessions[who[1]].at_screen.add(who[2])
-        if first: say(f"The {agent_in(tree)} {wants}. That waits at your screen.")      # once: while that waits, the others of the project add nothing to it
+        with lock: first = not by_voice_only and not any(x.at_screen and x.tree is tree for x in project.sessions.values()); by_voice_only or project.sessions[who[1]].at_screen.add(who[2])
+        if first: say(f"The {agent_in(tree)} {wants}. That waits at your screen.")      # once: while that waits, the others in the same place add nothing to it
         return None
     with lock:
         w = next((x for x in asked if (x["tree"], x["wants"], x["question"]) == (tree, wants, question)), None); mine = not w
@@ -870,8 +870,16 @@ def listed(tool):
     return printed(tool, argv, read, LIST_S, "list of the sessions")
 
 
-LEFT_S, ANEW_S = 8, 300                                     # so long the limits are waited for (the Echo gives an answer up after 15: direct_mcp.c); and so long they are not asked for again, also when nothing came: asking too often is refused for a while
-left_lately = {}; looking = threading.Lock()                # by tool: when it was asked, and what it said
+LEFT_S, ANSWER_S, ANEW_S = 60, 12, 300                      # the limits: so long they may take (about 8 s with a login, 2.1.358); so long somebody who asked waits for them, as the Echo gives an answer up after 15 (CALL_S in
+                                                            # direct_mcp.c); and so long they are not looked for again, also when nothing came: asking too often is refused for a while
+left_lately = {}                                            # by tool: when that was last looked for ("at"), whether it is over ("done"), and what came ("its")
+
+
+def look_left(tool, look):
+    """How much of its limits is left, by TOOL itself, into LOOK"""
+    argv, one = TOOLS[tool]["left"]
+    try: look["its"] = printed(tool, argv(), lambda text: next(filter(None, (one(json.loads(line)) for line in text.splitlines() if line.startswith("{"))), None), LEFT_S, "limits")
+    finally: look["done"].set()
 
 
 def when(at, now=None):
@@ -883,17 +891,19 @@ def when(at, now=None):
 
 
 def limits():
-    """The tool `limits`: how much of a plan is left, of each coding tool that says so.  Only what it said itself: nothing is reckoned from the past, and what did not come is not known"""
-    out = []
+    """The tool `limits`: how much of a plan is left, of each coding tool that says so.  Only what it said itself: nothing is reckoned from the past, and what did not come is
+    not known.  What takes longer than an answer may is there for the next one"""
+    out = []; until = time.time() + ANSWER_S
     for tool in [t for t in TOOLS if t in CONF["hooks"]] or TOOLS:
-        with looking:                                       # (who asks at the same moment gets the same answer)
-            asked_at, its = left_lately.get(tool, (0, None))
-            if "left" in TOOLS[tool] and (time.time() - asked_at > ANEW_S or any(at and asked_at < at < time.time() for *_, at in its or ())):      # (or one has started anew since)
-                argv, one = TOOLS[tool]["left"]; asked_at = time.time()
-                its = printed(tool, argv(), lambda text: next(filter(None, (one(json.loads(line)) for line in text.splitlines() if line.startswith("{"))), None), LEFT_S, "limits"); left_lately[tool] = asked_at, its
-        name = TOOLS[tool]["name"]
-        if not its: out.append(f"{name}: how much is left is not known." + (" The user can see it with /usage there." if "left" in TOOLS[tool] else " It does not tell the desk.")); continue
-        out.append(f"{name}, asked at {time.strftime('%H:%M', time.localtime(asked_at))}: " + "; ".join(f"{int(100 - used)}% of {limit} is left" + (f", it starts anew {when(at)}" if when(at) else "") for limit, used, at in its) + ".")
+        name = TOOLS[tool]["name"]; now = time.time()
+        if "left" not in TOOLS[tool]: out.append(f"{name}: how much is left is not known. It does not tell the desk."); continue
+        with lock:                                          # (who asks meanwhile waits for the same look)
+            look = left_lately.get(tool)
+            if not look or look["done"].is_set() and (now - look["at"] > ANEW_S or any(at and look["at"] < at < now for *_, at in look["its"] or ())):      # (or one has started anew since)
+                look = left_lately[tool] = {"at": now, "its": None, "done": threading.Event()}; threading.Thread(target=look_left, args=(tool, look), daemon=True).start()
+        if not look["done"].wait(max(0, until - time.time())): out.append(f"{name} is still looking how much is left. The user can ask again in half a minute."); continue
+        if not look["its"]: out.append(f"{name}: how much is left is not known. The user can see it with /usage there."); continue
+        out.append(f"{name}, asked at {time.strftime('%H:%M', time.localtime(look['at']))}: " + "; ".join(f"{int(100 - used)}% of {limit} is left" + (f", it starts anew {when(at)}" if when(at) else "") for limit, used, at in look["its"]) + ".")
     return "\n".join(out) + "\nSay only this, and guess nothing beyond it.", False
 
 
@@ -1038,7 +1048,7 @@ def tools():
             "inputSchema": {"type": "object", "properties": {"words": {"type": "string", "maxLength": 300, "description": "The answer, word for word as the user said it"},
                                                              "project": {"type": "string", "description": "The project, when the user names one"}}, "required": ["words"]}}]
     if any("left" in TOOLS[t] for t in CONF["hooks"] or TOOLS): out.append(
-           {"name": "limits", "description": "How much of the limits of the user's plan their coding agents have left, and when each starts anew. For \"how much of my limit is left?\", only when the user asks it now. It takes a few seconds.", "inputSchema": {"type": "object", "properties": {}}})
+           {"name": "limits", "description": "How much of the limits of the user's plan their coding agents have left, and when each starts anew. For \"how much of my limit is left?\", only when the user asks it now. It takes up to ten seconds.", "inputSchema": {"type": "object", "properties": {}}})
     if CONF["work"] and names: out += [
            {"name": "work", "description": "Hands a task to the coding agent of one of the user's projects, in the user's own words, as one sentence: for \"ask shop to fix the failing test\" or \"tell the agent in blog to also update the README\". "
                                            "An agent that works there gets it when it stops. Nothing starts yet: the speaker itself says aloud what was understood, with a number, and the user starts it by saying that number (then use answer). Only when the user asks for it now.",

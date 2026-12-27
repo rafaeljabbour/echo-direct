@@ -13,6 +13,7 @@ here = os.path.dirname(os.path.abspath(__file__))
 if sys.argv[1:] == ["agents", "--json"]: print(open(os.path.join(here, "list.json")).read()); sys.exit()
 if "/usage" in sys.argv:
     with open(os.path.join(here, "asked.txt"), "a") as f: f.write(json.dumps({"cwd": os.getcwd(), "args": sys.argv[1:], "settings": json.load(open(sys.argv[sys.argv.index("--settings") + 1]))}) + "\\n")
+    while os.path.exists(os.path.join(here, "takes-long")): time.sleep(0.05)
     print(open(os.path.join(here, "usage.json")).read()); sys.exit()
 task = sys.stdin.read(); json.dump({"cwd": os.getcwd(), "args": sys.argv[1:], "task": task}, open(os.path.join(here, "started.new"), "w")); os.replace(os.path.join(here, "started.new"), os.path.join(here, "started.json"))
 print(json.dumps({"type": "system", "subtype": "init", "session_id": "voice", "permissionMode": "default"}), flush=True)
@@ -150,7 +151,9 @@ def which_worktree(r):
     r.begins("l", login); got = r.wants("l", login, "npm test"); r.says("answer", decision="allow", number=r.number("The agent in shop wants to run npm test")); until(lambda: got, "its answer"); assert called() == ["shop"]; r.said.clear()      # (one alone: as ever)
     r.begins("p", pay); a = r.wants("l", login, "npm test"); n = r.number("The agent in shop, login, wants to run npm test. Say: allow"); b = r.wants("p", pay, "npm test"); assert "The agent in shop, login, waits: it wants to run npm test." in r.now()[0]
     assert r.says("answer", decision="allow", number=n)[0] == "Allowed, this once: the agent in shop, login, to run npm test."; until(lambda: a, "login's answer"); r.hears("The agent in shop, pay, wants to run npm test"); assert not b; r.says("answer", decision="deny"); until(lambda: b, "pay's"); assert a == [ALLOW] != b
-    r.wants("p", pay, "rm x"); assert r.hears("screen") == "The agent in shop, pay, wants to run a command. That waits at your screen."; r.begins("p", pay); assert called() == ["shop", "shop login", "shop pay"]
+    r.wants("p", pay, "rm x"); assert r.hears("screen") == "The agent in shop, pay, wants to run a command. That waits at your screen."; r.said.clear()
+    r.wants("l", login, "rm y"); assert r.hears("screen") == "The agent in shop, login, wants to run a command. That waits at your screen."; r.begins("q", pay); r.said.clear(); r.wants("q", pay, "rm z"); time.sleep(0.5); assert not r.said, r.said      # (once for each place while it waits)
+    r.tells("SessionEnd", "q", pay); r.begins("p", pay); r.wants("p", pay, "rm x"); r.hears("shop, pay, wants to run a command"); r.begins("p", pay); r.begins("l", login); assert called() == ["shop", "shop login", "shop pay"]
     r.sessions(("l", login, "busy"), ("p", pay, "busy")); assert "The agent in shop, login, works.\nThe agent in shop, pay, works." in r.now()[0] and [p["project"] for p in r.now()[1]["projects"]] == ["shop"]; r.said.clear()
     said, bad = r.says("work", project="shop", task="more"); assert bad and said.startswith("2 agents work in shop: shop login, shop pay. Ask the user which one is meant") and not r.said, said
     for name, task in ("Shop Login", "the README"), ("shop pay", "the docs"): r.says("work", project=name, task=task); r.says("answer", decision="allow", number=r.number(f"When the agent in shop, {name[5:].lower()}, stops, it gets: {task}"))
@@ -254,26 +257,29 @@ def until_when(r):
 
 def how_much_is_left(r):
     """how much of a limit is left: asked for only when somebody asks, without hooks and in the desk's own folder, not again within minutes, and what is not said in the documented form is not known"""
-    d = r.desk; r.settings(r.folder("shop")); at = lambda s: time.strftime("%Y-%m-%dT%H:%M:%S.123456+00:00", time.gmtime(s)); row = lambda kind, percent, resets, **more: {"kind": kind, "group": "weekly", "percent": percent, "resets_at": resets, "severity": "normal", "is_active": False, **more}
+    d = r.desk; r.settings(r.folder("shop")); at = lambda s: time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime(s))
+    row = lambda kind, percent, resets, of=None: {"kind": kind, "group": "session" if kind == "session" else "weekly", "percent": percent, "resets_at": resets, "scope": of and {"model": {"display_name": of}, "surface": None}, "severity": "normal", "is_active": bool(of)}
     def asked():
         try: return [json.loads(line) for line in open(r.at("asked.txt"))]
         except OSError: return []
     def prints(*limits, **report):
-        """What `claude -p "/usage"` prints: SDKAssistantMessage with SDKUsageReport (code.claude.com/docs/en/agent-sdk/typescript), its frame as Claude Code 2.1.358 printed it without a login"""
-        lines = {"type": "system", "subtype": "init"}, {"type": "assistant", "message": {"content": [{"type": "text", "text": "Current session: 17% used"}]}, **(report or {"usage_report": {"session": {}, "rate_limits": {"limits": list(limits)}}})}, {"type": "result", "result": "Current session: 17% used"}
+        """What `claude -p "/usage"` prints: SDKAssistantMessage with SDKUsageReport (code.claude.com/docs/en/agent-sdk/typescript), as 2.1.358 printed it with a real login"""
+        lines = {"type": "system", "subtype": "init"}, {"type": "assistant", "message": {"content": [{"type": "text", "text": "Current session: 17% used"}]}, **(report or {"usage_report": {"session": {"total_cost_usd": 0}, "rate_limits": {"limits": list(limits), "extra_usage": {"is_enabled": False}}}})}, {"type": "result", "result": "Current session: 17% used"}
         with open(r.at("usage.json"), "w") as f: f.write("\n".join(map(json.dumps, lines)))
         d.left_lately.clear()
-    soon, later = time.time() + 7200, time.time() + 3 * 86400; prints(row("session", 38, at(soon)), row("weekly_all", 80.4, at(later)), row("weekly_scoped", 5, None, scope={"model": {"display_name": "Opus <4>"}}), row("monthly_new", 100, at(time.time() - 600))); assert not asked() and "limits" in [t["name"] for t in d.tools()]
+    soon, later = time.time() + 7200, time.time() + 3 * 86400; prints(row("session", 38, at(soon)), row("weekly_all", 80.4, at(later)), row("weekly_scoped", 5, None, "Fable <5>"), row("monthly_new", 100, at(time.time() - 600))); assert not asked() and "limits" in [t["name"] for t in d.tools()]
     r.now(); time.sleep(1.2); assert not asked()            # (nobody asked)
     got = []; ts = [threading.Thread(target=lambda: got.append(r.says("limits"))) for _ in range(3)]; [t.start() for t in ts]; [t.join() for t in ts]; said, bad = got[0]; assert got == [got[0]] * 3 and len(asked()) == 1 and not bad, (got, asked())
-    assert f": 62% of the session limit is left, it starts anew {d.when(soon)}; 19% of the weekly limit is left, it starts anew on {time.strftime('%A', time.localtime(later))} at " in said and "; 95% of the weekly limit for Opus 4 is left; 0% of another limit is left." in said and "Codex: how much is left is not known" in said, said
+    assert f": 62% of the session limit is left, it starts anew {d.when(soon)}; 19% of the weekly limit is left, it starts anew on {time.strftime('%A', time.localtime(later))} at " in said and "; 95% of the weekly limit for Fable 5 is left; 0% of another limit is left." in said and "Codex: how much is left is not known" in said, said
     its = asked()[0]; assert its["settings"] == {"disableAllHooks": True} and os.path.realpath(its["cwd"]) == os.path.realpath(r.tmp) and "--no-session-persistence" in its["args"]
-    d.left_lately["claude"] = time.time() - 200, d.left_lately["claude"][1]; r.says("limits"); assert len(asked()) == 1; d.left_lately["claude"] = time.time() - 301, None; r.says("limits"); assert len(asked()) == 2
-    prints(row("session", 100, at(time.time() - 5))); d.left_lately["claude"] = time.time() - 9, [("the session limit", 100, time.time() - 5)]; r.says("limits"); assert len(asked()) == 3      # (it has started anew since)
+    lately = lambda: d.left_lately["claude"]; lately()["at"] -= 200; r.says("limits"); assert len(asked()) == 1; lately()["at"] -= 101; r.says("limits"); assert len(asked()) == 2
+    lately().update(at=time.time() - 9, its=[("the session limit", 100, time.time() - 5)]); r.says("limits"); assert len(asked()) == 3      # (it has started anew since)
+    open(r.at("takes-long"), "w").close(); prints(row("session", 38, at(soon))); d.ANSWER_S = 1; began = time.time(); said = r.says("limits")[0]; assert time.time() - began < 3 and "Claude Code is still looking" in said and "%" not in said, said      # (longer than the Echo waits: it goes on, and the next question has it)
+    os.remove(r.at("takes-long")); d.ANSWER_S = 12; assert "62% of the session limit is left" in r.says("limits")[0] and len(asked()) == 4
     unknown = "Claude Code: how much is left is not known."
     for i, bad in enumerate([dict(x=1), dict(usage_report={"session": {}, "rate_limits": None}), dict(usage_report={"session": {}, "rate_limits": {"limits": None}}), dict(usage_report={"limits": []}), dict(usage_report={"rate_limits": {"limits": [row("session", "38", None)]}}), dict(usage_report={"rate_limits": {"limits": [row("session", 138, None)]}})]):
         prints(**bad); said = r.says("limits")[0]; assert unknown in said and "%" not in said, (bad, said)
-    r.says("limits"); assert len(asked()) == 9              # (also what was not known is not asked for again at once)
+    r.says("limits"); assert len(asked()) == 10              # (also what was not known is not asked for again at once)
     os.remove(r.at("usage.json")); d.left_lately.clear(); assert unknown in r.says("limits")[0]; r.settings(hooks={"codex": {}}); assert "limits" not in [t["name"] for t in d.tools()] and not r.said
     t = lambda *of: time.mktime((*of, 0, 0, 0, -1)); now = datetime.datetime(2026, 12, 30, 12, 0); said = lambda *of: d.when(t(*of) - 0.2, now)      # (a Wednesday)
     assert [said(2026, 12, 30, 15, 45), said(2026, 12, 31, 0, 0), said(2027, 1, 5, 9, 5), said(2027, 1, 6, 12, 0), said(2026, 12, 30, 11, 0), d.when(None)] == ["at 3:45 PM", "on Thursday at 12 AM", "on Tuesday at 9:05 AM", "on January 6 at 12 PM", None, None]

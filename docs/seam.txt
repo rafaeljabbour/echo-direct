@@ -166,6 +166,7 @@ update.c update_check
 update.c update_get
 update.c update_install
 update.c update_newer
+update.c update_source
 update.c update_start
 web.c web_note
 web.c web_url

@@ -1,4 +1,4 @@
-/* The run (proto_direct.c) for the files that work in its name: the settings page (direct_page.c), whose save sets
+/* The run (proto_direct.c) for the files that work in its name: the save (direct_save.c), which sets
  * things going, the question (direct_ask.c) and the reply (direct_reply.c).  The run's own state stays in its file;
  * what is named here says which lock it has */
 #ifndef DIRECT_RUN_H

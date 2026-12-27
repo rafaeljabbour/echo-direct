@@ -156,9 +156,9 @@ static int call(const struct json *j, int params, struct buf *b)      /* -1: the
 static int join(const struct served *q, const char *by, const struct json *j, int params, struct buf *r, char *why, size_t cap)
 {
     char title[64], key[KEY_MAX], path[100], url[200], token[SERVE_TOKEN]; long long port = json_int(j, json_get(j, params, "port"), 0);
-    if (by ? !by[0] : take(j, params, "title", 0, title, sizeof title) || !title[0] || take(j, params, "key", 1, key, sizeof key) || !key[0]) {
+    if (by ? !by[0] : conf_take(j, params, "title", 0, title, sizeof title) || !title[0] || conf_take(j, params, "key", 1, key, sizeof key) || !key[0]) {
         snprintf(why, cap, by ? "only a program that connected itself with a code has a connection of its own" : "it takes a \"title\" and a \"key\""); return -1; }
-    if (take(j, params, "path", 1, path, sizeof path) || (path[0] && path[0] != '/') || port < 1 || port > 65535 || !q->from || !q->from[0]) { snprintf(why, cap, "it takes a \"port\", and a \"path\" starts with /"); return -1; }
+    if (conf_take(j, params, "path", 1, path, sizeof path) || (path[0] && path[0] != '/') || port < 1 || port > 65535 || !q->from || !q->from[0]) { snprintf(why, cap, "it takes a \"port\", and a \"path\" starts with /"); return -1; }
     if (!by && programs(title) >= MCP_CONNS) { snprintf(why, cap, "at most %d programs: disconnect one on the settings page first", MCP_CONNS); return -1; }
     snprintf(url, sizeof url, "http://%s:%lld%s", q->from, port, path[0] ? path : "/mcp");
     int rc = direct_connection(by ? by : title, url, by ? NULL : key, why, cap); crypto_wipe(key, sizeof key);

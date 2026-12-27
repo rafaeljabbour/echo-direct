@@ -19,7 +19,7 @@ struct direct_done {
 size_t direct_sealed(const char *ask);
 void direct_do(const char *ask, const char *opened, struct direct_done *d);
 int  direct_save(const char *json, char *err, size_t cap);     /* 0, and what changed is tried as direct_try() does; or -1 and why; -2 (and why): its "rev" is not that of what is saved now */
-int  direct_connection(const char *title, const char *url, const char *key, char *err, size_t cap);      /* a program's own (direct_page.c): 0, or -1 and why */
+int  direct_connection(const char *title, const char *url, const char *key, char *err, size_t cap);      /* a program's own (direct_save.c): 0, or -1 and why */
 int  direct_take(const char *json, char *err, size_t cap);     /* as direct_save, but it is another Echo's direct.json with its keys, whatever is saved here */
 char *direct_give(void);                    /* ours to all other Echos: peers_give(), to be freed; NULL: no memory */
 int  direct_try(const char *what);          /* "listen", "speak" (or either with "-backup"), a route's number, "live-" and that or "connection-" and its number, tried in the background: direct_status

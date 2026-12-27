@@ -2,6 +2,15 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-27 — What a web page had the AI keep is not taken for yours
+
+- **A web page can no longer get at your home in two steps.** A page, a calendar entry or a connected service's answer could tell the AI to put a sentence on a list, or to make it a
+  reminder's words or a timer's name. A later question read it as if you had said it, with every tool open. Now what the AI keeps after it read such text carries a mark, on every
+  paired Echo, and a question that reads it cannot keep a note, set a routine, change where speech goes or use a connected service because of it. The same holds for an old
+  answer found in the past conversations, and for what a coding agent sets.
+- **Your lists work as before.** A marked item is read aloud, taken off and added to like any other, and it is yours again once you say it anew or type it on the page.
+  The price: "what is on my list, and turn off the lamp" leaves the lamp on when the list holds such an item and the AI reads the list first. It tells you to ask for the lamp by itself.
+
 ## 2026-12-27 — Wake up to the radio
 
 - **An alarm can ring with a radio station.** "Wake me at seven with CBC Radio One": the Echo looks for the station right then and tells you which one it found. It starts softly and gets louder like any

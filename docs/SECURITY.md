@@ -985,20 +985,32 @@ not to; that is no limit. The limit is in the tools (`direct_tools.c` `tools_run
   words, change where speech is processed, or use the tools of another connected service than the one the text came
   from. It is told to ask the user to say it again. What it asked for together with the reading is still done, since
   it could not have seen the text yet.
-- This holds until the next question, and the text does not get there: of what a connected service or a calendar told, the conversation keeps only that it was asked and for what
-  (`direct_talk.c` `talk_remember`). The next question has every tool again, and nothing from outside to obey. If it needs the text, the AI uses the tool again, and the limit above holds again.
+- This holds until the next question, and the text does not get there. Of a tool that told such text, the conversation keeps that it was asked and for what; of a
+  tool that the AI asked for after it, only that it was used (`direct_talk.c` `talk_remember`). The next question has every tool again, and nothing from outside to obey.
+- **What the AI keeps after such text is such text** (`direct_talk.h` `talk_outside`). An item it then puts on a list, the words of a reminder, the name of a timer or an
+  alarm, and its answer in the past conversations carry a mark, at every paired Echo. A question that reads one of them has read text from outside, and the limit above
+  holds for the rest of it. The mark goes when you say the thing anew or type it on the page; nothing that the AI reads can take it off. Without it, a page could have a
+  sentence put on the shopping list and a later question would have read it as yours, with every tool open.
+- A list that holds only such items is not named to the AI before a question, since the AI chose that name too. What a program sets through **Coding agents** is marked
+  as well: a program is not you.
 - In a live conversation the service keeps the text itself, so there it holds until the user speaks again, and no longer.
 - A routine is treated the same. Nobody is there to say it again, so it stays undone.
+
+What the mark costs: nothing for a list, a reminder or a timer that you made yourself, and a marked list is read, added to and changed as any other. But "what is on my
+list, and turn off the lamp" does not switch the lamp when the list holds a marked item and the AI reads the list first: it says to ask for the lamp by itself. Asked for
+together, both are done. A file from before the mark reads as unmarked, and an Echo of an older version sets none on what is set there.
 
 What can still happen:
 
 - The text can make the AI **say** anything, send a text to your phone, set a timer, an alarm or a plain reminder, add
-  to a list, play something, or use more tools of the same connected service. A service that controls your home can so
+  to a list or empty it, play something, or use more tools of the same connected service. A service that controls your home can so
   be made to switch something by what one of its own devices or entities is named.
-- The AI's own answer stays in the conversation for five minutes, as you heard it. A text that got the AI to say something aloud can so reach the next question in the AI's words.
-- A list is not counted as text from outside. A text that got the AI to put something on a list is read again by whichever AI reads that list.
+- The AI's own answer stays in the conversation for five minutes, as you heard it. A text that got the AI to say something aloud can so reach the next question in the AI's
+  words. Marking the answer would close the tools for every follow-up to a web search or a lamp.
 - A connected service that both reads the web and fetches an address can be told by a page to fetch another one, with what the AI knows in it: more tools of the same service stay open.
-- The names of radio stations and podcasts are strangers' text too, and are not counted here.
+- The names of radio stations, podcasts, books and their episodes come from public directories, and are not counted, played now or kept as a favourite, an alarm's station
+  or the place you stopped at. The AI gives none of these words itself, so nothing gets into them by two steps. Counting them would close "play the news, and remember it
+  as mine" and a routine that plays something and then switches a lamp, against a name of at most 120 letters that your own search has to pick.
 - An AI service itself sees all you say to it and decides what its AI asks for. This limit does not help against the
   service, only against what the AI reads.
 

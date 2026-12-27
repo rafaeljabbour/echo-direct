@@ -17,4 +17,8 @@ enum trouble trouble_of(int status, const struct buf *b);       /* the HTTP STAT
 enum trouble fault_trouble(const struct fault *f);             /* what F means, for the one who asked */
 enum trouble failed_with(const char *what, const struct fault *f, const struct buf *body);     /* the same for a request, and for the log, where it is called WHAT.  BODY: all that the server said, NULL what is in F */
 
+
+/* What a service's own WORDS for a refusal are about: it may be asked once more without that, or with another.  No service has a code for these */
+enum { WANTS_NO_STREAM = 1, WANTS_NO_EFFORT = 2, WANTS_NO_TOOLS = 4, WANTS_VOICE = 8, WANTS_LANGUAGE = 16, WANTS_SHORTER = 32 };
+int  fault_wants(const char *words);
 #endif

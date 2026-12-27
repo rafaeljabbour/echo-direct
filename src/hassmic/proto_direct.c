@@ -655,8 +655,8 @@ static enum trouble with_names(int part, int o, enum trouble (*one)(int o, const
             if (!found) break;
             models++; memcpy(n.model, next, sizeof n.model);
             memcpy(own.model, next, sizeof own.model);
-        } else if (t == T_REFUSED && owns && (strcasestr(said, "voice") || strstr(said, own.voice))) { voice_went(own.voice); owns = 0; }
-        else if (t == T_REFUSED && !owns && n.voice[0] && (strcasestr(said, "voice") || strstr(said, n.voice))) snprintf(n.voice, sizeof n.voice, "%s", strcmp(n.voice, usual.voice) ? usual.voice : "");
+        } else if (t == T_REFUSED && owns && ((fault_wants(said) & WANTS_VOICE) || strstr(said, own.voice))) { voice_went(own.voice); owns = 0; }
+        else if (t == T_REFUSED && !owns && n.voice[0] && ((fault_wants(said) & WANTS_VOICE) || strstr(said, n.voice))) snprintf(n.voice, sizeof n.voice, "%s", strcmp(n.voice, usual.voice) ? usual.voice : "");
         else break;
         const struct names *now = owns ? &own : &n;
         fprintf(stderr, "direct: %s: once more with the model %s%s%s\n", what[part], now->model, now->voice[0] ? " and the voice " : "", now->voice);
@@ -692,7 +692,7 @@ static enum trouble transcribe_as(int o, const struct names *names, void *arg)
                                     .connect_s = hurry ? 2 : 8, .total_s = time_for(base), .stop = stopper, .pcm = h->pcm, .n = h->n, .rate = RATE };
         said[0] = 0; t = (s->hear ? s->hear(&a, h->text, h->cap, &f) : fault_is(&f, 400, "it only speaks")) ? failed_with("speech to text", &f, NULL) : T_NONE;
         if (!t && again) spare_it(u, no);
-        again = t == T_REFUSED && lang[0] && !again && strcasestr(said, "language");      /* older models take it by its older name, or not at all */
+        again = t == T_REFUSED && lang[0] && !again && (fault_wants(said) & WANTS_LANGUAGE);      /* older models take it by its older name, or not at all */
         if (again) no ^= NO_LANGUAGE;
     } while (again);
     crypto_wipe(key, sizeof key);
@@ -945,14 +945,14 @@ static enum trouble think_as(int route, const struct names *names, void *arg)
         b.bad |= talk.bad | about.bad | tools.bad; more = 0;
         why = along ? ask_along(of->tell, model, way, base, key, &b, !tools.n || round == ROUNDS, &out) : ask(model, base, way->path, way->auth, key, way->headers, &b, &out);
         const int again = why && !(of->tell && told(of->tell));        /* nothing of it was said yet: it may be asked otherwise */
-        if (again && along && (why == T_REFUSED || why == T_DOWN) && strcasestr(said, "stream") && !strcasestr(said, "upstream")) {      /* (some servers cannot, or not with tools) */
+        if (again && along && (why == T_REFUSED || why == T_DOWN) && (fault_wants(said) & WANTS_NO_STREAM)) {      /* (some servers cannot, or not with tools) */
             fprintf(stderr, "direct: %s: once more, the answer at once\n", model); no |= NO_ALONG; learned = more = 1; round--;
         } else if (again && why == T_ROOM && past) {        /* once more without the earlier turns, which would be too much for the next question as well */
             fprintf(stderr, "direct: %s: no room for the earlier turns, they are forgotten\n", model);
             pthread_mutex_lock(&turn_lock); forget(turns); pthread_mutex_unlock(&turn_lock);
             earlier = 0; anew = more = 1; round--;
         } else if (again && (why == T_REFUSED || why == T_ROOM)) {       /* once more without what it may be for: some models take no tools, some no effort, and some not both */
-            int less = strcmp(e, at->least) && (strcasestr(said, "effort") || strcasestr(said, "thinking")) ? NO_EFFORT : lent ? NO_HANDS : tools.n && !did->n && strcasestr(said, "tool") ? NO_TOOLS : 0;
+            const int wants = fault_wants(said), less = strcmp(e, at->least) && (wants & WANTS_NO_EFFORT) ? NO_EFFORT : lent ? NO_HANDS : tools.n && !did->n && (wants & WANTS_NO_TOOLS) ? NO_TOOLS : 0;
             if (less) {
                 fprintf(stderr, "direct: %s: once more without %s\n", model, less == NO_EFFORT ? "an effort" : less == NO_HANDS ? "the connected services' tools" : "tools");
                 no |= less; anew = less != NO_EFFORT; learned = more = 1; round--;
@@ -1182,7 +1182,7 @@ static enum trouble say_piece(int o, const char *text, struct speech *s, size_t 
         *n = spoken_piece(text, most); s->odd = 0;
         char *piece = strndup(text, *n); if (!piece) { snprintf(said, sizeof said, "no memory"); return T_DOWN; }
         t = voice_it(o, piece, speech_data, s); free(piece);
-        if (t != T_REFUSED || atomic_load(&s->sent) > before || *n < 200 || !(strcasestr(said, "character") || strcasestr(said, "length") || strcasestr(said, "too long"))) break;
+        if (t != T_REFUSED || atomic_load(&s->sent) > before || *n < 200 || !(fault_wants(said) & WANTS_SHORTER)) break;
         snprintf(takes_less.base, sizeof takes_less.base, "%s", base); takes_less.most = most = *n / 2;
         fprintf(stderr, "direct: text to speech: too long, once more with %zu bytes\n", most);
     }

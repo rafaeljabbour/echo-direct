@@ -76,3 +76,14 @@ enum trouble failed_with(const char *what, const struct fault *f, const struct b
     if (said[0]) log_private("direct: %s said: %s", what, said);
     return t;
 }
+
+static const struct { const char *word; int wants; } wishes[] = {
+    { "stream", WANTS_NO_STREAM }, { "effort", WANTS_NO_EFFORT }, { "thinking", WANTS_NO_EFFORT }, { "tool", WANTS_NO_TOOLS },
+    { "voice", WANTS_VOICE }, { "language", WANTS_LANGUAGE }, { "character", WANTS_SHORTER }, { "length", WANTS_SHORTER }, { "too long", WANTS_SHORTER },
+};
+int fault_wants(const char *words)
+{
+    int wants = 0;
+    for (size_t i = 0; i < sizeof wishes / sizeof *wishes; i++) if (strcasestr(words, wishes[i].word)) wants |= wishes[i].wants;
+    return strcasestr(words, "upstream") ? wants & ~WANTS_NO_STREAM : wants;       /* (a proxy's word for the server behind it, which failed) */
+}

@@ -1,5 +1,5 @@
 /* What it means when a service gives no answer (src/hassmic/direct_fault.c), under ASan: the status and the body of a refusal as the companies and the
- * servers at home write them, a line that broke, and that each kind of trouble has a word of its own. */
+ * servers at home write them, a line that broke, what a refusal's words are about, and that each kind of trouble has a word of its own. */
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -105,6 +105,20 @@ int main(void)
     fault_is(&f, FAULT_CUT, ""); snprintf(said, sizeof said, "before"); logged[0] = 0; IS(failed_with("m-1", &f, NULL), T_CUT); SAID("");
     fault_is(&f, 0, "nobody there"); IS(failed_with("m-1", &f, &(struct buf){ .p = (char *)whole, .n = strlen(whole) }), T_REACH);
     if (logged[0]) abort();
+
+    /* what a refusal is about, by its words: asked once more without that */
+    static const struct { const char *words; int wants; } about[] = {
+        { "Unsupported value: 'reasoning_effort' does not support 'minimal' with this model.", WANTS_NO_EFFORT },
+        { "`thinking` is not supported by this model", WANTS_NO_EFFORT },
+        { "m-1 does not support tools", WANTS_NO_TOOLS }, { "Tool choice is not available", WANTS_NO_TOOLS },
+        { "Streaming is not supported", WANTS_NO_STREAM }, { "tools are not supported with stream=true", WANTS_NO_STREAM | WANTS_NO_TOOLS },
+        { "upstream connect error or disconnect/reset before headers", 0 }, { "The upstream server does not stream", 0 },
+        { "Invalid voice 'nobody'", WANTS_VOICE }, { "Unsupported language: tlh", WANTS_LANGUAGE },
+        { "String too long. Expected a string with maximum length 4096.", WANTS_SHORTER }, { "at most 5000 CHARACTERS", WANTS_SHORTER },
+        { "The server is overloaded", 0 }, { "", 0 },
+    };
+    for (size_t i = 0; i < sizeof about / sizeof *about; i++)
+        if (fault_wants(about[i].words) != about[i].wants) { fprintf(stderr, "about %zu: %d\n", i, fault_wants(about[i].words)); abort(); }
 
     /* every kind has a word, and no two the same: state/direct-tried is read by them */
     for (int i = 0; i < T_KINDS; i++) {

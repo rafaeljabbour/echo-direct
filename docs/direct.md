@@ -545,13 +545,20 @@ you heard, to a few words. So "go on" can continue there. After about ten minute
 speech is billed by the minute, and perhaps nobody is in the room any more. A question at the end is followed by listening, as after a short answer.
 
 What is written for the eye is not read aloud: asterisks, headings, bullets, code marks and emoji. Of a link you hear its words, of a bare address the
-name of the site. An Echo Show shows the answer as it was written.
+name of the site. An Echo Show shows the lines as they were written, without those marks.
 
 If the connection breaks while the Echo speaks, it says the whole sentences it has and then that the connection broke off. Nothing is asked a second time;
 "go on" can continue there. When an AI has said more than a few sentences and only then uses a tool, you hear both: what it said, and then what came of it.
 
 **With your own server** the Echo waits for the first whole answer after a start, to see that the model does not write its thoughts into it. From then
 on it speaks while the server writes. **Test** on the AI page counts as that first answer. A model that does write its thoughts there is always waited for.
+
+## What an Echo Show shows
+
+What you said, the answer and running timers are on the screen. A long answer moves along with the voice.
+
+Your first save on the AI page switches this on. **Speech on screen** and **Timers on screen** on the settings page switch it off. An
+Echo that was set up before keeps what it has.
 
 ## A server of your own needs room
 

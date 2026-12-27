@@ -1278,6 +1278,12 @@ int settings_set(const char *name, const char *value, char *err, size_t errsz)
     return 0;
 }
 
+void settings_first_direct(void)
+{
+    static const enum id on[] = { SCREEN_TEXT, SCREEN_TIMERS }; char err[120];
+    for (int i = 0; i < 2; i++) settings_set(table[on[i]].name, "on", err, sizeof err);      /* (without a screen there are none, and nothing is set) */
+}
+
 size_t settings_text(char *out, size_t cap, int export_only)
 {
     size_t n = 0; char v[48];

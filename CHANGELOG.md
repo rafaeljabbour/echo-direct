@@ -2,6 +2,11 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-26 — An alarm that nobody stopped
+
+- **Your phone can get a text when an alarm or a timer rang until its end and nobody stopped it**, with its name and the Echo's room. Switch it on under **AI** > **Your phone**; it is off at first.
+  It is a hint, not a safeguard: without power or the internet no text comes.
+
 ## 2026-12-26 — Ask the Echo how it is
 
 - **"Is everything all right?", "What is not working?", "What is your address?" and "Which version are you?" have an answer now.** The Echo knows its page's address, its version and whether a newer one waits,

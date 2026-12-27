@@ -48,9 +48,9 @@ struct alert { char text[OWN_MAX]; const char *priority; };
 /* its own thread: plans_say may wait for core_lock, which the detector holds as it tells, and the phone's server may be slow */
 static void *alert_thread(void *arg)
 {
-    struct alert *a = arg; char why[160]; int rc = -1;
+    struct alert *a = arg;
     if (atomic_load(&running)) plans_say(ITEM_ALERT, a->text);
-    for (int i = 0; phone_set() && rc && i < 3; i++) { if (i) sleep(i == 1 ? 5 : 30); rc = phone_send(&(struct phone_text){ .text = a->text, .priority = a->priority }, NULL, why, sizeof why); }
+    phone_tell(a->text, NULL, a->priority);
     free(a);
     return NULL;
 }

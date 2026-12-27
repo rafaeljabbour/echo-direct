@@ -565,16 +565,17 @@ async function dirCopyAll() {
   } catch (e) { toast(errText(e)); }
 }
 
-// What the Echo remembers without being asked: a switch each
-function dirMemory(what, label, on, about, ...more) {
-  const s = h('input', { type: 'checkbox', id: `mem-${what}`, role: 'switch', 'aria-label': label });
-  s.checked = on;
-  s.onchange = async () => {
-    if (what === 'past' && !s.checked && dir.past.count && !await ask({ title: 'Switch it off?', ok: 'Switch off', danger: true, body: ['The past conversations on this Echo are deleted.'] })) { s.checked = true; return; }
-    try { await dirPost(`${what} ${s.checked ? 'on' : 'off'}`); } catch (e) { toast(errText(e)); dirRefresh(); }
-  };
+// A row with a switch: SET(on, the switch) saves it
+function dirOnOff(id, label, on, about, set, ...more) {
+  const s = h('input', { type: 'checkbox', id, role: 'switch', 'aria-label': label });
+  s.checked = on; s.onchange = () => set(s.checked, s);
   return h('div', { class: 'row info beside' }, h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, label), h('p', { class: 'help' }, about), ...more), h('div', { class: 'ctl' }, h('label', { class: 'switch' }, s, h('span'))));
 }
+// What the Echo remembers without being asked: a switch each
+const dirMemory = (what, label, on, about, ...more) => dirOnOff(`mem-${what}`, label, on, about, async (want, s) => {
+  if (what === 'past' && !want && dir.past.count && !await ask({ title: 'Switch it off?', ok: 'Switch off', danger: true, body: ['The past conversations on this Echo are deleted.'] })) { s.checked = true; return; }
+  try { await dirPost(`${what} ${want ? 'on' : 'off'}`); } catch (e) { toast(errText(e)); dirRefresh(); }
+}, ...more);
 async function dirPastForget() {
   if (!await ask({ title: 'Forget all past conversations?', ok: 'Forget', danger: true, body: [`They are deleted from this Echo${dir.echos.length ? '; your other Echos keep theirs' : ''}. What the AIs were asked to remember stays.`] })) return;
   try { await dirPost('past forget'); toast('Forgotten'); } catch (e) { toast(errText(e)); }

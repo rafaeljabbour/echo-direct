@@ -165,6 +165,10 @@ when the connection broke in between, that nobody knows. On ntfy.sh 250 texts a 
 **What could go wrong with it:** a text that the AI reads, such as a web page, could try to have something sent. It can only go to your own address, which no tool can change, so nothing
 gets to a stranger that way. Look at a link before you open it, as always.
 
+**An alarm or a timer that nobody stopped:** switch on **Tell me when nobody stops an alarm or a timer** in the same place, and a text comes when the ring ends by itself: an alarm after an
+hour, a timer after a minute (**Voice** > **Timers ring for**; at 0 it rings until it is stopped, so none comes). It says which one, by its name, and which Echo. It is off at first, each Echo has its own switch,
+and it is a hint, not a safeguard: without power or the internet nothing comes, and a ring that somebody ended tells nothing about how they are.
+
 **With Home Assistant connected,** its own app can do this instead: [expose](#connections) a script there that notifies your phone, and the AI has it as a tool.
 
 ### Alarms

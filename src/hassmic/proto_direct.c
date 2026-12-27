@@ -27,6 +27,7 @@
 #include "direct_mcp.h"
 #include "direct_models.h"
 #include "direct_peers.h"
+#include "direct_phone.h"
 #include "direct_radio.h"
 #include "direct_serve.h"
 #include "direct_usage.h"
@@ -2341,4 +2342,4 @@ static void print_mdns(void)
 }
 
 const struct proto proto_direct = { .id = "direct", .port = 26055, .timeout_s = 2 * QUESTION_S, .serve = serve, .start = start, .audio = audio, .stop = drop,
-                                    .cancel = drop, .end = end, .sound = sense_heard, .arb_send = arb_send, .print_mdns = print_mdns };
+                                    .cancel = drop, .end = end, .sound = sense_heard, .rang_out = phone_rang_out, .arb_send = arb_send, .print_mdns = print_mdns };

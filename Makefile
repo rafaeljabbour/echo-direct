@@ -638,12 +638,15 @@ unit-plugfuzz:
 # which is quick.  Only the files in FUZZED tell it which inputs lead somewhere new.  Not in make unit: it wants clang
 FUZZ_CC   ?= clang
 FUZZ_JOBS ?= 1
+# An Echo has 512 MB: an input that takes a few hundred, or 32 at once, fails.  A run takes about 100 here; what ASan keeps of the freed is held small, else that is most of it
+FUZZ_MEM  := -rss_limit_mb=400 -malloc_limit_mb=32
+FUZZ_ASAN := ASAN_OPTIONS=quarantine_size_mb=16
 FUZZED    := src/hassmic/http.c src/hassmic/ws.c src/hassmic/json.c $(wildcard src/hassmic/direct_*.c src/hassmic/ai*.c src/hassmic/speech*.c src/hassmic/live*.c) src/hassmic/ical.c src/hassmic/trust.c src/hassmic/proto_direct.c
 FUZZ_PART := src/hassmic/live.c src/hassmic/direct_player.c src/hassmic/direct_peers.c src/hassmic/direct_catalog.c src/hassmic/direct_podcast.c src/hassmic/proto_direct.c
 FUZZ_WRAP := pthread_create time getaddrinfo getnameinfo net_first net_connect tls_open tls_read tls_write tls_error tls_version tls_closed_clean tls_free \
              sha1 crypto_aead_unlock arb_derive arb_member arb_members_json clock_synced a2dp_pair a2dp_pairing
 FUZZ_O    := $(patsubst %.c,build/fuzz/%.o,$(filter-out $(FUZZ_PART),$(HASSMIC) $(HOST_PC))) $(foreach n,0 1 2 3 4 5,build/fuzz/part$(n).o)
-FUZZ_C     = $(FUZZ_CC) -O1 -g -DBUF_ROOM=1 $(DEFS) -Isrc/include -Isdk -Isrc/hassmic $(MBEDTLS_INC)
+FUZZ_C     = $(FUZZ_CC) -O1 -g -DBUF_GUARD $(DEFS) -Isrc/include -Isdk -Isrc/hassmic $(MBEDTLS_INC)
 FUZZ_SAN  := -fsanitize=fuzzer-no-link,address,undefined -fno-sanitize-recover=all
 build/fuzz/%.o: %.c $(HASSMIC_H) build/.device
 	@mkdir -p $(@D)
@@ -655,8 +658,8 @@ build/direct_fuzz: $(FUZZ_O) build/libmbedtls-host.a
 	$(FUZZ_CC) -fsanitize=fuzzer,address,undefined $(FUZZ_WRAP:%=-Wl,--wrap=%) $(FUZZ_O) build/libmbedtls-host.a -lpthread -lm -ldl -lopus -lz -o $@
 unit-direct_fuzz: build/direct_fuzz
 	@mkdir -p build/direct_fuzz-corpus
-	build/direct_fuzz -runs=0 -timeout=60 -rss_limit_mb=1500 -close_fd_mask=2 tests/unit/direct_fuzz
-	$(if $(FUZZ_ONLY),,build/direct_fuzz -max_total_time=$(FUZZ_SECS) -fork=$(FUZZ_JOBS) -max_len=20000 -timeout=60 -rss_limit_mb=1500 -close_fd_mask=2 \
+	$(FUZZ_ASAN) build/direct_fuzz -runs=0 -timeout=60 $(FUZZ_MEM) -close_fd_mask=2 tests/unit/direct_fuzz
+	$(if $(FUZZ_ONLY),,$(FUZZ_ASAN) build/direct_fuzz -max_total_time=$(FUZZ_SECS) -fork=$(FUZZ_JOBS) -max_len=20000 -timeout=60 $(FUZZ_MEM) -close_fd_mask=2 \
 		-dict=tests/unit/direct_fuzz.dict -artifact_prefix=build/direct_fuzz-crash- build/direct_fuzz-corpus tests/unit/direct_fuzz)
 # the log as a plugin with log.read gets it (logread.c): what is left out and blanked, the cursor across rotations;
 # and the log's real writers (log_private, log_sealed, clock.c's reader) with sentinels that must not come through

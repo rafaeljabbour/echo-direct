@@ -17,10 +17,12 @@ partition, which can brick the Echo. What the software protects against, and wha
 own "Alexa"): "Download from Amazon" on the settings page logs in with a code, as a new Echo would. "Alexa" in US
 English comes with the firmware.
 
-**Do I need Home Assistant?** Yes, 2026.8 or later, with a working Assist pipeline (speech-to-text, conversation
-agent, text-to-speech). The Echo is its voice satellite; without Home Assistant it answers nothing.
+**Do I need Home Assistant?** No. In [direct mode](../direct.md) the Echo talks to the AI by itself. Only as Home
+Assistant's voice satellite, which most of these pages are about, does it need Home Assistant 2026.8 or later with a
+working Assist pipeline (speech-to-text, conversation agent, text-to-speech).
 
-**Does it work without internet?** Yes, if your Assist pipeline does: the Echo itself needs only your network. Online
+**Does it work without internet?** In direct mode with an AI and speech on [your own computer](../helper.md), yes; with a
+cloud AI only what is set already, such as alarms and timers. With Home Assistant yes, if your Assist pipeline does: the Echo itself needs only your network. Online
 updates, Download from Amazon and the plugin index need the internet; so does any speech-to-text or text-to-speech in
 the cloud.
 

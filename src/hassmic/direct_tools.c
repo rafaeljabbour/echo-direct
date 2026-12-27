@@ -32,19 +32,25 @@
 
 /* ---------------------------------------------------------------- text that grows */
 
-#ifndef BUF_ROOM
-#define BUF_ROOM 2      /* times what is needed.  The fuzzer's build has 1: what reads past the text is then seen */
+#ifdef BUF_GUARD        /* the fuzzer's build: the room to spare is shut to all but put(), so what reads past the text is seen */
+#include <sanitizer/asan_interface.h>
+#define OPEN(b) __asan_unpoison_memory_region((b)->p, (b)->cap)
+#define SHUT(b) __asan_poison_memory_region((b)->p + (b)->n + 1, (b)->cap - (b)->n - 1)
+#else
+#define OPEN(b) (void)0
+#define SHUT(b) (void)0
 #endif
 void put(struct buf *b, const void *d, size_t n)
 {
     if (b->bad) return;
     if (b->n + n + 1 > b->cap) {
-        size_t c = (b->n + n + 1) * BUF_ROOM; char *p = realloc(b->p, c);
+        size_t c = (b->n + n + 1) * 2; char *p = realloc(b->p, c);
         if (!p) { b->bad = 1; return; }
         b->p = p; b->cap = c;
     }
+    OPEN(b);
     if (n) memcpy(b->p + b->n, d, n);       /* (nothing may come as NULL, which memcpy must not get) */
-    b->n += n; b->p[b->n] = 0;
+    b->n += n; b->p[b->n] = 0; SHUT(b);
 }
 void puts_(struct buf *b, const char *s) { put(b, s, strlen(s)); }
 /* the byte written at S as itself, \/ or \u002f, and how long that is */

@@ -194,7 +194,7 @@ static const struct tool { const char *name, *about, *params; int users, (*when)
     { "drop_in", "Drop In: lets the user talk through this speaker to somebody at another Echo in the home. Only when the user asks for it. "
       "With one Echo to choose from, take it whatever room the user names; with more, ask which one unless its name says it. "
       "The result connected: both rooms hear each other already, so say one word or two. ringing: somebody there has to answer first. Anything else is why there is no call.",
-      "{\"type\":\"object\",\"properties\":{\"echo\":{\"type\":\"string\",\"enum\":[" OTHERS "]}},\"required\":[\"echo\"]}", FOR_TURN, can_drop_in, 0, .ask = drop_in },
+      "{\"type\":\"object\",\"properties\":{\"echo\":{\"type\":\"string\",\"enum\":[" OTHERS "]}},\"required\":[\"echo\"]}", FOR_TURN, can_drop_in, 0, .ask = drop_in, .asked = 1 },
 };
 
 static const struct tool *find(const char *name) { for (size_t i = 0; i < sizeof tools / sizeof *tools; i++) if (!strcmp(tools[i].name, name)) return &tools[i]; return NULL; }

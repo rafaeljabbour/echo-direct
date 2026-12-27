@@ -28,6 +28,12 @@ OWN(HEAR_REFUSED, "The speech recognition didn't take that request. My settings 
 OWN(HEAR_ODD, "I didn't understand the answer from the speech recognition.")
 /* of any service */
 OWN(CLOCK, "I don't know what time it is yet, and without it I can't connect safely. Please try again in a minute.")
+/* said from kept sound, where no voice can say why there is no answer (direct_kept.c).  No place in them, and true whichever service it was: with one key for
+ * everything the voice is the service that failed */
+OWN(ALONE_REACH, "Sorry, I can't reach my AI services right now.")
+OWN(ALONE_CREDIT, "My AI service has no credit left, or has reached its spending limit. Please check its billing page.")
+OWN(ALONE_KEY, "My AI service doesn't accept its key. Please check it on my settings page.")
+OWN(ALONE_OTHER, "Sorry, I can't answer right now. My settings page says why.")
 /* an answer */
 OWN(NO_HELP, "Sorry, I can't help with that.")
 OWN(MORE, "There is more, but I stop here. Ask me to go on.")

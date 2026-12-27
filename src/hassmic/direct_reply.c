@@ -8,6 +8,7 @@
 #include "direct_ask.h"
 #include "direct_conf.h"
 #include "direct_health.h"
+#include "direct_kept.h"
 #include "direct_limit.h"
 #include "direct_run.h"
 #include "direct_speed.h"
@@ -218,19 +219,33 @@ int tell_more(struct telling *w, const char *written, enum tell how)
     buf_free(&plain);
     return w->over;
 }
+/* No voice said any of it: the Echo's own sentence for why, whose sound was kept while the voice worked (direct_kept.h).  It goes the way of every reply, so its
+ * speed, the wake word that cuts it and the Show's words are those of any.  Never for what nobody asked for: a reminder rings instead */
+static void tell_kept(struct telling *w)
+{
+    struct buf pcm = { 0 }; char words[OWN_MAX]; struct speech *s = &w->s;
+    if (!w->t || w->t == T_CUT || s->began || w->unasked || kept_get(w->t, &pcm, words, sizeof words)) return;
+    fprintf(stderr, "direct: speaking: no voice (%s): said by the sound that was kept for it\n", troubles[w->t].id);
+    pthread_mutex_lock(&core_lock); if (w->screen && w->run == run_gen) screen_words(SCREEN_WORDS_REPLY, words); pthread_mutex_unlock(&core_lock);
+    w->kept = 1; s->odd = 0; run_pace.end = 0; stretch_begin(&bent, SPEECH_RATE, 1);       /* (nobody's voice took that long) */
+    for (size_t at = 0, n; at < pcm.n; at += n) { n = pcm.n - at < SPEECH_PIECE ? pcm.n - at : SPEECH_PIECE; if (speech_data(s, pcm.p + at, n)) break; }       /* (in pieces: a cut is heard at once) */
+    if (s->began) stretch_end(&bent, to_speaker, s);
+    buf_free(&pcm);
+}
 int tell_end(struct telling *w, const char *a, const char *sorry, int listen, char **heard)
 {
     const char *written = a ? a : sorry; struct speech *s = &w->s;
     if (!a) tell_anew(w);
     tell_more(w, written, TELL_ALL);
     if (w->t) health_noted(w->t, "Speaking");
+    tell_kept(w);
     if (listen && !w->over && s->began && w->asks) {      /* (as Home Assistant's continue_conversation) */
         pthread_mutex_lock(&core_lock); if (w->run == run_gen && !core_tts_flushing()) core_restart_after(); pthread_mutex_unlock(&core_lock);
     }
     atomic_store(&s->all, 1); if (w->hears) pthread_join(w->ear, NULL);
     const struct mark *m = (const struct mark *)(const void *)w->marks.p; const size_t k = w->marks.n / sizeof *m, end = k ? m[k - 1].sound : 0;
     if (w->left && s->heard > end) s->heard = end;      /* (what plays then is that there is more) */
-    const size_t h = w->words.n && !w->words.bad && !w->marks.bad ? heard_of(w->words.p, m, k, s->heard, pace_text) : 0;     /* the bytes of w->words that were heard */
+    const size_t h = w->words.n && !w->words.bad && !w->marks.bad && !w->kept ? heard_of(w->words.p, m, k, s->heard, pace_text) : 0;     /* the bytes of w->words that were heard: none of them where the kept sentence was said in their place */
     if (heard) {
         struct buf b = { 0 };
         if (!w->over && !s->cut) { if (w->before) { put(&b, w->words.p, w->before); if (written[0]) puts_(&b, " "); } puts_(&b, written); }
@@ -239,7 +254,7 @@ int tell_end(struct telling *w, const char *a, const char *sorry, int listen, ch
         }
         *heard = b.bad ? NULL : b.p ? b.p : strdup("");
     }
-    if (s->cut && s->began && !w->marks.bad) cut_rest(w, a, h, listen);
+    if (s->cut && s->began && !w->marks.bad && !w->kept) cut_rest(w, a, h, listen);
     if (s->began) core_tts_end();           /* also for one cut short: main.c waits for it before the next run */
     buf_free(&w->words); buf_free(&w->marks); free(w->unsaid); w->unsaid = NULL;
     return s->began;

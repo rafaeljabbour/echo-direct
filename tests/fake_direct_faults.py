@@ -17,10 +17,10 @@ now = time.monotonic
 
 class Echo:
     """A pretend Echo and its services.  BRAIN(service, request) answers for the AIs: a body, (status, body), or what does it with the request handler.  TLS: the services' certificate, as a PEM file;
-    their connections stay open then, as the real ones'.  over: (when, the client's port) of each connection, and of each request with its service.  seconds: how
+    their connections stay open then, as the real ones'.  down: (status, body) that every service answers with, None: they work.  over: (when, the client's port) of each connection, and of each request with its service.  seconds: how
     much sound each request to listen brought.  lines: the services' end of each connection, by the client's port"""
     def __init__(self, port, brain, routes=None, tls=None, **env):
-        self.port, self.brain, self.words, self.seen, self.state, self.lists, self.fetched = port, brain, "Do it.", [], tempfile.mkdtemp(), {}, []; self.scheme, self.opened, self.over, self.seconds, self.lines = "https" if tls else "http", [], [], [], {}; echo = self; self.voice = self.browser = None; self.hear = lambda: None
+        self.port, self.brain, self.words, self.seen, self.state, self.lists, self.fetched = port, brain, "Do it.", [], tempfile.mkdtemp(), {}, []; self.scheme, self.opened, self.over, self.seconds, self.lines = "https" if tls else "http", [], [], [], {}; echo = self; self.voice = self.browser = self.down = None; self.hear = lambda: None
         class Cloud(BaseHTTPRequestHandler):
             protocol_version = "HTTP/1.1" if tls else "HTTP/1.0"
             def setup(self): super().setup(); echo.opened.append((now(), self.client_address[1])); echo.lines[self.client_address[1]] = self.connection
@@ -34,9 +34,9 @@ class Echo:
                 j = body if kind == "heard" else json.loads(body); echo.over.append((now(), self.client_address[1], service))
                 echo.seen.append((kind, service, j, now()))
                 if kind == "heard": echo.seconds.append(len(body) // 32000)
-                if kind == "said" and echo.voice: return echo.voice(self)
+                if kind == "said" and echo.voice and not echo.down: self.asked = j; return echo.voice(self)
                 if kind == "heard": echo.hear()
-                out = {"text": echo.words} if kind == "heard" else SPEECH if kind == "said" else echo.brain(service, j)
+                out = echo.down or ({"text": echo.words} if kind == "heard" else SPEECH if kind == "said" else echo.brain(service, j))
                 if callable(out): return out(self)
                 code, out = out if type(out) is tuple else (200, out)
                 if type(out) is not bytes: out = json.dumps(out).encode()
@@ -540,6 +540,56 @@ def numbers(port):
     finally: echo.proc.kill()
 
 
+tone = lambda hz, s: array.array("h", (int(6000 * math.sin(2 * math.pi * hz * i / 24000)) for i in range(int(24000 * s)))).tobytes()
+def pitch(pcm):
+    """the pitch of what is loud in PCM, 24 kHz, and how many seconds that is"""
+    a = array.array("h", pcm[:len(pcm) // 2 * 2]); top = max(map(abs, a), default=0); loud = [i for i, v in enumerate(a) if top > 500 and abs(v) > top / 4]
+    if len(loud) < 2: return 0, 0
+    a = a[loud[0]:loud[-1] + 1]; return sum((x >= 0) != (y >= 0) for x, y in zip(a, a[1:])) * 12000 / len(a), len(a) / 24000
+
+
+def mute(port):
+    """One key for everything, and it stops working: the voice is gone too, and the Echo says why all the same"""
+    says = {"reach": ("Sorry, I can't reach my AI services", 300), "credit": ("My AI service has no credit left", 500), "key": ("My AI service doesn't accept its key", 700), "other": ("Sorry, I can't answer right now", 900)}
+    echo = Echo(port, lambda service, j: text("Fine."), HASSMIC_DIRECT_PATIENCE="10"); bought = []
+    def voice(h):
+        which = next((k for k, (w, _) in says.items() if h.asked["input"].startswith(w)), None); out = tone(says[which][1], 1.5) if which else SPEECH
+        if which: bought.append(which)
+        h.send_response(200); h.send_header("Content-Length", str(len(out))); h.end_headers(); h.wfile.write(out)
+    echo.voice = voice
+    kept = lambda: {f[12:]: os.path.getsize(echo.f(f)) for f in os.listdir(echo.state) if f.startswith("direct-kept-")}
+    played = lambda: open(echo.f("play.raw"), "rb").read() if os.path.exists(echo.f("play.raw")) else b""
+    by_kept = lambda: echo.log().count("said by the sound that was kept"); over = lambda: echo.log().count("speaking -> idle")
+    def fails(which):
+        """a question that nothing answers: WHICH of the sentences is heard, and nothing was paid for it"""
+        open(echo.f("play.raw"), "wb").close(); n, was, ends = len(bought), by_kept(), over(); echo.begin("Hello?")
+        echo.until(lambda: over() > ends, "the end of what is said"); got = pitch(played())
+        assert abs(got[0] - says[which][1]) < 15 and 1.4 < got[1] < 1.6 and len(bought) == n and by_kept() == was + 1, (which, got, bought)
+    refusal = lambda status, **error: (status, {"error": {"message": "No.", **error}})
+    try:
+        echo.down = refusal(401); echo.begin("Hello?"); echo.until(lambda: "Speaking" in json.dumps(echo.page()["trouble"]), "the try to speak"); time.sleep(1); assert not kept() and not played() and not by_kept(), (kept(), len(played()))
+        yield "an Echo whose voice never worked has nothing to say: as before"
+        echo.down = None; echo.ask("Hello?"); echo.until(lambda: len(kept()) == 4, "the four sentences", 45); time.sleep(0.5); assert sorted(bought) == sorted(says) and max(kept().values()) < 12000, (bought, kept())
+        yield f"once the voice works and nobody talks, it says four sentences, and they are kept: {sum(kept().values())} bytes for {4 * 1.5:.0f} s"
+        echo.down = refusal(429, type="insufficient_quota", code="project_spend_limit_exceeded"); fails("credit"); assert echo.page()["trouble"]["what"] == "credit", echo.page()["trouble"]
+        yield "no credit, or a spending limit reached: said, though no service answers"
+        echo.down = refusal(401, code="invalid_api_key"); fails("key"); yield "the key is refused: said"
+        echo.down = refusal(503); fails("other"); yield "anything that the Echo cannot tell for sure: one sentence that sends to the page"
+        open(echo.f("play.raw"), "wb").close(); was = by_kept(); echo.begin("Hello?"); echo.until(lambda: by_kept() == was + 1, "the sentence"); time.sleep(0.5); echo.button(); time.sleep(1.5)
+        assert 0.2 < pitch(played())[1] < 1.1 and by_kept() == was + 1 and echo.log().count("goes on") == 0, pitch(played())
+        yield "the button in the middle of it: silence at once, and nothing of it comes later"
+        echo.stop(); echo.start(); echo.down = refusal(401, code="invalid_api_key"); fails("key"); yield "after a restart they are still there"
+        echo.down = None; conf = json.dumps(echo.conf); echo.conf = {k: {**echo.conf[k], "url": "http://127.0.0.1:9"} for k in ("listen", "speak")} | {"routes": [{**echo.conf["routes"][0], "url": "http://127.0.0.1:9"}]}; echo.configure()
+        echo.idle(); open(echo.f("play.raw"), "wb").close(); was, ends = by_kept(), over(); echo.room(True); echo.proc.send_signal(signal.SIGUSR1); echo.until(lambda: by_kept() == was + 1, "the kept sentence"); echo.room(False)
+        echo.until(lambda: over() > ends, "its end"); got = pitch(played()); assert abs(got[0] - says["reach"][1]) < 15 and 1.4 < got[1] < 1.6 and len(bought) == 4, (got, bought)
+        yield "no internet: said"
+        echo.conf = json.loads(conf); echo.conf["speak"]["voice"] = "another"; echo.configure(); echo.idle(); echo.ask("Hello?"); echo.until(lambda: len(bought) == 8, "the four sentences in the new voice", 45)
+        time.sleep(9); assert sorted(bought[4:]) == sorted(says) and len(bought) == 8, bought
+        yield "another voice: the four are made anew, once"
+    except BaseException: print(echo.log()[-4000:]); raise
+    finally: echo.proc.kill()
+
+
 def play(scenes, first_port):
     """SCENES of the test that was started, each in a process of its own, all at the same time; or the one its command line names"""
     if len(sys.argv) == 3 and sys.argv[1] == "-1":
@@ -553,4 +603,4 @@ def play(scenes, first_port):
     print("PASS")
 
 
-if __name__ == "__main__": play([done, unsure, slow, slowly, refused, asks, clock, reminders, routines, back, certificate, moved, button, heard, itself, numbers], 26300)
+if __name__ == "__main__": play([done, unsure, slow, slowly, refused, asks, clock, reminders, routines, back, certificate, moved, button, heard, itself, numbers, mute], 26300)

@@ -25,6 +25,7 @@ struct telling {
     unsigned run; int screen, on, over, left, asks, hears, o, then; enum trouble t; pthread_t ear;
     struct speech s; struct buf words, marks; size_t before, at;
     char *unsaid; int broken;               /* tell_cut: its writing was cut as well, and that much of it had not gone to the voice */
+    int unasked, kept;                      /* the Echo says it by itself, so where no voice can, nothing is said in its place; tell_end: the kept sentence for that was (direct_kept.h) */
 };
 
 enum tell { TELL_GROWS, TELL_SURE, TELL_BROKEN, TELL_ALL };     /* what is given is: the beginning, and a tool may be used after it; the beginning of the answer; all that came of it; the whole */
@@ -34,7 +35,7 @@ void tell_anew(struct telling *w);          /* what comes next is another text *
 void tell_cut(struct telling *w, const char *written);      /* the writing of WRITTEN was cut with the voice: what had not gone to the voice is kept for the end, in case the cut was for nothing */
 int  tell_began(const struct telling *w), tell_over(const struct telling *w);     /* something of it was said; nothing more of it will be */
 /* The end of it: A is the whole of what was written last, NULL: nothing came of it, and SORRY is said instead.  1: something was
- * spoken, and the run ends with the playback.  LISTEN: when it ends in a question the user is heard without the wake word.
+ * spoken, and the run ends with the playback: of it, or, where no voice said any of it, the Echo's kept sentence for why (w->kept).  LISTEN: when it ends in a question the user is heard without the wake word.
  * *HEARD, when given: what the user heard of it, "" nothing; to be freed, NULL: no memory */
 int  tell_end(struct telling *w, const char *a, const char *sorry, int listen, char **heard);
 int  reply_say(unsigned run, const char *text);         /* TEXT, all at once, in the run RUN, and on the Show's screen.  1: something was spoken */

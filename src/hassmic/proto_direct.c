@@ -28,6 +28,7 @@
 #include "direct_conf.h"
 #include "direct_fault.h"
 #include "direct_health.h"
+#include "direct_kept.h"
 #include "direct_mcp.h"
 #include "direct_models.h"
 #include "direct_peers.h"
@@ -87,7 +88,7 @@ static int look;                            /* a request began: look_ahead */
 unsigned run_gen;
 static int early_at, early_n, early_on;     /* the talker's frames at the pause whose words are wanted, 0 none; how many in this request; 1: the worker is at it */
 volatile int stop_run;               /* the worker's request under way ends within 250 ms (http.h).  By stop_set and stop_is */
-static volatile int own_stop;               /* the translation under way ends (own_thread) */
+static volatile int own_stop;               /* what is made ahead while nobody talks ends: the translation (own_thread), the kept sound (kept_thread) */
 static struct buf mic;                      /* the request so far, REQUEST_S at most */
 static int mic_open;
 static char live_word[64];                  /* the wake word that leads straight into a live conversation, "" none (wake_apply) */
@@ -383,6 +384,57 @@ static void own_begin(void)                 /* the worker's, now and then */
     pthread_mutex_unlock(&core_lock);
 }
 
+/* ---------------------------------------------------------------- what it says when no voice can (direct_kept.c) */
+
+/* The household's voice says a few of the Echo's sentences once, while it works and nobody talks, and their sound is kept.  That costs a few short sentences for each
+ * voice, language or wording, never more: one that could not be made or kept is tried again later and later.  A request ends it, as it ends the translation */
+#define KEPT_AGAIN_S 3600                   /* after a failure; twice as long after each, up to a day and a half */
+#define KEPT_LOOK_S 60                      /* nothing to make: looked at again then */
+struct whole { struct buf *pcm; size_t most; };     /* a voice's sound, all of it, MOST bytes at most */
+static int whole_data(void *arg, const void *d, size_t n) { const struct whole *w = arg; put(w->pcm, d, n); return w->pcm->bad || w->pcm->n > w->most; }
+static struct { int busy, tries; long long next; } kept_now;       /* core_lock */
+/* The voice that the household chose, and that it works: 1, and into BY what tells it from any other.  Not a second service's, which only stands in.  This thread's settings */
+static int kept_by(use_id by)
+{
+    int then, o = choice_of(SAY, &then); use_id_of((struct use){ part_names[SAY], o }, by);
+    pthread_mutex_lock(&tried_lock); int k = tried_at(by), works = k >= 0 && !tried[k].what; pthread_mutex_unlock(&tried_lock);
+    return works;
+}
+static int kept_voice(const char *text, struct buf *pcm)
+{
+    int then; struct whole w = { pcm, (size_t)KEPT_S * SPEECH_RATE * 2 };
+    return ask_voice(choice_of(SAY, &then), text, whole_data, &w) ? -1 : 0;
+}
+static void *kept_thread(void *arg)
+{
+    use_id by; int rc = -1; (void)arg; stopper = &own_stop;
+    if (!conf_load() && kept_by(by)) rc = kept_make(by, kept_voice);
+    conf_free();
+    pthread_mutex_lock(&core_lock);
+    kept_now.busy = 0;
+    if (!rc) kept_now.tries = 0;
+    else if (stop_is(&own_stop)) kept_now.next = limit_now() + patience(OWN_AGAIN_S) / 10;      /* (it is no failure) */
+    else { kept_now.next = limit_now() + ((long long)patience(KEPT_AGAIN_S) << (kept_now.tries < 5 ? kept_now.tries : 5)); kept_now.tries++; }
+    pthread_mutex_unlock(&core_lock);
+    return NULL;
+}
+static void kept_begin(void)                /* the worker's, now and then */
+{
+    pthread_t t; use_id by; const int words = own_look();
+    pthread_mutex_lock(&core_lock);
+    int go = !kept_now.busy && !own_now.busy && !(words && !own_now.tries) && limit_now() >= kept_now.next && at_rest();       /* (the translation first: its sentences are the ones to say) */
+    pthread_mutex_unlock(&core_lock);
+    if (!go || !clock_synced()) return;
+    const int some = !conf_load() && kept_by(by) && kept_wants(by);
+    pthread_mutex_lock(&core_lock);
+    if (!some) kept_now.next = limit_now() + patience(KEPT_LOOK_S);
+    else if (!kept_now.busy && at_rest()) {
+        stop_set(&own_stop, 0);
+        if (!pthread_create(&t, NULL, kept_thread, NULL)) { pthread_detach(t); kept_now.busy = 1; }
+    }
+    pthread_mutex_unlock(&core_lock);
+}
+
 /* ---------------------------------------------------------------- a live conversation (live.c, docs/live.md) */
 
 /* A word of the list NAMES (commas between) that T begins with: what follows it, else NULL */
@@ -599,7 +651,7 @@ static int carry_out(unsigned run, const char *words, int home, int *aloud)
     LOGT(LOG_REQUESTS, "direct: a routine, asking %s\n", name);
     snprintf(whole, sizeof whole, "(The user planned this earlier, and now is its time. Do it now and say what there is to say. Nobody can answer, so ask nothing.) %s", q);
     speaker = route; early_open();
-    struct telling w = { .run = run, .screen = 1 }; char *a = ask_think(route, whole, FOR_PLANNED, &did, &w, &t);
+    struct telling w = { .run = run, .screen = 1, .unasked = 1 }; char *a = ask_think(route, whole, FOR_PLANNED, &did, &w, &t);
     const int some = tell_began(&w); int on = mine(run), over = on || did.n || some;
     if (on) {
         health_noted(t, name); did_go((struct use){ "ai", route }, t, 0);
@@ -615,13 +667,12 @@ static int carry_out(unsigned run, const char *words, int home, int *aloud)
 }
 /* The name of a timer (plans_hooks): made on a thread of its own, so that it neither waits for a question nor holds one up */
 #define NAME_S 10                           /* the longest: more is no name */
-static int name_data(void *arg, const void *d, size_t n) { struct buf *b = arg; put(b, d, n); return b->bad || b->n > NAME_S * SPEECH_RATE * 2; }
 static int name_voice(const char *text, struct buf *pcm)
 {
-    static const int never = 0; enum trouble t = T_ODD; int then = -1, o; stopper = &never;
+    static const int never = 0; enum trouble t = T_ODD; int then = -1, o; stopper = &never; struct whole w = { pcm, NAME_S * SPEECH_RATE * 2 };
     if (!conf_load()) {
-        o = service_of(SAY, &then); ask_hurry = then >= 0; t = ask_voice(o, text, name_data, pcm); ask_hurry = 0;
-        if (t && then >= 0) { pcm->n = 0; t = ask_voice(then, text, name_data, pcm); }
+        o = service_of(SAY, &then); ask_hurry = then >= 0; t = ask_voice(o, text, whole_data, &w); ask_hurry = 0;
+        if (t && then >= 0) { pcm->n = 0; t = ask_voice(then, text, whole_data, &w); }
     }
     conf_free();
     if (!t) speed_voice(pcm, SPEECH_RATE);
@@ -683,7 +734,8 @@ static void remind(void)
     int none = conf_load();
     int aloud = 1;
     if (!none && kind == ITEM_ROUTINE) { if (carry_out(run, words, home, &aloud)) plans_said(n, aloud); return; }
-    aloud = !none && reply_say(run, words);
+    struct telling w = { .run = run, .screen = 1, .unasked = 1 };
+    aloud = !none && tell_end(&w, words, "", 0, NULL);
     if (aloud || mine(run)) plans_said(n, aloud);       /* else a request came first: after it */
 }
 
@@ -698,7 +750,7 @@ static void *worker(void *arg)
             struct timespec t = mono_in(waits || talk_unread() ? 1000 : 10000);
             if (pthread_cond_timedwait(&wake_worker, &core_lock, &t)) {
                 int rest = at_rest(); pthread_mutex_unlock(&core_lock);
-                if (rest) { wire_rest(); own_begin(); }
+                if (rest) { wire_rest(); own_begin(); kept_begin(); }
                 peers_fresh(0); pthread_mutex_lock(&core_lock);
             }
         }

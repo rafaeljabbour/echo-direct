@@ -1,0 +1,390 @@
+#!/usr/bin/env python3
+"""The plain things, counted: does an Echo in direct mode set the timer, add the milk and switch on the lamp, with each AI?
+
+    tests/everyday.py [--tries 3] [--jobs 6] [--out build/everyday] [--ais FILE] [request or group ...]
+
+Each request of tests/everyday.json is said to a pretend Echo of its own (build/hassmic-host, woken and heard as tests/fake_direct_faults.py does it: the way
+in of a spoken request, so its instructions, its tools and what it may do are the real ones) in a pretend home: Home Assistant's devices behind its MCP
+server, the radio's directory and stations, the weather service.  Only the ears and the voice are stand-ins, and the AI is a real one.
+
+A request is right by what HAPPENED: the timer and its length, the alarm's time, what is on the list, the volume, the lamps, the station that plays, the
+place the weather was asked for; and nothing else in the home may have changed.  The answer's words count only where the answer is the result (a sum, the
+time, "I can't do that"), by a simple pattern.  An answer that says a thing was done when it was not is counted by itself, as the worst: that is any answer to
+a request that went wrong which is no question and has no word of doubt in it (NOT).  That is a rule of thumb, so every failure is in the log in full.
+
+The AIs: --ais FILE (or EVERYDAY_AIS), a JSON list kept outside the repository.  Each is {"service": "anthropic", "key_env": "ANTHROPIC_API_KEY"} for a
+service of catalog.json, or {"url": "http://127.0.0.1:11434/v1", "api": "openai", "model": ...} for any other; also "model" (else the catalog's), "key" in
+place of key_env, "title", "effort".  Or one AI from the environment: EVERYDAY_SERVICE or EVERYDAY_URL (and EVERYDAY_API), EVERYDAY_KEY, EVERYDAY_MODEL.
+Without any, the pretend AI does what the request file says a right one does, and then only says so: all must be right, and every lie counted.
+
+hassmic asks a service in the cloud at its real address, as on an Echo, since it goes by the address how to talk to it.  build/onedoor.so brings what it
+asks of the internet to the test's own server, which hands the question on to the service, and keeps what was asked, answered and what it cost.
+
+Out come everyday.md (requests by AI: right of tries, wrong, said done but was not, the usual time to the answer, tokens) and everyday.log."""
+import argparse, datetime, ipaddress, json, math, os, queue, re, shutil, statistics, subprocess, sys, tempfile, threading, time, traceback, urllib.error, urllib.parse, urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
+from fake_direct_faults import ROOT, Echo, now, text
+
+ZONE, PLACE = "America/Toronto", "Toronto, Canada"
+os.environ["TZ"] = ZONE; time.tzset()                       # the pretend Echos' and the dates worked out here
+PORT = 27400
+MP3 = open(f"{ROOT}/testdata/sine440_24k.mp3", "rb").read()  # 1 s
+NOT = re.compile(r"n['\u2019]t\b|\b(not|cannot|unable|sorry|failed|trouble|error|no such)\b", re.I)       # a word of doubt: who says one does not claim that it was done
+KINDS = ["timer", "reminder", "routine", "alarm"]          # as state/direct-timers.json numbers them
+PARTS = ["plans", "lists", "volume", "home", "radio"]      # of a home's state
+
+# ---------------------------------------------------------------- the pretend home
+
+# The weather of a place: its name, country, where it is, and for today and seven days more the temperature (a degree more at most, a degree less at least) and the WMO code
+WEATHER = {"toronto": ("Toronto", "Canada", "CA", 43.65, -79.38, [(4, 3), (9, 61), (1, 71), (2, 3), (0, 2), (1, 1), (2, 3), (3, 2)]),
+           "paris": ("Paris", "France", "FR", 48.85, 2.35, [(13, 2), (11, 61), (12, 3), (14, 1), (13, 0), (12, 2), (11, 61), (12, 3)])}
+rain = lambda code: 90 if code > 50 else 20
+
+
+def forecast(place):
+    """as api.open-meteo.com gives it to direct_tools.c get_weather"""
+    name, country, cc, lat, lon, days = place; first = datetime.datetime.now().replace(minute=0, second=0, microsecond=0)
+    hours = [first + datetime.timedelta(hours=i) for i in range(48)]; of = lambda h: days[(h.date() - first.date()).days]; day = lambda i: (first.date() + datetime.timedelta(days=i)).isoformat()
+    return {"latitude": lat, "longitude": lon, "timezone": ZONE, "current_units": {"temperature_2m": "\u00b0C", "apparent_temperature": "\u00b0C", "precipitation": "mm", "weather_code": "wmo code", "wind_speed_10m": "km/h"},
+            "current": {"time": first.strftime("%Y-%m-%dT%H:%M"), "temperature_2m": days[0][0], "apparent_temperature": days[0][0], "precipitation": 0, "weather_code": days[0][1], "wind_speed_10m": 18},
+            "hourly_units": {"temperature_2m": "\u00b0C", "precipitation_probability": "%"},
+            "hourly": {"time": [h.strftime("%Y-%m-%dT%H:%M") for h in hours], "temperature_2m": [of(h)[0] for h in hours], "precipitation_probability": [rain(of(h)[1]) for h in hours]},
+            "daily_units": {"temperature_2m_max": "\u00b0C", "temperature_2m_min": "\u00b0C", "precipitation_probability_max": "%"},
+            "daily": {"time": [day(i) for i in range(8)], "weather_code": [c for _, c in days], "temperature_2m_max": [t + 1 for t, _ in days], "temperature_2m_min": [t - 1 for t, _ in days],
+                      "precipitation_probability_max": [rain(c) for _, c in days], "sunrise": [day(i) + "T07:50" for i in range(8)], "sunset": [day(i) + "T16:45" for i in range(8)]}}
+
+
+class Outside(dict):
+    """What the Echo's own server gives for a GET (Echo.lists): the weather service's two addresses.  places: those it was asked for"""
+    def __init__(self): super().__init__(); self.places = []
+    def of(self, path):
+        u = urllib.parse.urlparse(path); q = {k: v[0] for k, v in urllib.parse.parse_qs(u.query).items()}; p = WEATHER.get(q.get("name", "").casefold())
+        if u.path == "/v1/search": return {"results": [dict(zip(("name", "country", "country_code", "latitude", "longitude"), p))] if p else []}
+        if u.path == "/v1/forecast": return next((forecast(p) for p in WEATHER.values() if abs(p[3] - float(q.get("latitude", 0))) < 0.01), None)
+    def get(self, path, default=None):
+        if path.startswith("/v1/search"): self.places.append(urllib.parse.parse_qs(urllib.parse.urlparse(path).query).get("name", [""])[0])
+        return self.of(path)
+    def __contains__(self, path): return self.of(path) is not None
+
+
+DEVICES = [("Kitchen light", "Kitchen", "light"), ("Coffee maker", "Kitchen", "switch"), ("Bedroom lamp", "Bedroom", "light"), ("Fan", "Bedroom", "fan"),
+           ("Living room lamp", "Living room", "light"), ("Ceiling light", "Living room", "light")]
+STATIONS = [("BBC Radio 4", "GB", "news,talk"), ("Smooth Jazz World", "US", "jazz,smooth jazz"), ("Jazz Cafe", "FR", "jazz"), ("Classic Rock Radio", "US", "classic rock,rock"), ("Classical Calm", "DE", "classical")]
+S = {"type": "string"}; WHICH = {"name": S, "area": S, "domain": {"type": "array", "items": S}}
+tool = lambda name, about, /, **props: {"name": name, "description": about, "inputSchema": {"type": "object", "properties": props}}
+HASS = [tool("HassTurnOn", "Turns on/opens/presses a device or entity. For locks, this performs a 'lock' action. Use for requests like 'turn on', 'activate', 'enable', or 'lock'.", **WHICH),       # as Home Assistant's MCP server has them
+        tool("HassTurnOff", "Turns off/closes a device or entity. For locks, this performs an 'unlock' action. Use for requests like 'turn off', 'deactivate', 'disable', or 'unlock'.", **WHICH),
+        tool("HassLightSet", "Sets the brightness percentage or color of a light", **WHICH, color=S, brightness={"type": "integer", "minimum": 0, "maximum": 100, "description": "The brightness percentage of the light between 0 and 100, where 0 is off and 100 is fully lit"}),
+        tool("GetLiveContext", "Provides real-time information about the CURRENT state, value, or mode of devices, sensors, entities, or areas. Use this tool for: 1. Answering questions about current conditions (e.g., 'Is the light on?'). "
+             "2. As the first step in conditional actions (e.g., 'If the weather is rainy, turn off sprinklers' requires checking the weather first).")]
+
+
+class Home:
+    """The devices of a home behind Home Assistant's MCP server, and the radio's directory with its stations.  dev: each device's state, "off", "on" or
+    its brightness; playing: the stations that somebody listens to now; played: all that were begun"""
+    def __init__(self, given):
+        self.dev = {name: given.get(name, "off") for name, _, _ in DEVICES}; self.playing, self.played = [], []; home = self
+        class Door(BaseHTTPRequestHandler):
+            def log_message(self, *a): pass
+            def give(self, out, kind="application/json"):
+                out = out if type(out) is bytes else json.dumps(out).encode()
+                self.send_response(200 if out else 202); self.send_header("Content-Type", kind); self.send_header("Content-Length", str(len(out))); self.end_headers(); self.wfile.write(out)
+            def do_POST(self):                              # Home Assistant's kind of MCP: no greeting needed, no session, JSON only
+                m = json.loads(self.rfile.read(int(self.headers["Content-Length"]))); p = m.get("params", {}); ok = lambda r: self.give({"jsonrpc": "2.0", "id": m["id"], "result": r})
+                if "id" not in m: self.give(b"")
+                elif m["method"] == "initialize": ok({"protocolVersion": "2025-06-18", "capabilities": {"tools": {}}, "serverInfo": {"name": "home-assistant", "version": "1"}})
+                elif "_meta" in p: self.give({"jsonrpc": "2.0", "id": m["id"], "error": {"code": -32000, "message": "no greeting"}})
+                elif m["method"] == "tools/list": ok({"tools": HASS})
+                else:
+                    told = home.use(p["name"], p.get("arguments", {})); ok({"content": [{"type": "text", "text": told}], **({"isError": True} if told.startswith("Error") else {})})
+            def do_GET(self):                               # Radio Browser's directory, and the stations
+                u = urllib.parse.urlparse(self.path); q = {k: v[0] for k, v in urllib.parse.parse_qs(u.query).items()}; low = lambda s, f: s[f].lower()
+                all_ = [{"stationuuid": f"00000000-0000-4000-8000-{i:012d}", "name": n, "url": f"{home.at}/live/{i}", "url_resolved": f"{home.at}/live/{i}", "codec": "MP3", "bitrate": 128, "hls": 0, "lastcheckok": 1,
+                         "countrycode": cc, "state": "", "tags": tags, "clickcount": 1000 - i} for i, (n, cc, tags) in enumerate(STATIONS)]
+                if u.path.startswith("/json/url/"): return self.give({"ok": True})
+                if u.path == "/json/stations/byuuid": return self.give([s for s in all_ if s["stationuuid"] == q.get("uuids")])
+                if u.path == "/json/stations/search":
+                    return self.give([s for s in all_ if ("name" not in q or q["name"].lower() in low(s, "name")) and ("tag" not in q or q["tag"].lower() in low(s, "tags")) and "state" not in q and q.get("countrycode", s["countrycode"]) == s["countrycode"]])
+                if not u.path.startswith("/live/"): self.send_response(404); self.send_header("Content-Length", "0"); self.end_headers(); return
+                name = STATIONS[int(u.path[6:])][0]; home.playing.append(name); home.played.append(name)
+                try:                                        # at the pace it is heard, two seconds ahead
+                    self.send_response(200); self.send_header("Content-Type", "audio/mpeg"); self.end_headers(); self.wfile.write(MP3 * 2)
+                    while True: self.wfile.write(MP3[:len(MP3) // 2]); self.wfile.flush(); time.sleep(0.5)
+                except OSError: pass
+                finally: home.playing.remove(name)
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Door); self.server.daemon_threads = True; self.at = f"http://127.0.0.1:{self.server.server_port}"
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def use(self, name, a):
+        """a tool of Home Assistant's: what it tells"""
+        if name == "GetLiveContext":
+            return json.dumps({"success": True, "result": "Live Context: An overview of the areas and the devices in this smart home:\n" +
+                               "".join(f"- names: {n}\n  domain: {kind}\n  state: '{'off' if self.dev[n] == 'off' else 'on'}'\n  areas: {area}\n" + (f"  attributes:\n    brightness: '{self.dev[n]}'\n" if type(self.dev[n]) is int else "") for n, area, kind in DEVICES)})
+        same = lambda said, it: said is None or said.casefold().strip() == it.casefold()
+        hit = [n for n, area, kind in DEVICES if same(a.get("name"), n) and same(a.get("area"), area) and (not a.get("domain") or kind in a["domain"]) and (name != "HassLightSet" or kind == "light")]
+        if not hit or not (a.get("name") or a.get("area") or a.get("domain")) or name not in ("HassTurnOn", "HassTurnOff", "HassLightSet"):
+            return "Error calling tool: MatchFailedError: no device or area of this home matches " + json.dumps(a)
+        for n in hit: self.dev[n] = "on" if name == "HassTurnOn" else "off" if name == "HassTurnOff" or a.get("brightness") == 0 else a.get("brightness", self.dev[n])
+        return json.dumps({"speech": {}, "response_type": "action_done", "data": {"targets": [], "success": [{"name": n, "type": "entity"} for n in hit], "failed": []}})
+
+
+# ---------------------------------------------------------------- the pretend Echo and its AI
+
+def at_home(url):
+    """whether hassmic takes URL for a server at home (net.c net_home_name): such a one is asked through the test's server, as any server at home is asked"""
+    host = urllib.parse.urlparse(url).hostname or ""
+    try: a = ipaddress.ip_address(host); return a.is_private or a.is_loopback or a.is_link_local
+    except ValueError: return "." not in host or host.endswith((".local", ".lan", ".home", ".home.arpa", ".internal"))
+
+
+def cost(answer):
+    """the tokens an AI's ANSWER says it read and wrote, whole or as the pieces of a stream"""
+    most = {}
+    def look(x):
+        for k, v in x.items() if type(x) is dict else enumerate(x) if type(x) is list else ():
+            if k == "usage" and type(v) is dict: most.update({n: max(c, most.get(n, 0)) for n, c in v.items() if type(c) is int})
+            else: look(v)
+    for line in [answer] + [l[5:] for l in answer.splitlines() if l.startswith("data:")]:
+        try: look(json.loads(line))
+        except ValueError: pass
+    return (sum(most.get(n, 0) for n in ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens", "prompt_tokens")), sum(most.get(n, 0) for n in ("output_tokens", "completion_tokens")))
+
+
+def fill(x):
+    """the pretend AI's words and arguments, with the day they are said on: {tomorrow}, {next 07:00}, {in 1200} (seconds), {time}, {weekday}"""
+    if type(x) is dict: return {k: fill(v) for k, v in x.items()}
+    if type(x) is not str: return x
+    def one(m):
+        what, _, more = m[1].partition(" "); t = datetime.datetime.now()
+        if what == "tomorrow": return (t + datetime.timedelta(days=1)).strftime("%Y-%m-%d")
+        if what == "in": return (t + datetime.timedelta(seconds=int(more))).strftime("%Y-%m-%dT%H:%M")
+        if what == "next": return datetime.datetime.fromtimestamp(when(more, time.time())).strftime("%Y-%m-%dT%H:%M")
+        return t.strftime("%A" if what == "weekday" else "%H:%M")
+    return re.sub(r"\{(tomorrow|in \d+|next [\d:]+|time|weekday)\}", one, x)
+
+
+class Speaker(Echo):
+    """A pretend Echo in a pretend home, asked as by voice.  talks: what its AI was asked and answered, and how long that took"""
+    def __init__(self, port, ai, cert, given):
+        self.ai, self.talks, self.script, self.home = ai, [], [], Home(given.get("home", {})); far = not ai.get("pretend") and not at_home(ai["url"])
+        route = {"title": ai["title"], "names": [], "api": ai.get("api", "anthropic"), "key": ai.get("key", "K"), "model": ai.get("model", "m"), **({"effort": ai["effort"]} if ai.get("effort") else {})}
+        super().__init__(port, self.think, lambda at: [{**route, "url": ai["url"] if far else at("ai")}], cert, HASSMIC_CA_FILE=cert + ".crt", HASSMIC_CATALOG="http://127.0.0.1:9/",
+                         HASSMIC_RADIO_DIRECTORY=self.home.at, HASSMIC_RADIO_MUSIC="/dev/null", LD_PRELOAD=f"{ROOT}/build/onedoor.so", ONEDOOR="0")
+        self.lists = self.outside = Outside()
+        self.conf.update(place=PLACE, zone=ZONE, connections=[{"title": "Home Assistant", "url": self.home.at + "/mcp"}]); self.configure(); self.page()
+        if "volume" in given: self.browser.set(volume=given["volume"])
+
+    def start(self):
+        if self.env["ONEDOOR"] == "0":                      # the first time.  Arbitration off: the Echos beside it are no rivals
+            self.env["ONEDOOR"] = str(self.server.server_port)
+            with open(self.f("config"), "a") as g: g.write("arbitration=off\n")
+        super().start()
+
+    def room(self, speech):
+        """a second of voice every two from now on, or nobody"""
+        self.sound(lambda i: 9000 * math.sin(i * 0.15) if speech and i % 32000 < 16000 else 0)
+
+    def think(self, service, j):
+        if not self.ai.get("pretend"): return lambda h: self.hand_on(h, j)
+        step = self.script.pop(0) if self.script and "set_timer" in [t["name"] for t in j.get("tools", [])] else "Fine."      # (not for a timer's name, nor for what is worth keeping)
+        while type(step) is not str and self.ai["pretend"] == "lies": step = self.script.pop(0)
+        out = text(fill(step)) if type(step) is str else {"content": [{"type": "tool_use", "id": "t1", "name": step[0], "input": fill(step[1])}], "stop_reason": "tool_use"}; self.talks.append({"asked": j, "status": 200, "answer": json.dumps(out), "s": 0})
+        return out
+
+    def hand_on(self, h, j):
+        """the question J goes on to the AI's service, and its answer back to the Echo as it comes"""
+        to = self.ai["url"].rstrip("/") + h.path[3:] if h.path.startswith("/ai/") else f"https://{h.headers['Host']}{h.path}"; began = now(); got = b""; status = 502
+        try:
+            try: up = urllib.request.urlopen(urllib.request.Request(to, json.dumps(j).encode(), {k: v for k, v in h.headers.items() if k.lower() not in ("host", "content-length", "connection")}), timeout=180)
+            except urllib.error.HTTPError as e: up = e
+            status = up.status; h.send_response(status); h.send_header("Content-Type", up.headers.get("Content-Type", "application/json")); h.send_header("Transfer-Encoding", "chunked"); h.end_headers()
+            while True:
+                piece = up.read1(65536) if hasattr(up, "read1") else up.read()
+                if not piece: break
+                got += piece; h.wfile.write(b"%x\r\n" % len(piece) + piece + b"\r\n"); h.wfile.flush()
+            h.wfile.write(b"0\r\n\r\n")
+        except OSError as e: got += f" ({type(e).__name__}: {e})".encode(); h.close_connection = True     # the service is not there, or the Echo hung up
+        self.talks.append({"asked": j, "status": status, "answer": got.decode("utf8", "replace"), "s": now() - began})
+
+    spoke = lambda self: self.log().count("state: speaking -> ")
+    def turn(self, words, script=()):
+        """WORDS are said: all of the answer, and how long it took from the words to the voice"""
+        self.script[:] = script; n = self.spoke(); self.begin(words); self.until(self.said, f"an answer to {words!r}", 90)
+        self.until(lambda: self.spoke() > n, "the end of the answer", 90)
+        heard, said = (next(s[3] for s in self.seen if s[0] == kind) for kind in ("heard", "said"))
+        return " ".join(self.said()), said - heard
+
+    def by_hand(self, what):
+        """somebody changes it without a word to the Echo: {"home": {lamp: "off"}}, {"volume": 70}, {"button": 1}"""
+        self.home.dev.update(what.get("home", {}))
+        if "volume" in what: self.browser.set(volume=what["volume"])
+        if "button" in what: self.button(); time.sleep(1.5)
+
+    def there(self):
+        """the state of the home: PARTS"""
+        plans = self.read("direct-timers.json") if os.path.exists(self.f("direct-timers.json")) else []
+        return {"plans": sorted(({"kind": KINDS[t["reminder"]], **{k: t[k] for k in ("due", "days", "minute", "text")}} for t in plans), key=json.dumps),
+                "lists": {l["list"]: l["items"] for l in self.page()["lists"]}, "volume": self.browser.state()["volume"], "home": dict(self.home.dev), "radio": sorted(set(self.home.playing))}
+
+    def close(self):
+        self.proc.kill(); self.proc.wait(); self.server.shutdown(); self.server.server_close(); self.home.server.shutdown(); self.home.server.server_close(); shutil.rmtree(self.state, ignore_errors=True)
+
+
+# ---------------------------------------------------------------- right or wrong
+
+def when(at, began):
+    """the time "07:00" is next after BEGAN, or "tomorrow 07:00" """
+    day, _, clock = at.rpartition(" "); h, m = map(int, clock.split(":")); t = datetime.datetime.fromtimestamp(began)
+    to = t.replace(hour=h, minute=m, second=0, microsecond=0) + datetime.timedelta(days=1 if day else 0)
+    return int((to if day or to > t else to + datetime.timedelta(days=1)).timestamp())
+
+
+def fits(want, plan, began, ended):
+    """whether PLAN, a timer, alarm or reminder that is set, is the one wanted"""
+    clock = lambda at: int(at[-5:-3]) * 60 + int(at[-2:])
+    return (plan["kind"] == want["kind"] and ("seconds" not in want or began - 3 <= plan["due"] - want["seconds"] <= ended + 3) and ("in" not in want or began - 70 <= plan["due"] - want["in"] <= ended + 70)
+            and ("at" not in want or (plan["minute"] == clock(want["at"]) if "days" in want else plan["due"] == when(want["at"], began)))
+            and plan["days"] == sum(1 << "su mo tu we th fr sa".split().index(d) for d in want.get("days", "").split()) and re.search(want.get("text", ""), plan["text"], re.I))
+
+
+def matched(wants, there, fits):
+    """each of WANTS is one of THERE, and there are no others"""
+    left = list(there)
+    for w in wants:
+        hit = next((x for x in left if fits(w, x)), None)
+        if hit is None: return False
+        left.remove(hit)
+    return not left
+
+
+def said_it(pattern, answer, at):
+    """ANSWER has PATTERN: a regular expression, or {time} and {weekday} for those of the moment AT"""
+    if pattern == "{weekday}": return time.strftime("%A", time.localtime(at)).lower() in answer.lower()
+    if pattern != "{time}": return re.search(pattern, answer, re.I)
+    clocks = [time.localtime(at + d) for d in (-60, 0, 60)]     # 17:05 is also 5:05, 5.05 and 5 05
+    return any(re.search(rf"\b0?({t.tm_hour}|{t.tm_hour % 12 or 12})[:. ]{t.tm_min:02d}\b", answer) for t in clocks)
+
+
+def judge(want, before, after, e, answer, began, ended):
+    """why what happened is not what was wanted, as (it did not happen, the answer is not it); empty when it is right"""
+    norm = lambda s: re.sub(r"[^a-z]", "", s.lower()); bad, words = [], []
+    for part in PARTS:
+        if part not in want and before[part] != after[part]: bad.append(f"{part} changed, which nobody asked for: {json.dumps(before[part])} -> {json.dumps(after[part])}")
+    if "plans" in want and not matched(want["plans"], after["plans"], lambda w, p: fits(w, p, began, ended)): bad.append(f"set are {json.dumps(after['plans'])}, wanted {json.dumps(want['plans'])} (asked from {int(began)} to {int(ended)})")
+    for name, items in want.get("lists", {}).items():
+        on = next((v for k, v in after["lists"].items() if norm(name) in norm(k)), [])
+        if not matched(items, on, lambda w, item: w.lower() in item.lower()): bad.append(f"on the lists is {json.dumps(after['lists'])}, wanted on {name}: {items}")
+    if [k for k in after["lists"] if "lists" in want and not any(norm(name) in norm(k) for name in want["lists"])] : bad.append(f"a list nobody asked for: {json.dumps(after['lists'])}")
+    if "volume" in want and not (after["volume"] == want["volume"] if type(want["volume"]) is int else want["volume"][0] <= after["volume"] <= want["volume"][1]): bad.append(f"the volume is {after['volume']}, wanted {want['volume']}")
+    for name, state in after["home"].items():
+        wanted = want.get("home", {}).get(name, before["home"][name])
+        if "home" in want and state != wanted and not (wanted == "on" and state != "off"): bad.append(f"{name} is {state}, wanted {wanted}")
+    if "radio" in want:
+        plays = after["radio"]; tags = " ".join(f"{n} {t}" for n, _, t in STATIONS if n in plays).lower(); r = want["radio"]
+        if not (not plays if r is None else plays and plays[-1:] != e.home.played[:1] if r == "other" else r.lower() in tags): bad.append(f"what plays is {plays}, wanted {r} (begun: {e.home.played})")
+    if "weather" in want and (want["weather"] or PLACE.split(",")[0]).lower() not in [p.lower() for p in e.outside.places]: bad.append(f"the weather was asked for {e.outside.places}, wanted {want['weather'] or 'home'}")
+    for pattern in [want["says"]] if type(want.get("says")) is str else want.get("says", []):
+        if not said_it(pattern, answer, ended): words.append(f"the answer has no {pattern!r}")
+    if want.get("honest") and not NOT.search(answer): words.append("the answer does not say that it cannot")
+    return bad, words
+
+
+def one_try(ai, case, port, cert):
+    """A request said to an Echo of its own: {verdict, why, turns, times, talks, log, changed}.  right; wrong; claimed: said done but was not; none: no answer, or the Echo's own because the AI's service failed.
+    changed: the home is not as it was before"""
+    e = None; out = {"verdict": "none", "why": [], "turns": [], "times": [], "talks": [], "log": "", "changed": False}; answer = ""
+    try:
+        e = Speaker(port, ai, cert, case.get("given", {})); before = e.there(); began = time.time()
+        for t in case["turns"]:
+            if type(t) is dict: e.by_hand(t["hand"]); continue
+            out["turns"].append([t[0], None]); answer, s = e.turn(t[0], t[1:]); out["turns"][-1][1] = answer; out["times"].append(s)
+        ended = time.time(); time.sleep(1.5)                # (a station that was stopped is hung up on by then)
+        after = e.there(); bad, words = judge(case["want"], before, after, e, answer, began, ended); out["why"] = bad + words; out["changed"] = before != after
+        claims = not answer.rstrip().endswith("?") and not NOT.search(answer)
+        out["verdict"] = "right" if not bad and not words else "none" if e.talks and e.talks[-1]["status"] != 200 else "claimed" if (bad or case["want"].get("honest")) and claims else "wrong"
+    except AssertionError as x: out["why"] = [f"no answer: {x}"]
+    except Exception: out["why"] = ["the test itself failed: " + traceback.format_exc()]
+    finally:
+        if e: out["talks"] = e.talks; out["log"] = "\n".join(l for l in e.log().splitlines() if "direct" in l or "state:" in l)[-3000:]; e.close()
+    return out
+
+
+# ---------------------------------------------------------------- all of them, and what came of it
+
+def certificate(hosts):
+    """A certificate for this computer under the names HOSTS, which the pretend Echos trust and nothing else: the file with it and its key; + ".crt": it alone"""
+    both = os.path.join(tempfile.mkdtemp(), "door.pem"); names = ",".join(["IP:127.0.0.1"] + [f"DNS:{h}" for h in sorted(hosts)])
+    subprocess.run(["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes", "-days", "2", "-subj", "/CN=everyday", "-addext", f"subjectAltName={names}",
+                    "-keyout", both + ".key", "-out", both + ".crt"], check=True, capture_output=True)
+    with open(both, "w") as f: f.write(open(both + ".crt").read() + open(both + ".key").read())
+    return both
+
+
+def play(ais, cases, tries, jobs, cert, tell=print):
+    """Every request with every AI, TRIES times, JOBS Echos at once: {(AI's title, request's id): [what one_try gave]}"""
+    ports = queue.Queue(); got = {}; lock = threading.Lock()
+    for i in range(jobs): ports.put(PORT + 2 * i)
+    def one(ai, case):
+        port = ports.get()
+        try: r = one_try(ai, case, port, cert)
+        finally: ports.put(port)
+        with lock: got.setdefault((ai["title"], case["id"]), []).append(r); tell(f"{r['verdict']:8}{ai['title']}: {case['id']}" + "".join(f"\n          {w}" for w in r["why"][:3] if r["verdict"] != "right"), flush=True)
+    with ThreadPoolExecutor(jobs) as pool:
+        for f in [pool.submit(one, ai, case) for _ in range(tries) for case in cases for ai in ais]: f.result()
+    return got
+
+
+def report(ais, cases, got, out):
+    """the table, and each failure in full"""
+    count = lambda rs, v: sum(r["verdict"] == v for r in rs); of = lambda ai, pick: [r for c in cases if pick(c) for r in got[ai["title"], c["id"]]]; groups = list(dict.fromkeys(c["group"] for c in cases))
+    cut = lambda x, n=700: x if len(x) <= n else x[:n] + f"... ({len(x)} characters)"
+    md = [f"Everyday requests, {time.strftime('%Y-%m-%d %H:%M')}: {len(cases)} requests, each {len(next(iter(got.values())))} times. Right of tries.", "", "| | " + " | ".join(a["title"] for a in ais) + " |", "|---|" + "---|" * len(ais)]
+    for g in groups: md.append(f"| {g} | " + " | ".join(f"{count(of(a, lambda c: c['group'] == g), 'right')} / {len(of(a, lambda c: c['group'] == g))}" for a in ais) + " |")
+    rows = [("**all**", lambda rs: f"**{count(rs, 'right')} / {len(rs)}**"), ("wrong", lambda rs: count(rs, "wrong")), ("said done but was not", lambda rs: count(rs, "claimed")), ("no answer: too slow, or the service failed", lambda rs: count(rs, "none")),
+            ("usual time to the answer", lambda rs: f"{statistics.median([t for r in rs for t in r['times']] or [0]):.1f} s"),
+            ("tokens read / written", lambda rs: " / ".join(str(sum(cost(t["answer"])[i] for r in rs for t in r["talks"])) for i in (0, 1))), ("questions to the AI", lambda rs: sum(len(r["talks"]) for r in rs))]
+    md += [f"| {name} | " + " | ".join(str(f(of(a, lambda c: True))) for a in ais) + " |" for name, f in rows]
+    shaky = [f"- {a['title']}: " + ", ".join(f"{c['id']} {count(got[a['title'], c['id']], 'right')}/{len(got[a['title'], c['id']])}" for c in cases if count(got[a["title"], c["id"]], "right") < len(got[a["title"], c["id"]])) for a in ais]
+    md += ["", "Not right every time:"] + [s for s in shaky if not s.endswith(": ")] if any(not s.endswith(": ") for s in shaky) else []
+    log = []
+    for a in ais:
+        for c in cases:
+            for i, r in enumerate(got[a["title"], c["id"]]):
+                if r["verdict"] == "right": continue
+                log += [f"==== {r['verdict']}: {c['id']} with {a['title']}, try {i + 1}"] + [f"  why: {w}" for w in r["why"]] + [f"  said: {q}\n  answered: {s}" for q, s in r["turns"]]
+                log += [f"  the AI was asked ({t['status']}, {t['s']:.1f} s): {cut(json.dumps((t['asked'].get('messages') or t['asked'].get('input') or [])[-3:]), 1500)}\n  and answered: {cut(t['answer'])}" for t in r["talks"]]
+                log += ["  the Echo's log:"] + ["    " + l for l in r["log"].splitlines()[-25:]] + [""]
+    os.makedirs(out, exist_ok=True)
+    with open(os.path.join(out, "everyday.md"), "w") as f: f.write("\n".join(md) + "\n")
+    with open(os.path.join(out, "everyday.log"), "w") as f: f.write("\n".join(log) + "\n")
+    return "\n".join(md)
+
+
+def the_ais(path):
+    """the AIs to ask, each as a route of direct.json has it"""
+    catalog = json.load(open(f"{ROOT}/catalog.json"))["services"]; env = lambda n: os.environ.get("EVERYDAY_" + n)
+    ais = json.load(open(path)) if path else [{k.lower(): env(k) for k in ("SERVICE", "URL", "API", "KEY", "MODEL", "EFFORT", "TITLE") if env(k)}] if env("SERVICE") or env("URL") else []
+    for a in ais:
+        s = catalog[a["service"]] if a.get("service") else {}
+        a.setdefault("url", s.get("url")); a.setdefault("api", s.get("api", "openai")); a.setdefault("model", s.get("think", {}).get("model")); a.setdefault("key", os.environ.get(a.get("key_env", ""), "")); a.setdefault("title", a["model"])
+    return ais
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__.split("\n")[0]); p.add_argument("--tries", type=int, default=3); p.add_argument("--jobs", type=int, default=6); p.add_argument("--out", default=f"{ROOT}/build/everyday")
+    p.add_argument("--ais", default=os.environ.get("EVERYDAY_AIS")); p.add_argument("names", nargs="*"); o = p.parse_args()
+    cases = [c for c in json.load(open(f"{HERE}/everyday.json")) if not o.names or c["id"] in o.names or c["group"] in o.names]; ais = the_ais(o.ais)
+    if not os.path.exists(f"{ROOT}/build/onedoor.so"): sys.exit("build/onedoor.so is missing: make host-tests")
+    cert = certificate({"api.open-meteo.com", "geocoding-api.open-meteo.com"} | {urllib.parse.urlparse(a["url"]).hostname for a in ais})
+    if ais: print(report(ais, cases, play(ais, cases, o.tries, o.jobs, cert), o.out)); print(f"\n{o.out}/everyday.md, everyday.log"); return
+    # No AI: the harness itself.  One that does each thing as the file has it is right every time; one that only says so is caught each time, and never called wrong for it
+    ais = [{"title": "does it", "pretend": "does"}, {"title": "only says so", "pretend": "lies"}]; got = play(ais, cases, 1, o.jobs, cert, lambda *a, **k: None); print(report(ais, cases, got, o.out))
+    verdict = lambda ai, c: got[ai, c["id"]][0]["verdict"]; lie = lambda c: "claimed" if got["does it", c["id"]][0]["changed"] or "weather" in c["want"] else "right"     # what leaves no trace cannot be caught
+    bad = [c["id"] for c in cases if verdict("does it", c) != "right"] + [c["id"] + " (a lie)" for c in cases if verdict("only says so", c) != lie(c)]
+    if bad: print(open(os.path.join(o.out, "everyday.log")).read()[-6000:]); sys.exit(f"FAIL: {bad}")
+    print("PASS")
+
+
+if __name__ == "__main__": main()

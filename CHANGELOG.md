@@ -2,6 +2,19 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-27 — You learn when a routine did not work
+
+- **A routine that could not be carried out is no longer dropped in silence.** The Echo was off at seven, or had neither its AI nor a voice? It says so once, as soon as it can: "I couldn't do all that you had planned for 07:00: ...". It does not do it late.
+- **Something in it fails, and the rest is done:** your AI says what, as in "The living room light didn't answer". If it says nothing, the Echo does. All is well: no notice.
+- **Nobody is woken for it.** In Do not disturb the Echo keeps such a notice until that is over, also through a restart.
+- **"Did my morning routine work?"** Your AI can look up how each step ended, for a day. "What did I miss?" also has the reminders, timers and alarms that were too old to be said or rung.
+- Tried with pretend services. Haiku and Sonnet named the light that failed 18 times out of 18. Not tried on a real Echo.
+
+## 2026-12-27 — Answered at your screen, the Echo's question is over
+
+- **Press Yes or No in Claude Code's own window, and the Echo no longer waits for your voice.** Until now its question about a command stood for up to 90 seconds: its number still counted, and the next agent's question had to wait, or was never asked.
+- Tried with the real Claude Code on Windows: over within four seconds, for Yes and for No. Codex has no list of its sessions, so there it stays as it was.
+
 ## 2026-12-27 — The Show's clock says which agent waits for you
 
 - **"shop waits for you", "2 are working"** under the date of the clock that an Echo Show shows when idle, beside the next alarm. What waits for you has a small orange dot; what works is gray. No agent, no line. Switch the clock on under **Screen** > **When idle**.

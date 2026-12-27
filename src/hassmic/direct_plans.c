@@ -106,30 +106,25 @@ static int save(void)
 }
 static void load(void)
 {
-    enum { FILE_MAX = 1 << 18 }; char p[300], rule[REPEAT_MAX], *t = malloc(FILE_MAX); FILE *f; struct json j = { 0 };       /* (40 of them, each with a text and a station) */
-    state_path(p, sizeof p, KEPT_IN);
-    if (t && (f = fopen(p, "r"))) {
-        size_t n = fread(t, 1, FILE_MAX - 1, f); t[n] = 0; fclose(f);
-        if (!json_parse(&j, t, n)) JSON_EACH(&j, 0, k) {
-            struct item *i = &items[nitems];
-            if (owns() == ITEMS_MAX) break;
-            memset(i, 0, sizeof *i); i->number = (int)json_int(&j, json_get(&j, k, "number"), 0); int kind = (int)json_int(&j, json_get(&j, k, "reminder"), 0); i->kind = kind >= 0 && kind < (int)(sizeof kinds / sizeof *kinds) && kinds[kind].name ? (enum item_kind)kind : ITEM_REMINDER;
-            i->total = (unsigned)json_int(&j, json_get(&j, k, "total"), 0); i->home = json_int(&j, json_get(&j, k, "home"), 0) != 0; i->outside = json_int(&j, json_get(&j, k, "outside"), 0) != 0;
-            i->due = (time_t)json_int(&j, json_get(&j, k, "due"), 0); json_str(&j, json_get(&j, k, "text"), i->text, sizeof i->text);
-            if (i->number <= 0 || i->due <= 0) continue;
-            if (!radio_get(&j, json_get(&j, k, "with"), &i->with)) memset(&i->with, 0, sizeof i->with);
-            struct tm tm; local_time(i->due, &tm); i->snoozed = (time_t)json_int(&j, json_get(&j, k, "snoozed"), 0); i->began = (time_t)json_int(&j, json_get(&j, k, "began"), 0);
-            int old = (int)json_int(&j, json_get(&j, k, "repeat"), 0);      /* (until December 2026: 1 daily, 2 on weekdays, 3 weekly) */
-            i->again.days = (int)json_int(&j, json_get(&j, k, "days"), old == 1 ? EVERY_DAY : old == 2 ? WORK_DAYS : old == 3 ? 1 << tm.tm_wday : 0) & EVERY_DAY;
-            if (i->again.days) i->again = weekly(i->again.days);
-            if (json_str(&j, json_get(&j, k, "rule"), rule, sizeof rule) && !repeat_read(rule, &i->again)) repeat_from(&i->again, &tm);
-            i->minute = (int)json_int(&j, json_get(&j, k, "minute"), tm.tm_hour * 60 + tm.tm_min);
-            if (i->number > last_number) last_number = i->number;
-            nitems++;
-        }
-        json_free(&j);
+    char rule[REPEAT_MAX]; size_t n; char *t = state_read(KEPT_IN, &n); struct json j = { 0 };
+    if (t && !json_parse(&j, t, n)) JSON_EACH(&j, 0, k) {
+        struct item *i = &items[nitems];
+        if (owns() == ITEMS_MAX) break;
+        memset(i, 0, sizeof *i); i->number = (int)json_int(&j, json_get(&j, k, "number"), 0); int kind = (int)json_int(&j, json_get(&j, k, "reminder"), 0); i->kind = kind >= 0 && kind < (int)(sizeof kinds / sizeof *kinds) && kinds[kind].name ? (enum item_kind)kind : ITEM_REMINDER;
+        i->total = (unsigned)json_int(&j, json_get(&j, k, "total"), 0); i->home = json_int(&j, json_get(&j, k, "home"), 0) != 0; i->outside = json_int(&j, json_get(&j, k, "outside"), 0) != 0;
+        i->due = (time_t)json_int(&j, json_get(&j, k, "due"), 0); json_str(&j, json_get(&j, k, "text"), i->text, sizeof i->text);
+        if (i->number <= 0 || i->due <= 0) continue;
+        if (!radio_get(&j, json_get(&j, k, "with"), &i->with)) memset(&i->with, 0, sizeof i->with);
+        struct tm tm; local_time(i->due, &tm); i->snoozed = (time_t)json_int(&j, json_get(&j, k, "snoozed"), 0); i->began = (time_t)json_int(&j, json_get(&j, k, "began"), 0);
+        int old = (int)json_int(&j, json_get(&j, k, "repeat"), 0);      /* (until December 2026: 1 daily, 2 on weekdays, 3 weekly) */
+        i->again.days = (int)json_int(&j, json_get(&j, k, "days"), old == 1 ? EVERY_DAY : old == 2 ? WORK_DAYS : old == 3 ? 1 << tm.tm_wday : 0) & EVERY_DAY;
+        if (i->again.days) i->again = weekly(i->again.days);
+        if (json_str(&j, json_get(&j, k, "rule"), rule, sizeof rule) && !repeat_read(rule, &i->again)) repeat_from(&i->again, &tm);
+        i->minute = (int)json_int(&j, json_get(&j, k, "minute"), tm.tm_hour * 60 + tm.tm_min);
+        if (i->number > last_number) last_number = i->number;
+        nitems++;
     }
-    free(t);
+    json_free(&j); free(t);
 }
 static void item_id(const struct item *t, char out[24]) { snprintf(out, 24, "direct-%d", t->number); }
 static void show(const struct item *t)      /* on the screen and in "next timer" */

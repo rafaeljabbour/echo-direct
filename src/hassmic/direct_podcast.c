@@ -362,10 +362,8 @@ static void *save(void *arg)                /* a thread of its own: the flash ta
 static void save_soon(void) { pthread_t t; if (!pthread_create(&t, NULL, save, NULL)) pthread_detach(t); }
 static void load(void)
 {
-    char p[300], *t = malloc(1 << 17); struct json j = { 0 }; FILE *f; size_t n = 0;
-    state_path(p, sizeof p, "direct-podcasts.json");
-    if (t && (f = fopen(p, "r"))) { n = fread(t, 1, 1 << 17, f); fclose(f); }
-    if (n && !json_parse(&j, t, n)) JSON_EACH(&j, 0, k) {
+    size_t n; char *t = state_read("direct-podcasts.json", &n); struct json j = { 0 };
+    if (t && !json_parse(&j, t, n)) JSON_EACH(&j, 0, k) {
         struct heard *h = &P.h[P.n]; struct tune *e = &h->t; char kind[12];
         if (P.n == SHOWS_MAX) break;
         memset(h, 0, sizeof *h);

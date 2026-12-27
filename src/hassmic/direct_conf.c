@@ -22,17 +22,12 @@ void direct_runs(void) { atomic_store(&running, 1); }
 void conf_free(void) { json_free(&conf); memset(&conf, 0, sizeof conf); free(conf_text); conf_text = NULL; }
 int conf_load(void)
 {
-    char p[300]; long n;
-    state_path(p, sizeof p, "direct.json");
+    size_t n;
     conf_free();
-    FILE *f = fopen(p, "rb");
-    if (!f) { fprintf(stderr, "direct: no %s: %s\n", p, strerror(errno)); return -1; }
-    if (!fseek(f, 0, SEEK_END) && (n = ftell(f)) > 0 && n < 65536 && !fseek(f, 0, SEEK_SET) && (conf_text = malloc((size_t)n + 1))) {
-        size_t got = fread(conf_text, 1, (size_t)n, f); conf_text[got] = 0;
-        if (!json_parse(&conf, conf_text, got) && json_type(&conf, 0) == J_OBJ) { fclose(f); return 0; }
-    }
-    fclose(f); conf_free();
-    fprintf(stderr, "direct: %s is not valid JSON\n", p);
+    if (!(conf_text = state_read("direct.json", &n))) { fprintf(stderr, "direct: no direct.json: %s\n", strerror(errno)); return -1; }
+    if (!json_parse(&conf, conf_text, n) && json_type(&conf, 0) == J_OBJ) return 0;
+    conf_free();
+    fprintf(stderr, "direct: direct.json is not valid JSON\n");
     return -1;
 }
 /* For what the tools ask for, on whatever thread: the worker has the settings already, a live conversation and a program's request do not.  1: loaded now, conf_free() after it */

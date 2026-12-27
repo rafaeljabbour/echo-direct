@@ -96,13 +96,10 @@ static int use(struct buf *b)
 
 static void load(void)                      /* the last good one, else the built-in; lock held */
 {
-    char p[300], *s; size_t n; struct buf b = { 0 }; FILE *f;
+    char *s; size_t n; struct buf b = { 0 };
     if (all.t || json_parse(&all, catalog_json, strlen(catalog_json))) return;
-    state_path(p, sizeof p, "catalog.json");
-    if ((f = fopen(p, "rb"))) {
-        if ((s = malloc(MOST + 1))) { n = fread(s, 1, MOST + 1, f); if (!checked(s, n, &b)) use(&b); free(s); }
-        fclose(f); buf_free(&b);
-    }
+    if ((s = state_read("catalog.json", &n)) && !checked(s, n, &b)) use(&b);
+    free(s); buf_free(&b);
 }
 static int services(void) { load(); return all.t ? json_get(&all, 0, "services") : -1; }     /* lock held, as for the next two */
 static const char *stand_in(const char *service)

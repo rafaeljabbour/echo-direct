@@ -45,14 +45,6 @@ static const char *test_directory(void) { const char *e = getenv("HASSMIC_RADIO_
 
 /* ---------------------------------------------------------------- the favourites and the last station, kept */
 
-static char *read_file(const char *name, size_t max, size_t *n)
-{
-    char p[300], *t = malloc(max + 1); FILE *f;
-    state_path(p, sizeof p, name); *n = 0;
-    if (!t || !(f = fopen(p, "r"))) { free(t); return NULL; }
-    *n = fread(t, 1, max, f); t[*n] = 0; fclose(f);
-    return t;
-}
 static void put_station(struct buf *b, const struct tune *s, int all)
 {
     puts_(b, "{\"id\":"); put_json(b, s->id); puts_(b, ",\"name\":"); put_json(b, s->name);
@@ -88,7 +80,7 @@ static void save(void)
 }
 static void load(void)
 {
-    size_t n; char *t = read_file("direct-radio.json", 65536, &n); struct json j = { 0 };
+    size_t n; char *t = state_read("direct-radio.json", &n); struct json j = { 0 };
     if (t && !json_parse(&j, t, n)) {
         JSON_EACH(&j, json_get(&j, 0, "favourites"), k) if (F.nfav < FAVS_MAX && get_station(&j, k, &F.fav[F.nfav])) F.nfav++;
         if (!get_station(&j, json_get(&j, 0, "last"), &F.last)) memset(&F.last, 0, sizeof F.last);
@@ -99,7 +91,7 @@ static void load(void)
 /* where the Echo is, for stations near by: the town and the country of the time zone, both from the AI page (direct.json) */
 void radio_home(char cc[3], char *town, size_t cap)
 {
-    size_t n; char *t = read_file("direct.json", 1 << 18, &n), zone[80] = ""; struct json j = { 0 };
+    size_t n; char *t = state_read("direct.json", &n), zone[80] = ""; struct json j = { 0 };
     cc[0] = town[0] = 0;
     if (t && !json_parse(&j, t, n)) { json_str(&j, json_get(&j, 0, "zone"), zone, sizeof zone); json_str(&j, json_get(&j, 0, "place"), town, cap); }
     json_free(&j);

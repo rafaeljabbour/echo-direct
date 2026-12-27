@@ -1,6 +1,7 @@
 /* What the settings say (src/hassmic/direct_conf.c), under ASan: whose key goes to which address, an entry's own key, the files of before 26 December 2026
  * that had the keys in the entries, which AI a sentence names, and what the page calls an entry.  No service is asked: the catalog and the kinds of
  * service are stand-ins. */
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -122,7 +123,15 @@ int main(void)
     CHECK(!conf_take(&j, 0, "g", 0, v, 20) && !strcmp(v, "caf\xc3\xa9") && conf_take(&j, 0, "g", 1, v, 20) == -1 && !conf_take(&j, 0, "h", 1, v, 8) && !v[0]);
     json_free(&j);
 
-    conf_free(); state_path(p, sizeof p, "direct.json"); unlink(p); rmdir(dir);
+    /* a state file is read whole or not at all (direct_state.h) */
+    size_t n; char *t = state_read("none", &n); CHECK(!t && !n && errno == ENOENT);
+    state_path(p, sizeof p, "direct.json"); FILE *f = fopen(p, "w"); fclose(f); t = state_read("direct.json", &n); CHECK(t && !n && !*t && conf_load()); free(t);
+    f = fopen(p, "w"); fwrite("a\0b", 1, 3, f); fclose(f); t = state_read("direct.json", &n); CHECK(t && n == 3 && !memcmp(t, "a\0b", 4)); free(t);
+    CHECK(!truncate(p, STATE_MOST)); t = state_read("direct.json", &n); CHECK(t && n == STATE_MOST && !t[n]); free(t);
+    CHECK(!truncate(p, STATE_MOST + 1)); t = state_read("direct.json", &n); CHECK(!t && !n && errno == EFBIG);
+    unlink(p); CHECK(!mkdir(p, 0700)); t = state_read("direct.json", &n); CHECK(!t && !n && errno); rmdir(p);
+
+    conf_free(); rmdir(dir);
     puts("direct_conf: ok");
     return 0;
 }

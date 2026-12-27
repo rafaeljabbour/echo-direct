@@ -98,17 +98,13 @@ static int missing(void) { int n = 0; for (int i = 1; i < OWN_COUNT; i++) n += !
 static int keep(int i, const char *t) { if (!fits(list[i].english, t)) return 0; char *new = strdup(t); if (new) { free(said[i]); said[i] = new; } return new != NULL; }
 static void load(void)                      /* those of the language of now */
 {
-    char p[300], t[OWN_MAX + 8], *text = malloc(65536); struct json j = { 0 }; FILE *f; state_path(p, sizeof p, "direct-own.json");
-    if (text && (f = fopen(p, "rb"))) {
-        size_t n = fread(text, 1, 65535, f); fclose(f);
-        if (!json_parse(&j, text, n) && json_streq(&j, json_get(&j, 0, "language"), spoken_now))
-            for (int i = 1; i < OWN_COUNT; i++) {
-                int pair = json_get(&j, json_get(&j, 0, "said"), list[i].key), was = json_first(&j, pair);
-                if (json_type(&j, pair) == J_ARR && json_streq(&j, was, list[i].english) && json_str(&j, json_next(&j, pair, was), t, sizeof t)) keep(i, t);
-            }
-        json_free(&j);
-    }
-    free(text);
+    char t[OWN_MAX + 8]; size_t n; char *text = state_read("direct-own.json", &n); struct json j = { 0 };
+    if (text && !json_parse(&j, text, n) && json_streq(&j, json_get(&j, 0, "language"), spoken_now))
+        for (int i = 1; i < OWN_COUNT; i++) {
+            int pair = json_get(&j, json_get(&j, 0, "said"), list[i].key), was = json_first(&j, pair);
+            if (json_type(&j, pair) == J_ARR && json_streq(&j, was, list[i].english) && json_str(&j, json_next(&j, pair, was), t, sizeof t)) keep(i, t);
+        }
+    json_free(&j); free(text);
 }
 static void save(void)
 {

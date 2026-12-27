@@ -294,6 +294,16 @@ size_t spoken_piece(const char *s, size_t most)
     }
     return sentence ? sentence : gap ? gap : most ? most : all;
 }
+size_t spoken_sentences(const char *s, size_t n)
+{
+    size_t all = strlen(s), k, sentence = 0; int sure; const char *e = s + all, *p = s, *last = s + (n < all ? n : all);
+    while (p < last) {
+        const char *q = sentence_end(s, p, e, &sure);
+        if (q && q > last) break;
+        if (q) { sentence = (size_t)(q - s); p = q; } else { char_at(p, e, &k); p += k; }
+    }
+    return sentence;
+}
 size_t spoken_words(const char *s, size_t n)
 {
     size_t all = strlen(s), at;

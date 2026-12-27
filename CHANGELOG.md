@@ -2,6 +2,13 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-27 — A wake word that nobody meant loses nothing
+
+- **The Echo goes on where it was.** The TV says "Alexa" in the middle of a long answer, or the Echo hears its own voice: it stops and listens, as before. When no words follow, it now goes on with the sentence that was cut. Until today the rest was gone.
+- This holds for answers and for reminders. If the AI was still writing when it was cut, the Echo says what was written and that there is more.
+- **What you meant still ends it:** "stop", the button, or another question. If an alarm or timer rings in the pause, the rest is not said either.
+- Tried on pretend Echos only so far.
+
 ## 2026-12-27 — Where the seconds go
 
 - **The Echo knows which part of an answer takes how long:** the pause until your request counts as over, writing down your words, the AI's first sentence, the voice's first sound, and the speaker.

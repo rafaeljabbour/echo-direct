@@ -24,12 +24,14 @@ struct speech {
 struct telling {
     unsigned run; int screen, on, over, left, asks, hears, o, then; enum trouble t; pthread_t ear;
     struct speech s; struct buf words, marks; size_t before, at;
+    char *unsaid; int broken;               /* tell_cut: its writing was cut as well, and that much of it had not gone to the voice */
 };
 
 enum tell { TELL_GROWS, TELL_SURE, TELL_BROKEN, TELL_ALL };     /* what is given is: the beginning, and a tool may be used after it; the beginning of the answer; all that came of it; the whole */
 
 int  tell_more(struct telling *w, const char *written, enum tell how);       /* what of WRITTEN may be said now and was not yet.  1: nothing more of it will be said */
 void tell_anew(struct telling *w);          /* what comes next is another text */
+void tell_cut(struct telling *w, const char *written);      /* the writing of WRITTEN was cut with the voice: what had not gone to the voice is kept for the end, in case the cut was for nothing */
 int  tell_began(const struct telling *w), tell_over(const struct telling *w);     /* something of it was said; nothing more of it will be */
 /* The end of it: A is the whole of what was written last, NULL: nothing came of it, and SORRY is said instead.  1: something was
  * spoken, and the run ends with the playback.  LISTEN: when it ends in a question the user is heard without the wake word.

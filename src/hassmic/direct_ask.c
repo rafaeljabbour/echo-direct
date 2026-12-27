@@ -221,7 +221,7 @@ static enum trouble ask_along(struct telling *w, const char *what, const struct 
         if (tell_began(w)) question_end = limit_now() + patience(QUESTION_S);        /* (nobody waits in silence any more) */
     }
     int rc = ai_whole(a, out, &f); enum trouble t = T_NONE;
-    if (stop_is(stopper)) t = T_CUT;
+    if (stop_is(stopper)) { t = T_CUT; if (text.n && !text.bad && tell_began(w)) tell_cut(w, text.p); }
     else if (rc && slow) { char why[40]; snprintf(why, sizeof why, "nothing came for %d s", most); fault_is(&f, 0, why); t = failed_with(what, &f, NULL); }
     else if (rc && enough) out->n = 0;
     else if (rc) t = failed_with(what, &f, out->n ? out : NULL);

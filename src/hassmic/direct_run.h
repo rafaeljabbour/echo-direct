@@ -29,6 +29,11 @@ void own_set(void);                         /* the Echo's own sentences in the l
 void zone_tell(void);                       /* the time zone goes to root's main.sh */
 void wake_apply(void);                      /* the wake word that is set is listened for */
 
+/* A reply of the run RUN was cut while it was said, by the wake word, the button or a "stop".  HEARD of it was, to the word; REST, to be freed, is what follows the
+ * last whole sentence of that, which ends after HEARD's first KEPT bytes.  LISTEN: as for tell_end.  It is said when the cut turns out to have been for nothing
+ * (proto_direct.c).  Called before the speaker is told that the reply is over, on the thread that says it */
+void run_cut(unsigned run, const char *heard, size_t kept, char *rest, int listen);
+
 void status_wake(struct buf *b);            /* for the status: the wake words there are, and which is set */
 extern struct own_now { char hears[20]; int busy, tries; long long next; } own_now;        /* core_lock.  tries: the own sentences are not made yet */
 #endif

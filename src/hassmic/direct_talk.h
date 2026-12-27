@@ -23,6 +23,7 @@ int  talk_did_outside(const char *did);     /* DID (tools_did, NULL nothing) has
 /* A turn, in turns or live, is remembered once something was said or done for it.  DID: what was done (tools_did), NULL nothing; A: what was said, "" nothing;
  * HOME: it was said to an AI at home.  Of DID only what is no text from outside is kept, and of a tool asked for after such text only its name */
 void talk_remember(const char *q, const char *did, const char *a, int home);
+void talk_went_on(const char *was, const char *now);        /* the answer WAS of the newest turn that has it went on, and NOW is what was heard of it */
 void talk_forget(void);                     /* all turns */
 /* TALK from its start, for WAY's API: with EARLIER the last turns that an AI at HOME or not may have, then Q, and what was DONE for it already; what was done only
  * where the model takes TOOLS.  Whether there are turns before Q */

@@ -142,6 +142,28 @@ static void told_screen(struct telling *w, size_t sound)
     pthread_mutex_lock(&core_lock); w->s.rate = 1 + (long)(1 / pace_text); w->s.text = (long)w->words.n - (long)w->before; w->s.sound = (long)sound; pthread_mutex_unlock(&core_lock);
 }
 void tell_anew(struct telling *w) { w->before = w->words.n; w->at = 0; told_screen(w, atomic_load(&w->s.sent)); }
+void tell_cut(struct telling *w, const char *written)
+{
+    struct buf plain = { 0 }; const size_t end = spoken_so_far(&plain, written);
+    if (plain.p && !plain.bad && end > w->at) { plain.p[end] = 0; free(w->unsaid); w->unsaid = strdup(plain.p + w->at); }
+    w->broken = 1; buf_free(&plain);
+}
+/* W was cut while it was said: what was not heard of it goes to the run (run_cut), from the beginning of the sentence that was cut, so that at most a sentence is
+ * heard twice and nothing that was still in the speaker is missed.  A: all that was written, NULL: the writing was cut too.  H: the bytes of w->words that were heard */
+static void cut_rest(struct telling *w, const char *a, size_t h, int listen)
+{
+    struct buf r = { 0 }, plain = { 0 }; char more[OWN_MAX]; const size_t from = w->words.n ? spoken_sentences(w->words.p, h) : 0;
+    if (w->left || w->words.bad) return;    /* (after ten minutes it had stopped by itself) */
+    if (w->words.n) put(&r, w->words.p + from, w->words.n - from);
+    if (a) spoken(&plain, a);
+    const char *next = a ? plain.p && !plain.bad && plain.n > w->at ? plain.p + w->at : "" : w->unsaid ? w->unsaid : "";
+    next += strspn(next, " \n");
+    if (*next) { if (r.n) puts_(&r, " "); puts_(&r, next); }
+    if (w->broken && r.n) { puts_(&r, " "); puts_(&r, own_say(more, sizeof more, OWN_MORE, NULL, NULL)); }
+    char *heard = w->words.n ? strndup(w->words.p, h) : strdup("");
+    if (heard && r.p && !r.bad && r.p[strspn(r.p, " \n")]) { run_cut(w->run, heard, from, r.p, listen); r.p = NULL; }
+    free(heard); buf_free(&plain); if (r.p) buf_free(&r);
+}
 
 /* The next piece of TEXT.  It is asked for as soon as the one before is there and half a minute of it at most is still to play (speech_data), so none is
  * paid for that nobody waits for, and what plays bridges the wait */
@@ -209,18 +231,20 @@ int tell_end(struct telling *w, const char *a, const char *sorry, int listen, ch
         pthread_mutex_lock(&core_lock); if (w->run == run_gen && !core_tts_flushing()) core_restart_after(); pthread_mutex_unlock(&core_lock);
     }
     atomic_store(&s->all, 1); if (w->hears) pthread_join(w->ear, NULL);
+    const struct mark *m = (const struct mark *)(const void *)w->marks.p; const size_t k = w->marks.n / sizeof *m, end = k ? m[k - 1].sound : 0;
+    if (w->left && s->heard > end) s->heard = end;      /* (what plays then is that there is more) */
+    const size_t h = w->words.n && !w->words.bad && !w->marks.bad ? heard_of(w->words.p, m, k, s->heard, pace_text) : 0;     /* the bytes of w->words that were heard */
     if (heard) {
         struct buf b = { 0 };
         if (!w->over && !s->cut) { if (w->before) { put(&b, w->words.p, w->before); if (written[0]) puts_(&b, " "); } puts_(&b, written); }
         else if (w->words.n && !w->words.bad && !w->marks.bad) {
-            const struct mark *m = (const struct mark *)(const void *)w->marks.p; const size_t k = w->marks.n / sizeof *m, end = k ? m[k - 1].sound : 0;
-            if (w->left && s->heard > end) s->heard = end;      /* (what plays then is that there is more) */
-            put(&b, w->words.p, heard_of(w->words.p, m, k, s->heard, pace_text)); if (w->left && !w->t && !s->cut) { char more[OWN_MAX]; puts_(&b, " "); puts_(&b, own_say(more, sizeof more, OWN_MORE, NULL, NULL)); }
+            put(&b, w->words.p, h); if (w->left && !w->t && !s->cut) { char more[OWN_MAX]; puts_(&b, " "); puts_(&b, own_say(more, sizeof more, OWN_MORE, NULL, NULL)); }
         }
         *heard = b.bad ? NULL : b.p ? b.p : strdup("");
     }
+    if (s->cut && s->began && !w->marks.bad) cut_rest(w, a, h, listen);
     if (s->began) core_tts_end();           /* also for one cut short: main.c waits for it before the next run */
-    buf_free(&w->words); buf_free(&w->marks);
+    buf_free(&w->words); buf_free(&w->marks); free(w->unsaid); w->unsaid = NULL;
     return s->began;
 }
 int reply_say(unsigned run, const char *text) { struct telling w = { .run = run, .screen = 1 }; return tell_end(&w, text, "", 0, NULL); }

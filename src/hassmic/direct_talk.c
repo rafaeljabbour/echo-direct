@@ -75,6 +75,14 @@ void talk_remember(const char *q, const char *did, const char *a, int home)
     for (size_t n = 0, i = (size_t)turns; i-- > 0; ) if ((n += strlen(turn[i].did)) > DID_MAX) { forget(i + 1 < (size_t)turns ? (int)i + 1 : (int)i); break; }
     pthread_mutex_unlock(&turn_lock);
 }
+void talk_went_on(const char *was, const char *now)
+{
+    char *a = strdup(now);
+    pthread_mutex_lock(&turn_lock);
+    for (int i = turns; a && i-- > 0; ) if (!strcmp(turn[i].a, was)) { free(turn[i].a); turn[i].a = a; a = NULL; turn_at = mono(); }
+    pthread_mutex_unlock(&turn_lock);
+    free(a);
+}
 void direct_turn(const char *q, const char *did, const char *a, int home) { talk_remember(q, did, a, home); }
 void talk_forget(void) { pthread_mutex_lock(&turn_lock); forget(turns); pthread_mutex_unlock(&turn_lock); }     /* all turns */
 

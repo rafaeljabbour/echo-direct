@@ -15,4 +15,5 @@ size_t spoken_lines_so_far(struct buf *b, const char *written);
  * character.  0 only for "" */
 size_t spoken_piece(const char *s, size_t most);
 size_t spoken_words(const char *s, size_t n);           /* the first N bytes of S without the word that is cut there */
+size_t spoken_sentences(const char *s, size_t n);       /* the same without the sentence that is cut there: 0 when it is the first */
 #endif

@@ -82,7 +82,7 @@ Just ask; the AI picks the tool.
 - **Repeats:** on days of the week, every other week, on a day of the month ("the 31st" is the last day of a shorter month), on the first Monday or the last Friday, every year, or every few hours, with an end if you name one. The least is 30 minutes. **Plan something…** on the Overview sets all of these but the hours and the end: say those.
 - **A routine** is a request kept for later: say it, or press **Plan something…** on the Overview. Each time costs what a question costs. One that you set through an [AI at home](#an-ai-at-home) is carried out by an AI at home. If the Echo cannot run it within 15 minutes, it is left out until its next time.
 - **When the answer is a question**, just answer: no wake word. To switch that off, add "Never end with a question" to the **Instructions**.
-- **Stop it** with the wake word, "stop" or the button. After about ten minutes it stops by itself and says that there is more: "go on" continues.
+- **Stop it** with "stop" or the button, or say the wake word and ask something else. A wake word that nobody meant, from the TV or the Echo's own voice, costs you nothing: when no words follow, it goes on with the sentence that was cut. After about ten minutes it stops by itself and says that there is more: "go on" continues.
 
 ### In your language
 

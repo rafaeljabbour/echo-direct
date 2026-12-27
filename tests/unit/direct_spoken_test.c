@@ -105,6 +105,12 @@ int main(void)
     /* broken text has pieces too: a service that takes less than all of it would be asked for all of it for ever */
     char broken[200]; memset(broken, 0x8d, sizeof broken - 1); broken[sizeof broken - 1] = 0;
     if (spoken_piece(broken, 50) != 50 || spoken_words(broken, 100) != 100) { printf("BAD  broken text\n"); bad = 1; }
+    /* where a cut answer goes on: with the sentence that was cut, a number's point is no end, and the first sentence from its start */
+    const char *three = "It costs 3.5 dollars. The fox said no! And then?";
+    const size_t first = strlen("It costs 3.5 dollars."), second = strlen("It costs 3.5 dollars. The fox said no!");
+    if (spoken_sentences(three, 5) || spoken_sentences(three, 10) || spoken_sentences(three, first - 1)) { printf("BAD  cut in the first sentence\n"); bad = 1; }
+    for (size_t n = first + 2; n < second; n++) if (strncmp(three + spoken_sentences(three, n) + strspn(three + spoken_sentences(three, n), " "), "The fox", 7)) { printf("BAD  cut in the second sentence at %zu: %zu\n", n, spoken_sentences(three, n)); bad = 1; }
+    if (spoken_sentences(three, 999) > strlen(three) || spoken_sentences("", 5)) { printf("BAD  cut after the end\n"); bad = 1; }
     /* a text that is still being written */
     sure("Once upon a time there was a fox. He", "Once upon a time there was a fox."); sure("There was a fox. ", ""); sure("There was a fox", ""); sure("Ask Dr. Smith or go on 3. Then", ""); sure("He is \"here!\" And", "He is \"here!\"");
     sure("It is **very good. Really", ""); sure("It is **very good. Really** nice. So", "It is very good. Really nice."); sure("See [the shop. It", ""); sure("Take 2 * 3 there. Then", ""); sure("Take 2 * 3 there.\nThen", "Take 2 * 3 there.");

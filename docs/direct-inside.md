@@ -76,6 +76,11 @@ While the AI still writes, only whole sentences are said that nothing to come ca
 second. It has 200 while the AI may still use a tool: what it says before that ("Let me look") is a sentence or two and not the answer. The log says how much was
 left ("the next piece of it comes with ... ms still to play"; 0 is a gap). How far the speaker came is known by the sound; within a piece the words are taken to be evenly spread.
 
+**A wake word for nothing.** When the wake word cuts a reply, `tell_end()` hands the rest to `run_cut()` (`proto_direct.c`): the text from the start of the sentence that was cut
+(`spoken_sentences()`), with what the voice had not been given yet. It is kept only if the next run starts at once and by the wake word, and it is said only if that run ends
+with no talker or no words (`cut_goes()`), nothing rings, and at most 30 seconds have passed (`went_on()`, on the worker like a reminder). A "stop", the button, another question, a
+conversation and a restart all drop it. The turn's answer then becomes what was heard of both parts (`talk_went_on()`).
+
 ## What the Echo says by itself
 
 It is in one list, [`direct_own_words.h`](../src/hassmic/direct_own_words.h), and nowhere else. A sentence is whole, with places such as `{timer}` in it, because other

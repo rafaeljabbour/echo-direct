@@ -69,7 +69,7 @@ Its entry in `catalog.json`:
 }
 ```
 
-- `say` hands on the sound as it comes: 16 bit, mono, 24 kHz. Everything else is done for it: pieces of a long answer, the
+- `say` hands on the sound as it comes: 16 bit, mono, 24 kHz, at its normal speed (the Echo makes another one itself). Everything else is done for it: pieces of a long answer, the
   connection made ahead, being interrupted, a second service, another voice or model where the service does not have the one that is set.
 - An error is a status and words in `struct fault`. The Echo reads OpenAI's form; for another one, translate it as
   [`speech_elevenlabs.c`](../src/hassmic/speech_elevenlabs.c) does: 401 a wrong key, 402 no credit, 404 no such model, 400 with "voice" no such voice.

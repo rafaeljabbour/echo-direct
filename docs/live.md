@@ -72,10 +72,10 @@ providers' transcripts, with what the tools told. A question without an answer i
    spoken like any other.
 2. The call is claimed, its sound starts, and the run of the request ends. The worker is free again.
 3. Microphone: call.c gives 20 ms at a time, already 16 kHz. They wait in a ring of two seconds (the oldest go when the network is slower than that) and leave as messages of 40 ms, at the provider's rate.
-4. Answer: 24 kHz sound comes faster than it plays. It is brought to 16 kHz, waits in a queue, and goes to call.c about 100 ms ahead of the speaker. The connection is always read on, because "you are talked
+4. Answer: 24 kHz sound comes faster than it plays. It is brought to 16 kHz and to the speed that is set (`direct_speed.h`), waits in a queue, and goes to call.c about 100 ms ahead of the speaker. The connection is always read on, because "you are talked
    over" comes behind the sound. An answer of which five minutes wait already loses the rest.
 5. Talked over: the provider hears it first and says so. The queue is emptied, and the Echo is silent about 150 ms after that message. OpenAI is told how much was really heard, so that the AI does
-   not think it said more; Gemini keeps count itself.
+   not think it said more, in its own seconds whatever the speed; Gemini keeps count itself, and knows nothing of a speed.
 6. Tools run one after another on a thread of their own. Sixteen may wait, more are answered with an error. What an OpenAI answer that was broken off asked for is not done, and the answer after a tool is
    not asked for while the user speaks.
 7. The end: sound off, the call given back, the connection closed, the threads joined, everything freed. A conversation cut off by a fault is followed by a sentence that says so.

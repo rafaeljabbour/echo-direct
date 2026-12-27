@@ -2,6 +2,13 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-27 — "Speak slower"
+
+- **One speed for everything that is spoken:** answers, reminders, live conversations, podcasts and audiobooks, with every voice. Say "speak slower", "read faster", "one and a half times" or "normal speed",
+  or move **Speaking speed** on the AI page. It goes from half the speed to two and a half times, the voice stays as high or low as it is, and it is kept over a restart. Music and the radio are not touched.
+- "Back thirty seconds" is still thirty seconds of the episode, and an Echo Show's words keep up with the voice. Each Echo has its own speed: "speak slower in the kitchen".
+- The Echo does this itself. Not tried on a real Echo yet.
+
 ## 2026-12-27 — "Call Mum"
 
 - **The Echo calls through your phone.** With **Phone calls over Bluetooth** on and a phone paired for it, "call Mum" has the phone dial, and you talk through the Echo. Tell it the number once: "remember that Mum's number is …".

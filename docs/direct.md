@@ -4,7 +4,7 @@ The Echo answers by itself, without Home Assistant or a PC. New here? Start with
 
 **Set up**: [An AI](#setting-it-up) · [What it costs](#what-a-question-costs) · [Connections](#connections) · [Your phone](#your-phone) · [Several Echos](#several-echos)\
 **Use**: [What it can do](#what-it-can-do) · [Alarms](#alarms) · [Lists](#lists) · [Memory](#memory) · [Live conversations](#live-conversations) ·
-[Radio](#radio) · [Podcasts](#podcasts) · [Sleep sounds](#sleep-sounds-and-the-sleep-timer) · [Your music](#music-assistant) · [Night](#at-night) · [Senses](#what-it-notices-by-itself)\
+[Radio](#radio) · [Podcasts](#podcasts) · [Speaking speed](#speaking-speed) · [Sleep sounds](#sleep-sounds-and-the-sleep-timer) · [Your music](#music-assistant) · [Night](#at-night) · [Senses](#what-it-notices-by-itself)\
 **Look up**: [When something fails](#when-something-fails) · [What leaves the Echo](#what-leaves-the-echo) · [What it does not do](#what-direct-mode-does-not-do)\
 **For tinkerers**: [Automations](#from-an-automation) · [Other programs](#other-programs) · [Your own AI server](#a-server-of-your-own-needs-room) ·
 [Certificates](#a-server-at-home-with-its-own-certificate) · [How it works inside](direct-inside.md)
@@ -68,6 +68,7 @@ Just ask; the AI picks the tool.
 | Weather, from [Open-Meteo](https://open-meteo.com) | "do I need an umbrella tonight?" |
 | The web, once [added](#connections) | "who won the match last night?" |
 | [Radio](#radio) and [podcasts](#podcasts) | "play some jazz radio", "play the latest Daily", "play the news", "read me Treasure Island" |
+| [Speaking speed](#speaking-speed) | "speak slower", "read faster", "normal speed" |
 | [Sleep sounds](#sleep-sounds-and-the-sleep-timer) | "play rain for an hour", "stop in 30 minutes" |
 | [Your music](#music-assistant), with Music Assistant | "play Kind of Blue in the kitchen", "what is this?" |
 | Your home, with [Home Assistant](#connections) | "turn off the kitchen lights" |
@@ -207,6 +208,15 @@ It plays MP3, which most stations send, and AAC if the Echo's own software can. 
 - **"Read me Treasure Island"** reads a book from [LibriVox](https://librivox.org), one chapter after the other, and goes on where you stopped. These are books old enough to be free to all, read by
   volunteers, most of them in English: not Kindle, not Audible.
 - It plays MP3 only. Shows with pictures, and those only in one company's app, do not play.
+
+## Speaking speed
+
+"Speak slower", "read faster", "one and a half times", "normal speed", or **AI** > **Hearing and speaking** > **Speaking speed**: from half the speed to two and a half times. The voice does not get higher or lower.
+
+- **One speed for all that is spoken**, whichever service the voice comes from: answers, reminders, live conversations, podcasts and audiobooks. Music, the radio and calls stay as they are.
+- An answer changes with its next piece, a podcast or book at once. "Back thirty seconds" is thirty seconds of the episode, and a sleep timer counts real minutes.
+- **Each Echo has its own**, also for what another one announces there. "Speak slower in the kitchen" changes the kitchen's.
+- In a live conversation with Gemini that you interrupt, Gemini may be wrong about how much of its answer you heard: it reckons that itself, at normal speed.
 
 ## Sleep sounds and the sleep timer
 

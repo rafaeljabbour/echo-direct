@@ -24,6 +24,7 @@ behind `struct proto`, [`core.h`](../src/hassmic/core.h)).
 | Texts to the phone | [`direct_phone.c`](../src/hassmic/direct_phone.c) |
 | Other Echos | [`direct_peers.c`](../src/hassmic/direct_peers.c) |
 | Radio, podcasts, sleep sounds, Music Assistant | [`direct_radio.c`](../src/hassmic/direct_radio.c), [`direct_podcast.c`](../src/hassmic/direct_podcast.c), [`direct_noise.c`](../src/hassmic/direct_noise.c), [`direct_music.c`](../src/hassmic/direct_music.c) |
+| How fast all of it is spoken | [`direct_speed.c`](../src/hassmic/direct_speed.c) (the setting), [`direct_stretch.c`](../src/hassmic/direct_stretch.c) (the sound) |
 | Connections and calendars | [`direct_mcp.c`](../src/hassmic/direct_mcp.c), [`direct_calendar.c`](../src/hassmic/direct_calendar.c) |
 | Other programs | [`direct_serve.c`](../src/hassmic/direct_serve.c), and those that lend tools of their own: [`direct_held.c`](../src/hassmic/direct_held.c) |
 | Live conversations | [live.md](live.md) |
@@ -54,6 +55,13 @@ How a text becomes sound is one file for each kind of interface, `speech_<way>.c
 `speech_realtime.c` for OpenAI, which ends `/audio/speech` on January 6, 2027, `speech_gemini.c` and `speech_elevenlabs.c`. **How sound becomes words** is one function
 (`speech_hear`) in the same files. Which service has which is one table in [`speech.c`](../src/hassmic/speech.c). Another is one file, one line
 there and its entry in `catalog.json`: [Add a service](add-a-service.md).
+
+**Its speed** is made on the Echo, in one place for every service: OpenAI's live voice takes a speed of its own up to 1.5, the others none or only a wish in words. `direct_stretch.c` lays
+the sound down anew in pieces of 15 ms, each from where it goes on best (WSOLA), so whole periods of the voice are left out or come twice and the pitch stays. At 100 nothing is touched. Three places hand
+their sound through it: an answer (`direct_reply.c`), an episode (`direct_player.c`) and a live conversation (`live.c`). What counts how far the user has heard, the words on a Show too, counts
+the sound as it is played; an episode's place is counted before it, in the episode's own seconds. The echo canceller hears what the speaker plays, so it needs nothing.
+It takes 24 KB, 25 to 35 ms of sound ahead, and by counting its steps (1.35 million a second, about 20 cycles each) 2 to 3 % of a core of 1 GHz. **To measure that on an Echo:**
+`make DEVICE=<codename> STUBS=1 build/<codename>/speed`, `adb push` it to `/data/local/tmp`, run it there. With `speed 150 in.wav out.wav` it makes a file to listen to.
 
 ## Saying an answer
 
@@ -154,6 +162,7 @@ With **Check HTTPS certificates** off, media and Music Assistant take any certif
 | `tests/fake_direct_along.py` | answers that are said while they are written, and how soon the Echo begins (`pace`) |
 | `tests/fake_direct_long.py` | long answers, the silence between their pieces, and what counts as said |
 | `tests/fake_direct_radio.py` | the radio, podcasts, sleep sounds and the sleep timer |
+| `tests/unit/direct_stretch_test.c` | speech at another speed: its length, its pitch, no clicks |
 | `tests/unit/direct_noise_test.c` | ten minutes of each sleep sound: their level and spectrum |
 | `tests/fake_direct_music.py` | music by name, against a stand-in of Music Assistant |
 | `tests/fake_direct_senses.py` | the senses, the alarms and what they tell |

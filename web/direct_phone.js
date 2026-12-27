@@ -1,7 +1,7 @@
 // The AI page's card "Your phone" (direct_phone.c): texts to it through the app ntfy, and a ring to find it by.  GET /api/phone says of
 // its address only the server.  What the server took is known here; what the phone made of it is not, so the page asks the reader to look.
 
-let phone = null, phoneTimer = null, phoneAsked = 0;        // (an answer that a later question overtook is not taken)
+let phone = null;
 
 const phoneCard = directCard({
   id: 'phone', title: 'Your phone', group: 'does', order: 30, open: false, of: () => dir.certs,
@@ -63,28 +63,17 @@ function phoneForm() {
   box.focus();
 }
 
-async function phonePost(body) {
-  phoneAsked++;
-  try { phone = (await echo.call('POST', '/api/phone', body)).json(); phoneCard.redraw(); phoneNext(); } catch (e) { toast(errText(e)); }
-}
+async function phonePost(body) { try { await phoneNow.post(body); } catch (e) { toast(errText(e)); } }
 async function phoneSave(address) {
-  phoneAsked++;
-  phone = (await echo.call('POST', '/api/phone', (ctr) => `save ${hex(seal2(echo.k, ctr, enc.encode(JSON.stringify({ phone: address })), 'hassmic seal 2'))}`)).json();
+  await phoneNow.post((ctr) => `save ${hex(seal2(echo.k, ctr, enc.encode(JSON.stringify({ phone: address })), 'hassmic seal 2'))}`);
   dirOpen.set('phone', true); if (phoneCard.el) phoneCard.el.open = true;
-  phoneCard.redraw();
 }
 async function phoneOff() {
   if (!await ask({ title: 'Remove your phone?', ok: 'Remove', danger: true, body: ['Its address goes from the Echo, and nothing is sent to it any more. The app on the phone stays as it is.'] })) return;
   try { await phoneSave(''); toast('Removed'); } catch (e) { toast(errText(e)); }
 }
-// Read when the page opens, then now and then while the card is unfolded, and soon after something was sent
-async function phoneRead() {
-  const n = ++phoneAsked, sending = phone && phone.last && phone.last.busy;
-  try { const p = (await echo.call('GET', '/api/phone')).json(); if (n === phoneAsked) { phone = p; phoneCard.redraw(); if (sending && !p.last.busy && !p.last.ok) dirRefresh(); } } catch (e) { /* the next look */ }
-  phoneNext();
-}
-function phoneNext() {
-  clearTimeout(phoneTimer);
-  if (curPage === 'ai') phoneTimer = setTimeout(() => (document.hidden ? phoneNext() : phoneRead()), phone && phone.last && phone.last.busy ? 700 : 15000);
-}
-directReady(phoneRead);
+// Soon after something was sent; and when it did not get there, all is read anew
+const phoneNow = directReads('/api/phone', (p) => {
+  const sending = phone && phone.last && phone.last.busy; phone = p; phoneCard.redraw();
+  if (sending && p.last && !p.last.busy && !p.last.ok) dirRefresh();
+}, () => (phone && phone.last && phone.last.busy ? 700 : 15000));

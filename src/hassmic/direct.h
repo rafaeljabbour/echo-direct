@@ -8,18 +8,22 @@ void direct_place(char *out, size_t cap);   /* the town that was saved, "" for n
 void direct_local_name(char *out, size_t cap);      /* the name by which the Echo is found in its network, "kitchen.local" */
 
 /* The settings page's.  They take their own locks and may be called in either mode; none holds core_lock */
-char *direct_status(void);                  /* everything but the keys, as JSON: to be freed; NULL: no memory */
-char *direct_models(void);                  /* what the services list, by their address: {<address>: models_put()}, likewise */
-char *direct_timers(void);                  /* what is set at the other Echos (peers_timers), likewise; it asks them, for 4 s at most.  "known" of direct_status: how many there are */
-/* One request of the page, by its words (direct_page.c has them all).  What is sealed in ASK begins at direct_sealed(), 0: nothing is; OPENED is
- * that in clear, NULL: it could not be opened.  D is all 0 before, and still when it is done and the answer is direct_status() */
+struct buf; struct kind;
+/* A path of the page's (direct_page.c has them all): what a GET shows, and a POST too once it is done; and what a POST may ask.  Both are for a
+ * signed-in browser alone: web.c looks before any of it runs.  Or ECHO, and nothing else: another Echo asks, with no login; it proves that
+ * itself.  Not 0: refused */
+struct direct_row { const char *path; void (*show)(struct buf *to); const struct kind *kinds; int (*echo)(const char *body, struct buf *answer); };
+const struct direct_row *direct_row(const char *path);      /* NULL: none of ours */
+void direct_status(struct buf *to);         /* what /api/direct shows: everything but the keys, as JSON.  TO: empty before */
+/* One request at W, by its words, NULL: a GET.  What is sealed in ASK begins at direct_sealed(), 0: nothing is; OPENED is that in clear, NULL: it
+ * could not be opened.  D is all 0 before, and has one of the three after */
 struct direct_done {
     int code; char err[300];                /* not done: the HTTP status, and why */
-    char *json;                             /* or the answer is this one, to be freed */
+    char *json;                             /* or the answer, to be freed */
     const char *name; char secret[160];     /* or this secret by its NAME, for the browser that asked alone */
 };
-size_t direct_sealed(const char *ask);
-void direct_do(const char *ask, const char *opened, struct direct_done *d);
+size_t direct_sealed(const struct direct_row *w, const char *ask);
+void direct_do(const struct direct_row *w, const char *ask, const char *opened, struct direct_done *d);
 int  direct_save(const char *json, char *err, size_t cap);     /* 0, and what changed is tried as direct_try() does; or -1 and why; -2 (and why): its "rev" is not that of what is saved now */
 int  direct_connection(const char *title, const char *url, int add, char *err, size_t cap);      /* a program's own (direct_save.c): 0, or -1 and why */
 int  direct_take(const char *json, char *err, size_t cap);     /* as direct_save, but it is another Echo's direct.json with its keys, whatever is saved here */

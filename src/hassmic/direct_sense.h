@@ -13,6 +13,6 @@ void sense_heard(const char *event);                /* struct proto's sound: cor
 void sense_room(struct buf *b);
 void sense_notify(const struct json *j, int args, struct buf *b);
 
-/* The settings page's (web.c /api/sense), in either mode; no lock held */
+/* The settings page's (direct_page.c /api/sense), in either mode; no lock held */
 void sense_status(struct buf *b);
 #endif

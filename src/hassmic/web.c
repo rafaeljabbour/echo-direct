@@ -56,11 +56,7 @@
 #include "web.h"
 #include "core.h"
 #include "direct.h"
-#include "direct_peers.h"
-#include "direct_radio.h"
 #include "direct_serve.h"
-#include "direct_phone.h"
-#include "direct_sense.h"
 #include "clock.h"
 #include "sntp.h"
 #include "adbwifi.h"
@@ -2440,43 +2436,30 @@ static void respond_secret(int fd, struct req *r, const char *name, char *secret
     snprintf(o, sizeof o, "{\"%s\":{\"nonce\":\"%s\",\"sealed\":\"%s\"}}", name, nh, sh); respond_sjson(fd, r, 200, o);
 }
 
-/* /api/direct  GET   direct mode's settings, never a key (only whether there is one), its last trouble, how each service did last
- *              POST  what the page asks (direct_page.c has the words) -> as GET, or a secret: {<name>: {"nonce", "sealed"}}.  All signed */
+/* What direct mode has here: direct_page.c has a row for each path; the login, what is sealed and the answer are done here for all of them.
+ * A row is a signed-in browser's, unless it says that another Echo asks: then it checks that itself, and seals the answer */
 static void direct_api(int fd, struct req *r)
 {
-    int post = !strcmp(r->method, "POST"), n; char ej[640], o[700]; uint8_t pub[32]; struct direct_done d = { 0 };
+    const struct direct_row *w = direct_row(r->path); int post = !strcmp(r->method, "POST"), n; char ej[640], o[700]; uint8_t pub[32]; struct direct_done d = { 0 };
+    if (w->echo) {
+        struct buf b = { 0 };
+        if (!post || w->echo(r->body, &b)) respond_json(fd, 403, "{\"error\":\"not for this Echo\"}");
+        else respond(fd, 200, "text/plain", NULL, b.p, b.n);
+        buf_free(&b); return;
+    }
     if (!signed_ok(r, post)) { respond_json(fd, 401, "{\"error\":\"not logged in\"}"); return; }
-    size_t at = post ? direct_sealed(r->body) : 0;
+    size_t at = post ? direct_sealed(w, r->body) : 0;
     if (at) {
         const char *sealed = r->body + at; size_t cap = strlen(sealed) / 2 + 1; char *t = calloc(1, cap);
         if (!t) { respond_sjson(fd, r, 503, "{\"error\":\"no memory\"}"); return; }
         int shut = (n = unhex_any((uint8_t *)t, cap - 1, sealed)) < 0 || unhex(pub, r->pub, 32) || seal2(pub, r->ctr, NULL, "hassmic seal 2", (uint8_t *)t, (size_t)n);
-        direct_do(r->body, shut ? NULL : t, &d);
+        direct_do(w, r->body, shut ? NULL : t, &d);
         crypto_wipe(t, cap); free(t);
-    } else if (post) direct_do(r->body, NULL, &d);
-    if (d.code) { jesc(ej, sizeof ej, d.err); snprintf(o, sizeof o, "{\"error\":\"%s\"}", ej); respond_sjson(fd, r, d.code, o); return; }
-    if (d.name) { respond_secret(fd, r, d.name, d.secret); return; }
-    char *s = d.json ? d.json : direct_status();
-    if (!s) { respond_sjson(fd, r, 503, "{\"error\":\"no memory\"}"); return; }
-    respond_sjson(fd, r, 200, s); free(s);
-}
-
-/* /api/direct-models   GET   the models that the services list (direct_models).  Signed
- * /api/direct-timers   GET   what is set at the other Echos (direct_timers), likewise */
-static void direct_look(int fd, struct req *r, char *(*look)(void))
-{
-    if (!signed_ok(r, 0)) { respond_json(fd, 401, "{\"error\":\"not logged in\"}"); return; }
-    char *s = look();
-    respond_sjson(fd, r, s ? 200 : 503, s ? s : "{\"error\":\"no memory\"}"); free(s);
-}
-
-/* /api/direct-peer   POST   another Echo of our network asks something, sealed (direct_peers.c), and so is the answer */
-static void peer_api(int fd, struct req *r)
-{
-    struct buf b = { 0 };
-    if (strcmp(r->method, "POST") || peers_answer(r->body, &b, direct_take)) respond_json(fd, 403, "{\"error\":\"not for this Echo\"}");
-    else respond(fd, 200, "text/plain", NULL, b.p, b.n);
-    buf_free(&b);
+    } else direct_do(w, post ? r->body : NULL, NULL, &d);
+    if (d.code) { jesc(ej, sizeof ej, d.err); snprintf(o, sizeof o, "{\"error\":\"%s\"}", ej); respond_sjson(fd, r, d.code, o); }
+    else if (d.name) respond_secret(fd, r, d.name, d.secret);
+    else respond_sjson(fd, r, 200, d.json);
+    free(d.json);
 }
 
 /* /mcp   POST   another program uses the Echo's tools (direct_serve.c), with the token of "serve on".  One that waits there for what the
@@ -2497,53 +2480,6 @@ static void mcp_api(struct conn *c, struct req *r)
     snprintf(proof, sizeof proof, "Echo-Proof: %s\r\n", q.sign);
     respond(fd, code, "application/json", q.sign[0] ? proof : code == 401 ? "WWW-Authenticate: Bearer\r\n" : code == 405 ? "Allow: POST\r\n" : NULL, body, n);
     crypto_wipe(r->bearer, sizeof r->bearer); buf_free(&b);
-}
-
-/* /api/direct-radio   GET   what plays, a station or a podcast, the favourites, the last search (direct_radio.c)
- *                     POST  "search <words>" (in the background: GET has what was found), "play <id>", "stop", "star <id>",
- *                           "unstar <id>", "name <id> <text>"; for a podcast "stop", "go", "seek <seconds>" -> as GET.  All signed */
-static void station_api(int fd, struct req *r)
-{
-    int post = !strcmp(r->method, "POST"); char err[200] = "", ej[440], o[500]; struct buf b = { 0 };
-    if (!signed_ok(r, post)) { respond_json(fd, 401, "{\"error\":\"not logged in\"}"); return; }
-    if (post && radio_page_do(r->body, err, sizeof err)) { jesc(ej, sizeof ej, err); snprintf(o, sizeof o, "{\"error\":\"%s\"}", ej); respond_sjson(fd, r, 400, o); return; }
-    radio_page(&b);
-    if (b.bad || !b.p) respond_sjson(fd, r, 503, "{\"error\":\"no memory\"}"); else respond_sjson(fd, r, 200, b.p);
-    buf_free(&b);
-}
-
-/* /api/sense   GET   what the Echo's senses say now (direct_sense.c).  Signed */
-static void sense_api(int fd, struct req *r)
-{
-    struct buf b = { 0 };
-    if (!signed_ok(r, 0)) { respond_json(fd, 401, "{\"error\":\"not logged in\"}"); return; }
-    sense_status(&b);
-    if (b.bad || !b.p) respond_sjson(fd, r, 503, "{\"error\":\"no memory\"}"); else respond_sjson(fd, r, 200, b.p);
-    buf_free(&b);
-}
-
-/* /api/phone   GET   whether a phone is set up, how the last text did (direct_phone.c); of its address only the server
- *              POST  "save <hex>"   {"phone": address, "" for none}, sealed (seal2) -> as GET
- *                    "rings on" | "rings off"   a text when a ring ended and nobody had stopped it -> as GET
- *                    "test" | "ring"   a text to the phone, in the background: GET has the outcome.  All signed */
-static void phone_api(int fd, struct req *r)
-{
-    int post = !strcmp(r->method, "POST"); char err[200] = "", ej[440], o[500]; uint8_t pub[32]; struct buf b = { 0 };
-    if (!signed_ok(r, post)) { respond_json(fd, 401, "{\"error\":\"not logged in\"}"); return; }
-    if (post && !strncmp(r->body, "save ", 5)) {
-        char t[2048] = ""; int n = unhex_any((uint8_t *)t, sizeof t - 1, r->body + 5);
-        if (n < 0 || unhex(pub, r->pub, 32) || seal2(pub, r->ctr, NULL, "hassmic seal 2", (uint8_t *)t, (size_t)n)) snprintf(err, sizeof err, "bad request");
-        else phone_save(t, err, sizeof err);
-        crypto_wipe(t, sizeof t);
-    } else if (post && (!strcmp(r->body, "rings on") || !strcmp(r->body, "rings off"))) {
-        if (phone_rings(r->body[7] == 'n')) snprintf(err, sizeof err, "it could not be saved");
-    } else if (post && (!strcmp(r->body, "test") || !strcmp(r->body, "ring"))) {
-        if (phone_try(r->body[0] == 'r')) snprintf(err, sizeof err, "set up a phone first, or wait for the last test");
-    } else if (post) snprintf(err, sizeof err, "bad request");
-    if (err[0]) { jesc(ej, sizeof ej, err); snprintf(o, sizeof o, "{\"error\":\"%s\"}", ej); respond_sjson(fd, r, 400, o); return; }
-    phone_status(&b);
-    if (b.bad || !b.p) respond_sjson(fd, r, 503, "{\"error\":\"no memory\"}"); else respond_sjson(fd, r, 200, b.p);
-    buf_free(&b);
 }
 
 /* /api/wifi        GET   the network now, the last scan, the last switch (wifi.c)
@@ -4488,13 +4424,7 @@ static void handle(struct conn *c)
     else if (!strcmp(r.path, "/api/radio")) radio_api(fd, &r);
     else if (!strcmp(r.path, "/api/mass")) mass_api(fd, &r);
     else if (!strcmp(r.path, "/api/screen")) screen_api(fd, &r);
-    else if (!strcmp(r.path, "/api/direct")) direct_api(fd, &r);
-    else if (!strcmp(r.path, "/api/sense")) sense_api(fd, &r);
-    else if (!strcmp(r.path, "/api/phone")) phone_api(fd, &r);
-    else if (!strcmp(r.path, "/api/direct-models")) direct_look(fd, &r, direct_models);
-    else if (!strcmp(r.path, "/api/direct-timers")) direct_look(fd, &r, direct_timers);
-    else if (!strcmp(r.path, "/api/direct-radio")) station_api(fd, &r);
-    else if (!strcmp(r.path, "/api/direct-peer")) peer_api(fd, &r);
+    else if (direct_row(r.path)) direct_api(fd, &r);
     else if (!strncmp(r.path, "/api/timer-sound", 16)) timer_sound_api(fd, &r);
     else if (!strncmp(r.path, "/api/sound/", 11)) sound_api(fd, &r);
     else if (!strncmp(r.path, "/api/sound-pack", 15)) sound_pack_api(fd, &r);

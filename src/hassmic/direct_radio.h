@@ -17,7 +17,7 @@ const char *radio_find(const char *words, const struct limit *l, struct tune *s)
 void radio_put(struct buf *b, const struct tune *s);
 int  radio_get(const struct json *j, int t, struct tune *s);
 void radio_wake(const struct tune *s);
-/* The settings page's (web.c /api/direct-radio): what plays, the favourites and the last search */
+/* The settings page's (direct_page.c /api/direct-radio): what plays, the favourites and the last search */
 void radio_page(struct buf *b);
-int  radio_page_do(const char *what, char *err, size_t cap);        /* one request, as web.c lists them: 0, or -1 and why */
+int  radio_page_do(const char *what, char *err, size_t cap);        /* one request, as direct_page.c lists them: 0, or -1 and why */
 #endif

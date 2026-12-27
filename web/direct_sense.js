@@ -1,7 +1,7 @@
 // The AI page's card "Senses" (direct_sense.c): what the Echo notices by itself right now, the switches of those senses (the
 // ordinary settings, settings.c).
 
-let sense = null, senseTimer = null, senseAsked = 0;
+let sense = null;
 
 const SENSE_SOUND = { smoke_or_co_alarm: 'Smoke or CO alarm', glass_break: 'Breaking glass', dog_bark: 'Barking', baby_cry: 'Crying baby', snoring: 'Snoring', cough: 'Coughing',
   water: 'Running water', beeping_appliance: 'Beeping appliance' };
@@ -52,20 +52,10 @@ function senseSwitch(name, label) {
     try { const r = (await echo.call('POST', '/api/set', `${name}=${i.checked ? 'on' : 'off'}\n`)).json(); if (r.errors) toast(r.errors.trim()); }
     catch (e) { toast(errText(e)); }
     await load().catch(() => {});
-    senseRead();
+    senseNow.read();
   };
   return h('label', { class: 'switch' }, i, h('span'));
 }
 
-// Read again while the page is open: often while the card is unfolded, as movement comes and goes
-async function senseRead() {
-  const n = ++senseAsked;
-  try { const s = (await echo.call('GET', '/api/sense')).json(); if (n === senseAsked) { sense = s; senseCard.redraw(); } } catch (e) { /* the next look */ }
-  if (n === senseAsked) senseNext();
-}
-function senseNext() {
-  clearTimeout(senseTimer);
-  if (curPage !== 'ai') return;
-  senseTimer = setTimeout(() => document.hidden ? senseNext() : senseRead(), dirOpen.get('sense') ? 3000 : 15000);
-}
-directReady(senseRead);
+// Often while the card is unfolded, as movement comes and goes
+const senseNow = directReads('/api/sense', (s) => { sense = s; senseCard.redraw(); }, () => (dirOpen.get('sense') ? 3000 : 15000));

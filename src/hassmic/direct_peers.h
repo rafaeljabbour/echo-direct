@@ -30,6 +30,6 @@ struct peers { int n; char node[PEERS][64]; };
 void peers_heard(struct peers *near);
 void peers_turn(const struct peers *near, const char *q, const char *did, const char *a, int home);
 void peers_give(const char *settings, struct buf *b);  /* direct.json for all others, sealed; {"copied_to": [names], "not_copied_to": [{"echo", "why"}]} */
-/* Another Echo's request (web.c /api/direct-peer): 0, or -1: not from our network, or an old one.  KEEP saves the settings it sends (direct_take) */
+/* Another Echo's request (direct_page.c /api/direct-peer): 0, or -1: not from our network, or an old one.  KEEP saves the settings it sends (direct_take) */
 int  peers_answer(const char *body, struct buf *out, int (*keep)(const char *json, char *err, size_t cap));
 #endif

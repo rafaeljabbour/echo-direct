@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""What the settings page shows of direct mode (GET and POST /api/direct in src/hassmic/web.c), on build/hassmic-host: the
+"""What the settings page shows of direct mode (src/hassmic/direct_page.c), on build/hassmic-host: the
 timers and reminders and their cancelling, the wake word, where speech goes now, the one flag the page decides by, and
 that Home Assistant mode keeps its own answers."""
 import gzip, http.server, json, os, re, subprocess, sys, tempfile, threading, time
@@ -46,8 +46,17 @@ def main():
         assert req(WEB, "POST", "/api/wake/use", b"alexa")[0] == 401
         assert req(WEB, "GET", "/api/direct")[0] == 401 and kept() == [1, 2, 3, 4], "unsigned: let in"
         stranger = b.headers("POST", "/api/direct", b"cancel 1"); assert req(WEB, "POST", "/api/direct", b"cancel 1", stranger)[0] == 401 and kept() == [1, 2, 3, 4], "a browser nobody approved: let in"
+        # every path of direct mode, read from its table: whoever adds one cannot forget the login
+        src = open(f"{ROOT}/src/hassmic/direct_page.c").read(); src = src[src.index("struct direct_row rows[]"):]; paths = re.findall(r'\{ "(/[^"]+)"', src[:src.index("\n};")]); peer = "/api/direct-peer"
+        assert len(paths) >= 7 and {"/api/direct", "/api/phone", peer} <= set(paths), paths
+        for path in paths:
+            for how, body in (("GET", b""), ("POST", b""), ("POST", b"test"), ("PUT", b"test")):
+                for who in ({}, b.headers(how, path, body)): st, _, out = req(WEB, how, path, body, who); assert st == (403 if path == peer else 401) and set(json.loads(out)) == {"error"}, (how, path, body, bool(who), st, out)
+            assert req(WEB, "POST", path, b"", {"Content-Length": str((65536 if path == peer else 16384) + 1)})[0] == 413, f"{path}: more than it takes"
         assert b.login_with_button(proc), "no login"
-        print("ok   nobody sees or cancels a timer without the login")
+        for path in paths:
+            if path != peer: st, _, out = b.call("GET", path); assert st == 200 and json.loads(out) is not None, (path, st, out)
+        print(f"ok   nobody sees or cancels a timer without the login, nor gets anything at any of the {len(paths)} paths")
         raw = lambda: b.call("GET", "/api/direct")[2].decode(); get = lambda: json.loads(raw())
         def post(body): st, _, out = b.call("POST", "/api/direct", body); return st, json.loads(out)
         d = get(); t = {x["number"]: x for x in d["timers"]}

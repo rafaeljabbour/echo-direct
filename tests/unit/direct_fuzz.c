@@ -364,8 +364,8 @@ static void k_post(int which, char *arg)    /* ARG: a body, as web.c hands it on
             while (f && (n = fread(t, 1, sizeof t, f))) put(&b, t, n);
             if (f) fclose(f);
             is_json("the settings", &b, "", "");
-            char *s = direct_status(); if (s) { puts_(&b, s); is_json("the page's", &b, "", ""); } free(s);
-            s = direct_give(); free(s);
+            direct_status(&b); is_json("the page's", &b, "", "");
+            free(direct_give());
         }
         settle(); write_settings(); mcp_fresh(&(struct json){ 0 });
         break;

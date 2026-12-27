@@ -96,7 +96,7 @@ One request passes through these. Each header says in a line or two what its fil
 | `direct_conf.c` | what the settings say, and whether this start is in direct mode | this thread's copy of `direct.json` (`conf`): no lock, never shared |
 | `direct_fault.c` | why there was no answer, and what a refusal's words are about (`fault_wants`) | one table; the service's own words in the thread-local `fault_said` |
 | `direct_kept.c` | what is said when no voice can: four of the Echo's sentences as sound, made by a voice that is handed to it | what each file was made by: its own lock; `state/direct-kept-*` |
-| `direct_page.c` | all that the settings page asks, each a row of one table, and the status | nothing |
+| `direct_page.c` | all that the settings page asks: a table with a row for each path (`rows`: what it shows, what may be asked of it), and the status. A new card is a row there and a `web/direct_*.js` (how: at the top of `web/direct.js`), nothing in `web.c`, which has the login, opens what is sealed and answers for all of them | nothing |
 | `direct_save.c` | the save: from the page, another Echo, or a program that connects itself (`direct_serve.c`) | `save_lock` |
 | `direct_try.c` | the Tests of the services, asked for or after a save | their queue (`tried_lock`) and thread |
 | `direct_wire.c`, `direct_events.c`, `direct_buf.c`, `direct_limit.h` | what goes over the line to a service; an answer that comes as events; text that grows; patience and the clock | the open lines: their own lock |

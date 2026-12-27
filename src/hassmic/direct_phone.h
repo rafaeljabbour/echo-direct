@@ -22,7 +22,7 @@ int  phone_unset(void);
 void phone_tool(const struct json *j, int args, const struct limit *l, struct buf *b);
 void phone_setup_tool(struct buf *b);
 
-/* The settings page's (web.c /api/phone) */
+/* The settings page's (direct_page.c /api/phone) */
 void phone_status(struct buf *b);           /* whether there is one, its server, how the last text did; never the address */
 int  phone_save(const char *json, char *err, size_t cap);      /* {"phone": address, "" for none}.  0, or -1 and why */
 /* For the other Echos (direct_peers.c): the address as a JSON string, "" for none, and one that came so (none: what is there stays) */

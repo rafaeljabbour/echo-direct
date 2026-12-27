@@ -1,6 +1,7 @@
-/* What the settings page asks of direct mode: POST /api/direct, a word or two and what they are about.  web.c has the login, opens
- * what is sealed and writes the answer, so a new kind of request is a function and a row here.
+/* What the settings page asks of direct mode.  web.c has the login, opens what is sealed and writes the answer, so a new card's path is a row
+ * of `rows`, and a new kind of request a function and a row of its path's kinds.  A GET shows how things are, and so does a POST once it is done.
  *
+ * POST /api/direct, a word or two and what they are about:
  *   "save <hex>"      the settings as JSON, sealed (they hold keys); what it changed is tested.  "rev" as GET gave it; 409: something
  *                     else was saved since
  *   "test <what>"     listen, speak, an AI's number, live-<its number> or connection-<number>, in the background: GET has the outcome; calendar-<number>, before the answer
@@ -23,7 +24,14 @@
  *   "serve on" | "serve off"   other programs may use the Echo (direct_serve.c); on: the token, as a secret
  *   "serve code"      a program connects itself with it, once and soon ("connect" there): as a secret; it switches "serve" on
  *   "serve forget <name>"   one that did ("programs" of GET) is let go, its connection with it
- *   "connect direct" | "connect ha"   how the Echo answers; it starts again */
+ *   "connect direct" | "connect ha"   how the Echo answers; it starts again
+ * POST /api/direct-radio (direct_radio.c):
+ *   "search <words>"   in the background: GET has what was found
+ *   "play <id>" | "stop" | "star <id>" | "unstar <id>" | "name <id> <text>" | "sound <id>"; for a podcast "stop" | "go" | "seek <seconds>"
+ * POST /api/phone (direct_phone.c):
+ *   "save <hex>"      {"phone": address, "" for none}, sealed as above
+ *   "rings on" | "rings off"   a text when a ring ended and nobody had stopped it
+ *   "test" | "ring"   a text to the phone, in the background: GET has the outcome */
 #include <ctype.h>
 #include <errno.h>
 #include <pthread.h>
@@ -50,8 +58,11 @@
 #include "direct_notes.h"
 #include "direct_past.h"
 #include "direct_peers.h"
+#include "direct_phone.h"
 #include "direct_plans.h"
+#include "direct_radio.h"
 #include "direct_run.h"
+#include "direct_sense.h"
 #include "direct_serve.h"
 #include "direct_speed.h"
 #include "direct_trust.h"
@@ -116,7 +127,7 @@ static void put_update(struct buf *b)
     put_pair(b, "channel", update_channels[update_channel(-1)]); put_pair(b, "latest", u.latest); put_pair(b, "url", u.url); put_pair(b, "failed", u.failed ? u.summary : ""); put_pair(b, "source", update_source()); puts_(b, "}");
 }
 
-char *direct_status(void)
+void direct_status(struct buf *to)
 {
     struct buf b = { 0 }; char p[300], v[4096]; int n = 0;
     state_path(p, sizeof p, "direct.json");
@@ -171,11 +182,11 @@ char *direct_status(void)
     pthread_mutex_unlock(&note_lock);
     puts_(&b, "}");
     conf_free();
-    if (b.bad) { buf_free(&b); return NULL; }
-    return b.p;
+    *to = b;
 }
 
-char *direct_models(void)
+/* what the services list, by their address: {<address>: models_put()} */
+static void models(struct buf *to)
 {
     struct buf b = { 0 }; struct use u[USES]; char at[256], was[256]; int n = conf_load() ? 0 : conf_uses(&conf, u), k = 0;
     if (n) models_look(0);
@@ -189,15 +200,7 @@ char *direct_models(void)
     }
     puts_(&b, "}");
     conf_free();
-    if (b.bad) { buf_free(&b); return NULL; }
-    return b.p;
-}
-
-char *direct_timers(void)
-{
-    struct buf b = { 0 }; peers_timers(&b);
-    if (b.bad) { buf_free(&b); return NULL; }
-    return b.p;
+    *to = b;
 }
 
 /* ---------------------------------------------------------------- a request by its words */
@@ -280,6 +283,11 @@ static void serve_program(const char *ask, struct direct_done *d)
     else if (serve_forget(ask + 13)) REFUSE(d, "it is gone already");
     if (!d->err[0]) fprintf(stderr, "web: %s\n", d->name ? "a program may connect itself to this Echo, within ten minutes" : "a program that connected itself was let go");
 }
+static void radio(const char *ask, struct direct_done *d) { radio_page_do(ask, d->err, sizeof d->err); }
+static void phone_sent(const char *ask, struct direct_done *d) { phone_save(ask, d->err, sizeof d->err); }
+static void phone_switch(const char *ask, struct direct_done *d) { if (phone_rings(ask[7] == 'n')) REFUSE(d, "it could not be saved"); }
+static void phone_text(const char *ask, struct direct_done *d) { if (phone_try(*ask == 'r')) REFUSE(d, "set up a phone first, or wait for the last test"); }
+static int from_echo(const char *body, struct buf *answer) { return peers_answer(body, answer, direct_take); }
 static void connect_to(const char *ask, struct direct_done *d)
 {
     int rc = direct_connect(ask[8] == 'd');
@@ -287,7 +295,8 @@ static void connect_to(const char *ask, struct direct_done *d)
 }
 
 enum { ALONE, MORE, SEALED };       /* the words are the whole request; more comes after them; and that is sealed */
-static const struct kind { const char *words; void (*run)(const char *ask, struct direct_done *d); int then; } kinds[] = {
+struct kind { const char *words; void (*run)(const char *ask, struct direct_done *d); int then; };
+static const struct kind settings[] = {
     { "save ", save_sent, SEALED }, { "test", test, MORE }, { "speech", speech, MORE }, { "speed ", speed, MORE },
     { "plan ", plan, MORE }, { "cancel ", cancel, MORE }, { "ring stop", ring, ALONE }, { "ring snooze", ring, ALONE },
     { "remember ", remember, MORE }, { "forget", forget, MORE }, { "list ", list, MORE },
@@ -295,19 +304,43 @@ static const struct kind { const char *words; void (*run)(const char *ask, struc
     { "calendar add ", calendar, SEALED }, { "calendar remove ", uncalendar, MORE }, { "trust ", trust, MORE }, { "untrust ", trust, MORE },
     { "update look", update, ALONE }, { "update install", update, ALONE }, { "copy", copy, ALONE }, { "disconnect", disconnect, ALONE },
     { "pairing", pairing, ALONE }, { "serve on", serve, ALONE }, { "serve off", serve, ALONE }, { "serve code", serve_program, ALONE }, { "serve forget ", serve_program, MORE },
-    { "connect direct", connect_to, ALONE }, { "connect ha", connect_to, ALONE },
+    { "connect direct", connect_to, ALONE }, { "connect ha", connect_to, ALONE }, { 0 }
+}, radios[] = { { "", radio, MORE }, { 0 } },
+phones[] = { { "save ", phone_sent, SEALED }, { "rings on", phone_switch, ALONE }, { "rings off", phone_switch, ALONE }, { "test", phone_text, ALONE }, { "ring", phone_text, ALONE }, { 0 } };
+
+/* Every path (web.c direct_api, tests/fake_direct_page.py asks each without a login).  Pages that are still open and Echos of another version
+ * ask at these addresses: they stay as they are */
+static const struct direct_row rows[] = {
+    { "/api/direct", .show = direct_status, .kinds = settings },
+    { "/api/direct-models", .show = models },
+    { "/api/direct-timers", .show = peers_timers },
+    { "/api/direct-radio", .show = radio_page, .kinds = radios },
+    { "/api/phone", .show = phone_status, .kinds = phones },
+    { "/api/sense", .show = sense_status },
+    { "/api/direct-peer", .echo = from_echo },
 };
-static const struct kind *kind_of(const char *ask)
+const struct direct_row *direct_row(const char *path)
 {
-    for (size_t i = 0; i < sizeof kinds / sizeof *kinds; i++)
-        if (kinds[i].then == ALONE ? !strcmp(ask, kinds[i].words) : !strncmp(ask, kinds[i].words, strlen(kinds[i].words))) return &kinds[i];
+    for (size_t i = 0; i < sizeof rows / sizeof *rows; i++) if (!strcmp(path, rows[i].path)) return &rows[i];
     return NULL;
 }
-size_t direct_sealed(const char *ask) { const struct kind *k = kind_of(ask); return k && k->then == SEALED ? strlen(k->words) : 0; }
-void direct_do(const char *ask, const char *opened, struct direct_done *d)
+static const struct kind *kind_of(const struct direct_row *w, const char *ask)
 {
-    const struct kind *k = kind_of(ask);
-    if (k && k->then == SEALED) ask = opened;
-    if (k && ask) k->run(ask, d); else REFUSE(d, BAD);
-    if (d->err[0] && !d->code) d->code = 400;
+    for (const struct kind *k = w->kinds; k && k->words; k++)
+        if (k->then == ALONE ? !strcmp(ask, k->words) : !strncmp(ask, k->words, strlen(k->words))) return k;
+    return NULL;
+}
+size_t direct_sealed(const struct direct_row *w, const char *ask) { const struct kind *k = kind_of(w, ask); return k && k->then == SEALED ? strlen(k->words) : 0; }
+void direct_do(const struct direct_row *w, const char *ask, const char *opened, struct direct_done *d)
+{
+    struct buf b = { 0 };
+    if (ask) {
+        const struct kind *k = kind_of(w, ask);
+        if (k && k->then == SEALED) ask = opened;
+        if (k && ask) k->run(ask, d); else REFUSE(d, BAD);
+        if (d->err[0] && !d->code) d->code = 400;
+        if (d->code || d->json || d->name) return;
+    }
+    w->show(&b);
+    if (b.bad || !b.p) { buf_free(&b); d->code = 503; REFUSE(d, "no memory"); } else d->json = b.p;
 }

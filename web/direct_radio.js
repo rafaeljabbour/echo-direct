@@ -1,7 +1,7 @@
 // The AI page's card "Radio & podcasts" (direct_radio.c): what plays, the favorites, and a search in the directory of stations the
 // Echo asks (Radio Browser).  GET /api/direct-radio has all of it; stations are named by their id, never by an address.
 
-let dirRadioNow = null, dirRadioTimer = null, dirRadioAsked = 0, dirRadioSig = '';
+let dirRadioNow = null, dirRadioSig = '';
 
 const DIR_RADIO_STATE = { tuning: 'connecting…', playing: 'playing', reconnecting: 'dropped, connecting again…', paused: 'stopped' };
 const dirRadioStar = (id) => dirRadioNow.favourites.some((f) => f.id === id);
@@ -74,26 +74,13 @@ function dirRadioRow(s, state) {
 }
 function dirRadioName(s) {
   const name = dirInput('radio-name', s.own, { placeholder: s.name, maxlength: 50 });
-  const f = dirForm('A name for this station', async () => { const v = name.value.trim(); await dirRadioSend(`name ${s.id} ${v}`); toast('Saved'); return null; });
+  const f = dirForm('A name for this station', async () => { const v = name.value.trim(); await dirRadio.post(`name ${s.id} ${v}`); toast('Saved'); return null; });
   f.show(h('div', { class: 'field' }, h('label', { for: 'radio-name' }, 'Name'), name, h('p', { class: 'help' }, `What you say to hear ${s.name}: “play” and this name. Empty: its own.`)));
   name.focus();
 }
 
-async function dirRadioSend(body) { const r = (await echo.call('POST', '/api/direct-radio', enc.encode(body))).json(); dirRadioAsked++; dirRadioTake(r); }
-async function dirRadioPost(body) { try { await dirRadioSend(body); } catch (e) { toast(errText(e)); } }
-function dirRadioTake(r) {
+async function dirRadioPost(body) { try { await dirRadio.post(body); } catch (e) { toast(errText(e)); } }
+const dirRadio = directReads('/api/direct-radio', (r) => {
   const p = r.podcast, sig = JSON.stringify([r, p && Math.floor(p.at / 15), Math.ceil(r.stops_in / 60)], (k, v) => k === 'at' || k === 'stops_in' ? 0 : v); dirRadioNow = r;     // (a podcast's place moves on: drawn again four times a minute)
   if (sig !== dirRadioSig) { dirRadioSig = sig; dirRadioCard.redraw(); }
-  dirRadioNext();
-}
-async function dirRadioRead() {
-  const n = ++dirRadioAsked;
-  try { const r = (await echo.call('GET', '/api/direct-radio')).json(); if (n === dirRadioAsked) dirRadioTake(r); } catch (e) { if (n === dirRadioAsked) dirRadioNext(); }
-}
-function dirRadioNext() {
-  clearTimeout(dirRadioTimer);
-  if (curPage !== 'ai') return;
-  const soon = dirRadioNow && (dirRadioNow.search.busy || ['tuning', 'reconnecting'].includes(dirRadioNow.state));
-  dirRadioTimer = setTimeout(() => document.hidden ? dirRadioNext() : dirRadioRead(), soon ? 800 : dirOpen.get('radio') ? 4000 : 15000);
-}
-directReady(dirRadioRead);
+}, () => (dirRadioNow && (dirRadioNow.search.busy || ['tuning', 'reconnecting'].includes(dirRadioNow.state)) ? 800 : dirOpen.get('radio') ? 4000 : 15000));

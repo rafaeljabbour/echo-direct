@@ -26,11 +26,11 @@ let dir = null, dirLists = {}, dirNamesAsked = false, dirAt = 0, dirSig = '', di
 // first unfolded and at each redraw(), not while it is folded.  A file that may run before direct.js:
 //   (window.directCards = window.directCards || []).push({ ...the same }); then CARD.redraw() is there too.
 //
-// Reading and saving.  A card has its own path in web.c, answered only after signed_ok():
-//   const s = (await echo.call('GET', '/api/sense')).json();      throws an Error with the Echo's own words ("error")
-//   await echo.call('POST', '/api/sense', 'motion on');           text or bytes, signed
+// Reading and saving.  A card has its own path, a row of `rows` in direct_page.c, answered only to who is logged in:
+//   const senseNow = directReads('/api/sense', (s) => { sense = s; senseCard.redraw(); }, () => 15000);      GET when the AI page opens, and every 15 s (below)
+//   await senseNow.post('motion on');      text or bytes, signed; throws an Error with the Echo's own words ("error")
 //   secrets are sealed, for unseal2 in web.c (seal2, "hassmic seal 2"), and never come back, only whether there is one:
-//   await echo.call('POST', '/api/connect', (ctr) => `save ${hex(seal2(echo.k, ctr, enc.encode(JSON.stringify(o)), 'hassmic seal 2'))}`);
+//   await phoneNow.post((ctr) => `save ${hex(seal2(echo.k, ctr, enc.encode(JSON.stringify(o)), 'hassmic seal 2'))}`);
 // Read once from outside render (when the file loads there is no login yet: echo is null), so from render or from
 //   directReady(fn): fn runs whenever the AI page is opened, logged in.  Its place for the first GET, then redraw()
 // `dir` is the last answer of GET /api/direct (null before the first).  Do not put settings into its POST "save": that writes
@@ -55,6 +55,20 @@ function directCard(card) {
   return card;
 }
 function directReady(fn) { dirReadyFns.push(fn); if (dir && curPage === 'ai') fn(); }
+// What a card reads from PATH: when the AI page opens, and again WAIT() ms after each answer while somebody looks at it.  TAKE gets every answer,
+// also that of a post(), but none that a later request overtook
+function directReads(path, take, wait) {
+  let timer = null, asked = 0;
+  const next = () => { clearTimeout(timer); if (curPage === 'ai') timer = setTimeout(() => (document.hidden ? next() : read()), wait()); };
+  const read = async () => {
+    const n = ++asked;
+    try { const r = (await echo.call('GET', path)).json(); if (n === asked) take(r); } catch (e) { /* the next look */ }
+    if (n === asked) next();
+  };
+  const post = async (body) => { const r = (await echo.call('POST', path, body)).json(); asked++; take(r); next(); };
+  directReady(read);
+  return { read, post };
+}
 
 // A folded part of the page: its heading and one line of how it stands
 function dirFold(id, title, open, summary, fill, steady) {

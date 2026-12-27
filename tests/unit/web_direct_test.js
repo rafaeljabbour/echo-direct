@@ -221,6 +221,12 @@ async function main() {
   ctx.d = { ...all(ai(works), part(works), part(works)), lists: [{ list: 'shopping', items: ['Milk', 'Milk chocolate'], marks: ['#1', '#2'] }] }; run('have(d)'); calls.length = 0; answer = ctx.d;
   await find(run('homeLists()'), 'button').find((b) => b.attrs['aria-label'] === 'Done: Milk chocolate').attrs.onclick(); assert.equal(calls[0][2], 'list {"do":"remove","marks":["#2"]}'); answer = null;
 
+  // what a card reads: an answer that a later request overtook is not taken, and it is read again as soon as the card says
+  const at_ = ctx.curPage, call = ctx.echo.call, open = []; ctx.curPage = 'ai'; ctx.echo.call = (how, path, body) => new Promise((f) => open.push((v) => f({ json: () => v })));
+  run("var got = [], card_ = directReads('/api/x', (r) => got.push(r), () => 1234)"); timers.length = open.length = 0;
+  let reading = run('card_.read()'), posting = run("card_.post('on')"); open[1]('new'); await posting; open[0]('old'); await reading; assert.deepEqual([...run('got')], ['new']); assert.deepEqual(timers, [1234]);
+  reading = run('card_.read()'); open[2]('next'); await reading; assert.deepEqual([...run('got')], ['new', 'next']); ctx.curPage = 'overview'; reading = run('card_.read()'); open[3]('last'); await reading; assert.deepEqual(timers, [1234, 1234], 'asked again though nobody looks'); ctx.curPage = at_; ctx.echo.call = call;
+
   // the timers of the other rooms: under the room's name, without buttons; one that was not reached is said to be so, and of one with nothing nothing
   const pasta = { number: 1, kind: 'timer', text: 'pasta', rings: false, snoozed: false, total_s: 600, left_s: 300, repeat: 'once', with: '' }, whole = (r) => (r && typeof r === 'object' ? (r.kids.length ? r.kids.map(whole).filter(Boolean).join(' ') : r.text) : r ? String(r) : '').trim();
   const page = ctx.curPage; ctx.curPage = 'overview'; calls.length = 0; answer = [{ echo: 'Kitchen', timers: [pasta] }, { echo: 'Attic', why: 'it does not answer now' }, { echo: 'Hall', timers: [] }];

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Somebody in the home network who means harm, on build/hassmic-host in direct mode: every path that web.c knows without a login, requests that are
+"""Somebody in the home network who means harm, on build/hassmic-host in direct mode: every path that web.c and direct_page.c know without a login, requests that are
 none, lengths that lie and lines that never end at every port the Echo listens on.  Nobody gets anything, nothing is written, and the Echo still answers a
-question after each.  The paths are read from web.c, the bodies are the fuzzer's inputs (tests/unit/direct_fuzz), so a new one of either is in here too."""
+question after each.  The paths are read from those two, the bodies are the fuzzer's inputs (tests/unit/direct_fuzz), so a new one of either is in here too."""
 import glob, itertools, json, os, random, re, socket, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from fake_direct_faults import Echo, text
@@ -15,11 +15,11 @@ PLACES = 8                                              # as many connections we
 
 
 def paths():
-    """What web.c compares a request's path with: a pattern (sscanf) and a beginning (strncmp) filled in with something"""
-    said = set(re.findall(r'"(/(?:api/|mcp)[^"]*)"', open(f"{ROOT}/src/hassmic/web.c", encoding="utf-8").read()))
+    """What a request's path is compared with: a pattern (sscanf) and a beginning (strncmp) filled in with something"""
+    said = set(p for f in ("web.c", "direct_page.c") for p in re.findall(r'"(/(?:api/|mcp)[^"]*)"', open(f"{ROOT}/src/hassmic/{f}", encoding="utf-8").read()))
     fill = lambda p: re.sub(r"%\d*(?:l?d|s|\[(?:[^\]]+)\])", lambda m: "1" if m[0].endswith("d") else "a", p.replace("%n", ""))
     out = sorted({fill(p) for p in said} | {fill(p) + "1" for p in said if p.endswith("/")})
-    assert len(out) > 80 and {"/mcp", "/api/state", "/api/direct", "/api/direct-peer", "/api/mww/file/a/a"} <= set(out) and not any("%" in p for p in out), out
+    assert len(out) > 80 and {"/mcp", "/api/state", "/api/direct", "/api/direct-peer", "/api/sense", "/api/mww/file/a/a"} <= set(out) and not any("%" in p for p in out), out
     return out
 
 

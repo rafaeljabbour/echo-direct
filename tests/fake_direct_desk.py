@@ -291,7 +291,7 @@ def main(part):
             its = lambda path: open(path, "rb").read(); first = its(os.path.join(ROOT, "desk", "desk.py")); log = lambda: open(at("desk.log")).read(); cli = lambda *a: subprocess.Popen([sys.executable, DESK_PY, "-c", conf, *a], env=env, cwd=at("shop"), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
             def belongs(new): echo.env["HASSMIC_DESK"] = f"{new['version']} {new['sha256']}"; echo.again()
             def updated(new): belongs(new); echo.until(there, "the desk, back at the Echo after its update", 20)
-            old = lambda: echo.page()["old"] == [name]; same = lambda: its(DESK_PY) == first and "is" not in own({}) and not os.path.exists(DESK_PY + ".new")
+            ends = lambda: json.load(open(at("claude", "settings.json")))["hooks"]["SessionEnd"][-1]["hooks"][0]["timeout"]; old = lambda: echo.page()["old"] == [name]; same = lambda: its(DESK_PY) == first and "is" not in own({}) and not os.path.exists(DESK_PY + ".new")
             echo.page(); belongs({"version": "2026.11.28.100000", "sha256": hashlib.sha256(first).hexdigest()}); connected()
             assert json.load(open(conf))["program"] == {"version": "2026.11.28.100000", "sha256": hashlib.sha256(first).hexdigest(), "source": f"http://{HOME}:{SOURCE}/r"} and not old() and not Files.fetched
             c = json.load(open(conf)); c.update(quiet_s=1, settle_s=1, wait_s=20); json.dump(c, open(conf, "w")); up(); echo.until(there, "the desk at the Echo")
@@ -300,19 +300,31 @@ def main(part):
             yield "a newer desk is taken only when the Echo proves that it names it, and only with the checksum that it names: neither a stranger's word nor another file under the release's name does anything"
             updated({"version": "2026.11.29.110000", "sha256": "1" * 64}); echo.until(lambda: "it could not be fetched" in log(), "one that is not on GitHub"); assert same() and Files.fetched[1:] == ["v2026.11.29.110000", "v2026.11.29.110000-beta"]
             updated(released("2026.11.29.120000", but="import nothing_of_that_name")); echo.until(lambda: "nothing_of_that_name" in log(), "the broken one"); assert same()
-            updated(released("2026.11.29.130000", old=b"hassmic program ask 1", new=b"hassmic program ask 2")); echo.until(lambda: "it does not know this computer" in log(), "the one that does not reach the Echo"); assert same() and desk.poll() is None; echo.until(old, "the page saying so")
+            updated(released("2026.11.29.130000", old=b"hassmic program ask 1", new=b"hassmic program ask 2", hooks=True)); echo.until(lambda: "it does not know this computer" in log(), "the one that does not reach the Echo"); assert same() and ends() == 3 and desk.poll() is None; echo.until(old, "the page saying so")
             yield "one that is not there, one that does not start, and one that does not reach the Echo are not taken: the desk that works goes on, and the page says that it is old"
-            quiet(); echo.seen.clear(); a = []; tells("UserPromptSubmit", "w1", at("blog")); p = cli("ask", "Which database shall I use?"); heard("Which database"); good = released("2026.11.30.100000", "-beta"); updated(good); time.sleep(4)
+            quiet(); echo.seen.clear(); a = []; tells("UserPromptSubmit", "w1", at("blog")); p = cli("ask", "Which database shall I use?"); heard("Which database"); good = released("2026.11.30.100000", "-beta", hooks=True); updated(good); time.sleep(4)
             assert same() and p.poll() is None and "v2026.11.30.100000" not in Files.fetched; assert not tool("reply", words="SQLite.")[1]; out = p.communicate(timeout=20)[0]; assert p.returncode == 0 and "SQLite." in out, out
             h = hook("PermissionRequest", a, cwd=at("blog"), session="w1", **bash("pytest")); allow(heard("wants to run pytest")); h.join(5); assert a == [ALLOW] and same(); tells("Stop", "w1", at("blog")); heard("The agent in blog is done."); assert same()
             echo.until(lambda: its(DESK_PY) != first, "the newer desk"); p = cli("say", "Here I am"); p.communicate(timeout=20); assert p.returncode == 0 and heard("Here I am"); assert own({})["is"] == "2026.11.30.100000" and desk.poll() is None
-            echo.until(there, "the newer desk at the Echo"); assert its(DESK_PY + ".before") == first and hashlib.sha256(its(DESK_PY)).hexdigest() == good["sha256"] and json.load(open(conf))["program"]["version"] == good["version"] and not old() and os.stat(conf).st_mode & 0o777 == 0o600
+            echo.until(there, "the newer desk at the Echo"); assert ends() == 4 and its(DESK_PY + ".before") == first and hashlib.sha256(its(DESK_PY)).hexdigest() == good["sha256"] and json.load(open(conf))["program"]["version"] == good["version"] and not old() and os.stat(conf).st_mode & 0o777 == 0o600
             echo.until(lambda: lent() == ["agents", "answer", "reply", "said"], "its tools"); assert not tool("agents")[1]
             yield "the Echo is updated: its desk is of the same version by itself, once no question waits and no agent works, and nothing that came meanwhile is lost; the one before is kept"
             n = len(Files.fetched); updated(released("2026.11.29.140000")); time.sleep(3); assert own({})["is"] == good["version"] and len(Files.fetched) == n and not old()
             with open(DESK_PY, "a") as f: f.write("# mine\n")
             updated(released("2026.11.31.100000")); echo.until(lambda: "was changed by hand" in log(), "the desk that somebody changed"); echo.until(old, "the page saying so"); time.sleep(2.5); assert its(DESK_PY).endswith(b"# mine\n") and len(Files.fetched) == n and log().count("was changed by hand") == 1
             yield "never backwards, for an older Echo; and a desk that somebody changed by hand stays as it is, and the page says so"
+            # a computer that was connected before the hooks were commands: its settings, among what is the user's and others'
+            desk.kill(); desk.wait(); c = json.load(open(conf)); c.pop("agents_key"); c.pop("hooks"); c["hook_key"] = "cd" * 16; json.dump(c, open(conf, "w")); there_, dots, codex = at("claude", "settings.json"), at("dots.json"), its(at("codex", "hooks.json"))
+            before = {"type": "http", "url": f"http://127.0.0.1:{DESK}/hook/claude/{'cd' * 16}", "timeout": 5}; other = [{"type": "http", "url": f"http://127.0.0.1:{DESK}/hooks"}, {"type": "command", "command": "mytool", "args": ["hook", "claude"]}, {"type": "command", "command": "mytool hook codex"}]
+            theirs = {"PreToolUse": [], "Stop": [{"hooks": other}], "SessionEnd": [{"matcher": "clear", "hooks": other[:1]}]}
+            s = {"model": "m", "hooks": {**theirs, "Stop": [{"hooks": [other[0], before, *other[1:]]}], "SessionEnd": theirs["SessionEnd"] + [{"hooks": [before]}], "PermissionRequest": [{"hooks": [before]}]}}
+            json.dump(s, open(dots, "w")); os.chmod(dots, 0o640); os.remove(there_); os.symlink(dots, there_); up(); echo.until(there, "the desk at the Echo"); new, c = json.load(open(there_)), json.load(open(conf))
+            assert set(new["hooks"]) == {*EVENTS, "PreToolUse"} and all(new["hooks"][e][-1]["hooks"][0]["args"] == ["-I", DESK_PY, "-c", conf, "hook", "claude"] for e in EVENTS) and "cdcd" not in json.dumps(new) + json.dumps(c) and len(c["agents_key"]) == 32 and new["model"] == "m", new
+            assert {e: new["hooks"][e][:len(g)] for e, g in theirs.items()} == theirs and os.path.islink(there_) and os.stat(dots).st_mode & 0o777 == 0o640 and its(at("codex", "hooks.json")) == codex, new
+            quiet(); echo.seen.clear(); a = []; h = hook("PermissionRequest", a, cwd=at("blog"), session="w2", **bash("pytest")); allow(heard("wants to run pytest")); h.join(5); assert a == [ALLOW]
+            t = os.stat(dots).st_mtime_ns; up(); echo.until(there, "the desk at the Echo"); assert os.stat(dots).st_mtime_ns == t
+            json.dump({"hooks": theirs}, open(dots, "w")); c["hooks"]["claude"]["form"] = "of another desk"; json.dump(c, open(conf, "w")); up(); echo.until(there, "the desk at the Echo"); assert json.load(open(dots)) == {"hooks": theirs}
+            yield "connected before the hooks were commands: a newer desk writes its own ones anew, once, with a new key, and leaves the user's and others', a link and the file's rights as they are; where they were taken out, they stay out"
         elif part == "words":
             connected()
             # An agent says something of its own accord, or asks and gets the answer's words

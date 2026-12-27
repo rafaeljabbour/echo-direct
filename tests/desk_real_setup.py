@@ -109,10 +109,11 @@ class Files(http.server.SimpleHTTPRequestHandler):
         self.send_response(404 if out is None else 200); self.send_header("Content-Length", str(len(out or b""))); self.end_headers(); self.wfile.write(out or b"")
 
 
-def released(version, end="", but="", old=b'{"read": bool', new=None):
-    """A desk that is released as VERSION: this checkout's, which says its version when it is asked, or with BUT, code that it begins with.  What the Echo says of it"""
+def released(version, end="", but="", old=b'{"read": bool', new=None, hooks=False):
+    """A desk that is released as VERSION: this checkout's, which says its version when it is asked, or with BUT, code that it begins with.  With HOOKS it wants them otherwise.  What the Echo says of it"""
     out = open(os.path.join(ROOT, "desk", "desk.py"), "rb").read(); assert old in out
     out = out.replace(b"\nimport argparse", b"\n" + but.encode() + b"\nimport argparse", 1).replace(old, new or b'{"is": "' + version.encode() + b'", "read": bool')
+    if hooks: assert b'"SessionEnd": lambda: 3' in out; out = out.replace(b'"SessionEnd": lambda: 3', b'"SessionEnd": lambda: 4')
     Files.tags["v" + version + end] = out; return {"version": version, "sha256": hashlib.sha256(out).hexdigest()}
 
 

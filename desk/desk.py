@@ -85,7 +85,7 @@ HOME = os.path.join(os.path.expanduser("~"), ".echo-desk")
 WAIT_S = 30                                                 # how long the Echo keeps one that waits (src/hassmic/direct_held.c)
 NAME = os.environ.get("DESK_NAME", "echo-desk")             # what starts it with the computer is called so (the tests have a name of their own)
 QUIET = {"creationflags": 0x08000000} if os.name == "nt" else {}      # CREATE_NO_WINDOW: the desk has no window, and what it starts opens none
-DEFAULTS = {"port": 28940, "wait_s": 90, "lock_s": 600, "away_after_s": 60, "settle_s": 30, "silent_s": 1800, "quiet_s": 600, "work": False, "projects": {}, "read_back": True, "tools": {},
+DEFAULTS = {"port": 28940, "wait_s": 90, "lock_s": 600, "away_after_s": 60, "settle_s": 30, "silent_s": 1800, "quiet_s": 600, "work": False, "projects": {}, "hooks": {}, "read_back": True, "tools": {},
             "voice_may_choose": False, "say_what_was_done": False,
             "voice_may_allow": ["npm test", "npm run (test|lint|build)", "pytest", "make( test| check)?", "cargo (test|build|check)", "git (status|diff|log)"]}
 CONF = {}
@@ -904,18 +904,43 @@ def forever():
 
 # ---------------------------------------------------------------- setup
 
+def wanted(tool):
+    """The desk's hooks for a coding tool, as they stand in its settings: {event: its group}"""
+    t = TOOLS[tool]
+    return {e: {**({"matcher": t["only"][e]} if e in t.get("only", ()) else {}), "hooks": [t["handler"](seconds())]} for e, seconds in EVENTS.items() if e not in t.get("lacks", ())}
+
+
 def hooked(settings, tool, on):
-    """SETTINGS of a coding tool without the desk's hooks, and with them when ON; the lines that are the desk's"""
-    t = TOOLS[tool]; hooks = dict(settings.get("hooks") or {}); lines = []
-    for event in list(hooks):
-        groups = [{**g, "hooks": [h for h in g.get("hooks", []) if not t["ours"](h)]} if isinstance(g, dict) else g for g in hooks[event]]
-        hooks[event] = [g for g in groups if not isinstance(g, dict) or g["hooks"]]
-        if not hooks[event]: del hooks[event]
-    for event, seconds in ((e, s) for e, s in EVENTS.items() if on and e not in t.get("lacks", ())):
-        group = {**({"matcher": t["only"][event]} if event in t.get("only", ()) else {}), "hooks": [t["handler"](seconds())]}; hooks[event] = hooks.get(event, []) + [group]; lines.append(f'    "{event}": {json.dumps(group)}')
+    """SETTINGS of a coding tool without the desk's hooks, and with them when ON"""
+    t = TOOLS[tool]; hooks = dict(settings.get("hooks") or {})
+    for event, groups in list(hooks.items()):               # (what has nothing of ours in it stays as it is, also an empty one)
+        kept = [(g, [h for h in g.get("hooks") or [] if not t["ours"](h)]) for g in groups]; kept = [g if theirs == (g.get("hooks") or []) else {**g, "hooks": theirs} for g, theirs in kept if theirs or not g.get("hooks")]
+        if kept != groups: hooks[event] = kept
+        if groups and not kept: del hooks[event]
+    for event, group in wanted(tool).items() if on else (): hooks[event] = hooks.get(event, []) + [group]
     out = {**settings, "hooks": hooks}
-    if not hooks: del out["hooks"]
-    return out, lines
+    if not hooks and settings.get("hooks") != {}: del out["hooks"]
+    return out
+
+
+def written_as(tool, path):
+    """What the desk's settings keep of the hooks that it wrote: where, and in which form (rehook)"""
+    return {"file": os.path.abspath(path), "form": sum_of(json.dumps(wanted(tool)).encode())}
+
+
+def rehook():
+    """A newer desk may want other events of a coding tool, or its hooks in another form: then it writes them anew, once, over its own ones, wherever connect
+    put them.  Whose settings have none of the desk's any more took them out, and that stays so.  All else in there is as it was"""
+    for tool in TOOLS:
+        was = CONF["hooks"].get(tool) or {}; path = was.get("file") or TOOLS[tool]["hooks"](); now = written_as(tool, path)
+        if was == now or not os.path.exists(path): continue
+        try:
+            old = json.load(open(path, encoding="utf-8"))
+            if hooked(old, tool, False) == old: continue
+            new = hooked(old, tool, True)
+            if new != old: write(path, new); log(f"the hooks in {path} were written anew, as this desk wants them")
+            conf = json.load(open(CONF["file"], encoding="utf-8")); conf.setdefault("hooks", {})[tool] = now; save(conf, CONF["file"]); load(CONF["file"])
+        except (OSError, ValueError, AttributeError, TypeError) as e: log(f"the hooks in {path} are of an older desk and could not be written anew. The line from the Echo's page does it:", e)
 
 
 def planned(tool, path, on):
@@ -923,19 +948,21 @@ def planned(tool, path, on):
     name = TOOLS[tool]["name"]
     try: old = json.load(open(path, encoding="utf-8")) if os.path.exists(path) else {}
     except ValueError: print(f"  {name}: {path} is not valid JSON, so I leave it alone."); return None
-    new, lines = hooked(old, tool, on)
+    new = hooked(old, tool, on)
     if new == old: print(f"  {name}: {'the hooks are there already' if on else 'no hooks of the desk'} in {path}"); return None
-    if on: print(f"  {name}: these lines are added to \"hooks\" in {path}\n" + "\n".join(lines))
+    if on: print(f"  {name}: these lines are added to \"hooks\" in {path}\n" + "\n".join(f'    "{e}": {json.dumps(g)}' for e, g in wanted(tool).items()))
     else: print(f"  {name}: the desk's hooks are taken out of {path}")
     if os.path.exists(path): print(f"  A copy of the file as it is now: {path}.before-desk")
     return new
 
 
 def write(path, new):
-    if os.path.exists(path): shutil.copyfile(path, path + ".before-desk")
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path + ".new", "w", encoding="utf-8") as f: json.dump(new, f, indent=2); f.write("\n")
-    os.replace(path + ".new", path)
+    there = os.path.exists(path); to = os.path.realpath(path)      # (a link stays one: some keep their settings elsewhere)
+    if there: shutil.copy(path, path + ".before-desk")
+    os.makedirs(os.path.dirname(to), exist_ok=True)
+    with open(to + ".new", "w", encoding="utf-8") as f: json.dump(new, f, indent=2); f.write("\n")
+    if there: shutil.copymode(to, to + ".new")
+    os.replace(to + ".new", to)
 
 
 def command(*more):
@@ -1030,7 +1057,7 @@ def connect(args):
     if old: desk({"stop": True}, old)      # the one that ran here before
     until = time.time() + 5
     while old and desk({}, old) and time.time() < until: time.sleep(0.2)
-    save(conf, path); load(path); how = background(True); stem = os.path.join(os.path.dirname(path), "desk")
+    conf["hooks"] = {tool: written_as(tool, file) for tool, (file, _) in files.items()}; save(conf, path); load(path); how = background(True); stem = os.path.join(os.path.dirname(path), "desk")
     for file, new in files.values(): new is None or write(file, new)
     if os.name == "nt": open(stem + ".cmd", "w").write("@" + subprocess.list2cmdline(command()) + " %*\n")
     sh = stem + (".sh" if os.name == "nt" else "")          # (Windows too, beside desk.cmd: Git Bash, in which agents work there, cannot start a .cmd in a folder with a space in its name)
@@ -1048,7 +1075,7 @@ def connect(args):
 
 def remove(args):
     conf = json.load(open(args.config, encoding="utf-8")) if os.path.exists(args.config) else {}; CONF.clear(); CONF.update(DEFAULTS, **conf, file=args.config)
-    files = {tool: (file, planned(tool, file, False)) for tool, file in ((t, dict(h.split("=", 1) for h in args.hooks).get(t) or TOOLS[t]["hooks"]()) for t in TOOLS) if os.path.exists(file)}
+    files = {tool: (file, planned(tool, file, False)) for tool, file in ((t, dict(h.split("=", 1) for h in args.hooks).get(t) or (CONF["hooks"].get(t) or {}).get("file") or TOOLS[t]["hooks"]()) for t in TOOLS) if os.path.exists(file)}
     print("  The desk stops, no longer starts with the computer, and leaves the Echo.")
     if not yes("\nGo on? [y/N] "): sys.exit("\nNothing was changed.")
     for file, new in files.values(): new is None or write(file, new)
@@ -1102,4 +1129,4 @@ if __name__ == "__main__":
         load(args.config)
         if args.command == "try": attempt()
         elif args.command in ("say", "ask"): aloud(args)
-        else: os.chdir(os.path.dirname(args.config)); serve(); forever()      # (Windows starts what it finds in the folder it is in before what is on the PATH)
+        else: os.chdir(os.path.dirname(args.config)); serve(); rehook(); forever()      # (Windows starts what it finds in the folder it is in before what is on the PATH)

@@ -17,7 +17,8 @@ the computer. It goes to the Echo by itself, so nothing has to be opened on the 
 `desk remove` in that folder takes all of it off again.
 
 **It updates itself.** When the Echo has a new version, the desk brings itself to the same one, once no agent has worked or
-asked for ten minutes. It never goes back to an older version, and it leaves your settings and your coding agent's as they are.
+asked for ten minutes. It never goes back to an older version, and it leaves your settings as they are. In your coding
+agent's settings it changes its own lines only, where a new version needs others, and keeps a copy of the file as it was.
 
 ## What you can say
 
@@ -153,8 +154,8 @@ A setting that is not in the file yet is added as a line of its own, for example
 - **The page says that the program on a computer is older**, or `desk say` is an "invalid choice". It was connected before
   28 December 2026, somebody changed its `desk.py` by hand, or the new version did not work there (`desk.log` says why).
   Press **Connect another…** and paste the line there once more.
-- **The question window is answered, and the Echo still asks.** The desk was connected before the update that knows the
-  window: press **Connect another…** and paste the new line.
+- **The Echo no longer hears of an agent since the desk updated itself.** Start that agent anew. If it stays so, its
+  settings are not where the desk looks for them (`desk.log` says so): press **Connect another…** and paste the new line.
 - **"Done" is not said.** One agent of the project still counts as working: one that set itself a time to go on never
   is done, and one that was ended hard counts for half an hour.
 - **The Echo says that the number is wrong.** Say it again as you heard it. After the third wrong one, answer at your

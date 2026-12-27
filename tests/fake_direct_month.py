@@ -20,7 +20,9 @@ from webclient import Browser, microphone, wait_port
 from aiohttp import web
 
 ROOT = live.ROOT; PORT, ARB, HOUR, DAY = 26900, 26990, 3600, 86400
-START = time.mktime((2027, 10, 9, 5, 0, 0, 0, 0, -1))         # three weeks before the clocks go back
+def start(year):    # three weeks before the clocks go back, on the last Sunday of October
+    end = datetime.date(year, 10, 31); d = end - datetime.timedelta(days=(end.weekday() + 1) % 7 + 22); return time.mktime((year, 10, d.day, 5, 0, 0, 0, 0, -1))
+START = next(t for t in map(start, range(time.localtime().tm_year, 9999)) if t > time.time())     # (the next one: what was made today, the certificate, is valid then)
 OWN = "HASSMIC_MONTH"
 SETUP = "ip link set lo multicast on up && ip route add 224.0.0.0/4 dev lo && mount --make-rprivate / && mount -t tmpfs -o size=4m tmpfs \"$1\" && shift && exec \"$@\""
 
@@ -82,7 +84,7 @@ class Services:
         self.at = f"https://0.0.0.0:{self.port}"; self.music = f"http://127.0.0.1:{self.tunes.server_port}"       # (an address that is none of a home: as long as a service in the cloud has)
 
     async def look(self, req):
-        if req.path == "/cal.ics": return web.Response(text="BEGIN:VCALENDAR\r\n" + "".join(f"BEGIN:VEVENT\r\nUID:{i}\r\nSUMMARY:Thing {i}\r\nDTSTART:20271001T100000Z\r\nRRULE:FREQ=DAILY;INTERVAL={i + 1}\r\nEND:VEVENT\r\n" for i in range(200)) + "END:VCALENDAR\r\n")
+        if req.path == "/cal.ics": return web.Response(text="BEGIN:VCALENDAR\r\n" + "".join(f"BEGIN:VEVENT\r\nUID:{i}\r\nSUMMARY:Thing {i}\r\nDTSTART:{time.localtime(START).tm_year}1001T100000Z\r\nRRULE:FREQ=DAILY;INTERVAL={i + 1}\r\nEND:VEVENT\r\n" for i in range(200)) + "END:VCALENDAR\r\n")
         return web.Response(status=404)
 
     async def post(self, req):

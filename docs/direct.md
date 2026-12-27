@@ -614,7 +614,8 @@ If the speaking service fails there is no voice to say it: the ring shows an err
   keeps them for a while (ntfy.sh: twelve hours). Whoever knows the address can read them too, so it is handled like a key.
 - Each key goes only to its own service, and is never logged: where a service quotes it in an answer, it is struck out first. The settings page seals it on the way to the Echo and
   never shows it again; a new address takes its key again. On the Echo the keys are in a file that root and `hassmic`
-  can read: whoever gets a root shell there has them.
+  can read: whoever gets a root shell there has them. An Echo that is stolen, sold or given away without a factory reset gives them up, so
+  delete those keys at their services then, and make new calendar and phone addresses.
 - A server with an `http://` address gets its key and your audio unencrypted: only for your own network.
 - The time comes from an NTP server (pool.ntp.org), which is not authenticated.
 

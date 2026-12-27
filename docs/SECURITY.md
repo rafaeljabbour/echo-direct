@@ -991,6 +991,12 @@ What can still happen:
 - An AI service itself sees all you say to it and decides what its AI asks for. This limit does not help against the
   service, only against what the AI reads.
 
+**Whoever has the Echo has its keys.** In direct mode the Echo holds the keys of the AI and speech services, the
+tokens of the connected services, the calendars' secret addresses and the phone's address, in files that root can read.
+The device is rooted, and no software on it can keep them from somebody who has it in their hands. If an Echo is
+stolen, or leaves the house without a factory reset: delete each key at its service, and make new calendar and phone
+addresses.
+
 **A program with the token** (`/mcp`, **Other programs**) gets fewer tools than an AI you speak to, and none that
 lasts: it can set no routine and change none, since a routine asks an AI that has every tool, later and with nobody
 near. It has no memory, lists, phone, Drop In, Bluetooth pairing, no say in where speech is processed and no tools of

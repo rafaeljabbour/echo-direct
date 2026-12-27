@@ -83,18 +83,34 @@ Rules 2 to 5 are how [T3 Code](https://github.com/pingdotgg/t3code) (MIT) keeps 
 in a package of their own, one package for each provider, declared abilities, shared contract tests and recorded answers.
 The ideas carry over. The code does not: it is TypeScript on a computer, and this is C on an Echo with little memory.
 
+## The middle of direct mode, file by file
+
+One request passes through these. Each header says in a line or two what its file does and which rule its state has.
+
+| File | Does | Its state, and the rule for it |
+|---|---|---|
+| `proto_direct.c` | the run: what the body asks, as jobs for one worker; the live glue, learning, the Echo's own sentences | `gen`, the job, the microphone's sound: `core_lock`. `direct_run.h` declares what the others need of it |
+| `direct_ask.c` | one question: sound to words, words to an answer, an answer to sound, each with its second try | none of a question but thread-locals of the thread that asks (`question_end`, `stopper`, `hurry`); what a model does not take: `note_lock` |
+| `direct_reply.c` | says a text through the speaker while it is written, and knows what was heard | one `struct telling` a reply, its caller's; the worker's |
+| `direct_talk.c` | what was said lately, and what waits to be learned | the turns: `turn_lock` |
+| `direct_health.c` | what is known of each service: how it did last, which comes first, what it is called now | `tried_lock` and `note_lock`, each held for one small step; `state/direct-tried` |
+| `direct_conf.c` | what the settings say | this thread's copy of `direct.json` (`conf`): no lock, never shared |
+| `direct_fault.c` | why there was no answer, and what a refusal's words are about (`fault_wants`) | one table; the service's own words in the thread-local `said` |
+| `direct_page.c` | all that the settings page asks: the save, the Tests, the status | `save_lock`; the queue of Tests (`tried_lock`) and their thread |
+| `direct_wire.c`, `direct_buf.c`, `direct_limit.h` | what goes over the line to a service; text that grows; patience and the clock | the open lines: their own lock |
+
 ## Threads and locks today
 
-What runs at the same time in direct mode, as read in December 2026. Whoever takes `proto_direct.c` apart has to keep
-this, or change it on purpose.
+What runs at the same time in direct mode, as read in December 2026. Whoever moves this code has to keep this, or change
+it on purpose.
 
 | Thread | Lives | Does |
 |---|---|---|
 | **the worker** (`proto_direct.c`) | always | one request at a time, from the first word to the last sound; also what the Echo says by itself (reminders, routines, timers' names). The only thread that keeps the settings loaded |
-| the ear (`listening`) | one spoken answer | hears the stop word while the Echo speaks; joined before the worker goes on |
+| the ear (`listening`, `direct_reply.c`) | one spoken answer | hears the stop word while the Echo speaks; joined before the worker goes on |
 | the request beside (`ai_along`) | one answer | asks a second AI at the same time; joined |
 | own words (`own_thread`) | minutes, detached | translates the Echo's own sentences; has a stop flag of its own |
-| a page's Test (`try_thread`) | one Test, detached | asks a service once, with settings it reads itself |
+| a page's Test (`try_thread`, `direct_page.c`) | one Test, detached | asks a service once, with settings it reads itself |
 | timers (`watch`, `direct_plans.c`) | always | looks five times a second what is due; makes a timer's name ahead in a thread of its own |
 | live: reader, sender, hands, owner (`live.c`) | one conversation | the hands run the tools, so a tool runs there and not on the worker |
 | the realtime voice's reader (`speech_realtime.c`) | one connection | counted, with a stop flag of its own |
@@ -102,7 +118,7 @@ this, or change it on purpose.
 | MCP connections, radio and podcast, sensors' alerts | their own | each with a lock of its own |
 | `hassmic`'s own: capture, playback, web | always | call `start`, `audio`, `end`, `stop` and `cancel` with `core_lock` held; the page and the program API come on web threads |
 
-**Whose turn it is** is one number, `gen`, under `core_lock`: every new request and every stop makes it one more. What
+**Whose turn it is** is one number, `gen` (`proto_direct.c`), under `core_lock`: every new request and every stop makes it one more. What
 comes back late (words heard early, a draft, an answer's sound, a color of the ring) carries the number it began with
 and is dropped when the number has moved on. Stopping is a flag: every stop sets it, the worker clears it when it takes
 the next piece of work up, and the end of a request leaves it clear only while the words heard at a pause still stand.
@@ -110,18 +126,18 @@ the next piece of work up, and the end of a request leaves it clear only while t
 **Locks, in the order they may be taken:**
 
 - `items_lock` (timers) before `core_lock`, never the other way.
-- `save_lock` (a page save) before `core_lock`, and before the small locks below.
-- `core_lock` before `turn_lock` (the conversation's turns), and before a live conversation's `mu`.
+- `save_lock` (a page save, `direct_page.c`) before `core_lock`, and before the small locks below.
+- `core_lock` before `turn_lock` (the conversation's turns, `direct_talk.c`: nobody else takes it), and before a live conversation's `mu`.
 - `turn_lock` before the lock of the notes that all Echos share.
 - Held for one small step, with no other lock taken inside: `note_lock` (which service is down, which voice is gone,
-  spare connections), `tried_lock` (the Tests' results), and the locks of other Echos, MCP, radio, usage, the past
+  spare connections), `tried_lock` (the Tests' results; both in `direct_health.c`), and the locks of other Echos, MCP, radio, usage, the past
   questions and the sensors.
 - Nothing that waits for the network runs with `core_lock` held. A live conversation sends outside `mu`; MCP's lock is
   never held while a service is asked.
 
 **What a fault taught each time:**
 
-1. **Settings belong to the thread that read them.** They are thread-local, and only the worker has them all the time.
+1. **Settings belong to the thread that read them.** They are thread-local (`conf`, `direct_conf.h`), and only the worker has them all the time.
    A function that a tool can reach also runs on a live conversation's hands and on a web thread: it reads the settings
    itself, or it sees none.
 2. **A number is not the thing.** A timer's or note's number is given again once it is free. After anything that takes

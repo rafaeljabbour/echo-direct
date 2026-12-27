@@ -1,6 +1,6 @@
 /* What the AIs of direct mode can do on the Echo itself, without another computer: the time, timers, alarms, reminders, the
  * weather, the volume, and which speech services are used.  The AI asks for a tool by name with JSON arguments and is
- * told in JSON what came of it (proto_direct.c think). */
+ * told in JSON what came of it (direct_ask.c think). */
 #include <ctype.h>
 #include <pthread.h>
 #include <stdio.h>
@@ -181,18 +181,6 @@ static const struct tool { const char *name, *about, *params; int users, (*when)
       "{\"type\":\"object\",\"properties\":{\"echo\":{\"type\":\"string\",\"enum\":[" OTHERS "]}},\"required\":[\"echo\"]}", FOR_TURN, can_drop_in, 0, .ask = drop_in },
 };
 
-void tool_put(struct buf *b, enum tool_style s, const char *name, const char *about, const char *params)
-{
-    static const struct { const char *open, *params, *close; } as[] = {
-        [TOOLS_CHAT] = { "{\"type\":\"function\",\"function\":{\"name\":", ",\"parameters\":", "}}" },
-        [TOOLS_CLAUDE] = { "{\"name\":", ",\"input_schema\":", "}" },
-        [TOOLS_OPENAI] = { "{\"type\":\"function\",\"name\":", ",\"parameters\":", "}" },
-        /* (its "parameters" takes less than JSON Schema has.  BLOCKING: it waits for the answer before it speaks of it) */
-        [TOOLS_GEMINI] = { "{\"behavior\":\"BLOCKING\",\"name\":", ",\"parametersJsonSchema\":", "}" },
-        [TOOLS_MCP] = { "{\"name\":", ",\"inputSchema\":", "}" } };
-    puts_(b, as[s].open); put_json(b, name); puts_(b, ",\"description\":"); puts_(b, about);
-    puts_(b, as[s].params); puts_(b, params); puts_(b, as[s].close);
-}
 static const struct tool *find(const char *name) { for (size_t i = 0; i < sizeof tools / sizeof *tools; i++) if (!strcmp(tools[i].name, name)) return &tools[i]; return NULL; }
 static int given(const struct tool *t, enum tool_user u, int others)
 {

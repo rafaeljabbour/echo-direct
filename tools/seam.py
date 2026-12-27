@@ -10,7 +10,7 @@ without the rest), and our files that call main.c.  --write takes names out of t
 hand, with the reason in the commit.
 
 It does not compile the code but reads its layout: a function begins at the start of a line, and a file uses one when it
-writes its name and includes a header that has it.  Not seen, on purpose: a service behind its contract (the ways that
+writes its name and includes a header that has it, written with its bracket.  Not seen, on purpose: a service behind its contract (the ways that
 ai.c, speech.c and live.c list), variables, and what a macro of a header calls (json_each)."""
 import collections
 import os
@@ -38,6 +38,7 @@ INCLUDE = re.compile(r"^#\s*include\s*\"([^\"]+)\"", re.M)
 FUNCTION = re.compile(r"^(?!typedef\b|else\b|return\b)([A-Za-z_][\w \t*]*?[ \t*])(\w+)[ \t]*\((?:[^(){};]|\([^(){};]*\))*\)"
                       r"\s*(?:__attribute__\s*\(\(.*?\)\)\s*)?([{;,])", re.M)
 NAME = re.compile(r"(?<![\w.])(?<!->)(?<!struct )([A-Za-z_]\w*)\b")
+BEFORE_BRACKET = re.compile(NAME.pattern + r"[ \t]*\(")       # in a header: a function, not a member or an argument of that name
 
 
 def read(src):
@@ -52,7 +53,7 @@ def read(src):
         text = QUOTED.sub(lambda m: " " if m.group()[0] == "/" else '""', text)
         found = [(m.group(2), "static" in m.group(1).split(), m.group(3) == "{") for m in FUNCTION.finditer(text)]
         own[f] = {n for n, _, here in found if here}
-        named[f] = set(NAME.findall(text)) if f.endswith(".h") else {n for n, _, _ in found}
+        named[f] = set(BEFORE_BRACKET.findall(text)) if f.endswith(".h") else {n for n, _, _ in found}
         names[f] = set(NAME.findall(FUNCTION.sub(lambda m: m.group(3), text)))
         for n, static, here in found:
             if here and (not static or f.endswith(".h")):

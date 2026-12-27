@@ -6,6 +6,7 @@
 #include <string.h>
 #include "direct_limit.h"
 #include "http.h"
+#include "net.h"
 #include "../third_party/monocypher.h"
 
 #define ANSWER_MAX (1024 * 1024)
@@ -197,4 +198,28 @@ void openai_fault(const struct json *j, int err, struct fault *f)
     char type[64], param[64]; json_str(j, json_get(j, err, "param"), param, sizeof param);
     json_str(j, json_get(j, err, "type"), type, sizeof type); json_str(j, json_get(j, err, "code"), f->code, sizeof f->code); json_str(j, json_get(j, err, "message"), f->said, sizeof f->said);
     f->status = !strcmp(f->code, "invalid_api_key") ? 401 : strstr(f->code, "rate_limit") ? 429 : strstr(type, "server") ? 500 : strstr(f->code, "model") || !strcmp(param, "model") ? 404 : 400;
+}
+
+/* a server in this home: a private address (net.h), or a name only the home network knows */
+int direct_home_url(const char *u)
+{
+    char host[256];
+    const char *h = strstr(u, "://"); if (!h) return 0;
+    h += 3; int v6 = *h == '['; h += v6;
+    size_t l = strcspn(h, v6 ? "]" : ":/?#"); if (l >= sizeof host) return 0;
+    memcpy(host, h, l); host[l] = 0;
+    return net_home_name(host);
+}
+
+void tool_put(struct buf *b, enum tool_style s, const char *name, const char *about, const char *params)
+{
+    static const struct { const char *open, *params, *close; } as[] = {
+        [TOOLS_CHAT] = { "{\"type\":\"function\",\"function\":{\"name\":", ",\"parameters\":", "}}" },
+        [TOOLS_CLAUDE] = { "{\"name\":", ",\"input_schema\":", "}" },
+        [TOOLS_OPENAI] = { "{\"type\":\"function\",\"name\":", ",\"parameters\":", "}" },
+        /* (its "parameters" takes less than JSON Schema has.  BLOCKING: it waits for the answer before it speaks of it) */
+        [TOOLS_GEMINI] = { "{\"behavior\":\"BLOCKING\",\"name\":", ",\"parametersJsonSchema\":", "}" },
+        [TOOLS_MCP] = { "{\"name\":", ",\"inputSchema\":", "}" } };
+    puts_(b, as[s].open); put_json(b, name); puts_(b, ",\"description\":"); puts_(b, about);
+    puts_(b, as[s].params); puts_(b, params); puts_(b, as[s].close);
 }

@@ -686,7 +686,7 @@ while the voice speaks. A server that answers at once although a stream was aske
 (`speech_hear`) in the same files. Which service has which is one table in [`speech.c`](../src/hassmic/speech.c). Another is one file, one line
 there and its entry in `catalog.json`: [Add a service](add-a-service.md).
 
-**How an answer is said** (`struct telling` in [`proto_direct.c`](../src/hassmic/proto_direct.c)): what a model thought is taken out where the answer is read
+**How an answer is said** (`struct telling` in [`direct_reply.c`](../src/hassmic/direct_reply.c)): what a model thought is taken out where the answer is read
 (`ai_chat.c`, for servers that leave it in the text), so nothing after that sees it. [`direct_spoken.c`](../src/hassmic/direct_spoken.c) turns the written text into spoken text just before the voice, for
 every service alike, and cuts it into pieces that end with a sentence. How much a service says at once is its own limit, in the table of `speech.c`; one that takes less says so and gets less.
 The next piece is asked for once the one before is there and at most 30 seconds are left to play, so those bridge the wait and little is paid for that nobody hears.

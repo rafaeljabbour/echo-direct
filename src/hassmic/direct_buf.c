@@ -70,3 +70,12 @@ void text_of(const struct json *j, int t, char *out, size_t cap)
     json_str(j, t, out, cap);
     for (char *c = out; *c; c++) if ((unsigned char)*c < 0x20) *c = ' ';
 }
+
+/* OBJ's KEY, or DEF where it has none */
+const char *field(const struct json *j, int obj, const char *key, const char *def, char *out, size_t cap)
+{
+    if (obj < 0 || !json_str(j, json_get(j, obj, key), out, cap) || !out[0]) snprintf(out, cap, "%s", def);
+    return out;
+}
+
+void put_pair(struct buf *b, const char *key, const char *v) { puts_(b, ",\""); puts_(b, key); puts_(b, "\":"); put_json(b, v); }

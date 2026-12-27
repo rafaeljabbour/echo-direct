@@ -14,7 +14,7 @@
  * What must hold: no read or write out of place, nothing undefined, nothing leaked, no thread that stays, not more memory
  * than an Echo has, and what we write as JSON is JSON.
  *
- * Five files keep what is wanted here to themselves: PART 1 to 5 are they, each with one function more. */
+ * Seven files keep what is wanted here to themselves: PART 1 to 7 are they, each with one function more. */
 #include <stddef.h>
 #include <stdint.h>
 void fuzz_live(int which, const char *text, size_t n);
@@ -23,6 +23,8 @@ void fuzz_radio_ready(void);
 void fuzz_catalog(const char *text, size_t n);
 void fuzz_later(void);
 void fuzz_no_shows(void);
+void fuzz_healthy(void);
+void fuzz_unspared(void);
 
 #if PART == 1           /* ---------------------------------------------- a live conversation, without the room's sound */
 #define _GNU_SOURCE
@@ -124,6 +126,14 @@ void fuzz_catalog(const char *text, size_t n)
 #elif PART == 5         /* ---------------------------------------------- the shows that were heard */
 #include "../../src/hassmic/direct_podcast.c"
 void fuzz_no_shows(void) { pthread_mutex_lock(&P.lock); P.n = 0; pthread_mutex_unlock(&P.lock); }
+
+#elif PART == 6         /* ---------------------------------------------- what is known of each service */
+#include "../../src/hassmic/direct_health.c"
+void fuzz_healthy(void) { ntried = 0; memset(down, 0, sizeof down); voice_gone[0] = 0; memset(&took, 0, sizeof took); memset(&note, 0, sizeof note); }
+
+#elif PART == 7         /* ---------------------------------------------- what a model does not take */
+#include "../../src/hassmic/direct_ask.c"
+void fuzz_unspared(void) { memset(spare, 0, sizeof spare); }
 
 #else                   /* ---------------------------------------------- the target */
 #include "../../src/hassmic/proto_direct.c"
@@ -346,7 +356,7 @@ static void k_post(int which, char *arg)    /* ARG: a body, as web.c hands it on
     char err[300], p[300]; struct buf b = { 0 };
     switch (which) {
     case 0: case 1:
-        if (!save(arg, 1, err, sizeof err)) {
+        if (!direct_take(arg, err, sizeof err)) {
             state_path(p, sizeof p, "direct.json"); FILE *f = fopen(p, "r"); char t[4096]; size_t n;
             while (f && (n = fread(t, 1, sizeof t, f))) put(&b, t, n);
             if (f) fclose(f);
@@ -443,9 +453,8 @@ static void forget_all(void)
 {
     wire_rest();
     while (nfar) close(far[--nfar]);
-    if (turns) forget(turns);
-    if (to_learn.n) unlearned(to_learn.n);
-    ntried = 0; memset(spare, 0, sizeof spare); memset(down, 0, sizeof down); voice_gone[0] = 0; memset(&took, 0, sizeof took); memset(&note, 0, sizeof note);
+    talk_forget(); direct_unlearn();
+    fuzz_healthy(); fuzz_unspared();
     plans_cancel(0); notes_forget(0); plans_ring(0, NULL); past_forget(); fuzz_no_shows();
     for (int i = 0; i < 2; i++) { struct shared *s = i ? &shared_notes : &shared_lists; shared_open(s); if (s->n) { s->n = 0; shared_keep(s); } shared_close(s); }
     for (struct trust t; trust_get(0, &t) && !trust_drop(t.at); ) { }

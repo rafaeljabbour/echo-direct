@@ -6,6 +6,7 @@ struct json;
 struct buf { char *p; size_t n, cap; int bad; };
 void put(struct buf *b, const void *d, size_t n);
 void puts_(struct buf *b, const char *s);
+void put_pair(struct buf *b, const char *key, const char *v);     /* ,"KEY":"V" */
 void put_json(struct buf *b, const char *s);        /* as a JSON string, quotes included */
 void putf(struct buf *b, const char *fmt, ...) __attribute__((format(printf, 2, 3)));      /* at most 500 bytes */
 void buf_free(struct buf *b);
@@ -13,4 +14,5 @@ void buf_free(struct buf *b);
  * becomes ****, also when only its beginning is there.  A key shorter than 6 is left: it could be any word */
 void mask_key(char *s, size_t n, const char *key);
 void text_of(const struct json *j, int t, char *out, size_t cap);      /* the string T of J as it is kept: on one line */
+const char *field(const struct json *j, int obj, const char *key, const char *def, char *out, size_t cap);     /* OBJ's KEY in J, or DEF where it has none or "" */
 #endif

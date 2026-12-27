@@ -1,5 +1,6 @@
 /* What direct mode's conversations and voices share on the way to a service (direct_wire.c): a request, a WebSocket, and
- * why there is no answer, brought to one form whoever it came from */
+ * why there is no answer, brought to one form whoever it came from.  And two things each API wants its own way: whether an
+ * address is at home, and how a tool is written */
 #ifndef DIRECT_WIRE_H
 #define DIRECT_WIRE_H
 #include "direct_buf.h"
@@ -32,6 +33,10 @@ void wire_rest(void);
 struct dial { const char *base, *auth, *key, *model; void (*address)(struct buf *path, const char *base, const char *model); const volatile int *stop; };
 int  wire_dial(struct ws *w, const struct dial *d, struct fault *f);
 void wire_closed(const struct ws *w, struct fault *f);  /* the service ended it by itself: as a fault */
+int  direct_home_url(const char *url);      /* its host is in the home network, by its address or name (no lookup) */
+/* How an API wants a tool written: chat/completions, Claude's messages, OpenAI's Responses and Realtime, Gemini Live's functionDeclarations, MCP */
+enum tool_style { TOOLS_CHAT, TOOLS_CLAUDE, TOOLS_OPENAI, TOOLS_GEMINI, TOOLS_MCP };
+void tool_put(struct buf *b, enum tool_style s, const char *name, const char *about, const char *params);     /* ABOUT: a JSON string, PARAMS: JSON Schema */
 char *wire_string(const struct json *j, int t);         /* a string of J of any length, to be freed; NULL: none */
 char *wire_lines(const struct json *j, int t);          /* the same with its line ends, which are spaces there */
 void wire_raw(struct buf *b, const struct json *j, int t);      /* a value of J as it was written, "null" for none */

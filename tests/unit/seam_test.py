@@ -13,7 +13,8 @@ seam = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(seam)
 
 BODY = {
-    "core.h": "void core_say(const char *s);\nint core_mute(int on);\n",
+    # (a member and an argument called as a function of ours is: no use of it)
+    "core.h": "void core_say(const char *s);\nint core_mute(int on);\nstruct core_way { int (*tidy)(int n); int idle; };\nvoid core_way(int tidy);\n",
     "main.c": '#include "core.h"\n#include "direct.h"\nvoid core_say(const char *s) { (void)s; }\nint core_mute(int on)\n{\n    return on;\n}\n'
               "int main(void)\n{\n    direct_start();\n}\n",
     "direct.h": "void direct_start(void);\nint tidy(int n);\n",

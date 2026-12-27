@@ -4,20 +4,18 @@
 #include "direct_buf.h"
 #include "direct_limit.h"
 #include "direct_plans.h"
+#include "direct_wire.h"
 #include "json.h"
 
 /* speech: "home" or "cloud" chosen by voice, NULL reads the state into OUT; 0, or -1: no such service is set up.  services: members of an object, how each did last */
 struct tool_hooks { struct plans_hooks plans; int (*speech)(const char *where, char *out, size_t cap); void (*services)(struct buf *b); };
 void tools_start(const struct tool_hooks *h);
-/* How an API wants a tool written: chat/completions, Claude's messages, OpenAI's Responses and Realtime, Gemini Live's functionDeclarations, MCP */
-enum tool_style { TOOLS_CHAT, TOOLS_CLAUDE, TOOLS_OPENAI, TOOLS_GEMINI, TOOLS_MCP };
 /* Who has them: an AI that answers a question, one in a live conversation, another program (direct_serve.c);
  * and an AI that looks at a conversation that is over for what is worth keeping, which has only what is for that.  A few are not for all */
 enum tool_user { FOR_TURN = 1, FOR_LIVE = 2, FOR_PROGRAM = 4, FOR_LEARNING = 8 };
 /* What a question has read that strangers may have written: what a connected service or a calendar told.  from: the one connected service all
  * of it came from, as its tools' names begin; "" several, or something else */
 struct outside { int any; char from[32]; };
-void tool_put(struct buf *b, enum tool_style s, const char *name, const char *about, const char *params);     /* ABOUT: a JSON string, PARAMS: JSON Schema */
 void tools_list(struct buf *b, enum tool_style s, enum tool_user u);     /* U's, commas between: the inside of an array */
 int  tools_replace(const char *name, enum tool_user u);  /* one of them does what a connected service's tool NAME does */
 int  tools_have(const char *name, enum tool_user u);    /* NAME is among them */

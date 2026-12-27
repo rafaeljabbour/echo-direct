@@ -10,7 +10,7 @@ extern const struct model_list speech_elevenlabs_list;
  * openai: a Realtime model ends after 4096 tokens or more, 20 a second (developers.openai.com/api/docs/guides/realtime-costs): 204 s;
  * gemini: 16384 tokens, 25 a second (ai.google.dev/gemini-api/docs/models/gemini-3.8-flash-lite-tts): 655 s;
  * elevenlabs: 5000 characters with its shortest model (elevenlabs.io/docs/overview/models);
- * other: 4096 characters at /audio/speech, as OpenAI has it.  One that takes less says so (proto_direct.c, say_piece) */
+ * other: 4096 characters at /audio/speech, as OpenAI has it.  One that takes less says so (direct_reply.c, say_piece) */
 static const struct speech_service services[] = {
     { "openai", speech_http_hear, { "languages[]", "language" }, &speech_realtime, 2000, NULL },
     { "gemini", speech_gemini_hear, { "languageCodes", NULL }, &speech_gemini, 6000, NULL },

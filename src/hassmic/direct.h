@@ -5,7 +5,6 @@
 void direct_start(void);                    /* this start is in direct mode: its worker */
 int  direct_running(void);
 void direct_place(char *out, size_t cap);   /* the town that was saved, "" for none */
-int  direct_home_url(const char *url);       /* its host is in the home network, by its address or name (no lookup) */
 
 /* The settings page's.  They take their own locks and may be called in either mode; none holds core_lock */
 char *direct_status(void);                  /* everything but the keys, as JSON: to be freed; NULL: no memory */

@@ -1,5 +1,8 @@
 # Echo Show 8 1st gen, 2019 (`crown`)
 
+> This page is for developers. **To install Echo Direct, start with [the install line](../../README.md#install)**: it leads you through this model step by step.
+> This model runs Echo Direct every day.
+
 **Installed and running on one Echo Show 8** (2026-10-14; "What works and what is open" below,
 [docs/re-crown.md](../../docs/re-crown.md)); the guided setup was tried on it too. It is the platform of the Echo Show 5 (`checkers`): the install is the
 same, `INSTALL=boot` through `scripts/install-system.sh`, which hands over to `scripts/install-boot.sh`. No light

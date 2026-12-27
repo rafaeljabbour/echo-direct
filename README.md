@@ -17,6 +17,7 @@ your own server. No Alexa, no hub, and no PC once it is installed.**
 - **One key is enough.** Paste it on the page that the Echo serves itself.
 - **It hears you across the room**, over its own music, and you can interrupt it. Amazon's microphone processing and wake word engine stay.
 - **It does the everyday things too**: alarms, timers, reminders, lists, the weather, radio, podcasts.
+- **It answers and is quiet.** No ads, no "by the way", and with several Echos only the nearest one answers.
 - **It works with your home**, through Home Assistant or any MCP server.
 - **It no longer talks to Amazon.** Your voice goes out only after the wake word or the button. [What leaves the Echo](docs/direct.md#what-leaves-the-echo).
 
@@ -44,6 +45,7 @@ your own server. No Alexa, no hub, and no PC once it is installed.**
 
 > [!WARNING]
 > - **Keep the Echo off Wi-Fi and out of the Alexa app from now on.** An update from Amazon can close the way in.
+> - **A used Echo was most likely updated until the day it was unplugged.** Look in its forum thread (each model's page links it) whether yours still opens, before you buy a cable or an Echo.
 > - **It can break the Echo for good.** Use one you can do without. No warranty.
 > - **You unlock it by hand**, as a forum thread says, on a PC running Linux. If you have never used a command line, have
 >   somebody with you who has. Our estimate: an evening with a cable, a weekend with soldering.

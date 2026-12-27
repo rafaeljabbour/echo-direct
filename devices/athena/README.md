@@ -1,5 +1,8 @@
 # Echo Show 8 2nd gen, 2021 (`athena`)
 
+> This page is for developers. **To install Echo Direct, start with [the install line](../../README.md#install)**: it leads you through this model step by step.
+> "Tested" here means with Home Assistant (echo-dot-assist). Nobody has told us of Echo Direct on it yet: [tell us](https://github.com/rafaeljabbour/echo-direct/discussions).
+
 **Installed and running on one Echo Show 8 2nd gen** (2026-10-14 to 2026-10-17; "What works and what is open" below,
 [docs/re-athena.md](../../docs/re-athena.md)). It is the first model on Android 9 (Fire OS 7): not the platform of
 `checkers` and `crown`, so the install is its own: no boot image of ours, nothing flashed from this PC (TWRP only

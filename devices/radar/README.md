@@ -1,5 +1,8 @@
 # Echo 2nd gen (full size), 2017 (`radar`)
 
+> This page is for developers. **To install Echo Direct, start with [the install line](../../README.md#install)**: it leads you through this model step by step.
+> This model runs Echo Direct every day.
+
 The 2017 tower Echo: 7-microphone array, full-size speaker. Installed on a real Echo 2 through `scripts/setup.sh radar`
 (2026-09-28); identity, build config and the audio-stack facts below are checked against the pinned firmware, the
 values in `board.c` on the running Echo. `device.conf` still has donut's service lists, marked "verify". Porting guide:

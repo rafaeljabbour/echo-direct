@@ -1,5 +1,8 @@
 # Echo Dot 4th gen, 2020 (`brownie`)
 
+> This page is for developers. It has no guided setup yet: the steps are below, for somebody who has done such a thing before.
+> "Tested" here means with Home Assistant (echo-dot-assist). Nobody has told us of Echo Direct on it yet: [tell us](https://github.com/rafaeljabbour/echo-direct/discussions).
+
 Model B7W64E (the Kids Edition is the same hardware), MediaTek MT8512, Fire OS 6.5.7.5 (`NS6575`/8349),
 `ro.product.device` = `brownie`. **This port runs on one Echo Dot 4**: the command of gamer-firebreak ([Gamer92000's unofficial fork](https://github.com/Gamer92000/gamer-firebreak) of [firebreak](https://github.com/bboe/firebreak)) rooted it from stock
 with this port's layer in one run, and it was set up from a phone and taken on by Home Assistant and Music

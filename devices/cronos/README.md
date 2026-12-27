@@ -1,5 +1,8 @@
 # Echo Show 5 2nd gen, 2021 (`cronos`)
 
+> This page is for developers. **To install Echo Direct, start with [the install line](../../README.md#install)**: it leads you through this model step by step.
+> "Tested" here means with Home Assistant (echo-dot-assist). Nobody has told us of Echo Direct on it yet: [tell us](https://github.com/rafaeljabbour/echo-direct/discussions).
+
 **Installed and running on one Echo Show 5 2nd gen** (2026-10-26, with the guided setup; "What works and what is open" below, [docs/re-cronos.md](../../docs/re-cronos.md)). It is the Echo Show 5 1st gen (`checkers`) with another mute button
 driver and other speaker amplifiers: the same platform, the same Fire OS build (NS65741/8149), the same install
 (`INSTALL=boot` through `scripts/install-system.sh`, which hands over to `scripts/install-boot.sh`). No light ring:

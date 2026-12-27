@@ -1,5 +1,8 @@
 # Echo Input, 2018 (`cupcake`)
 
+> This page is for developers. **To install Echo Direct, start with [the install line](../../README.md#install)**: it leads you through this model step by step.
+> "Tested" here means with Home Assistant (echo-dot-assist). Nobody has told us of Echo Direct on it yet: [tell us](https://github.com/rafaeljabbour/echo-direct/discussions).
+
 **Installed and running on one Echo Input** (2026-10-29): worked out from the firmware (2026-10-28), then tried on the
 device, everything as expected. It builds, CI publishes its bundle, and the guided setup (`scripts/setup.sh cupcake`)
 walks the steps below. Findings: [docs/re-cupcake.md](../../docs/re-cupcake.md). Porting guide: [devices/README.md](../README.md).

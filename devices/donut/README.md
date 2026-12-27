@@ -1,5 +1,8 @@
 # Echo Dot 3rd gen, 2018 (`donut`)
 
+> This page is for developers. **To install Echo Direct, start with [the install line](../../README.md#install)**: it leads you through this model step by step.
+> "Tested" here means with Home Assistant (echo-dot-assist). Nobody has told us of Echo Direct on it yet: [tell us](https://github.com/rafaeljabbour/echo-direct/discussions).
+
 Model D9N29T, MediaTek MT8516, `ro.product.device` = `donut_puffin`. Supported with Fire OS 6574.1 (`NS65741`) only.
 `scripts/probe.sh` checks that the Echo runs exactly this firmware.
 

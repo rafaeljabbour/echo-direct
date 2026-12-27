@@ -1,5 +1,8 @@
 # Echo Dot 2nd gen, 2016 (`biscuit`)
 
+> This page is for developers. **To install Echo Direct, start with [the install line](../../README.md#install)**: it leads you through this model step by step.
+> "Tested" here means with Home Assistant (echo-dot-assist). Nobody has told us of Echo Direct on it yet: [tell us](https://github.com/rafaeljabbour/echo-direct/discussions).
+
 Model RS03QR. **Tested on a real Echo Dot 2** (2026-09-28): install through `scripts/setup.sh biscuit`. Identity, build
 config and the audio-stack facts below are checked against the pinned firmware, the values in `board.c` and
 `device.conf` on the running Echo (2026-09-30). Porting guide: [devices/README.md](../README.md).

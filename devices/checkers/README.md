@@ -1,5 +1,8 @@
 # Echo Show 5 1st gen, 2019 (`checkers`)
 
+> This page is for developers. **To install Echo Direct, start with [the install line](../../README.md#install)**: it leads you through this model step by step.
+> "Tested" here means with Home Assistant (echo-dot-assist). Nobody has told us of Echo Direct on it yet: [tell us](https://github.com/rafaeljabbour/echo-direct/discussions).
+
 Turns an Echo Show 5 (1st gen, model H23K37) into a Home Assistant voice satellite.
 
 **Status:** runs on one Echo Show (a tester's, since 2026-10-10), installed with the guided setup: wake word, Home

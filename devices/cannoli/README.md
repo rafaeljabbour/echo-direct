@@ -1,5 +1,8 @@
 # Echo Dot 5th gen, 2022 (`cannoli`)
 
+> This page is for developers. It has no guided setup yet: the steps are below, for somebody who has done such a thing before.
+> "Tested" here means with Home Assistant (echo-dot-assist). Nobody has told us of Echo Direct on it yet: [tell us](https://github.com/rafaeljabbour/echo-direct/discussions).
+
 Model C2N6L4, MediaTek MT8519BAAV (the AZ2), Fire OS 6.5.7.5 (`NS6575`/8349, 2026-10-27),
 `ro.product.device` = `cannoli`. The port is hardware-tested on two units, this one included:
 unlocked from stock by the bundle route, set up from a phone, adopted by Home Assistant

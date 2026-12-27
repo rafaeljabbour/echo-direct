@@ -1,5 +1,8 @@
 # Echo 4th gen, 2020 (`laser`)
 
+> This page is for developers. It has no guided setup yet: the steps are below, for somebody who has done such a thing before.
+> "Tested" here means with Home Assistant (echo-dot-assist). Nobody has told us of Echo Direct on it yet: [tell us](https://github.com/rafaeljabbour/echo-direct/discussions).
+
 Model L4S3RE, MediaTek MT8512, Fire OS 6.5.7.5 (`NS6575`/8349, 2026-10-27),
 `ro.product.device` = `laser`, `ro.product.model` = `AEOLS`. Firmware: [the FTVDB
 record][firmware], `update-kindle-laser_mt8512-NS6575_user_8349_0013323246980.bin`,

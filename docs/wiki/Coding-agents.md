@@ -30,7 +30,7 @@ agent's settings it changes its own lines only, where a new version needs others
 | The Echo says, or you say | What happens |
 |---|---|
 | *"The agent in shop wants to run npm test. Say: allow 47, or deny."* | An agent waits for you. The number is new each time. |
-| "Alexa, allow 47" or "Alexa, deny" | It runs, this once. Or it does not, and the agent is told so. |
+| "Alexa, allow 47" or "Alexa, deny" | It runs, this once. Or it does not, and the agent is told so. In Claude Code you can press Yes or No at the screen instead: then the Echo's question is over within seconds. |
 | *"The agent in shop wants to change a file. That waits at your screen."* | A voice may not allow this one. |
 | *"The agent in shop asks you something. That waits at your screen."* | Its question window is open, or its plan waits. A voice can answer some of them, [if you let it](#its-question-window). |
 | *"The agent in shop stopped: its limit is reached."* | It did not finish. You hear why, once for a project. |

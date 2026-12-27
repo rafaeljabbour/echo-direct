@@ -431,9 +431,27 @@ def busy():
 def locked(): return time.time() < state["locked"]
 
 
+def answered_there(w):
+    """W, an agent's question for the room, was answered at its screen: "left".  No hook tells of a yes to a command before that has run, nor of a no at all.  Claude Code's own list
+    does, and what it writes about the session grows in that moment (both tried, 2.1.358).  So the list is read when that was written or somebody is at the keyboard, and it
+    counts only where it had the session waiting before: one without a screen never waits there, though it asks us"""
+    now = time.time(); at = w.get("look")
+    if not at or w.get("left") or now < at["next"]: return
+    wrote = written(at["writes"])
+    if at["waited"]: due = wrote != at["wrote"] or not away()
+    else: due = at["tries"] > 0; at["tries"] -= 1
+    if not due: return
+    state = (listed(at["tool"]) or {}).get(w["agent"][1], (None, None))[1]
+    if state == STATES[0]: at["waited"] = True
+    elif state and at["waited"]: w["left"] = True; log(f"{w['project']}: answered at the screen")
+    if now - wrote > 2: at["wrote"] = wrote                 # (its list may be a moment behind)
+    at["next"] = time.time() + 2
+
+
 def gone(sock, w={}):
-    """The one who asked waits no more.  It hung up: stopped, or its question was closed at the screen.  Or it told that it goes on (W, "left"):
+    """The one who asked waits no more.  It hung up: stopped, or its question was closed at the screen.  Or it goes on (W, "left"):
     Claude Code does not hang up when its user answers at the screen (tried, 2.1.358)"""
+    answered_there(w)
     if w.get("left"): return True
     try: return bool(select.select([sock], [], [], 0)[0]) and sock.recv(1, socket.MSG_PEEK) == b""
     except OSError: return True
@@ -455,7 +473,7 @@ def answered(w, words, sock):
     return True
 
 
-def asks(project, kind, command, question, by_voice_only, sock, who):
+def asks(project, kind, command, question, by_voice_only, sock, who, tool, writes):
     """An agent wants something.  "allow", "deny", the place of a choice, or None: nobody answered in the room, and the tool does what it does without us.
     QUESTION, with its choices, is what the tool's own window asks.  The agent takes a choice for its user's own, so a voice makes one only where the user
     let it (voice_may_choose), and with a number as for all else; what cannot be said whole, choices and all, is the screen's.
@@ -476,12 +494,14 @@ def asks(project, kind, command, question, by_voice_only, sock, who):
         return None
     with lock:
         w = next((x for x in asked if (x["project"], x["wants"], x["question"]) == (project, wants, question)), None); mine = not w
-        if mine: w = {"kind": "asks", "project": project, "who": who[:2], "agent": who, "wants": wants, "question": question, "since": time.time(), "until": time.time() + CONF["wait_s"], "answered": threading.Event(), "decision": None}; asked.append(w)
+        if mine: w = {"kind": "asks", "project": project, "who": who[:2], "agent": who, "wants": wants, "question": question, "since": time.time(), "until": time.time() + CONF["wait_s"], "answered": threading.Event(), "decision": None,
+                     "look": None if by_voice_only or "now" not in TOOLS[tool] else {"tool": tool, "writes": writes, "wrote": written(writes), "waited": False, "tries": 3, "next": 0}}; asked.append(w)
     if not mine:                                            # the same question waits already: its answer is this one's too
         while not w["answered"].wait(0.5) and not gone(sock): pass
         return w["decision"]
     try:
-        with room:
+        while not room.acquire(timeout=0.5): gone(sock, w)      # (it may be answered at the screen before it is its turn)
+        try:
             if time.time() < w["until"] - CONF["wait_s"] / 3 and state["nobody"] < w["since"] and not locked() and not gone(sock, w):      # (nobody answered the one before: nobody is there)
                 if question: words = texts[0] + "".join(f" For {t}{'' if i else ', say'}: take {n}." for i, (t, n) in enumerate(zip(texts[1:], numbers_for(w, len(texts) - 1)))); keep_asked(project, words)
                 else: words = f"Say: allow {numbers_for(w)[0]}, or deny."
@@ -489,6 +509,7 @@ def asks(project, kind, command, question, by_voice_only, sock, who):
                     with lock: at_screen.add(who)
                 if question: keep_asked(project, " ".join(texts), words)      # (its numbers are worth nothing now)
                 if isinstance(w["decision"], int) and not gone(sock, w): say(f"The agent in {project} gets the answer: {texts[1:][w['decision']]}.")
+        finally: room.release()
     finally:
         with lock: [waiting.pop(n) for n, x in list(waiting.items()) if x is w]; asked.remove(w)
         w["answered"].set()
@@ -599,7 +620,7 @@ def settle():
 
 # ---------------------------------------------------------------- what the agents do now
 #
-# Asked for when somebody asks, and never kept: no hook tells that a question was answered at the screen, nor that a window was closed.
+# Asked for when somebody asks, or while a question is in the room (answered_there), and never kept: no hook tells that a question was answered at the screen, nor that a window was closed.
 
 LIST_S = 2                                                  # so long a tool's own list is waited for: somebody waits for the answer
 STATES = "waits for you", "working", "not known", "idle"    # what comes first is said of a project where several are true
@@ -950,7 +971,7 @@ class Desk(socketserver.StreamRequestHandler):
         if w and why: threading.Thread(target=not_given, args=(w, why), daemon=True).start()      # (the tool does not wait for the room)
         elif w: return TOOLS[tool]["more"](f"While you worked, your user said this aloud in the room, for you to do next, and confirmed it there. Speech recognition wrote it down, so a word may be wrong: {w['task']}")
         if what and what[0] == "asks":
-            decision = asks(project, *what[1:], ours, self.connection, (project, session, agent)); its = working.get((project, session))
+            decision = asks(project, *what[1:], ours, self.connection, (project, session, agent), tool, j.get("transcript_path")); its = working.get((project, session))
             if decision is not None and its: its.update(at=time.time(), last=("works",))      # (answered in the room, so it goes on)
             return TOOLS[tool]["answer"](decision, j)
         return {}

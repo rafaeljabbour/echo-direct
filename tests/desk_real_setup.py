@@ -70,13 +70,13 @@ class Echo(http.server.BaseHTTPRequestHandler):
 
 class Model(http.server.BaseHTTPRequestHandler):
     """In the place of Claude Code's AI (the Messages API, streamed): it asks QUESTIONS in the question window, or answers with FAILS.  What came back: got"""
-    questions, fails, got = [], None, []
+    questions, fails, got, runs = [], None, [], None        # RUNS: a command that it wants to run instead
     def log_message(self, *a): pass
     def do_POST(self):
         j = json.loads(self.rfile.read(int(self.headers["Content-Length"]))); last = j["messages"][-1]["content"]; back = [c["content"] for c in last if c.get("type") == "tool_result"] if isinstance(last, list) else []
         if back: Model.got.append(back[0])
-        asks = not back and "AskUserQuestion" in [t.get("name") for t in j.get("tools", [])]; status, kind = 200, "text/event-stream"
-        block, delta = ({"type": "tool_use", "id": "toolu_1", "name": "AskUserQuestion", "input": {}}, {"type": "input_json_delta", "partial_json": json.dumps({"questions": Model.questions})}) if asks else ({"type": "text", "text": ""}, {"type": "text_delta", "text": "All good."})
+        wants = "Bash" if Model.runs else "AskUserQuestion"; asks = not back and wants in [t.get("name") for t in j.get("tools", [])]; status, kind = 200, "text/event-stream"
+        block, delta = ({"type": "tool_use", "id": "toolu_1", "name": wants, "input": {}}, {"type": "input_json_delta", "partial_json": json.dumps({"command": Model.runs} if Model.runs else {"questions": Model.questions})}) if asks else ({"type": "text", "text": ""}, {"type": "text_delta", "text": "All good."})
         message = {"id": "msg_1", "type": "message", "role": "assistant", "model": j.get("model"), "content": [], "stop_reason": None, "stop_sequence": None, "usage": {"input_tokens": 1, "output_tokens": 1}}
         out = "".join(f"event: {e['type']}\ndata: {json.dumps(e)}\n\n" for e in ({"type": "message_start", "message": message}, {"type": "content_block_start", "index": 0, "content_block": block}, {"type": "content_block_delta", "index": 0, "delta": delta},
                       {"type": "content_block_stop", "index": 0}, {"type": "message_delta", "delta": {"stop_reason": "tool_use" if asks else "end_turn", "stop_sequence": None}, "usage": {"output_tokens": 1}}, {"type": "message_stop"}))
@@ -230,6 +230,13 @@ def main(fetch_python):
             yield "answered in the window first: that counts, the room's question is over and its numbers are worth nothing"
             Model.questions *= 2; Model.questions[1] = question("Which color?", "Blue", "Red"); n = len(Echo.said); app = App(claude, at("shop"), own_env); assert asks(n) == "The agent in shop asks you something. That waits at your screen."
             until(lambda: app.asked, "the window"); app.answer({"Which database?": "Postgres", "Which color?": "Red"}); until(lambda: app.ended, "Claude Code's end"); app.end(); assert '"Which color?"="Red"' in Model.got[-1], Model.got
+            Model.runs = "sleep 6 > slept"; c = json.load(open(conf)); c.update(voice_may_allow=[Model.runs], tools={"claude": {"command": [sys.executable, "-c", "import os, subprocess, sys; os.environ['CLAUDE_CONFIG_DIR'] = sys.argv[1]; sys.exit(subprocess.run(sys.argv[2:]).returncode)", at("claude"), claude]}}); json.dump(c, open(conf, "w")); time.sleep(4)        # (the desk, started with the computer, knows nothing of this profile: its list is asked for in there)
+            for press in ({"behavior": "allow", "updatedInput": {"command": Model.runs}}, {"behavior": "deny", "message": "No.", "interrupt": True}):
+                n = len(Echo.said); app = App(claude, at("shop"), own_env); q = until(lambda: [x for x in Echo.said[n:] if "wants to run sleep 6" in x], "the question in the room")[0]; until(lambda: app.asked, "the window"); time.sleep(5)
+                app.send(type="control_response", response={"subtype": "success", "request_id": app.asked[0]["request_id"], "response": press}); time.sleep(4); assert press["behavior"] == "deny" or not app.ended, "the command has run already"
+                r = Echo.ask(name, "tools/call", {"name": "answer", "arguments": {"decision": "allow", "number": int(re.search(r"allow (\d+)", q).group(1))}}); assert r["isError"] and "Nothing waits" in r["content"][0]["text"], r; until(lambda: app.ended, "Claude Code's end"); app.end()
+            Model.runs = None
+            yield "a command allowed at the screen, and one denied there: the room's question is over within seconds, while the command still runs"
             Model.fails = 429, "rate_limit_error"; app = App(claude, at("shop"), own_env); until(lambda: "The agent in shop stopped: its limit is reached." in Echo.said, "why it stopped"); app.end()
             yield "two questions at once stay in the window, and the room hears that it is asked something; and an agent whose limit is reached is said to have stopped, with why"
         elif not claude: log("Claude Code is not installed: its question window was not tried")

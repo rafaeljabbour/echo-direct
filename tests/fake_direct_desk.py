@@ -463,6 +463,26 @@ desk.json.dump = lambda o, f, **k: (note(f), j(o, f, **k)); shutil._USE_CP_SENDF
             tool_ = about; about = lambda: tool_()["description"]; assert "shop" in tool_()["_meta"]["echo-direct/names"] == sorted(json.load(open(conf))["projects"]), tool_()
             assert "switched on" not in about(); run("work", "off"); echo.until(lambda: ".echo-desk/desk work" in about(), "how tasks by voice are switched on, for the AI", 10); assert len(about().encode()) <= 600
             yield "without tasks by voice the AI knows from the desk how they are switched on"
+        elif part == "pressed":
+            # Yes or No pressed at the screen while the room is asked: no hook tells of it (seen with Claude Code 2.1.358, tests/desk_real_setup.py)
+            os.mkdir(at("home", ".git")); connected(cwd=at("home")); c = json.load(open(conf)); c.update(wait_s=40, voice_may_allow=["pytest", "make"]); json.dump(c, open(conf, "w")); up(); echo.until(there, "the desk at the Echo"); listing = at("pretend") + "-now.json"
+            def its(**waits):
+                """What `claude agents --json` prints from now on: these sessions, waiting for a permission or at work"""
+                with open(listing + ".new", "w") as f: json.dump([{"pid": 1, "cwd": "/home/dev/shop", "kind": "interactive", "startedAt": 1, "sessionId": s, **({"status": "waiting", "waitingFor": "permission prompt"} if w else {"status": "busy"})} for s, w in waits.items()], f)
+                os.replace(listing + ".new", listing)
+            def wants(a, session, command, cwd="/home/dev/shop"): f = at(session + ".jsonl"); open(f, "w").close(); os.utime(f, (time.time() - 9,) * 2); return f, hook("PermissionRequest", a, cwd=cwd, session=session, transcript_path=f, **bash(command))
+            def pressed(f):
+                with open(f, "a") as g: g.write("{}\n")
+            quiet(); echo.seen.clear(); its(s1=True, s2=True); a, b = [], []; f, h = wants(a, "s1", "pytest"); q = heard("wants to run pytest"); f2, h2 = wants(b, "s2", "make", "/home/dev/blog"); time.sleep(4); assert h.is_alive() and h2.is_alive() and len(echo.said()) == 1, echo.said()
+            its(s1=False, s2=True); pressed(f); h.join(8); assert not h.is_alive() and a == [{}], a
+            said, bad = tool("answer", decision="allow", number=int(re.search(r"allow (\d+)", q).group(1))); assert bad, said
+            allow(heard("The agent in blog wants to run make")); h2.join(5); assert b == [ALLOW], b
+            yield "Yes pressed at the screen: the room's question is over at once, its number is worth nothing, and the next agent's is asked"
+            quiet(); echo.seen.clear(); its(s1=True, s2=True); a, b = [], []; f, h = wants(a, "s1", "pytest"); q = heard("wants to run pytest"); f2, h2 = wants(b, "s2", "make", "/home/dev/blog"); time.sleep(4)
+            its(s1=True, s2=False); pressed(f2); time.sleep(4); assert h.is_alive(); allow(q); h.join(5); h2.join(5); quiet(); assert a == [ALLOW] and b == [{}] and not [s for s in echo.said() if "make" in s], (a, b, echo.said())
+            yield "one that is answered at the screen before it is its turn is never asked in the room"
+            quiet(); echo.seen.clear(); its(s1=False); a = []; f, h = wants(a, "s1", "pytest"); q = heard("wants to run pytest"); time.sleep(3); pressed(f); time.sleep(4); assert h.is_alive() and not a; allow(q); h.join(5); assert a == [ALLOW], a
+            yield "a session that its list never had waiting, as one without a screen: the room may answer it, as before"
         elif part == "also":
             connected(); run("work", at("shop"), at("blog")); c = json.load(open(conf)); c.update(wait_s=20, settle_s=1, keep_s=12); json.dump(c, open(conf, "w")); up(); echo.until(there, "the desk at the Echo"); go_on = at("pretend") + "-go"; listing = at("pretend") + "-now.json"
             SPOKEN = "While you worked, your user said this aloud in the room, for you to do next, and confirmed it there. Speech recognition wrote it down, so a word may be wrong: "
@@ -670,7 +690,7 @@ desk.json.dump = lambda o, f, **k: (note(f), j(o, f, **k)); shutil._USE_CP_SENDF
         subprocess.run(["pkill", "-f", DESK_PY])            # (the one in the background, should the test have ended before it did)
 
 
-SCENES = ("first", "stranger", "words", "window", "renews", "room", "card", "now", "also")
+SCENES = ("first", "stranger", "words", "window", "renews", "room", "card", "now", "also", "pressed")
 def first(port): yield from main("first")
 def stranger(port): yield from main("stranger")
 def words(port): yield from main("words")
@@ -679,7 +699,8 @@ def renews(port): yield from main("renews")
 def room(port): yield from main("room")
 def card(port): yield from main("card")
 def now(port): yield from main("now")
+def pressed(port): yield from main("pressed")
 def also(port): yield from main("also")
 
 
-if __name__ == "__main__": play([first, stranger, words, window, renews, room, card, now, also], 0)
+if __name__ == "__main__": play([first, stranger, words, window, renews, room, card, now, pressed, also], 0)

@@ -9,7 +9,10 @@ from webclient import CHECKED
 
 heard = lambda echo: [s for s in list(echo.seen) if s[0] == "heard"]
 question = lambda request: request["messages"][-1]["content"]
-def words_ms(echo): return [int(m) for m in re.findall(r"the first sound \d+ ms after the request: its words (\d+),", echo.log())]
+def words_ms(echo):
+    """how long the words of each question took; the last one's line comes with its first sound"""
+    echo.until(lambda: "the first sound" in echo.log().rpartition("direct: asking")[2], "the first sound")
+    return [int(m) for m in re.findall(r"the first sound \d+ ms after the request: its words (\d+),", echo.log())]
 def numbered(echo, seconds=0.0):
     """every request to the speech service gets other words, SECONDS later"""
     n = [0]

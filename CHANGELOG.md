@@ -20,7 +20,7 @@ What changed for people using the Echo, newest first. Details and measurements a
 ## 2026-12-27 — BBC Radio 4 plays
 
 - **"Play BBC Radio 4" plays**, and so do most stations that send their sound as a list of short files (HLS), as the BBC and many other broadcasters do. The Echo left them out until now. Of the 1,000
-  most played stations 139 are of this kind, and 118 of those play now (tried with the PC build and FFmpeg 4, not on an Echo yet).
+  most played stations 139 are of this kind, and 118 of those play now (tried with the PC build and FFmpeg 4; BBC Radio 4 itself on an Echo 2 and an Echo Show 8).
 - They work like any other station: favorites, "next", waking up with one. A lost file or a list that stops for a moment is bridged, and after a longer break the Echo connects again.
 - They need the Echo's own AAC software. Where it has none, these stations are still left out of the search. Television and encrypted stations are not played.
 

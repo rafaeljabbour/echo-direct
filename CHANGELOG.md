@@ -7,6 +7,7 @@ What changed for people using the Echo, newest first. Details and measurements a
 - **The language is called a language.** The row that sets what the Echo says by itself is now **Your language**, and the search finds it under "German" or "translate". It finds **Coding agents** too.
 - **"Speech goes first to" is with the backup services** it chooses between, folded under **Backup speech services**. Its heading says when home or cloud was asked for.
 - **Overview on a phone**: when something went wrong, **Look** stands under the words and no longer squeezes them. "Listening" is called that there too, and the tile **This month** no longer leads to a page that says nothing about it.
+- **Looking for the voice or for quiet nights?** The Voice page says that the voice that answers is on the AI page, and the Sound page that Night mode is on Features.
 
 ## 2026-12-27 — The Echo knows what your household speaks
 

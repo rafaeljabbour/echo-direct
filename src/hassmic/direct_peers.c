@@ -5,8 +5,11 @@
  * comes from the signed beacons (arb.c).  Request and answer are JSON, sealed with a key that only the Echos of the network can
  * derive (arb_derive): "<nonce><mac><text>" in hex digits.  An answer is bound to its request's nonce.  A request says whom it is
  * for and when it was made, and one that has something done is taken once: a recording of it is worth nothing to anybody.
+ * What was taken is forgotten with a restart, and the clock is only as true as the time server.  So such a request also names
+ * the run of the asked one that it is meant for, a random number of its process: another run does nothing and tells its own,
+ * {"anew": run}, and is asked once more.  "room" tells it as well, so that this is seldom needed.
  *
- *   {"to": node, "at": unix time, "speaks": PEERS_SPEAK, "do": "room"} -> {"room": the note on its settings page, "" for none, "speaks", and shared_sum() of each thing they share}
+ *   {"to": node, "at": unix time, "speaks": PEERS_SPEAK, "run": its run or "", "do": "room"} -> {"room": the note on its settings page, "" for none, "speaks", "run", and shared_sum() of each thing they share}
  *   {... "do": "timers"}                                     -> {"timers": plans_items()}, for the settings page
  *   {... "do": "notes", "notes": shared_give() of some}       -> {"notes": shared_give() of all}; the same with "lists"; without what is gone to one that does not speak 2
  *   {... "do": "say", "from": room or "", "text": ...}        -> {"said": true} or {"no": why not}; "home" and "outside" as with "tool"
@@ -77,16 +80,33 @@ static const char ODD[] = "it gave no answer that makes sense", OLDER[] = "its s
 static int speaks(void) { const char *t = getenv("HASSMIC_PEER_SPEAKS"); return t ? atoi(t) : PEERS_SPEAK; }      /* (tests: 0, as an Echo of before December 26, 2026, which says nothing of it) */
 static void put_speaks(struct buf *b) { if (speaks()) putf(b, "\"speaks\":%d,", speaks()); }
 static int its_speaks(const struct json *j) { return (int)json_int(j, json_get(j, 0, "speaks"), 0); }
-/* Asks NODE to do ASK (the JSON's members after "at"), for at most MS.  The text of its answer in J, to be freed with it; NULL: none, WHY in a few words */
-static char *ask(const char *node, const struct buf *ask, int ms, const struct limit *l, struct json *j, const char **why)
+static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;        /* a leaf */
+enum { RUN = 16 + 1 };
+static char our_run[RUN]; static struct { char node[64], run[RUN]; } runs[PEERS]; static int next_run;       /* lock, but ours: each one's run as it was told last */
+static void run_of(const char *node, char run[RUN])
 {
-    uint8_t key[32], id[8], nonce[NONCE], back[NONCE]; unsigned ip; char at[80], where[INET_ADDRSTRLEN], *text = NULL; int port = core_web_port;
+    run[0] = 0; pthread_mutex_lock(&lock);
+    for (int i = 0; i < PEERS; i++) if (!strcmp(runs[i].node, node)) memcpy(run, runs[i].run, RUN);
+    pthread_mutex_unlock(&lock);
+}
+static void run_told(const char *node, const struct json *j, int t)
+{
+    char run[RUN]; int i = 0; if (!json_str(j, t, run, sizeof run)) return;
+    pthread_mutex_lock(&lock);
+    while (i < PEERS && strcmp(runs[i].node, node)) i++;
+    if (i == PEERS) { i = next_run++ % PEERS; snprintf(runs[i].node, sizeof runs[i].node, "%s", node); }
+    memcpy(runs[i].run, run, RUN); pthread_mutex_unlock(&lock);
+}
+/* Asks NODE to do ASK (the JSON's members after "at"), for at most MS.  The text of its answer in J, to be freed with it; NULL: none, WHY in a few words */
+static char *ask_once(const char *node, const struct buf *ask, int ms, const struct limit *l, struct json *j, const char **why)
+{
+    uint8_t key[32], id[8], nonce[NONCE], back[NONCE]; unsigned ip; char run[RUN], at[80], where[INET_ADDRSTRLEN], *text = NULL; int port = core_web_port;
     struct buf q = { 0 }, body = { 0 }, out = { 0 }; struct fault f; const char *t = getenv("HASSMIC_PEER_PORTS"), *p;     /* (tests: "node=port ...", all on one address) */
     *why = "it does not answer now";
     if (arb_member(node, id, &ip) || arb_derive(LABEL, key)) return NULL;
     if (t && (p = strstr(t, node)) && p[strlen(node)] == '=') port = atoi(p + strlen(node) + 1);
     inet_ntop(AF_INET, &(struct in_addr){ ip }, where, sizeof where); snprintf(at, sizeof at, "http://%s:%d", where, port);
-    puts_(&q, "{\"to\":"); put_json(&q, node); putf(&q, ",\"at\":%lld,", (long long)time(NULL)); put_speaks(&q); put(&q, ask->p, ask->n); puts_(&q, "}"); q.bad |= ask->bad;
+    puts_(&q, "{\"to\":"); put_json(&q, node); putf(&q, ",\"at\":%lld,", (long long)time(NULL)); put_speaks(&q); run_of(node, run); if (speaks()) { puts_(&q, "\"run\":"); put_json(&q, run); puts_(&q, ","); } put(&q, ask->p, ask->n); puts_(&q, "}"); q.bad |= ask->bad;
     seal(&body, key, NULL, &q, nonce); if (q.p) crypto_wipe(q.p, q.n);
     if (body.n > WEB_PEER_MAX) *why = "it is too much to send";
     else if (!wire_post(&(struct post){ .base = at, .path = "/api/direct-peer", .auth = "", .key = "", .headers = (const char *const[]){ "Content-Type: text/plain", NULL }, .connect_s = 2,
@@ -98,10 +118,19 @@ static char *ask(const char *node, const struct buf *ask, int ms, const struct l
     crypto_wipe(key, sizeof key); buf_free(&q); buf_free(&body); buf_free(&out);
     return text;
 }
+static char *ask(const char *node, const struct buf *ask, int ms, const struct limit *l, struct json *j, const char **why)
+{
+    char *text = NULL; int anew = 1;
+    for (int i = 0; i < 2 && anew >= 0; i++) {
+        json_free(j); free(text); *j = (struct json){ 0 }; anew = -1;
+        if ((text = ask_once(node, ask, ms, l, j, why)) && (anew = json_get(j, 0, "anew")) >= 0) run_told(node, j, anew);
+    }
+    if (anew >= 0) { free(text); text = NULL; *why = ODD; }
+    return text;
+}
 
 /* ---------------------------------------------------------------- their rooms */
 
-static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;        /* a leaf */
 /* What all of them have the same.  One that an older Echo does not know stays here */
 static struct shared *const same[] = { &shared_notes, &shared_lists };
 #define SAME (sizeof same / sizeof *same)
@@ -141,7 +170,7 @@ static void *read_rooms(void *arg)
         n = members(p); sum = sums_now(); all = 1;
         for (int i = 0; i < n; i++) {
             struct json j = { 0 }; char *text = ask(p[i].node, &q, ASK_MS, NULL, &j, &why);
-            if (text) json_str(&j, json_get(&j, 0, "room"), p[i].room, sizeof p[i].room);
+            if (text) { json_str(&j, json_get(&j, 0, "room"), p[i].room, sizeof p[i].room); run_told(p[i].node, &j, json_get(&j, 0, "run")); }
             else { pthread_mutex_lock(&lock); for (int k = 0; k < nknown; k++) if (!strcmp(rooms[k].node, p[i].node)) memcpy(p[i].room, rooms[k].room, sizeof p[i].room); pthread_mutex_unlock(&lock); }       /* (as it was called) */
             now = sums_now(); all &= text != NULL;
             for (size_t k = 0; text && k < SAME; k++) if (json_str(&j, json_get(&j, 0, same[k]->sum), its, sizeof its) && its[0] && strcmp(its, now.of[k])) share(same[k], p[i].node, its_speaks(&j) >= 2);
@@ -322,7 +351,7 @@ void peers_give(const char *settings, struct buf *b)
  * matter once it is right.  What was taken is remembered until FLOOR has passed it: with a clock that was put back that is
  * longer, and with 32 remembered nothing more is taken */
 static long long began_ms, floor_; static struct { uint8_t nonce[NONCE]; long long at; } taken[32];       /* lock */
-__attribute__((constructor)) static void began_now(void) { began_ms = limit_now(); }
+__attribute__((constructor)) static void began_now(void) { uint8_t r[RUN / 2]; began_ms = limit_now(); ws_random(r, sizeof r); for (size_t i = 0; i < sizeof r; i++) snprintf(our_run + 2 * i, 3, "%02x", r[i]); }
 static int first_time(const uint8_t nonce[NONCE], long long at, long long now)
 {
     int free_ = -1, first = 1;
@@ -388,10 +417,11 @@ int peers_answer(const char *body, struct buf *out, int (*keep)(const char *json
     json_str(&j, json_get(&j, 0, "to"), to, sizeof to); json_str(&j, json_get(&j, 0, "do"), what, sizeof what);
     if (strcmp(to, core_node_name()) || at < now - SKEW_S || at > now + SKEW_S) goto out;
     for (size_t i = 0; i < SAME; i++) if (!strcmp(what, same[i]->name)) s = same[i];
-    if (!strcmp(what, "room")) { struct sums now = sums_now(); web_note(room, sizeof room); puts_(&a, "{"); put_speaks(&a); puts_(&a, "\"room\":"); put_json(&a, room); for (size_t i = 0; i < SAME; i++) putf(&a, ",\"%s\":\"%s\"", same[i]->sum, now.of[i]); puts_(&a, "}"); }
+    if (!strcmp(what, "room")) { struct sums now = sums_now(); web_note(room, sizeof room); puts_(&a, "{"); put_speaks(&a); putf(&a, "\"run\":\"%s\",", our_run); puts_(&a, "\"room\":"); put_json(&a, room); for (size_t i = 0; i < SAME; i++) putf(&a, ",\"%s\":\"%s\"", same[i]->sum, now.of[i]); puts_(&a, "}"); }
     else if (!strcmp(what, "timers")) { if (!direct_running()) no = AT_HA; else { puts_(&a, "{\"timers\":"); plans_items(&a); puts_(&a, "}"); } }      /* (as "room": asking twice does no harm, and a page asks often) */
     else if (s) { shared_take(s, &j, json_get(&j, 0, s->name)); putf(&a, "{\"%s\":", s->name); shared_give(s, &a, NULL, -1, its_speaks(&j) >= 2, 0); puts_(&a, "}"); }     /* (twice does no harm) */
     else if (!first_time(nonce, at, now)) goto out;
+    else if (json_get(&j, 0, "run") >= 0 && !json_streq(&j, json_get(&j, 0, "run"), our_run)) putf(&a, "{\"anew\":\"%s\"}", our_run);      /* (one of an older version names none) */
     else if (!strcmp(what, "say")) { if (!(no = say_here(&j))) puts_(&a, "{\"said\":true}"); }
     else if (!strcmp(what, "tool")) no = tool_here(&j, &a);
     else if (!strcmp(what, "turn")) { turn_here(&j); puts_(&a, "{\"known\":true}"); }

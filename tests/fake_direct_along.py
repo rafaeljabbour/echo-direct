@@ -171,6 +171,8 @@ def odd(port):
         yield "it stops writing and says nothing: given up in time"
         said = e.whole("Tell me.", Pen(Messages, Messages.say(story(35)), rate=100)); assert " ".join(said) == story(35), said
         yield "one that writes for longer than that is not cut"
+        whole = Messages.say(story(12)); last = json.dumps([*messages(whole)][-2]).encode(); said = e.whole("Tell me.", Pen(Messages, whole, upto=-2, end=lambda h: h.wfile.write(b"data: " + last))); assert " ".join(said) == story(12) and not e.page()["trouble"], said
+        yield "its last line has no end: the answer is whole all the same"
     except BaseException: print(e.log()[-3000:]); raise
     finally: e.stop()
 

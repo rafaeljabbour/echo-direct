@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "direct_events.h"
 #include "hash.h"
 #include "speech.h"
 
@@ -26,7 +27,7 @@ static void ended(const struct json *j, int c, char why[64])
 
 /* ---------------------------------------------------------------- text to sound */
 
-struct stream { struct buf line; int any, bad, rc; char why[64]; int (*data)(void *, const void *, size_t); void *arg; struct fault *f; };
+struct stream { struct events in; int any, rc; char why[64]; int (*data)(void *, const void *, size_t); void *arg; struct fault *f; };
 
 static int sound(struct stream *s, const char *b64)
 {
@@ -39,13 +40,13 @@ static int sound(struct stream *s, const char *b64)
     free(raw);
     return s->rc;
 }
-static int event(struct stream *s, const char *text, size_t n)
+static int event(void *arg, struct buf *data)
 {
-    struct json j = { 0 };
-    if (json_parse(&j, text, n)) s->rc = fault_is(s->f, FAULT_ODD, "an answer that is no JSON");
+    struct stream *s = arg; struct json j = { 0 };
+    if (json_parse(&j, data->p, data->n)) s->rc = fault_is(s->f, FAULT_ODD, "an answer that is no JSON");
     else if (json_get(&j, 0, "error") >= 0) {                  /* (in the middle of it, with 200 long gone) */
         long long code = json_int(&j, json_get(&j, json_get(&j, 0, "error"), "code"), 0);
-        s->rc = fault_is(s->f, code >= 400 && code < 600 ? (int)code : 500, ""); snprintf(s->f->said, sizeof s->f->said, "%.*s", (int)n, text);
+        s->rc = fault_is(s->f, code >= 400 && code < 600 ? (int)code : 500, ""); snprintf(s->f->said, sizeof s->f->said, "%s", data->p);
     } else {
         int c = json_first(&j, json_get(&j, 0, "candidates")); ended(&j, c, s->why);
         JSON_EACH(&j, json_get(&j, json_get(&j, c, "content"), "parts"), p) {
@@ -59,20 +60,13 @@ static int event(struct stream *s, const char *text, size_t n)
 }
 static int more(void *arg, const void *d, size_t n)
 {
-    struct stream *s = arg; const char *p = d, *e;
-    for (; (e = memchr(p, '\n', n)); n -= (size_t)(e + 1 - p), p = e + 1) {
-        put(&s->line, p, (size_t)(e - p));
-        int rc = !s->line.bad && s->line.n > 5 && !memcmp(s->line.p, "data:", 5) ? event(s, s->line.p + 5, s->line.n - 5) : 0;
-        s->line.n = 0;
-        if (rc) return 1;
-    }
-    put(&s->line, p, n);
-    if (s->line.bad || s->line.n > EVENT_MAX) { s->rc = fault_is(s->f, FAULT_ODD, "far too much at once"); return 1; }
-    return 0;
+    struct stream *s = arg; int rc = events_take(&s->in, d, n);
+    if (rc < 0) s->rc = fault_is(s->f, FAULT_ODD, "far too much at once");
+    return rc != 0;
 }
 static int say(void *line, const struct speech_ask *a, const char *text, int (*data)(void *, const void *, size_t), void *arg, struct fault *f)
 {
-    struct buf b = { 0 }, out = { 0 }; struct fault why = { 0 }; struct stream s = { .data = data, .arg = arg, .f = &why }; char base[256], path[200]; (void)line;
+    struct buf b = { 0 }, out = { 0 }; struct fault why = { 0 }; struct stream s = { .in = { .most = EVENT_MAX, .event = event, .arg = &s }, .data = data, .arg = arg, .f = &why }; char base[256], path[200]; (void)line;
     place(a->base, a->model, "streamGenerateContent?alt=sse", base, path);
     puts_(&b, "{\"contents\":[{\"role\":\"user\",\"parts\":[{\"text\":"); put_json(&b, text);
     puts_(&b, "}]}],\"generationConfig\":{\"responseModalities\":[\"AUDIO\"]");
@@ -80,12 +74,13 @@ static int say(void *line, const struct speech_ask *a, const char *text, int (*d
     puts_(&b, "}}");
     int rc = wire_post(&(struct post){ .base = base, .path = path, .auth = GEMINI_AUTH, .key = a->key, .headers = headers,
                                        .connect_s = a->connect_s, .low_s = a->silent_s, .stop = a->stop, .data = more, .arg = &s }, &b, &out, f);
+    if (!rc) events_end(&s.in);
     if (s.rc) { *f = why; mask_key(f->said, strlen(f->said), a->key); rc = -1; }
     else if (!rc && !s.any) {
         char no[120]; snprintf(no, sizeof no, "it said nothing%s%s", s.why[0] ? ": " : "", s.why);
         rc = fault_is(f, s.why[0] && strcmp(s.why, "STOP") ? 400 : 500, no);
     }
-    buf_free(&b); buf_free(&out); buf_free(&s.line);
+    buf_free(&b); buf_free(&out); events_free(&s.in);
     return rc;
 }
 const struct speech_way speech_gemini = { .id = "gemini", .say = say };

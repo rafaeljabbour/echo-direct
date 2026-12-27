@@ -99,7 +99,7 @@ One request passes through these. Each header says in a line or two what its fil
 | `direct_page.c` | all that the settings page asks, each a row of one table, and the status | nothing |
 | `direct_save.c` | the save: from the page, another Echo, or a program that connects itself (`direct_serve.c`) | `save_lock` |
 | `direct_try.c` | the Tests of the services, asked for or after a save | their queue (`tried_lock`) and thread |
-| `direct_wire.c`, `direct_buf.c`, `direct_limit.h` | what goes over the line to a service; text that grows; patience and the clock | the open lines: their own lock |
+| `direct_wire.c`, `direct_events.c`, `direct_buf.c`, `direct_limit.h` | what goes over the line to a service; an answer that comes as events; text that grows; patience and the clock | the open lines: their own lock |
 
 ## Threads and locks today
 

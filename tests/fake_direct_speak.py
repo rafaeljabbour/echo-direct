@@ -297,6 +297,8 @@ def gemini(port):
         yield "a model and a voice that it does not have: the usual ones"
         echo.conf["speak"] = {**at, "voice": "Puck"}; echo.conf["routes"][0]["voices"] = {s.url: "Zephyr"}; echo.configure(); echo.ask("Hello?"); assert echo.seen[-1][2]["voice"] == "Zephyr"; echo.conf["routes"][0].pop("voices"); echo.configure(); echo.ask("Hello?"); assert echo.seen[-1][2]["voice"] == "Puck"
         yield "a voice that is chosen, and an AI's own"
+        n = len(played(echo)); s.script.append(lambda r: r.write(b"data: " + json.dumps(s.event(s.voice, "STOP")).encode())); echo.ask("Hello?"); echo.until(lambda: s.voice in played(echo)[n:], "the sound")
+        yield "a last line without its end: its sound is heard too"
         quota = "You exceeded your current quota, please check your plan and billing details."; broke = [{"error": {"code": 503, "message": "The model is overloaded.", "status": "UNAVAILABLE"}}]
         async def silent(r): await asyncio.sleep(6)
         for name, what, want in (("no credit", (429, quota), "credit"), ("a wrong key", (400, "API key not valid. Please pass a valid API key."), "key"), ("trouble in the middle of the stream", broke, "down"), ("nothing said", [s.event(why="STOP")], "down"),

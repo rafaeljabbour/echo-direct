@@ -1095,7 +1095,7 @@ both. The Echo never goes to the computer.
   The two share a key, in `desk.json`, that is never sent and is not in the agent's settings. The desk proves first that
   it has the key, and only then is it told what the agent asks. Its answer carries a sum that only the key gives, over a
   new random number of each side, the event and the answer. **On a computer that several people use**, another user's
-  program can still take the desk's port before the desk does. It learns nothing and can allow nothing, and the desk takes another
+  program can still take the desk's port before the desk does. It learns nothing and can allow nothing, for the desk's proof names its port, and the desk takes another
   port when it starts and writes that into `desk.json`. Until then your agent asks at your screen, as without the desk. A program that runs as you can read the key, as it can read all that is yours.
 - **A voice** can allow only a command on your own list, once, and start a task only in a project you named, each
   with a number that the Echo said aloud a moment before. That number is never given to an AI, so nothing an AI
@@ -1103,7 +1103,7 @@ both. The Echo never goes to the computer.
 - **A task for an agent that works already** reaches that agent when it stops, also one that you started at your screen: before
   28 December 2026 a voice could not add to that one. The same number starts it, only in a project you named and while tasks by voice are on. The agent
   is told that the words were spoken in the room. It has the permissions that this session has, and those can be wider than the ones a task by voice starts
-  with, if you allowed more there. An agent that does everything without asking (Claude Code's `bypassPermissions`) gets nothing this way, one in any other mode does; the desk looks again
+  with, if you allowed more there. An agent that does everything without asking (Claude Code's `bypassPermissions`) gets nothing this way, one in any other mode does, and one that works in another folder by then gets nothing either; the desk looks again
   at the moment it hands the words over. They wait in the desk's memory for half an hour at most, and `desk work off` drops them.
 - **"What are my agents doing?"** The desk then starts `claude agents --json` on the computer and takes three things of each
   session: its id, its state and its folder. The AI that answers you gets the state and the project's name, letters and

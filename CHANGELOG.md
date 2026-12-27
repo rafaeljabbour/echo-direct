@@ -5,6 +5,7 @@ What changed for people using the Echo, newest first. Details and measurements a
 ## 2026-12-27 — Your coding agents, told apart
 
 - **A task by voice could reach the wrong project** when two folders had the same name, such as `client/app` and `server/app`. The Echo calls them "client app" and "server app" now, and asks which one you mean when you say only "app". Your list of projects stays as it is.
+- **A task goes nowhere else when its agent does.** If the agent works in another project by the time it stops, it does not get the task, and the Echo says so.
 - **"Done" is said although something still runs.** An agent that left a server running, or set itself a time to go on, was never done, and kept the Echo silent about the others in its project. Now you hear "is done for now, and something it started still runs", and it takes a task at once. What Claude Code reports was checked with the real one on Windows.
 - **"Its limit is reached until 3:45 PM"**: the Echo says until when, if Claude Code does. Built from its documentation, not seen with a real limit.
 - **Agents on Windows and inside WSL work side by side.** The second one connected used to push the first one off the Echo. Inside WSL a computer now has its Linux's name, too, once you connect it anew, and a program whose port is taken uses another one.

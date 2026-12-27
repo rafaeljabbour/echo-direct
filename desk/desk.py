@@ -58,11 +58,12 @@ def through(conf, tool, body, timeout):
     nothing of what that says is used.
 
     The key they share is never sent.  The desk proves first that it is the desk, and only then hears what this is about; each side's proof is made with
-    a number that the other one has just made up, and the answer's with what was asked and what is answered, so nothing recorded is worth anything"""
+    a number that the other one has just made up, and the answer's with what was asked and what is answered, so nothing recorded is worth anything.
+    And the desk says at which port it is: another program there cannot hand the desk's proof on from the port that it has now, and read along"""
     key = conf["agents_key"].encode(); mine = os.urandom(16).hex(); is_not = OSError("what has the desk's port is not the desk")
     with socket.create_connection(("127.0.0.1", conf["port"]), 0.3) as s, s.makefile("rb") as f:      # (its own computer answers at once, or, on Windows, says only after two seconds that nobody is there)
         s.settimeout(5); s.sendall(f"desk 1 {mine}\n".encode()); its, sign = f.readline(200).split()
-        if not hmac.compare_digest(sign, proof(key, "hassmic desk here 1", mine, its).encode()): raise is_not
+        if not hmac.compare_digest(sign, proof(key, "hassmic desk here 1", conf["port"], mine, its).encode()): raise is_not
         s.sendall(f"{tool} {len(body)} {sum_of(body)} {proof(key, 'hassmic desk ask 1', mine, its, tool, len(body), sum_of(body))}\n".encode() + body); s.settimeout(timeout)
         sign, out = f.readline(200).strip(), f.read()
         if not hmac.compare_digest(sign, proof(key, "hassmic desk answer 1", mine, its, sum_of(body), out).encode()): raise is_not
@@ -472,26 +473,31 @@ class Project:
 def meant(among, said):
     """The one of the projects AMONG which SAID names, or None; and, where it can be more than one, what the user has to be asked.  Nobody guesses"""
     now, said = Project.named(), letters(said or "")
-    its = [p for p in now if p.own and letters(p.own) == said] or [p for p in now if not p.own and letters(p.last) == said] or [p for p in now if letters(now[p]) == said] if said else []
+    its = [p for p in now if p.own and letters(p.own) == said] or [p for p in now if not p.own and said in (letters(p.last), letters(now[p]))] if said else []
     if len(its) > 1: return None, f"{len(its)} projects are called {its[0].last}: {', '.join(sorted(now[p] for p in its))}. Ask the user which one is meant."
     return next((p for p in its if p in among), None), None
 
 
 def worktree_of(folder, git):
     """The repository that FOLDER is a worktree of, by its GIT file, or None.  That file says so, and the repository knows it by the way back (gitrepository-layout,
-    "worktrees/<id>/gitdir"): a folder from anywhere can say it of itself, and would get the tasks of a project of its user"""
+    "worktrees/<id>/gitdir"): a folder from anywhere can say it of itself, and would get the tasks of a project of its user.  Nor may it name another computer: Windows
+    would sign in there"""
+    def here(path):
+        if path[:2] in ("\\\\", "//") and path[:2] != folder[:2]: raise OSError("on another computer")
+        return path
     def read(path):
-        with open(path, encoding="utf-8", errors="replace") as f: return f.read(1000).strip()
+        with open(here(path), encoding="utf-8", errors="replace") as f: return f.read(1000).strip()
     its = re.fullmatch(r"gitdir: (.+)", read(git)); its = os.path.normpath(os.path.join(folder, its.group(1))) if its else ""
     of = re.fullmatch(r"(.+)[\\/]\.git[\\/]worktrees[\\/][^\\/]+", its)
-    try: return of.group(1) if of and plain(real(os.path.normpath(os.path.join(its, read(os.path.join(its, "gitdir")))))) == plain(real(git)) else None
+    try: return of.group(1) if of and plain(real(here(os.path.normpath(os.path.join(its, read(os.path.join(its, "gitdir"))))))) == plain(real(git)) else None
     except OSError: return None
 
 
 def root_of(folder, known={}):
     """The repository that FOLDER is in, and for a worktree the repository it belongs to: agents in the worktrees of one project are that project's.  Else the folder"""
+    folder = real(folder)                                   # (a link may lead elsewhere tomorrow)
     if folder not in known:
-        d = known[folder] = real(folder)
+        d = known[folder] = folder
         while os.path.isabs(d):
             git = os.path.join(d, ".git")
             try:
@@ -815,7 +821,7 @@ def start(project, task, session):
     p = CONF["projects"][project]; tool = TOOLS[p["tool"]]; why = tool["widest"]()
     if why: return why
     try:
-        proc = without_screen(p["tool"], tool["argv"](session), p["path"], stdin=subprocess.PIPE)
+        proc = without_screen(p["tool"], tool["argv"](session), project.folder, stdin=subprocess.PIPE)
     except OSError as e: log(f"could not start the agent in {project}: {e}"); return "its program could not be started on the computer"
     run = runs[project] = {"project": project, "tool": p["tool"], "proc": proc, "session": session, "since": time.strftime("%H:%M"), "said": "", "error": False, "refused": 0, "stopped": False}
     sessions[project] = {"id": session, "tool": p["tool"], "idle": False}
@@ -866,12 +872,12 @@ def asks_nothing(tool, mode):
     return "it does everything without asking" if mode == "bypassPermissions" or TOOLS[tool]["widest"]() else None
 
 
-def hand_over(tool, session, what, mode):
-    """(lock held) A turn of SESSION is over, or the session is.  The task that was kept for it, if there is one, and why it does not get it, or None.  It is kept no longer, whichever it is"""
+def hand_over(tool, session, project, what, mode):
+    """(lock held) A turn of SESSION is over, in PROJECT, or the session is.  The task that was kept for it, if there is one, and why it does not get it, or None.  It is kept no longer, whichever it is"""
     w = next((w for w in added.values() if session and w["to"] == session), None) if what and what[0] in ("done", "pauses", "ends") else None
     if not w: return None, None
     del added[w["project"]]
-    return w, "it was stopped" if what[0] == "ends" else "it did not stop in time" if time.time() > w["until"] else not_allowed(w["project"]) or asks_nothing(tool, mode)
+    return w, "it was stopped" if what[0] == "ends" else "it did not stop in time" if time.time() > w["until"] else "it works in another folder now" if w["project"] is not project else not_allowed(w["project"]) or asks_nothing(tool, mode)
 
 
 def not_given(w, why):
@@ -1052,7 +1058,7 @@ class Desk(socketserver.StreamRequestHandler):
         key, hello = CONF["agents_key"].encode(), self.rfile.readline(100).split()
         if hello[:1] == [b"POST"] and not state["old"]: state["old"] = True; log("a coding agent still has the hooks of an older desk, which are not answered: start it anew. If this comes again, paste a new line from the Echo's page")
         if hello[:2] != [b"desk", b"1"] or len(hello) != 3: return      # (nor has a web page anything to say here: a browser cannot begin so)
-        mine = os.urandom(16).hex(); self.wfile.write(f"{mine} {proof(key, 'hassmic desk here 1', hello[2], mine)}\n".encode())
+        mine = os.urandom(16).hex(); self.wfile.write(f"{mine} {proof(key, 'hassmic desk here 1', self.server.server_address[1], hello[2], mine)}\n".encode())
         tool, size, body_sum, sign = self.rfile.readline(200).split()
         if not hmac.compare_digest(sign, proof(key, "hassmic desk ask 1", hello[2], mine, tool, size, body_sum).encode()): return
         body = self.rfile.read(int(size)); tool = tool.decode()
@@ -1072,7 +1078,7 @@ class Desk(socketserver.StreamRequestHandler):
         with lock:
             run = runs.get(project)                         # one that we started tells of its end itself.  Its own prompt may be heard of here before its first line is read: that is its session
             if run and not run["session"] and what and what[0] == "works" and plain(real(cwd)) == plain(project.folder): run["session"] = session
-            ours = bool(run and session and run["session"] == session); w, why = hand_over(tool, session, what, j.get("permission_mode"))
+            ours = bool(run and session and run["session"] == session); w, why = hand_over(tool, session, project, what, j.get("permission_mode"))
             if w and not why: what = ("works",); log(f"{project}: the agent stopped, and got what was kept for it")
             if what and not ours: told(project, tool, session, cwd, what, j.get("transcript_path"), j.get("permission_mode"))
             if what and what[0] == "works": [w.update(left=True) for w in asked if w["agent"] == (project, session, agent)]      # (it asks no longer: answered at the screen)

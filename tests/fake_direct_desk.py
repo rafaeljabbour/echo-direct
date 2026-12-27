@@ -250,7 +250,7 @@ def main(part):
             good = json.load(open(conf)); door = lambda k: through({**good, "agents_key": k}, "claude", b"{}", 5)
             try: door("0" * 32); assert False, "another key opens the desk's door"
             except OSError as e: assert "is not the desk" in str(e), e
-            mine_, theirs = "ab" * 16, says(b"desk 1 " + b"ab" * 16 + b"\n").split(); assert door(good["agents_key"]) == b"{}" and theirs[1].decode() == proof(good["agents_key"].encode(), "hassmic desk here 1", mine_, theirs[0].decode())
+            mine_, theirs = "ab" * 16, says(b"desk 1 " + b"ab" * 16 + b"\n").split(); assert door(good["agents_key"]) == b"{}" and theirs[1].decode() == proof(good["agents_key"].encode(), "hassmic desk here 1", good["port"], mine_, theirs[0].decode())
             n = open(at("desk.log")).read().count("shop: one done"); ev = json.dumps({"hook_event_name": "Stop", "cwd": "/home/dev/shop", "session_id": "x1"}).encode()
             assert len(says(b"desk 1 " + b"ab" * 16 + b"\nclaude %d %s %s\n" % (len(ev), hashlib.sha256(ev).hexdigest().encode(), b"0" * 32) + ev).split()) == 2 and open(at("desk.log")).read().count("shop: one done") == n
             assert [says(b"POST %s HTTP/1.1\r\nHost: x\r\nOrigin: http://evil.example\r\nContent-Length: 2\r\n\r\n{}" % p) for p in (b"/mcp", b"/hook/claude/" + good["agents_key"].encode())] == [b"", b""]

@@ -101,6 +101,12 @@ def a_task_for_one_that_works(r):
     r.begins("a", shop); r.begins("b", shop); r.sessions(("a", shop, "busy"), ("b", shop, "busy")); assert r.says("work", project="shop", task="more")[0].startswith("2 agents work in shop")
 
 
+def an_agent_that_went_elsewhere(r):
+    """an agent that has a task kept for it stops in another project: the task is not done there, and the room hears so"""
+    shop = r.folder("shop"); r.settings(shop); r.begins("a", shop); r.sessions(("a", shop, "busy")); r.says("work", project="shop", task="also the README"); r.says("answer", decision="allow", number=r.number("When the agent in shop stops, it gets"))
+    assert r.stops("a", r.folder("other")) == {}; assert r.hears("did not get your task") == "The agent in shop did not get your task, because it works in another folder now: also the README" and r.stops("a", shop) == {}
+
+
 def a_deny_that_comes_too_late(r):
     """a question was answered at the screen: a "deny" said a moment later does not take the task that is kept for the agent instead"""
     shop = r.folder("shop"); r.settings(shop); r.begins("a", shop); r.sessions(("a", shop, "busy")); r.says("work", project="shop", task="also the README"); r.says("answer", decision="allow", number=r.number("When the agent in shop stops, it gets"))
@@ -118,6 +124,8 @@ def a_worktree_is_its_repository(r):
     write(os.path.join(of, "gitdir"), os.path.join(tree, ".git")); assert str(r.desk.project_of(tree)) == "shop" and r.desk.project_of(tree) is r.desk.project_of(shop) and str(r.desk.project_of(other)) == "other"
     write(os.path.join(tree, ".git"), "gitdir: " + os.path.relpath(of, tree)); write(os.path.join(of, "gitdir"), os.path.relpath(os.path.join(tree, ".git"), of)); r.desk.root_of.__defaults__[0].clear(); assert str(r.desk.project_of(tree)) == "shop"      # (worktree.useRelativePaths)
     write(os.path.join(other, ".git"), f"gitdir: {shop}/.git/worktrees/gone"); r.desk.root_of.__defaults__[0].clear(); assert str(r.desk.project_of(other)) == "other"
+    opened, r.desk.open = [], lambda path, *a, **k: opened.append(path) or open(path, *a, **k)
+    for far in "//192.0.2.1/x", r"\\192.0.2.1\x": write(os.path.join(other, ".git"), f"gitdir: {far}/.git/worktrees/x"); r.desk.root_of.__defaults__[0].clear(); assert str(r.desk.project_of(other)) == "other" and opened.pop() == os.path.join(other, ".git") and not [p for p in opened if "192" in p], opened      # (Windows would sign in there)
 
 
 def one_question_for_all_that_want_the_same(r):
@@ -170,6 +178,7 @@ def names(r):
     d = r.desk; of = lambda *p: d.Project.of(r.at(*p)); a = of("x", "client", "app"); assert str(a) == "app"; b = of("y", "client", "app"); c = of("z", "server", "app"); assert (str(a), str(b), str(c)) == ("x client app", "y client app", "server app")
     m, n = of("one", "my-app"), of("two", "my app"); assert (str(m), str(n)) == ("one my-app", "two my app") and str(of("shop")) == "shop"
     top = d.Project.of("/app"); assert d.meant({top: 1}, "app")[0] is None and "which one is meant" in d.meant({top: 1}, "app")[1] and d.meant({c: 1}, "Server App") == (c, None)      # (nothing above it that would tell it from the others)
+    of("p", "home top"); short = d.Project.of("/home/top"); of("q", "top"); assert str(short) == "home top" and "which one is meant" in d.meant({short: 1}, "home top")[1]      # (one is called so, and the other's folder is)
     r.settings({"front": r.folder("p", "web")}, r.folder("q", "web")); assert sorted(map(str, d.CONF["projects"])) == ["front", "web"] and d.meant(d.CONF["projects"], "FRONT")[0].folder == r.at("p", "web")
 
 
@@ -224,6 +233,14 @@ def two_desks_on_one_computer(r):
     other = socket.socket(); other.bind(("127.0.0.1", 0)); other.listen(8); port = other.getsockname()[1]; threading.Thread(target=lambda: [other.accept()[0].close() for _ in range(1)], daemon=True).start()
     r.settings(port=port, agents_key="ab" * 16); d.stay = d.hold = lambda: None; server = d.serve(); conf = json.load(open(r.at("desk.json"))); assert conf["port"] == server.server_address[1] != port and d.CONF["port"] == conf["port"]
     out = subprocess.run([sys.executable, "-I", d.ME, "-c", r.at("desk.json"), "hook", "claude"], input=json.dumps({"hook_event_name": "Stop", "session_id": "a", "cwd": r.folder("shop")}).encode(), capture_output=True, timeout=20).stdout; assert out.strip() == b"{}"; r.hears("The agent in shop is done.")
+    theirs = socket.create_server(("127.0.0.1", 0)); read = []      # a program at the port that the desk had hands all on to where the desk is now, to read along: it gets nothing to read
+    def between():
+        a = theirs.accept()[0]; b = socket.create_connection(server.server_address)
+        with a, b: b.sendall(a.recv(200)); a.sendall(b.recv(200)); read.append(a.recv(9999))
+    t = threading.Thread(target=between, daemon=True); t.start()
+    try: d.through({**conf, "port": theirs.getsockname()[1]}, "claude", b'{"a": "secret"}', 5); assert False, "the hook believed it"
+    except OSError as e: assert "not the desk" in str(e)
+    t.join(5); theirs.close(); assert read == [b""], read
     try: d.serve(); assert False, "two desks of the same settings"
     except SystemExit as e: assert "runs already" in str(e)
     assert json.load(open(r.at("desk.json")))["port"] == conf["port"]; server.shutdown(); server.server_close(); other.close()
@@ -248,7 +265,7 @@ def the_keyboard_seen_from_inside_wsl(r):
     d.touched.update(last=d.touched["last"] - 100, asked=d.touched["asked"] - 10); idle[0] = None; assert all_at_once() == [True] * 8 and len(asked) == 4
 
 
-SCENES = [done_is_of_a_project, a_number_allows, a_task_starts_by_its_number, a_task_for_one_that_works, a_deny_that_comes_too_late, a_worktree_is_its_repository, one_question_for_all_that_want_the_same, stopped_for_a_reason, what_did_it_say,
+SCENES = [done_is_of_a_project, a_number_allows, a_task_starts_by_its_number, a_task_for_one_that_works, an_agent_that_went_elsewhere, a_deny_that_comes_too_late, a_worktree_is_its_repository, one_question_for_all_that_want_the_same, stopped_for_a_reason, what_did_it_say,
           a_task_goes_to_its_folder, a_name_that_becomes_two, each_folder_is_asked_for_alone, names, the_list_of_projects,
           until_when, done_though_something_runs, one_that_comes_back_by_the_clock,
           two_desks_on_one_computer, the_keyboard_seen_from_inside_wsl]

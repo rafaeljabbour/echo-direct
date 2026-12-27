@@ -85,8 +85,10 @@ class Echo:
         self.idle(); self.seen.clear(); self.words = words; self.room(True); self.proc.send_signal(signal.SIGUSR1)
         self.until(lambda: any(s[0] == "heard" for s in self.seen), f"the words {words!r}"); self.room(False)
     def ask(self, words="Do it.", timeout=14):
-        """a question: what the AIs were asked, and what was said"""
-        self.begin(words); self.until(self.said, f"an answer to {words!r}", timeout); return self.asked(), self.said()[0]
+        """a question: what the AIs were asked, and what was said, once the request is over (the voice is asked a moment before: proto_direct.c run_sure)"""
+        ends = lambda: self.log().count("state: listening ->"); n = ends()
+        over = lambda: ends() > n or "state: " not in self.log()       # (a log without its states cannot tell)
+        self.begin(words); self.until(lambda: self.said() and over(), f"an answer to {words!r}", timeout); return self.asked(), self.said()[0]
     def idle(self): time.sleep(0.6)                         # (the reply of a quarter of a second is over)
     def page(self, path="/api/direct", body=None):
         """what the settings page gets from PATH, or for BODY"""

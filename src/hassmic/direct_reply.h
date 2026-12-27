@@ -18,6 +18,7 @@ struct speech {
     const char *by; atomic_llong at;
     struct telling *held;                   /* its sound waits for what the AI does after these words (tell_more); NULL: it is played as it comes */
     int screen; long text, sound, rate;      /* (core_lock) for the Show: at that byte of the answer the voice is after that byte of its sound, RATE bytes of sound for one of text */
+    char *show;                             /* the answer's words for the Show, which wait for the first sound: the request is still open (run_sure) */
 };
 
 /* s: what the voice gave of it.  o, then: who speaks, and who else could.  over: nothing more of it will be said: the voice failed (T), it is LEFT there after ten

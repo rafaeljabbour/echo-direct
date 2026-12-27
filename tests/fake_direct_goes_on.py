@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Somebody who pauses in the middle of a request and goes on, on build/hassmic-host: the answer is begun at the pause while the microphone
-stays open (proto_direct.c sure), dropped when the talker goes on, and the whole request is asked.  Nothing of an answer is noticed before."""
-import math, os, statistics, sys, time, signal
+stays open until its first sound is there (proto_direct.c run_sure), dropped when the talker goes on, and the whole request is asked.  Nothing of an answer is
+noticed before."""
+import math, os, re, statistics, sys, time, signal
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from fake_direct_early import heard, numbered
-from fake_direct_faults import Echo, now, play, text, use
+from fake_direct_faults import SPEECH, Echo, now, play, text, use
 
 asked_for = lambda request: [m["content"] for m in request["messages"] if m["role"] == "user" and type(m["content"]) is str][-1]
 told = lambda echo: [a for a in echo.asked() if type(a["messages"][-1]["content"]) is list]       # the AI is told what its tool did
@@ -12,8 +13,17 @@ def later(seconds, answer):
     """an AI that needs SECONDS"""
     def brain(service, j): time.sleep(seconds); return answer(j) if callable(answer) else answer
     return brain
+def voice_in(echo, seconds):
+    """a voice that needs SECONDS for its first sound"""
+    def voice(h):
+        time.sleep(seconds)
+        try: h.send_response(200); h.send_header("Content-Length", str(len(SPEECH))); h.end_headers(); h.wfile.write(SPEECH)
+        except OSError: pass                # (nobody wants it any more)
+    echo.voice = voice
+sounds = lambda echo: echo.log().count("the first sound")       # that were played
+quiet = lambda echo: [int(m) for m in re.findall(r"nothing within \d+ dB of it for (\d+) ms", echo.log())]       # how long, when each request ended
 def say(echo, parts, pause=1.3, then=lambda i: 0):
-    """PARTS of a second each with PAUSE between them, and THEN is the room: how long the answer took from the last word"""
+    """PARTS of a second each with PAUSE between them, and THEN is the room: how long it took from the last word until the voice was asked"""
     def talker(on): echo.sound(lambda i: 9000 * math.sin(i * 0.15) if on else then(i))
     echo.idle(); echo.seen.clear(); echo.sound(lambda i: 0); echo.proc.send_signal(signal.SIGUSR1); time.sleep(0.3)
     for i in range(parts): time.sleep(pause if i else 0); talker(True); time.sleep(1); talker(False)
@@ -43,9 +53,33 @@ def tool_once(port):
         assert len(ran) == 1 and asked_for(ran[0]) == "Words 2." and timers() == before + 1, ([asked_for(a) for a in echo.asked()], timers(), before)
         yield "a pause, and the talker goes on: the tool runs once, for the whole request"
         echo.brain = lambda service, j: text("Done.") if type(j["messages"][-1]["content"]) is list else use("set_timer", seconds=600)
-        echo.seen.clear(); say(echo, 1); time.sleep(0.5); quiet = [int(m) for m in __import__("re").findall(r"nothing within \d+ dB of it for (\d+) ms", echo.log())]
-        assert len(told(echo)) == 1 and timers() == before + 2 and quiet[-1] >= 700, (len(told(echo)), timers(), quiet)
+        echo.seen.clear(); say(echo, 1); time.sleep(0.5)
+        assert len(told(echo)) == 1 and timers() == before + 2 and quiet(echo)[-1] >= 700, (len(told(echo)), timers(), quiet(echo))
         yield "an AI that wants its tool at once: not before the pause that ends a request"
+    except BaseException: print(echo.log()[-3000:]); raise
+    finally: echo.proc.kill()
+
+
+def first_sound(port):
+    """The answer's text is there half a second after the words, and its voice needs 1.1 s more: until there is something to play the microphone is open, so
+    a pause of 1.6 s is none"""
+    echo = Echo(port, later(0.5, text("Fine.")))
+    try:
+        numbered(echo, 0.1); voice_in(echo, 1.1); say(echo, 2, pause=1.6); echo.until(lambda: sounds(echo), "the first sound"); time.sleep(0.5)
+        asked, log = [asked_for(a) for a in echo.asked()], echo.log()
+        assert asked == ["Words 1.", "Words 2."] and echo.seconds[-1] >= 4 and len(echo.said()) == 2, (asked, echo.seconds, echo.said())
+        assert sounds(echo) == 1 and log.count("-> speaking") == 1 and "begun at the pause is dropped" in log and "text to speech" not in log and "the other service" not in log, log[-2000:]
+        yield "a pause of 1.6 s, and the voice of the answer that was begun is asked by then: nothing of it is heard, and the whole request is asked"
+        voice_in(echo, 0.6); took, after = [], []
+        for _ in range(5):
+            echo.seen.clear(); n = sounds(echo); asked_at = say(echo, 1)
+            while sounds(echo) == n: time.sleep(0.005)
+            after.append(now() - [s[3] for s in echo.seen if s[0] == "said"][0] - 0.6); took.append(asked_at + 0.6 + after[-1]); time.sleep(0.5)
+        assert statistics.median(took) < 1.9 and max(after) < 0.15 and min(quiet(echo)[-5:]) >= 1300 and len(echo.said()) == 1, (took, after, quiet(echo))
+        yield f"a plain question: the request ends with the first sound, {statistics.median(took):.2f} s after the last word, and that is {1000 * statistics.median(after):.0f} ms after the voice gave it"
+        echo.seen.clear(); n, was = sounds(echo), echo.log().count("-> speaking"); voice_in(echo, 1); say(echo, 1); echo.button(); time.sleep(2)
+        assert sounds(echo) == n and echo.log().count("-> speaking") == was and len(echo.asked()) == 1, echo.log()[-1500:]
+        yield "the button while that voice is made: nothing is heard"
     except BaseException: print(echo.log()[-3000:]); raise
     finally: echo.proc.kill()
 
@@ -86,4 +120,4 @@ def plain(port):
     finally: echo.proc.kill()
 
 
-if __name__ == "__main__": play([goes_on, tool_once, tv, plain, off], 26960)
+if __name__ == "__main__": play([goes_on, tool_once, first_sound, tv, plain, off], 26960)

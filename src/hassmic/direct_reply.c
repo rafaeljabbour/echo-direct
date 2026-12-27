@@ -54,9 +54,11 @@ static int speech_data(void *arg, const void *d, size_t n)
         if (w->screen) tell_screen(w, w->ahead, 0);
     }
     if (!s->began) {
+        if (!run_sure()) return 1;          /* (of an answer begun at a pause the first sound is ready, and the talker went on) */
         pthread_mutex_lock(&core_lock);
-        if (s->gen == run_gen) { core_tts_begin(SPEECH_RATE, 1, 0); s->began = 1; }
+        if (s->gen == run_gen) { core_tts_begin(SPEECH_RATE, 1, 0); s->began = 1; if (s->show) screen_words(SCREEN_WORDS_REPLY, s->show); }
         pthread_mutex_unlock(&core_lock);
+        free(s->show); s->show = NULL;
         atomic_store(&s->at, limit_now());
         if (run_pace.end) LOGT(LOG_REQUESTS, "direct: the first sound %lld ms after the request: its words %lld, the answer %lld, the voice %lld\n",
                            limit_now() - run_pace.end, run_pace.heard - run_pace.end, run_pace.thought - run_pace.heard, limit_now() - run_pace.thought);
@@ -219,12 +221,14 @@ static void tell_piece(struct telling *w, const char *text, int ahead)
     put(&w->marks, &(struct mark){ w->words.n, sent }, sizeof(struct mark)); if (n > 30) pace_text = (double)n / (double)(sent - before);
     told_screen(w, sent);
 }
-/* WRITTEN, or what of it stays as it is, on the Show's screen */
+/* WRITTEN, or what of it stays as it is, on the Show's screen.  While the request is still open (run_open) it is kept for the first sound (speech_data) */
 static void tell_screen(struct telling *w, const char *written, int all)
 {
-    struct buf b = { 0 };
+    struct buf b = { 0 }; const int open = run_open();
     if (all) spoken_lines(&b, written); else { size_t n = spoken_lines_so_far(&b, written); if (b.p && !b.bad) b.p[n] = 0; }
-    pthread_mutex_lock(&core_lock); if (w->run == run_gen) screen_words(SCREEN_WORDS_REPLY, b.n && !b.bad ? b.p : all ? written : ""); pthread_mutex_unlock(&core_lock);
+    const char *text = b.n && !b.bad ? b.p : all ? written : "";
+    free(w->s.show); w->s.show = open ? strdup(text) : NULL;
+    pthread_mutex_lock(&core_lock); if (!open && w->run == run_gen) screen_words(SCREEN_WORDS_REPLY, text); pthread_mutex_unlock(&core_lock);
     buf_free(&b);
 }
 int tell_more(struct telling *w, const char *written, enum tell how)
@@ -236,7 +240,7 @@ int tell_more(struct telling *w, const char *written, enum tell how)
     const char *text = plain.n && !plain.bad ? plain.p : how == TELL_ALL && !w->at ? written : "";       /* (nothing but a picture: the voice has a word for it) */
     if (how == TELL_ALL) { end = strlen(text); w->asks = asks(text); } else if (*text) plain.p[end] = 0; else end = 0;
     const int now = !part || w->on || end >= (how == TELL_SURE ? FIRST_LEAST : ASIDE_LEAST), ahead = !now && how == TELL_GROWS && w->writes && !w->tried && end >= bytes_of(AHEAD_MS);
-    if (now && !w->on && !run_sure()) { w->over = 1; w->t = T_CUT; buf_free(&plain); return 1; }
+    if ((now || ahead) && !w->on && !run_paused()) { w->over = 1; w->t = T_CUT; buf_free(&plain); return 1; }
     if (w->screen && now && (how == TELL_ALL || end > w->at)) tell_screen(w, written, how == TELL_ALL);
     if (ahead) { w->tried = 1; w->ahead = written; }
     if (now || ahead)
@@ -284,7 +288,7 @@ int tell_end(struct telling *w, const char *a, const char *sorry, int listen, ch
     }
     if (s->cut && s->began && !w->marks.bad && !w->kept) cut_rest(w, a, h, listen);
     if (s->began) core_tts_end();           /* also for one cut short: main.c waits for it before the next run */
-    buf_free(&w->words); buf_free(&w->marks); free(w->unsaid); w->unsaid = NULL;
+    buf_free(&w->words); buf_free(&w->marks); free(w->unsaid); w->unsaid = NULL; free(s->show); s->show = NULL;
     return s->began;
 }
 int reply_say(unsigned run, const char *text) { struct telling w = { .run = run, .screen = 1 }; return tell_end(&w, text, "", 0, NULL); }

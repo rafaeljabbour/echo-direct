@@ -74,7 +74,7 @@
 #define ASKS 5                              /* questions of the AI that open the microphone in a row, without a wake word between: a TV answers them all */
 #define PAUSE 30                            /* 10 ms frames without the talker after which the words so far are found out: mostly it was the end already (early_words) */
 #define AHEAD 100                           /* so many before the pause that ends the request, where that is a longer one ("Take your time"): no try is spent on each pause of somebody who makes many */
-#define GOES_ON 200                         /* such frames while an answer is begun that nobody has noticed yet: then the request ends, and the answer goes on being made (run_sure) */
+#define GOES_ON 200                         /* such frames while an answer is begun of which nothing can be played yet: then the request ends, and the answer goes on being made (run_sure) */
 #define PAUSE_MAX 125                       /* such frames that end a request, whether its words are there or not (listen_on; micend.c's relaxed pause) */
 #define EARLY 3                             /* times in one request: somebody who thinks aloud pauses often */
 #define EARLY_MS 1500                       /* a computer at home that needs longer is left alone until the request is over: it may go on with words that nobody wants any more */
@@ -554,10 +554,21 @@ int run_sure(void)
     int go = unsure.run == run_gen && job == JOB_ANSWER && early_good();
     early_on = 0;
     if (go) { job = JOB_NONE; run_pace.last = last_word; buf_free(&mic); core_mic_off(); if (core_state() == LISTENING) core_set_state(THINKING); go = words_go(unsure.run, unsure.words); }      /* (as the worker takes a request) */
-    else if (unsure.run == run_gen) stop_set(&stop_run, 1);
+    if (!go && unsure.run == run_gen) stop_set(&stop_run, 1);      /* (what is under way for it ends: the AI, the voice) */
     pthread_mutex_unlock(&core_lock);
     unsure.is = go ? 0 : -1;
     return go;
+}
+int run_open(void) { return unsure.is > 0; }
+int run_paused(void)
+{
+    if (unsure.is <= 0) return !unsure.is;
+    pthread_mutex_lock(&core_lock);
+    const int mode = core_end_of_request(-1), hold = micend_hold_ms(mode ? mode : MICEND_NORMAL) / 10;      /* (off: in direct mode the usual one, main.c mic_begin) */
+    while (unsure.run == run_gen && mic_open && early_good() && core_talker_quiet() < hold) { struct timespec t = mono_in(20); pthread_cond_timedwait(&wake_worker, &core_lock, &t); }
+    const int on = unsure.run == run_gen && early_good();
+    pthread_mutex_unlock(&core_lock);
+    return on;
 }
 
 /* ---------------------------------------------------------------- the worker */
@@ -652,19 +663,25 @@ static void answer(unsigned run, const int16_t *pcm, size_t n, int word, int kno
     conf_str(route, "title", "that AI", name, sizeof name);
     LOGT(LOG_REQUESTS, "direct: asking %s\n", name);
     speaker = route; early_open();
-    struct buf did = { 0 }; struct telling w = { .run = run, .screen = 1 }; char *a = ask_think(route, q, FOR_TURN, &did, &w, &t);
-    if (!run_sure()) { LOGT(LOG_REQUESTS, "direct: the answer that was begun at the pause is dropped: the request was not over\n"); buf_free(&did); free(a); return; }
-    talks_to(name);
-    int on = mine(run);
+    struct buf did = { 0 }; struct telling w = { .run = run, .screen = 1 }; char *a = ask_think(route, q, FOR_TURN, &did, &w, &t), *heard = NULL;
+    /* Of an answer begun at a pause the voice is asked while the microphone is still open, and its first sound ends the request (speech_data): until there is
+     * something to play nobody waits for the talker.  That there is no answer ends it here */
+    const int gone = !a && !run_sure(), on = !gone && mine(run);
     if (on) { health_noted(t, name); did_go((struct use){ "ai", route }, t, 0); }
     if (on && !a) {
         size_t k = did.n ? strlen(own_say(sorry, OWN_MAX, OWN_HALF_DONE, NULL, NULL)) : 0;
         if (k) sorry[k++] = ' ';
         own_say(sorry + k, sizeof sorry - k, failed_as(t, tell_began(&w)), name, NULL);
     }
-    char *heard = NULL; const int some = tell_began(&w);
+    const int some = tell_began(&w); w.over |= gone;
+    const int said = tell_end(&w, a, on ? sorry : "", a && follow < ASKS, &heard);
+    if (!run_sure()) {                      /* (also a voice that gave no sound ends it) */
+        LOGT(LOG_REQUESTS, "direct: the answer that was begun at the pause is dropped: the request was not over\n");
+        buf_free(&did); free(heard); free(a); return;
+    }
+    talks_to(name);
     if (a || some) use_id_of((struct use){ "ai", route }, asker);
-    if (!tell_end(&w, a, on ? sorry : "", a && follow < ASKS, &heard) && on) failed(run);
+    if (!said && on) failed(run);
     if (did.n || some || (on && a)) spoke(q, did.bad ? NULL : did.p, heard ? heard : "", at_home(route));
     counted(name, a || some, on ? t : T_CUT, &w);        /* also one that nobody waited for: it was asked.  (Not before it is said: it is flash) */
     buf_free(&did); free(heard); free(a);

@@ -329,7 +329,7 @@ def main():
         s = talk()
         if WHICH == "openai": room(True); until(lambda: s.talking, "the request"); room(False); until(lambda: not s.talking, "its end")
         s.heard("Dim the lamp."); c = house["calls"]; s.tool((names[-1].replace("lamp", "wait"), {})); until(lambda: house["calls"] > c, "a tool that takes long"); m = ended(); proc.send_signal(signal.SIGUSR2); over(s, "the button", m)
-        ask("Buddy, is it dim?"); until(lambda: spoken(), "in turns"); talk_ = json.loads(next(x for p, x in seen if p.endswith("completions")))["messages"]; i = next((i for i, x in enumerate(talk_) if x["content"] == "Dim the lamp."), 0)
+        ask("Buddy, is it dim?"); until(lambda: spoken() and text().rpartition("state: ")[2].startswith("speaking"), "in turns"); talk_ = json.loads(next(x for p, x in seen if p.endswith("completions")))["messages"]; i = next((i for i, x in enumerate(talk_) if x["content"] == "Dim the lamp."), 0)
         assert i and talk_[i + 1]["tool_calls"][0]["function"]["name"].endswith("__wait") and "may have been done or not" in talk_[i + 2]["content"] and "interrupted" in talk_[i + 3]["content"], talk_
         s = talk(); about = s.setup()[0]; assert '"your_tools":[{"name":' in about and "__wait" in about, about; m = ended(); proc.send_signal(signal.SIGUSR2); over(s, "the button", m)
         print("ok   ended while a tool still ran, with nothing said: what was asked for and begun is remembered all the same, in turns and live")

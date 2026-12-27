@@ -13,17 +13,18 @@ void peers_node(const char *name, char node[64]);       /* the Echo that peers_n
 /* TEXT said aloud at the Echo NAME, NULL: at all others.  What the AI is told of it, as JSON.  L: the question's limit */
 #define PEERS_TEXT 300                      /* bytes */
 void peers_say(const char *name, const char *text, const struct limit *l, struct buf *b);
-/* TOOL with the arguments ARGS (of J) done at the Echo NAME; into B what it tells of it, or {"error"}.  SPEAKS: the version of the exchange that
+/* TOOL with the arguments ARGS (of J) done at the Echo NAME, for an AI at HOME or not; into B what it tells of it, or {"error"}.  SPEAKS: the version of the exchange that
  * the request needs, 0 any; an Echo of an earlier one is not asked: it would do something else.  2 (PEERS_SPEAK): days as a list, and one that is gone known by its mark */
 #define PEERS_SPEAK 2
-void peers_tool(const char *name, const char *tool, const struct json *j, int args, int speaks, const struct limit *l, struct buf *b);
+void peers_tool(const char *name, const char *tool, const struct json *j, int args, int speaks, int home, const struct limit *l, struct buf *b);
 /* The same at all others, at the same time as it was made here: into B a member ",<name>: what it tells" for each */
-void peers_tool_all(const char *tool, const struct json *j, int args, const struct limit *l, struct buf *b);
-/* The Echos that heard the last wake word too; what was asked with it, done and answered here goes to them: the next question may be theirs */
+void peers_tool_all(const char *tool, const struct json *j, int args, int home, const struct limit *l, struct buf *b);
+/* The Echos that heard the last wake word too; what was asked with it, done and answered here goes to them: the next question may be theirs.  HOME: it was said to an
+ * AI at home, and theirs in the cloud do not get it */
 #define PEERS 16
 struct peers { int n; char node[PEERS][64]; };
 void peers_heard(struct peers *near);
-void peers_turn(const struct peers *near, const char *q, const char *did, const char *a);
+void peers_turn(const struct peers *near, const char *q, const char *did, const char *a, int home);
 void peers_give(const char *settings, struct buf *b);  /* direct.json for all others, sealed; {"copied_to": [names], "not_copied_to": [{"echo", "why"}]} */
 /* Another Echo's request (web.c /api/direct-peer): 0, or -1: not from our network, or an old one.  KEEP saves the settings it sends (direct_take) */
 int  peers_answer(const char *body, struct buf *out, int (*keep)(const char *json, char *err, size_t cap));

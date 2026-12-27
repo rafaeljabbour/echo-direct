@@ -255,14 +255,26 @@ static void counted(const char *name, int told, enum trouble t, const struct tel
     usage_asked(told ? name : NULL, told ? run_pace.first : 0, run_pace.late, part_names[part], t && t != T_CUT ? troubles[t].id : NULL);
 }
 
-/* A question of somebody here (no routine), kept in all three memories */
-static struct peers near, live_near;        /* the Echos that heard this conversation's wake word as well: the worker's, and those of the live one */
-static void spoke_near(const struct peers *who, const char *q, const char *did, const char *a) { talk_remember(q, did, a); past_add(q, a); peers_turn(who, q, did, a); learn_from(q); }
-static void spoke(const char *q, const char *did, const char *a) { spoke_near(&near, q, did, a); }
-static void spoke_live(const char *q, const char *did, const char *a) { spoke_near(&live_near, q, did, a); }
+/* A question of somebody here (no routine), kept in all three memories.  HOME: it was said to an AI at home, and each of them keeps that with it (talk_may).  What is
+ * noticed of it would be a note, and notes go to every AI: so nobody looks through it while one of them is in the cloud */
+static struct peers near, live_near; static int live_home;      /* the Echos that heard this conversation's wake word as well: the worker's, and those of the live one; that one's service is at home */
+static int all_home(void)
+{
+    const int mine = conf_need(); int all = conf.t != NULL;
+    if (all) JSON_EACH(&conf, json_get(&conf, 0, "routes"), r) all &= at_home(r);
+    if (mine) conf_free();
+    return all;
+}
+static void spoke_near(const struct peers *who, const char *q, const char *did, const char *a, int home)
+{
+    talk_remember(q, did, a, home); past_add(q, a, home); peers_turn(who, q, did, a, home);
+    if (talk_may(home, all_home())) learn_from(q);
+}
+static void spoke(const char *q, const char *did, const char *a, int home) { spoke_near(&near, q, did, a, home); }
+static void spoke_live(const char *q, const char *did, const char *a) { spoke_near(&live_near, q, did, a, live_home); }
 
 /* A conversation is over: the AI that somebody spoke with last keeps of the people's own words what will still help in a year.  It had these turns
- * already, so nothing goes to anybody new.  Not of the answers, nor of what a tool or a web page told: nobody outside is to put something into its
+ * already, or may have them (spoke_near), so nothing goes to anybody new.  Not of the answers, nor of what a tool or a web page told: nobody outside is to put something into its
  * memory.  The worker's; a wake word ends it */
 static void learn(void)
 {
@@ -396,10 +408,10 @@ enum trouble live_as(int route, const struct names *names, void *arg)
     char service[20], url[256], key[400], name[80], place[100], hears[100], like[100]; struct buf about = { 0 };
     conf_str(entry_of(LIVE, route), "service", "", service, sizeof service); service_url(&conf, route, url, sizeof url);
     catalog_name(service, "listen", "model", hears, sizeof hears); memcpy(like, hears, sizeof like); model_lasting(url, like, HEAR, hears);
-    told_first(&about); puts_(&about, more); if (!o->try_) put_turns(&about);
+    told_first(&about); puts_(&about, more); if (!o->try_) put_turns(&about, at_home(route));
     size_t bare = about.n;
     struct live_ask a = { .service = service, .url = url, .key = service_key(route, key, sizeof key), .model = names->model, .voice = names->voice, .hears = hears, .name = conf_str(route, "title", "that AI", name, sizeof name),
-        .place = conf_str(0, "place", "", place, sizeof place), .first = o->first, .pcm = o->pcm, .n = o->n, .over = live_over, .kept = spoke_live, .lent = !spared((struct use){ "live", route }) };
+        .place = conf_str(0, "place", "", place, sizeof place), .first = o->first, .pcm = o->pcm, .n = o->n, .over = live_over, .kept = spoke_live, .lent = !spared((struct use){ "live", route }), .home = at_home(route) };
     for (;;) {
         if (a.lent) mcp_about(&about, stopper);
         a.about = about.p ? about.p : "";
@@ -426,7 +438,7 @@ static void go_live(unsigned run, int route, const char *first, const int16_t *p
     char name[80], sorry[SORRY];
     conf_str(route, "title", "that AI", name, sizeof name);
     run_colour(run, at_home(route)); talks_to(name);
-    live_near = near;
+    live_near = near; live_home = at_home(route);
     enum trouble t = with_names(LIVE, route, live_as, &(struct opening){ first, pcm, n, 0 });
     if (!t) {
         health_noted(T_NONE, name); did_go((struct use){ "live", route }, T_NONE, 0);
@@ -516,7 +528,7 @@ static void answer(unsigned run, const int16_t *pcm, size_t n, int word, int kno
     char *heard = NULL; const int some = tell_began(&w);
     if (a || some) use_id_of((struct use){ "ai", route }, asker);
     if (!tell_end(&w, a, on ? sorry : "", a && follow < ASKS, &heard) && on) failed(run);
-    if (did.n || some || (on && a)) spoke(q, did.bad ? NULL : did.p, heard ? heard : "");
+    if (did.n || some || (on && a)) spoke(q, did.bad ? NULL : did.p, heard ? heard : "", at_home(route));
     counted(name, a || some, on ? t : T_CUT, &w);        /* also one that nobody waited for: it was asked.  (Not before it is said: it is flash) */
     buf_free(&did); free(heard); free(a);
 }
@@ -537,13 +549,14 @@ static void live_over(const char *name, long seconds, const struct fault *f)
     own_say(words, sizeof words, failed_as(t, 1), name, NULL);
     plans_say(ITEM_NOTE, words);
 }
-/* A routine: its WORDS as a question to the AI they name, else the usual one.  1: done with, also when the AI failed;
- * *ALOUD 0: there were words for it, and no voice said them */
-static int carry_out(unsigned run, const char *words, int *aloud)
+/* A routine: its WORDS as a question to the AI they name, else the usual one.  HOME: they come from an AI at home, and go to the first one at home where that one is not
+ * (talk_may).  1: done with, also when the AI failed; *ALOUD 0: there were words for it, and no voice said them */
+static int carry_out(unsigned run, const char *words, int home, int *aloud)
 {
     char name[80], sorry[SORRY + 640] = "", whole[640]; const char *q; enum trouble t; struct buf did = { 0 };
     int route = route_of(words, json_first(&conf, json_get(&conf, 0, "routes")), &q);
-    if (route < 0) return 1;
+    if (route >= 0 && !talk_may(home, at_home(route))) { route = -1; JSON_EACH(&conf, json_get(&conf, 0, "routes"), r) if (route < 0 && at_home(r)) route = r; }
+    if (route < 0) { fprintf(stderr, "direct: a routine is left out: no AI for it\n"); return 1; }
     question_end = limit_now() + patience(QUESTION_S);
     mcp_fresh(&conf); models_look(0); peers_fresh(1); conf_str(route, "title", "that AI", name, sizeof name);
     LOGT(LOG_REQUESTS, "direct: a routine, asking %s\n", name);
@@ -557,7 +570,7 @@ static int carry_out(unsigned run, const char *words, int *aloud)
     }
     char *heard = NULL;
     if (on || some) *aloud = tell_end(&w, a, on ? sorry : "", 0, &heard) || !mine(run) || (a && !*a);
-    if (did.n || some || (on && a)) talk_remember(q, did.bad ? NULL : did.p, heard ? heard : "");
+    if (did.n || some || (on && a)) talk_remember(q, did.bad ? NULL : did.p, heard ? heard : "", at_home(route));
     counted(name, a || some, on ? t : T_CUT, &w);
     early_drop(); buf_free(&did); free(heard); free(a);
     return over;
@@ -585,7 +598,7 @@ static int name_first(const struct buf *pcm)
 }
 static void remind(void)
 {
-    char words[900]; enum item_kind kind; int n = plans_next(words, sizeof words, &kind);
+    char words[900]; enum item_kind kind; int home, n = plans_next(words, sizeof words, &kind, &home);
     pthread_mutex_lock(&core_lock);
     unsigned run = run_gen; int go = n && at_rest();
     if (go) { stop_set(&stop_run, 0); own_words = 1; screen_words(SCREEN_WORDS_RUN, NULL); }
@@ -593,7 +606,7 @@ static void remind(void)
     if (!go) return;
     int none = conf_load();
     int aloud = 1;
-    if (!none && kind == ITEM_ROUTINE) { if (carry_out(run, words, &aloud)) plans_said(n, aloud); return; }
+    if (!none && kind == ITEM_ROUTINE) { if (carry_out(run, words, home, &aloud)) plans_said(n, aloud); return; }
     aloud = !none && reply_say(run, words);
     if (aloud || mine(run)) plans_said(n, aloud);       /* else a request came first: after it */
 }

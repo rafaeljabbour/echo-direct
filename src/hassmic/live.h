@@ -22,7 +22,7 @@
  * Both on a thread of live.c's without a lock.  All is copied */
 struct live_ask {
     const char *service, *url, *key, *model, *voice, *hears, *name, *about, *place, *first;
-    int lent; const int16_t *pcm; size_t n;
+    int lent, home; const int16_t *pcm; size_t n;       /* home: the service is at home (direct_talk.h talk_may) */
     void (*over)(const char *name, long seconds, const struct fault *f);
     void (*kept)(const char *q, const char *did, const char *a);
 };

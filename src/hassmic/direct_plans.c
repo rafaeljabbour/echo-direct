@@ -63,7 +63,7 @@ static const struct kind { const char *name; int rings, ring_s, on_s, late_s, ti
 };
 /* DAYS: it comes again on these, a bit each, 0 not; at MINUTE of the day, which DUE is not on a day whose clocks skip it.  SNOOZED: rings then
  * instead, 0 not; DUE stays, for the next day.  BEGAN: when its ring did, 0 not yet.  RINGS: main.c has it now (not saved) */
-struct item { int number; enum item_kind kind; int days, minute; unsigned total; time_t due, snoozed, began; int rings; char text[400]; };       /* alerts and notes have numbers below 0, and are due at 0 */
+struct item { int number; enum item_kind kind; int days, minute; unsigned total; time_t due, snoozed, began; int rings, home; char text[400]; };       /* alerts and notes have numbers below 0, and are due at 0.  home: set through an AI at home (talk_may) */
 static struct item items[ITEMS_MAX + ASIDE_MAX]; static int nitems, last_number, last_aside, loaded;     /* items_lock; core_lock may be taken under it, never the other way */
 static pthread_mutex_t items_lock = PTHREAD_MUTEX_INITIALIZER;
 static struct plans_hooks hook;
@@ -83,7 +83,7 @@ static int save(void)
     for (int i = 0; i < nitems; i++) {
         struct item *t = &items[i];
         if (!own(t)) continue;
-        putf(&b, "%s\n{\"number\":%d,\"reminder\":%d,\"days\":%d,\"minute\":%d,\"total\":%u,\"due\":%lld,\"snoozed\":%lld,\"began\":%lld,\"text\":", n++ ? "," : "", t->number, t->kind, t->days, t->minute, t->total, (long long)t->due, (long long)t->snoozed, (long long)t->began);
+        putf(&b, "%s\n{\"number\":%d,\"reminder\":%d,\"days\":%d,\"minute\":%d,\"total\":%u,\"due\":%lld,\"snoozed\":%lld,\"began\":%lld,\"home\":%d,\"text\":", n++ ? "," : "", t->number, t->kind, t->days, t->minute, t->total, (long long)t->due, (long long)t->snoozed, (long long)t->began, t->home);
         put_json(&b, t->text); puts_(&b, "}");
     }
     puts_(&b, "]\n"); path(p, sizeof p);
@@ -102,7 +102,7 @@ static void load(void)
             struct item *i = &items[nitems];
             if (owns() == ITEMS_MAX) break;
             memset(i, 0, sizeof *i); i->number = (int)json_int(&j, json_get(&j, k, "number"), 0); int kind = (int)json_int(&j, json_get(&j, k, "reminder"), 0); i->kind = kind >= 0 && kind < (int)(sizeof kinds / sizeof *kinds) && kinds[kind].name ? (enum item_kind)kind : ITEM_REMINDER;
-            i->total = (unsigned)json_int(&j, json_get(&j, k, "total"), 0);
+            i->total = (unsigned)json_int(&j, json_get(&j, k, "total"), 0); i->home = json_int(&j, json_get(&j, k, "home"), 0) != 0;
             i->due = (time_t)json_int(&j, json_get(&j, k, "due"), 0); json_str(&j, json_get(&j, k, "text"), i->text, sizeof i->text);
             if (i->number <= 0 || i->due <= 0) continue;
             struct tm tm; local_time(i->due, &tm); i->snoozed = (time_t)json_int(&j, json_get(&j, k, "snoozed"), 0); i->began = (time_t)json_int(&j, json_get(&j, k, "began"), 0);
@@ -268,14 +268,14 @@ void plans_say(enum item_kind kind, const char *text)
     *t = (struct item){ .number = --last_aside, .kind = kind }; snprintf(t->text, sizeof t->text, "%s", text);
     pthread_mutex_unlock(&items_lock);
 }
-int plans_next(char *words, size_t cap, enum item_kind *kind)
+int plans_next(char *words, size_t cap, enum item_kind *kind, int *home)
 {
     const struct item *t = NULL; time_t now = time(NULL); int n = 0;
     pthread_mutex_lock(&items_lock);
     for (int i = 0; i < nitems; i++) if (to_say(&items[i], now) && (!t || at(&items[i]) < at(t))) t = &items[i];
     if (t) {
         char then[40]; struct tm tm; local_time(at(t), &tm); strftime(then, sizeof then, "%H:%M", &tm); const struct kind *k = &kinds[t->kind];
-        n = t->number; *kind = t->kind; if (k->words) own_say(words, cap, k->words, k->timed ? then : t->text, NULL); else snprintf(words, cap, "%s", t->text);
+        n = t->number; *kind = t->kind; *home = t->home; if (k->words) own_say(words, cap, k->words, k->timed ? then : t->text, NULL); else snprintf(words, cap, "%s", t->text);
     }
     pthread_mutex_unlock(&items_lock);
     return n;
@@ -397,17 +397,17 @@ static const char *time_of(const struct json *j, int a, struct item *t)
     if (t->days && (t->due <= now || !(t->days >> tm.tm_wday & 1))) t->due = following(t, now);
     return NULL;
 }
-static void set(const struct json *j, int a, enum item_kind kind, struct buf *b)     /* all that has a time of day */
+static void set(const struct json *j, int a, enum item_kind kind, int home, struct buf *b)     /* all that has a time of day */
 {
-    struct item t = { .kind = kind }; const char *why;
+    struct item t = { .kind = kind, .home = home }; const char *why;
     text_of(j, json_get(j, a, kind == ITEM_ALARM ? "label" : "text"), t.text, kind == ITEM_ALARM ? 60 : sizeof t.text);
     if (kind != ITEM_ALARM && !t.text[strspn(t.text, " ")]) { no(b, "what should be said?"); return; }
     if (kind == ITEM_REMINDER && json_bool(j, json_get(j, a, "carry_out"), 0)) t.kind = ITEM_ROUTINE;
     if ((why = time_of(j, a, &t))) { no(b, why); return; }
     if (add(&t, b)) { putf(b, "{\"set\":true,\"number\":%d,\"repeat\":", t.number); again(b, t.days); puts_(b, ",\"at\":"); when(b, t.due); others(&t, b); }
 }
-void plans_reminder(const struct json *j, int a, struct buf *b) { set(j, a, ITEM_REMINDER, b); }
-void plans_alarm(const struct json *j, int a, struct buf *b) { set(j, a, ITEM_ALARM, b); }
+void plans_reminder(const struct json *j, int a, int home, struct buf *b) { set(j, a, ITEM_REMINDER, home, b); }
+void plans_alarm(const struct json *j, int a, struct buf *b) { set(j, a, ITEM_ALARM, 0, b); }
 void plans_list(struct buf *b)
 {
     pthread_mutex_lock(&items_lock); puts_(b, "{\"timers_and_reminders\":"); list_put(b, NULL, 0); puts_(b, "}"); pthread_mutex_unlock(&items_lock);
@@ -425,7 +425,7 @@ static const char *changed(const struct json *j, int a, struct item *t)
     t->total = (unsigned)(s >= 0 ? left + by : (long long)t->total + by > left + by ? (long long)t->total + by : left + by); t->due = now + (time_t)(left + by);
     return NULL;
 }
-void plans_change(const struct json *j, int a, struct buf *b)
+void plans_change(const struct json *j, int a, int home, struct buf *b)
 {
     char kind[12]; int number = (int)json_int(j, json_get(j, a, "number"), 0), fits = 0, i = -1; const char *why;
     json_str(j, json_get(j, a, "kind"), kind, sizeof kind);
@@ -437,7 +437,7 @@ void plans_change(const struct json *j, int a, struct buf *b)
         struct item t = items[i], old = t;
         if ((why = changed(j, a, &t))) no(b, why);
         else {
-            char id[24]; item_id(&t, id); t.rings = 0; t.began = 0; items[i] = t;
+            char id[24]; item_id(&t, id); t.rings = 0; t.began = 0; if (given(j, a, "text") >= 0) t.home = home; items[i] = t;
             if (save()) { items[i] = old; no(b, "it could not be saved"); }
             else {
                 if (old.rings) { pthread_mutex_lock(&core_lock); core_timer_cancelled(id); pthread_mutex_unlock(&core_lock); }
@@ -455,8 +455,8 @@ int plans_page(const char *args, char *err, size_t cap)
     struct json j = { 0 }, r = { 0 }; struct buf b = { 0 }; int rc = -1;
     snprintf(err, cap, "bad request");
     if (!json_parse(&j, args, strlen(args)) && json_type(&j, 0) == J_OBJ) {
-        if (json_get(&j, 0, "number") >= 0) plans_change(&j, 0, &b);
-        else set(&j, 0, json_bool(&j, json_get(&j, 0, "alarm"), 0) ? ITEM_ALARM : ITEM_REMINDER, &b);
+        if (json_get(&j, 0, "number") >= 0) plans_change(&j, 0, 0, &b);
+        else set(&j, 0, json_bool(&j, json_get(&j, 0, "alarm"), 0) ? ITEM_ALARM : ITEM_REMINDER, 0, &b);
         if (!b.bad && !json_parse(&r, b.p, b.n)) { int e = json_get(&r, 0, "error"); if (e < 0) { err[0] = 0; rc = 0; } else json_str(&r, e, err, cap); }
     }
     json_free(&j); json_free(&r); buf_free(&b);

@@ -25,12 +25,13 @@ static void used(struct buf *talk, const struct ai_use *u, int n) { for (int i =
 static void told(struct buf *talk, const struct ai_use *u, int n) { for (int i = 0; i < n; i++) putf(talk, "[%s told %s]", u[i].id, u[i].told); }
 static const struct ai_way way = { .used = used, .told = told };
 
-static const char *all(void) { static struct buf b; b.n = 0; if (b.p) b.p[0] = 0; put_turns(&b); return b.p ? b.p : ""; }
+static const char *for_ai(int home) { static struct buf b; b.n = 0; if (b.p) b.p[0] = 0; put_turns(&b, home); return b.p ? b.p : ""; }
+static const char *all(void) { return for_ai(1); }
 static void ask(int i, size_t did)           /* a turn with so many bytes of what a tool told */
 {
     char q[40], *d = malloc(did + 1); snprintf(q, sizeof q, "question %d", i);
     memset(d, 'd', did); d[did] = 0; if (did >= 2) d[0] = d[did - 1] = '"';
-    talk_remember(q, d, "An answer."); free(d);
+    talk_remember(q, d, "An answer.", 0); free(d);
 }
 
 int main(void)
@@ -38,19 +39,27 @@ int main(void)
     struct buf talk = { 0 }, done = { 0 }, words = { 0 }; char name[80]; int n; volatile int stop = 0;
 
     /* a turn is one once something was said or done, and neither side of it is empty */
-    talk_remember("What?", NULL, ""); talk_remember("What?", "", ""); CHECK(!turns && !all()[0]);
-    talk_remember("", NULL, "Hello."); CHECK(turns == 1 && !strcmp(turn[0].q, "(not understood)") && !turn[0].did[0]);
-    direct_turn("Lights on", "{\"name\":\"light\",\"args\":{\"on\":true},\"told\":\"done\"}", ""); CHECK(turns == 2 && !strcmp(turn[1].a, "(interrupted before anything was said)"));
+    talk_remember("What?", NULL, "", 0); talk_remember("What?", "", "", 0); CHECK(!turns && !all()[0]);
+    talk_remember("", NULL, "Hello.", 0); CHECK(turns == 1 && !strcmp(turn[0].q, "(not understood)") && !turn[0].did[0]);
+    direct_turn("Lights on", "{\"name\":\"light\",\"args\":{\"on\":true},\"told\":\"done\"}", "", 0); CHECK(turns == 2 && !strcmp(turn[1].a, "(interrupted before anything was said)"));
     CHECK(strstr(all(), "[{\"user\":\"(not understood)\",\"you\":\"Hello.\"},{\"user\":\"Lights on\",\"you\":\"(interrupted before anything was said)\",\"your_tools\":[{\"name\":\"light\",\"args\":{\"on\":true},\"told\":\"done\"}]}]"));
 
     /* for an AI: its turns with what it did where it takes tools, then the question and what was done for it already */
     puts_(&done, "{\"name\":\"clock\",\"args\":{},\"told\":\"noon\"}");
-    CHECK(begin_talk(&talk, &way, 1, 1, "And now?", &done) == 1);
+    CHECK(begin_talk(&talk, &way, 1, 1, 1, "And now?", &done) == 1);
     CHECK(!strcmp(talk.p, "<user:(not understood)><assistant:Hello.><user:Lights on>[past01000 asks light {\"on\":true}][past01000 told done]<assistant:(interrupted before anything was said)>"
                           "<user:And now?>[past20000 asks clock {}][past20000 told noon]"));
-    CHECK(begin_talk(&talk, &way, 1, 0, "And now?", &done) == 1 && !strcmp(talk.p, "<user:(not understood)><assistant:Hello.><user:Lights on><assistant:(interrupted before anything was said)><user:And now?>"));
-    CHECK(begin_talk(&talk, &way, 0, 1, "And now?", &done) == 0 && !strcmp(talk.p, "<user:And now?>[past20000 asks clock {}][past20000 told noon]"));
-    talk_forget(); CHECK(!turns && !all()[0] && begin_talk(&talk, &way, 1, 1, "And now?", &done) == 0);
+    CHECK(begin_talk(&talk, &way, 1, 1, 0, "And now?", &done) == 1 && !strcmp(talk.p, "<user:(not understood)><assistant:Hello.><user:Lights on><assistant:(interrupted before anything was said)><user:And now?>"));
+    CHECK(begin_talk(&talk, &way, 0, 1, 1, "And now?", &done) == 0 && !strcmp(talk.p, "<user:And now?>[past20000 asks clock {}][past20000 told noon]"));
+    talk_forget(); CHECK(!turns && !all()[0] && begin_talk(&talk, &way, 1, 1, 1, "And now?", &done) == 0);
+
+    /* what was said to an AI at home goes to an AI at home only: as the turns before a question, and as those a live conversation is told */
+    talk_remember("My test came back positive", NULL, "I am sorry.", 1); talk_remember("What time is it?", NULL, "Noon.", 0);
+    CHECK(begin_talk(&talk, &way, 1, 0, 0, "And now?", &done) == 1 && !strcmp(talk.p, "<user:What time is it?><assistant:Noon.><user:And now?>"));
+    CHECK(begin_talk(&talk, &way, 1, 1, 0, "And now?", &done) == 1 && strstr(talk.p, "positive") && strstr(talk.p, "Noon."));
+    CHECK(!strstr(for_ai(0), "positive") && strstr(for_ai(0), "[{\"user\":\"What time is it?\"") && strstr(all(), "positive"));
+    talk_forget(); talk_remember("My test came back positive", NULL, "I am sorry.", 1); CHECK(begin_talk(&talk, &way, 1, 0, 0, "And now?", &done) == 0 && !for_ai(0)[0]);
+    talk_forget();
 
     /* 20 turns: the oldest go */
     for (int i = 0; i < 25; i++) ask(i, 0);
@@ -61,12 +70,12 @@ int main(void)
     ask(4, 40000); CHECK(turns == 1 && !strcmp(turn[0].q, "question 4"));
     ask(5, 10); CHECK(turns == 1 && !strcmp(turn[0].q, "question 5"));
     /* five minutes after the last one all are gone; until then each new one keeps the others */
-    ahead += 200; ask(6, 0); ahead += 290; CHECK(begin_talk(&talk, &way, 1, 0, "Still?", &done) == 1 && turns == 2);
-    ahead += 20; CHECK(begin_talk(&talk, &way, 1, 0, "Still?", &done) == 0 && !turns && !all()[0]);
+    ahead += 200; ask(6, 0); ahead += 290; CHECK(begin_talk(&talk, &way, 1, 1, 0, "Still?", &done) == 1 && turns == 2);
+    ahead += 20; CHECK(begin_talk(&talk, &way, 1, 1, 0, "Still?", &done) == 0 && !turns && !all()[0]);
 
     /* a live conversation gets the beginning of a long answer, cut between two letters and not within one */
     char a[1200]; memset(a, 'a', sizeof a); a[sizeof a - 1] = 0; memcpy(a + 998, "\xc3\xa9", 2);
-    talk_remember("Tell me a story", NULL, a); const char *t = strstr(all(), "\"you\":\""); CHECK(t && strspn(t + 7, "a") == 998 && t[7 + 998] == '"');
+    talk_remember("Tell me a story", NULL, a, 0); const char *t = strstr(all(), "\"you\":\""); CHECK(t && strspn(t + 7, "a") == 998 && t[7 + 998] == '"');
     talk_forget();
 
     /* people's words wait where the user wants that, and for five minutes after the last of them */

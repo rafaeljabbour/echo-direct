@@ -9,7 +9,7 @@
  *   {"to": node, "at": unix time, "speaks": PEERS_SPEAK, "do": "room"} -> {"room": the note on its settings page, "" for none, "speaks", and shared_sum() of each thing they share}
  *   {... "do": "notes", "notes": shared_give() of some}       -> {"notes": shared_give() of all}; the same with "lists"; without what is gone to one that does not speak 2
  *   {... "do": "say", "from": room or "", "text": ...}        -> {"said": true} or {"no": why not}
- *   {... "do": "tool", "name": ..., "args": {...}}            -> {"told": what the tool told, as JSON} or {"no": why not}
+ *   {... "do": "tool", "name": ..., "args": {...}}            -> {"told": what the tool told, as JSON} or {"no": why not}; "home": true where an AI at home asks, as in a turn that was said to one
  *   {... "do": "turn", "q": ..., "did": [...], "a": ...}     -> {"known": true}: a question whose wake word both heard and the asking one answered
  *   {... "do": "take", "settings": direct.json, keys and all, "calendars": calendars_give(), "phone": phone_give(), "certs": certs_give()} -> {"taken": true} or {"no": why not} */
 #include "direct_peers.h"
@@ -224,16 +224,16 @@ void peers_say(const char *name, const char *text, const struct limit *l, struct
     puts_(&q, "\"do\":\"say\",\"from\":"); put_json(&q, room); puts_(&q, ",\"text\":"); put_json(&q, text);
     tell(name, &q, l, "said_at", b); buf_free(&q);
 }
-void peers_tool_all(const char *tool, const struct json *j, int args, const struct limit *l, struct buf *b)
+void peers_tool_all(const char *tool, const struct json *j, int args, int home, const struct limit *l, struct buf *b)
 {
     struct peer p[PEERS]; int n = named(p);
-    for (int i = 0; i < n; i++) { puts_(b, ","); put_json(b, p[i].room); puts_(b, ":"); peers_tool(p[i].room, tool, j, args, 0, l, b); }
+    for (int i = 0; i < n; i++) { puts_(b, ","); put_json(b, p[i].room); puts_(b, ":"); peers_tool(p[i].room, tool, j, args, 0, home, l, b); }
 }
-void peers_tool(const char *name, const char *tool, const struct json *j, int args, int needs, const struct limit *l, struct buf *b)
+void peers_tool(const char *name, const char *tool, const struct json *j, int args, int needs, int home, const struct limit *l, struct buf *b)
 {
     char node[64], no[200], *text = NULL; const char *why = NULL; struct json r = { 0 }; struct buf q = { 0 }; peers_node(name, node);
     if (needs) { puts_(&q, "\"do\":\"room\""); if ((text = ask(node, &q, ASK_MS, l, &r, &why))) why = its_speaks(&r) < needs ? OLDER : NULL; json_free(&r); r = (struct json){ 0 }; free(text); text = NULL; q.n = 0; }
-    puts_(&q, "\"do\":\"tool\",\"name\":"); put_json(&q, tool); puts_(&q, ",\"args\":"); wire_raw(&q, j, args);
+    puts_(&q, "\"do\":\"tool\",\"name\":"); put_json(&q, tool); puts_(&q, ",\"args\":"); wire_raw(&q, j, args); if (home) puts_(&q, ",\"home\":true");
     if (!why) text = ask(node, &q, TOOL_MS, l, &r, &why);
     int told = text ? json_get(&r, 0, "told") : -1;
     if (told >= 0) wire_raw(b, &r, told);
@@ -256,12 +256,12 @@ void peers_heard(struct peers *near)
     struct peer p[PEERS]; int n = members(p); uint8_t id[8]; unsigned ip; near->n = 0;
     for (int i = 0; i < n; i++) if (!arb_member(p[i].node, id, &ip) && arb_round_claimed(id)) memcpy(near->node[near->n++], p[i].node, 64);
 }
-void peers_turn(const struct peers *near, const char *q, const char *did, const char *a)
+void peers_turn(const struct peers *near, const char *q, const char *did, const char *a, int home)
 {
     struct turn *t = near->n ? calloc(1, sizeof *t) : NULL; pthread_t th;
     if (!t) return;
     t->to = *near;
-    puts_(&t->q, "\"do\":\"turn\",\"q\":"); put_json(&t->q, q); puts_(&t->q, ",\"a\":"); put_json(&t->q, a);
+    puts_(&t->q, "\"do\":\"turn\",\"q\":"); put_json(&t->q, q); puts_(&t->q, ",\"a\":"); put_json(&t->q, a); if (home) puts_(&t->q, ",\"home\":true");
     if (did && t->q.n + strlen(did) < WEB_BODY_MAX / 2 - 400) { puts_(&t->q, ",\"did\":["); puts_(&t->q, did); puts_(&t->q, "]"); }      /* (a long one stays here: the answer says what came of it) */
     if (pthread_create(&th, NULL, give_turn, t)) { buf_free(&t->q); free(t); } else pthread_detach(th);
 }
@@ -309,7 +309,7 @@ static const char *tool_here(const struct json *j, struct buf *b)      /* NULL, 
     struct limit l = { NULL, limit_now() + TOOL_MS - 1000 }; struct buf told = { 0 }; char name[40]; const char *no = NULL;
     json_str(j, json_get(j, 0, "name"), name, sizeof name);
     if (!direct_running()) return "it answers through Home Assistant";
-    if (tools_run_asked(name, j, json_get(j, 0, "args"), &l, &told)) no = OLDER;
+    if (tools_run_asked(name, j, json_get(j, 0, "args"), json_bool(j, json_get(j, 0, "home"), 0), &l, &told)) no = OLDER;
     else { puts_(b, "{\"told\":"); puts_(b, told.p ? told.p : "{}"); puts_(b, "}"); b->bad |= told.bad; }
     buf_free(&told);
     return no;
@@ -318,7 +318,7 @@ static void turn_here(const struct json *j)
 {
     char *q = wire_string(j, json_get(j, 0, "q")), *a = wire_string(j, json_get(j, 0, "a")); struct buf did = { 0 }; int d = json_get(j, 0, "did");
     if (d >= 0 && json_type(j, d) == J_ARR) { wire_raw(&did, j, d); if (did.p && did.n > 1) did.p[did.n - 1] = 0; }
-    if (q && a && !did.bad) direct_turn(q, did.p ? did.p + 1 : NULL, a);
+    if (q && a && !did.bad) direct_turn(q, did.p ? did.p + 1 : NULL, a, json_bool(j, json_get(j, 0, "home"), 0));
     free(q); free(a); buf_free(&did);
 }
 static int take_here(const struct json *j, int (*keep)(const char *json, char *err, size_t cap), char *no, size_t cap)

@@ -42,8 +42,8 @@ class Echo:
                 if type(out) is not bytes: out = json.dumps(out).encode()
                 try: self.send_response(code); self.send_header("Content-Length", str(len(out))); self.end_headers(); self.wfile.write(out)
                 except OSError: pass
-        def serve():
-            server = ThreadingHTTPServer(("127.0.0.1", 0), Cloud); server.daemon_threads = True
+        def serve(host="127.0.0.1"):
+            server = ThreadingHTTPServer((host, 0), Cloud); server.daemon_threads = True
             if tls: safe = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); safe.load_cert_chain(tls); server.socket = safe.wrap_socket(server.socket, server_side=True)
             threading.Thread(target=server.serve_forever, daemon=True).start(); return server
         self.serve = serve; self.server = serve()

@@ -12,13 +12,13 @@ void plans_start(const struct plans_hooks *h);
  * state/ until it was said; so does a routine, which is not said but asked of the usual AI, whose answer is said; an alarm rings, and is said only when it was missed; an alert (said twice; rings when there is no voice) and a note are said first, and a restart forgets them */
 enum item_kind { ITEM_TIMER, ITEM_REMINDER, ITEM_ROUTINE, ITEM_ALARM, ITEM_ALERT, ITEM_NOTE };      /* (the first four as numbers in state/) */
 void plans_say(enum item_kind kind, const char *text);
-int  plans_next(char *words, size_t cap, enum item_kind *kind);     /* what is to be said (a routine: asked) now: its number, 0 nothing.  It stays until plans_said */
+int  plans_next(char *words, size_t cap, enum item_kind *kind, int *home);      /* what is to be said (a routine: asked) now: its number, 0 nothing.  It stays until plans_said.  *HOME: its words come from an AI at home */
 void plans_said(int number, int aloud);             /* it was; not ALOUD: there is no voice, so it rings */
-/* The tools of the AIs: the arguments A of J, what came of it into B as JSON */
+/* The tools of the AIs: the arguments A of J, what came of it into B as JSON.  HOME: the AI that gives the words is at home, and a routine of them is for such a one */
 void plans_timer(const struct json *j, int a, struct buf *b);
-void plans_reminder(const struct json *j, int a, struct buf *b);     /* or a routine */
+void plans_reminder(const struct json *j, int a, int home, struct buf *b);       /* or a routine */
 void plans_alarm(const struct json *j, int a, struct buf *b);
-void plans_change(const struct json *j, int a, struct buf *b);       /* one that is there: its time, days or words */
+void plans_change(const struct json *j, int a, int home, struct buf *b);     /* one that is there: its time, days or words */
 void plans_list(struct buf *b);
 void plans_ringing(const struct json *j, int a, struct buf *b);
 void plans_cancel_tool(const struct json *j, int a, struct buf *b);

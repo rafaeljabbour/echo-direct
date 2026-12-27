@@ -344,7 +344,7 @@ static void k_tool(int which, char *arg)    /* ARG: a tool's name, a new line, i
     if (!args) return;
     *args++ = 0;
     if (!json_parse(&a, args, strlen(args)) && json_type(&a, 0) == J_OBJ) {
-        if (which % 2) tools_run_asked(arg, &a, 0, &s, &b); else tools_run(arg, FOR_TURN | FOR_LIVE | FOR_PROGRAM | FOR_LEARNING, 1, which & 2 ? &(struct outside){ 1, "" } : NULL, &a, 0, "Springfield", &s, &b);
+        if (which % 2) tools_run_asked(arg, &a, 0, which & 4, &s, &b); else tools_run(arg, FOR_TURN | FOR_LIVE | FOR_PROGRAM | FOR_LEARNING, 1, which & 4, which & 2 ? &(struct outside){ 1, "" } : NULL, &a, 0, "Springfield", &s, &b);
         tools_did(&did, arg, &a, 0, b.p);
         if (b.p) is_json("a tool", &b, "", "");
         is_json("tools_did", &did, "[", "]");
@@ -402,11 +402,11 @@ static void k_peer_answers(int which, char *arg)
     if (json_parse(&a, arg, strlen(arg)) || json_type(&a, 0) != J_OBJ) { json_free(&a); json_parse(&a, "{}", 2); }
     if (which % 3 == 0) { peers_fresh(1); settle(); peers_names(&b); is_json("the rooms", &b, "[", "]"); }
     else if (which % 3 == 1) {
-        if (which > 5) { puts_(&b, "{\"here\":{}"); peers_tool_all("list_timers", &a, 0, &s, &b); puts_(&b, "}"); }
-        else peers_tool("echo-a", "list_timers", &a, 0, which > 2 ? PEERS_SPEAK : 0, &s, &b);
+        if (which > 5) { puts_(&b, "{\"here\":{}"); peers_tool_all("list_timers", &a, 0, 0, &s, &b); puts_(&b, "}"); }
+        else peers_tool("echo-a", "list_timers", &a, 0, which > 2 ? PEERS_SPEAK : 0, which & 1, &s, &b);
         is_json("a tool there", &b, "", "");
     }
-    else { peers_say(NULL, "Dinner is ready", &s, &b); is_json("who was told", &b, "", ""); peers_heard(&near); peers_turn(&(struct peers){ 1, { "echo-a" } }, "Who?", "{}", "Me"); }
+    else { peers_say(NULL, "Dinner is ready", &s, &b); is_json("who was told", &b, "", ""); peers_heard(&near); peers_turn(&(struct peers){ 1, { "echo-a" } }, "Who?", "{}", "Me", which & 1); }
     settle(); json_free(&a); sealed = 0;
 }
 static void k_json(int which, char *arg) { (void)which; (void)arg; }        /* (NULs are part of it: LLVMFuzzerTestOneInput) */
@@ -460,7 +460,7 @@ static void forget_all(void)
     for (struct trust t; trust_get(0, &t) && !trust_drop(t.at); ) { }
     { char e[200]; if (phone_set()) phone_save("{\"phone\":\"\"}", e, sizeof e); }
     while (calendars()) { struct buf b = { 0 }; struct json j = { 0 }; char t[300]; calendars_put(&b); if (json_parse(&j, b.p, b.n) || !json_str(&j, json_get(&j, json_first(&j, 0), "title"), t, sizeof t) || calendar_remove(t)) abort(); json_free(&j); buf_free(&b); }
-    for (int n; ; ) { char w[600]; enum item_kind k; if (!(n = plans_next(w, sizeof w, &k))) break; plans_said(n, 1); }       /* what somebody had said here */
+    for (int n; ; ) { char w[600]; enum item_kind k; int home; if (!(n = plans_next(w, sizeof w, &k, &home))) break; plans_said(n, 1); }       /* what somebody had said here */
 }
 /* D with what is to be repeated written out, in memory as large as that */
 static char *longer(const char *d, size_t n, size_t *len)

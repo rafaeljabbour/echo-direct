@@ -143,6 +143,7 @@ TESTS = [
     ("direct-serve", [PY, "tests/fake_direct_serve.py"]),
     ("direct-desk", [PY, "tests/fake_direct_desk.py"]),
     ("direct-outside", [PY, "tests/fake_direct_outside.py"]),
+    ("direct-home", [PY, "tests/fake_direct_home.py"]),
     ("direct-words", [PY, "tests/fake_direct_words.py"]),
     ("direct-live-gemini", [PY, "tests/fake_direct_live.py", "gemini"]),
     ("direct-live-openai", [PY, "tests/fake_direct_live.py", "openai"]),
@@ -186,7 +187,7 @@ DURATIONS = {
     "esphome-buttons": 17, "time": 17, "update": 17, "arb-afe": 16, "direct-alarm-0006": 16, "direct-alarm-0059": 16,
     "direct-alarm-2230": 16, "direct-alarm-2330": 16, "night": 16, "plugins-button": 16, "direct-lossy": 15,
     "plugins-ha": 14, "timer-sound": 13, "plugins-listen": 12, "talk-duplex": 12, "volumes": 12, "direct-models": 11,
-    "radio": 25, "arb-join": 10, "arb-ring": 10, "davs": 10, "direct-words": 10, "clock-step": 9, "direct-serve": 7, "direct-outside": 20,
+    "radio": 25, "arb-join": 10, "arb-ring": 10, "davs": 10, "direct-words": 10, "clock-step": 9, "direct-serve": 7, "direct-outside": 20, "direct-home": 45,
     "remote-bargein": 7, "bt-proxy": 6, "direct-update": 6, "ring-designs": 6, "ring-live-acs": 6, "ring": 5,
     "wyoming": 4, "artifacts": 2, "remote-followup": 2, "direct-page": 1, "mww-migrate": 1, "otatool": 1, "overlay": 1
 }
@@ -221,8 +222,8 @@ def other_socket(kind, host, port, backlog=4):
 
 # What a test needs of its namespace that only the namespace's root may do, done here before the caller's uid comes
 # back: an address on lo to send from one that is not on a local network (plugins-sync: a member's word from outside
-# it, which plugin_fetch.c pf_message drops; direct-outside: a calendar there)
-LO_ADDRS = {"plugins-sync": "ip addr add 198.51.100.9/32 dev lo && ", "direct-outside": "ip addr add 198.51.100.9/32 dev lo && ",
+# it, which plugin_fetch.c pf_message drops; direct-outside: a calendar there; direct-home: an AI there)
+LO_ADDRS = {"plugins-sync": "ip addr add 198.51.100.9/32 dev lo && ", "direct-outside": "ip addr add 198.51.100.9/32 dev lo && ", "direct-home": "ip addr add 198.51.100.9/32 dev lo && ",
             "direct-desk": "ip addr add 192.168.250.1/32 dev lo && ",      # a home network with one address in it, the Echo's: the desk's setup looks at every address of it
             # PTP's ports, 319 and 320, for the caller's uid: root's launcher binds them on an Echo, here
             # plugrun-host does as the caller again (the sysctl is the namespace's own)

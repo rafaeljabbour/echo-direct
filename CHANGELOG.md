@@ -2,6 +2,12 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-27 — What you say to an AI at home stays at home
+
+- **An AI in the cloud no longer gets what you said to an AI on a server of your own.** With both set up, the cloud one was sent the last minutes of that conversation with its next question,
+  looked through it afterwards for things to remember, could find it in the past conversations, and carried out the routines set there. Now only an AI at home gets any of it.
+  The price: while one of your AIs is in the cloud, nothing is noticed by itself in a conversation with the one at home. What you ask to be remembered still goes to every AI.
+
 ## 2026-12-27 — A coding agent is connected with one line
 
 - **AI > Coding agents > Connect a coding agent… gives one line to paste into a terminal, and that is the setup.** No copy of the repository, no token and no address to carry, no

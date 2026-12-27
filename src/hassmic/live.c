@@ -61,7 +61,7 @@ static struct {
     char said[3000]; int voiced, cut; unsigned part_of; size_t said_at; long long part, part_in;     /* what the AI says: see live_said */
     char words[400]; long long words_at; int words_new, words_done;      /* what the user said; not looked at yet; the AI answers it already */
     int leaving, bye; long long leave_by;
-    int lent;                                           /* it was given the connected services' tools too */
+    int lent, home;                                     /* it was given the connected services' tools too; its service is at home */
     struct job *job; int jobs, given, busy; volatile int job_stop;     /* given: how many of them may run, whole batches */
 } s;
 static char job_now[100];                               /* mu: the tool that runs */
@@ -454,7 +454,7 @@ static int run_tool(const struct job *j, const struct outside *read, const struc
     else {
         /* the conversation may end while it runs, and what was said and done is kept at once then (keep) */
         long at = did(j, &a, "{\"error\":\"the conversation ended meanwhile: it may have been done or not\"}", -1);
-        outside = tools_run(j->name, FOR_LIVE, s.lent, read, &a, 0, s.place, l, out);
+        outside = tools_run(j->name, FOR_LIVE, s.lent, s.home, read, &a, 0, s.place, l, out);
         did(j, &a, out->p, at);
     }
     if (out->bad || !out->n) { buf_free(out); puts_(out, "{\"error\":\"no memory\"}"); }
@@ -610,7 +610,7 @@ static int take(const struct live_ask *a, struct fault *f)
     else if (!(s.mic = malloc(MIC_MAX * 2))) { reset(); rc = fault_is(f, 503, "no memory"); }
     else {
         s.phase = SETUP; s.id++; s.sv = sv; s.over = a->over; s.kept = a->kept; s.ws.fd = -1;
-        snprintf(s.name, sizeof s.name, "%s", a->name); snprintf(s.place, sizeof s.place, "%s", a->place); snprintf(s.key, sizeof s.key, "%s", a->key);
+        snprintf(s.name, sizeof s.name, "%s", a->name); snprintf(s.place, sizeof s.place, "%s", a->place); s.home = a->home; snprintf(s.key, sizeof s.key, "%s", a->key);
         rate_init(&mic_rate, RATE, sv->rate_in); rate_init(&play_rate, sv->rate_out, RATE);
     }
     pthread_mutex_unlock(&mu);

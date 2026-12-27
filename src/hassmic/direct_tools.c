@@ -54,6 +54,7 @@
 #define OTHERS "%s"                         /* in PARAMS: the names of the other Echos there are now.  Without any the tool is not given */
 /* What does a tool, by what it needs: the arguments A of J, the question's LIMIT, PLACE as tools_run has it.  What came of it goes into B as JSON */
 typedef void tell_fn(struct buf *b), run_fn(const struct json *j, int a, struct buf *b), ask_fn(const struct json *j, int a, const struct limit *l, struct buf *b),
+             kept_fn(const struct json *j, int a, int home, struct buf *b),       /* what keeps or looks up words of a conversation: HOME, the AI that asks is at home (talk_may) */
              ask_near_fn(const struct json *j, int a, const char *place, const struct limit *l, struct buf *b);
 static tell_fn bluetooth_pairing, bluetooth_disconnect, speaker_state; static ask_fn announce, drop_in; static ask_near_fn get_weather;
 static run_fn set_volume, music, say, remember, notice, forget, speech_service;
@@ -65,10 +66,10 @@ static int always(const struct json *j, int a) { (void)j; (void)a; return 1; }
 static int a_routine(const struct json *j, int a) { return json_bool(j, json_get(j, a, "carry_out"), 0); }
 static int of_a_routine(const struct json *j, int a) { char kind[12]; return json_str(j, json_get(j, a, "kind"), kind, sizeof kind) && !strcmp(kind, "routine"); }
 static int another(const struct json *j, int a) { char use[16]; return !json_str(j, json_get(j, a, "use"), use, sizeof use) || strcmp(use, "just tell me"); }
-static const struct tool { const char *name, *about, *params; int users, (*when)(void), there; tell_fn *tell; run_fn *run; ask_fn *ask; ask_near_fn *ask_near; const char *instead; lasts_fn *lasts; int outside; } tools[] = {
+static const struct tool { const char *name, *about, *params; int users, (*when)(void), there; tell_fn *tell; run_fn *run; kept_fn *kept; ask_fn *ask; ask_near_fn *ask_near; const char *instead; lasts_fn *lasts; int outside; } tools[] = {
                                             /* users: enum tool_user, 0 for all; when: only while this is not 0, NULL always;
                                              * there: 1 another paired Echo can be asked to do it, by an argument ECHO that tools_list adds; 2 all of them do it, and what each one
-                                             * tells comes back; 3 so, but only where there was nothing to do here.  The four after it: one of them does it.  lasts: see above, NULL never.
+                                             * tells comes back; 3 so, but only where there was nothing to do here.  The five after it: one of them does it.  lasts: see above, NULL never.
                                              * outside: what it tells was written by strangers.
                                              * instead: a connected service's tool for the same thing, not given beside it: with two, an AI takes now one and now the other */
     { "set_timer", "Starts a countdown that rings at its end. For anything counted from now (\"in 10 minutes\", \"for the pasta\"). "
@@ -86,7 +87,7 @@ static const struct tool { const char *name, *about, *params; int users, (*when)
       "{\"type\":\"object\",\"properties\":{\"text\":{\"type\":\"string\",\"description\":\"What to say, such as: take the bins out. With carry_out: the whole request, such as: tell me the weather, then play jazz radio\"},"
       "\"carry_out\":{\"type\":\"boolean\",\"description\":\"true when something has to be done or looked up at that time, such as the weather, the news, music or a device: "
       "you are then given text as a request, with your tools. Otherwise text is only read out\"},"
-      AT REPEAT "},\"required\":[\"text\",\"at\"]}", 0, NULL, 1, .run = plans_reminder, .lasts = a_routine },
+      AT REPEAT "},\"required\":[\"text\",\"at\"]}", 0, NULL, 1, .kept = plans_reminder, .lasts = a_routine },
     { "list_timers", "All running timers and coming alarms, reminders and routines, with their numbers and the time left.", "{\"type\":\"object\",\"properties\":{}}", 0, NULL, 1, .tell = plans_list },
     { "change_timer", "Changes a timer, an alarm, a reminder or a routine that is set: more or less time, another time, other days, other words. For \"five more minutes\", \"no, make it eight\". "
       "What you leave out stays as it is: do not ask for it.",
@@ -94,7 +95,7 @@ static const struct tool { const char *name, *about, *params; int users, (*when)
       "\"number\":{\"type\":\"integer\",\"description\":\"Its number. Leave out when you do not know it: with one of that kind that one is meant, with several you are told them\"},"
       "\"add_seconds\":{\"type\":\"integer\",\"description\":\"For a timer: so much more, or less with a minus\"},\"seconds\":{\"type\":\"integer\",\"description\":\"For a timer: so long from now, in place of what is left\"},"
       "\"at\":{\"type\":\"string\",\"description\":\"For the others: the new local date and time, YYYY-MM-DDTHH:MM\"},"
-      "\"repeat\":{\"type\":\"array\",\"items\":{\"type\":\"string\",\"enum\":[" DAYS ",\"once\"]},\"description\":\"The days it comes again on from now on, all of them; once: it no longer comes again\"},\"text\":{\"type\":\"string\",\"description\":\"Its new words\"}},\"required\":[\"kind\"]}", 0, NULL, 1, .run = plans_change, .lasts = of_a_routine },
+      "\"repeat\":{\"type\":\"array\",\"items\":{\"type\":\"string\",\"enum\":[" DAYS ",\"once\"]},\"description\":\"The days it comes again on from now on, all of them; once: it no longer comes again\"},\"text\":{\"type\":\"string\",\"description\":\"Its new words\"}},\"required\":[\"kind\"]}", 0, NULL, 1, .kept = plans_change, .lasts = of_a_routine },
     { "cancel_timer", "Deletes a timer, an alarm, a reminder or a routine for good. For all of a kind use 0 straight away; for one, look up its number with list_timers first.",
       "{\"type\":\"object\",\"properties\":{\"number\":{\"type\":\"integer\",\"description\":\"Its number; 0 for all of that kind\"},"
       "\"kind\":{\"type\":\"string\",\"enum\":[\"timer\",\"alarm\",\"reminder\",\"routine\",\"all\"],\"description\":\"What the user named; all only when they mean every kind\"}},\"required\":[\"number\",\"kind\"]}", 0, NULL, 1, .run = plans_cancel_tool },
@@ -161,7 +162,7 @@ static const struct tool { const char *name, *about, *params; int users, (*when)
     { "past_conversations", "Looks up what the people here and you, or another AI of this speaker, said to each other in the last 30 days, here or at another Echo of the home: the twenty that fit best. Only when the user comes back to something you do not see "
       "(\"what was that restaurant you told me about yesterday?\"). What it was then may have changed since.",
       "{\"type\":\"object\",\"properties\":{\"search\":{\"type\":\"string\",\"description\":\"A few words that were probably said, in the language it was said in, such as: restaurant dinner pizza. Leave out for the newest\"},"
-      "\"days\":{\"type\":\"integer\",\"description\":\"From how many days ago on: 0 today, 1 since yesterday, up to 30\"}}}", FOR_TURN | FOR_LIVE, past_on, 2, .run = past_tool },
+      "\"days\":{\"type\":\"integer\",\"description\":\"From how many days ago on: 0 today, 1 since yesterday, up to 30\"}}}", FOR_TURN | FOR_LIVE, past_on, 2, .kept = past_tool },
     { "notice", "Keeps the lasting facts of a conversation, each one by itself. Most conversations have none: then the list is empty.",
       "{\"type\":\"object\",\"properties\":{\"facts\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{"
       "\"fact\":{\"type\":\"string\",\"description\":\"One short sentence about the user or their home that makes sense by itself in a year, at most 200 letters, in the user's language\"},"
@@ -408,12 +409,12 @@ static void speaker_state(struct buf *b)
     hook.services(b); puts_(b, ",\"this_month\":"); usage_counts(b, 0); puts_(b, "}");
 }
 
-static int run(const char *name, const struct json *j, int a, const char *place, const struct limit *l, struct buf *b)      /* 1: what it told is text from outside */
+static int run(const char *name, int home, const struct json *j, int a, const char *place, const struct limit *l, struct buf *b)      /* 1: what it told is text from outside */
 {
     const struct tool *t = find(name);
     LOGT(LOG_REQUESTS, "direct: tool %s\n", name);
     if (!t) { if (mcp_run(name, j, a, l, b)) return 1; no(b, "there is no such tool"); return 0; }
-    if (t->tell) t->tell(b); else if (t->run) t->run(j, a, b); else if (t->ask) t->ask(j, a, l, b); else t->ask_near(j, a, place, l, b);
+    if (t->tell) t->tell(b); else if (t->run) t->run(j, a, b); else if (t->kept) t->kept(j, a, home, b); else if (t->ask) t->ask(j, a, l, b); else t->ask_near(j, a, place, l, b);
     return t->outside;
 }
 static int there(const char *name) { const struct tool *t = find(name); return t ? t->there : 0; }
@@ -431,7 +432,7 @@ static int closed(const struct tool *t, const char *name, const struct outside *
     if (t) return t->lasts && t->lasts(j, a);
     size_t n = strlen(read->from); return !n || strncmp(name, read->from, n) || strncmp(name + n, "__", 2);
 }
-int tools_run(const char *name, enum tool_user u, int lent, const struct outside *read, const struct json *j, int a, const char *place, const struct limit *l, struct buf *b)
+int tools_run(const char *name, enum tool_user u, int lent, int home, const struct outside *read, const struct json *j, int a, const char *place, const struct limit *l, struct buf *b)
 {
     char echo[96] = ""; const struct tool *t = find(name);
     if (t ? !tools_have(name, u) : !lent) { no(b, "there is no such tool"); return 0; }       /* only what tools_list and mcp_list gave them */
@@ -442,21 +443,21 @@ int tools_run(const char *name, enum tool_user u, int lent, const struct outside
     }
     if (there(name) == 1) json_str(j, json_get(j, a, ECHO), echo, sizeof echo);
     else if (there(name)) {
-        struct buf here = { 0 }; run(name, j, a, place, l, &here); b->bad |= here.bad;
+        struct buf here = { 0 }; run(name, home, j, a, place, l, &here); b->bad |= here.bad;
         int all = there(name) == 2 || (here.p && !strncmp(here.p, "{\"error\"", 8));
         if (all) puts_(b, "{\"here\":");
         if (here.p) put(b, here.p, here.n);
-        if (all) { peers_tool_all(name, j, a, l, b); puts_(b, "}"); }
+        if (all) { peers_tool_all(name, j, a, home, l, b); puts_(b, "}"); }
         buf_free(&here);
         return t->outside;
     }
-    if (echo[0] && strcmp(echo, HERE)) { peers_tool(echo, name, j, a, json_first(j, json_get(j, a, "repeat")) >= 0 ? 2 : 0, l, b); return t->outside; }
-    return run(name, j, a, place, l, b);
+    if (echo[0] && strcmp(echo, HERE)) { peers_tool(echo, name, j, a, json_first(j, json_get(j, a, "repeat")) >= 0 ? 2 : 0, home, l, b); return t->outside; }
+    return run(name, home, j, a, place, l, b);
 }
-int tools_run_asked(const char *name, const struct json *j, int a, const struct limit *l, struct buf *b)
+int tools_run_asked(const char *name, const struct json *j, int a, int home, const struct limit *l, struct buf *b)
 {
     if (!there(name)) return -1;
-    run(name, j, a, "", l, b);
+    run(name, home, j, a, "", l, b);
     return 0;
 }
 

@@ -999,6 +999,13 @@ What can still happen:
 - An AI service itself sees all you say to it and decides what its AI asks for. This limit does not help against the
   service, only against what the AI reads.
 
+**What is said to an AI at home stays at home** (`direct_talk.h` `talk_may`). A turn is kept with where it was said: to an AI whose address is in the home network, or not. One
+that was goes only to an AI at home, wherever it is kept: the turns that go along with the next question or a live conversation, the past conversations, what another Echo is told of a
+question it heard too, and a routine's words. What an AI notices by itself becomes a note, and notes go to every AI, so such a turn is looked through only while every AI is at home.
+Not covered, because the user places them: what they ask to be remembered, lists, the names of timers and alarms, reminders (all of which every AI and the speaking service may get),
+texts to the phone, what an AI at home asks a connected service, and the speech services, which hear and say every question whichever AI answers. An Echo of an older version does not
+know the mark and treats what it is told as before.
+
 **Whoever has the Echo has its keys.** In direct mode the Echo holds the keys of the AI and speech services, the
 tokens of the connected services, the calendars' secret addresses and the phone's address, in files that root can read.
 The device is rooted, and no software on it can keep them from somebody who has it in their hands. If an Echo is

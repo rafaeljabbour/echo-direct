@@ -9,9 +9,10 @@
 #include <time.h>
 #include <unistd.h>
 #include "clock.h"
+#include "direct_talk.h"
 #include "statefile.h"
 
-/* state/direct-past: a line for each question, {"at", "user", "you"}, the oldest first.  state/direct-past-off is there while this is off */
+/* state/direct-past: a line for each question, {"at", "user", "you"} and "home" where it was said to an AI at home, the oldest first.  state/direct-past-off is there while this is off */
 #define DAYS 30
 #define MOST 600                            /* lines; past them, or a day after the oldest is too old, the file is written anew with at most KEEP */
 #define KEEP 500
@@ -71,11 +72,11 @@ static void put_text(struct buf *b, const char *s)
     if (n > TEXT) { n = TEXT; while (n && ((unsigned char)s[n] & 0xc0) == 0x80) n--; }
     memcpy(t, s, n); t[n] = 0; put_json(b, t);
 }
-void past_add(const char *q, const char *a)
+void past_add(const char *q, const char *a, int home)
 {
     struct buf b = { 0 }; char p[300]; long long now = time(NULL); state_path(p, sizeof p);
     if (!clock_synced() || !q[0]) return;
-    putf(&b, "{\"at\":%lld,\"user\":", now); put_text(&b, q); puts_(&b, ",\"you\":"); put_text(&b, a); puts_(&b, "}\n");
+    putf(&b, "{\"at\":%lld,\"user\":", now); put_text(&b, q); puts_(&b, ",\"you\":"); put_text(&b, a); puts_(&b, home ? ",\"home\":true}\n" : "}\n");
     pthread_mutex_lock(&lock);
     if (past_on() && !b.bad) {
         if (count < 0) lines(NULL, NULL);
@@ -99,12 +100,12 @@ void past_put(struct buf *b)
 
 /* The words only sort: "restaurant" was perhaps never said where somebody asked for good pasta, and the AI sees that better than a search does */
 struct hit { long long at; int words, order; char *q, *a; };
-struct look { char word[8][40]; int words, n, all; long long from; struct hit hit[FOUND]; };
+struct look { char word[8][40]; int words, n, all, home; long long from; struct hit hit[FOUND]; };
 static int better(const struct hit *x, const struct hit *y) { return x->words != y->words ? x->words > y->words : x->order > y->order; }
 static void look_line(void *arg, const char *line, const struct json *j, long long at)
 {
     struct look *l = arg; static char q[TEXT * 2], a[TEXT * 2]; struct hit h = { .at = at, .order = l->all }; (void)line;      /* (under the lock) */
-    if (at < l->from) return;
+    if (at < l->from || !talk_may(json_bool(j, json_get(j, 0, "home"), 0), l->home)) return;
     json_str(j, json_get(j, 0, "user"), q, sizeof q); json_str(j, json_get(j, 0, "you"), a, sizeof a);
     for (int i = 0; i < l->words; i++) h.words += strcasestr(q, l->word[i]) || strcasestr(a, l->word[i]);
     h.order = l->all++;
@@ -113,9 +114,9 @@ static void look_line(void *arg, const char *line, const struct json *j, long lo
     h.q = strdup(q); h.a = strdup(a); l->hit[at_] = h;
 }
 static int newest_first(const void *x, const void *y) { return ((const struct hit *)y)->order - ((const struct hit *)x)->order; }
-void past_tool(const struct json *j, int args, struct buf *b)
+void past_tool(const struct json *j, int args, int home, struct buf *b)
 {
-    static const char gaps[] = " \t\n,.;:?!\"'"; struct look l = { .from = 0 }; char s[300], *save, when[60]; struct tm tm; long long days = json_int(j, json_get(j, args, "days"), DAYS);
+    static const char gaps[] = " \t\n,.;:?!\"'"; struct look l = { .home = home }; char s[300], *save, when[60]; struct tm tm; long long days = json_int(j, json_get(j, args, "days"), DAYS);
     json_str(j, json_get(j, args, "search"), s, sizeof s);
     for (char *w = strtok_r(s, gaps, &save); w && l.words < 8; w = strtok_r(NULL, gaps, &save)) if (strlen(w) > 2) snprintf(l.word[l.words++], sizeof *l.word, "%s", w);
     time_t now = time(NULL); local_time(now, &tm); tm.tm_hour = tm.tm_min = tm.tm_sec = 0; tm.tm_isdst = -1;

@@ -92,7 +92,7 @@ One request passes through these. Each header says in a line or two what its fil
 | `proto_direct.c` | the run: what the body asks, as jobs for one worker; the live glue, learning, the Echo's own sentences | `run_gen`, the job, the microphone's sound: `core_lock`. `direct_run.h` declares what the others need of it |
 | `direct_ask.c` | one question: sound to words, words to an answer, an answer to sound, each with its second try | none of a question but thread-locals of the thread that asks (`question_end`, `stopper`, `ask_hurry`); what a model does not take: `note_lock` |
 | `direct_reply.c` | says a text through the speaker while it is written, and knows what was heard | one `struct telling` a reply, its caller's; the worker's |
-| `direct_talk.c` | what was said lately, and what waits to be learned | the turns: `turn_lock` |
+| `direct_talk.c` | what was said lately, and what waits to be learned; `talk_may()`, the one rule for where a turn may go | the turns: `turn_lock` |
 | `direct_health.c` | what is known of each service: how it did last, which comes first, what it is called now | `tried_lock` and `note_lock`, each held for one small step; `state/direct-tried` |
 | `direct_conf.c` | what the settings say, and whether this start is in direct mode | this thread's copy of `direct.json` (`conf`): no lock, never shared |
 | `direct_fault.c` | why there was no answer, and what a refusal's words are about (`fault_wants`) | one table; the service's own words in the thread-local `fault_said` |

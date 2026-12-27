@@ -16,7 +16,7 @@
 
 /* What was said in the last minutes, in turns or live.  Kept in memory only.  turn_lock: a leaf, but for the memory's own */
 static pthread_mutex_t turn_lock = PTHREAD_MUTEX_INITIALIZER;
-static struct { char *q, *did, *a; } turn[TURNS]; static int turns; static time_t turn_at;     /* did: the inside of an array, as tools_did writes it */
+static struct { char *q, *did, *a; int home; } turn[TURNS]; static int turns; static time_t turn_at;     /* did: the inside of an array, as tools_did writes it; home: said to an AI at home, so only such a one gets it */
 static void forget(int n)                   /* the N oldest; turn_lock held */
 {
     for (int i = 0; i < n; i++) { free(turn[i].q); free(turn[i].did); free(turn[i].a); }
@@ -25,7 +25,7 @@ static void forget(int n)                   /* the N oldest; turn_lock held */
 static void expire(void) { if (turns && mono() - turn_at > patience(FORGET_S) / 1000) forget(turns); }      /* turn_lock held */
 /* A turn, in turns or live, is remembered once something was said or done for it.  DID: what was done, NULL nothing; A: what
  * was said, "" nothing.  Without what was done, an AI asked again does it again */
-void talk_remember(const char *q, const char *did, const char *a)
+void talk_remember(const char *q, const char *did, const char *a, int home)
 {
     if (!a[0] && !(did && did[0])) return;
     if (!q[0]) q = "(not understood)";      /* (neither may be empty: Claude refuses such a message) */
@@ -34,11 +34,11 @@ void talk_remember(const char *q, const char *did, const char *a)
     expire();
     if (turns == TURNS) forget(1);
     char *kq = strdup(q), *kdid = strdup(did ? did : ""), *ka = strdup(a);
-    if (kq && kdid && ka) { turn[turns].q = kq; turn[turns].did = kdid; turn[turns++].a = ka; turn_at = mono(); } else { free(kq); free(kdid); free(ka); }
+    if (kq && kdid && ka) { turn[turns].q = kq; turn[turns].did = kdid; turn[turns].home = home; turn[turns++].a = ka; turn_at = mono(); } else { free(kq); free(kdid); free(ka); }
     for (size_t n = 0, i = (size_t)turns; i-- > 0; ) if ((n += strlen(turn[i].did)) > DID_MAX) { forget(i + 1 < (size_t)turns ? (int)i + 1 : (int)i); break; }
     pthread_mutex_unlock(&turn_lock);
 }
-void direct_turn(const char *q, const char *did, const char *a) { talk_remember(q, did, a); }
+void direct_turn(const char *q, const char *did, const char *a, int home) { talk_remember(q, did, a, home); }
 void talk_forget(void) { pthread_mutex_lock(&turn_lock); forget(turns); pthread_mutex_unlock(&turn_lock); }     /* all turns */
 
 /* DID (tools_did), what was done for turn I, added to TALK, whichever AI did it */
@@ -53,13 +53,13 @@ static void put_done(struct buf *talk, const struct ai_way *way, const char *did
     if (s.n) { way->used(talk, s.use, s.n); way->told(talk, s.use, s.n); }
     json_free(&j); buf_free(&all); ai_free(&s);
 }
-/* TALK from its start: with EARLIER the last turns, then Q, and what was DONE for it already.  What was done only where the model takes TOOLS.  Whether there are turns before Q */
-int begin_talk(struct buf *talk, const struct ai_way *way, int earlier, int tools, const char *q, const struct buf *done)
+/* TALK from its start: with EARLIER the last turns that an AI at HOME or not may have, then Q, and what was DONE for it already.  What was done only where the model takes TOOLS.  Whether there are turns before Q */
+int begin_talk(struct buf *talk, const struct ai_way *way, int earlier, int home, int tools, const char *q, const struct buf *done)
 {
     talk->n = 0;
     if (earlier) {
         pthread_mutex_lock(&turn_lock); expire();
-        for (int i = 0; i < turns; i++) { ai_message(talk, "user", turn[i].q); if (tools) put_done(talk, way, turn[i].did, i); ai_message(talk, "assistant", turn[i].a); }
+        for (int i = 0; i < turns; i++) if (talk_may(turn[i].home, home)) { ai_message(talk, "user", turn[i].q); if (tools) put_done(talk, way, turn[i].did, i); ai_message(talk, "assistant", turn[i].a); }
         pthread_mutex_unlock(&turn_lock);
     }
     int before = talk->n != 0;
@@ -70,19 +70,21 @@ int begin_talk(struct buf *talk, const struct ai_way *way, int earlier, int tool
 
 /* The last turns for a conversation's instructions, which every service takes alike (how, or whether, it takes them as
  * messages of their own differs, and changes) */
-void put_turns(struct buf *b)
+void put_turns(struct buf *b, int home)
 {
+    int some = 0;
     pthread_mutex_lock(&turn_lock); expire();
-    if (turns) puts_(b, " The user and you spoke before, in the last minutes. What was said, the oldest first, for when the user comes back to it: [");
     for (int i = 0; i < turns; i++) {
+        if (!talk_may(turn[i].home, home)) continue;
+        if (!some) puts_(b, " The user and you spoke before, in the last minutes. What was said, the oldest first, for when the user comes back to it: [");
         char part[1000]; size_t n = strlen(turn[i].a);          /* a long answer's beginning will do */
         if (n >= sizeof part) { n = sizeof part - 1; while (n && ((unsigned char)turn[i].a[n] & 0xc0) == 0x80) n--; }
         memcpy(part, turn[i].a, n); part[n] = 0;
-        puts_(b, i ? ",{\"user\":" : "{\"user\":"); put_json(b, turn[i].q); puts_(b, ",\"you\":"); put_json(b, part);
+        puts_(b, some++ ? ",{\"user\":" : "{\"user\":"); put_json(b, turn[i].q); puts_(b, ",\"you\":"); put_json(b, part);
         if (turn[i].did[0]) { puts_(b, ",\"your_tools\":["); puts_(b, turn[i].did); puts_(b, "]"); }
         puts_(b, "}");
     }
-    if (turns) puts_(b, "]");
+    if (some) puts_(b, "]");
     pthread_mutex_unlock(&turn_lock);
 }
 

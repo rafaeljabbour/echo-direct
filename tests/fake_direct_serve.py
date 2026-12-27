@@ -5,6 +5,7 @@ import asyncio, http.client, json, os, re, shlex, subprocess, sys, time
 import aiohttp, jinja2, yaml
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from fake_direct_faults import Echo, text, use
+from webclient import Browser
 
 NEW, OLD, META = "2026-07-28", "2025-11-25", "io.modelcontextprotocol/"
 PORT = 26590
@@ -26,7 +27,7 @@ def home_assistant(token, data):
 
 
 def main():
-    answers = []; echo = Echo(PORT, lambda service, j: answers.pop(0) if answers else text("Fine.")); token = None
+    answers = []; echo = Echo(PORT, lambda service, j: answers.pop(0) if answers else text("Fine."), HASSMIC_LOGIN_MS="60000:1000"); token = None
     def http_(method="POST", body=None, path="/mcp", **headers):
         c = http.client.HTTPConnection("127.0.0.1", PORT + 1, timeout=25); c.request(method, path, body if type(body) in (bytes, str, type(None)) else json.dumps(body), {k.replace("_", "-"): v for k, v in headers.items()})
         r = c.getresponse(); out = r.read(); return r.status, json.loads(out) if out else None, r
@@ -86,6 +87,10 @@ def main():
             echo.idle(); echo.seen.clear(); answers[:] = [use(name, **args), text("Done.")]; reqs, _ = echo.ask("Do it.")
             [told] = [c["content"] for c in reqs[-1]["messages"][-1]["content"] if c.get("type") == "tool_result"]; assert json.loads(told) == {"error": "there is no such tool"} and "Nobody asked for this." not in echo.said(), (name, told)
         yield "and what an AI was not offered, it cannot use by naming it"
+        stranger = Browser(PORT + 1); n = len(echo.log()); assert not call("set_timer", seconds=1, label="tea")[0]; echo.until(lambda: "alarm: tea rings" in echo.log()[n:], "the ring")
+        assert stranger.ask() == {"login": "waiting"}; echo.button(); echo.until(lambda: "alarm: off" in echo.log()[n:], "the press ends the ring")
+        a = stranger.ask(); assert a["login"] == "refused" and a["why"] == "busy" and stranger.call("GET", "/api/direct")[0] == 401 and "login approved" not in echo.log()[n:], a
+        yield "the press that ends a ring lets no browser in: a program cannot ring its way into the settings page"
         no, r = call("speech_service", use="just tell me"); assert not no and r["speech"] == "listening: home, speaking: home", r
         no, r = call("speech_service", use="home"); assert not no and open(echo.f("speech")).read() == "home\n", r
         yield "where speech goes: a program is told what the settings say, and may ask for the services at home"

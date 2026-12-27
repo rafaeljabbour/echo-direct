@@ -26,6 +26,7 @@ Unfamiliar word? [Words used here](Words-used-here.md). Quick answers: [FAQ](FAQ
 | [Wake words](Wake-words.md) | Amazon's words, microWakeWord, Home Assistant's, two at once, your language |
 | [Timers](Timers.md) | ringing, stopping, the timer sound, timers in Home Assistant |
 | [Several Echos](Several-Echos.md) | only the nearest one answers |
+| [Coding agents](Coding-agents.md) | Claude Code or Codex asks in the room, and takes a task by voice |
 | [Buttons](Buttons.md) and [Light ring](Light-ring.md) | what they do, and using them in automations |
 | [Sounds](Sounds.md) | the Echo's sounds, your own, sound packs |
 | [Night mode](Night-mode.md) | quiet and dim between two times |

@@ -171,6 +171,7 @@ most. Then [reports of what went wrong](https://github.com/rafaeljabbour/echo-di
 - [The first day](docs/start.md)
 - [Direct mode](docs/direct.md)
 - [Speech at home](docs/helper.md): your voice stays in your own network
+- [Coding agents](docs/wiki/Coding-agents.md): Claude Code or Codex asks in the room, tells you when it is done, and takes a task by voice
 - [Everything the original does](docs/echo-dot-assist.md), and the original [wiki](docs/wiki/Home.md)
 - [Architecture](docs/architecture.md): what is ours, what is the original's, and why
 - [Security](docs/SECURITY.md), [what leaves the Echo](docs/direct.md#what-leaves-the-echo)

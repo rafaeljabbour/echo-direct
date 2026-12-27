@@ -2,6 +2,15 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-26 — Your coding agent asks in the room
+
+- **Claude Code or Codex asks in the room when it needs you, and says when it is done.** "The agent in shop wants to run npm test. Say: allow 47, or deny." A small program on your computer, the desk, stands between
+  the two: `python desk/desk.py setup` finds the Echo, shows what it would write into the coding tool's settings and asks first. A voice can allow only the commands on your own short list, once, and only with the number
+  that the Echo said.
+- **"Alexa, ask shop to fix the failing test."** Off until you name a project. The Echo says back what it understood, and the agent starts with the number. It runs with your own permission settings and never with more.
+- "What are my agents doing?", "What did it say?", "Stop the agent in shop." What an agent wrote is read aloud in a sentence or two, without code, paths or anything that looks like a key.
+- Tried with the real Claude Code, without its screen. Codex is built from its documentation. No real Echo yet: [Coding agents](docs/wiki/Coding-agents.md) says what is not tested.
+
 ## 2026-12-26 — "Alexa, louder" in one breath
 
 - **A short command said while the wake sound still plays is answered now.** Without Home Assistant, the Echo could not tell it from the echo of its own sound and dropped it: six seconds later it stopped

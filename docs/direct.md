@@ -430,6 +430,7 @@ servers.
 - **What it can have done:** say something (`say`), timers, alarms, reminders and routines, the radio and what else plays, the volume, the weather, announcements at your
   other Echos, and what the senses notice. With **Do not disturb** on, nothing is said, and the program is told so.
 - **From an automation** it needs one request, and no program at all: [below](#from-an-automation).
+- **A coding agent** asks in the room, tells you when it is done, and takes a task by voice: [Coding agents](wiki/Coding-agents.md).
 - **What it cannot:** hear the room. Drop In is not on offer, nor are your phone and the tools of the services under **Connections**. But a routine asks one of your
   AIs, which has those.
 - **The token is the key to all of it.** It is shown once, and the Echo keeps only a hash of it. **New token…** ends the old one. It goes over your network
@@ -696,6 +697,7 @@ before 2026-12-26 still asks the original project: update it once [from the PC](
 `tests/fake_direct_phone.py` texts to the phone;
 `tests/fake_direct_connect.py` the connections;
 `tests/fake_direct_serve.py` other programs;
+`tests/fake_direct_desk.py` coding agents: the desk between a stand-in agent and the Echo (`tests/desk_real_claude.py` is the same with the real Claude Code, and costs a few cents);
 `tests/fake_direct_page.py` what the Overview shows and does;
 `tests/fake_direct_update.py` a new version from the settings page;
 `tests/fake_direct_memory.py` what it remembers, and the lists;

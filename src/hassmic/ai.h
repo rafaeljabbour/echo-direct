@@ -1,6 +1,6 @@
 /* How an AI is asked, in turns.  A way (ai_<way>.c) stands for an interface, not for a model: what the model is called is
  * handed to it, and it knows none.  Which service has which way is said in ai.c, and nowhere else.  A way only writes and reads JSON:
- * the request, the tools and what is done after a refusal are proto_direct.c's, the same for all */
+ * the request, the tools and what is done after a refusal are direct_ask.c's, the same for all */
 #ifndef AI_H
 #define AI_H
 #include "direct_buf.h"

@@ -376,8 +376,8 @@ static void k_post(int which, char *arg)    /* ARG: a body, as web.c hands it on
     case 5: for (char *l; (l = strsep(&arg, "\n")); settle()) radio_page_do(l, err, sizeof err);
         radio_page(&b); is_json("the radio", &b, "", ""); break;
     default: {
-        char *v = strsep(&arg, "\n"), *m = strsep(&arg, "\n"), *n = strsep(&arg, "\n");      /* the headers, then the body */
-        serve_answer(&(struct served){ .token = token, .version = v, .method = m ? m : "", .name = n ? n : "", .body = arg ? arg : "" }, &b);
+        char *v = strsep(&arg, "\n"), *m = strsep(&arg, "\n"), *n = strsep(&arg, "\n"); int proof = v && !strncmp(v, "Echo ", 5);      /* the headers, then the body.  "Echo ...": a program that proves a key in place of the token */
+        serve_answer(&(struct served){ .token = proof ? "" : token, .proof = proof ? v + 5 : "", .version = proof ? "" : v, .method = m ? m : "", .name = n ? n : "", .body = arg ? arg : "" }, &b);
         if (b.p) is_json("an answer to a program", &b, "", ""); }
     }
     buf_free(&b);

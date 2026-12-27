@@ -2,7 +2,7 @@
  * something said here, set a timer, play the radio, read the senses.  The tools are those the AIs have (direct_tools.c); the ones of
  * connected services are not lent on, nor are Drop In, which opens the microphones, and the user's phone.
  *
- * Off until switched on, and then for whoever has a token.  Only their hashes are kept (state/direct-serve).  It comes over plain
+ * Off until switched on, and then for whoever has the token, of which only the hash is kept (state/direct-serve).  It comes over plain
  * HTTP, as the settings page does, so it is for the home network.
  *
  * "Streamable HTTP", each POST to /mcp answered at once as JSON: no sessions and no streams.  Both kinds of client are served
@@ -154,14 +154,15 @@ static void mac_of(const uint8_t key[32], const char *const part[], int parts, c
     for (int i = 0; i < parts; i++) { crypto_blake2b_update(&c, (const uint8_t *)part[i], strlen(part[i])); crypto_blake2b_update(&c, (const uint8_t *)"\n", 1); }
     crypto_blake2b_update(&c, (const uint8_t *)body, n); crypto_blake2b_final(&c, mac);
 }
-void serve_sign(struct served *q, int status, const char *body, size_t n, char hex[33])
+static int sign(struct served *q, int status, const struct buf *out)        /* STATUS, and the answer has its proof */
 {
-    uint8_t mac[16]; char code[8]; snprintf(code, sizeof code, "%d", status); hex[0] = 0;
-    if (q->nonce[0]) { mac_of(q->key, (const char *const[]){ "hassmic program answer 1", q->nonce, code }, 3, body, n, mac); for (int i = 0; i < 16; i++) snprintf(hex + 2 * i, 3, "%02x", mac[i]); }
+    uint8_t mac[16]; char code[8]; snprintf(code, sizeof code, "%d", status);
+    if (q->nonce[0] && !out->bad) { mac_of(q->key, (const char *const[]){ "hassmic program answer 1", q->nonce, code }, 3, out->p ? out->p : "", out->n, mac); for (int i = 0; i < 16; i++) snprintf(q->sign + 2 * i, 3, "%02x", mac[i]); }
     crypto_wipe(q->key, sizeof q->key);
+    return status;
 }
 /* Who proves to know a key with q->proof.  1: the program NAME.  2: whoever has the code, which is used up with that.  3: NAME, but
- * the request is not of this run or not new: OUT says what is.  0: nobody.  From 1 on the answer is proven in turn (serve_sign) */
+ * the request is not of this run or not new: OUT says what is.  0: nobody.  From 1 on the answer is proven in turn (sign) */
 static int proven(struct served *q, char name[64], struct buf *out)
 {
     char at[20], count[24], nonce[36], sent[36], all[KEPT], *end; uint8_t key[32], mac[16], want[16]; int who = 0;
@@ -179,7 +180,7 @@ static int proven(struct served *q, char name[64], struct buf *out)
         unsigned long long c = strtoull(count, &end, 10), back; int i = 0, spare = -1;
         for (; i < MCP_CONNS && strcmp(counts[i].name, name); i++) if (!counts[i].name[0]) spare = i;
         if (i == MCP_CONNS && (i = spare) >= 0) { snprintf(counts[i].name, sizeof counts[i].name, "%s", name); counts[i].top = counts[i].had = 0; }
-        if (i < 0) who = 0;                 /* (more names than programs: there are none such) */
+        if (i < 0) { who = 0; crypto_wipe(q->key, sizeof q->key); }      /* (more names than programs: there are none such) */
         else if (strcmp(at, start) || *end || !c || c == ~0ull || (c <= counts[i].top && ((back = counts[i].top - c) >= 64 || counts[i].had >> back & 1))) {
             who = 3; puts_(out, "{\"start\":"); put_json(out, start); putf(out, ",\"count\":%llu}", counts[i].top);
         } else if (c > counts[i].top) { counts[i].had = c - counts[i].top >= 64 ? 1 : counts[i].had << (c - counts[i].top) | 1; counts[i].top = c; }
@@ -316,13 +317,13 @@ int serve_answer(struct served *q, struct buf *out)
     if (q->origin) return 403;              /* (a page somewhere else in a browser of the home must not reach it) */
     if (q->proof[0]) {
         if (!(who = proven(q, name, out))) return 401;
-        if (who == 3) return 409;
+        if (who == 3) return sign(q, 409, out);
         if (who == 2) by = NULL;
     } else if (!(who = coded(q->token) ? 2 : allowed(q->token))) return 401;
     else old = who == 2;
-    if (json_parse(&j, q->body, strlen(q->body))) { puts_(out, "{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32700,\"message\":\"Parse error\"}}"); json_free(&j); return 400; }
+    if (json_parse(&j, q->body, strlen(q->body))) { puts_(out, "{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32700,\"message\":\"Parse error\"}}"); json_free(&j); return sign(q, 400, out); }
     if (old) { status = error(out, &j, 200, -32600, "this program is older than the Echo's software: connect it again, with a new line from the Echo's settings page"); puts_(out, "}}"); }
     else status = answer(q, by, &j, out);
     json_free(&j);
-    return out->bad ? 503 : status;
+    return sign(q, out->bad ? 503 : status, out);
 }

@@ -2431,13 +2431,13 @@ static int mcp_gone(void *arg)
 }
 static void mcp_api(struct conn *c, struct req *r)
 {
-    struct buf b = { 0 }; int fd = c->fd; char sign[33], proof[64];
+    struct buf b = { 0 }; int fd = c->fd; char proof[64];
     struct served q = { .token = r->bearer, .proof = r->proof, .version = r->mcp[0], .method = r->mcp[1], .name = r->mcp[2], .body = r->body, .origin = r->origin[0] != 0, .gone = mcp_gone, .arg = c };
     int code = strcmp(r->method, "POST") ? 405 : serve_answer(&q, &b);
-    const char *plain = code == 401 ? "{\"error\":\"the token is missing or wrong\"}" : code == 202 ? "" : "{\"error\":\"not here\"}"; int json = b.n && !b.bad;
-    const char *body = json ? b.p : plain; size_t n = json ? b.n : strlen(plain);
-    serve_sign(&q, code, body, n, sign); snprintf(proof, sizeof proof, "Echo-Proof: %s\r\n", sign);
-    respond(fd, code, "application/json", sign[0] ? proof : code == 401 ? "WWW-Authenticate: Bearer\r\n" : code == 405 ? "Allow: POST\r\n" : NULL, body, n);
+    const char *plain = code == 401 ? "{\"error\":\"the token is missing or wrong\"}" : code == 202 ? "" : "{\"error\":\"not here\"}"; int json = (b.n && !b.bad) || q.sign[0];
+    const char *body = json ? b.p ? b.p : "" : plain; size_t n = json ? b.n : strlen(plain);
+    snprintf(proof, sizeof proof, "Echo-Proof: %s\r\n", q.sign);
+    respond(fd, code, "application/json", q.sign[0] ? proof : code == 401 ? "WWW-Authenticate: Bearer\r\n" : code == 405 ? "Allow: POST\r\n" : NULL, body, n);
     crypto_wipe(r->bearer, sizeof r->bearer); buf_free(&b);
 }
 

@@ -109,7 +109,7 @@ static void plain(char *s)
 /* cut to CAP between two letters */
 static void fit(char *out, size_t cap, const char *s)
 {
-    size_t n = strlen(s); if (n >= cap) { n = cap - 1; while (n && (s[n] & 0xc0) == 0x80) n--; }
+    size_t n = strlen(s); if (n >= cap) n = whole_chars(s, cap - 1);
     memcpy(out, s, n); out[n] = 0;
 }
 static void id_of(const char *s, char id[40])           /* what an episode is known by: its own ids are of any length */

@@ -112,8 +112,7 @@ int speech_gemini_hear(const struct hear_ask *a, char *text, size_t cap, struct 
         c = json_first(&j, json_get(&j, 0, "candidates")); ended(&j, c, why);
         JSON_EACH(&j, json_get(&j, json_get(&j, c, "content"), "parts"), p) { char *t = wire_string(&j, json_get(&j, p, "text")); if (t) puts_(&words, t); free(t); }
         if (words.n) {
-            size_t n = words.n < cap ? words.n : cap - 1;
-            while (n < words.n && n && ((unsigned char)words.p[n] & 0xc0) == 0x80) n--;      /* a whole character */
+            size_t n = whole_chars(words.p, words.n < cap ? words.n : cap - 1);
             memcpy(text, words.p, n); text[n] = 0;
         }
         else if (why[0] && strcmp(why, "STOP")) { char no[120]; snprintf(no, sizeof no, "it did not write down what was said: %s", why); rc = fault_is(f, 400, no); }

@@ -72,7 +72,7 @@ static void trim(long long now)             /* lock held */
 static void shorten(char t[TEXT + 1], const char *s)
 {
     size_t n = strlen(s);
-    if (n > TEXT) { n = TEXT; while (n && ((unsigned char)s[n] & 0xc0) == 0x80) n--; }
+    if (n > TEXT) n = whole_chars(s, TEXT);
     memcpy(t, s, n); t[n] = 0;
 }
 static void put_text(struct buf *b, const char *s) { char t[TEXT + 1]; shorten(t, s); put_json(b, t); }

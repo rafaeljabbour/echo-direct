@@ -123,7 +123,7 @@ void put_turns(struct buf *b, int home)
         if (!talk_may(turn[i].home, home)) continue;
         if (!some) puts_(b, " The user and you spoke before, in the last minutes. What was said, the oldest first, for when the user comes back to it: [");
         char part[1000]; size_t n = strlen(turn[i].a);          /* a long answer's beginning will do */
-        if (n >= sizeof part) { n = sizeof part - 1; while (n && ((unsigned char)turn[i].a[n] & 0xc0) == 0x80) n--; }
+        if (n >= sizeof part) n = whole_chars(turn[i].a, sizeof part - 1);
         memcpy(part, turn[i].a, n); part[n] = 0;
         puts_(b, some++ ? ",{\"user\":" : "{\"user\":"); put_json(b, turn[i].q); puts_(b, ",\"you\":"); put_json(b, part);
         if (turn[i].did[0]) { puts_(b, ",\"your_tools\":["); puts_(b, turn[i].did); puts_(b, "]"); }

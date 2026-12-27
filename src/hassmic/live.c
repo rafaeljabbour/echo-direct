@@ -228,7 +228,7 @@ static void add(char *text, size_t cap, const char *more, size_t n)      /* whol
 {
     size_t l = strlen(text);
     if (!l) while (n && *more == ' ') { more++; n--; }
-    if (n > cap - 1 - l) { n = cap - 1 - l; while (n && ((unsigned char)more[n] & 0xc0) == 0x80) n--; }
+    if (n > cap - 1 - l) n = whole_chars(more, cap - 1 - l);
     memcpy(text + l, more, n); text[l + n] = 0;
 }
 static size_t share(const char *text, int percent)          /* so much of TEXT, in whole words */

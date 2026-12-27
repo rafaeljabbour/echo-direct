@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include "direct_state.h"
 #include "statefile.h"
 
 /* state/direct-learn-off is there while it is not notes_learning */
@@ -39,7 +40,7 @@ const char *notes_add(const char *text, int *number) { return put_in(text, 0, 0,
 const char *notes_notice(const char *text, int replaces, int *number) { return put_in(text, 1, replaces, number); }
 int notes_learning(int on)
 {
-    char p[300]; const char *d = getenv("HASSMIC_STATE"); snprintf(p, sizeof p, "%s/direct-learn-off", d ? d : "/data/local/hassmic/state");
+    char p[300]; state_path(p, sizeof p, "direct-learn-off");
     if (!on) statefile_write(p, 0600, "", 0); else if (on > 0) unlink(p);
     return access(p, F_OK) != 0;
 }

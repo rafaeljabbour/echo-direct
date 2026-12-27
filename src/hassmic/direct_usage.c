@@ -6,6 +6,7 @@
 #include <time.h>
 #include "clock.h"
 #include "direct_buf.h"
+#include "direct_state.h"
 #include "statefile.h"
 
 /* state/direct-usage: the month, then a line for each AI, "<questions> <seconds live> <name>", and those that begin with a word, which an older version
@@ -27,11 +28,9 @@ static int last[LAST]; static unsigned lasts;       /* how many there ever were 
 static const char *const parts[] = { USAGE_PAUSE, USAGE_UPLOAD, USAGE_WORDS, USAGE_ANSWER, USAGE_VOICE, USAGE_SPEAKER };
 static struct { char part[24], by[80]; long times, usual; } took[TOOK]; static int tooks;
 
-static void state_path(char *out, size_t cap) { const char *d = getenv("HASSMIC_STATE"); snprintf(out, cap, "%s/direct-usage", d ? d : "/data/local/hassmic/state"); }
-
 static void load(void)
 {
-    char p[300], line[160]; FILE *f; state_path(p, sizeof p);
+    char p[300], line[160]; FILE *f; state_path(p, sizeof p, "direct-usage");
     loaded = 1;
     if (!(f = fopen(p, "r"))) return;
     if (fgets(line, sizeof line, f)) sscanf(line, "%7s", month);
@@ -65,7 +64,7 @@ static void save(void)                      /* lock held */
     }
     for (int i = 0; i < bads; i++) putf(&b, "failed %ld %ld %s %s\n", bad[i].times, bad[i].unanswered, bad[i].part, bad[i].what);
     for (int i = 0; i < tooks; i++) putf(&b, "took %ld %ld %s %s\n", took[i].times, took[i].usual, took[i].part, took[i].by);
-    state_path(p, sizeof p);
+    state_path(p, sizeof p, "direct-usage");
     if (!b.bad) statefile_write(p, 0600, b.p, b.n);
     buf_free(&b);
 }

@@ -23,6 +23,7 @@
 #include "direct_wire.h"
 #include "hash.h"
 #include "http.h"
+#include "direct_state.h"
 #include "statefile.h"
 #include "web.h"
 #include "../third_party/monocypher.h"
@@ -37,14 +38,9 @@ static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
 static struct { int any, busy, ok; char why[200]; time_t at; } last;    /* mu; how the last text did; busy: a test is under way */
 
 
-static void path_of(char *out, size_t cap)
-{
-    const char *d = getenv("HASSMIC_STATE");
-    snprintf(out, cap, "%s/direct-phone", d ? d : "/data/local/hassmic/state");
-}
 static int address(char out[ADDRESS + 2])   /* 1: there is one */
 {
-    char p[300]; FILE *f; path_of(p, sizeof p); out[0] = 0;
+    char p[300]; FILE *f; state_path(p, sizeof p, "direct-phone"); out[0] = 0;
     if ((f = fopen(p, "r"))) { if (!fgets(out, ADDRESS + 2, f)) out[0] = 0; fclose(f); }
     out[strcspn(out, "\r\n")] = 0;
     return out[0] != 0;
@@ -104,8 +100,7 @@ void phone_tell(const char *text, const char *title, const char *priority)
     for (int i = 0; phone_set() && rc && i < 3; i++) { if (i) sleep(i == 1 ? 5 : 30); rc = phone_send(&(struct phone_text){ .text = text, .title = title, .priority = priority }, NULL, why, sizeof why); }
 }
 /* A ring that nobody stopped, where the user wants to know (state/direct-phone-rings is there) */
-static void rings_path(char *out, size_t cap) { size_t n; path_of(out, cap); n = strlen(out); snprintf(out + n, cap - n, "-rings"); }
-static int rings_on(void) { char p[320]; rings_path(p, sizeof p); return !access(p, F_OK); }
+static int rings_on(void) { char p[320]; state_path(p, sizeof p, "direct-phone-rings"); return !access(p, F_OK); }
 static void *rang_thread(void *text) { char room[96]; web_note(room, sizeof room); phone_tell(text, room[0] ? room : core_name, "high"); free(text); return NULL; }
 void phone_rang_out(const char *names)
 {
@@ -116,7 +111,7 @@ void phone_rang_out(const char *names)
 }
 int phone_rings(int want)
 {
-    char p[320]; rings_path(p, sizeof p);
+    char p[320]; state_path(p, sizeof p, "direct-phone-rings");
     return want ? statefile_write(p, 0600, "on\n", 3) : unlink(p) && errno != ENOENT ? -1 : 0;
 }
 
@@ -173,7 +168,7 @@ static int save(const struct json *j, int t, char *err, size_t cap)
 {
     char url[ADDRESS * 2] = "", p[300]; int rc = -1; const char *h, *path;
     json_str(j, t, url, sizeof url);
-    path_of(p, sizeof p);
+    state_path(p, sizeof p, "direct-phone");
     if (!url[0]) {
         if (unlink(p) && errno != ENOENT) snprintf(err, cap, "could not be removed: %s", strerror(errno)); else rc = 0;
     } else {

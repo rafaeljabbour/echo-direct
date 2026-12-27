@@ -8,6 +8,7 @@
 #include <time.h>
 #include "clock.h"
 #include "direct_own.h"
+#include "direct_state.h"
 #include "direct_wire.h"
 #include "http.h"
 #include "ical.h"
@@ -28,10 +29,9 @@ struct calendar { char title[TITLE + 1], url[URL], said[160]; struct ical *has; 
 static pthread_mutex_t work = PTHREAD_MUTEX_INITIALIZER, lock = PTHREAD_MUTEX_INITIALIZER;
 static struct calendar *cal[MOST]; static int n, loaded;
 
-static void state_path(char *out, size_t cap) { const char *d = getenv("HASSMIC_STATE"); snprintf(out, cap, "%s/direct-calendars", d ? d : "/data/local/hassmic/state"); }
 static void load(void)                      /* lock held */
 {
-    char p[300], line[TITLE + URL + 4], *url; FILE *f; state_path(p, sizeof p);
+    char p[300], line[TITLE + URL + 4], *url; FILE *f; state_path(p, sizeof p, "direct-calendars");
     if (loaded++ || !(f = fopen(p, "r"))) { loaded = 1; return; }
     while (n < MOST && fgets(line, sizeof line, f)) {
         line[strcspn(line, "\n")] = 0;
@@ -42,7 +42,7 @@ static void load(void)                      /* lock held */
 }
 static int keep(void)
 {
-    char p[300]; struct buf b = { 0 }; int rc = -1; state_path(p, sizeof p);
+    char p[300]; struct buf b = { 0 }; int rc = -1; state_path(p, sizeof p, "direct-calendars");
     for (int i = 0; i < n; i++) { puts_(&b, cal[i]->title); puts_(&b, "\t"); puts_(&b, cal[i]->url); puts_(&b, "\n"); }
     if (!b.bad) rc = statefile_write(p, 0600, b.p ? b.p : "", b.n);
     if (b.p) crypto_wipe(b.p, b.n);

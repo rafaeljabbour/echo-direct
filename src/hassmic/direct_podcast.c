@@ -28,6 +28,7 @@
 #include "clock.h"
 #include "direct_match.h"
 #include "direct_podcast.h"
+#include "direct_state.h"
 #include "duck.h"
 #include "http.h"
 #include "json.h"
@@ -338,7 +339,6 @@ static int find(const struct directory *d, const char *words, struct hits *h, co
 
 /* ---------------------------------------------------------------- where somebody stopped, kept */
 
-static void state_path(char *out, size_t cap) { const char *d = getenv("HASSMIC_STATE"); snprintf(out, cap, "%s/direct-podcasts.json", d ? d : "/data/local/hassmic/state"); }
 static void *save(void *arg)                /* a thread of its own: the flash takes its time */
 {
     struct buf b = { 0 }; char p[300]; (void)arg;
@@ -352,7 +352,7 @@ static void *save(void *arg)                /* a thread of its own: the flash ta
     }
     puts_(&b, "]\n");
     pthread_mutex_unlock(&P.lock);
-    state_path(p, sizeof p);
+    state_path(p, sizeof p, "direct-podcasts.json");
     if (b.bad || statefile_write(p, 0600, b.p, b.n)) fprintf(stderr, "radio: the podcasts' places are not saved: %s\n", strerror(errno));
     pthread_mutex_unlock(&save_lock);
     buf_free(&b);
@@ -362,7 +362,7 @@ static void save_soon(void) { pthread_t t; if (!pthread_create(&t, NULL, save, N
 static void load(void)
 {
     char p[300], *t = malloc(1 << 17); struct json j = { 0 }; FILE *f; size_t n = 0;
-    state_path(p, sizeof p);
+    state_path(p, sizeof p, "direct-podcasts.json");
     if (t && (f = fopen(p, "r"))) { n = fread(t, 1, 1 << 17, f); fclose(f); }
     if (n && !json_parse(&j, t, n)) JSON_EACH(&j, 0, k) {
         struct heard *h = &P.h[P.n]; struct tune *e = &h->t; char kind[12];

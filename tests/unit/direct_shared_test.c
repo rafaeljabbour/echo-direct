@@ -13,7 +13,7 @@ static void join(struct shared *x, struct shared *y) { gets(x, y, 1); gets(y, x,
 static int same(struct shared *x, struct shared *y) { char s[SHARED_SUM], t[SHARED_SUM]; shared_sum(x, s); shared_sum(y, t); return !strcmp(s, t); }
 static int there_now(struct shared *s, const char *text) { int i = shared_find(s, text); return i >= 0 && !s->e[i].gone; }
 static int many(struct shared *s) { int old; return shared_count(s, 0, 0, &old); }
-static void fresh(struct shared *s, const char *file) { char p[300]; path_of(s, p, sizeof p); FILE *f = fopen(p, "w"); assert(f); fputs(file, f); fclose(f); s->n = s->loaded = 0; shared_open(s); shared_close(s); }
+static void fresh(struct shared *s, const char *file) { char p[300]; state_path(p, sizeof p, s->file); FILE *f = fopen(p, "w"); assert(f); fputs(file, f); fclose(f); s->n = s->loaded = 0; shared_open(s); shared_close(s); }
 static void things(struct shared *s, const char *whose, int n, long long at) { struct buf t = { 0 }; for (int i = 0; i < n; i++) putf(&t, "%d@%lld %s %d\n", i + 1, at + i / 3, whose, i); fresh(s, t.p); buf_free(&t); }
 
 int main(void)

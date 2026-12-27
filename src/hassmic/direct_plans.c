@@ -23,19 +23,16 @@
 #include "direct_radio.h"
 #include "direct_repeat.h"
 #include "direct_talk.h"
+#include "direct_state.h"
 #include "statefile.h"
 
 /* ---------------------------------------------------------------- the time */
 
-static void path(char *out, size_t cap)     /* of the list below */
-{
-    const char *d = getenv("HASSMIC_STATE");
-    snprintf(out, cap, "%s/direct-timers.json", d ? d : "/data/local/hassmic/state");
-}
+#define KEPT_IN "direct-timers.json"         /* the list below */
 /* Whether the Echo's time can be gone by.  Set since the start (clock.c), or else no earlier than when the list was last written, which is only done by
  * a right clock: the clock chip ran on through a restart.  After a power cut it does not on an Echo without a battery for it: 1970, until
  * the network has the time again */
-static int time_known(void) { char p[300]; struct stat s; path(p, sizeof p); return clock_synced() || (!stat(p, &s) && time(NULL) >= s.st_mtime); }
+static int time_known(void) { char p[300]; struct stat s; state_path(p, sizeof p, KEPT_IN); return clock_synced() || (!stat(p, &s) && time(NULL) >= s.st_mtime); }
 
 void plans_now(struct buf *b)
 {
@@ -101,7 +98,7 @@ static int save(void)
         if (t->outside) puts_(&b, ",\"outside\":1");
         if (t->with.id[0]) { puts_(&b, ",\"with\":"); radio_put(&b, &t->with); } puts_(&b, "}");
     }
-    puts_(&b, "]\n"); path(p, sizeof p);
+    puts_(&b, "]\n"); state_path(p, sizeof p, KEPT_IN);
     if (!b.bad) rc = statefile_write(p, 0600, b.p, b.n);
     if (rc) fprintf(stderr, "direct: timers not saved: %s\n", strerror(errno));
     buf_free(&b);
@@ -110,7 +107,7 @@ static int save(void)
 static void load(void)
 {
     enum { FILE_MAX = 1 << 18 }; char p[300], rule[REPEAT_MAX], *t = malloc(FILE_MAX); FILE *f; struct json j = { 0 };       /* (40 of them, each with a text and a station) */
-    path(p, sizeof p);
+    state_path(p, sizeof p, KEPT_IN);
     if (t && (f = fopen(p, "r"))) {
         size_t n = fread(t, 1, FILE_MAX - 1, f); t[n] = 0; fclose(f);
         if (!json_parse(&j, t, n)) JSON_EACH(&j, 0, k) {

@@ -19,11 +19,6 @@ static atomic_int running;                  /* this start is in direct mode */
 int  direct_running(void) { return atomic_load(&running); }
 void direct_runs(void) { atomic_store(&running, 1); }
 
-void state_path(char *out, size_t cap, const char *file)
-{
-    const char *d = getenv("HASSMIC_STATE");
-    snprintf(out, cap, "%s/%s", d ? d : "/data/local/hassmic/state", file);
-}
 void conf_free(void) { json_free(&conf); memset(&conf, 0, sizeof conf); free(conf_text); conf_text = NULL; }
 int conf_load(void)
 {

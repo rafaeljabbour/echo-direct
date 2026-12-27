@@ -57,7 +57,7 @@ int main(void)
 
     /* kept; for that language; and only as long as the English is the same */
     restart("es"); assert(own_want("es") == 0); IS(OWN_TIMER_DONE, "pasta", NULL, "Listo: pasta."); own_want("en"); IS(OWN_TIMER_DONE, "pasta", NULL, "Your pasta timer is done."); assert(own_want("de") == OWN_COUNT - 1);
-    path(p, sizeof p); FILE *f = fopen(p, "r"); char *all = calloc(1, 65536), *at; assert(fread(all, 1, 65535, f)); fclose(f);
+    state_path(p, sizeof p, "direct-own.json"); FILE *f = fopen(p, "r"); char *all = calloc(1, 65536), *at; assert(fread(all, 1, 65535, f)); fclose(f);
     assert((at = strstr(all, "Your {timer} timer"))); at[0] = 'y'; assert((at = strstr(all, "{reminder}. {reminder}"))); at[1] = 'R'; f = fopen(p, "w"); fputs(all, f); fclose(f);
     restart("es"); assert(own_want("es") == 2); IS(OWN_TIMER_DONE, "tea", NULL, "Your tea timer is done."); IS(OWN_REMINDER, "tea", NULL, "Here's your reminder: tea. Again: tea.");
     for (size_t n = strlen(all); n; n -= n > 97 ? 97 : n) { f = fopen(p, "w"); fwrite(all, 1, n - 1, f); fclose(f); restart("es"); assert(own_want("es") >= 2); }

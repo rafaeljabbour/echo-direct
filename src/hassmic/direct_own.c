@@ -12,6 +12,7 @@
 #include <string.h>
 #include <strings.h>
 #include "json.h"
+#include "direct_state.h"
 #include "statefile.h"
 
 #define OWN(key, english) [OWN_##key] = { #key, english },
@@ -22,12 +23,6 @@ static const struct { const char *key, *english; } list[OWN_COUNT] = { [OWN_NONE
 
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;       /* a leaf */
 static char *said[OWN_COUNT], spoken_now[20];                   /* the translations, NULL: none; and their language, "" English */
-
-static void path(char *out, size_t cap)
-{
-    const char *d = getenv("HASSMIC_STATE");
-    snprintf(out, cap, "%s/direct-own.json", d ? d : "/data/local/hassmic/state");
-}
 
 /* ---------------------------------------------------------------- places */
 
@@ -80,7 +75,7 @@ static int missing(void) { int n = 0; for (int i = 1; i < OWN_COUNT; i++) n += !
 static int keep(int i, const char *t) { if (!fits(list[i].english, t)) return 0; char *new = strdup(t); if (new) { free(said[i]); said[i] = new; } return new != NULL; }
 static void load(void)                      /* those of the language of now */
 {
-    char p[300], t[OWN_MAX + 8], *text = malloc(65536); struct json j = { 0 }; FILE *f; path(p, sizeof p);
+    char p[300], t[OWN_MAX + 8], *text = malloc(65536); struct json j = { 0 }; FILE *f; state_path(p, sizeof p, "direct-own.json");
     if (text && (f = fopen(p, "rb"))) {
         size_t n = fread(text, 1, 65535, f); fclose(f);
         if (!json_parse(&j, text, n) && json_streq(&j, json_get(&j, 0, "language"), spoken_now))
@@ -94,7 +89,7 @@ static void load(void)                      /* those of the language of now */
 }
 static void save(void)
 {
-    struct buf b = { 0 }; char p[300]; int n = 0; path(p, sizeof p);
+    struct buf b = { 0 }; char p[300]; int n = 0; state_path(p, sizeof p, "direct-own.json");
     puts_(&b, "{\"language\":"); put_json(&b, spoken_now); puts_(&b, ",\"said\":{");
     for (int i = 1; i < OWN_COUNT; i++) if (said[i]) {
         puts_(&b, n++ ? ",\n" : "\n"); put_json(&b, list[i].key); puts_(&b, ":["); put_json(&b, list[i].english); puts_(&b, ","); put_json(&b, said[i]); puts_(&b, "]");

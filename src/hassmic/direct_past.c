@@ -11,6 +11,7 @@
 #include "clock.h"
 #include "direct_limit.h"
 #include "direct_talk.h"
+#include "direct_state.h"
 #include "statefile.h"
 
 /* state/direct-past: a line for each question, {"at", "user", "you"}, "home" where it was said to an AI at home and "outside" where its question read text from outside (talk_told), the oldest first.  state/direct-past-off is there while this is off */
@@ -22,12 +23,10 @@
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;        /* a leaf */
 static int count = -1; static long long oldest;                 /* of the file; -1: not read yet */
 
-static void in_state(char *out, size_t cap, const char *name) { const char *d = getenv("HASSMIC_STATE"); snprintf(out, cap, "%s/%s", d ? d : "/data/local/hassmic/state", name); }
-static void state_path(char *out, size_t cap) { in_state(out, cap, "direct-past"); }
 /* Every line, handed to EACH with its time (EACH NULL: only counted).  Lock held */
 static void lines(void (*each)(void *arg, const char *line, const struct json *j, long long at), void *arg)
 {
-    char p[300], *line = NULL; size_t cap = 0; ssize_t n; FILE *f; state_path(p, sizeof p);
+    char p[300], *line = NULL; size_t cap = 0; ssize_t n; FILE *f; state_path(p, sizeof p, "direct-past");
     count = 0; oldest = 0;
     if (!(f = fopen(p, "r"))) return;
     while ((n = getline(&line, &cap, f)) > 0) {
@@ -37,14 +36,14 @@ static void lines(void (*each)(void *arg, const char *line, const struct json *j
     }
     free(line); fclose(f);
 }
-int past_on(void) { char p[300]; in_state(p, sizeof p, "direct-past-off"); return access(p, F_OK) != 0; }
+int past_on(void) { char p[300]; state_path(p, sizeof p, "direct-past-off"); return access(p, F_OK) != 0; }
 #define ASIDES 10
 #define ASIDE_MS (24 * 3600 * 1000LL)
 static struct aside { const char *kind; char text[TEXT + 1]; long long at; int home, outside; } aside[ASIDES]; static int asides;       /* the oldest first; at: limit_now().  lock */
-static int empty(void) { char p[300]; asides = 0; state_path(p, sizeof p); count = 0; oldest = 0; return unlink(p) && !access(p, F_OK) ? -1 : 0; }
+static int empty(void) { char p[300]; asides = 0; state_path(p, sizeof p, "direct-past"); count = 0; oldest = 0; return unlink(p) && !access(p, F_OK) ? -1 : 0; }
 int past_switch(int on)
 {
-    char p[300]; in_state(p, sizeof p, "direct-past-off");
+    char p[300]; state_path(p, sizeof p, "direct-past-off");
     pthread_mutex_lock(&lock);
     int rc = on ? unlink(p) && !past_on() ? -1 : 0 : statefile_write(p, 0600, "", 0);
     if (!on && empty()) rc = -1;
@@ -65,7 +64,7 @@ static void keep_line(void *arg, const char *line, const struct json *j, long lo
 }
 static void trim(long long now)             /* lock held */
 {
-    char p[300]; struct keeping k = { .from = now - DAYS * 86400LL, .skip = count - KEEP }; state_path(p, sizeof p);
+    char p[300]; struct keeping k = { .from = now - DAYS * 86400LL, .skip = count - KEEP }; state_path(p, sizeof p, "direct-past");
     lines(keep_line, &k);
     if (!k.b.bad) statefile_write(p, 0600, k.b.p ? k.b.p : "", k.b.n);
     buf_free(&k.b); count = -1;
@@ -103,7 +102,7 @@ static void put_asides(struct buf *b, int home)
 }
 void past_add(const char *q, const char *a, int home, int outside)
 {
-    struct buf b = { 0 }; char p[300]; long long now = time(NULL); state_path(p, sizeof p);
+    struct buf b = { 0 }; char p[300]; long long now = time(NULL); state_path(p, sizeof p, "direct-past");
     if (!clock_synced() || !q[0]) return;
     putf(&b, "{\"at\":%lld,\"user\":", now); put_text(&b, q); puts_(&b, ",\"you\":"); put_text(&b, a); puts_(&b, home ? ",\"home\":true" : ""); puts_(&b, outside ? ",\"outside\":true}\n" : "}\n");
     pthread_mutex_lock(&lock);

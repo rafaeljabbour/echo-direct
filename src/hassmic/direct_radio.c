@@ -24,6 +24,7 @@
 #include "direct_player.h"
 #include "direct_podcast.h"
 #include "direct_radio.h"
+#include "direct_state.h"
 #include "duck.h"
 #include "http.h"
 #include "statefile.h"
@@ -44,7 +45,6 @@ static const char *test_directory(void) { const char *e = getenv("HASSMIC_RADIO_
 
 /* ---------------------------------------------------------------- the favourites and the last station, kept */
 
-static void state_path(char *out, size_t cap, const char *name) { const char *d = getenv("HASSMIC_STATE"); snprintf(out, cap, "%s/%s", d ? d : "/data/local/hassmic/state", name); }
 static char *read_file(const char *name, size_t max, size_t *n)
 {
     char p[300], *t = malloc(max + 1); FILE *f;

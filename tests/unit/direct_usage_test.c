@@ -12,12 +12,12 @@ int clock_synced(void) { return synced; }
 static const char *told(int each) { static struct buf b; b.n = 0; usage_counts(&b, each); return b.p; }
 static const char *used_(void) { static struct buf b; b.n = 0; usage_put(&b); return b.p; }
 static void restart(void) { loaded = n = bads = tooks = 0; lasts = 0; month[0] = 0; memset(&all, 0, sizeof all); }
-static void file(const char *text) { char p[300]; state_path(p, sizeof p); FILE *f = fopen(p, "w"); CHECK(f); fputs(text, f); fclose(f); restart(); }
+static void file(const char *text) { char p[300]; state_path(p, sizeof p, "direct-usage"); FILE *f = fopen(p, "w"); CHECK(f); fputs(text, f); fclose(f); restart(); }
 #define HAS(s, w) CHECK(strstr(s, w))
 
 int main(void)
 {
-    char dir[] = "/tmp/usageXXXXXX", p[300], line[160]; CHECK(mkdtemp(dir)); setenv("HASSMIC_STATE", dir, 1); setenv("TZ", "UTC", 1); state_path(p, sizeof p);
+    char dir[] = "/tmp/usageXXXXXX", p[300], line[160]; CHECK(mkdtemp(dir)); setenv("HASSMIC_STATE", dir, 1); setenv("TZ", "UTC", 1); state_path(p, sizeof p, "direct-usage");
 
     /* a file from before: its AIs are there, and nothing is known of the rest */
     file("2026-11\n9 95 Two words\n4 0 7 Haiku\n");

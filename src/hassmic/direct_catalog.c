@@ -7,6 +7,7 @@
 #include "direct_limit.h"
 #include "direct_wire.h"
 #include "json.h"
+#include "direct_state.h"
 #include "statefile.h"
 
 /* Where the newest one is: the default branch of the repository that updates come from (keys/release.conf, or a fork's own) */
@@ -23,7 +24,6 @@ extern const char catalog_json[];           /* build/catalog.c */
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;        /* a leaf */
 static struct json all; static char *text;  /* TEXT: what ALL points into, NULL for the built-in one */
 
-static const char *state_file(char *out, size_t cap) { const char *d = getenv("HASSMIC_STATE"); snprintf(out, cap, "%s/catalog.json", d ? d : "/data/local/hassmic/state"); return out; }
 
 /* ---------------------------------------------------------------- whether one that came may be used */
 
@@ -98,7 +98,8 @@ static void load(void)                      /* the last good one, else the built
 {
     char p[300], *s; size_t n; struct buf b = { 0 }; FILE *f;
     if (all.t || json_parse(&all, catalog_json, strlen(catalog_json))) return;
-    if ((f = fopen(state_file(p, sizeof p), "rb"))) {
+    state_path(p, sizeof p, "catalog.json");
+    if ((f = fopen(p, "rb"))) {
         if ((s = malloc(MOST + 1))) { n = fread(s, 1, MOST + 1, f); if (!checked(s, n, &b)) use(&b); free(s); }
         fclose(f); buf_free(&b);
     }
@@ -176,7 +177,7 @@ static void *reader(void *arg)
     load();
     if (!rc && !bad && use(&b)) {
         fprintf(stderr, "direct: a newer catalog.json: other models or voices are suggested now\n");
-        statefile_write(state_file(p, sizeof p), 0644, text, strlen(text));
+        state_path(p, sizeof p, "catalog.json"); statefile_write(p, 0644, text, strlen(text));
     }
     reading = 0; until = limit_now() + (rc && !f.status ? AGAIN_MS : DAY_MS);
     pthread_mutex_unlock(&lock);

@@ -6,12 +6,12 @@
 #include <string.h>
 #include <time.h>
 #include "clock.h"
+#include "direct_state.h"
 #include "statefile.h"
 #include "../third_party/monocypher.h"
 
 #define AHEAD 120                           /* s: how far another Echo's clock may be ahead */
 
-static void path_of(const struct shared *s, char *out, size_t cap) { const char *d = getenv("HASSMIC_STATE"); snprintf(out, cap, "%s/%s", d ? d : "/data/local/hassmic/state", s->file); }
 /* What TEXT is known by; the text of one that is gone is that already */
 static void mark(const char *text, char out[ENTRY_MARK])
 {
@@ -33,7 +33,7 @@ static int later(const struct entry *x, const struct entry *y)
 void shared_open(struct shared *s)
 {
     char p[300], line[ENTRY_TEXT + 50]; FILE *f;
-    pthread_mutex_lock(&s->lock); path_of(s, p, sizeof p);
+    pthread_mutex_lock(&s->lock); state_path(p, sizeof p, s->file);
     if (s->loaded || !(f = fopen(p, "r"))) { s->loaded = 1; return; }
     while (s->n < ENTRIES + ENTRIES_GONE && fgets(line, sizeof line, f)) {
         struct entry x = { .at = 1 }; char *c; line[strcspn(line, "\n")] = 0; x.number = (int)strtol(line, &c, 10);
@@ -50,7 +50,7 @@ void shared_open(struct shared *s)
 void shared_close(struct shared *s) { pthread_mutex_unlock(&s->lock); }
 int shared_keep(struct shared *s)
 {
-    char p[300]; struct buf b = { 0 }; int rc = -1; path_of(s, p, sizeof p);
+    char p[300]; struct buf b = { 0 }; int rc = -1; state_path(p, sizeof p, s->file);
     for (int i = 0; i < s->n; i++) { putf(&b, "%d%s%s@%lld ", s->e[i].number, s->e[i].noticed ? "*" : "", s->e[i].gone ? "-" : "", s->e[i].at); puts_(&b, s->e[i].text); puts_(&b, "\n"); }
     if (!b.bad) rc = statefile_write(p, 0600, b.p ? b.p : "", b.n);
     buf_free(&b);

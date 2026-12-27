@@ -27,6 +27,7 @@
 #include "http.h"
 #include "logread.h"
 #include "plugin_store.h"
+#include "../third_party/monocypher.h"
 
 #define REPLY_MAX (512 * 1024)
 #define CONNECT_S 3
@@ -189,7 +190,7 @@ static int post(const struct link *l, const char *method, const char *tool, cons
         snprintf(last, sizeof last, "Last-Event-ID: %s", r->event); h[n++] = last; h[n] = NULL;
         q.body = NULL; q.body_len = 0; r->line.n = r->data.n = 0; r->cr = 0;
     }
-    memset(auth, 0, sizeof auth); free(name); buf_free(&b);
+    crypto_wipe(auth, sizeof auth); free(name); buf_free(&b);
     if (rc == HTTP_CANCELLED) return CUT;
     if (r->big) { snprintf(r->said, sizeof r->said, "its answer is longer than %d kB", REPLY_MAX >> 10); return ODD; }
     if (rc == HTTP_FAILED) { snprintf(r->said, sizeof r->said, "%s", err[0] ? err : "out of memory"); return http_cert_refused(err) ? CERT : REACH; }
@@ -494,7 +495,7 @@ static void *load(void *arg)
     }
     pthread_mutex_unlock(&lock);
     tools_free(t, n); reply_free(&r);
-    memset(l, 0, sizeof *l); memset(&was, 0, sizeof was); free(l);
+    crypto_wipe(l, sizeof *l); crypto_wipe(&was, sizeof was); free(l);
     return NULL;
 }
 static int start(struct conn *c)            /* (lock) */
@@ -688,6 +689,6 @@ int mcp_run(const char *name, const struct json *j, int a, const struct limit *q
     }
 done:
     for (int i = 0; i < nm; i++) free(more[i]);
-    free(schema); json_free(&s); buf_free(&p); reply_free(&r); memset(&l, 0, sizeof l);
+    free(schema); json_free(&s); buf_free(&p); reply_free(&r); crypto_wipe(&l, sizeof l);
     return 1;
 }

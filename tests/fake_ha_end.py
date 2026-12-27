@@ -14,7 +14,7 @@ PORT, HTTP_PORT, WEB, HTTPS_PORT, SELF_PORT = 17181, 17182, 17183, 17184, 17185
 TALKER, DISHES, OTHERS = 1.5, 1.5, 4.5
 
 
-def capture(path):
+def capture(path, word=False):                          # word: 0.3 s of the talker, and the room for the rest
     rnd, out = random.Random(1), []
     def syllables(sec, db, hz):                         # a 4 Hz envelope on a tone (tests/unit/micend_test.c)
         a = 32768 * 10 ** (db / 20) * 2 / math.sqrt(0.75)
@@ -25,8 +25,9 @@ def capture(path):
         a = 32768 * 10 ** (db / 20) * math.sqrt(3)
         for i in range(int(sec * 16000)):
             out.append(int(rnd.uniform(-a, a)) if i % 4000 < 1200 else int(rnd.uniform(-8, 8)))
-    syllables(TALKER, -48, 220); dishes(DISHES, -45); syllables(OTHERS, -68, 600)
-    speech = int(TALKER * 16000)
+    if word: syllables(0.3, -48, 220); syllables(TALKER + DISHES + OTHERS - 0.3, -200, 220)
+    else: syllables(TALKER, -48, 220); dishes(DISHES, -45); syllables(OTHERS, -68, 600)
+    speech = int((0.3 if word else TALKER) * 16000)
     for f in range(0, len(out) - 127, 128):             # the records (docs/re-vad.md, version 3.3): sync, version,
         bits = [0] * 128                                # magic, VAD at 113-114, checksum
         for at, n, v in ((0, 8, 0xa5), (8, 8, 0x63), (16, 7, 0x68), (113, 2, 3 if f + 128 <= speech else 0)):
@@ -34,7 +35,7 @@ def capture(path):
         ones = sum(bits[:120]) & 0xff
         for k in range(8): bits[120 + k] = ones >> (7 - k) & 1
         for k in range(128): out[f + k] = out[f + k] & ~1 | bits[k]
-    with open(path, "wb") as f: f.write(struct.pack(f"<{len(out)}h", *out))
+    with open(path, "r+b" if os.path.exists(path) else "wb") as f: f.write(struct.pack(f"<{len(out)}h", *out))
 
 
 def frames(b):                                          # each 50 ms of what Home Assistant got: dBFS at the talker's
@@ -98,6 +99,16 @@ async def main(e):
     fr = frames(bytes(va.mic))
     check(va.stopped == [False] and any(talker(f) for f in fr) and len(va.mic) > 32000,
           f"the next request ends after its own talker: {len(va.mic)} bytes, stops {va.stopped}")
+    c.send_voice_assistant_event(Ev.VOICE_ASSISTANT_RUN_END, None)
+    await sync(c); await asyncio.sleep(0.3)
+    # one short word and then the room ("Stop."): a request too, ended here after the same pause
+    capture(e.env["HASSMIC_CAP"], word=True); await asyncio.sleep(0.5)
+    va.started.clear(); va.mic.clear(); va.stopped.clear()
+    e.wake()
+    await asyncio.wait_for(va.started.wait(), 5)
+    await until(lambda: va.stopped, TALKER + DISHES + OTHERS + 4)
+    fr = frames(bytes(va.mic)); said = [i for i, f in enumerate(fr) if talker(f)]; tail = (len(fr) - 1 - said[-1]) * 0.05 if said else -1
+    check(va.stopped == [False] and said and (said[-1] - said[0]) * 0.05 <= 0.4 and 0.45 <= tail <= 1.0, f"one short word: the Echo ends the run {tail:.2f} s after it: stops {va.stopped}, the talker in {len(said)} frames")
     c.send_voice_assistant_event(Ev.VOICE_ASSISTANT_RUN_END, None)
     await sync(c)
 

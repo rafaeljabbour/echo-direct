@@ -9,7 +9,7 @@
  * the gain's talker level from before).  10 ms frames within the mode's margin of it are the talker (patient and
  * relaxed 12 dB, normal 9, aggressive 6), unless Amazon's front end is sure there is no speech in them (afemeta.h: its DNN VAD 0,
  * where the stream carries it): a kettle, the dishes or a door as loud as the voice do not count.  Once the talker has spoken for
- * 300 ms, a pause without such a frame (2.5, 1.25, 0.7, 0.45 s) ends the request (end of audio: Home Assistant goes on with
+ * 100 ms (MICEND_SPEECH_MIN), a pause without such a frame (2.5, 1.25, 0.7, 0.45 s) ends the request (end of audio: Home Assistant goes on with
  * what it has).  Quieter voices then neither keep it open nor follow the command into speech-to-text.  Home
  * Assistant's VAD stays on: the Echo can only end a request sooner, never later.  Our own sounds (the wake sound
  * after the echo canceller is as loud as a quiet talker) stop the clock: they count as neither.
@@ -21,6 +21,12 @@
 #define MICEND_H
 #include <stddef.h>
 #include <stdint.h>
+
+/* 10 ms frames of the talker that make a request, which a pause then ends.  One short word is heard for less than 300 ms, which this was: "Stop." for 30 to 230 ms
+ * on a real Echo, 704 such words in four languages for 210 to 290 ms in the median, and for 100 ms or more in 99 % (92 % when said 6 dB lower than the wake word).
+ * Lower wins hardly a word and lets more of a room in: a TV 20 dB under the talker, alone for 6 s after the wake word, makes a request in 2 % with this, one
+ * 15 dB under in 83 % (32 % with 300 ms).  Of 1644 recorded requests it cuts 2 more short than 300 ms did */
+#define MICEND_SPEECH_MIN 10
 
 enum { MICEND_OFF, MICEND_PATIENT, MICEND_RELAXED, MICEND_NORMAL, MICEND_AGGRESSIVE, MICEND_MODES };     /* kept by name */
 extern const char *const micend_names[MICEND_MODES];         /* "off", "patient", "relaxed", "normal", "aggressive" */

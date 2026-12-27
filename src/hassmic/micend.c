@@ -14,7 +14,6 @@
 #include <math.h>
 
 #define FRAME 160
-#define SPEECH_MIN 30                   /* frames: the talker heard for 300 ms before anything ends */
 
 const char *const micend_names[MICEND_MODES] = { "off", "patient", "relaxed", "normal", "aggressive" };
 static const float margin[MICEND_MODES] = { 0, 12, 12, 9, 6 };
@@ -44,7 +43,7 @@ int micend_run(struct micend *e, const int16_t *pcm, size_t n, int own)
         if (own) { e->under += loud && v; continue; }
         if (v >= 0) { e->vad_frames++; if (!v) e->vad_vetoed++; }
         if (loud && v) { e->heard++; e->quiet = 0; }
-        else if (e->heard >= SPEECH_MIN && ++e->quiet * 10 >= hold[e->mode] && !e->listen_on) e->ended = 1;
+        else if (e->heard >= MICEND_SPEECH_MIN && ++e->quiet * 10 >= hold[e->mode] && !e->listen_on) e->ended = 1;
     }
     return e->ended;
 }

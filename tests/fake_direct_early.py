@@ -5,7 +5,7 @@ import array, math, os, random, re, signal, sys, tempfile, time, wave
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from esphome_common import tls_files
 from fake_direct_faults import SPEECH, Echo, now, play, text
-from webclient import CHECKED, cap_pos
+from webclient import CHECKED, cap_pos, microphone
 
 heard = lambda echo: [s for s in list(echo.seen) if s[0] == "heard"]
 question = lambda request: request["messages"][-1]["content"]
@@ -206,6 +206,21 @@ def louder_first(port):
     finally: echo.proc.kill()
 
 
+def one_word(port):
+    """One short word after the wake word ("Mute."): the talker is heard for 0.2 s"""
+    echo = Echo(port, lambda service, j: text("Fine."))
+    try:
+        echo.stop(); echo.write("config", "even_volume=off\nwake_sound=off\n"); echo.start()
+        sound = microphone(array.array("h", (int(9000 * math.sin(i * 0.15)) if i < 3200 else 0 for i in range(64000))))
+        echo.room(False); time.sleep(0.5); echo.seen.clear(); echo.words = "Mute."; echo.proc.send_signal(signal.SIGUSR1); time.sleep(0.4)
+        at = (cap_pos(echo.proc.pid, echo.f("cap.raw")) // 2 + 8000) % 64000 * 2; began = now()            # (said half a second from now)
+        with open(echo.f("cap.raw"), "r+b") as g: g.write(sound[len(sound) - at:] + sound[:len(sound) - at])
+        echo.until(echo.said, "an answer"); took = now() - began; assert len(heard(echo)) >= 1 and took < 3, (took, len(heard(echo)))
+        yield f"one short word: written down and answered, {took - 0.7:.1f} s after it"
+    except BaseException: print(echo.log()[-3000:]); raise
+    finally: echo.proc.kill()
+
+
 def lower(port):
     """A question said 8 dB lower than the last one (the gain starts from that talker), and what is written to flash"""
     echo = Echo(port, lambda service, j: text("Fine.")); n = numbered(echo, 0.2); told = []
@@ -255,4 +270,4 @@ def straight_on(port):
     finally: echo.proc.kill()
 
 
-if __name__ == "__main__": play([pauses, patient, on_the_way, lower, under, straight_on, softly, breath, louder_first, long, interrupted, endless, slow, lines], 26740)
+if __name__ == "__main__": play([pauses, patient, on_the_way, lower, under, straight_on, softly, breath, louder_first, one_word, long, interrupted, endless, slow, lines], 26740)

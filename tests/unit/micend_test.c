@@ -82,8 +82,11 @@ int main(void)
     n = make(0, 1, -51); n = make(n, 0.4, -200); n = make(n, 1, -51); n = make(n, 2, -200);
     check(fabs(run(MICEND_NORMAL, -45, n, 0, 0) - 3.1) < 0.2, "normal: a quieter command with a pause stays whole", run(MICEND_NORMAL, -45, n, 0, 0));
     /* nothing said yet (the talker hesitates): never ends here, Home Assistant's VAD does */
-    n = make(0, 0.2, -45); n = make(n, 3, -200);
-    check(run(MICEND_AGGRESSIVE, -45, n, 0, 0) < 0, "aggressive: 200 ms of speech is not a request yet", 0);
+    n = make(0, 0.06, -45); n = make(n, 3, -200);
+    check(run(MICEND_AGGRESSIVE, -45, n, 0, 0) < 0, "aggressive: 60 ms of speech is not a request yet", 0);
+    /* one short word ("Stop.", "Mute."): a request, over after the mode's pause */
+    n = make(0, 0.25, -45); n = make(n, 3, -200);
+    check(fabs(run(MICEND_NORMAL, -45, n, 0, 0) - 0.95) < 0.2, "normal: one short word of 250 ms ends after the pause", run(MICEND_NORMAL, -45, n, 0, 0));
     /* our wake sound (as loud as the talker) for 0.7 s, then the room for 1 s, then the command: the sound counts as
      * neither, so its 300 ms do not make a request */
     n = make(0, 0.7, -45); n = make(n, 1.0, -200); n = make(n, 1.5, -45); n = make(n, 2, -200);

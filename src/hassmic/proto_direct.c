@@ -71,7 +71,6 @@
 #define REQUEST_S 60                        /* the longest request: then it goes as it is.  A pause ends it long before, so this is for a noise that never pauses (a TV after a false wake): how much of it is uploaded */
 #define WORDS_MAX 4096                      /* bytes of its words: a minute, also in a script of three bytes a letter */
 #define SILENCE_S 6                         /* nobody spoken by then: the turn ends, and nothing is uploaded */
-#define HEARD_MIN 30                        /* 10 ms frames of the talker that make a request (as micend.c's) */
 #define ASKS 5                              /* questions of the AI that open the microphone in a row, without a wake word between: a TV answers them all */
 #define PAUSE 30                            /* 10 ms frames without the talker after which the words so far are found out: mostly it was the end already (early_words) */
 #define AHEAD 100                           /* so many before the pause that ends the request, where that is a longer one ("Take your time"): no try is spent on each pause of somebody who makes many */
@@ -108,12 +107,12 @@ static void cut_drop(void) { free(cut.rest); free(cut.was); memset(&cut, 0, size
 static void drop(void) { run_gen++; job = JOB_NONE; mic_open = 0; buf_free(&mic); stop_set(&stop_run, 1); live_cancel(); cut.run = 0; }
 static int early_good(void) { return early_at && early_at == core_talker_heard(); }      /* nothing was said since */
 static long long ended, last_word;          /* when the request did, and its last word (limit_now) */
-static void submit(int what) { mic_open = 0; job = what; ended = limit_now(); last_word = ended - (core_talker_heard() >= HEARD_MIN ? core_talker_quiet() * 10 : 0); stop_set(&stop_run, !(early_on && early_good())); pthread_cond_signal(&wake_worker); }     /* (all that runs now is look_ahead and early_words) */
+static void submit(int what) { mic_open = 0; job = what; ended = limit_now(); last_word = ended - (core_talker_heard() >= MICEND_SPEECH_MIN ? core_talker_quiet() * 10 : 0); stop_set(&stop_run, !(early_on && early_good())); pthread_cond_signal(&wake_worker); }     /* (all that runs now is look_ahead and early_words) */
 static void pausing(void)
 {
     const int late = micend_hold_ms(core_end_of_request(-1)) / 10 - AHEAD, wait = late > PAUSE ? late : PAUSE;
     if (early_at && !early_good()) { early_at = 0; if (early_on) stop_set(&stop_run, 1); }
-    if (early_at || early_n >= EARLY || by_word || core_talker_heard() < HEARD_MIN || core_talker_quiet() < wait) return;
+    if (early_at || early_n >= EARLY || by_word || core_talker_heard() < MICEND_SPEECH_MIN || core_talker_quiet() < wait) return;
     early_at = core_talker_heard(); early_n++; pthread_cond_signal(&wake_worker);
 }
 
@@ -135,9 +134,9 @@ static void audio(const void *pcm, size_t len)
     put(&mic, pcm, len);
     const int open = core_talker_time();
     if (by_word && open >= 1500 && core_talker_heard() < 5) { mic.n = 0; submit(JOB_ANSWER); }     /* that word alone: a conversation, and nothing said yet */
-    else if (open >= SILENCE_S * 1000 && core_talker_heard() < HEARD_MIN) {
+    else if (open >= SILENCE_S * 1000 && core_talker_heard() < MICEND_SPEECH_MIN) {
         /* A short command said under the wake sound ("Alexa, louder") is not counted as the talker's, as it may be that sound's echo: speech to text can tell */
-        const int under = core_talker_under(), maybe = core_talker_heard() + under >= HEARD_MIN;
+        const int under = core_talker_under(), maybe = core_talker_heard() + under >= MICEND_SPEECH_MIN;
         if (maybe) LOGT(LOG_REQUESTS, "direct: nobody spoke but perhaps under the wake sound (%d ms): written down to see\n", under * 10);
         submit(maybe ? JOB_ANSWER : JOB_SILENCE);
     }

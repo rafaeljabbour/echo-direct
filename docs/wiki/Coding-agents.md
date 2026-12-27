@@ -41,6 +41,7 @@ agent's settings it changes its own lines only, where a new version needs others
 | "Alexa, what are my agents doing?" | Which wait and for what, which work, which are open with nothing to do, which finished lately. An Echo Show also has a card with a row for each project. |
 | "Alexa, ask shop to fix the failing test" | With [tasks by voice](#tasks-by-voice). The Echo says it back with a number. |
 | "Alexa, start 31" | The agent of that project begins. |
+| "Alexa, tell shop to also update the README" | While its agent works: it gets that [when it stops](#a-task-for-an-agent-that-works). |
 | "Alexa, stop the agent in shop" | It ends, with what it had started. |
 
 - **You are asked in the room only while you are away**: nobody touched the keyboard or mouse for a minute. On Linux the
@@ -112,13 +113,30 @@ The folder's name is the name you say. Add `--tool codex` where Codex works. `de
   documentation, it is `sandbox_mode = "workspace-write"` in its `config.toml`; without it Codex only reads.
 - It goes on where the project's agent was. Say "anew" for a new one. One task for each project at a time.
 
+### A task for an agent that works
+
+*"When the agent in shop stops, it gets: also update the README. Say: start 31, or forget it."*
+
+- **The agent gets your words the moment it would stop, and goes on with them**, whether you started it at your screen or by voice.
+  It is told that you said them aloud and that a word may be misheard. At the screen Claude Code shows them as *"Stop hook
+  reported a problem"* with your words below: that is only its name for it.
+- **Until then you can take it back**: "Alexa, never mind". "What are my agents doing?" names it. An agent keeps one such task at a time.
+- **It does not come late.** If the agent is stopped, closed, reaches its limit or works on for half an hour, the Echo says what it
+  did not get. On **Do not disturb** you are told when you next ask what your agents do. If the computer goes off, it is
+  forgotten without a word.
+- **Several agents work in that project?** The Echo does not guess which one you mean, and nothing is handed over. Ask for a new
+  agent if you want one beside them.
+- **Not for an agent that does everything without asking** (`bypassPermissions`), nor for one that was started before you
+  connected the computer.
+
 ## What a voice may do
 
 A voice has no name on it: a guest, a child or the television can say "allow". So a voice gets little:
 
 - **It may allow a command on your list, once**, with the number that the Echo said a moment before. Everything else
   waits at your screen, and the Echo says only "a command" or "a file", never their words.
-- **It may hand a task** to a project you named. The task is said back first, and starts only with the number.
+- **It may hand a task** to a project you named, also to the agent that works there at your screen. The task is said back first, and
+  starts only with the number.
 - **It may answer an agent's question**, in words. They reach the agent marked as said by somebody in the room, and
   allow nothing: what waits for a number still waits for it.
 - **It may choose in the question window only if you switch that on.** The agent does not know that a voice chose, and a
@@ -145,6 +163,7 @@ How it is protected, and what leaves the house: [Security](../SECURITY.md#coding
 | `wait_s` | 90 | How long an answer is waited for. After that it is left to the screen, or to the agent that asked. |
 | `settle_s` | 30 | Seconds without work in a project before "done" is said. |
 | `read_back` | `true` | Whether the Echo reads aloud what an agent wrote. |
+| `keep_s` | 1800 | How long a task is kept for an agent that works. |
 | `quiet_s` | 600 | Seconds without anything from an agent before the desk updates itself. |
 | `say_what_was_done` | `false` | Whether the agent's first sentence follows "is done", where it is short and without code. Everybody in the room hears it. |
 
@@ -179,5 +198,6 @@ A setting that is not in the file yet is added as a line of its own, for example
 
 Claude Code works: tried with the real one on Windows. Its question window also works where an app such as T3 Code shows
 it: tried in the way such apps start Claude Code, not in T3 Code itself. Codex is built from its documentation and not
-run yet; it wants you to trust the new hooks once, under `/hooks`, and does not tell the desk of its own questions. The
+run yet; it wants you to trust the new hooks once, under `/hooks`, and does not tell the desk of its own questions.
+A task for an agent that works is tried with the real Claude Code on Windows, and for Codex built from its documentation. The
 setup is tried on Windows, Linux and inside WSL, and written but not tried on macOS.

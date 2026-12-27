@@ -1096,6 +1096,11 @@ both. The Echo never goes to the computer.
 - **A voice** can allow only a command on your own list, once, and start a task only in a project you named, each
   with a number that the Echo said aloud a moment before. That number is never given to an AI, so nothing an AI
   read can allow or start anything. Three wrong numbers end it for ten minutes. Whoever hears the number can say it.
+- **A task for an agent that works already** reaches that agent when it stops, also one that you started at your screen: before
+  28 December 2026 a voice could not add to that one. The same number starts it, only in a project you named and while tasks by voice are on. The agent
+  is told that the words were spoken in the room. It has the permissions that this session has, and those can be wider than the ones a task by voice starts
+  with, if you allowed more there. An agent that does everything without asking gets nothing this way; the desk looks again
+  at the moment it hands the words over. They wait in the desk's memory for half an hour at most, and `desk work off` drops them.
 - **"What are my agents doing?"** The desk then starts `claude agents --json` on the computer and takes three things of each
   session: its id, its state and its folder. The AI that answers you gets the state and the project's name, letters and
   digits only. That is for every open session, also in projects you never named. A session's title and its full path stay

@@ -2,6 +2,14 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-27 — Add to what an agent is doing
+
+- **"Tell shop to also update the README" works while its agent works.** The Echo says it back with a number, and the agent gets it when it stops and goes on with it. Until now a task by voice was refused then.
+- **No second agent starts beside one that works at your screen.** That is what a task by voice did until now, in the same folder. Where several work in a project, the Echo says so and does not guess; a new one beside them starts only if you ask for a new one.
+- **"Never mind" takes it back** until the agent has it, and "What are my agents doing?" names it. If the agent is stopped, reaches its limit or works on for half an hour, the Echo tells you what it did not get.
+- **An agent that does everything without asking gets nothing by voice.**
+- Tried with the real Claude Code on Windows, not aloud on a real Echo. For Codex it is built from its documentation and not tried.
+
 ## 2026-12-27 — "What are my agents doing?" is true now
 
 - **An agent that waits at your screen is said to wait**, and whether for a permission or with a question. Until now the Echo said that it works, and so did the card on an Echo Show. The same went for one whose question nobody answered in the room.

@@ -481,13 +481,13 @@ def heard(port):
         yield "none in do not disturb, nor with its switch off"
         echo.voice = None; echo.brain = lambda service, j: time.sleep(wait[0]) or text("Fine."); wait[0] = 6; echo.ask(); assert plays("thinking") == 0
         yield "an answer after six seconds: silence, unless it is switched on"
-        switch(sound_thinking="on"); echo.ask(); assert plays("thinking") == 1
+        switch(sound_thinking="on"); wait[0] = 8; echo.ask(); assert plays("thinking") == 1       # (five seconds after the ring turns to thinking, which is up to two after the last word)
         wait[0] = 4; echo.ask(); assert plays("thinking") == 1
         yield "switched on: a soft tone after five seconds, none before"
         with wave.open(echo.f("long.wav"), "wb") as w: w.setparams((1, 2, 48000, 0, "NONE", "")); w.writeframes(bytes(2 * 96000))
         assert echo.browser.call("POST", "/api/sound/thinking", open(echo.f("long.wav"), "rb").read())[0] == 200
         wait[0] = 9; echo.begin(); echo.until(lambda: plays("thinking") == 2, "the tone"); time.sleep(0.5); echo.button(); at = echo.until(lambda: re.findall(r"earcon: cut at (\d+) ms", echo.log()), "its end", 1); assert int(at[0]) < 1000, at
-        wait[0] = 5.6; echo.ask(); at = echo.until(lambda: re.findall(r"earcon: cut at (\d+) ms", echo.log())[1:], "its end", 1); assert plays("thinking") == 3 and int(at[0]) < 1000, at
+        wait[0] = 7.2; echo.ask(); at = echo.until(lambda: re.findall(r"earcon: cut at (\d+) ms", echo.log())[1:], "its end", 1); assert plays("thinking") == 3 and int(at[0]) < 1000, at
         yield "the button and the answer end it in its middle"
         switch(do_not_disturb="on"); echo.ask(); assert plays("thinking") == 3
         yield "none in do not disturb"

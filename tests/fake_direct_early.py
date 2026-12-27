@@ -37,8 +37,8 @@ def pauses(port):
             talker(True); time.sleep(1); talker(False)
             if i < 3: echo.until(lambda: len(heard(echo)) > i, f"try {i + 1}", 5)
             else: time.sleep(0.6)
-            assert not echo.asked(), "answered in the middle of it"
-        over = now(); echo.until(echo.said, "an answer"); assert n[0] == len(heard(echo)) == 4 and question(echo.asked()[0]) == "Words 4." and heard(echo)[-1][3] > over, (n, heard(echo), over)
+            assert not echo.said(), "answered in the middle of it"       # (an answer is begun at each, and dropped: fake_direct_goes_on.py)
+        over = now(); echo.until(echo.said, "an answer"); assert n[0] == len(heard(echo)) == 4 and question(echo.asked()[-1]) == "Words 4." and len(echo.said()) == 1 and heard(echo)[-1][3] > over, (n, heard(echo), over)
         yield "somebody who pauses five times: three tries, and the AI gets the whole"
     except BaseException: print(echo.log()[-3000:]); raise
     finally: echo.proc.kill()
@@ -46,7 +46,7 @@ def pauses(port):
 
 def patient(port):
     """"Take your time": 2.5 s without the talker are the end"""
-    answers = [text("Which city?")]; echo = Echo(port, lambda service, j: answers.pop(0) if answers else text("Fine."))
+    echo = Echo(port, lambda service, j: text("Which city?" if question(j) == "Words 2." else "Fine."))       # (not to "Words 1.", the answer begun at a pause and dropped)
     def talker(on): echo.sound(lambda i: 9000 * math.sin(i * 0.15) if on else 0)
     def spoken(pauses):
         for p in pauses: talker(True); time.sleep(0.8); talker(False); time.sleep(p); assert not echo.asked(), f"answered in a pause of {p} s"
@@ -54,7 +54,7 @@ def patient(port):
     try:
         echo.stop(); echo.write("config", "even_volume=off\nwake_sound=off\nend_of_request=patient\n"); echo.start(); n = numbered(echo, 0.5); echo.idle(); echo.seen.clear()
         echo.proc.send_signal(signal.SIGUSR1); time.sleep(0.3); took = spoken([0.5, 1, 1, 0.7, 2])
-        assert n[0] == 2 and question(echo.asked()[0]) == "Words 2." and words_ms(echo)[-1] < 150 and 2.3 < took < 3.5, (n, words_ms(echo), took)
+        assert n[0] == 2 and question(echo.asked()[-1]) == "Words 2." and len(echo.said()) == 1 and words_ms(echo)[-1] < 150 and 2.3 < took < 3.5, (n, words_ms(echo), took)
         yield "pauses of up to two seconds: not cut, the words found out once more only, and there when it is over"
         echo.until(lambda: re.search(r"speaking -> idle.*idle -> listening", echo.log(), re.S), "the question back"); echo.seen.clear(); took = spoken([])
         assert question(echo.asked()[0]) == "Words 3." and words_ms(echo)[-1] < 150 and took < 3.5, (echo.asked()[0]["messages"], words_ms(echo), took)
@@ -148,7 +148,7 @@ def lines(port):
         yield "the words, the answer and the voice at one service: one connection, made while the user speaks"
         other = echo.serve(); servers.append(other); echo.conf["routes"].append({"title": "Gemini", "names": ["gemini"], "api": "anthropic", "url": echo.at("gemini", server=other), "key": "K", "model": "m"}); echo.configure(); echo.ask("Gemini, hello.")        # (its list of models is asked for beside this one)
         opened, over = question("Gemini, do it."); at = {s: (p, t) for s, p, t in over}
-        assert len(opened) == 2 and at["stt"][0] == at["tts"][0] != at["gemini"][0] and at["gemini"][1] - opened[at["gemini"][0]] > 0.1, (opened, over)
+        assert len(opened) == 2 and at["stt"][0] == at["tts"][0] != at["gemini"][0] and at["gemini"][1] > opened[at["gemini"][0]] and at["gemini"][1] < at["stt"][1] + 0.2, (opened, over)     # (and asked then too: the answer is begun at the pause)
         yield "an AI by its name elsewhere: connected as soon as the words are known, before the question is over"
         assert standing(), "closed at once"; opened, over = question("Do it."); assert len(opened) == 1 and len(over) == 3, (opened, over)
         yield "nobody talks: they are closed, and made again for the next question"

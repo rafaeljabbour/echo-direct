@@ -5,12 +5,14 @@ other ducks.  They know each other's rooms, and one has another say something, k
 live conversation refuses a Drop In, leaves the wake words it did not hear to the other, and keeps those both heard.  Then a
 third and a fourth, each from an older network than the others': nobody is left behind, one that was off neither.
 Everything between them goes over loopback (HASSMIC_ARB_ADDR)."""
-import base64, http.server, json, os, signal, struct, subprocess, sys, tempfile, threading, time, urllib.error, urllib.request
+import base64, hashlib, http.server, json, os, signal, struct, subprocess, sys, tempfile, threading, time, urllib.error, urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.argv = sys.argv[:1]                                     # fake_direct_live.py's provider: gemini
 from fake_direct_live import ROOT, said, script, seen, serve, sessions, tone, until
 from fake_direct_faults import Tls, made, text
 from webclient import Browser, microphone, wait_port
+from cryptography.hazmat.primitives.ciphers import Cipher, algorithms
+from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
 
 ARB, last = 28998, [0]                                       # last: when the last wake word was
 PORTS = {f"echo-{x}": 26242 + 10 * i for i, x in enumerate("abcd")}; between = []       # between: what the Echos asked b, each through here
@@ -35,6 +37,17 @@ def post(port, body):
     try:
         with urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{port}/api/direct-peer", body), timeout=5) as x: return x.status, x.read()
     except urllib.error.HTTPError as e: return e.code, e.read()
+
+
+def asks(e, **what):
+    """what the Echo E answers to another one of its network that asks for this, sealed as direct_peers.c does (XChaCha20-Poly1305)"""
+    net = next(x.split()[2] for x in open(os.path.join(e.dir, "arbitration")) if x.startswith("net ")); key = hashlib.blake2b(b"hassmic direct peers 1", key=base64.b64decode(net), digest_size=32).digest()
+    def box(nonce):
+        block = struct.unpack("<16I", Cipher(algorithms.ChaCha20(key, nonce[:16]), None).encryptor().update(bytes(64))); was = struct.unpack("<4I", b"expand 32-byte k") + (0,) * 8 + struct.unpack("<4I", nonce[:16])
+        return ChaCha20Poly1305(struct.pack("<8I", *(block[i] - was[i] & 0xffffffff for i in (0, 1, 2, 3, 12, 13, 14, 15)))), bytes(4) + nonce[16:]
+    nonce = os.urandom(24); b, n = box(nonce); d = b.encrypt(n, json.dumps({"to": e.node, "at": int(time.time()), **what}).encode(), None)
+    st, out = post(e.web, (nonce + d[-16:] + d[:-16]).hex().encode()); assert st == 200, st; out = bytes.fromhex(out.decode()); b, n = box(out[:24])
+    return json.loads(b.decrypt(n, out[40:] + out[24:40], nonce))
 
 
 class Echo:
@@ -165,6 +178,9 @@ def main():
         d_ = use(a, "cancel_timer", echo="K\u00fcche", number=0); assert "error" not in d_ and not timers(b), d_
         d_ = use(a, "set_timer", echo="Attic", seconds=60); assert "does not answer" in d_["error"] and not timers(a), d_
         print("ok   timers, the volume, the speed and the rest at the other Echo, by its room; what is wrong comes back in words")
+        d_ = asks(b, do="tool", name="set_timer", args={"echo": "K\u00fcche", "seconds": 60, "softly": True}); assert d_ == {"told": {"error": "nothing was done: set_timer has no argument softly"}} and not timers(b), (d_, timers(b))
+        d_ = asks(b, do="tool", name="set_timer", args={"echo": "K\u00fcche", "seconds": 60, "label": "", "answer": "One minute."}); assert d_["told"]["started"] and d_["as_asked"] and len(timers(b)) == 1 and "error" not in use(a, "cancel_timer", echo="K\u00fcche", number=0), d_
+        print("ok   an argument that this Echo does not know, from one of a later version: refused by its name, and nothing is done")
         # ------------------------------------------------------------ the AI page's settings, taken over there
         kept = lambda e: json.load(open(os.path.join(e.dir, "direct.json"))); page = lambda e, body=None: json.loads(e.page.call("POST" if body else "GET", "/api/direct", *([body] if body else []))[2])
         mine, theirs = kept(a), kept(b); assert page(a)["echos"] == ["K\u00fcche"] and page(b)["echos"] == ["Living room"], page(a)["echos"]

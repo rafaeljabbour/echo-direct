@@ -590,7 +590,7 @@ UNIT := $(MBEDTLS_INC) src/hassmic/hash.c src/hassmic/ws.c src/hassmic/tls.c bui
 UNIT_TESTS := hash http roots ws noise ble_crypto ble_since micgain micend wakeauto afemeta wordtail scorebias stopcheck wakealign wifimotion wifirssi ultrasound ambtemp jack spkgain tz apcountry geo statefile ledq micdenoise earsup dha_jwt a2dp_codecs cvsd msbc scoaudio \
 	sbc web_crypto web_tar web_soundpack web_matrix web_loudness ring_pack mww blueprint_dropin buttons buttons_privacy buttons_grab afe_parcel lux ring_band ringlive ringviz sounds wifictl ringbar volcurve band_map setup_wipe setup_fixed firmware setup_space kiosk backlight avahi hasslink stockreset ledc alexaoff trial setup_answer \
 	screen ui touch json pb uninstall_boot sysinstall_aligners resample mixsteer tsguard playclose fork_release plugrun plugmsg hmplugin plugin_store plugin_broker plugin_index logread ha_names call dropin web_browse web_rows web_wall netio \
-	zb_crypto notice triage esphome_version third_party wiki seam web_peer_labels web_contrast web_reader web_direct helper_speech helper_install direct_podcast direct_radio direct_hls direct_noise direct_stretch direct_shared direct_spoken direct_own direct_kept direct_known direct_repeat direct_fault direct_talk direct_usage direct_conf direct_events direct_health direct_live catalog add_service ical
+	zb_crypto notice triage esphome_version third_party wiki seam desk web_peer_labels web_contrast web_reader web_direct helper_speech helper_install direct_podcast direct_radio direct_hls direct_noise direct_stretch direct_shared direct_spoken direct_own direct_kept direct_known direct_repeat direct_fault direct_talk direct_usage direct_conf direct_events direct_health direct_live catalog add_service ical
 unit: $(addprefix unit-,$(UNIT_TESTS))
 unit-list:                              # CI splits make unit by these
 	@echo $(UNIT_TESTS)
@@ -1004,6 +1004,9 @@ unit-wiki:
 unit-seam:
 	python3 tests/unit/seam_test.py
 	python3 tools/seam.py
+# the coding agents' desk (desk/desk.py) without an Echo: what the agents tell goes in, what the room hears comes out
+unit-desk:
+	python3 tests/unit/desk_test.py
 # tools/esphome-version.py (the ESPHome release DeviceInfoResponse names, esphome_api.h) against a stand-in GitHub
 unit-esphome_version:
 	python3 tests/unit/esphome_version_test.py

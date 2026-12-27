@@ -1,0 +1,138 @@
+#!/usr/bin/env python3
+"""The desk's rules (desk/desk.py) without an Echo: what the coding tools' hooks tell goes in, and what the room hears comes out.
+
+Real: desk.py's own functions, the thread that says "done", and the program it starts for a task (AGENT, a few lines here).  Pretend: the speaker, which
+keeps what it is told to say.  Each scene has a desk of its own, loaded anew.  What needs an Echo, a setup or a proof is in tests/fake_direct_desk.py.
+
+    python3 tests/unit/desk_test.py [a scene ...]"""
+import importlib.util, json, os, re, shutil, socket, sys, tempfile, threading, time, traceback
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+AGENT = """import json, os, sys, time
+here = os.path.dirname(os.path.abspath(__file__))
+if sys.argv[1:] == ["agents", "--json"]: print(open(os.path.join(here, "list.json")).read()); sys.exit()
+task = sys.stdin.read(); json.dump({"cwd": os.getcwd(), "args": sys.argv[1:], "task": task}, open(os.path.join(here, "started.new"), "w")); os.replace(os.path.join(here, "started.new"), os.path.join(here, "started.json"))
+print(json.dumps({"type": "system", "subtype": "init", "session_id": "voice", "permissionMode": "default"}), flush=True)
+while "slowly" in task: time.sleep(0.1)
+print(json.dumps({"type": "result", "result": "It is fixed.", "is_error": False}))
+"""
+
+
+def until(what, why, timeout=8):
+    end = time.time() + timeout
+    while time.time() < end:
+        got = what()
+        if got: return got
+        time.sleep(0.02)
+    raise AssertionError(f"not in time: {why}")
+
+
+class Room:
+    """A desk, a speaker that hears all, and folders for agents to work in"""
+    def __init__(self, tmp):
+        self.tmp, self.said = tmp, []; self.at = lambda *p: os.path.join(tmp, *p); self.sock = socket.socketpair()
+        with open(self.at("agent.py"), "w") as f: f.write(AGENT)
+        spec = importlib.util.spec_from_file_location("desk", os.path.join(ROOT, "desk", "desk.py")); self.desk = d = importlib.util.module_from_spec(spec); spec.loader.exec_module(d)
+        d.say = lambda words: self.said.append(words) or True; d.log = lambda *words: None; self.sessions(); self.settings()
+        threading.Thread(target=d.settle, daemon=True).start()
+    def settings(self, *projects, **more):
+        """The settings as somebody has them: PROJECTS are folders, each under its last name, or {name: folder}"""
+        its = {name: {"path": path, "tool": "claude"} for p in projects for name, path in (p.items() if isinstance(p, dict) else [(os.path.basename(p), p)])}
+        with open(self.at("desk.json"), "w") as f: json.dump({"away_after_s": None, "settle_s": 0.2, "wait_s": 6, "projects": its, "work": bool(its), "tools": {"claude": {"command": [sys.executable, self.at("agent.py")]}}, **more}, f)
+        self.desk.load(self.at("desk.json"))
+    def folder(self, *name, git=True):
+        path = self.at(*name); os.makedirs(os.path.join(path, *([".git"] if git else [])), exist_ok=True); return path
+    def sessions(self, *its):
+        """What `claude agents --json` lists from now on: (session, folder, status)"""
+        with open(self.at("list.json"), "w") as f: json.dump([{"sessionId": s, "cwd": cwd, "status": status} for s, cwd, status in its], f)
+    def tells(self, event, session, folder, **more):
+        """An event of Claude Code (code.claude.com/docs/en/hooks): what its hook answers"""
+        me = self.desk.Desk.__new__(self.desk.Desk); me.connection = self.sock[0]
+        return me.agent("claude", {"hook_event_name": event, "session_id": session, "cwd": folder, "transcript_path": self.at("x.jsonl"), "permission_mode": "default", **more})
+    def begins(self, session, folder, **more): self.tells("UserPromptSubmit", session, folder, **more)
+    def stops(self, session, folder, words="All done.", tasks=(), crons=(), **more): return self.tells("Stop", session, folder, last_assistant_message=words, background_tasks=list(tasks), session_crons=list(crons), **more)
+    def wants(self, session, folder, command):
+        """It asks to run COMMAND: a list that has the hook's answer once there is one"""
+        got = []; threading.Thread(target=lambda: got.append(self.tells("PermissionRequest", session, folder, tool_name="Bash", tool_input={"command": command})), daemon=True).start(); return got
+    def says(self, *of, **more): return self.desk.call(*of, more)
+    def now(self): return self.desk.agents()
+    def hears(self, words, **more): return until(lambda: next((s for s in self.said if words in s), None), f"{words!r} in {self.said}", **more)
+    def silent(self, s=1.3): time.sleep(s); return not self.said
+    def started(self):
+        until(lambda: os.path.exists(self.at("started.json")), "a task that is started")
+        with open(self.at("started.json")) as f: its = json.load(f)
+        os.remove(self.at("started.json")); return its
+    def number(self, words): return int(re.search(r"(?:allow|start) (\d+)", self.hears(words)).group(1))
+
+
+ALLOW = {"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": {"behavior": "allow"}}}
+wrong = lambda n: n + 1 if n < 99 else 10
+
+
+def done_is_of_a_project(r):
+    """ "done" is said once for a project, when the last of its agents has stopped, and not while one waits for its subagent"""
+    shop = r.folder("shop"); r.begins("a", shop); r.begins("b", os.path.join(shop, "src")); r.stops("a", shop); assert r.silent(), r.said
+    r.stops("b", shop, tasks=[{"id": "1", "type": "subagent", "status": "running"}]); assert r.silent(), r.said
+    r.begins("b", shop); r.stops("b", shop); assert r.hears("done") == "The 2 agents in shop are done." and "The 2 agents in shop finished at" in r.now()[0]
+    time.sleep(0.7); assert len(r.said) == 1, r.said
+
+
+def a_number_allows(r):
+    """what is on the list is allowed by its number, and by no other; what is not on it waits at the screen, and is said without its words"""
+    shop = r.folder("shop"); got = r.wants("a", shop, "npm test"); n = r.number("wants to run npm test")
+    assert r.says("answer", decision="allow", number=wrong(n))[1] and not got; assert not r.says("answer", decision="allow", number=n)[1]; until(lambda: got, "the answer"); assert got == [ALLOW], got
+    got = r.wants("a", shop, "rm -rf /srv"); assert r.hears("your screen") == "The agent in shop wants to run a command. That waits at your screen."; until(lambda: got, "no answer"); assert got == [{}]
+
+
+def a_task_starts_by_its_number(r):
+    """a task is said back and starts with its number, in its project's folder and the session that rests there; "deny" forgets it"""
+    shop = r.folder("shop"); r.settings(shop); r.begins("a", shop); r.stops("a", shop); r.says("work", project="Shop", task="fix the test"); n = r.number("For the agent in shop, I understood: fix the test. Say: start")
+    assert r.says("answer", decision="deny")[0].startswith("Forgotten") and r.says("answer", decision="allow", number=n)[1]; r.said.clear()
+    r.says("work", project="shop", task="fix the test"); assert r.says("answer", decision="allow", number=r.number("I understood"))[0].startswith("Started: the agent in shop"); its = r.started()
+    assert os.path.realpath(its["cwd"]) == os.path.realpath(shop) and its["args"][-2:] == ["--resume", "a"] and its["task"] == "fix the test", its; r.hears("The agent in shop is done.")
+    assert r.says("work", project="blog", task="fix the test") == ("No such project. The user listed: shop", True)
+
+
+def a_task_for_one_that_works(r):
+    """an agent that works gets the task when it stops, once; two that work there get nothing, for nobody knows which is meant"""
+    shop = r.folder("shop"); r.settings(shop); r.begins("a", shop); r.sessions(("a", shop, "busy")); r.says("work", project="shop", task="also the README")
+    r.says("answer", decision="allow", number=r.number("When the agent in shop stops, it gets")); assert "gets a task from the user when it stops: also the README" in r.now()[0]
+    got = r.stops("a", shop); assert got["decision"] == "block" and got["reason"].endswith(": also the README") and r.stops("a", shop) == {}; r.hears("The agent in shop is done.")
+    r.begins("a", shop); r.begins("b", shop); r.sessions(("a", shop, "busy"), ("b", shop, "busy")); assert r.says("work", project="shop", task="more")[0].startswith("2 agents work in shop")
+
+
+def one_question_for_all_that_want_the_same(r):
+    """two agents of a project that want the same: one question, and its answer is for both"""
+    shop = r.folder("shop"); a, b = r.wants("a", shop, "npm test"), r.wants("b", shop, "npm test"); n = r.number("wants to run npm test"); time.sleep(0.6); assert len(r.said) == 1, r.said
+    r.says("answer", decision="allow", number=n); until(lambda: a and b, "both answers"); assert a == b == [ALLOW]
+
+
+def stopped_for_a_reason(r):
+    """an agent at its limit: said once for its project, with why"""
+    shop = r.folder("shop")
+    for s in "ab": r.begins(s, shop); r.tells("StopFailure", s, shop, error="rate_limit", last_assistant_message="API Error: Rate limit reached")
+    assert r.hears("stopped") == "The agent in shop stopped: its limit is reached."; time.sleep(0.7); assert len(r.said) == 1, r.said
+
+
+def what_did_it_say(r):
+    """what an agent wrote is said without its code and paths, and asked for by the project's name"""
+    r.stops("a", r.folder("shop"), "I fixed `src/a/b.py` now.\n```\nkey\n```"); r.hears("done"); r.said.clear()
+    assert not r.says("said", project="shop")[1] and r.said == ["The agent in shop said: I fixed a file now."], r.said
+
+
+SCENES = [done_is_of_a_project, a_number_allows, a_task_starts_by_its_number, a_task_for_one_that_works, one_question_for_all_that_want_the_same, stopped_for_a_reason, what_did_it_say]
+
+
+def main():
+    began, bad = time.time(), []
+    def play(scene):
+        tmp = os.path.realpath(tempfile.mkdtemp(prefix="desk-unit-"))
+        try: room = Room(tmp); scene(room); print("ok  ", scene.__doc__.strip())
+        except BaseException: bad.append(scene.__name__); print("FAIL", scene.__name__ + ":", scene.__doc__.strip() + "\n" + traceback.format_exc())
+        finally: shutil.rmtree(tmp, ignore_errors=True)
+    todo = [threading.Thread(target=play, args=(s,)) for s in SCENES if not sys.argv[1:] or s.__name__ in sys.argv[1:]]      # (side by side: they mostly wait)
+    [t.start() for t in todo]; [t.join() for t in todo]
+    print(f"desk_test: {len(todo) - len(bad)} of {len(todo)} in {time.time() - began:.1f} s"); sys.exit(1 if bad else 0)
+
+
+if __name__ == "__main__": main()

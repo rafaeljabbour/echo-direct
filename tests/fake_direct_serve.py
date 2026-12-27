@@ -4,7 +4,7 @@ what a program can have done and what not.  The examples in docs/direct.md are s
 import asyncio, http.client, json, os, re, shlex, subprocess, sys, time
 import aiohttp, jinja2, yaml
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from fake_direct_faults import Echo, text
+from fake_direct_faults import Echo, text, use
 
 NEW, OLD, META = "2026-07-28", "2025-11-25", "io.modelcontextprotocol/"
 PORT = 26590
@@ -26,7 +26,7 @@ def home_assistant(token, data):
 
 
 def main():
-    echo = Echo(PORT, lambda service, j: text("Fine.")); token = None
+    answers = []; echo = Echo(PORT, lambda service, j: answers.pop(0) if answers else text("Fine.")); token = None
     def http_(method="POST", body=None, path="/mcp", **headers):
         c = http.client.HTTPConnection("127.0.0.1", PORT + 1, timeout=25); c.request(method, path, body if type(body) in (bytes, str, type(None)) else json.dumps(body), {k.replace("_", "-"): v for k, v in headers.items()})
         r = c.getresponse(); out = r.read(); return r.status, json.loads(out) if out else None, r
@@ -82,6 +82,10 @@ def main():
         for name in ("drop_in", "end_conversation", "announce", "Door__unlock", "nothing"): st, a, _ = old("tools/call", {"name": name, "arguments": {}}); assert a["error"]["code"] == -32602, (name, a)
         assert "say" not in [t["name"] for t in echo.ask("Hello?")[0][0]["tools"]]
         yield "no Drop In, no tools of connected services; and the AIs are not offered what is for programs only"
+        for name, args in ("say", {"message": "Nobody asked for this."}), ("notice", {"facts": [{"fact": "Nobody said this.", "replaces": 0}]}), ("end_conversation", {}):
+            echo.idle(); echo.seen.clear(); answers[:] = [use(name, **args), text("Done.")]; reqs, _ = echo.ask("Do it.")
+            [told] = [c["content"] for c in reqs[-1]["messages"][-1]["content"] if c.get("type") == "tool_result"]; assert json.loads(told) == {"error": "there is no such tool"} and "Nobody asked for this." not in echo.said(), (name, told)
+        yield "and what an AI was not offered, it cannot use by naming it"
         st, _, out = echo.browser.call("POST", "/api/set", b"do_not_disturb=on\n"); assert st == 200, out; no, r = call("say", message="Hello."); assert no and "do not disturb" in r["error"], r
         yield "do not disturb: it does not speak, and says why"
         echo.again(); was = token; assert old("ping")[0] == 200; token = switch("on"); assert old("ping")[0] == 200 and http_(body=hello, Authorization=f"Bearer {was}")[0] == 401

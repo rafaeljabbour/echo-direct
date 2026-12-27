@@ -57,7 +57,7 @@ def texts(port):
     tools = lambda: {t["name"] for t in echo.ask("What now?")[0][0]["tools"]} & {"phone", "phone_setup"}
     try:
         assert tools() == {"phone_setup"}; a = do(echo, "phone_setup"); assert "no phone is set up" in a["error"] and "Your phone" in a["to_set_it_up"], a
-        assert "no phone" in do(echo, do="send", text="x")["error"]
+        assert do(echo, do="send", text="x") == {"error": "there is no such tool"}             # (it was not offered)
         yield "without a phone the AI can say how to set one up, and has nothing to send with"
         d = setting(echo, ntfy.at); assert d == {"set": True, "goes_to": ntfy.at.rsplit("/", 1)[0], "last": None}, d; assert tools() == {"phone"}
         a = do(echo, do="send", text="2 l Milch\nBrötchen\r\n\"Käse\" 🧀", title="Einkäufe für Zoë", link="https://de.wikipedia.org/wiki/Käse und Brot?a=1&b=%20")

@@ -1673,6 +1673,8 @@ const FINDABLE = [
   ['AIs, names, models and keys', 'ai', '', 'claude anthropic openai chatgpt gemini google ollama local direct mode prompt instructions voice speech api key'],
   ['Alarms, timers and reminders', 'overview', 'home-timers', 'alarm wake snooze routine plan cancel running left', () => state.direct],
   ['Backup speech services', 'ai', 'dir-card-backup', 'second listening speaking cloud home fails', () => state.direct],
+  ['Your language', 'ai', 'dir-card-language', 'german french spanish translate timers reminders says by itself', () => state.direct],
+  ['Coding agents', 'ai', 'dir-card-agents', 'claude code codex computer program connect', () => state.direct],
   ['Ring colors for home and cloud', 'ai', 'dir-card-ring', 'light speech colour color', () => state.direct],
   ['Instructions for the AIs', 'ai', 'dir-card-prompt', 'prompt system personality', () => state.direct],
   ['Senses', 'ai', 'dir-card-sense', 'motion movement light sound detection alarm temperature', () => state.direct],

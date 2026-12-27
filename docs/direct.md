@@ -89,7 +89,7 @@ Just ask; the AI picks the tool.
 ### In your language
 
 The AIs answer in the language you ask in. What the Echo says by itself, such as "your timer is done", is in your household's language: the Echo takes it from the
-browser that sets it up, and **What the Echo says by itself** under **Hearing and speaking** on the AI page shows and changes it. Your usual AI translates those sentences
+browser that sets it up, and **Your language** under **Hearing and speaking** on the AI page shows and changes it. Your usual AI translates those sentences
 once, for the price of three or four short questions. The weather looks for towns in that language, so "Wien" is Vienna, and a Show's date follows it.
 
 It does not bind what the Echo hears: with no **Language** under **Listening**, everybody at home can ask in their own. An Echo that was set up before this

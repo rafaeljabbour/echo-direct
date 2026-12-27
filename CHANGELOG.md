@@ -2,9 +2,13 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-27 — The settings page, looked at as one whole
+
+- **The language is called a language.** The row that sets what the Echo says by itself is now **Your language**, and the search finds it under "German" or "translate". It finds **Coding agents** too.
+
 ## 2026-12-27 — The Echo knows what your household speaks
 
-- **Timers, reminders and errors in your language, without typing anything.** The Echo takes the language from the browser that sets it up, as it takes the time zone. **What the Echo says by itself**
+- **Timers, reminders and errors in your language, without typing anything.** The Echo takes the language from the browser that sets it up, as it takes the time zone. **Your language**
   under **Hearing and speaking** shows it and changes it. Until today these sentences were English unless a language code was typed under Listening, and that also bound what the Echo could hear.
 - **What it hears stays free.** Two languages in one home work: leave **Language** under **Listening** empty.
 - **An Echo that is set up already keeps its language.** It learns a new one by itself only when a browser in the language of the Echo's own country saves something, a German phone in Germany, and only if no

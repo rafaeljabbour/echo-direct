@@ -88,7 +88,7 @@ async function main() {
 
   // the Echo's own sentences: what they are, how far their translation is, and the household's language to choose: the one of now, this browser's, English, another
   const own = (o, more) => { ctx.d = { ...all(ai(works), part(works, { now: { model: 'm' } }), part(works, { now: { model: 'm', voice: 'v' } }), more), own: o }; run('have(d)'); return run('dirOwnSays()'); };
-  assert.equal(own({ language: '', state: 'ready' }), 'Timers, reminders and when something is wrong.'); assert.match(own({ language: 'pt-BR', state: 'ready' }), /wrong\. Your AI translated them\.$/); assert.match(own({ language: 'ar', state: 'preparing' }), /translating them into Arabic: until then in English\.$/);
+  assert.equal(own({ language: '', state: 'ready' }), 'For what the Echo says by itself: timers, reminders and when something is wrong.'); assert.match(own({ language: 'pt-BR', state: 'ready' }), /wrong\. Your AI translated them\.$/); assert.match(own({ language: 'ar', state: 'preparing' }), /translating them into Arabic: until then in English\.$/);
   assert.match(own({ language: 'x?', state: 'failed' }), /into x\? yet: the rest stays in English/); assert.doesNotMatch(run("dirSpeechRow('speak').text + dirSpeechRow('listen').text"), /English/);
   const choice = () => { const pick = run('dirOwnRow()').kids[1].kids[0]; return [pick.kids.find((o) => o.attrs.selected).text, pick.kids.map((o) => o.attrs.value)]; };
   own({ language: 'pt-BR', state: 'ready' }, { language: 'pt-BR' }); assert.deepEqual(choice(), ['Portuguese', ['pt-BR', 'de-AT', 'en-US', '']]); assert.equal(run('dirConfig(dir).browser'), undefined);

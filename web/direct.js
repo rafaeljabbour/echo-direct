@@ -519,22 +519,22 @@ function dirAiRow(r, i) {
 const dirTongue = (l) => l.split('-')[0].toLowerCase();
 function dirTongueName(l) { const code = dirTongue(l); try { return new Intl.DisplayNames(['en'], { type: 'language' }).of(code) || code; } catch { return code; } }
 function dirOwnSays() {
-  const o = dir.own, name = dirTongueName(o.language || 'en'), what = 'Timers, reminders and when something is wrong.';
+  const o = dir.own, name = dirTongueName(o.language || 'en'), what = 'For what the Echo says by itself: timers, reminders and when something is wrong.';
   return !o.language ? what : { ready: `${what} Your AI translated them.`, preparing: `${what} Your AI is translating them into ${name}: until then in English.`,
     failed: `${what} Not all could be translated into ${name} yet: the rest stays in English. The Echo tries again by itself.` }[o.state];
 }
 function dirOwnRow() {
   if (!dir.direct || !dir.routes.length || !dir.own) return null;
   const at = dir, now = dir.own.language || 'en', all = [now, ...(navigator.languages || []), 'en'].filter((l, i, a) => a.findIndex((x) => dirTongue(x) === dirTongue(l)) === i);
-  const pick = h('select', { id: 'dir-own-language', 'data-k': 'language', 'aria-label': 'What the Echo says by itself: language' }, all.map((l) => h('option', { value: l, selected: l === now }, dirTongueName(l))), h('option', { value: '' }, 'Another…'));
+  const pick = h('select', { id: 'dir-own-language', 'data-k': 'language', 'aria-label': 'Your language' }, all.map((l) => h('option', { value: l, selected: l === now }, dirTongueName(l))), h('option', { value: '' }, 'Another…'));
   const set = (l) => dirChange((c) => { c.language = l; }, 'Saved', at);
   pick.onchange = async () => {
     if (pick.value) return set(pick.value);
     const l = await ask({ title: 'Another language', ok: 'Save', input: { label: 'Its code', max: 19 }, body: ['Two letters, such as de, fr or es. With a country where that matters: pt-BR.'], check: (v) => (/^[a-z]{2,3}(-[a-z0-9]+)*$/i.test(v) ? null : 'Two letters, such as de.') });
     if (l) set(l); else pick.value = now;
   };
-  return h('div', { class: 'row info' },
-    h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, 'What the Echo says by itself'), h('p', { class: 'help', role: 'status' }, dirOwnSays())),
+  return h('div', { class: 'row info', id: 'dir-card-language' },
+    h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, 'Your language'), h('p', { class: 'help', role: 'status' }, dirOwnSays())),
     h('div', { class: 'ctl' }, pick));
 }
 const dirPlaceOf = (s, job) => { const at = dirServiceOf(s, job); return `${s.home ? 'At home' : 'In the cloud'} · ${at === 'other' ? s.goes_to : dirCalled(at)}`; };

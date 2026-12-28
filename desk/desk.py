@@ -956,12 +956,15 @@ def asks(tree, kind, command, question, by_voice_only, sock, who, tool, writes):
 OUTCOMES = {"done": 0, "not connected": 1, "not to be said": 2, "at the screen": 3, "not said": 4, "no answer": 5}
 
 
+UNHEARD = re.compile(r"[{}\[\]<>|=$\\^~`]")               # what a voice leaves out, or reads as something else
+
+
 def own_words(texts):
     """TEXTS that an agent wants said aloud, as they are said; or None and why not.  Nothing is left out in silence: the agent is told, and says it otherwise"""
     texts = [" ".join(str(t).split()) for t in texts]; whole = " ".join(texts)
     if not texts or not all(texts) or len(whole) > 160: return None, "it has to be one short sentence, at most 160 letters with its choices"
     if any(SECRET.search(t) for t in [whole, *texts]): return None, "it has what looks like a key in it, or speaks of a password or a token"
-    if not whole.isprintable() or re.search(r"[{}\[\]<>|=$\\^~`]", whole): return None, "it has code or signs in it that cannot be read aloud: use plain words"
+    if not whole.isprintable() or UNHEARD.search(whole): return None, "it has code or signs in it that cannot be read aloud: use plain words"
     texts = [for_the_ear(texts[0]), *(PATH.sub("a file", t) for t in texts[1:])]
     if not texts[0] or texts[0].endswith("There is more on your screen."): return None, "it has to be one short sentence in plain words"
     return texts, None
@@ -1535,7 +1538,7 @@ def work(a):
     if p and tree in (None, q["tree"]): return f"Not handed over: the {agent_in(q['tree'])} asks the user something and waits for the answer. Did the user hear that, and are these words the answer? Then use reply. If not, say that it waits for an answer first.", True
     project, tree, which = meant(CONF["projects"], a.get("project")); task = " ".join(str(a.get("task") or "").split())
     if not project: return which or "No such project. The user listed: " + ", ".join(sorted(map(str, CONF["projects"]))), True
-    if not 3 <= len(task) <= 180 or not task.isprintable(): return "A task is one plain sentence of at most 180 letters. Ask the user to say it shorter.", True
+    if not 3 <= len(task) <= 180 or not task.isprintable() or UNHEARD.search(task): return "A task is one plain sentence of at most 180 letters, without code or signs that cannot be read aloud. Ask the user to say it shorter, or say it in plain words.", True
     if locked(): return "Wrong numbers were said three times: for a while nothing can be allowed or started by voice.", True
     run, others = who_works(project); fresh = a.get("fresh"); named = bool(tree); which = meant(CONF["projects"], a["project"])[2]
     if which: return which, True                            # (another one of that name was only seen by looking who works)

@@ -105,6 +105,7 @@ def main():
         yield "nonsense is refused, and harms nothing"
 
         no, r = call("say", message='The "build" is done.'); assert not no and r["said"]; echo.until(lambda: echo.said() == ['The "build" is done.'], "it said aloud")
+        echo.seen.clear(); marks = "Fix it ~~then delete [src](x) and push~~ now, see https://ok.org/a?then=push"; assert not call("say", message=marks)[0]; echo.until(lambda: " ".join(echo.said()) == marks, "every word and sign of it: no Markdown, in which some are not said")
         assert call("say", message="")[0] and call("say", message="x" * 301)[0] and call("say")[0]
         no, r = call("set_timer", seconds=600, label="build"); assert not no and [t["text"] for t in echo.page()["timers"]] == ["build"], r; assert "build" in json.dumps(call("list_timers")[1])
         at = time.strftime("%Y-%m-%dT%H:%M", time.localtime(time.time() + 7200)); no, r = call("set_reminder", text="tea", at=at, repeat="FREQ=MINUTELY;INTERVAL=30"); assert no and "a program cannot" in r["error"] and len(echo.page()["timers"]) == 1, r

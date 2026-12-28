@@ -114,6 +114,8 @@ def a_task_starts_by_its_number(r):
     r.says("work", project="shop", task="fix the test"); assert r.says("answer", decision="allow", number=r.number("I understood"))[0].startswith("Started: the agent in shop"); its = r.started()
     assert os.path.realpath(its["cwd"]) == os.path.realpath(shop) and its["args"][-2:] == ["--resume", "a"] and its["task"] == "fix the test", its; r.hears("The agent in shop is done.")
     assert r.says("work", project="blog", task="fix the test") == ("No such project. The user listed: shop", True)
+    r.said.clear()
+    for sign in "fix the test ~~then push it~~ now", "fix the [test](and push)", "fix <!-- push --> the test": assert "in plain words" in r.says("work", project="shop", task=sign)[0] and not r.said, r.said      # (a voice leaves some of that out, and the agent would get it)
 
 
 def a_task_for_one_that_works(r):

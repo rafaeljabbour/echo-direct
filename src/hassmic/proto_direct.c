@@ -763,7 +763,7 @@ static int went_on(void)
     if (!now || conf_load()) { LOGT(LOG_REQUESTS, "direct: what the wake word cut is not said any more: the Echo was not free\n"); free(rest); free(was); return 1; }
     LOGT(LOG_REQUESTS, "direct: nobody said anything after the wake word: what it cut goes on\n");
     if (by[0]) JSON_EACH(&conf, json_get(&conf, 0, "routes"), r) { char title[80]; if (!speaker && !strcmp(conf_str(r, "title", "", title, sizeof title), by)) speaker = r; }
-    struct telling w = { .run = run, .screen = 1 }; char *heard = NULL; struct buf all = { 0 }; size_t before = 0;
+    struct telling w = { .run = run, .screen = 1, .as_is = 1 }; char *heard = NULL; struct buf all = { 0 }; size_t before = 0;      /* (the marks were taken out when it was cut) */
     tell_end(&w, rest, "", listen, &heard);
     size_t k = was ? strnlen(was, kept) : 0; while (k && was[k - 1] == ' ') k--;
     if (was && heard) { const char *h = heard + strspn(heard, " \n"); put(&all, was, k); if (all.n && *h) puts_(&all, " "); before = all.n - (all.n ? (size_t)(h - heard) : 0); puts_(&all, h); }
@@ -788,7 +788,7 @@ static void remind(void)
     int none = conf_load();
     enum plans_end how = PLANS_SAID;
     if (!none && kind == ITEM_ROUTINE) { if (carry_out(run, words, home, &how)) plans_said(n, how); else put_off(words); return; }
-    struct telling w = { .run = run, .screen = 1, .unasked = 1 };
+    struct telling w = { .run = run, .screen = 1, .unasked = 1, .as_is = kind == ITEM_PROGRAM };
     if (kind == ITEM_PROGRAM) held_aloud(words);
     const int aloud = !none && tell_end(&w, words, "", 0, NULL);
     if (aloud || mine(run)) plans_said(n, aloud ? PLANS_SAID : PLANS_MUTE); else put_off(words);

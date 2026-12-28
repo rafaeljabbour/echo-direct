@@ -162,6 +162,7 @@ static int held(struct telling *w)
     buf_free(&text); buf_free(&plain);
     return k > 0;
 }
+static void all_of(const struct telling *w, struct buf *b, const char *written) { if (w->as_is) puts_(b, written); else spoken(b, written); }
 int tell_began(const struct telling *w) { return w->on; }
 int tell_over(const struct telling *w) { return w->over; }
 static void told_screen(struct telling *w, size_t sound)
@@ -182,7 +183,7 @@ static void cut_rest(struct telling *w, const char *a, size_t h, int listen)
     struct buf r = { 0 }, plain = { 0 }; char more[OWN_MAX]; const size_t from = w->words.n ? spoken_sentences(w->words.p, h) : 0;
     if (w->left || w->words.bad) return;    /* (after ten minutes it had stopped by itself) */
     if (w->words.n) put(&r, w->words.p + from, w->words.n - from);
-    if (a) spoken(&plain, a);
+    if (a) all_of(w, &plain, a);
     const char *next = a ? plain.p && !plain.bad && plain.n > w->at ? plain.p + w->at : "" : w->unsaid ? w->unsaid : "";
     next += strspn(next, " \n");
     if (*next) { if (r.n) puts_(&r, " "); puts_(&r, next); }
@@ -225,7 +226,7 @@ static void tell_piece(struct telling *w, const char *text, int ahead)
 static void tell_screen(struct telling *w, const char *written, int all)
 {
     struct buf b = { 0 }; const int open = run_open();
-    if (all) spoken_lines(&b, written); else { size_t n = spoken_lines_so_far(&b, written); if (b.p && !b.bad) b.p[n] = 0; }
+    if (w->as_is) puts_(&b, written); else if (all) spoken_lines(&b, written); else { size_t n = spoken_lines_so_far(&b, written); if (b.p && !b.bad) b.p[n] = 0; }
     const char *text = b.n && !b.bad ? b.p : all ? written : "";
     free(w->s.show); w->s.show = open ? strdup(text) : NULL;
     pthread_mutex_lock(&core_lock); if (!open && w->run == run_gen) screen_words(SCREEN_WORDS_REPLY, text); pthread_mutex_unlock(&core_lock);
@@ -236,7 +237,7 @@ int tell_more(struct telling *w, const char *written, enum tell how)
     struct buf plain = { 0 }; size_t end; const int part = how == TELL_GROWS || how == TELL_SURE;
     if (w->over) return 1;
     if (part && w->on && core_tts_queued() > SOON_S * SPEECH_RATE * 2 && strlen(written) < w->at + speech_of(w->o)->most) return 0;
-    if (how == TELL_ALL) spoken(&plain, written); else end = spoken_so_far(&plain, written);
+    if (how == TELL_ALL) all_of(w, &plain, written); else end = spoken_so_far(&plain, written);
     const char *text = plain.n && !plain.bad ? plain.p : how == TELL_ALL && !w->at ? written : "";       /* (nothing but a picture: the voice has a word for it) */
     if (how == TELL_ALL) { end = strlen(text); w->asks = asks(text); } else if (*text) plain.p[end] = 0; else end = 0;
     const int now = !part || w->on || end >= (how == TELL_SURE ? FIRST_LEAST : ASIDE_LEAST), ahead = !now && how == TELL_GROWS && w->writes && !w->tried && end >= bytes_of(AHEAD_MS);

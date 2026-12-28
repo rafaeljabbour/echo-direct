@@ -32,6 +32,7 @@ struct telling {
      * a stop, nothing for too long), 0: nobody knows yet.  NULL: nobody can tell.  tried: once in this text; ahead: the written text that it was tried with */
     int (*writes)(void *arg, struct buf *text); void *writer; int tried; const char *ahead;
     int unasked, kept;                      /* the Echo says it by itself, so where no voice can, nothing is said in its place; tell_end: the kept sentence for that was (direct_kept.h) */
+    int as_is;                              /* it is no AI's writing, so it has no marks: every sign of it goes to the voice.  A struck-out word is one that a program wrote, and whoever allows something has to hear it */
 };
 
 enum tell { TELL_GROWS, TELL_SURE, TELL_BROKEN, TELL_ALL };     /* what is given is: the beginning, and a tool may be used after it; the beginning of the answer; all that came of it; the whole */

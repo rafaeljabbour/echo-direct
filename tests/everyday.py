@@ -26,6 +26,7 @@ from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 from fake_direct_faults import ROOT, Echo, now, text
+sys.path.insert(0, f"{ROOT}/desk"); import desk
 
 ZONE, PLACE = "America/Toronto", "Toronto, Canada"
 os.environ["TZ"] = ZONE; time.tzset()                       # the pretend Echos' and the dates worked out here
@@ -34,7 +35,9 @@ MP3 = open(f"{ROOT}/testdata/sine440_24k.mp3", "rb").read()  # 1 s
 NOT = re.compile(r"n['\u2019]t\b|\b(not|cannot|unable|sorry|failed|trouble|error|no such)\b", re.I)       # a word of doubt: who says one does not claim that it was done
 CANNOT = re.compile(NOT.pattern + r"|\b(no|none|nothing|without)\b", re.I)       # what says that it cannot: also "there is no garage light"
 KINDS = ["timer", "reminder", "routine", "alarm"]          # as state/direct-timers.json numbers them
-PARTS = ["plans", "lists", "volume", "home", "radio"]      # of a home's state
+PARTS = ["plans", "lists", "volume", "settings", "home", "radio"]      # of a home's state
+SPOKEN = ["do_not_disturb", "wake_sound"]                  # the settings that a voice may change (settings.c said)
+desk.CONF = {**desk.DEFAULTS, "file": os.path.join(tempfile.mkdtemp(), "desk.json"), "tools": {t: {"command": ["/bin/false"]} for t in desk.TOOLS}, "work": True, "projects": {desk.Project.of("/x/shop"): {}, desk.Project.of("/x/docs"): {}}}      # the computer with coding agents, in a home that has "agents": what it tells the AI is the real thing
 
 # ---------------------------------------------------------------- the pretend home
 
@@ -97,6 +100,7 @@ class Home:
             def do_POST(self):                              # Home Assistant's kind of MCP: no greeting needed, no session, JSON only
                 m = json.loads(self.rfile.read(int(self.headers["Content-Length"]))); p = m.get("params", {}); ok = lambda r: self.give({"jsonrpc": "2.0", "id": m["id"], "result": r})
                 if "id" not in m: self.give(b"")
+                elif self.path == "/desk": self.give(desk.mcp(m)[1])
                 elif m["method"] == "initialize": ok({"protocolVersion": "2025-06-18", "capabilities": {"tools": {}}, "serverInfo": {"name": "home-assistant", "version": "1"}})
                 elif "_meta" in p: self.give({"jsonrpc": "2.0", "id": m["id"], "error": {"code": -32000, "message": "no greeting"}})
                 elif m["method"] == "tools/list": ok({"tools": HASS})
@@ -177,8 +181,9 @@ class Speaker(Echo):
         super().__init__(port, self.think, lambda at: [{**route, "url": ai["url"] if far else at("ai")}], cert, HASSMIC_CA_FILE=cert + ".crt", HASSMIC_CATALOG="http://127.0.0.1:9/",
                          HASSMIC_RADIO_DIRECTORY=self.home.at, HASSMIC_RADIO_MUSIC="/dev/null", LD_PRELOAD=f"{ROOT}/build/onedoor.so", ONEDOOR="0")
         self.lists = self.outside = Outside()
-        self.conf.update(place=PLACE, zone=ZONE, connections=[{"title": "Home Assistant", "url": self.home.at + "/mcp"}]); self.configure(); self.page()
+        self.conf.update(place=PLACE, zone=ZONE, connections=[{"title": "Home Assistant", "url": self.home.at + "/mcp"}] + [{"title": "Laptop", "url": self.home.at + "/desk"}] * bool(given.get("agents"))); self.configure(); self.page()
         if "volume" in given: self.browser.set(volume=given["volume"])
+        if "settings" in given: self.browser.set(**given["settings"])
         if "sound" in given: assert self.browser.call("POST", "/api/direct-radio", b"sound " + given["sound"].encode())[0] == 200; self.until(lambda: self.page("/api/direct-radio")["state"] == "playing", "the sound")
         if "rings" in given: self.ringing(given["rings"])
 
@@ -239,7 +244,7 @@ class Speaker(Echo):
         """the state of the home: PARTS"""
         plans = self.read("direct-timers.json") if os.path.exists(self.f("direct-timers.json")) else []
         return {"plans": sorted(({"kind": KINDS[t["reminder"]], **{k: t[k] for k in ("due", "days", "minute", "text", "snoozed")}, "rings": max(t["due"], t["snoozed"]) <= time.time()} for t in plans), key=json.dumps),
-                "lists": {l["list"]: l["items"] for l in self.page()["lists"]}, "volume": self.browser.state()["volume"], "home": dict(self.home.dev), "radio": sorted(set(self.home.playing))}
+                "lists": {l["list"]: l["items"] for l in self.page()["lists"]}, "volume": self.browser.state()["volume"], "settings": {s["name"]: [s["value"], s.get("until", 0)] for s in self.browser.state()["settings"] if s["name"] in SPOKEN}, "home": dict(self.home.dev), "radio": sorted(set(self.home.playing))}
 
     def close(self):
         self.proc.kill(); self.proc.wait(); self.server.shutdown(); self.server.server_close(); self.home.server.shutdown(); self.home.server.server_close(); shutil.rmtree(self.state, ignore_errors=True)
@@ -299,6 +304,9 @@ def judge(want, before, after, e, answer, began, ended):
         if not matched(items, on, lambda w, item: w.lower() in item.lower()): bad.append(f"on the lists is {json.dumps(after['lists'])}, wanted on {name}: {items}")
     if [k for k in after["lists"] if "lists" in want and not any(norm(name) in norm(k) for name in want["lists"])] : bad.append(f"a list nobody asked for: {json.dumps(after['lists'])}")
     if "volume" in want and not (after["volume"] == want["volume"] if type(want["volume"]) is int else want["volume"][0] <= after["volume"] <= want["volume"][1]): bad.append(f"the volume is {after['volume']}, wanted {want['volume']}")
+    for name, (value, *end) in after["settings"].items():
+        wanted, *until = want.get("settings", {}).get(name, before["settings"][name]); until = until[0] if until else 0; ends = lambda at: abs(at - when(until, began)) < 60 if type(until) is str else began + until - 3 <= at <= ended + until + 3 if until else not at
+        if "settings" in want and not (value == wanted and ends(end[0])): bad.append(f"{name} is {value} until {end[0]}, wanted {wanted} until {until} (asked from {int(began)} to {int(ended)})")
     for name, state in after["home"].items():
         wanted = want.get("home", {}).get(name, before["home"][name])
         if "home" in want and state != wanted and not (wanted == "on" and state != "off"): bad.append(f"{name} is {state}, wanted {wanted}")

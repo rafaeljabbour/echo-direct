@@ -61,6 +61,21 @@ def quiet(port):
     finally: e.proc.kill()
 
 
+def low(port):
+    """The speaker is turned down to nothing, with one volume for all, and a timer ends"""
+    e = Clock(port, config="timer_sound=alarm\n")
+    def ring(*items):
+        n, over = len(e.loud()), e.ended(); e.plan(*items); e.until(lambda: len(e.loud()) > n, "the ring"); at = e.loud()[-1], e.main(); e.button(); e.until(lambda: e.ended() > over, "its end"); return at
+    try:
+        e.main(0); heard, at = ring((0, 1, "")); assert heard and at == 20, (heard, at); e.until(lambda: e.main() == 0, "the volume of before")
+        yield "at volume 0 a timer is heard, low, and the volume is 0 again after it"
+        e.main(50); assert ring((0, 1, ""))[1] == 50; yield "louder than that it rings at the volume, as ever"
+        e.stop(); e.write("config", "even_volume=on\nwake_sound=off\ntimer_sound=alarm\n"); e.write("volume.music", "0\n"); assert ring((0, 1, ""))[0]; yield "with even steps too"
+        e.stop(); e.write("config", "even_volume=on\nwake_sound=off\ntimer_sound=alarm\nseparate_volumes=on\ntimer_volume=0\n"); assert not ring((0, 1, ""))[0]; yield "who gave timers a volume of their own, 0, hears none"
+    except BaseException: print(e.main(), e.log()[-3000:]); raise
+    finally: e.proc.kill()
+
+
 def named(port):
     """What the user gave a name says it before it rings, and no ring waits for that"""
     e = Clock(port, lambda service, j: gate.wait(20) and text("Fine."), config="timer_sound=alarm\n"); gate = threading.Event(); wait = threading.Event(); wait.set(); long = [1.5]
@@ -455,34 +470,39 @@ def others(port):
 
 class Quiet(Clock):
     """A volume that was asked for until some time"""
-    def __init__(self, port, config=""):
-        self.script = []; self.speaker = os.path.join(tempfile.mkdtemp(), "speaker"); super().__init__(port, lambda service, j: self.script.pop(0) if self.script else text("Fine."), config, HASSMIC_FAKE_SPEAKER=self.speaker); self.stop(); self.main(40); self.start()
+    def __init__(self, port, config="", **env):
+        self.script = []; self.speaker = os.path.join(tempfile.mkdtemp(), "speaker"); super().__init__(port, lambda service, j: self.script.pop(0) if self.script else text("Fine."), config, HASSMIC_FAKE_SPEAKER=self.speaker, **env); self.stop(); self.main(40); self.start()
     def shows(self): self.page(); return self.browser.state()
     vol = lambda self: self.shows()["volume"]
+    row = lambda self, name: next(s for s in self.shows()["settings"] if s["name"] == name)
+    ends = lambda self, name="volume": self.row(name).get("until", 0)
     def set(self, **what): self.page(); assert self.browser.set(**what)["applied"] == len(what), what
     def until_then(self, to=1, **more):
         """the AI has it at TO (0 to 10): what it was told, and how often it was asked"""
         self.script[:] = [use("set_volume", how="to", amount=to, scale="0 to 10", **more)]; asked, words = self.ask("Quietly."); self.last = time.time()
         return json.loads(asked[1]["messages"][-1]["content"][0]["content"]) if len(asked) > 1 else {}, len(asked), words
     def kept(self): self.until(lambda: os.path.exists(self.f("volume.music")) and self.read("volume.music") == 10, "the volume on the flash (once a second)")
-    def killed(self): self.kept(); self.stop(signal.SIGKILL); self.start(); self.browser = Browser(self.port + 1, self.browser.sk); assert self.browser.login() == "approved", "the browser is not known any more"
+    def killed(self): self.kept(); self.again()
+    def again(self): self.stop(signal.SIGKILL); self.start(); self.browser = Browser(self.port + 1, self.browser.sk); assert self.browser.login() == "approved", "the browser is not known any more"
     def stays(self, at, seconds): time.sleep(max(0, self.last + seconds - time.time())); assert self.vol() == at, (self.vol(), at)
-    def back(self, at, seconds=14): self.until(lambda: self.vol() == at, f"the volume at {at}", seconds); assert not self.shows()["volume_until"], self.shows()["volume_until"]
+    def back(self, at, seconds=14): self.until(lambda: self.vol() == at, f"the volume at {at}", seconds); assert not self.ends(), self.ends()
 
 
 def until(port):
     """A volume with an end: it goes back by itself, and never over somebody's own"""
     e = Quiet(port)
     try:
-        e.set(volume=80); assert e.until_then(seconds=11, answer="Quiet for a while.")[1:] == (1, "Quiet for a while."); assert 0 < e.shows()["volume_until"] - time.time() < 11 and e.vol() == 10, e.shows()["volume_until"]
+        e.set(volume=80); assert e.until_then(seconds=11, answer="Quiet for a while.")[1:] == (1, "Quiet for a while."); assert 0 < e.ends() - time.time() < 11 and e.vol() == 10, e.ends()
         e.killed(); assert e.vol() == 10 and not e.shows()["night"]["active"]; e.seen.clear(); e.back(80); assert not e.seen and e.until(lambda: not os.path.exists(e.f("night")), "its file gone") is not False
         yield "back at its time, also after a restart, without a word and without the AI"
-        e.until_then(seconds=5); e.set(volume=30); assert not e.shows()["volume_until"]; e.stays(30, 7); assert not os.path.exists(e.f("night"))
+        e.until_then(seconds=5); e.set(volume=30); assert not e.ends(); e.stays(30, 7); assert not os.path.exists(e.f("night"))
         yield "changed by somebody meanwhile: that stays"
         e.until_then(seconds=5); e.until_then(); e.stays(10, 6); e.set(volume=80)
         yield "asked for again without an end: for good"
         told, n, _ = e.until_then(seconds=4); assert n == 2 and told["was"] == 8 and told["goes_back_at"], told; e.until_then(2, seconds=7); e.stays(20, 4); e.back(80)
         yield "another volume and another end: back to what it was before the first"
+        told, n, words = e.until_then(0, answer="Muted."); assert told["microphone"] == "on" and n == 2 and words == "Fine.", (told, n, words); e.set(volume=80)
+        yield "at 0 the AI is told whether the microphone listens, before anything is said of it"
         told = e.until_then(at="2021-01-01T07:00")[0]; assert "over already" in told["error"] and e.vol() == 80, told
         far = time.localtime(time.time() + 3 * 86400); told, n, _ = e.until_then(at=time.strftime("%Y-%m-%dT07:00", far), answer="Until then."); assert n == 2 and told["goes_back_at"].endswith(time.strftime("%Y-%m-%d 07:00", far)), told
         yield "an end that is over: nothing is done; one days off: the AI is told which day that is"
@@ -491,6 +511,66 @@ def until(port):
         yield "an alarm and a timer ring as loud as without it"
     except BaseException: print(e.log()[-3000:]); raise
     finally: e.proc.kill()
+
+
+DND, WAKE = "do_not_disturb", "wake_sound"
+class Settings(Quiet):
+    """What the table of settings lets a voice change, for good or until some time"""
+    def value(self, name=DND): row = self.row(name); return row["value"], bool(row.get("until"))
+    def tool(self, name, **args):
+        self.script[:] = [use(name, **args)]; asked, words = self.ask("Do it.")
+        return json.loads(asked[1]["messages"][-1]["content"][0]["content"]) if len(asked) > 1 else {}, len(asked), words
+    def change(self, to, name=DND, **more): return self.tool("change_setting", setting=name, to=to, **more)
+    def told(self, name=DND): return self.tool("speaker_state")[0][name]
+    def comes(self, value, why, seconds=12, name=DND): self.until(lambda: self.value(name) == (value, False), why, seconds)
+def scene(run):
+    def play_(port):
+        now = time.localtime(); clock = lambda hours: f"{(now.tm_hour + hours) % 24:02}:{now.tm_min:02}"; step = os.path.join(tempfile.mkdtemp(), "step"); open(step, "wb").write(struct.pack("q", 0))
+        e = Settings(port, f"night_mode=off\nnight_from={clock(-2)}\nnight_until={clock(2)}\n", LD_PRELOAD=f"{ROOT}/build/clockstep.so", CLOCKSTEP=step); e.step = step
+        try: yield from run(e)
+        except BaseException: print(e.log()[-3000:]); raise
+        finally: e.proc.kill()
+    play_.__name__ = run.__name__; return play_
+
+
+@scene
+def alone(e):
+    assert e.change("on", seconds=12, answer="Nobody will disturb you.")[1:] == (1, "Nobody will disturb you.") and e.value() == (1, True) and 0 < e.ends(DND) - time.time() < 12 and e.row(DND)["then"] == "off"
+    e.again(); assert e.value() == (1, True); told = e.told(); assert told["is"] == "on" and told["until"] and told["then"] == "off", told
+    n = e.rings(); e.script[:] = [use("set_timer", seconds=1, label="")]; e.ask("A second."); e.until(lambda: e.rings() > n, "the timer rings all the same"); e.button(); e.comes(0, "its end"); assert not os.path.exists(e.f("night")) and e.told() == {"is": "off"}
+    yield "do not disturb for a while: over a restart, told as it is, timers ring; and off again by itself"
+
+
+@scene
+def put_right(e):
+    def put(by): open(e.step, "r+b").write(struct.pack("q", by))
+    e.change("on", seconds=8); put(1200); time.sleep(3); assert e.value() == (1, True) and e.ends(DND) - time.time() > 1195, e.ends(DND) - time.time(); e.comes(0, "its end")
+    e.change("on", at=time.strftime("%Y-%m-%dT%H:%M", time.localtime(time.time() + 1900))); put(2400); e.comes(0, "a time of day that is over", 5)
+    yield "the clock is put right meanwhile: an hour stays an hour, and eight o'clock is eight o'clock"
+
+
+@scene
+def by_hand(e):
+    e.set(do_not_disturb="on"); e.change("on", seconds=3); e.comes(0, "on already, and off at the end")
+    e.change("on", seconds=4); e.set(do_not_disturb="off"); assert e.value() == (0, False); e.set(do_not_disturb="on"); assert e.value() == (1, False); time.sleep(5); assert e.value() == (1, False)
+    e.change("on", seconds=600); assert e.change("off", answer="I'm back.")[1] == 1 and e.value() == (0, False); e.until(lambda: not os.path.exists(e.f("night")), "nothing is kept of it", 5)
+    yield "on already: off at its end; switched by hand meanwhile: that stays; \"you may talk again\": at once, and for good"
+
+
+@scene
+def which(e):
+    e.set(wake_sound="auto"); e.change("off", WAKE, seconds=3); assert e.value(WAKE) == (0, True) and e.row(WAKE)["then"] == "auto"; e.comes(2, "the wake sound as it was", name=WAKE)
+    assert "no such setting" in e.change("on", "mute")[0]["error"] and "no such setting" in e.change("on", "plugins")[0]["error"] and not e.row("mute")["value"]
+    assert "not a value" in e.change("loud")[0]["error"] and "over already" in e.change("on", at="2021-01-01T07:00")[0]["error"] and e.value() == (0, False)
+    told, n, _ = e.change("on", at=time.strftime("%Y-%m-%dT%H:%M", time.localtime(time.time() + 3 * 86400)), answer="Until then."); assert n == 2 and told["is"] == "on" and told["until"], told
+    yield "the wake sound too; no other setting, no value that it does not take, no time that is over; a day further off is told to the AI"
+
+
+@scene
+def in_the_night(e):
+    e.change("on", seconds=4); e.set(night_mode="on"); time.sleep(5); assert e.value() == (1, False); e.set(night_mode="off"); e.comes(0, "the morning")
+    e.set(night_mode="on"); e.change("off", seconds=3); assert e.value() == (0, True) and e.row(DND)["then"] == "on"; e.comes(1, "the night's again"); e.set(night_mode="off"); e.comes(0, "the morning")
+    yield "beside night mode: its end in the night leaves the night's, and the morning is as the day was"
 
 
 def nights(port):
@@ -564,4 +644,4 @@ def until_done(port):
     finally: e.proc.kill()
 
 
-if __name__ == "__main__": play([rings, quiet, named, snooze, change, repeats, missed, clocks, busy, talk, stepped, radio, nowhere, mute, hush, breaks, others, ring, skip, shown, until, nights, until_done], 26800)
+if __name__ == "__main__": play([rings, quiet, low, named, snooze, change, repeats, missed, clocks, busy, talk, stepped, radio, nowhere, mute, hush, breaks, others, ring, skip, shown, until, nights, alone, put_right, by_hand, which, in_the_night, until_done], 26800)

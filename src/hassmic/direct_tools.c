@@ -59,7 +59,8 @@
 #define ROOMS "%r"                          /* in PARAMS: the names of Music Assistant's speakers */
 #define OTHERS "%s"                         /* in PARAMS: the names of the other Echos there are now.  Without any the tool is not given */
 #define TALKERS "%t"                        /* in PARAMS: what the AIs that can talk live are called */
-static tool_fn start_conversation, bluetooth_pairing, bluetooth_disconnect, speaker_state, drop_in, announce, set_volume, music, call, say, remember, notice, forget, speech_service;
+#define SETTINGS "%v"                       /* in PARAMS: the settings that have settings_said: their names, values and what each does */
+static tool_fn start_conversation, bluetooth_pairing, bluetooth_disconnect, speaker_state, drop_in, announce, set_volume, change_setting, music, call, say, remember, notice, forget, speech_service;
 static int phone_connected(void) { return hfp_status(NULL, 0, NULL, 0) != HFP_NONE; }
 static int talkers(void) { JSON_EACH(&conf, json_get(&conf, 0, "routes"), r) if (live_of(r) >= 0) return 1; return 0; }
 static int can_drop_in(void) { return dropin_running() && dropin_enable(-1); }
@@ -127,6 +128,12 @@ static const struct tool { const char *name, *about, *params; int users, (*when)
       "\"at\":{\"type\":\"string\",\"description\":\"Only if they say until when: that local date and time, YYYY-MM-DDTHH:MM\"},"
       "\"seconds\":{\"type\":\"integer\",\"description\":\"In place of at, if they say for how long\"}},"
       "\"required\":[\"how\",\"amount\",\"scale\"]}", 0, NULL, 1, .run = set_volume, .lasts = has_end, .says = 1 },
+    { "change_setting", "Changes one of these settings of this speaker, also when the user says it in other words (\"leave me alone until tomorrow at eight\", \"you may talk again\"). "
+      "With at or seconds only until then: it goes back by itself, without a routine.",
+      "{\"type\":\"object\",\"properties\":{\"setting\":{\"type\":\"string\"," SETTINGS "},\"to\":{\"type\":\"string\"},"
+      "\"at\":{\"type\":\"string\",\"description\":\"Only if they say until when: YYYY-MM-DDTHH:MM\"},"
+      "\"seconds\":{\"type\":\"integer\",\"description\":\"In place of at, if they say for how long\"}},"
+      "\"required\":[\"setting\",\"to\"]}", ASKS | FOR_LIVE, NULL, 1, .run = change_setting, .lasts = always, .says = 1 },
     { "set_speed", "Changes how fast this speaker talks, at its natural pitch: your voice, podcasts and audiobooks, all at one speed, until it is changed again. Music and radio stay as they are. "
       "Your next words are at the new speed already.",
       "{\"type\":\"object\",\"properties\":{\"how\":{\"type\":\"string\",\"enum\":[\"slower\",\"faster\",\"normal\",\"to\"],\"description\":\"slower, faster: a step each time\"},"
@@ -203,7 +210,7 @@ static const struct tool { const char *name, *about, *params; int users, (*when)
     { "speech_service", "Reads or changes where speech is processed: \"home\" is the user's own computer (private, local), \"cloud\" is an online "
       "service. Changes both listening and the voice, from the next sentence on. Only when the user asks for it.",
       "{\"type\":\"object\",\"properties\":{\"use\":{\"type\":\"string\",\"enum\":[\"home\",\"cloud\",\"just tell me\"]}},\"required\":[\"use\"]}", ASKS | FOR_LIVE, NULL, 0, .run = speech_service, .lasts = another },
-    { "speaker_state", "How you, this speaker, are doing: address of the settings page, version and updates, microphone, volume, night mode, which services work or fail, how many questions were answered this month, how fast, and which part of the wait takes how long. "
+    { "speaker_state", "How you, this speaker, are doing: address of the settings page, version and updates, microphone, volume, do not disturb, night mode, which services work or fail, how many questions were answered this month, how fast, and which part of the wait takes how long. "
       "Only for questions about the speaker itself (\"is everything all right with you?\", \"what is not working?\").", NO_PARAMS, 0, NULL, 0, .run = speaker_state, .lasts = never },
     { "start_conversation", "Opens a live conversation: the user and an AI talk back and forth, without the wake word, until one of them ends it. Only when the user asks to talk with an AI, to have a conversation or a chat, in whatever words and language. "
       "A question or a request is none, also where they say talk or tell (\"talk to me about the moon\"): answer that yourself. Say nothing beside it: the conversation begins at once.",
@@ -241,6 +248,21 @@ static void put_there(struct buf *b, const char *params, const struct buf *names
     puts_(b, *rest == '}' ? "]}" : "]},"); put(b, rest, (size_t)(end - rest));
     puts_(b, more ? "\"" ECHO "\"," : "," REQUIRED "\"" ECHO "\"]"); puts_(b, end);
 }
+/* SETTINGS: the names, and as their description the values of each and what it does */
+static void put_settings(struct buf *b)
+{
+    struct buf about = { 0 }; const char *const *names; int n = 0; puts_(b, "\"enum\":[");
+    pthread_mutex_lock(&core_lock);
+    for (int i = 0, k = settings_count(); i < k; i++) {
+        const struct setting *s = settings_at(i); if (!settings_said(s)) continue;
+        putf(b, "%s\"%s\"", n ? "," : "", s->name); putf(&about, "%s%s (", n++ ? ". " : "", s->name);
+        if (s->type == S_BOOL) puts_(&about, "on, off"); else if (s->type == S_INT) putf(&about, "%d to %d", settings_min(s), settings_max(s));
+        else for (int c = 0, nc = settings_choices(s, &names); c < nc; c++) putf(&about, "%s%s", c ? ", " : "", names[c]);
+        putf(&about, "): %s", settings_said(s));
+    }
+    pthread_mutex_unlock(&core_lock);
+    puts_(b, "],\"description\":"); put_json(b, about.p ? about.p : ""); b->bad |= about.bad; buf_free(&about);
+}
 /* PARAMS and the AI's words for when it is done, behind its other arguments: by then it has written what it asks for.  It always has to write them, empty where it cannot
  * know them: an argument that may be left out was (Claude, every time) */
 static void put_answer(struct buf *b, const char *params)
@@ -253,22 +275,23 @@ static void put_answer(struct buf *b, const char *params)
 }
 void tools_list(struct buf *b, enum tool_style s, enum tool_user u)
 {
-    struct buf names = { 0 }, rooms = { 0 }, live = { 0 }; int others = peers_names(&names); b->bad |= names.bad;
+    struct buf names = { 0 }, rooms = { 0 }, live = { 0 }, settings = { 0 }; int others = peers_names(&names); b->bad |= names.bad;
     for (size_t i = 0, n = 0; i < sizeof tools / sizeof *tools; i++) {
-        struct buf about = { 0 }, params = { 0 }; const struct tool *t = &tools[i]; const char *to = strstr(t->params, OTHERS), *in = strstr(t->params, ROOMS), *with = strstr(t->params, TALKERS); const struct buf *who = &names;
+        struct buf about = { 0 }, params = { 0 }; const struct tool *t = &tools[i]; const char *to = strstr(t->params, OTHERS), *in = strstr(t->params, ROOMS), *with = strstr(t->params, TALKERS), *set = strstr(t->params, SETTINGS); const struct buf *who = &names;
         if (!given(t, u, others)) continue;
         if (in && !music_rooms(&rooms)) continue;       /* (it went just now) */
         if (in) { to = in; who = &rooms; }
         if (with) { JSON_EACH(&conf, json_get(&conf, 0, "routes"), r) if (live_of(r) >= 0) ai_called(&live, r); to = with; who = &live; b->bad |= live.bad; }
+        if (set) { put_settings(&settings); to = set; who = &settings; b->bad |= settings.bad; }
         put_json(&about, t->about);
-        if (to) { put(&params, t->params, (size_t)(to - t->params)); put(&params, who->p, who->n); puts_(&params, to + sizeof OTHERS - 1); }
-        else if (t->there == 1 && others && !names.bad) put_there(&params, t->params, &names); else puts_(&params, t->params);
+        if (to) { put(&params, t->params, (size_t)(to - t->params)); put(&params, who->p, who->n); puts_(&params, to + sizeof OTHERS - 1); } else puts_(&params, t->params);
+        if (t->there == 1 && others && !names.bad && !params.bad) { struct buf more = { 0 }; put_there(&more, params.p, &names); buf_free(&params); params = more; }
         if (t->says && u == FOR_TURN && !params.bad) { struct buf more = { 0 }; put_answer(&more, params.p); buf_free(&params); params = more; }
         b->bad |= about.bad || params.bad;
         if (n++) puts_(b, ",");
         tool_put(b, s, t->name, about.p ? about.p : "\"\"", params.p ? params.p : "{}"); buf_free(&about); buf_free(&params);
     }
-    buf_free(&names); buf_free(&rooms); buf_free(&live);
+    buf_free(&names); buf_free(&rooms); buf_free(&live); buf_free(&settings);
 }
 int tools_replace(const char *name, enum tool_user u)
 {
@@ -286,9 +309,30 @@ void tools_start(const struct tool_hooks *h) { hook = *h; plans_start(&h->plans)
 
 /* ---------------------------------------------------------------- the rest */
 
+/* {"is":its value} of the setting S, and when and to what it goes back by itself.  core_lock */
+static void setting_put(struct buf *b, const struct setting *s)
+{
+    char v[48]; settings_value(s, v, sizeof v); puts_(b, "{\"is\":"); put_json(b, v);
+    const time_t end = settings_end(s, v, sizeof v); if (end) { puts_(b, ",\"until\":"); plans_when(b, end); puts_(b, ",\"then\":"); put_json(b, v); }
+    puts_(b, "}");
+}
+static void change_setting(struct tool_call *c)
+{
+    const struct json *const j = c->j; const int a = c->a; struct buf *const b = c->b; char name[40], to[40], is[48], err[160]; time_t until; int awhile, asked;
+    json_str(j, json_get(j, a, "setting"), name, sizeof name); text_of(j, json_get(j, a, "to"), to, sizeof to); const char *why = plans_until(j, a, &until, &awhile, &asked);
+    for (char *p = to; *p; p++) *p = (char)tolower((unsigned char)*p);
+    pthread_mutex_lock(&core_lock);
+    const struct setting *s = settings_find(name);
+    if (!why && !(s && settings_said(s))) why = "there is no such setting to change by voice";
+    if (!why && settings_set_until(s, to, until, awhile, err, sizeof err)) why = err;
+    if (!why) { setting_put(b, s); settings_value(s, is, sizeof is); c->as_asked = asked && !strcmp(is, to); }
+    pthread_mutex_unlock(&core_lock);
+    if (why) put_error(b, why);
+}
 /* Each volume is told on the scale the last one was asked in, with the one before it: "eight" is answered with eight, and "unmute" has a level to go back to */
 static int volume_was = -1, volume_tenths;        /* core_lock */
-static void volume_put(struct buf *b, int now, int was, int tenths, time_t until)        /* until: settings_volume_end */
+static time_t volume_end(void) { return settings_end(settings_find("volume"), NULL, 0); }
+static void volume_put(struct buf *b, int now, int was, int tenths, time_t until)        /* until: settings_end */
 {
     putf(b, "\"volume\":%g,\"scale\":\"%s\"", tenths ? now / 10.0 : now, tenths ? "0 to 10" : "percent");
     if (was >= 0) putf(b, ",\"was\":%g", tenths ? was / 10.0 : was);
@@ -298,16 +342,18 @@ static void set_volume(struct tool_call *c)
 {
     const struct json *const j = c->j; const int a = c->a; struct buf *const b = c->b; char how[12], scale[12]; double p = json_num(j, json_get(j, a, "amount"), -1); json_str(j, json_get(j, a, "how"), how, sizeof how); json_str(j, json_get(j, a, "scale"), scale, sizeof scale);
     const int tenths = p <= 10 && !strcmp(scale, "0 to 10"); if (tenths) p *= 10;
-    time_t until; int asked; const char *const why = plans_until(j, a, &until, &asked);
+    time_t until; int awhile, asked; const char *const why = plans_until(j, a, &until, &awhile, &asked);
     int sign = !strcmp(how, "up_by") ? 1 : !strcmp(how, "down_by") ? -1 : 0;
     if (!(p >= 0 && p <= 100) || (!sign && strcmp(how, "to"))) { put_error(b, "how is to, up_by or down_by, and amount 0 to 100"); return; }
     if (why) { put_error(b, why); return; }
     pthread_mutex_lock(&core_lock);
     const int was = core_volume(), v = (int)(p + 0.5), to = sign ? was + sign * v : v;
-    const int stays = settings_volume_until(to < 0 ? 0 : to > 100 ? 100 : to, until), now = core_volume(); if (now != was) volume_was = was;
-    volume_tenths = tenths; until = settings_volume_end();
+    const int stays = settings_volume_until(to < 0 ? 0 : to > 100 ? 100 : to, until, awhile), now = core_volume(); if (now != was) volume_was = was;
+    volume_tenths = tenths; until = volume_end(); const int muted = core_muted();
     pthread_mutex_unlock(&core_lock);
-    puts_(b, "{"); volume_put(b, now, was, tenths, until); if (stays) puts_(b, ",\"note\":\"it does not go back by itself: this is the volume of a Bluetooth speaker\""); puts_(b, "}"); c->as_asked = now == to && asked && !stays;
+    puts_(b, "{"); volume_put(b, now, was, tenths, until); if (stays) puts_(b, ",\"note\":\"it does not go back by itself: this is the volume of a Bluetooth speaker\"");
+    if (!now) putf(b, ",\"microphone\":\"%s\"", muted ? "off" : "on");       /* "mute" may have meant that: the AI is asked again, to say it */
+    puts_(b, "}"); c->as_asked = now && now == to && asked && !stays;
 }
 static void music(struct tool_call *c)
 {
@@ -423,12 +469,16 @@ static void speech_service(struct tool_call *c)
 static void speaker_state(struct tool_call *c)
 {
     struct buf *const b = c->b; struct update_state u; char url[64]; update_get(&u); web_url(url, sizeof url);
-    pthread_mutex_lock(&core_lock); int muted = core_muted(), v = core_volume(), was = volume_was, tenths = volume_tenths, dnd = core_dnd(-1); const time_t until = settings_volume_end(); pthread_mutex_unlock(&core_lock);
+    pthread_mutex_lock(&core_lock); int muted = core_muted(), v = core_volume(), was = volume_was, tenths = volume_tenths; const time_t until = volume_end(); struct buf set = { 0 };
+    for (int i = 0, k = settings_count(); i < k; i++) if (settings_said(settings_at(i))) { putf(&set, "\"%s\":", settings_at(i)->name); setting_put(&set, settings_at(i)); puts_(&set, ","); }
+    pthread_mutex_unlock(&core_lock);
     puts_(b, "{\"address\":"); put_json(b, url[0] ? url : "not known");
     puts_(b, ",\"version\":"); put_json(b, VERSION); puts_(b, ",\"newer_version\":"); put_json(b, update_newer(&u) ? u.latest : u.url[0] ? "none" : "not looked yet");
     if (u.failed) { puts_(b, ",\"update_failed\":"); put_json(b, u.summary); }
-    putf(b, ",\"microphone\":\"%s\",\"speed_percent\":%d,\"do_not_disturb\":\"%s\",\"night_mode\":\"%s\",\"phone\":\"%s\",", muted ? "off" : "on", speed_now(), dnd ? "on" : "off",
+    putf(b, ",\"microphone\":\"%s\",\"speed_percent\":%d,\"night_mode\":\"%s\",\"phone\":\"%s\",", muted ? "off" : "on", speed_now(),
          settings_night_active() ? "on now" : "not now", phone_set() ? "set up" : "not set up");
+    if (set.p) put(b, set.p, set.n);
+    b->bad |= set.bad; buf_free(&set);
     volume_put(b, v, was, tenths, until); puts_(b, ","); hook.services(b); puts_(b, ",\"this_month\":"); usage_counts(b, 0); puts_(b, "}");
 }
 

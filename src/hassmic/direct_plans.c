@@ -222,15 +222,12 @@ static void names_say(time_t now)
     buf_free(&all);
 }
 
-/* The clock was put elsewhere since the look before (Home Assistant or a time server set it right; a second more or less is the two clocks' rounding): a timer
+/* The clock was put elsewhere since the look before (Home Assistant or a time server set it right): a timer
  * is a length of time, so its end goes with the clock.  What was set for a time of day keeps it.  1: some timer moved.  items_lock */
 static int stepped(void)
 {
-    static time_t wall; static long long up; struct timespec m; int n = 0; const time_t now = time(NULL);
-    clock_gettime(CLOCK_MONOTONIC, &m);
-    const long long by = wall ? (long long)(now - wall) - ((long long)m.tv_sec - up) : 0;
-    wall = now; up = m.tv_sec;
-    if (by > -2 && by < 2) return 0;
+    static struct clock_look look; int n = 0; const long long by = clock_put(&look);
+    if (!by) return 0;
     for (int i = 0; i < nitems; i++) if (items[i].kind == ITEM_TIMER) { items[i].due += (time_t)by; n = 1; }
     if (n) fprintf(stderr, "direct: the clock was put %s by %lld s: the timers end as long after now as before\n", by > 0 ? "forward" : "back", by > 0 ? by : -by);
     return n;
@@ -468,9 +465,9 @@ static int time_asked(const struct json *j, int a, const struct item *t)
     local_time(t->due, &tm); strftime(is, sizeof is, "%Y-%m-%dT%H:%M", &tm); json_str(j, json_get(j, a, "at"), asked, sizeof asked);
     return !strncmp(asked, is, strlen(is));
 }
-const char *plans_until(const struct json *j, int a, time_t *until, int *asked)
+const char *plans_until(const struct json *j, int a, time_t *until, int *awhile, int *asked)
 {
-    struct item t = { 0 }; const char *why; *until = 0; *asked = 1;
+    struct item t = { 0 }; const char *why; *until = 0; *asked = 1; *awhile = given(j, a, "seconds") >= 0;
     if (given(j, a, "at") < 0 && given(j, a, "seconds") < 0) return NULL;
     if (!time_known()) return "the speaker does not know the time yet; try again in a minute";
     if ((why = time_of(j, a, &t))) return why;

@@ -257,6 +257,14 @@ async function main() {
   ctx.location = { hostname: '192.168.1.50' }; await run('agentOn()'); Object.assign(ctx, was);
   assert.match(then, /^Connected: Work PC\. Now start your coding agent there anew, then say: “Alexa, what are my agents doing\?”/);
 
+  // a setting that a voice can change has the Echo's own words for it, at night too, and says when it is over; outside direct mode app.js's are back
+  const WORDS = 'No Drop In, nothing from coding agents', before = ctx.state; Object.assign(ctx, { updStatus: () => null, PAGES: [], LAYOUT: { lights: [] }, SUB: { do_not_disturb: 'HA', night_do_not_disturb: 'HA', mute: 'M' },
+    HELP: { do_not_disturb: { help: 'x' }, night_do_not_disturb: {}, speech_language: {}, online_updates: { status: () => null } },
+    state: { settings: [{ name: 'do_not_disturb', type: 'bool', value: 1, about: WORDS, until: Date.now() / 1000 + 3600, then: 'off' }, { name: 'mute', type: 'bool', value: 0 }] } });
+  run(read('direct_words.js')); run('directWords(true)'); assert.deepEqual([ctx.SUB.do_not_disturb, ctx.SUB.night_do_not_disturb, ctx.SUB.mute], [WORDS, WORDS, 'M']);
+  assert.match(ctx.HELP.do_not_disturb.status().text, /^Until .+, then off$/); ctx.state.settings[0].until = undefined; assert.equal(ctx.HELP.do_not_disturb.status(), '');
+  run('directWords(false)'); assert.deepEqual([ctx.SUB.do_not_disturb, ctx.SUB.night_do_not_disturb, ctx.HELP.do_not_disturb.status], ['HA', 'HA', undefined]); ctx.state = before;
+
   // the first answer is asked for in a hidden window too, again soon when it failed, and anew when the window is looked at
   run('dir = null'); ctx.document.hidden = true; calls.length = timers.length = 0;
   const error = console.error; console.error = () => {}; await run('dirRefresh()'); console.error = error;

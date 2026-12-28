@@ -497,6 +497,13 @@ static const struct setting table[NSET] = {
     [LOG_LIGHT]   = { "log_lights", "Lights, screen and sensors in detail", "Log", NULL, S_BOOL, 0, 1, 0, 0 },
 };
 
+/* What a voice may change, and what it does: a line here is all it takes (settings_said).  Only for what does no harm and what a voice can take back */
+static const char *const said[NSET] = {
+    [DND]         = "No Drop In, no announcements, nothing from coding agents. Timers, alarms and reminders still come",
+    [WAKE_SOUND]  = "A tone when the Echo starts listening, or only after a pause",
+};
+const char *settings_said(const struct setting *s) { return said[s - table]; }
+
 static int present(enum id i)
 {
     switch (i) {
@@ -894,9 +901,10 @@ static size_t format(const struct setting *s, int v, char *out, size_t cap)
  * Changed by hand is what no longer has the value the night gave it, however it was changed: a volume that Music
  * Assistant raises for an announcement and puts back is the night's again.
  * While the clock is not set (after a power cut, until Home Assistant or NTP says) everything stays as it is.
- * A volume asked for until some time (settings_volume_until) is laid over the day's in the same way, by day and at night:
- * in VOLUME's row, in the place of the night's until QUIET_UNTIL. */
-static struct { enum id id, on, with; int held, day, night, lifted; } nights[] = {   /* with: changed by hand as one */
+ * What was asked for until some time (settings_set_until, settings_volume_until) is laid over the day's in the same way, by day
+ * and at night: in the setting's row, in the place of the night's until UNTIL (0: no such).  AWHILE: that moves with the clock.
+ * Every setting that can be changed by voice has a row: one that no night changes gets its own in rows_make (on 0). */
+static struct { enum id id, on, with; int held, day, night, lifted; time_t until; int awhile; } nights[20] = {   /* with: changed by hand as one */
     { .id = DND, .on = NIGHT_DND, .with = DND }, { .id = WAKE_SOUND, .on = NIGHT_WAKE, .with = WAKE_SOUND },
     { .id = VOLUME, .on = NIGHT_VOL, .with = VOLUME },
     /* replies and sounds with a volume of their own: no louder than the night's.  Not timers' and calls' */
@@ -905,10 +913,13 @@ static struct { enum id id, on, with; int held, day, night, lifted; } nights[] =
     { .id = LED_LEVEL, .on = NIGHT_RING, .with = LED_LEVEL }, { .id = LED_AUTO, .on = NIGHT_RING, .with = LED_LEVEL },
     { .id = SCR_LEVEL, .on = NIGHT_SCREEN, .with = SCR_LEVEL }, { .id = SCR_AUTO, .on = NIGHT_SCREEN, .with = SCR_LEVEL },
 };
-#define NIGHTS ((int)(sizeof nights / sizeof *nights))
+#define NIGHTS_MAX ((int)(sizeof nights / sizeof *nights))
+static int nrows = 9;                                   /* those above; rows_make */
+#define NIGHTS nrows
 static int loaded, night_active, importing;
-static time_t quiet_until;                              /* 0: no such volume.  Which it is, is VOLUME's nights[].night */
-static int volume_row(void) { int k = 0; while (nights[k].id != VOLUME) k++; return k; }
+static int row_of(enum id i) { int k = 0; while (k < NIGHTS && nights[k].id != i) k++; return k < NIGHTS ? k : -1; }
+static void rows_make(void) { for (int i = 0; i < NSET && nrows < NIGHTS_MAX; i++) if (said[i] && row_of(i) < 0) { nights[nrows].id = nights[nrows].with = i; nrows++; } }
+static int any_until(void) { for (int k = 0; k < NIGHTS; k++) if (nights[k].until) return 1; return 0; }
 
 static int night_get(int k) { return nights[k].id == VOLUME ? core_own_volume(-1) : settings_get(&table[nights[k].id]); }
 static void night_put(int k, int v)                     /* without the ring's volume steps or its pulse: people sleep */
@@ -920,22 +931,23 @@ static void night_put(int k, int v)                     /* without the ring's vo
 static int night_wants(int k)
 {
     enum id i = nights[k].id;
-    return night_set[nights[k].on - NIGHT_MODE] && present(i) &&
+    return nights[k].on && night_set[nights[k].on - NIGHT_MODE] && present(i) &&
            ((i != ASSIST_LEVEL && i != SOUNDS_LEVEL) || (core_separate_volumes(-1) && !core_kind_linked((i - ASSIST_LINK) / 3, -1)));
 }
-static int night_lays(int k, int now) { return (nights[k].id == VOLUME && quiet_until) || (now && night_wants(k)); }
-static int night_value(int k)
+static int night_lays(int k, int now) { return nights[k].until || (now && night_wants(k)); }
+static int night_own(int k)                             /* the night's */
 {
     int v = night_set[NIGHT_VOL_AT - NIGHT_MODE];
     switch (nights[k].id) {
     case DND: return 1;
-    case VOLUME: return quiet_until ? nights[k].night : v;
+    case VOLUME: return v;
     case ASSIST_LEVEL: case SOUNDS_LEVEL: return nights[k].day < v ? nights[k].day : v;
     case LED_LEVEL: return night_set[NIGHT_RING_AT - NIGHT_MODE];
     case SCR_LEVEL: return night_set[NIGHT_SCREEN_AT - NIGHT_MODE];
     default: return 0;                                  /* the wake sound and the automatic brightnesses: off */
     }
 }
+static int night_value(int k) { return nights[k].until ? nights[k].night : night_own(k); }
 static int by_hand(int k)
 {
     for (int j = 0; j < NIGHTS; j++)
@@ -949,31 +961,31 @@ static int by_day(enum id i)
     return settings_get(&table[i]);
 }
 
-/* state/night, there while it is night or a volume has an end: "<setting> <by day> <at night>" lines, and of that volume
- * "quiet_until <when> <it is night>" */
+/* state/night, there while it is night or something has an end: "<setting> <by day> <now> <until> <awhile>" lines (until 0:
+ * the night's), and "is_night 0 <0 or 1>" */
 static void night_write(int now)
 {
-    char p[300], t[512]; size_t n = (size_t)snprintf(t, sizeof t, "# night mode: <setting> <by day> <now>\n");
+    char p[300], t[1600]; size_t n = (size_t)snprintf(t, sizeof t, "# night mode: <setting> <by day> <now> <until> <awhile>\nis_night 0 %d\n", now);
     path(p, sizeof p, "night");
     for (int k = 0; k < NIGHTS; k++) if (nights[k].held)
-        n += (size_t)snprintf(t + n, sizeof t - n, "%s %d %d\n", table[nights[k].id].name, nights[k].day, nights[k].night);
-    if (quiet_until) n += (size_t)snprintf(t + n, sizeof t - n, "quiet_until %lld %d\n", (long long)quiet_until, now);
+        n += (size_t)snprintf(t + n, sizeof t - n, "%s %d %d %lld %d\n", table[nights[k].id].name, nights[k].day, nights[k].night, (long long)nights[k].until, nights[k].awhile);
     if (statefile_write(p, 0666, t, n)) fprintf(stderr, "night mode: cannot write %s\n", p);
 }
 static int night_read(enum id only, int *night, int *day)       /* NSET: all of them, into nights, and *NIGHT whether it was night */
 {
-    char p[300], line[120], name[64]; int v, r = -1; long long d; path(p, sizeof p, "night");
+    char p[300], line[120], name[64]; int v, awhile, r = -1; long long d, until; path(p, sizeof p, "night");
     FILE *f = fopen(p, "r"); if (!f) return -1;
     if (only == NSET) { r = 0; *night = 1; }
-    while (fgets(line, sizeof line, f)) if (sscanf(line, "%63s %lld %d", name, &d, &v) == 3) {
-        if (only == NSET && !strcmp(name, "quiet_until")) { quiet_until = (time_t)d; *night = v; }
+    while (fgets(line, sizeof line, f)) if (until = 0, awhile = 0, sscanf(line, "%63s %lld %d %lld %d", name, &d, &v, &until, &awhile) >= 3) {
+        if (only == NSET && !strcmp(name, "is_night")) *night = v;
+        if (only == NSET && !strcmp(name, "quiet_until")) { *night = v; nights[row_of(VOLUME)].until = (time_t)d; }     /* (as it was until 2026-12-27, for the volume alone) */
         for (int k = 0; k < NIGHTS; k++) if (!strcmp(table[nights[k].id].name, name)) {
-            if (only == NSET) { nights[k].held = 1; nights[k].day = (int)d; nights[k].night = v; }
+            if (only == NSET) { nights[k].held = 1; nights[k].day = (int)d; nights[k].night = v; nights[k].until = (time_t)until; nights[k].awhile = awhile; }
             else if (nights[k].id == only) { *day = (int)d; *night = v; r = 0; }
         }
     }
     fclose(f);
-    if (only == NSET && !nights[volume_row()].held) quiet_until = 0;
+    if (only == NSET) for (int k = 0; k < NIGHTS; k++) if (!nights[k].held) nights[k].until = 0;
     return r;
 }
 int settings_night_volume(int *night, int *day) { return night_read(VOLUME, night, day); }
@@ -986,17 +998,18 @@ static time_t night_time(void)                          /* -1: the clock is not 
     if (e) { FILE *f = fopen(e, "r"); if (!f) return -1; if (fscanf(f, "%lld", &at) == 1) t = (time_t)at; fclose(f); }
     return t;
 }
-int settings_night_minute(void)
+static int minute_of(time_t t)
 {
-    time_t t = night_time(); struct tm tm;
+    struct tm tm;
     if (t < 0) return -1;
     tzset();                                            /* the zone as root has it now: bionic reads it here only */
     return localtime_r(&t, &tm) ? tm.tm_hour * 60 + tm.tm_min : -1;
 }
+int settings_night_minute(void) { return minute_of(night_time()); }
 /* From after until: over midnight.  The same: never */
-static int night_now(void)
+static int night_at(int m)
 {
-    int m = settings_night_minute(), from = night_set[NIGHT_FROM - NIGHT_MODE], until = night_set[NIGHT_UNTIL - NIGHT_MODE];
+    int from = night_set[NIGHT_FROM - NIGHT_MODE], until = night_set[NIGHT_UNTIL - NIGHT_MODE];
     if (!night_set[0]) return 0;
     if (m < 0) return night_active;
     return from <= until ? m >= from && m < until : m >= from || m < until;
@@ -1007,28 +1020,43 @@ static int night_now(void)
  * depends on that, and Home Assistant would see them come and go */
 static void night_lift(void)
 {
-    int up[NIGHTS];
+    int up[NIGHTS_MAX];
     for (int k = 0; k < NIGHTS; k++) up[k] = nights[k].held && nights[k].id != DND && nights[k].id != VOLUME && !by_hand(k);
     for (int k = 0; k < NIGHTS; k++) if (up[k]) { nights[k].lifted = 1; night_put(k, nights[k].day); }
 }
 
-static void night_tell_volume(void) { int k = volume_row(), on = nights[k].held; core_night_volume(on ? nights[k].night : -1, on ? nights[k].day : -1); }
+static int night_now(void) { return night_at(settings_night_minute()); }
 
-/* The volume that was asked for until now is over.  Where somebody changed it meanwhile, theirs stays, and that is seen when a night begins or ends too: a night
+static void night_tell_volume(void) { int k = row_of(VOLUME), on = nights[k].held; core_night_volume(on ? nights[k].night : -1, on ? nights[k].day : -1); }
+
+/* What was asked for until now is over.  Where somebody changed it meanwhile, theirs stays, and that is seen when a night begins or ends too: a night
  * that begins lays its own over it, one that goes on takes it for changed by hand */
-static int quiet_over(int now)
+static int until_over(int k, int now)
 {
-    int k = volume_row(), over = night_time() >= quiet_until, hand = by_hand(k);
-    if (!quiet_until || !(over || (hand && now != night_active))) return 0;
-    quiet_until = 0;
+    int over = night_time() >= nights[k].until, hand = by_hand(k);
+    if (!nights[k].until || !(over || (hand && now != night_active))) return 0;
+    nights[k].until = 0;
     if (hand) { nights[k].held = now && night_active && night_wants(k); nights[k].night = night_value(k); }
     return 1;
+}
+/* Somebody sets row K for good: whatever it is then, is theirs, also where it is what was asked for until some time.  The next tick sees it over */
+static void until_drop(int k) { if (k >= 0 && nights[k].until) { nights[k].night = INT_MIN; nights[k].until = 1; nights[k].awhile = 0; } }
+
+/* The clock was put right (Home Assistant or a time server): what was asked for as a length of time ends as long after now as before */
+static int until_moves(void)
+{
+    static struct clock_look look; int n = 0;
+    if (!clock_synced()) { look.wall = 0; return 0; }   /* (the first time after a start is no such step) */
+    const long long by = clock_put(&look);
+    for (int k = 0; by && k < NIGHTS; k++) if (nights[k].until && nights[k].awhile) { nights[k].until += (time_t)by; n = 1; }
+    return n;
 }
 
 void settings_night_tick(void)
 {
     if (!loaded || importing) return;
-    int now = night_now(), want[NIGHTS], back[NIGHTS], change = quiet_over(now) || now != night_active;
+    int moved = until_moves(), now = night_now(), want[NIGHTS_MAX], back[NIGHTS_MAX], change = moved || now != night_active;
+    for (int k = 0; k < NIGHTS; k++) change |= until_over(k, now);
     for (int k = 0; k < NIGHTS; k++) {
         want[k] = night_lays(k, now);
         back[k] = nights[k].held && !want[k] && !nights[k].lifted && !by_hand(k);
@@ -1040,7 +1068,7 @@ void settings_night_tick(void)
     if (!change) return;
     if (now != night_active) fprintf(stderr, "night mode: %s\n", now ? "on" : "over");
     for (int k = 0; k < NIGHTS; k++) if (want[k]) { nights[k].held = 1; nights[k].lifted = 0; nights[k].night = night_value(k); }
-    if (now || quiet_until) night_write(now);           /* first: from here on the day's values are only there */
+    if (now || any_until()) night_write(now);           /* first: from here on the day's values are only there */
     for (int k = 0; k < NIGHTS; k++) {
         if (want[k]) night_put(k, nights[k].night);
         else if (back[k]) night_put(k, nights[k].day);
@@ -1049,7 +1077,7 @@ void settings_night_tick(void)
     }
     night_active = now;
     int bad = settings_write();
-    if (now || quiet_until) night_write(now);
+    if (now || any_until()) night_write(now);
     else if (!bad) { char p[300]; path(p, sizeof p, "night"); unlink(p); }
     core_settings_changed();
 }
@@ -1060,18 +1088,43 @@ void settings_night_day_volume(int v)
     night_write(night_active);
 }
 
-int settings_volume_until(int v, time_t until)
+/* what row K goes back to: the day's, where that is kept */
+static int day_of(int k) { return nights[k].held && !by_hand(k) ? nights[k].day : night_get(k); }
+static void until_lay(int k, int v, int day, time_t until, int awhile)
 {
-    int k = volume_row(), day = nights[k].held && !by_hand(k) ? nights[k].day : core_own_volume(-1);
+    nights[k].held = 1; nights[k].lifted = 0; nights[k].day = day; nights[k].night = v; nights[k].until = until; nights[k].awhile = awhile;
+    night_write(night_active);
+}
+int settings_volume_until(int v, time_t until, int awhile)
+{
+    int k = row_of(VOLUME), day = day_of(k);
     if (until) core_night_volume(v, day);               /* first: a timer that rings now stays as loud */
     core_set_volume(v);
     if (until && core_own_volume(-1) != v) { night_tell_volume(); return -1; }
-    if (until) { nights[k].held = 1; nights[k].day = day; nights[k].night = v; quiet_until = until; night_write(night_active); }
-    else if (quiet_until) { nights[k].night = -1; quiet_until = 1; settings_night_tick(); }        /* -1: whatever the volume is, it is somebody's own */
+    if (until) until_lay(k, v, day, until, awhile);
+    else if (nights[k].until) { until_drop(k); settings_night_tick(); }
     core_settings_changed();
     return 0;
 }
-time_t settings_volume_end(void) { return quiet_until && core_volume() == nights[volume_row()].night ? quiet_until : 0; }
+int settings_set_until(const struct setting *s, const char *value, time_t until, int awhile, char *err, size_t errsz)
+{
+    int k = row_of((enum id)(s - table)), day = k < 0 ? 0 : day_of(k);
+    if (settings_set(s->name, value, err, errsz)) return -1;
+    if (!until) return 0;
+    int v = settings_get(s), by_night = night_active && night_wants(k);
+    if (s->type == S_BOOL && (v || !by_night)) day = !v;               /* (one that was on already, "until eight": off then, or the end would be none) */
+    until_lay(k, v, day, until, awhile);
+    core_settings_changed();
+    return 0;
+}
+time_t settings_end(const struct setting *s, char *then, size_t cap)
+{
+    int k = s ? row_of((enum id)(s - table)) : -1;
+    if (k < 0 || !nights[k].until || settings_get(s) != nights[k].night) return 0;
+    if (then) format(s, night_at(minute_of(nights[k].until)) && night_wants(k) ? night_own(k) : nights[k].day, then, cap);
+    return nights[k].until;
+}
+size_t settings_value(const struct setting *s, char *out, size_t cap) { return format(s, settings_get(s), out, cap); }
 
 /* ---------------------------------------------------------------- file */
 
@@ -1177,6 +1230,7 @@ void settings_load(void)
     char p[300], line[160]; FILE *f; int led_auto = 1, led_level = -1;
     if (loaded) return;
     loaded = 1;
+    rows_make();
     int was = 0; night_active = !night_read(NSET, &was, NULL) && was;       /* went away in the night: settings_night_tick goes on from there */
     path(p, sizeof p, "config");
     if (!(f = fopen(p, "r"))) {
@@ -1301,6 +1355,7 @@ int settings_set(const char *name, const char *value, char *err, size_t errsz)
     if (parse(s, value, &v) && (s - table != WAKE_ENGINE || (core_wake_engines_fresh(), parse(s, value, &v)))) { snprintf(err, errsz, "%s: \"%s\" is not a value it takes", name, value); return -1; }
     int was = settings_get(s);
     if (switches((int)(s - table)) && !importing) night_lift();
+    if (!importing) until_drop(row_of((enum id)(s - table)));
     put((enum id)(s - table), v);
     if (importing) for (int k = 0; k < NIGHTS; k++) if (nights[k].id == s - table) nights[k].day = v;
     if (s - table == WAKE_ENGINE && settings_get(s) != v) { snprintf(err, errsz, "%s: %s", name, core_wake_refused()); return -1; }

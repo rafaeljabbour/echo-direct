@@ -47,6 +47,7 @@ call.c call_end
 call.c call_release
 call.c call_rx
 call.c call_stats
+clock.c clock_put
 clock.c clock_synced
 clock.c clock_zone_country
 clock.h local_time
@@ -158,9 +159,18 @@ screen.c screen_words
 screen.c screen_words_at
 sendspin.c sendspin_mdns
 sendspin.c sendspin_pairing_token
+settings.c settings_at
+settings.c settings_choices
+settings.c settings_count
+settings.c settings_end
+settings.c settings_find
 settings.c settings_first_direct
+settings.c settings_max
+settings.c settings_min
 settings.c settings_night_active
-settings.c settings_volume_end
+settings.c settings_said
+settings.c settings_set_until
+settings.c settings_value
 settings.c settings_volume_until
 sntp.c sntp_enabled
 sound_none.c sound_model

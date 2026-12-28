@@ -10,6 +10,28 @@ What changed for people using the Echo, newest first. Details and measurements a
 - **Not yet:** starting OpenCode by voice, and how much of a limit is left. An OpenCode 1 is left as it is.
 - Tried with the real OpenCode 2.6.7 on Linux with a stand-in for its AI and a pretend Echo, not on Windows or macOS, and not with its desktop app.
 
+## 2026-12-27 — "Leave me alone until tomorrow at eight"
+
+- **Do not disturb by voice, with an end.** "Don't tell me about the agents for an hour", "you may talk again". It goes off by itself at its time, also after a restart. Timers, alarms and reminders still come, and on a Show the names of waiting agents stay.
+- **You see until when** on the Overview, where Do not disturb is new, and on the Voice page. "Are you in do not disturb?" is answered with it.
+- **The page says all that Do not disturb silences**: Drop In, announcements and coding agents. It named Drop In alone.
+- **The wake sound too**: "no beep until seven". Nothing else on the page can be changed this way: not the microphone, for instance, as a voice could not switch it on again.
+- **Also for another room**: "do not disturb in the bedroom until nine". Both Echos need this version.
+- **"For an hour" stays an hour** when the Echo's clock is put right meanwhile, also for "be quiet for an hour".
+- **A calendar, a web page or a connected program cannot do it.** Every question carries about 230 more tokens.
+- Tried with pretend Echos and services, not with a real AI.
+
+## 2026-12-27 — "Mute", and the microphone
+
+- **After "mute" your AI knows whether the microphone still listens**, and can say so. It does: "mute" turns the sound off, not the microphone. That is the button on the Echo, or **Mute** on the page. The answer comes a moment later than before, as the AI is asked once more.
+- Tried with pretend services, not with a real AI.
+
+## 2026-12-27 — A timer is heard at volume 0
+
+- **Turned down to nothing, the Echo still rings your timer**, low, at 20. Until now it ended in silence, unless timers had a volume of their own. Nothing else gets louder, and afterwards the volume is what it was.
+- **Want it silent?** Switch on **Sound** > **Separate volumes** and set timers to 0. An alarm clock still rings at 60 at least.
+- Tried with a pretend Echo, not on a real one.
+
 ## 2026-12-27 — A reminder that repeats keeps its words
 
 - **After reading a calendar, a web page or a connected service, your AI can no longer change or delete a reminder or an alarm that comes again by itself.** Such a text could have had it say something else every day, ring at another time, or be gone. Say it by itself, and it is done as before. Connected programs cannot do that, either.

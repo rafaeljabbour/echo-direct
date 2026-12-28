@@ -87,6 +87,9 @@ function homeStatus() {
 const big = (s) => s && s[0].toUpperCase() + s.slice(1);
 const homeClock = (x) => new Date(x).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 const homeUntil = (x) => (x - Date.now() < 864e5 ? '' : new Date(x).toLocaleDateString([], { weekday: 'long' }) + ', ') + homeClock(x);
+const homeSetting = (name) => state.settings.find((s) => s.name === name);
+// when a setting that was asked for until some time goes back by itself; nothing, if it does not
+const homeEnd = (name) => { const s = homeSetting(name); return s && s.until ? `Until ${homeUntil(s.until * 1000)}, then ${s.type === 'bool' ? s.then : 'back to what it was'}` : ''; };
 const homeLeft = (s) => { const n = Math.max(0, Math.round(s)), p = (x) => String(x).padStart(2, '0'); return n >= 3600 ? `${Math.floor(n / 3600)}:${p(Math.floor(n % 3600 / 60))}:${p(n % 60)}` : `${Math.floor(n / 60)}:${p(n % 60)}`; };
 const WEEK = ['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'], homeDay = (d) => new Date(2024, 0, 1 + WEEK.indexOf(d));     // (that was a Monday)
 // RULE, how something comes again as the Echo has it (a calendar's RRULE, direct_repeat.h), as one says it; nothing for 'once'
@@ -203,9 +206,10 @@ function directHome(el) {
   ovEchos = h('div', { class: 'card hidden' });
   // two columns of their own, not flow(): a card that grows by a line must not send the others across
   el.append(h('div', { class: 'home' }, h('div', {}, homeBox.now, homeBox.timers), h('div', {}, titled('Quick controls',
-    overviewRow('volume', 'Volume', () => (state.volume_until ? `Until ${homeUntil(state.volume_until * 1000)}, then back to what it was` : settingValue('separate_volumes') ? 'The music volume; the others are on the Sound page' : 'Everything the Echo plays')),
+    overviewRow('volume', 'Volume', () => homeEnd('volume') || (settingValue('separate_volumes') ? 'The music volume; the others are on the Sound page' : 'Everything the Echo plays')),
     overviewRow('mute', 'Mute', 'Stops listening for the wake word'),
-    overviewRow('wake_sound', 'Wake sound', () => ({ off: 'No tone when the Echo starts listening', auto: 'A tone only when you pause after the wake word' })[settingValue('wake_sound')] || 'A tone when the Echo starts listening')),
+    overviewRow('do_not_disturb', 'Do not disturb', () => homeEnd('do_not_disturb') || homeSetting('do_not_disturb').about),
+    overviewRow('wake_sound', 'Wake sound', () => homeEnd('wake_sound') || ({ off: 'No tone when the Echo starts listening', auto: 'A tone only when you pause after the wake word' })[settingValue('wake_sound')] || 'A tone when the Echo starts listening')),
   homeBox.lists, homeBox.say, ovEchos)), homeBox.tiles);
   if (!homeTick) homeTick = setInterval(() => {
     if (curPage !== 'overview' || document.hidden) return;

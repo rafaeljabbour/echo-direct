@@ -39,6 +39,8 @@ new way with the next save. `state/direct-tried` has how each service did last, 
 the result of another key, model or address does not count. Beside it is the model and voice the service took in the place of the ones that are set.
 A save with `"partial": true` changes only what is in it; an empty one clears. `routes`, `listen` and `speak` come together or not at all. An older page and another Echo send all there is without that word, and what they leave out is cleared. A new plain field of an AI,
 of listening or of speaking is a name in `conf_fields` (`direct_conf.c`) and a row in its form on the page; `direct-page` finds it in the code and saves, reads back and clears it.
+A setting that can be changed by voice, for good or until some time, has words in `settings.c` (`said`, beside the table): that one line gives it to the AIs (`change_setting`)
+and its words to the page. Mark only what does no harm and what a voice can take back. What is on until when is in `state/night`.
 `state/direct-usage` has this month's questions and seconds of live talk for each AI, counts only, and begins anew with the next month. How well questions were answered is in it too,
 in lines that begin with a word: how many were asked, got no answer and had to wait for the worker; how long the first word took after the user's last, in six classes; and what failed, by part and
 kind; and where that wait usually goes (`took`): the pause until the request counts as over, the words, the AI's first sentence and the voice's first sound, which together are the whole of it, each with

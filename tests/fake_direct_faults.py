@@ -549,14 +549,14 @@ def itself(port):
         assert re.fullmatch(rf"http://[\d.]+:{port + 1}|not known", url) and re.fullmatch(r"\d+\.\d+.*", told["version"]) and told["newer_version"] == "not looked yet", told
         assert told["works"] == ["Haiku: answers", "home: listening", "home: speaking"] and told["fails"] == [] and told["not_used_yet"] == ["Kimi: answers", "Sage: answers"], told
         assert told["this_month"]["questions"] == 1 and told["this_month"]["failed"] == [] and "last" not in told["this_month"], told
-        assert (told["microphone"], told["do_not_disturb"], told["night_mode"], told["phone"]) == ("on", "off", "not now", "not set up") and 0 <= told["volume"] <= 100, told
+        assert (told["microphone"], told["do_not_disturb"], told["night_mode"], told["phone"]) == ("on", {"is": "off"}, "not now", "not set up") and 0 <= told["volume"] <= 100, told
         yield "it knows its address, its version, and which services it has used"
         script.clear(); echo.ask("Kimi, are you there?"); raw = how(); told = json.loads(raw); [[what, why]] = told["fails"]
         assert what == "Kimi: answers" and why.startswith("Kimi doesn't accept its key.") and "Haiku: answers" in told["works"] and told["not_used_yet"] == ["Sage: answers"], told
         assert not re.search(r"K-|secret|api-key", raw) and str(echo.server.server_port) not in raw, raw
         yield f"the one with a wrong key is named, in words; no key, no other address, not what the service said ({len(json.dumps(tool, separators=(',', ':')))} letters with every question, {len(raw)} when it is asked)"
         echo.conf["routes"].pop(1); echo.configure(); assert echo.page() and echo.browser.call("POST", "/api/set", b"do_not_disturb=on\n")[0] == 200
-        told = json.loads(how()); assert told["fails"] == [] and told["do_not_disturb"] == "on", told
+        told = json.loads(how()); assert told["fails"] == [] and told["do_not_disturb"] == {"is": "on"}, told
         yield "it tells of what is there now"
     except BaseException: print(echo.log()[-3000:]); raise
     finally: echo.proc.kill()

@@ -12,7 +12,7 @@ const ctx = vm.createContext({
   console, Intl, URL, crypto, btoa, Uint8Array, navigator: { language: 'de-AT', languages: ['de-AT', 'de', 'en-US', 'en'] }, setInterval: () => 0, clearTimeout: () => {}, setTimeout: (f, ms) => { timers.push(ms); return 0; },
   window: { addEventListener: () => {} }, document: { hidden: false, addEventListener: (n, f) => { listeners[n] = f; } },
   h: (tag, attrs, ...kids) => ({ tag, attrs, kids: kids.flat(Infinity), text: kids.flat(Infinity).filter((k) => k != null && k !== false).map((k) => (typeof k === 'object' ? k.text : String(k))).join('') }),
-  titled: (title, ...rows) => ({ tag: 'div', attrs: {}, kids: rows.flat(Infinity), text: title }), HEAD: {}, helped: () => {}, settingValue: (n) => values[n], toast: () => {}, errText: String, icon: () => null, directHomePaint: () => {}, store: (k, v) => (v === undefined ? kept[k] : void (kept[k] = v)), renderTop: () => {}, paintStatus: () => {}, state: { direct: true }, curPage: 'overview',
+  titled: (title, ...rows) => ({ tag: 'div', attrs: {}, kids: rows.flat(Infinity), text: title }), HEAD: {}, helped: () => {}, settingValue: (n) => values[n], toast: () => {}, errText: String, icon: () => null, directHomePaint: () => {}, store: (k, v) => (v === undefined ? kept[k] : void (kept[k] = v)), renderTop: () => {}, paintStatus: () => {}, state: { direct: true, settings: [] }, curPage: 'overview',
   echo: { call: async (...a) => { calls.push(a); if (!answer) throw new Error('offline'); return { json: () => answer }; } },
 });
 vm.runInContext(`${read('direct.js')}\n${read('direct_cert.js')}\n${read('direct_home.js')}\n${read('direct_update.js')}\n${read('direct_lists.js')}\n${read('direct_phone.js')}\n${read('direct_connect.js')}\ndirectHomePaint = () => {};
@@ -91,7 +91,8 @@ async function main() {
   assert.equal(slow(4500, took('ai_first_sentence', 3000, 'Haiku', 9), took('voice_first_sound', 500, 'openai')), 'Usually 4.5 seconds to the first word', 'too few to say');
   // an install that failed is said where it was pressed
   look({ ...ready, update: { channel: 'release', newer: true, latest: '2027.01.01.000000', url: '', failed: 'download failed: no answer' } }); assert.match(run('homeStatus().text'), /is readyDownload failed: no answer.*Install…/);
-  values.mute = true; assert.deepEqual([look(ready).cls, look(ready).title], ['bad', 'Not ready']); delete values.mute; delete values.online_updates; assert.deepEqual([...(look(ready), run('directMark()'))], ['ok', 'Answers directly']);
+  values.mute = true; assert.deepEqual([look(ready).cls, look(ready).title], ['bad', 'Not ready']); assert.match(run('homeMissing()[0][1]'), /^To have it listen again: switch Mute off/);
+  ctx.state.settings.push({ name: 'mute', type: 'bool', value: 1, until: Date.now() / 1000 + 3600, then: 'off' }); assert.match(run('homeMissing()[0][1]'), /^They come on again .*\. Sooner: switch Mute off/); ctx.state.settings.pop(); delete values.mute; delete values.online_updates; assert.deepEqual([...(look(ready), run('directMark()'))], ['ok', 'Answers directly']);
   assert.equal(look(all(ai(works, { goes_to: 'https://api.anthropic.com/v1' }), none, none)).title, 'Almost there'); assert.equal(run('homeMissing()').length, 1);
 
   // the Echo's own sentences: what they are, how far their translation is, and the household's language to choose: the one of now, this browser's, English, another

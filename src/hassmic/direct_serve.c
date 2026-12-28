@@ -270,7 +270,7 @@ static int join(const struct served *q, const struct json *j, int params, struct
     puts_(r, "\"name\":"); put_json(r, name); put_desk(r);
     return 0;
 }
-/* "wait": what the Echo asks of it meanwhile, as "requests", or none after half a minute.  A program that was away
+/* "wait": what the Echo asks of it meanwhile, as "requests", or none after half a minute.  It waits anew at once, also while it works on them (direct_held.c).  A program that was away
  * has its tools read anew, and with that it knows that it has to tell anew what is so now ("notifications/now", direct_now.c).  "renews": it keeps itself at the Echo's version; one that does not say so is shown as old.  And its notes and answers, which are MCP's own */
 static int wait_for(const struct served *q, const char *by, const struct json *j, int params, struct buf *r, char *why, size_t cap)
 {

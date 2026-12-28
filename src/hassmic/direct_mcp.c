@@ -35,7 +35,6 @@
 #define CONNECT_S 3
 #define LIST_S 10                           /* reading a list, all its pages */
 #define CALL_S 15                           /* one use of a tool */
-#define JOIN_S 5                            /* one that all of several programs are asked for: one that just went to sleep keeps the others no longer */
 #define FRESH_S 600                         /* a list older than this is read again */
 #define AGAIN_S 30                          /* a service that failed is left alone for so long */
 #define FIRST_MS 1500                       /* the longest wait of a question for a list never read before */
@@ -445,12 +444,12 @@ static size_t its_list(const struct tool *t, size_t *at)
     json_free(&j);
     return n;
 }
-/* The tool of a program that connected itself which T, one of program C's, is the same as (MCP_GOES): the same name and shape, only that list may differ.  NULL: none before it (lock) */
+/* The tool of a program that connected itself which T, one of program C's, is the same as (MCP_GOES): the same name, words and shape, only that list may differ.  With other words it is another tool: what the AI reads of one is what each of them says.  NULL: none before it (lock) */
 static const struct tool *shared(const struct conn *c, const struct tool *t)
 {
     for (const struct conn *o = conns; t->goes && held(c) && o < c; o++) for (int k = 0; held(o) && k < o->n; k++) {
         const struct tool *x = &o->tool[k]; size_t at, xat;
-        if (!x->given || !x->goes || strcmp(x->name, t->name) || strcmp(x->goes, t->goes)) continue;
+        if (!x->given || !x->goes || strcmp(x->name, t->name) || strcmp(x->about, t->about) || strcmp(x->goes, t->goes)) continue;
         const size_t n = its_list(t, &at), xn = its_list(x, &xat);
         if (at == xat && !strncmp(t->schema, x->schema, at) && !strcmp(t->schema + at + n, x->schema + xat + xn)) return x;
     }
@@ -627,15 +626,17 @@ static void put_shared(struct buf *b, const struct tool *t, const struct conn *c
     const char *const p = t->schema + j.t[json_get(&j, 0, "properties")].start + 1, *const rest = at ? t->schema + at : p; json_free(&j);
     for (int i = 0; at && i < n; i++) {
         if (!json_parse(&j, its[i]->schema, strlen(its[i]->schema))) JSON_EACH(&j, json_get(&j, json_get(&j, json_get(&j, 0, "properties"), t->goes), "enum"), k) {
-            char v[200]; struct buf one = { 0 }; if (!json_str(&j, k, v, sizeof v)) continue;
-            put_json(&one, v); if (one.p && !(list.p && strstr(list.p, one.p))) { puts_(&list, list.n ? "," : ""); puts_(&list, one.p); }
-            buf_free(&one);
+            const int str = json_type(&j, k) == J_STR; struct buf one = { 0 };      /* (each value as it is written, between two commas) */
+            puts_(&one, ","); put(&one, j.s + j.t[k].start - str, size_of(&j, k) + 2 * (size_t)str); puts_(&one, ",");
+            if (!list.n) puts_(&list, ",");
+            if (!one.bad && !list.bad && !strstr(list.p, one.p)) puts_(&list, one.p + 1);
+            list.bad |= one.bad; buf_free(&one);
         }
         json_free(&j);
     }
     put(b, t->schema, (size_t)(p - t->schema)); puts_(b, "\"" MCP_AT "\":{\"type\":\"string\",\"description\":\"Which one, by its name in from: only when the user says it, or with a place in its list\",\"enum\":[");
     for (int i = 0; i < n; i++) { if (i) puts_(b, ","); put_json(b, of[i]->title); }
-    puts_(b, "]},"); put(b, p, (size_t)(rest - p)); if (at) put(b, list.p, list.n);
+    puts_(b, "]},"); put(b, p, (size_t)(rest - p)); if (list.n > 1) put(b, list.p + 1, list.n - 2);
     puts_(b, rest + (at ? len : 0));
     b->bad |= list.bad; buf_free(&list);
 }
@@ -741,7 +742,7 @@ static void *use_one(void *arg)
         log_private("direct: %s %s: %s", title, u->real, u->r.said);
     }
     pthread_mutex_unlock(&lock);
-    if (unsure) no(out, title, rc == CUT ? "the user interrupted: it may have been done or not" : "no clear answer. It may have been done or not: do not repeat it, tell the user", rc == ODD || rc == DOWN ? u->r.said : "");
+    if (unsure) no(out, title, rc == CUT ? "the user interrupted: it may have been done or not" : "no clear answer. It may have been done or not: do not repeat it, tell the user", rc == CUT ? "" : u->r.said);
     else if (rc == CUT) no(out, title, "the user interrupted: nothing was done", "");
     else if (rc == KEY) no(out, title, "this service does not accept its token: the user can put a new one in on the AI page", "");
     else if (rc == REACH || rc == CERT) no(out, title, "this service does not answer at the moment; nothing was done", "");
@@ -790,27 +791,22 @@ static void card(struct one *const *u, int n)
 
 /* Which of the N programs U a call is for that goes by its argument GOES (MCP_GOES), a bit for each; 0: the user has to be asked.  A number that nobody was told aloud is
  * a wrong one at each that waits for one, as it would be at one alone: each counts them, against guessing */
-#define LATELY 120000                       /* ms: what two programs said within this time may both be meant */
-static unsigned meant(const struct one *u, int n, const char *goes, const struct json *j, int a, int *numbers)
+static unsigned meant(const struct one *u, int n, const char *goes, const struct json *j, int a)
 {
-    char value[200], at[80]; unsigned is = 0, up = 0; int named = -1, number = 0, listed = 0; const int has = json_str(j, json_get(j, a, goes), value, sizeof value) && value[0]; long long when[MCP_CONNS], newest = 0;
+    char value[200], at[80], v[200]; unsigned is = 0, up = 0; int named = -1, number = 0, listed = 0; const int has = json_str(j, json_get(j, a, goes), value, sizeof value) && value[0];
     json_str(j, json_get(j, a, MCP_AT), at, sizeof at);
     for (int i = 0; i < n; i++) {
         struct json s = { 0 }; int p = u[i].schema && !json_parse(&s, u[i].schema, strlen(u[i].schema)) ? json_get(&s, json_get(&s, 0, "properties"), goes) : -1, list = json_get(&s, p, "enum");
         if (!strcmp(u[i].title, at)) named = i;
         if (u[i].up) up |= 1u << i;
         number |= json_streq(&s, json_get(&s, p, "type"), "integer"); listed |= list >= 0;
-        if (has) JSON_EACH(&s, list, k) if (json_streq(&s, k, value)) is |= 1u << i;
+        if (has) JSON_EACH(&s, list, k) if (json_str(&s, k, v, sizeof v) && held_alike(v, value)) is |= 1u << i;
+        if (list < 0 && held_heard(u[i].l.url + strlen(HELD_URL), has ? value : "", number)) is |= 1u << i;
         json_free(&s);
     }
-    *numbers = number;
     if (named >= 0 && !(has && (number || listed))) return 1u << named;      /* (whose a number or a listed name is, is known better than by what an AI says of it) */
-    for (int settled = 0; settled < 2 && !is && !listed; settled++) {
-        for (int i = 0; i < n; i++) if ((when[i] = held_heard(u[i].l.url + strlen(HELD_URL), has ? value : "", number, settled)) > newest) newest = when[i];
-        for (int i = 0; i < n; i++) if (when[i] && ((has && number) || when[i] == newest || limit_now() - when[i] < LATELY)) is |= 1u << i;
-    }
-    if (!is && has && number) {
-        for (int i = 0; i < n; i++) if (held_heard(u[i].l.url + strlen(HELD_URL), "", 1, 0)) is |= 1u << i;
+    if (!is && has && number && !listed) {
+        for (int i = 0; i < n; i++) if (held_heard(u[i].l.url + strlen(HELD_URL), "", 1)) is |= 1u << i;
         if (is) return is;
     }
     if (!is) is = up;                       /* (only one that is there) */
@@ -818,7 +814,7 @@ static unsigned meant(const struct one *u, int n, const char *goes, const struct
 }
 int mcp_run(const char *name, const struct json *j, int a, const struct limit *question, struct buf *out)
 {
-    struct one *u = calloc(MCP_CONNS, sizeof *u), *did[MCP_CONNS]; char goes[64] = "", value[200]; int n = 0, m = 0, done = 0, number = 0; unsigned to = 0; struct buf args = { 0 };
+    struct one *u = calloc(MCP_CONNS, sizeof *u), *did[MCP_CONNS]; char goes[64] = ""; int n = 0, m = 0, done = 0, several = 0; unsigned to = 0; struct buf args = { 0 };
     long long end = limit_end(question, CALL_S * 1000);
     if (!u) { no(out, "", "out of memory", ""); return -1; }
     pthread_mutex_lock(&lock);
@@ -826,10 +822,13 @@ int mcp_run(const char *name, const struct json *j, int a, const struct limit *q
         const struct tool *t = &conns[i].tool[k]; struct one *o = &u[n];
         if (!t->given || strcmp(t->ai, name)) continue;
         o->l = conns[i].l; o->up = conns[i].up; snprintf(o->real, sizeof o->real, "%s", t->name); memcpy(o->title, conns[i].title, sizeof o->title);
-        snprintf(o->heading, sizeof o->heading, "%s", t->title[0] ? t->title : o->title); o->schema = strdup(t->schema); snprintf(goes, sizeof goes, "%s", t->goes ? t->goes : ""); to |= (unsigned)o->up << n++; break;
+        snprintf(o->heading, sizeof o->heading, "%s", t->title[0] ? t->title : o->title); o->schema = strdup(t->schema); snprintf(goes, sizeof goes, "%s", t->goes ? t->goes : ""); to |= (unsigned)o->up << n++;
+        /* what it tells must not use what the others lend, too, and those tools may have its name: so also where this one is its own, it counts as of several */
+        for (int c = 0; c < nconns; c++) for (int x = 0; c != i && x < conns[c].n; x++) for (int y = 0; y < conns[i].n; y++) several |= conns[c].tool[x].given && conns[i].tool[y].given && !strcmp(conns[c].tool[x].ai, conns[i].tool[y].ai);
+        break;
     }
     pthread_mutex_unlock(&lock);
-    if (n > 1 && to && goes[0]) to = meant(u, n, goes, j, a, &number); else if (n == 1 || !to) to = 1;
+    if (n > 1 && to && goes[0]) to = meant(u, n, goes, j, a); else if (n == 1 || !to) to = 1;
     if (n && !to) {
         puts_(out, "{\"error\":\"nothing was done: it is not known which of these is meant. Ask the user, and pass the one they say as " MCP_AT "\",\"" MCP_AT "\":[");
         for (int i = 0; i < n; i++) { if (i) puts_(out, ","); put_json(out, u[i].title); }
@@ -844,7 +843,6 @@ int mcp_run(const char *name, const struct json *j, int a, const struct limit *q
     }
     puts_(&args, "}");
     for (int i = 0; i < n; i++) if (to >> i & 1) did[m++] = &u[i];
-    if (m > 1 && end > limit_now() + JOIN_S * 1000) end = limit_now() + JOIN_S * 1000;
     for (int i = 0; i < m; i++) {
         struct one *o = did[i]; o->j = j; o->a = a; o->args = args.bad ? "" : args.p; o->end = end; o->stop = question ? question->stop : NULL;
         o->on = m > 1 && !pthread_create(&o->t, NULL, use_one, o); if (!o->on) use_one(o);
@@ -854,8 +852,7 @@ int mcp_run(const char *name, const struct json *j, int a, const struct limit *q
     for (int i = 0; i < m; i++) { if (i) puts_(out, ","); put(out, did[i]->told.p, did[i]->told.n); out->bad |= did[i]->told.bad; }
     if (m > 1) puts_(out, "]}");
     if (done) card(did, m);
-    if (number && m == 1 && done) { json_str(j, json_get(j, a, goes), value, sizeof value); held_heard(did[0]->l.url + strlen(HELD_URL), value, 1, -1); }      /* (that has its answer now) */
     for (int i = 0; i < n; i++) { free(u[i].schema); buf_free(&u[i].told); reply_free(&u[i].r); crypto_wipe(&u[i].l, sizeof u[i].l); }
     free(u); buf_free(&args);
-    return !n ? 0 : !m ? -1 : n > 1 ? 2 : 1;
+    return !n ? 0 : !m ? -1 : several ? 2 : 1;
 }

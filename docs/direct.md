@@ -315,10 +315,11 @@ in its `_meta` how to tell whose a call is.
 {"name": "answer", "inputSchema": {"type": "object", "properties": {"number": {"type": "integer"}}}, "_meta": {"echo-direct/goes-by": "number"}}
 ```
 
-- **The name of an argument:** the call goes to the program whose `enum` for it has the value, else to the one in whose words the Echo said that name or number aloud (its `say`). Not known, or true of
+- **The name of an argument:** the call goes to the program whose `enum` for it has the value, else to the one in whose words the Echo said that name or number aloud in the last half hour (its `say`). Not known, or true of
   several: the AI is told to ask the user, and passes the program's name as `at`.
-- **`""`:** all are asked at the same time, and the AI gets what each one tells.
-- The tools have to be the same but for that `enum`. Services under Connections never take part.
+- **`""`:** all are asked at the same time, and the AI gets what each one tells. An answer has 15 seconds.
+- **Send the next `wait` at once, also while you work on an answer.** A program that does not come back for five seconds counts as asleep, and its answer is no longer waited for.
+- The tools have to be the same but for that `enum`, their descriptions too. Services under Connections never take part.
 
 ## Other programs
 

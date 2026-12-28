@@ -198,10 +198,10 @@ def main():
         yield "the program ends: the page shows that it is away, and what is asked of it fails at once; it comes back, and the Echo has its tools again by itself"
         dead = socket.create_connection(("127.0.0.1", PORT + 1)); body = b'{"jsonrpc":"2.0","id":1,"method":"wait"}'; work.on = False; time.sleep(2.5); assert me_(hello)[0] == 200; _, head = me_.head(body)
         dead.sendall(f"POST /mcp HTTP/1.1\r\nHost: x\r\nAuthorization: {head}\r\nContent-Length: {len(body)}\r\n\r\n".encode() + body); echo.until(lambda: echo.page()["there"] == ["Work PC"], "the wait of one that will never read"); t = time.time()
-        c = tried(); assert not c["up"] and c["what"] == "unreachable" and "took the request and did not answer in time" in c["said"] and 8 < time.time() - t < 16, (c, time.time() - t)
+        c = tried(); assert not c["up"] and c["what"] == "unreachable" and "took the request and did not answer in time" in c["said"] and 4 < time.time() - t < 8, (c, time.time() - t)
         echo.until(lambda: echo.page()["there"] == [], "the end of a wait that nobody closed", 12); c = tried(); assert "not connected to the Echo" in c["said"], c
         answers[:] = [text("Fine.")]; assert echo.ask("How are you?")[1] == "Fine."; dead.close()
-        yield "a connection that nobody closed, and a program that takes a request and never answers: whoever asked gives up when its time is over, the wait ends by itself, and the Echo answers as ever"
+        yield "a connection that nobody closed, and a program that takes a request and never answers: whoever asked gives up once it has not come back for five seconds, the wait ends by itself, and the Echo answers as ever"
         work = Program(http_, me_); echo.until(lambda: theirs()["Work PC"]["up"], "the program again")
         st, a, two = connect(switch("code"), title="Laptop"); assert echo.page()["programs"] == ["Work PC", "Laptop"] and list(theirs()) == ["Work PC", "Laptop"]
         n = echo.page()["joined"]; code = switch("code"); assert echo.page()["joined"] == n, "a code alone is no program"

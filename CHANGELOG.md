@@ -6,8 +6,8 @@ What changed for people using the Echo, newest first. Details and measurements a
 
 - **"Alexa, allow 47" reaches the computer that asked**, when your agents work on more than one. Until now the AI had to guess which one you meant. A wrong guess did nothing, or counted as a wrong number there.
 - **"What are my agents doing?" asks all of them at once**, and one that just went to sleep holds up the others for five seconds at most.
-- **Where it cannot be known, you are asked.** Two computers wait and you say only "deny", or both have a project of that name: the AI asks which one.
-- **Quicker and cheaper questions:** the AI gets the agents' tools once, not once for each computer. The computers bring themselves to this version. With one computer nothing changes.
+- **Where it cannot be known, you are asked.** Both computers have a project of that name, or the Echo spoke for both in the last half hour and you say only "deny" or "what did it say?": the AI asks which one.
+- **Quicker and cheaper questions:** the AI gets the agents' tools once, not once for each computer. The computers bring themselves to this version. With one computer nothing changes, but one that is asleep is noticed after five seconds, not 15.
 - Tried with real desks and pretend agents on a PC, not with a real AI or Echo.
 
 ## 2026-12-27 — Which of your agents

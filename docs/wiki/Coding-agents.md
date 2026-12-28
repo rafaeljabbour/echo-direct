@@ -44,6 +44,7 @@ agent's settings it changes its own lines only, where a new version needs others
 | "Alexa, answer shop: SQLite", or "tell shop to use SQLite" | The agent gets your words and goes on. |
 | "Alexa, what did it say?" | The Echo reads a sentence or two of what the agent wrote last. |
 | "Alexa, what are my agents doing?" | Which wait and for what, which work, which are open with nothing to do, which finished lately. An Echo Show also has a card with a row for each project. |
+| "Alexa, is shop done?" | The same of that project alone. |
 | "Alexa, don't tell me about the agents for an hour" | They work on, and the Echo says nothing of them. [More](#quiet-for-a-while) |
 | "Alexa, how much of my limit is left?" | What is left of each limit of your Claude plan, and when it starts anew. [More](#what-is-left-of-your-limit) |
 | "Alexa, ask shop to fix the failing test" | With [tasks by voice](#tasks-by-voice). The Echo says it back with a number. |

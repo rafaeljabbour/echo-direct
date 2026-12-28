@@ -359,6 +359,22 @@ def what_is_left_is_there_at_once(r):
     assert not r.said
 
 
+def one_project_alone(r):
+    """asked about one project, the AI gets what is so of that one and nothing of the others, in words and on the card; what waits keeps its place among all; a name heard wrong gets the names there are"""
+    shop, docs, blog, api = map(r.folder, ("shop", "docs", "blog", "api")); r.settings(blog); r.begins("s", shop); r.begins("p", api); r.tells("StopFailure", "p", api, error="rate_limit"); r.begins("b", blog)
+    r.sessions(("s", shop, "busy"), ("b", blog, "busy")); r.says("work", project="blog", task="also the README"); r.says("answer", decision="allow", number=r.number("When the agent in blog stops, it gets"))
+    got = r.wants("d", docs, "npm test"); r.number("docs wants to run npm test")
+    def asked(**a): its = r.desk.mcp({"id": 1, "method": "tools/call", "params": {"name": "agents", "arguments": a}})[1]["result"]; return its["content"][0]["text"], [x["project"] for x in its.get("structuredContent", {}).get("projects", [])], its["isError"]
+    said, card, bad = asked(project="blog"); assert said == "2. The agent in blog gets a task from the user when it stops: also the README\nThe agent in blog works." and card == ["blog"] and not bad, (said, card)
+    said, card, _ = asked(project="Shop"); assert said == "The agent in shop works." and card == ["shop"], (said, card)
+    said, card, _ = asked(project="api"); assert "The agent in api stopped, its limit is reached" in said and "\n" not in said and card == ["api"], (said, card)
+    for all_ in {}, {"project": ""}: said, card, _ = asked(**all_); assert said.startswith("1. The agent in docs waits") and sorted(card) == ["api", "blog", "docs", "shop"], (said, card)
+    said, card, bad = asked(project="chop"); assert bad and said.endswith("There are: api, blog, docs, shop") and not card, said
+    r.says("news", tell="questions", project="docs"); assert "does not say when the agent in docs is done" in asked(project="docs")[0] and "docs" not in asked(project="shop")[0]
+    r.desk.state["unsaid"] = r.desk.Project.of(blog), "The agent in blog did not get your task."; assert "did not get" not in asked(project="shop")[0] and "did not get" in asked(project="blog")[0] and "did not get" not in asked()[0]
+    r.says("answer", decision="deny", which=1); until(lambda: got, "the answer")
+
+
 SERVER, HELPER, LOOP = {"id": "1", "type": "shell", "status": "running", "command": "npm run dev"}, {"id": "2", "type": "subagent", "status": "running"}, {"id": "3", "schedule": "*/5 * * * *", "recurring": True, "prompt": "check the build"}
 
 
@@ -489,7 +505,7 @@ def what_opencode_tells(r):
 def no_news_of_the_agents(r):
     """ "don't tell me about the agents": nothing is said for as long as was wished, a question is the screen's at once, and "what are my agents doing?" tells why; it outlasts a new desk"""
     shop, docs = r.folder("shop"), r.folder("docs"); wish = lambda tell, **more: r.says("news", tell=tell, **more); done = lambda name: (r.begins("a", name), r.stops("a", name)); d = r.desk; soon = lambda s: (datetime.datetime.now() + datetime.timedelta(seconds=s)).strftime("%Y-%m-%dT%H:%M")
-    r.begins("a", shop); said, bad = wish("nothing", seconds=600); assert not bad and "says nothing by itself about any agent. That ends at " in said and "says nothing by itself about any agent. That ends at " in r.now()[0], said
+    r.begins("a", shop); said, bad = wish("nothing", seconds=600); assert not bad and "says nothing by itself about any agent. That ends " in said and "says nothing by itself about any agent. That ends " in r.now()[0], said
     got = r.wants("a", shop, "npm test"); until(lambda: got, "the screen's turn, at once", 2); r.stops("a", shop); r.tells("StopFailure", "b", docs, error="rate_limit"); assert got == [{}] and r.silent() and "finished at" in r.now()[0] and "its limit is reached" in r.now()[0], (got, r.said)
     assert d.by_itself({"say": ["The release is out."], "cwd": shop}, r.sock[0])[0] == d.by_itself({"ask": ["Which one?"], "cwd": shop, "wait": 5}, r.sock[0])[0] == "not said" and not r.said
     d.CONF.update(news={}); d.load(r.at("desk.json")); done(shop); assert r.silent(), r.said      # (as a desk that starts anew)
@@ -556,7 +572,7 @@ def the_folder_it_is_pasted_in(r):
     asked = []; d.yes = lambda q: asked.append(q) or True; assert d.offered(["claude"], shop)[0] == "shop" and "shop" in asked[0]
 
 
-SCENES = [no_news_of_the_agents, done_is_not_told_but_a_question_is, one_started_by_voice_still_asks, a_wish_that_nobody_can_read, whose_agent_works_there, an_agent_is_one_entry, who_is_here, another_agent, what_opencode_tells, the_folder_it_is_pasted_in, done_is_of_a_project, a_number_allows, a_task_starts_by_its_number, a_task_for_one_that_works, an_agent_that_went_elsewhere, a_deny_that_comes_too_late, a_worktree_is_its_repository, which_worktree, the_main_folder_is_one_too, names_of_worktrees, one_question_for_all_that_want_the_same, stopped_for_a_reason, what_did_it_say,
+SCENES = [no_news_of_the_agents, done_is_not_told_but_a_question_is, one_started_by_voice_still_asks, a_wish_that_nobody_can_read, whose_agent_works_there, one_project_alone, an_agent_is_one_entry, who_is_here, another_agent, what_opencode_tells, the_folder_it_is_pasted_in, done_is_of_a_project, a_number_allows, a_task_starts_by_its_number, a_task_for_one_that_works, an_agent_that_went_elsewhere, a_deny_that_comes_too_late, a_worktree_is_its_repository, which_worktree, the_main_folder_is_one_too, names_of_worktrees, one_question_for_all_that_want_the_same, stopped_for_a_reason, what_did_it_say,
           a_task_goes_to_its_folder, a_name_that_becomes_two, each_folder_is_asked_for_alone, names, the_list_of_projects,
           until_when, the_limit_is_over, the_limit_is_over_and_nobody_is_told, the_limit_ended_while_the_computer_slept, how_much_is_left, what_is_left_is_there_at_once, done_though_something_runs, one_that_comes_back_by_the_clock,
           two_desks_on_one_computer, the_keyboard_seen_from_inside_wsl]

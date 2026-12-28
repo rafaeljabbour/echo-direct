@@ -751,6 +751,12 @@ def meant(among, said):
     return (p, tree, None) if p in among else (None, None, None)
 
 
+def seen_as(said):
+    """The project that SAID names, of those where this computer saw an agent, its worktree, and else why not: with the names there are, for whoever heard one wrong"""
+    with lock: its = list(Project.known.values()); p, tree, which = meant(its, said)
+    return p, tree, None if p else which or "on this computer no agent is known in a project of that name. There are: " + (", ".join(sorted(map(str, its))) or "none")
+
+
 def worktree_of(folder, git):
     """The repository that FOLDER is a worktree of, by its GIT file, or None.  That file says so, and the repository knows it by the way back (gitrepository-layout,
     "worktrees/<id>/gitdir"): a folder from anywhere can say it of itself, and would get the tasks of a project of its user.  Nor may it name another computer: Windows
@@ -983,8 +989,8 @@ def news(a):
         try: until = int(datetime.datetime.fromisoformat(at).timestamp() if at else now + seconds)
         except (TypeError, ValueError, OverflowError, OSError): pass
         if not now < until < now + 366 * 86400: return "Nothing was changed: that time is over already, more than a year away, or none at all. Ask the user until when, and pass seconds, or at as YYYY-MM-DDTHH:MM.", True
-    with lock: known = list(Project.known.values()); project, tree, which = meant(known, said) if said else (None, None, None)
-    if said and not project: return "Nothing was changed: " + (which or "on this computer no agent is known in a project of that name. There are: " + (", ".join(sorted(map(str, known))) or "none")), True
+    project, tree, why = seen_as(said) if said else (None, None, None)
+    if why: return f"Nothing was changed: {why}", True
     x = tree or project; ends = lambda y: y is x or tell == "all" and not until and (not x or isinstance(y, Tree) and y.project is x)      # ("tell me about my agents again" ends every wish, and that of a project those of its worktrees)
     with changed(CONF["file"]) as conf:
         its = [(whom(e), e) for e in wishes(conf)]; old = next((e for y, e in its if y is x), {"tell": "all"}); conf["news"] = [e for y, e in its if not ends(y)]
@@ -1365,7 +1371,7 @@ def hand_over(tool, session, tree, what, unasked):
 def not_given(w, why):
     """The room hears that an agent did not get a task that was kept for it; if it cannot be said now, it is told once when somebody asks what the agents do"""
     log(f"{w['project']}: what was kept for the agent was not handed over: {why}"); words = f"The {agent_in(w['tree'])} did not get your task, because {why}: {w['task']}"
-    if not wanted(w["tree"], True) or not say(words): state["unsaid"] = words
+    if not wanted(w["tree"], True) or not say(words): state["unsaid"] = w["project"], words
 
 
 # ---------------------------------------------------------------- what the speaker's AI can do here (MCP)
@@ -1374,8 +1380,9 @@ def tools():
     # The words of a tool are the same whatever the settings: of several computers it is one tool only then (direct_mcp.c shared)
     trees = [t for p in CONF["projects"] for t in p.busy_trees() if len(p.busy_trees()) > 1]; names = sorted(map(str, [*CONF["projects"], *trees])); which = {"type": "string", "enum": names, "description": "The project, or one of its worktrees"}
     out = [{"name": "agents", "title": "Coding agents", "description": "The coding agents on the user's computer: which of them wait for the user and what for, which work, and which finished lately. "
-                                             "For \"what are my agents doing?\" and \"is anything waiting for me?\". "
-                                             "Where you have no tool work, no task can be handed to them by voice yet. When the user wants that (\"ask shop to fix the test\"), tell them how it is switched on: in a terminal on that computer, .echo-desk/desk work, and then the project's folder.", "inputSchema": {"type": "object", "properties": {}},
+                                             "For \"what are my agents doing?\" and \"is anything waiting for me?\", and with a project for \"is shop done?\". "
+                                             "Where you have no tool work, no task can be handed to them by voice yet. When the user wants that (\"ask shop to fix the test\"), tell them how it is switched on: in a terminal on that computer, .echo-desk/desk work, and then the project's folder.",
+            "inputSchema": {"type": "object", "properties": {"project": {"type": "string", "description": "Only when the user names one: this project alone"}}},
             **({"_meta": {"echo-direct/names": names}} if names else {}),        # what a voice may call by name: the speaker's ears are told
             "outputSchema": {"type": "object", "properties": {"projects": {"type": "array", "items": {"type": "object", "properties": {
                 "project": {"type": "string"}, "state": {"type": "string", "enum": [*STATES, "done", "stopped"]}, "waits": {"type": "boolean"}}, "required": ["project", "state", "waits"]}}}, "required": ["projects"]}},
@@ -1419,21 +1426,23 @@ def row(w):
     return f"The {agent_in(w['tree'])} waits: it {w['wants']}. The user can allow it with the number that was said aloud, or deny it."
 
 
-def agents():
-    """The tool `agents`: what the AI is told, and the same as a table for a screen, a row for each project.  Where one agent waits and another works, it waits"""
-    its = sessions_now()
+def agents(only=None):
+    """The tool `agents`: what the AI is told, and the same as a table for a screen, a row for each project.  Where one agent waits and another works, it waits.
+    ONLY: of this project and no other, for what a result holds is said aloud"""
+    its = sessions_now(); its_own = lambda p: only in (None, p)
     with lock:
-        at = {t for t, _, how, _ in its if how != "idle"}; waits = rows(); now, its = standing(its); lines = [f"{i + 1}. {row(w)}" for i, (_, w) in enumerate(waits)]
-        if state["question"]: lines.append(f"The {agent_in(state['question']['tree'])} asked the user a question and waits for the answer in words.")
-        lines += [f"The {agent_in(p.tree(), at)} works on a task given by voice, since {p.run['since']}." for p in those("run")]
-        if state["unsaid"]: lines.append(state["unsaid"]); state["unsaid"] = None
+        at = {t for t, _, how, _ in its if how != "idle"}; waits = rows(); now, its = standing([x for x in its if its_own(x[0].project)]); now = {p: how for p, how in now.items() if its_own(p)}
+        lines = [f"{i + 1}. {row(w)}" for i, (_, w) in enumerate(waits) if its_own(w["project"])]      # (its place among all, as `answer` counts)
+        if state["question"] and its_own(state["question"]["project"]): lines.append(f"The {agent_in(state['question']['tree'])} asked the user a question and waits for the answer in words.")
+        lines += [f"The {agent_in(p.tree(), at)} works on a task given by voice, since {p.run['since']}." for p in those("run") if its_own(p)]
+        if state["unsaid"] and its_own(state["unsaid"][0]): lines.append(state["unsaid"][1]); state["unsaid"] = None
         late = [t for t, _ in not_gone_on(its)]; lines += [still_there(late)] if late else []
-        past = {p: p.ended for p in sorted(those("ended"), key=lambda p: p.ended[0])[-5:] if p not in now}; idle = {t.project: "idle" for t, _, how, _ in its if how == "idle" and t.project not in now and t.project not in past}
+        past = {p: p.ended for p in sorted(filter(its_own, those("ended")), key=lambda p: p.ended[0])[-5:] if p not in now}; idle = {t.project: "idle" for t, _, how, _ in its if how == "idle" and t.project not in now and t.project not in past}
         alike = [(place(t, at), how, wants) for t, _, how, wants in its if how != "idle" or t.project in idle]
         lines += [(f"The agent in {where}" if alike.count(x) == 1 else f"{alike.count(x)} agents in {where}") + (", " if "," in where else " ") + SAYS[how][alike.count(x) > 1] + wants + "." for x in dict.fromkeys(alike) for where, how, wants in [x]]
         lines += [f"The {who} in {p} {what}" for p, (_, _, who, what) in past.items()]
         all_ = {**{p: how for p, (_, how, *_) in past.items()}, **now, **idle}; order = lambda p: STATES.index(all_[p]) if all_[p] in STATES[:3] else 3 + (all_[p] == "idle")
-    return "\n".join([*(lines or ["No agent waits or works, and none finished lately."]), *held_back().values()]), {"projects": [{"project": str(p), "state": all_[p], "waits": all_[p] == "waits for you"} for p in sorted(all_, key=order)]}
+    return "\n".join([*(lines or [f"No agent waits or works{f' in {only}' if only else ''}, and none finished lately."]), *(words for x, words in held_back().items() if not only or x and its_own(x.project if isinstance(x, Tree) else x))]), {"projects": [{"project": str(p), "state": all_[p], "waits": all_[p] == "waits for you"} for p in sorted(all_, key=order)]}
 
 
 def call(name, a):
@@ -1547,8 +1556,11 @@ def mcp(m):
     if method == "initialize": r = {"protocolVersion": "2025-06-18", "capabilities": {"tools": {}}, "serverInfo": {"name": "desk", "version": "1"}}
     elif method == "tools/list": r = {"tools": tools()}; state.update(read=True, shown=None, tell=0)      # (glance)
     elif method == "tools/call":
-        if p.get("name") == "agents": (text, data), bad = agents(), False
-        else: (text, bad), data = call(p.get("name"), p.get("arguments") if isinstance(p.get("arguments"), dict) else {}), None
+        a = p.get("arguments") if isinstance(p.get("arguments"), dict) else {}
+        if p.get("name") == "agents":
+            only, _, why = seen_as(a["project"]) if a.get("project") else (None, None, None)
+            (text, data), bad = (f"Not found: {why}", None) if why else agents(only), bool(why)
+        else: (text, bad), data = call(p.get("name"), a), None
         log(f"the speaker's AI used {p.get('name')}"); r = {"content": [{"type": "text", "text": text}], "isError": bad, **({"structuredContent": data} if data else {})}
     elif method == "ping": r = {}
     else: return 200, {"jsonrpc": "2.0", "id": m["id"], "error": {"code": -32601, "message": "Method not found"}}

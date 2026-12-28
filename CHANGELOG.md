@@ -27,7 +27,7 @@ What changed for people using the Echo, newest first. Details and measurements a
 
 - **You can answer your coding agents the way you talk.** After "shop wants to run npm test" the AI did not know that anything had been asked, and took "no, don't let it do that" for the music. Now it is told that a connected computer had the Echo ask something and still waits: for a permission, a choice, words, or whether a task shall start. Not what was asked, and not the number.
 - **"Tell blog to use Postgres" answers blog when it has asked you something in words.** Until now it could become a new task, with a number to say. Nothing else got easier: a permission, a choice and a task still need their number.
-- **Shorter answers about your agents.** "Don't tell me about the agents for ten minutes" took 21 seconds to confirm. You hear what is so now and until when; the rest when you ask.
+- **Shorter answers about your agents.** "Don't tell me about the agents for ten minutes" took 21 seconds to confirm. You hear what is so now and until when; the rest when you ask. "Is docs done yet?" tells you about docs, not about every agent.
 - Another Echo than the one your computer is connected to does not know of open questions yet.
 - Counted without a real agent: 25 requests about coding agents are now among the everyday ones (`tests/everyday.py`).
 

@@ -78,7 +78,7 @@ static int of_a_routine(const struct json *j, int a) { char kind[12]; return (js
 /* A volume until some time.  (OpenAI's models send "" and 0 for what they mean nothing by) */
 static int has_end(const struct json *j, int a) { char s[4]; return json_int(j, json_get(j, a, "seconds"), 0) || (json_str(j, json_get(j, a, "at"), s, sizeof s) && s[0]); }
 static int another(const struct json *j, int a) { char use[16]; return !json_str(j, json_get(j, a, "use"), use, sizeof use) || strcmp(use, "just tell me"); }
-static const struct tool { const char *name, *about, *params; int users, (*when)(void), there; tool_fn *run; const char *instead[2]; lasts_fn *lasts; int outside, now, says, before; } tools[] = {
+static const struct tool { const char *name, *about, *params; int users, (*when)(void), there; tool_fn *run; const char *instead[3]; lasts_fn *lasts; int outside, now, says, before; } tools[] = {
                                             /* users: enum tool_user, 0 for all but one that learns; FOR_TURN without FOR_PLANNED: somebody there has to ask for it; when: only while this is not 0, NULL always;
                                              * there: 1 another paired Echo can be asked to do it, by an argument ECHO that tools_list adds; 2 all of them do it, and what each one
                                              * tells comes back; 3 so, but only where there was nothing to do here.  lasts: see above, and each row says it: one that does not is treated as one that lasts.
@@ -86,7 +86,7 @@ static const struct tool { const char *name, *about, *params; int users, (*when)
                                              * now: what it tells is so at that moment (a light, the time left, what plays), and is measured anew for each question: "and now?" would else be answered with what was so before.
                                              * says: whoever asks for it can know what to say of it once it is done, so it has the argument ANSWER (tools_answer); its function
                                              * sets as_asked where nothing it tells is news.  Not for one that looks something up, finds something or may be answered by somebody
-                                             * instead: what a connected service's tool for the same thing does, in the words its name has for it (named_for): such a tool is not given beside this one: with
+                                             * instead: what a connected service's tool for the same thing does, in words that stand in its name (named_for): such a tool is not given beside this one: with
                                              * two, an AI takes now one and now the other.
                                              * before: it tells what was said here to whoever answered then, for weeks back: not for one that may be a stranger (UNPROVEN) */
     { "set_timer", "Starts a countdown that rings at its end. For anything counted from now (\"in 10 minutes\", \"for the pasta\"). "
@@ -170,7 +170,7 @@ static const struct tool { const char *name, *about, *params; int users, (*when)
       "\"search\":{\"type\":\"string\",\"description\":\"The name alone: Kind of Blue, jazz\"},\"artist\":{\"type\":\"string\",\"description\":\"Of a song or album, if you know it\"},"
       "\"kind\":{\"type\":\"string\",\"enum\":[\"song\",\"album\",\"artist\",\"playlist\",\"genre\"]},"
       "\"room\":{\"type\":\"string\",\"enum\":[" ROOMS "],\"description\":\"Leave out for this speaker\"},"
-      "\"from\":{\"type\":\"string\",\"description\":\"For add_room and move: the room it plays in, if the user names it\"}},\"required\":[\"do\"]}", 0, mass_up, 0, .run = music_tool, .lasts = never, .says = 1, .now = 1, .instead = { "search media", "play media" } },
+      "\"from\":{\"type\":\"string\",\"description\":\"For add_room and move: the room it plays in, if the user names it\"}},\"required\":[\"do\"]}", 0, mass_up, 0, .run = music_tool, .lasts = never, .says = 1, .now = 1, .instead = { "search media", "media search", "play media" } },
     { "bluetooth_pairing", "Lets a phone or computer nearby pair with this speaker for a few minutes, to play its music here, or for its calls where Phone calls over Bluetooth is on.", NO_PARAMS, ASKS | FOR_LIVE, NULL, 1, .run = bluetooth_pairing, .lasts = always },
     { "bluetooth_disconnect", "Disconnects the phones and computers connected to this speaker by Bluetooth. They stay paired and can connect again from their own Bluetooth settings.", NO_PARAMS, 0, NULL, 1, .run = bluetooth_disconnect, .lasts = never, .says = 1 },
     { "room_sense", "What this speaker notices around it: how much light reaches it (in lux, and how that looks), whether something "
@@ -303,24 +303,24 @@ void tools_list(struct buf *b, enum tool_style s, enum tool_user u)
     }
     buf_free(&names); buf_free(&rooms); buf_free(&live); buf_free(&settings);
 }
-/* NAME has all the words of WHAT, in whatever order and way of writing them together: "play media" is in play_media and in HassMediaSearchAndPlay, not in HassMediaUnpause or media_playlists.  By words and
- * not by names, since services rename their tools, and cut one in two */
+/* The words of WHAT stand in NAME one after the other, however it writes them together: "play media" is in play_media, "media search" in HassMediaSearchAndPlay, and neither in media_playlists.
+ * By words and not by names, since services rename their tools, and cut one in two */
 static int named_for(const char *name, const char *what)
 {
-    for (size_t n; *what; what += n + (what[n] == ' ')) {
-        const char *p = name; n = strcspn(what, " ");
-        for (; *p; p++) {
-            const int begins = p == name || !isalnum((unsigned char)p[-1]) || (isupper((unsigned char)*p) && !isupper((unsigned char)p[-1]));
-            if (begins && !strncasecmp(p, what, n) && !islower((unsigned char)p[n])) break;
-        }
-        if (!*p) return 0;
+    char words[160] = " "; size_t n = 1;
+    for (const char *p = name; *p && n < sizeof words - 3; p++) {
+        const int new_word = isupper((unsigned char)*p) && p > name && !isupper((unsigned char)p[-1]);
+        if (!isalnum((unsigned char)*p) || new_word) { if (words[n - 1] != ' ') words[n++] = ' '; }
+        if (isalnum((unsigned char)*p)) words[n++] = (char)tolower((unsigned char)*p);
     }
-    return 1;
+    words[n++] = ' '; words[n] = 0;
+    char its[40]; snprintf(its, sizeof its, " %s ", what);
+    return strstr(words, its) != NULL;
 }
 int tools_replace(const char *name, enum tool_user u)
 {
     const char *const own = mcp_own_name(name);
-    for (size_t i = 0; i < sizeof tools / sizeof *tools; i++) for (int k = 0; k < 2; k++) if (tools[i].instead[k] && named_for(own, tools[i].instead[k])) return given(&tools[i], u, 0);
+    for (size_t i = 0; i < sizeof tools / sizeof *tools; i++) for (int k = 0; k < 3; k++) if (tools[i].instead[k] && named_for(own, tools[i].instead[k])) return given(&tools[i], u, 0);
     return 0;
 }
 int tools_have(const char *name, enum tool_user u)

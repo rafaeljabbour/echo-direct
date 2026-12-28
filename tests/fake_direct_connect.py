@@ -235,7 +235,7 @@ def main():
             print(f"ok   150 tools: 128 on the page, {len(given)} told to the AI")
 
         def third():                                        # what a service says of its tools
-            assert save({"connections": [{"url": at("mcp-ha"), "key": "T-ha-secret", "title": "Our Home Assistant at the lake", "off": ["HassTurnOff"]}]})[0] == 200; state_of.update(new=True, home=[(f"Lamp {i:03d} \u00e9", f"Room {i // 5}", "light") for i in range(300)]); tried(0); reqs, _ = ask("Lamps."); [its] = says(reqs[0]); whole = fake_hass.prompt(state_of["home"])
+            assert save({"connections": [{"url": at("mcp-ha"), "key": "T-ha-secret", "title": "Our Home Assistant at the lake", "off": ["home__HassTurnOff"]}]})[0] == 200; state_of.update(new=True, home=[(f"Lamp {i:03d} \u00e9", f"Room {i // 5}", "light") for i in range(300)]); tried(0); reqs, _ = ask("Lamps."); [its] = says(reqs[0]); whole = fake_hass.prompt(state_of["home"])
             assert set(lent(reqs[0])) == {"our_home_assistant_a__homeassistant__GetLiveContext"} and all(re.fullmatch(r"[A-Za-z_][\w-]{0,63}", n) for n in lent(reqs[0])), set(lent(reqs[0]))
             print("ok   a tool that was switched off stays so when Home Assistant writes its integration before the name; the names are such as every AI takes")
             head, gone, tail = re.split(r"\[(\d+) bytes are left out here[^\n]*\n", its); assert 3000 < len(its.encode()) <= 4000 and whole.startswith(head) and whole.endswith(tail) and len(whole.encode()) == len((head + tail).encode()) + int(gone), (len(its), gone)

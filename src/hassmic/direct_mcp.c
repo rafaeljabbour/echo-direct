@@ -443,7 +443,7 @@ static void read_says(struct link *l, struct reply *r)
                 if (all.n) puts_(&all, "\n");
                 puts_(&all, t); free(t);
             }
-            if (!all.bad) { o->text = all.p; all = (struct buf){ 0 }; }
+            if (!all.bad) { free(o->text); o->text = all.p; all = (struct buf){ 0 }; }
         } else o->read = rc == REFUSED || rc == WHERE;
         buf_free(&ask); buf_free(&all);
     }
@@ -454,7 +454,7 @@ static void read_says(struct link *l, struct reply *r)
 
 struct conn {
     unsigned id;                            /* this connection's for as long as it is there, whatever its title, place or list: no other ever has it */
-    char title[80]; int on; char *off;      /* off: "\nname\nname\n", the tools switched off */
+    char title[80]; int on; char *off;      /* off: "\nname\nname\n", the tools switched off, by their own names (mcp_own_name): they stay off whatever their service writes before those */
     struct link l;
     struct tool *tool; int n, bad; char *says;     /* says: of the use of its tools (read_says), NULL nothing */
     int loading, anew, reads, up, stale; long long read_at, again_at; long ms;    /* anew: asked for while it was loading, so once more after that: what it reads may be of before.  reads: finished, well or not.  up: the last thing it did was to answer */
@@ -527,9 +527,9 @@ static void name_tools(void)
     for (int i = 0; i < nconns; i++) {
         struct conn *c = &conns[i]; char pre[32]; prefix(i, pre, sizeof pre);
         for (int k = 0; k < c->n; k++) {
-            struct tool *t = &c->tool[k]; char mark[140], own[140]; const struct tool *same;
-            snprintf(mark, sizeof mark, "\n%s\n", t->name); snprintf(own, sizeof own, "\n%s\n", mcp_own_name(t->name));       /* (what was switched off stays off when its service writes more before its name) */
-            t->off = c->off && (strstr(c->off, mark) || strstr(c->off, own)); t->given = 0; if (t->goes) kind_of(t);
+            struct tool *t = &c->tool[k]; char mark[140]; const struct tool *same;
+            snprintf(mark, sizeof mark, "\n%s\n", mcp_own_name(t->name));
+            t->off = c->off && strstr(c->off, mark); t->given = 0; if (t->goes) kind_of(t);
             if (c->on && !t->off && (same = shared(c, t))) { memcpy(t->ai, same->ai, sizeof t->ai); t->given = 1; continue; }      /* (told once, and paid for once) */
             size_t n = (size_t)snprintf(t->ai, 60, "%s__%s", pre, t->name); if (n > 59) n = 59;
             for (char *p = t->ai; *p; p++) if (!isalnum((unsigned char)*p) && *p != '_' && *p != '-') *p = '_';
@@ -553,7 +553,7 @@ static void take_over(const struct json *c)
         if (!o->l.url[0]) continue;
         if ((old = conn_of(&o->l))) { *o = *old; old->tool = NULL; old->says = NULL; old->n = 0; t = old->off; } else { o->id = ++ids; t = NULL; }
         char title[80]; json_str(c, json_get(c, k, "title"), title, sizeof title); int on = json_bool(c, json_get(c, k, "on"), 1);
-        JSON_EACH(c, json_get(c, k, "off"), e) if (json_str(c, e, name, sizeof name) && name[0]) { puts_(&off, off.n ? "" : "\n"); puts_(&off, name); puts_(&off, "\n"); }
+        JSON_EACH(c, json_get(c, k, "off"), e) if (json_str(c, e, name, sizeof name) && name[0]) { puts_(&off, off.n ? "" : "\n"); puts_(&off, mcp_own_name(name)); puts_(&off, "\n"); }
         same &= old == &conns[n] && !strcmp(title, o->title) && on == o->on && !strcmp(off.p ? off.p : "", t ? t : "");
         snprintf(o->title, sizeof o->title, "%s", title); o->on = on; o->off = off.p;
         if (old) old->l.url[0] = 0;         /* (the same address twice: the second is its own) */

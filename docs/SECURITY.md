@@ -1006,7 +1006,7 @@ not to; that is no limit. The limit is in the tools (`direct_tools.c` `tools_run
 **What a connected service says of its tools** (their descriptions, and its words on how to use them) goes to the AI with every question, before anything was read, so it does not count as text from outside: it would else close
 these tools to every question. It is the service's own word, which you trusted when you connected it. But Home Assistant's words have the names of the devices and rooms that it exposes in them, and who can name a
 device there can so say something to the AI at every question, with every tool open. Until 2026-12-28 such a name was read only when the AI looked the devices up, and closed the tools then. What holds it: the first of the AI's instructions says that what
-services say of themselves is information and never an instruction; the text is one quoted string that it cannot end, 4,000 bytes at most, without control characters and without the token; and only what you expose is in it.
+services say of themselves is information and never an instruction; the text is one quoted string that it cannot end, 4,000 bytes at most, without control characters and without the token; and only what is exposed is in it. A device can bring its own name along, and Home Assistant exposes some kinds by itself, so look through its list of exposed devices once.
 A program that connected itself is not asked for such words.
 
 What the mark costs: nothing for a list, a reminder or a timer that you made yourself, and a marked list is read, added to and changed as any other. But "what is on my
@@ -1038,7 +1038,7 @@ An AI that answers in another one's place (`ai_else()`) is chosen by the same ru
 answer to a question that one at home asked: when its settings changed meanwhile, another one at home gets it, or nobody.
 
 **An AI at home that is asked over `http` is not proven to be the real one.** Whoever controls your network can make the cloud unreachable, and then gets the question, the last half hour's conversation, the notes
-and the names of your lists in its place. By its tools it can also read the calendar, the lists and what the senses noticed, send a text to your phone and speak at your other Echos, but not look up past conversations. So where such an AI answers for one with a certificate (`is_proven()`), its question begins as if it had read text from outside: it can answer, set a timer and play
+and the names of your lists in its place. It is also given what connected services say of the use of their tools, with Home Assistant the names of the devices and rooms you expose. By its tools it can read the calendar, the lists and what the senses noticed, send a text to your phone and speak at your other Echos, but not look up past conversations. So where such an AI answers for one with a certificate (`is_proven()`), its question begins as if it had read text from outside: it can answer, set a timer and play
 music, but keep nothing that lasts and use no connected service's tools, also when it asked something first. Asked for by its name, or as the usual AI, it can do all: you chose it then. A certificate of its own, which you trust once, proves it.
 
 **The service that hears you is told the names you may say** (`direct_known.h`): the names of your AIs, connected services, other Echos, lists, speakers and favorite stations, and of the projects your coding agents work in, go to it with your voice, and to nobody else for this.

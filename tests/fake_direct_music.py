@@ -36,7 +36,7 @@ class Web(BaseHTTPRequestHandler):                          # the AI services, H
         if self.path.endswith("speech"): return self.give(SPEECH, "audio/pcm")
         seen.append(asked_of(body)); self.give(json.dumps(script("claude", seen[-1])).encode())
 
-HASS = ["HassMediaSearchAndPlay", "HassMediaPause", "media_player__HassMediaUnpause", "media_playlists",      # Home Assistant's until 2026.8, and three that do something else
+HASS = ["HassMediaSearchAndPlay", "HassMediaPause", "media_player__HassMediaUnpause", "media_playlists", "search_social_media",      # Home Assistant's until 2026.8, and four that do something else
         "media_player__HassMediaSearchAndPlay", "media_player__search_media", "media_player__play_media"]      # of 2026.9, and since 2026.10
 
 
@@ -140,7 +140,7 @@ def main():
         print("ok   no tool before Music Assistant is connected (Home Assistant's is there); connected on the settings page, without a screen")
 
         is_(tool(do="play", search="Kind of Blue", artist="Miles Davis", kind="album"), {"playing": "Kind of Blue", "by": "Miles Davis", "kind": "album", "rooms": ["Kitchen"]})
-        assert "play_music" in names() and [n for n in names() if n.startswith("home__")] == ["home__HassMediaPause", "home__media_player__HassMediaUnpause", "home__media_playlists"], names()
+        assert "play_music" in names() and [n for n in names() if n.startswith("home__")] == ["home__HassMediaPause", "home__media_player__HassMediaUnpause", "home__media_playlists", "home__search_social_media"], names()
         t = next(t for t in seen[0]["tools"] if t["name"] == "play_music"); is_(t["input_schema"]["properties"]["room"]["enum"], ["Kitchen", "Living Room", "Old Speaker"])
         assert [a["media"] for c, a in ma.cmds if c.endswith("play_media")] == ["library://album/2"], ma.cmds
         print("ok   an album by its name: the one of that name that can be played; Home Assistant's own search is not given beside it, by none of the names it has had")

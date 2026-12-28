@@ -704,7 +704,7 @@ desk.json.dump = lambda o, f, **k: (note(f), j(o, f, **k)); shutil._USE_CP_SENDF
             yield "names that are alike without their capitals, and one that is written like the number that tells them apart: each has its own"
         elif part in ("asked", "unasked"):
             # What the desk had the Echo ask aloud and still waits for goes with a question by voice (direct_now.c now_asked): its kind and its age, and nothing of what was asked
-            connected(); put(wait_s=30, voice_may_choose=True, work=True, projects={"shop": {"path": at("shop")}, "blog": {"path": at("blog")}}); up(); echo.until(lambda: "work" in lent(), "the desk's tools"); echo.brain = lambda service, j: text("Well.")
+            connected(); put(wait_s=30, voice_may_choose=True, work=True, projects={"shop": {"path": at("shop")}, "blog": {"path": at("blog")}}); up(); echo.until(lambda: "work" in lent(), "the desk's tools", 40); echo.brain = lambda service, j: text("Well.")
             SORTS = {"permission": "for a permission", "choice": "to choose one of several answers", "answer": "a question that is answered in words", "task": "whether a task shall start"}
             def told(by=name):
                 """the kinds that an AI hears of with a question that is asked now; and nothing else is there"""

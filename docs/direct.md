@@ -154,6 +154,9 @@ For once: "speak quietly until seven", "be quiet for an hour". Then the volume g
 **Do not disturb**: "leave me alone until tomorrow at eight", and "you may talk again". The Overview shows until when. Timers, alarms and reminders still come. To hear nothing of your coding agents alone: [Quiet for a while](wiki/Coding-agents.md#quiet-for-a-while).
 "No beep until seven" does the same for the wake sound.
 
+**The microphones off**: "stop listening for an hour", "stop listening until six". The light turns red, and at that time the Echo listens again by itself. Without a time they stay off until you switch them on by hand, as no voice can: **Mute** on the Overview, or the [microphone button](wiki/Buttons.md#the-microphone-button) pressed twice, slowly.
+Timers and alarms still ring, and "Alexa, stop" ends them. "Mute" is something else: it turns the sound off, and the Echo goes on listening.
+
 ### Phone calls
 
 Switch on **Features** > **Phone calls over Bluetooth**, say "let my phone connect" and pick the Echo in the phone's Bluetooth settings (a phone paired before has to be paired again). Say "remember that Mum's number is …" once, then "call Mum": the phone dials, and you talk through the Echo until "hang up".

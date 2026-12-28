@@ -176,6 +176,7 @@ def main():
         d_ = use(a, "set_volume", echo="K\u00fcche"); assert "how is" in d_["error"], d_
         quiet_ = lambda e: next(s for s in e.page.state()["settings"] if s["name"] == "do_not_disturb"); d_ = use(a, "change_setting", echo="K\u00fcche", setting="do_not_disturb", to="on", seconds=600); assert d_["is"] == "on" and d_["until"] and quiet_(b).get("until") and not quiet_(a)["value"], d_
         assert use(a, "change_setting", echo="K\u00fcche", setting="do_not_disturb", to="off") == {"is": "off"} and not quiet_(b)["value"]
+        deaf_ = lambda e: next(s for s in e.page.state()["settings"] if s["name"] == "mute"); d_ = use(a, "stop_listening", echo="K\u00fcche", seconds=4); assert d_["microphone"] == "off" and deaf_(b).get("until") and not deaf_(a)["value"], d_; until(lambda: not deaf_(b)["value"], "it listens again there", 12)
         fast = lambda e: json.loads(e.page.call("GET", "/api/direct")[2])["speed"]; d_ = use(a, "set_speed", echo="K\u00fcche", how="slower"); assert d_ == {"speed_percent": 85} and (fast(a), fast(b)) == (100, 85), (d_, fast(a), fast(b))
         d_ = use(a, "set_speed", echo="K\u00fcche", how="normal"); assert d_ == {"speed_percent": 100} == {"speed_percent": fast(b)}, d_
         d_ = use(a, "cancel_timer", echo="K\u00fcche", number=0); assert "error" not in d_ and not timers(b), d_

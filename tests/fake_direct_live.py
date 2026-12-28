@@ -458,6 +458,9 @@ def main():
         until(lambda: s.states()[3:] == [so("volume 40 percent, nothing plays")], "the next one")
         if WHICH == "openai": k = s.asked(); s.end(); time.sleep(0.3); assert s.asked() == k, "it is asked to speak"
         b.set(do_not_disturb="on"); until(lambda: s.states()[4:] == [so("volume 40 percent, nothing plays, do_not_disturb is on")], "Do not disturb"); b.set(do_not_disturb="off"); assert not s.broken, s.broken
+        k = len(s.told()); s.tool(("stop_listening", {})); until(lambda: len(s.told()) > k, "the tool's answer"); mute = lambda: next(x for x in b.state()["settings"] if x["name"] == "mute")["value"]; assert s.told()[-1][2]["microphone"] == "off" and mute()
+        s.voice(530, 1); until(lambda: tones(530) > 0.85, "the last word is heard"); room(True); time.sleep(1.5); assert not s.talking, "it still hears the room"; room(False); b.set(mute="off"); assert not s.over
+        print("ok   \"stop listening\": it still says so, and hears the room no more")
         proc.send_signal(signal.SIGUSR2); over(s, "the button", m); m = ended(); s = talk(); assert "as of now" not in s.setup()[0] + text(); until(lambda: s.states() == [so("volume 40 percent, nothing plays")], "a new one"); proc.send_signal(signal.SIGUSR2); over(s, "the button", m)
         print("ok   and what a tool did or the page switched, " + ("never while an answer is under way" if WHICH == "gemini" else "at any time, and nobody is made to speak") + "; it is neither kept nor in the log")
         # ------------------------------------------------------------ time

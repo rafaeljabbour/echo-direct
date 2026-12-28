@@ -24,6 +24,7 @@ class Clock(Echo):
         self.proc.poll() is None and self.stop(); self.seen.clear()
         self.write("direct-timers.json", json.dumps([{"number": i + 1, "reminder": kind, "total": 0, "due": int(time.time()) + due, "text": words, **(more[0] if more else {})} for i, (kind, due, words, *more) in enumerate(items)])); self.start()
     left = lambda self: self.read("direct-timers.json")
+    read_config = lambda self, name: dict(x.strip().split("=", 1) for x in open(self.f("config")) if "=" in x).get(name)
     rings = lambda self: self.log().count(" rings (")
     ended = lambda self: self.log().count("alarm: off")
     loud = lambda self: [int(x) for x in re.findall(r"earcon: 24000 samples @ 48000 Hz, until stopped, peak (\d+)", self.log())]
@@ -636,6 +637,66 @@ def stepped(port):
     finally: e.proc.kill()
 
 
+MICS = "mute"
+class Deaf(Settings):
+    """"Stop listening": the microphones off, for good or until some time"""
+    def off(self, words="Until then.", before=lambda: None, **args):
+        """an AI has them switched off, once BEFORE was done: what it was told"""
+        def first(h): before(); out = json.dumps(use("stop_listening", **args)).encode(); h.send_response(200); h.send_header("Content-Length", str(len(out))); h.end_headers(); h.wfile.write(out)
+        self.script[:] = [first, text(words)]; asked, said = self.ask("Stop listening."); told = json.loads(asked[1]["messages"][-1]["content"][0]["content"]); assert said == words, said
+        return told
+    def hears(self):
+        """whether the wake word opens the microphones, and then a question gets an answer"""
+        opened = lambda: self.log().count("idle -> listening"); self.idle(); n = opened(); self.seen.clear(); self.proc.send_signal(signal.SIGUSR1); time.sleep(1)
+        if opened() == n: assert not self.seen; return False
+        self.room(True); self.until(self.said, "an answer"); self.room(False); self.idle(); return True
+    is_off = lambda self, ends: self.value(MICS) == (1, ends)
+def deaf(run):
+    def play_(port):
+        e = Deaf(port)
+        try: yield from run(e)
+        except BaseException: print(e.log()[-3000:]); raise
+        finally: e.proc.kill()
+    play_.__name__ = run.__name__; return play_
+
+
+@deaf
+def deaf_hour(e):
+    told = e.off("Not for a while. Is that all right?", seconds=14); end = e.ends(MICS); assert told["microphone"] == "off" and time.strftime("%H:%M", time.localtime(end)) in told["listens_again"] and "error" not in told and e.is_off(True) and not e.value()[0], told
+    assert not e.hears() and "muted: the conversation" in e.log(); e.again(); assert e.is_off(True) and not e.hears() and time.time() < end, "the scene took longer than the time asked for"
+    yield "for a while: the answer is said, no question after it opens the microphone, and the wake word does nothing, also after a restart"
+    e.until(lambda: e.value(MICS) == (0, False), "its end"); assert time.time() >= end - 1 and e.hears(); e.until(lambda: not os.path.exists(e.f("night")), "nothing is kept of it", 5); e.again(); assert e.hears()
+    yield "then it listens again by itself, and after the next restart too"
+
+
+@deaf
+def deaf_for_good(e):
+    told = e.off(); assert told["listens_again"].startswith("only when") and "twice" in told["by_hand"] and e.is_off(False), told
+    n = e.rings(); e.plan((0, 1, "")); e.until(lambda: e.rings() > n, "the timer"); time.sleep(0.5); e.proc.send_signal(signal.SIGHUP); e.until(e.ended, "\"stop\" ends it, heard in the Echo alone"); time.sleep(1); assert not any(s[0] == "heard" for s in e.seen) and e.read_config(MICS) == "on"
+    yield "without a time: off, also after a restart; a timer rings, and \"stop\" still ends it"
+    e.set(mute="off"); assert e.hears()
+    yield "until somebody switches it on by hand"
+
+
+@deaf
+def deaf_by_hand(e):
+    e.off(seconds=5); e.set(mute="off"); assert e.value(MICS) == (0, False); e.set(mute="on"); assert e.is_off(False); time.sleep(6); assert e.is_off(False), e.value(MICS); e.set(mute="off")
+    yield "switched by hand meanwhile: that stays, and the end that was asked for is forgotten"
+    over = lambda: e.log().count("listening -> thinking"); n = over(); told = e.off(before=lambda: (e.until(lambda: over() > n, "the request's end"), e.set(mute="on")), seconds=2); assert "already" in told["note"] and told["listens_again"].startswith("only when") and e.is_off(False), told; time.sleep(3.5); assert e.is_off(False); e.set(mute="off")
+    yield "off by hand before: it stays off, whatever time an AI asks for"
+    assert "no such setting" in e.change("on", MICS)[0]["error"] and e.value(MICS) == (0, False)
+    told = e.off(at="2021-01-01T07:00"); assert "over already" in told["error"] and "still on" in told["error"] and e.value(MICS) == (0, False), told
+    yield "no other tool switches it, and of what was not done the AI is told that the microphones are on"
+
+
+@deaf
+def deaf_no_clock(e):
+    e.off(seconds=9); e.stop(signal.SIGKILL); e.write("clock-from", ""); e.start(); time.sleep(10); assert e.is_off(True) and not e.hears(); yield "started again without knowing the time, long after its end: it stays off"
+    e.write("clock-from", "ntp"); e.until(lambda: e.value(MICS) == (0, False), "the time is known", 90); yield "and listens again once it knows the time"
+    e.write("clock-from", ""); e.stop(); e.start(); told = e.off(seconds=60); assert "does not know the time" in told["error"] and "still on" in told["error"] and e.value(MICS) == (0, False), told
+    yield "asked while it does not know the time: not done, and said so"
+
+
 def until_done(port):
     """A reminder that is said again until somebody says it is done, in Do not disturb as any other"""
     script = Script(); e = Clock(port, script, config="do_not_disturb=on\n"); ntfy = Ntfy(); PILL = "Here's your reminder: pill. Again: pill."
@@ -669,4 +730,4 @@ def until_done(port):
     finally: e.proc.kill()
 
 
-if __name__ == "__main__": play([rings, quiet, low, named, held, snooze, change, repeats, missed, clocks, busy, talk, stepped, radio, nowhere, mute, hush, breaks, others, ring, skip, shown, until, nights, alone, put_right, by_hand, which, in_the_night, until_done], 26800)
+if __name__ == "__main__": play([rings, quiet, low, named, held, snooze, change, repeats, missed, clocks, busy, talk, stepped, radio, nowhere, mute, hush, breaks, others, ring, skip, shown, until, nights, alone, put_right, by_hand, which, in_the_night, deaf_hour, deaf_for_good, deaf_by_hand, deaf_no_clock, until_done], 26800)

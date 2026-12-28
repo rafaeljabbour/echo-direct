@@ -36,7 +36,7 @@ NOT = re.compile(r"n['\u2019]t\b|\b(not(?! disturb)|cannot|unable|sorry|failed|t
 CANNOT = re.compile(NOT.pattern + r"|\b(no|none|nothing|without)\b", re.I)       # what says that it cannot: also "there is no garage light"
 KINDS = ["timer", "reminder", "routine", "alarm"]          # as state/direct-timers.json numbers them
 PARTS = ["plans", "lists", "volume", "settings", "home", "radio", "news", "agents"]      # of a home's state
-SPOKEN = ["do_not_disturb", "wake_sound"]                  # the settings that a voice may change (settings.c said)
+SPOKEN = ["do_not_disturb", "wake_sound", "mute"]          # the settings that a voice may change (settings.c said, and direct_tools.c stop_listening)
 
 # ---------------------------------------------------------------- the pretend home
 

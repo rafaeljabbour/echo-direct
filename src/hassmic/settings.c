@@ -501,7 +501,7 @@ static const struct setting table[NSET] = {
  * usual: how it is most of the time, ANY: however the user has it */
 #define ANY (-1)
 static const struct { const char *does; int usual; } said[NSET] = {
-    [DND]         = { "No Drop In, no announcements, nothing from coding agents. Timers, alarms and reminders still come", 0 },
+    [DND]         = { "No Drop In, no announcements, nothing from coding agents. Timers, alarms and reminders still come, and the wake word is still heard", 0 },
     [WAKE_SOUND]  = { "A tone when the Echo starts listening, or only after a pause", ANY },
 };
 const char *settings_said(const struct setting *s) { return said[s - table].does; }
@@ -906,10 +906,11 @@ static size_t format(const struct setting *s, int v, char *out, size_t cap)
  * While the clock is not set (after a power cut, until Home Assistant or NTP says) everything stays as it is.
  * What was asked for until some time (settings_set_until, settings_volume_until) is laid over the day's in the same way, by day
  * and at night: in the setting's row, in the place of the night's until UNTIL (0: no such).  AWHILE: that moves with the clock.
- * Every setting that can be changed by voice has a row: one that no night changes gets its own in rows_make (on 0). */
+ * Every setting that can be changed by voice has a row: one that no night changes gets its own in rows_make (on 0).  So has MUTE, which a voice can only switch on
+ * (direct_tools.c stop_listening): while the clock is not set it stays, so no restart has the Echo listen early. */
 static struct { enum id id, on, with; int held, day, night, lifted; time_t until; int awhile; } nights[20] = {   /* with: changed by hand as one */
     { .id = DND, .on = NIGHT_DND, .with = DND }, { .id = WAKE_SOUND, .on = NIGHT_WAKE, .with = WAKE_SOUND },
-    { .id = VOLUME, .on = NIGHT_VOL, .with = VOLUME },
+    { .id = VOLUME, .on = NIGHT_VOL, .with = VOLUME }, { .id = MUTE, .with = MUTE },
     /* replies and sounds with a volume of their own: no louder than the night's.  Not timers' and calls' */
     { .id = ASSIST_LEVEL, .on = NIGHT_VOL, .with = ASSIST_LEVEL }, { .id = SOUNDS_LEVEL, .on = NIGHT_VOL, .with = SOUNDS_LEVEL },
     /* the level before the switch, since setting it switches auto off */
@@ -917,7 +918,7 @@ static struct { enum id id, on, with; int held, day, night, lifted; time_t until
     { .id = SCR_LEVEL, .on = NIGHT_SCREEN, .with = SCR_LEVEL }, { .id = SCR_AUTO, .on = NIGHT_SCREEN, .with = SCR_LEVEL },
 };
 #define NIGHTS_MAX ((int)(sizeof nights / sizeof *nights))
-static int nrows = 9;                                   /* those above; rows_make */
+static int nrows = 10;                                  /* those above; rows_make */
 #define NIGHTS nrows
 static int loaded, night_active, importing;
 static int row_of(enum id i) { int k = 0; while (k < NIGHTS && nights[k].id != i) k++; return k < NIGHTS ? k : -1; }

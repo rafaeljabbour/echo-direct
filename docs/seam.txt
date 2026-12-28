@@ -40,6 +40,7 @@ audio_android.c radio_close
 audio_android.c radio_open
 audio_android.c radio_queued_us
 audio_android.c radio_write
+buttons.c buttons_muted
 call.c call_begin
 call.c call_claim
 call.c call_claimed

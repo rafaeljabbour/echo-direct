@@ -32,7 +32,7 @@ enum { FREE, ASKED, TAKEN, ANSWERED, LEFT };      /* LEFT: taken by a program th
 static struct ask { char name[64]; int id, state; const char *body; struct buf answer; } asks[ASKS];
 #define SAID 64
 #define SAID_MS (30 * 60 * 1000)            /* after that nothing said to it is meant: the longest that a desk keeps something for an answer (desk/desk.py keep_s) */
-struct said { char text[304]; long long at; };       /* words of its that the Echo said, and when */
+struct said { char text[304]; long long at; };       /* words of its for the Echo to say, and when it did; 0: not yet */
 static struct seat { char name[64]; unsigned turn; int waits, renews; long long seen; struct said said[SAID]; } seats[MCP_CONNS];     /* seen: when its last wait ended, 0 never.  said: the newest first */
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER; MONO_COND(changed)
 
@@ -84,11 +84,17 @@ void held_answer(const char *name, long long id, const char *body)
     pthread_mutex_unlock(&lock);
 }
 
-void held_said(const char *name, const char *text)
+void held_says(const char *name, const char *text)
 {
     pthread_mutex_lock(&lock);
     struct seat *s = name[0] ? seat_of(name, 0) : NULL;
-    if (s) { memmove(s->said + 1, s->said, (SAID - 1) * sizeof *s->said); snprintf(s->said[0].text, sizeof s->said[0].text, "%s", text); s->said[0].at = limit_now(); }
+    if (s) { memmove(s->said + 1, s->said, (SAID - 1) * sizeof *s->said); snprintf(s->said[0].text, sizeof s->said[0].text, "%s", text); s->said[0].at = 0; }
+    pthread_mutex_unlock(&lock);
+}
+void held_aloud(const char *text)
+{
+    pthread_mutex_lock(&lock);
+    for (int i = 0; i < MCP_CONNS; i++) for (int k = 0; k < SAID; k++) if (!seats[i].said[k].at && !strcmp(seats[i].said[k].text, text)) seats[i].said[k].at = limit_now();
     pthread_mutex_unlock(&lock);
 }
 /* WHAT in TEXT as whole words, whatever its capitals and what stands between them: "web shop" is web-shop, and neither is webshops */
@@ -114,6 +120,15 @@ int held_heard(const char *name, const char *what, int number)
     for (int i = 0; s && i < SAID && !is; i++) is = s->said[i].at && limit_now() - s->said[i].at < SAID_MS && (what[0] ? spoken(s->said[i].text, what) : !number || strpbrk(s->said[i].text, "0123456789"));
     pthread_mutex_unlock(&lock);
     return is;
+}
+long long held_spoke(const char *name)
+{
+    long long at = 0;
+    pthread_mutex_lock(&lock);
+    const struct seat *s = name[0] ? seat_of(name, 0) : NULL;
+    for (int i = 0; s && i < SAID; i++) if (s->said[i].at > at) at = s->said[i].at;
+    pthread_mutex_unlock(&lock);
+    return at;
 }
 
 int held_there(const char *name) { pthread_mutex_lock(&lock); const struct seat *s = seat_of(name, 0); int is = there(s) ? 1 + s->renews : 0; pthread_mutex_unlock(&lock); return is; }

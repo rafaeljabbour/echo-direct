@@ -21,6 +21,7 @@
 
 #define ASKED 4                             /* things a program waits for at once */
 #define ASKED_S (30 * 60)                   /* the longest it does */
+#define TOLD_LATE_MS 2000                   /* a program says "ago" in whole seconds, and a moment after its words began */
 
 static const struct { const char *kind, *words; } kinds[] = {
     { "permission", "for a permission" }, { "choice", "to choose one of several answers" }, { "answer", "a question that is answered in words" }, { "task", "whether a task shall start" },
@@ -69,7 +70,7 @@ void now_asked(struct buf *b)
     pthread_mutex_lock(&lock);
     for (int i = 0; i < MCP_CONNS; i++) for (int k = 0; k < ASKED; k++) {
         const struct asked *a = &told[i].asked[k]; const long long now = limit_now();
-        if (!a->kind || now >= a->until || !held_there(told[i].by) || !held_heard(told[i].by, "", 0)) continue;      /* (what the Echo did not say, nobody was asked) */
+        if (!a->kind || now >= a->until || !held_there(told[i].by) || held_spoke(told[i].by) < a->at - TOLD_LATE_MS) continue;      /* (what the Echo did not say yet, nobody was asked) */
         const long long n = (now - a->at) / 60000;       /* (no seconds: a live conversation is told whenever the words are other ones) */
         if (n) putf(b, " %lld minute%s ago the user heard ", n, n == 1 ? "" : "s"); else puts_(b, " Just now the user heard ");
         put_json(b, told[i].by);

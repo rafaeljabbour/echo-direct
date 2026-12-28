@@ -29,6 +29,7 @@
 #include "direct_conf.h"
 #include "direct_fault.h"
 #include "direct_health.h"
+#include "direct_held.h"
 #include "direct_known.h"
 #include "direct_kept.h"
 #include "direct_mcp.h"
@@ -788,6 +789,7 @@ static void remind(void)
     enum plans_end how = PLANS_SAID;
     if (!none && kind == ITEM_ROUTINE) { if (carry_out(run, words, home, &how)) plans_said(n, how); else put_off(words); return; }
     struct telling w = { .run = run, .screen = 1, .unasked = 1 };
+    if (kind == ITEM_PROGRAM) held_aloud(words);
     const int aloud = !none && tell_end(&w, words, "", 0, NULL);
     if (aloud || mine(run)) plans_said(n, aloud ? PLANS_SAID : PLANS_MUTE); else put_off(words);
 }

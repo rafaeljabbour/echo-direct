@@ -11,10 +11,13 @@ int  held_sit(const char *name, int renews, unsigned *turn);        /* NAME begi
  * waited at all): the requests into OUT, one after the other with commas between */
 void held_wait(const char *name, unsigned turn, int (*gone)(void *arg), void *arg, struct buf *out);
 void held_answer(const char *name, long long id, const char *body);     /* its answer to the request ID, if that still waits for one */
-/* What the Echo said aloud here in the words of the program NAME (its use of the tool "say"): so it is known whom an answer from the room is for */
-void held_said(const char *name, const char *text);
+/* What the program NAME wants said aloud here (its use of the tool "say"), and that the Echo now says TEXT, a program's: so it is known whom an answer from the
+ * room is for.  In between the room may be talking, of something else */
+void held_says(const char *name, const char *text);
+void held_aloud(const char *text);
 /* Whether it said WHAT for NAME in the last half hour, a name or a number, as whole words; "": any words, or with NUMBER any that have a number in them */
 int  held_heard(const char *name, const char *what, int number);
+long long held_spoke(const char *name);     /* when the Echo last began to say words of NAME (limit_now's clock); 0: it did not */
 int  held_alike(const char *a, const char *b);      /* two names that sound the same: "Web-Shop" and "web shop" */
 int  held_there(const char *name);          /* it waits now, or did a moment ago: 2, and it renews itself */
 void held_end(const char *name);            /* it is no program of ours any more */

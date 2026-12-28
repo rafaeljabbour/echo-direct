@@ -6,7 +6,8 @@ What changed for people using the Echo, newest first. Details and measurements a
 
 - **A task by voice may change files without asking, if you allow that for the project.** Until now Claude Code refused it that, unless your own settings let it, so such a task often ended with nothing changed. With your yes it works in Claude Code's auto mode, where another AI checks commands. Just Enter means no: whoever is in the room and hears the number can start it.
 - The setup asks this once for each project. For one you listed already, run `~/.echo-desk/desk work <its folder>`. [More](docs/wiki/Coding-agents.md#may-it-change-files-without-asking)
-- **Without that yes you hear it before the task starts**: "It changes files only if your settings let it."
+- **You hear which it is before each task starts**: "It may change files and run commands without asking", or "It changes files only if your settings let it." For an agent at your screen: "It works by what you set at the screen." When a project is switched to the first, the Echo says that, too.
+- **Security, from our own review:** the task starts only the way it was said back, and with nothing in it that you could not hear. In auto mode it never goes on in a session from your screen. The yes is asked only in a terminal window. After three wrong numbers the wait doubles each time, up to a day.
 - Tried with pretend agents, and with the real Claude Code against a pretend AI. Not for Codex or OpenCode.
 
 ## 2026-12-28 — You hear what your coding agent really does
@@ -14,7 +15,7 @@ What changed for people using the Echo, newest first. Details and measurements a
 - **The README, the wiki and the setup now lead with what always comes**: that an agent is done, that it stopped and why, and "what did it do?". Claude Code starts in auto mode since 2.1.283 and hardly asks before a command, so "wants to run npm test" comes last. [What still asks, and how to be asked](docs/wiki/Coding-agents.md#claude-code).
 - **The setup asks whether a voice may choose where an agent asks you to**, such as "Postgres or SQLite?". Just Enter means no: whoever is in the room could choose then. It is asked once. If your computer is connected already, a new line asks it, or [change it by hand](docs/wiki/Coding-agents.md#its-question-window).
 - **Security: the number you say to allow something is now kept from the AI in every place.** The Echo's AI could look up what the Echo had said by itself, "Say: allow 47" included, and so could have answered for you. The number is no longer kept there. Found in our own review; nobody reported a misuse.
-- **Security: you hear every word that a program says to you.** The Echo took such words for Markdown and left out what was struck out or the end of a link, so a task could have had more in it than you heard. They are now said as they stand, and a task for an agent has no code or such signs.
+- **Security: you hear every word that a program says to you.** The Echo took such words for Markdown and left out what was struck out or the end of a link, so a task could have had more in it than you heard. They are now said as they stand, and a task for an agent has no signs of code and no web address.
 - **A project you just added works at once.** When your computer changed what it offers while the Echo was still reading it, the Echo could miss that for a while.
 - **Codex: no false "wants to run".** Its own reviewer can decide instead of you, by default for some since 0.180. Then the Echo now says nothing, and Codex does not wait a minute and a half for an answer.
 - Tried with pretend agents. The part for Codex is built from its source and was never run with a real Codex.

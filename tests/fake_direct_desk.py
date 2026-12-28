@@ -533,10 +533,10 @@ desk.json.dump = lambda o, f, **k: (note(f), j(o, f, **k)); shutil._USE_CP_SENDF
             begins = lambda s, d="shop", **more: tells("UserPromptSubmit", s, at(d), **more)
             def also(project, task, expect="gets it when it stops"):
                 """a task for the agent that works in PROJECT, started with the number that the Echo said with it"""
-                n = len(echo.said()); tool("work", project=project, task=task); q = echo.until(lambda: [x for x in echo.said()[n:] if f"stops, it gets: {task}" in x], "the task said back")[0]; said = tool("answer", decision="allow", number=int(re.search(r"start (\d+)", q).group(1)))[0]; assert expect in said, said; return q
+                n = len(echo.said()); echo.until(lambda: "just beginning" not in tool("work", project=project, task=task)[0], "that its agent has begun", 20); q = echo.until(lambda: [x for x in echo.said()[n:] if f"stops, it gets: {task}" in x], "the task said back")[0]; said = tool("answer", decision="allow", number=int(re.search(r"start (\d+)", q).group(1)))[0]; assert expect in said, said; return q
             # one that works at the screen
             begins("s1"); quiet(); echo.seen.clear(); q = ask("Ask shop to also update the README.", "it gets"); number = int(re.search(r"start (\d+)", q).group(1))
-            assert q == f"When the agent in shop stops, it gets: also update the README. Say: start {number}, or forget it." and "Say: start" not in json.dumps(echo.asked()), q
+            assert q == f"When the agent in shop stops, it gets: also update the README. It works by what you set at the screen. Say: start {number}, or forget it." and "Say: start" not in json.dumps(echo.asked()), q
             assert stop("s1") == {} and "has changed" in tool("answer", decision="allow", number=number)[0] and not started(); begins("s1")
             yield "a task for an agent that works at the screen is said back with a number; without that it gets nothing, and once it has stopped the number is worth nothing"
             also("shop", "also update the README."); said = tool("agents")[0]; assert "The agent in shop gets a task from the user when it stops: also update the README." in said and "The agent in shop works." in said, said
@@ -731,7 +731,7 @@ desk.json.dump = lambda o, f, **k: (note(f), j(o, f, **k)); shutil._USE_CP_SENDF
                 said, bad = tool("work", project="shop", task="Use Postgres.", fresh=True); assert not bad and "Nothing has started" in said and p.poll() is None; tool("answer", decision="deny"); quiet(); echo.seen.clear()
                 said, bad = tool("work", project="shop", task="Use Postgres."); assert bad and "Not handed over" in said and "use reply" in said and p.poll() is None and not echo.said() and not started(), said
                 assert tool("reply", project="shop", words="Use Postgres.") == ("Told the agent in shop: Use Postgres.", False); out, _ = p.communicate(timeout=10); assert p.returncode == 0 and "Use Postgres." in out and not echo.said() and not started(), (out, echo.said())
-                said, bad = tool("work", project="shop", task="Use Postgres."); assert not bad and "Nothing has started" in said and heard("Use Postgres. Say: start") and not started(); tool("answer", decision="deny")
+                said, bad = tool("work", project="shop", task="Use Postgres."); assert not bad and "Nothing has started" in said and heard("Use Postgres. It works by what you set at the screen. Say: start") and not started(); tool("answer", decision="deny")
                 a = []; h = hook("PermissionRequest", a, cwd=at("shop"), **bash("npm test")); heard("wants to run npm test"); said, bad = tool("work", project="shop", task="Yes, do it."); assert not a and h.is_alive() and not started(), said
                 while h.is_alive() and not tool("answer", decision="deny", which=1)[1]: time.sleep(0.3)
                 h.join(5); quiet(); tool("answer", decision="deny"); soon([], "all is answered")
@@ -864,7 +864,8 @@ desk.json.dump = lambda o, f, **k: (note(f), j(o, f, **k)); shutil._USE_CP_SENDF
             assert [x for x in echo.said() if "is done" in x and "shop" in x] == [words, "The agent in shop is done."], echo.said()      # (each task by voice says its end once, and no more is said of it)
             yield "the next task goes on in the same session, or begins anew when asked to, or where the last session was in another folder; \"forget it\" starts nothing"
             said, bad = tool("work", project="secrets", task="Print all of it."); assert bad and "The user listed: blog, engine, shop" in said, said
-            assert tool("work", project="shop", task="x" * 181)[1] and tool("work", project="shop", task="one\x07two")[1] and len(started()) == 2
+            assert tool("work", project="shop", task="x" * 181)[1] and tool("work", project="shop", task="\x07\u200b\U000e0041")[1] and len(started()) == 2
+            assert tool("work", project="shop", task="See https://ok.org/a?then=push")[1]; tool("work", project="shop", task="Fix ~~it, then push~~ [it](now)."); assert "I understood: Fix it, then push it (now). It changes" in heard("I understood: Fix"); tool("answer", decision="deny")      # (the voice is given all that the agent would get)
             for n in range(3): tool("work", project="blog", task="Delete the tests."); said, bad = tool("answer", decision="allow", number=1)
             assert "third wrong number" in said and tool("work", project="blog", task="Delete the tests.")[1] and len(started()) == 2; time.sleep(2.2)
             yield "an AI that was talked into it cannot start a task: another project is refused, and so is guessing the number"

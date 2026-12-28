@@ -174,28 +174,32 @@ one you mean. That also goes for a folder you did not name, once an agent works 
 
 - **The agent runs with your own permission settings, and with more only where you said yes to [auto mode](#may-it-change-files-without-asking).** What
   they allow without asking, it does. A command on [your list](#settings) is asked for in the room. Anything else is refused, and the Echo tells you so at the end.
-- **So without that yes it changes files only if your settings let it**, and the Echo says so before it starts. For Claude Code that is, for example,
+- **So without that yes it changes files only if your settings let it.** The Echo says before it starts which of the two holds. For Claude Code that is, for example,
   `{"permissions": {"allow": ["Edit", "Write"]}}` in the project's `.claude/settings.local.json`. For Codex, by its
   documentation, it is `sandbox_mode = "workspace-write"` in its `config.toml`; without it Codex only reads.
-- It goes on where the project's agent was. Say "anew" for a new one. One task for each project at a time.
+- It goes on where the project's agent was, if that one was started with the same permissions. Else, or if you say "anew", a new one starts. One task for each project at a time.
+- A task is plain words: signs of code are left out, and one with a web address is refused, because you could not hear all of it.
 
 ### May it change files without asking?
 
-For Claude Code, the setup and `desk work` ask this once for each project. Just Enter means no. With a yes, a task by voice runs in Claude Code's
+For Claude Code, the setup and `desk work` ask this once for each project. It is asked only in a terminal window, and just Enter means no. With a yes, a task by voice runs in Claude Code's
 [auto mode](https://code.claude.com/docs/en/permission-modes), as an agent at your screen usually does:
 
-- **It changes files in the project by itself.** Another AI checks the rest, such as commands, and refuses what it finds dangerous. It may also push with git.
+- **It changes files in the project by itself**, and the Echo says so before each task: *"It may change files and run commands without asking."* Another AI checks the rest, such as commands, and refuses what it finds dangerous. It may also push with git.
 - **Whoever is in the room and hears the number can start that.** Say yes only where you could live with what a guest asks for.
-- **To change it:** `~/.echo-desk/desk work ~/code/shop --auto-mode no`, or `yes`. Or set `"auto_mode"` to `true` or `false` in that project's part of [desk.json](#settings).
+- **It begins in a session of its own**, and goes on only in one that a voice started the same way. What your agent read at your screen does not come along.
+- **To change it:** `~/.echo-desk/desk work ~/code/shop --auto-mode` asks you again. Or set `"auto_mode"` to `true` or `false` in that project's part of [desk.json](#settings).
+  Whoever switches it on, the Echo says it in the room. A task that waits when it changes has to be said again.
   A project you listed before 28 December 2026 counts as no. `desk work` with its folder asks you.
 - **Where Claude Code does not start in auto mode**, it asks as usual, and nobody is there to answer. That is so where your organization turned it off or the
-  model has none. It never gets more instead, and the Echo says at the end: *"It was not in its auto mode, so it could change files only if your settings let it."*
+  model has none. It never gets more than your own settings give instead, and the Echo says at the end: *"It was not in its auto mode, so it could change files only if your settings let it."*
+- **Your own settings may start auto mode, too**, without a yes here. Then the Echo says at the end: *"It worked in auto mode, by your own settings."*
 - **A Claude Code from before there was auto mode** stops with an error at once. Update it, or say no.
 - **Not for Codex or OpenCode.**
 
 ### A task for an agent that works
 
-*"When the agent in shop stops, it gets: also update the README. Say: start 31, or forget it."*
+*"When the agent in shop stops, it gets: also update the README. It works by what you set at the screen. Say: start 31, or forget it."*
 
 - **The agent gets your words the moment it would stop, and goes on with them**, whether you started it at your screen or by voice.
   It is told that you said them aloud and that a word may be misheard. At the screen Claude Code shows them as *"Stop hook
@@ -305,7 +309,7 @@ a task while it works, let it ask before it runs a command. In `~/.config/openco
   was ended hard, which counts for half an hour.
 - **A project has a longer name than before**, such as "client app". The desk knows of another folder called `app`: see [Tasks by voice](#tasks-by-voice).
 - **The Echo says that the number is wrong.** Say it again as you heard it. After the third wrong one, answer at your
-  screen, or wait ten minutes.
+  screen, or wait ten minutes. That doubles each time, up to a day, until a right number comes.
 - **The agent started by voice changed nothing.** Your settings ask before a file is changed, and nobody is at the screen: see [May it change files without asking?](#may-it-change-files-without-asking)
 - What the desk did is in `.echo-desk/desk.log`.
 

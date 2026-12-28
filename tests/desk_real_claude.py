@@ -57,7 +57,7 @@ def main():
         heard("Your coding agents can reach you here now", 0, 30); hooks = json.load(open(settings))["hooks"]; assert set(hooks) == {"PermissionRequest", "PostToolUse", "UserPromptSubmit", "Stop", "StopFailure", "Interrupt", "SessionEnd"} and hooks["Stop"][0]["hooks"][0]["type"] == "command", hooks
         yield "connect: the hooks are written into the project's settings, the desk runs in the background, and the speaker says its sentence"
 
-        out = run("work", shop, "--auto-mode", "no").stdout; assert "Work by voice is on" in out, out      # (nothing of the user's own settings: this is a test; and the room is asked whoever sits at this keyboard)
+        out = run("work", shop).stdout; assert "Work by voice is on" in out, out      # (nothing of the user's own settings: this is a test; and the room is asked whoever sits at this keyboard)
         c = change(tools={"claude": {"command": [claude, "--setting-sources", "project,local", "--strict-mcp-config", "--model", "haiku"]}}, away_after_s=None, settle_s=3)
         q, told, n = task("run npm test and tell me in one short sentence whether it passed"); assert q.startswith("For a new agent in shop, I understood: run npm test and tell me") and told.startswith("Started"), (q, told)
         q = heard("wants to run npm test", n); number = int(re.search(r"allow (\d+)", q).group(1)); assert "not the number" in tool("answer", decision="allow", number=number + 1 if number < 99 else 10)

@@ -1117,13 +1117,19 @@ both. The Echo never goes to the computer.
   a question has stood for a person, and to none any more once something was allowed there within three seconds. Somebody who switches a window over in between is noticed at the next question. What you once allowed with "always" is not seen: such a session asks less and still counts as one that asks.
 - **A voice** can allow only a command on your own list, once, and start a task only in a project you named, each
   with a number that the Echo said aloud a moment before. That number is never given to an AI, so nothing an AI
-  read can allow or start anything. Three wrong numbers end it for ten minutes. Whoever hears the number can say it.
+  read can allow or start anything. Three wrong numbers end it for ten minutes, the next three for twenty, and so on, a day at most, until a right one comes. Whoever hears the number can say it.
 - **What a task by voice may do.** The agent starts with your own permission settings: what would ask at a screen is refused, but for a command on your list. It gets more only in a project
   where you said yes to that, which is asked once for each and is no by default: then Claude Code starts with `--permission-mode auto`. It changes files in the project without asking, an AI of
-  Claude Code checks commands and the rest, and it may push with git. **So whoever is in the room and hears the number can have files changed and commands run there**, and so can somebody who
+  Claude Code checks commands and the rest, and it may push with git. By Claude Code's documentation it also reads files outside the project without asking. **So whoever is in the room and hears the number can have files changed and commands run there**, and so can somebody who
   controls the Echo. That check can be wrong. Where auto mode is turned off or the model has none, Claude Code starts in the mode that asks (tried with 2.1.358), never in a wider one.
+  Your own settings can start auto mode as well (`defaultMode`); Claude Code says so only once it runs, and the Echo then says it at the end.
+  The Echo says before each start which of the two holds, and the task starts only as it was said: if the project's settings changed meanwhile, it has to be said again. A task in auto mode goes
+  on only in a session that a voice began in auto mode, so what an agent read at your screen does not come into it. The yes is asked in a terminal only, and nothing says it for you. **A program that
+  runs as you can still write it into `desk.json`.** While the desk runs, the room then hears that tasks may now change files there; if the desk was stopped meanwhile, only before the next task.
   Its `bypassPermissions` is forbidden to every task by voice, whatever your settings say. Until 28 December 2026 no task got more than your settings.
-- **A task for an agent that works already** reaches that agent when it stops, also one that you started at your screen: before
+- **What an agent gets is what the room could hear.** From the words that the AI passes on, signs that nobody sees or says are taken out: hidden letters, little pictures, signs of code, more than two marks on one letter. A task with a web address is refused.
+  That is done before a task is said back, and the agent gets the same text. Letters of a script that the Echo's voice cannot read are not noticed.
+- **A task for an agent that works already** is said back with "It works by what you set at the screen", for the desk does not look what that is. It reaches that agent when it stops, also one that you started at your screen: before
   28 December 2026 a voice could not add to that one. The same number starts it, only in a project you named and while tasks by voice are on. The agent
   is told that the words were spoken in the room. It has the permissions that this session has, and those can be wider than the ones a task by voice starts
   with, if you allowed more there. An agent that does everything without asking (Claude Code's `bypassPermissions`; an OpenCode whose rules allow every command) gets nothing this way, one in any other mode does, and one that works in another folder by then gets nothing either; the desk looks again

@@ -1516,7 +1516,7 @@ def call(name, a):
         if words is None: return which or ("No agent has finished anything here yet." if not a.get("project") else "Nothing is known of an agent there. There are: " + (", ".join(map(str, told_of)) or "none")), True
         p = tree.aside() + "," if tree else p
         if not say(f"The agent in {p} said: {words}" if words else f"The agent in {p} wrote nothing that I read aloud. It is on your screen."): return "The speaker cannot say it now: it is on do not disturb, or off.", True
-        return "The speaker reads it aloud itself now. Add nothing.", False
+        return f"The speaker itself reads it aloud, right after your answer. Your answer only leads over to it: Here is what the agent in {str(p).rstrip(',')} wrote last.", False      # (an answer that says "it reads that out now" stays in the conversation, and the next "don't let it do that" was meant for the reading)
     return "No such tool, or no decision.", True
 
 

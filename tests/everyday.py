@@ -325,8 +325,9 @@ class Speaker(Echo):
         return " ".join(s for s in self.said() if s not in desks), said - heard
 
     def by_hand(self, what):
-        """somebody changes it without a word to the Echo: {"home": {lamp: "off"}}, {"volume": 70}, {"button": 1}"""
+        """somebody changes it without a word to the Echo: {"home": {lamp: "off"}}, {"volume": 70}, {"button": 1}; or to its agents: {"agents": {"shop": a name of `at`}}"""
         self.home.dev.update(what.get("home", {}))
+        for p, happens in what.get("agents", {}).items(): self.home.agents.at(p, happens); self.quiet()
         if "volume" in what: self.browser.set(volume=what["volume"])
         if "button" in what: self.button(); time.sleep(1.5)
 

@@ -60,6 +60,26 @@ def tool_once(port):
     finally: echo.proc.kill()
 
 
+def tool_dropped(port):
+    """The AI wants a tool for the first half, and none for the whole"""
+    echo = Echo(port, lambda service, j: use("set_timer", seconds=600) if j["messages"][-1]["content"] == "Words 1." else text("Fine."))      # (at once: the tool waits for the request's end)
+    asked = lambda: [s[2]["messages"] for s in list(echo.seen) if s[0] == "asked"]        # (every request, also what echo.asked() leaves out)
+    def talker(on): echo.sound(lambda i: 9000 * math.sin(i * 0.15) if on else 0)
+    try:
+        echo.stop()
+        with open(echo.f("config"), "a") as g: g.write("end_of_request=relaxed\n")     # (the end 1.25 s off: the talker goes on well before it)
+        echo.start(); numbered(echo, 0.1); echo.idle(); echo.seen.clear(); echo.proc.send_signal(signal.SIGUSR1); time.sleep(0.3)
+        talker(True); time.sleep(1); talker(False); echo.until(asked, "the AI asked in the pause"); time.sleep(0.2); talker(True); time.sleep(1); talker(False)
+        echo.until(echo.said, "an answer"); time.sleep(0.5)
+        assert "begun at the pause is dropped" in echo.log() and [m[-1]["content"] for m in asked()] == ["Words 1.", "Words 2."] and not echo.page()["timers"], (asked(), echo.page()["timers"])
+        yield "the answer that wanted a tool is dropped: no timer, and the AI is not asked about it again"
+        say(echo, 1); time.sleep(0.5); [m] = asked()
+        assert [t["content"] for t in m if t["role"] != "system"] == ["Words 2.", "Fine.", "Words 3."], m
+        yield "the next question knows nothing of it"
+    except BaseException: print(echo.log()[-3000:]); raise
+    finally: echo.proc.kill()
+
+
 def first_sound(port):
     """The answer's text is there half a second after the words, and its voice needs 1.1 s more: until there is something to play the microphone is open, so
     a pause of 1.6 s is none"""
@@ -109,4 +129,4 @@ def plain(port):
     finally: echo.proc.kill()
 
 
-if __name__ == "__main__": play([goes_on, tool_once, first_sound, tv, plain], 26960)
+if __name__ == "__main__": play([goes_on, tool_once, tool_dropped, first_sound, tv, plain], 26960)

@@ -270,6 +270,7 @@ enum trouble ask_think_as(int route, const struct names *names, void *arg)
     conf_str(0, "place", "", place, sizeof place);
     struct outside read = { 0 };            /* by the tools of the rounds before */
     for (int round = 0, more = 1, anew = 1; more && round <= ROUNDS; round++) {
+        if (round && stop_is(stopper)) { why = T_CUT; break; }      /* (stopped, or dropped, at its tools: nobody waits for what it would make of them) */
         struct buf b = { 0 }, out = { 0 }; struct json j = { 0 }; struct ai_said s = { 0 };
         const char *e = no & NO_EFFORT ? at->least : effort;
         /* Its instructions, its tools and what was said stay the same through all rounds, whatever comes or goes meanwhile: what an AI thought holds only behind

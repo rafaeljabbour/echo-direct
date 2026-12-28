@@ -212,13 +212,14 @@ def unsure(port):
     def dies(h):                                            # it unlocks, ends its stream to be asked for the rest, and is off by then
         h.server.shutdown(); h.server.server_close(); h.give(b"id: 1\nretry: 500\ndata: \n\n", "text/event-stream")
     door, gate, hall = service(dies), service(dies), service(lambda h: h.give(b"<html>busy</html>", "text/html"))
+    free = threading.Event(); shed = service(lambda h: free.wait(10))       # (never says what came of it)
     def brain(service, j):
         last = j["messages"][-1]["content"]
         return text("Fine.") if type(last) is list else use(last.split()[-1].strip(".") + "__unlock")
     echo = Echo(port, brain)
     try:
-        echo.conf["connections"] = [{"title": t, "url": f"http://127.0.0.1:{s.server_port}/mcp"} for t, s in (("Door", door), ("Gate", gate), ("Hall", hall))]; echo.configure()
-        echo.brain = lambda service, j: text("Hello."); echo.ask("Hello."); echo.until(lambda: echo.log().count("a connection's tools: none") == 3, "the lists"); echo.brain = brain
+        echo.conf["connections"] = [{"title": t, "url": f"http://127.0.0.1:{s.server_port}/mcp"} for t, s in (("Door", door), ("Gate", gate), ("Hall", hall), ("Shed", shed))]; echo.configure()
+        echo.brain = lambda service, j: text("Hello."); echo.ask("Hello."); echo.until(lambda: echo.log().count("a connection's tools: none") == 4, "the lists"); echo.brain = brain
         told = lambda words: json.loads(echo.ask(words)[0][1]["messages"][-1]["content"][0]["content"])
         a = told("Unlock the door."); assert done == ["unlock"] and "may have been done or not" in a["error"] and "nothing was done" not in a["error"], a
         yield "it did it and was gone before it could say so: the AI is not told that nothing was done"
@@ -226,6 +227,13 @@ def unsure(port):
         yield "an answer nobody understands: the same"
         gate.shutdown(); gate.server_close(); a = told("Unlock the gate."); assert len(done) == 2 and "nothing was done" in a["error"], a
         yield "it was off before it was asked: nothing was done"
+        uses = [use("set_timer", seconds=600, label="tea")["content"][0], {**use("shed__unlock")["content"][0], "id": "t2"}]
+        echo.brain = lambda service, j: {"content": uses, "stop_reason": "tool_use"}
+        echo.begin("A tea timer, and unlock the shed."); echo.until(lambda: len(done) == 3, "the second tool is under way"); echo.button(); time.sleep(1); free.set()
+        assert [s[0] for s in echo.seen].count("asked") == 1 and [t["text"] for t in echo.read("direct-timers.json")] == ["tea"], echo.seen
+        echo.brain = lambda service, j: text("Fine."); m = echo.ask("What is running?")[0][0]["messages"]
+        assert "A tea timer, and unlock the shed." in str(m) and used({"messages": m}, "set_timer") == 1 and used({"messages": m}, "shed__unlock") == 1, m
+        yield "the button during a second tool: no more is asked of the AI, the timer stays, and the next question knows of both"
     except BaseException: print(echo.log()[-3000:]); raise
     finally: echo.proc.kill()
 

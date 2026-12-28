@@ -5,8 +5,8 @@ the room, tells you when it is done, and takes a task from you by voice.
 
 ## Setting it up
 
-1. On the Echo's page: **AI** > **Coding agents** > **Connect a coding agent…**
-2. Paste the line it shows into a terminal on the computer where your coding agent runs, and say yes. In the folder of a
+1. On the computer where your coding agent runs, open the Echo's page: **AI** > **Coding agents** > **Connect a coding agent…**
+2. Paste the line it shows into a terminal there, and say yes. In the folder of a
    project (a Git repository) it also offers [tasks by voice](#tasks-by-voice) for that project. Just Enter means no.
 3. The Echo says *"Your coding agents can reach you here now."*, and its page shows **Connected** with the computer's name.
 

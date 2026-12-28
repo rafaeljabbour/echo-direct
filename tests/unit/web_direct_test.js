@@ -252,10 +252,24 @@ async function main() {
 
   // once the computer is connected, the window with the line says what to do next
   let then = ''; const was = { dirCopy: ctx.dirCopy, dirSecret: ctx.dirSecret, dirRefresh: ctx.dirRefresh, setTimeout: ctx.setTimeout };
-  agents(['Work PC'], SRC); ctx.dir_ = ctx.d; Object.assign(ctx, { setTimeout: (f) => f(), dirSecret: async () => 'echo_c0de', dirRefresh: async () => { ctx.dir_.joined = 1; },
+  agents(['Work PC'], SRC); ctx.dir_ = ctx.d; Object.assign(ctx, { matchMedia: () => ({ matches: false }), setTimeout: (f) => f(), dirSecret: async () => 'echo_c0de', dirRefresh: async () => { ctx.dir_.joined = 1; },
     dirCopy: () => ({ dlg: { open: true }, body: { append: (status) => Object.assign(status, { scrollIntoView: () => {}, replaceChildren: (...k) => { then = k.map((x) => x.text || x).join(''); } }) } }) });
   ctx.location = { hostname: '192.168.1.50' }; await run('agentOn()'); Object.assign(ctx, was);
   assert.match(then, /^Connected: Work PC\. Now start your coding agent there anew, then say: “Alexa, what are my agents doing\?”/);
+
+  // a phone cannot paste the line into the computer's terminal: it gets this page's address to open there, and no code is made until somebody wants the line all the same
+  const windows = [], kids = []; let codes = 0; agents([], SRC); Object.assign(ctx, { matchMedia: (q) => ({ matches: q === '(pointer: coarse)' }), dirSecret: async () => `code-${++codes}`,
+    dirCopy: (title, texts, intro) => { const w = { title, texts, intro, dlg: { open: false, close() {} }, body: { append: (...k) => kids.push(...k) } }; windows.push(w); return w; } });
+  await run('agentOn()'); assert.deepEqual([windows.length, codes, windows[0].texts[0][1]], [1, 0, 'http://192.168.1.50:80']); assert.match(windows[0].intro, /^This takes a computer: the one where your coding agent runs\./);
+  await find({ attrs: {}, kids }, 'button').find((b) => /^Show the line/.test(b.text)).attrs.onclick(); await new Promise((f) => setImmediate(f)); assert.equal(codes, 1); assert.match(windows[1].texts[0][1], /code-1/); Object.assign(ctx, was);
+
+  // the Overview asks once the Echo answers, after its other questions, and no more once a computer was connected or after "Not now"; a build without a line has nothing to ask
+  const connects = (d) => { ctx.d = { ...ready, connections: [], programs: [], update: { channel: 'release', source: SRC }, ...d }; run('have(d)'); return run('agentAsks()'); }; delete kept['agents-no'];
+  assert.equal(connects(all(ai(null), part(works), part(works), { update: { source: SRC } })), false); assert.equal(connects({ update: { channel: 'release' } }), false); assert.equal(connects(), true);
+  assert.match(run('homeStatus().text'), /Connect your coding agent\?Claude Code, Codex or OpenCode asks you here when it needs you, and takes a task by voice\.Connect…Not now/);
+  const its = kept['search-ask']; kept['search-ask'] = true; assert.equal(connects(), false, 'two questions at once'); kept['search-ask'] = its;
+  assert.equal(connects({ programs: ['Work PC'] }), false); assert.equal(connects(), false, 'asked again after it was disconnected'); delete kept['agents-no'];
+  assert.equal(connects(), true); run('agentNo()'); assert.equal(connects(), false); assert.doesNotMatch(run('homeStatus().text'), /Connect your coding agent/);
 
   // a setting that a voice can change has the Echo's own words for it, at night too, and says when it is over; outside direct mode app.js's are back
   const WORDS = 'No Drop In, nothing from coding agents', before = ctx.state; Object.assign(ctx, { updStatus: () => null, PAGES: [], LAYOUT: { lights: [] }, SUB: { do_not_disturb: 'HA', night_do_not_disturb: 'HA', mute: 'M' },

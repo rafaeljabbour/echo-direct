@@ -2,7 +2,7 @@
 
 From an Echo in a drawer to one that answers. You need no Home Assistant for it, and can [connect yours](direct.md#connections) later.
 
-[Install](#install) · [Give it an AI](#give-it-an-ai) · [Say something](#say-something) · [Make it yours](#make-it-yours) · [A second Echo](#a-second-echo) ·
+[Install](#install) · [Give it an AI](#give-it-an-ai) · [Say something](#say-something) · [Your coding agents](#your-coding-agents) · [Make it yours](#make-it-yours) · [A second Echo](#a-second-echo) ·
 [Updates](#updates) · [New router, new password](#new-router-new-password) · [Going back](#going-back)
 
 ## Install
@@ -71,9 +71,14 @@ Google's and Anthropic's terms say that their keys are not for consumer use, and
 
 At **Ready**, say "Alexa, why is the sky blue?". Then "Alexa, set a timer for ten minutes". [More to say](direct.md#what-it-can-do).
 
-The Overview asks once whether the AIs may search the web. The search words then go to [a search company](direct.md#connections). Yes or No, both are fine.
+The Overview asks once whether the AIs may search the web. The search words then go to [a search company](direct.md#connections).
 
 It does not answer? The Overview says what is wrong, and [this table](direct.md#when-something-fails) what to do.
+
+## Your coding agents
+
+On the computer where the agent runs, open the same page: **AI** > **Coding agents** > **Connect a coding agent…**. Paste the line it shows into a terminal and say yes.
+Start the agent anew, then say "Alexa, what are my agents doing?". [What else you can say](wiki/Coding-agents.md#what-you-can-say).
 
 ## Make it yours
 

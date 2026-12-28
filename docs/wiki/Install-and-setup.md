@@ -23,8 +23,8 @@ their pages.
 ## Before you start
 
 - **Is it a supported model?** The model number is on the bottom of the Echo. An Echo Dot 3 from 2019–2020 (C78MP8)
-  or one with a clock (36EBT3) is another model, and not supported. Every Echo and its status:
-  [devices/MODELS.md](../../devices/MODELS.md).
+  or one with a clock (36EBT3) is another model, and does not work with Echo Direct today. Every Echo and its status, with
+  what others have running: [devices/MODELS.md](../../devices/MODELS.md).
 - **Never let the Echo update.** Do not set it up with the Alexa app, and keep it off Wi-Fi until the install puts it
   there. Every unlock uses a hole in Amazon's software, and updates close such holes. Which firmware versions still
   unlock is not tracked here.

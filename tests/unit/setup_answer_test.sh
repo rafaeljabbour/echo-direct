@@ -19,6 +19,7 @@ CMDLINE="/data/local/hassmic/hassmic -P direct -S"; ! satellite_answers_over dir
 adb() { echo "$*" >> $Q/calls; }
 printf 'SAT_NAME=Kitchen\nSAT_IP=192.168.1.9\n' > $Q/setup.env; done_screen > $Q/end
 grep -q "give it an AI" $Q/end && grep -q "http://192.168.1.9:28931/" $Q/end && ! grep -q "Add it in Home Assistant" $Q/end; ok_ $? "the last screen: the AI page, nothing of Home Assistant"
+[ -z "$(grep -L "Coding agents" $Q/end README.md docs/start.md)" ]; ok_ $? "the way ends at the coding agents: the last screen, the README and the first day name where to connect them"
 grep -q "press the action button" $Q/end && ! grep -q "Music Assistant" $Q/end; ok_ $? "short: nothing of music or adb, the button to log in"
 SCREEN_BAND=1; done_screen | grep -q "press both volume keys"; ok_ $? "an Echo Show, which has no action button: its two volume keys"; SCREEN_BAND=
 echo 'SAT_NODE=echo-2-5695c4' >> $Q/setup.env; done_screen | grep -q "http://echo-2-5695c4.local:28931/"; ok_ $? "the address that stays"

@@ -244,7 +244,7 @@ def main(part):
             shown = pasted(line(), None, dict(env, PATH=at("bare"), DESK_UV=f"http://{HOME}:{SOURCE + 1}")); assert "no Python here" in shown and "its checksum differs). Nothing was run." in shown and not os.path.exists(conf), shown
             assert os.listdir(at("home", ".echo-desk")) == ["desk.py"] and open(DESK_PY).read() == open(os.path.join(ROOT, "desk", "desk.py")).read() and os.stat(at("home", ".echo-desk")).st_mode & 0o777 == 0o700
             yield "the line fetches the desk of the Echo's own version; without it nothing happens, and what is not the Python fetcher by its checksum is not run"
-            shown = pasted(line(), "n\n"); assert "Go on? [y/N]" in shown and "Nothing was changed." in shown and not os.path.exists(conf) and json.load(open(at("claude", "settings.json"))) == mine and echo.page()["programs"] == [], shown
+            shown = pasted(line(), "n\n"); assert all(-1 < shown.find(f"{its} will tell the desk when it starts, asks, stops or ends") < shown.find(f"{its}: these lines are added") < shown.find("Go on? [y/N]") for its in ("Claude Code", "Codex")) and "Nothing was changed." in shown and not os.path.exists(conf) and json.load(open(at("claude", "settings.json"))) == mine and echo.page()["programs"] == [], shown
             shown = subprocess.run(["setsid", "sh", "-c", line()], env=env, cwd=tmp, capture_output=True, text=True, timeout=60).stderr; assert "Nothing was changed." in shown and not os.path.exists(conf), shown
             yield "it shows what it would change and asks once: no, or nobody at the keyboard, changes nothing"
             used = code(); shown = pasted(f"curl -fsSL {src}/desk/connect.sh | sh -s -- {src} {HOME}:{PORT + 1} {used}", "y\n"); c = json.load(open(conf))

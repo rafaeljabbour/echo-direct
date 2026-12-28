@@ -1065,6 +1065,7 @@ done_screen() {
             "1. Open ${B}http://${SAT_IP:-<its IP>}:28931/$N on a phone or PC. To log in, $press" \
             "2. Press \"Set up…\" and paste a key. The page links to where each service makes one, and says what it costs" \
             "3. At \"Ready\", say \"Alexa\", and ask it something" \
+            "4. A coding agent, such as Claude Code? On the computer where it runs, open the same page: AI > Coding agents" \
             ${SAT_NODE:+"${DIM}Your router may give the Echo another address one day. http://$SAT_NODE.local:28931/ stays the same.$N"}
         [ -n "$SAT_KIOSK" ] && tell "Kiosk Satellite" "Do its setup from this PC: http://${SAT_IP:-<its IP>}:2324"
         tell "The next Echo" \

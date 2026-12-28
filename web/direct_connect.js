@@ -251,18 +251,28 @@ const agentRow = () => { const all = dir.programs || [], here = all.filter((n) =
   h('div', { class: 'ctl btns' }, all.map((name) => dirBtn(`agent off ${name}`, all.length > 1 ? `Disconnect ${name}…` : 'Disconnect…', () => agentOff(name), { 'aria-label': `Disconnect ${name}` })),
     src ? dirBtn('agent on', all.length ? 'Connect another…' : 'Connect a coding agent…', agentOn) : null)); };
 const agentNext = 'Now start your coding agent there anew, then say: “Alexa, what are my agents doing?” The Echo speaks up by itself once you have been away from the computer for a minute.';
+// The way does not end at the first answer: the Overview asks this too, after the other questions, until a computer was connected or somebody said no in this browser
+function agentAsks() {
+  if ((dir.programs || []).length && !store('agents-no')) store('agents-no', true);
+  return !!dir.update.source && !store('agents-no') && !searchAsks() && !updAsks() && homeHow()[0] === 'ok';
+}
+function agentNo() { store('agents-no', true); directHomePaint(); toast('You can do it on the AI page, under Coding agents'); }
 async function agentOn() {
-  let code, m, n = /Mac|iPhone|iPad|Linux|X11/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent) ? 1 : 0;
-  try { code = await dirSecret('serve code', 'code'); } catch (e) { toast(errText(e)); return; }
-  const had = dir.joined, lines = agentLines(dir.update.source, echoAt(), code), status = h('p', { class: 'help dir-test', role: 'status' }, 'Waiting for the computer…');
-  const show = () => {                // one line at a time: that of the system this page is seen on, and the other one a click away
+  let code, m, here = !matchMedia('(pointer: coarse)').matches, n = /Mac|iPhone|iPad|Linux|X11/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent) ? 1 : 0;
+  const had = dir.joined, status = h('p', { class: 'help dir-test', role: 'status' }, 'Waiting for the computer…'), other = (text, does) => h('p', { class: 'help' }, h('button', { type: 'button', class: 'small', onclick: () => { does(); show(); } }, text));
+  const show = async () => {          // one line at a time: that of the system this page is seen on, and the other one a click away.  A phone has no use for either, and is told where to go
+    if (here && !code) try { code = await dirSecret('serve code', 'code'); } catch (e) { here = false; toast(errText(e)); return; }
     if (m) m.dlg.close();
-    m = dirCopy('Connect a coding agent', [lines[n]], 'Paste this line into a terminal on the computer where your coding agent runs. It shows what it adds to the agent’s settings and asks before it changes anything.');
+    if (!here) {
+      m = dirCopy('Connect a coding agent', [['This page’s address', `http://${echoAt()}`]], 'This takes a computer: the one where your coding agent runs. Open this page there, then press Connect on its AI page, under Coding agents.');
+      m.body.append(status, other('Show the line here', () => { here = true; })); return;
+    }
+    m = dirCopy('Connect a coding agent', [agentLines(dir.update.source, echoAt(), code)[n]], 'Paste this line into a terminal on the computer where your coding agent runs. It shows what it adds to the agent’s settings and asks before it changes anything.');
     m.body.append(status, h('p', { class: 'help' }, 'The line works once, within ten minutes. After it the computer can make this Echo speak, and the AIs here can hand it tasks: “Other programs” is switched on for that.'),
-      h('p', { class: 'help' }, h('button', { type: 'button', class: 'small', onclick: () => { n = 1 - n; show(); } }, n ? 'Show the line for Windows' : 'Show the line for macOS or Linux')));
+      other(n ? 'Show the line for Windows' : 'Show the line for macOS or Linux', () => { n = 1 - n; }));
   };
-  show();
-  while (m.dlg.open) {
+  await show();
+  while (m && m.dlg.open) {
     await new Promise((f) => setTimeout(f, 2000)); await dirRefresh();
     if (dir.joined === had) continue;            // (the same computer again counts too)
     const name = dir.programs[dir.programs.length - 1]; status.className = 'help dir-test ok'; status.replaceChildren(h('b', {}, `Connected: ${name}. `), agentNext); toast(`${name} is connected`);

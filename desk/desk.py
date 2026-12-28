@@ -1763,6 +1763,7 @@ def planned(tool, path, on):
     except ValueError: print(f"  {name}: {path} is not a file as I know it, so I leave it alone."); return None
     new = its.changed(old, on)
     if new == old: print(f"  {name}: {'the hooks are there already' if on else 'no hooks of the desk'} in {path}"); return None
+    if on: print(f"\n  {name} will tell the desk when it starts, asks, stops or ends, and gets the answer that you say in the room. Nothing else in its settings changes.")
     print(f"  {name}: {its.told(path, on)}"); return lambda: its.write(path, new)
 
 
@@ -1885,9 +1886,10 @@ def connect(args):
             conf["port"] = s.getsockname()[1]
     CONF.clear(); CONF.update(DEFAULTS, **conf, file=path); name = computer(); log_to = os.path.join(os.path.dirname(path), "desk.log")
     print(f"This connects the coding agents on this computer, {name}, with the Echo at {at.split(':')[0]}.\n")
-    files = {tool: (file, planned(tool, file, True)) for tool, file in tools_here(args).items()}
-    if not files: sys.exit("  I found none of " + ", ".join(t["name"] for t in TOOLS.values()) + " here. Install one, then press the button on the Echo's page again.")
+    here = tools_here(args)
+    if not here: sys.exit("  I found none of " + ", ".join(t["name"] for t in TOOLS.values()) + " here. Install one, then press the button on the Echo's page again.")
     print(f"  A small program, the desk, runs without a window and starts with the computer. It lies in {os.path.dirname(path)}")
+    files = {tool: (file, planned(tool, file, True)) for tool, file in here.items()}
     if not yes("\nGo on? [y/N] "): sys.exit("\nNothing was changed.")
     mine_ = None if conf["projects"] else offered(files, args.at)
     try:                                                    # the key: made of the code and of what this request alone has, here and at the Echo.  It is not sent

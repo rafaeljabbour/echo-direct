@@ -431,6 +431,11 @@ def an_agent_is_one_entry(r):
         assert d.written_as(tool, path)["form"] == d.sum_of(json.dumps(ours).encode()) and its.changed(want, False) == mine and its.changed(its.changed({}, True), False) == {}, tool
     its, path = d.TOOLS["opencode"]["install"], r.at("plugins", "echo-desk.js"); d.planned("opencode", path, True)(); text = open(path, encoding="utf-8").read()
     assert text == its.wanted() and '["/usr/bin/python3", "-I", "/h/.echo-desk/desk.py", "-c", "/h/.echo-desk/desk.json", "hook", "opencode"]' in text and d.planned("opencode", path, True) is None; d.planned("opencode", path, False)(); assert os.listdir(r.at("plugins")) == []
+    for tool, t in d.TOOLS.items():                         # what it means, in words, before what it writes; nothing of that where the hooks go again
+        shown = []; d.print = lambda *a, **k: shown.append(a[0]); path = r.at("plugins", tool); d.planned(tool, path, True)(); says, does = shown
+        assert says.strip().startswith(f"{t['name']} will tell the desk when it starts, asks, stops or ends, ") and path in does, shown
+        shown.clear(); d.planned(tool, path, False)(); assert len(shown) == 1 and path in shown[0], shown
+    del d.print
     names = [t["name"] for t in d.TOOLS.values()]; page = open(os.path.join(ROOT, "web", "direct_connect.js"), encoding="utf-8").read()
     assert f"const agentNames = '{', '.join(names[:-1])} or {names[-1]}';" in page, names
 

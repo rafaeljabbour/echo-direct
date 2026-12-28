@@ -2,6 +2,15 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-28 — The way ends at your coding agents, not at "why is the sky blue?"
+
+- **Once the Echo is ready, the Overview offers to connect your coding agent**, until a computer is connected or you press "Not now". The setup's last screen, the README and [the first day](docs/start.md#your-coding-agents) name that step, too.
+- **On a phone the page no longer shows a line that only a computer can use.** It says that this takes the computer where your agent runs, and gives the address to open there.
+- **The question on the computer says what it means**, before the lines it adds: your agent will tell the desk when it starts, asks, stops or ends, and gets your answer.
+- **The list of Echos is up to date.** Others have the Echo Dot 3 with C78MP8, the Echo Pop and the Dots 4 and 5 with a clock running, though not with Echo Direct yet. One Echo Dot 2 with a bootloader from 2022 did not unlock.
+- **The setup shows the address of the download for the Echo Shows, too**, and no longer waits for a "white ring" on an Echo with a screen.
+- Tried with a pretend Echo and dry runs of the setup, not on a real Echo.
+
 ## 2026-12-28 — "The limit is over. The agents in shop and blog have not gone on."
 
 - **You hear when your agents stay idle after a limit.** Claude Code is meant to go on by itself then, and often does not. About eight minutes after the limit ends the Echo names those that have not, once and in one sentence, while you are away from the keyboard and want to hear of them. All went on: nothing. "What are my agents doing?" tells it, too.

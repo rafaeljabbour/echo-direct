@@ -81,7 +81,8 @@ function homeStatus() {
       + (both && dir.hears === 'home' ? 'Your voice stays in your home. The words of a question go to the AI that answers.' : both ? 'The sound of your question goes to an online service, after the wake word only.' : 'After the wake word only.')) : null,
     month && !bad.length ? row('Answers this month', month[0] || month[1], month[0] && month[1]) : null,
     searchAsks() ? row('Web search', SEARCH_ASK, `For news, sports or opening hours. ${SEARCH_SAYS}`, [dirBtn('search yes', 'Yes', searchYes), dirBtn('search no', 'No', searchNo)]) : null,
-    updAsks() ? row('New versions', 'Let the Echo look for them?', 'Nothing is installed until you press it.', [dirBtn('update yes', 'Yes', updYes), dirBtn('update no', 'No', updNo)]) : null);
+    updAsks() ? row('New versions', 'Let the Echo look for them?', 'Nothing is installed until you press it.', [dirBtn('update yes', 'Yes', updYes), dirBtn('update no', 'No', updNo)]) : null,
+    agentAsks() ? row('Coding agents', 'Connect your coding agent?', `${agentNames} asks you here when it needs you, and takes a task by voice.`, [dirBtn('agent on', 'Connect…', agentOn), dirBtn('agent no', 'Not now', agentNo)]) : null);
 }
 
 const big = (s) => s && s[0].toUpperCase() + s.slice(1);
@@ -238,7 +239,7 @@ function directHomePaint() {
   const due = (list, at) => list.map((t) => [t.number, t.text, t.rings, t.snoozed, Math.round((at / 1000 + t.left_s) / 5)]);
   // drawn anew only when it says something else: nothing moves under the hand, and a screen reader is not told twice
   const sig = JSON.stringify([dir.routes, dir.listen, dir.speak, dir.hears, dir.speaks, dir.wish, dir.place, dir.wake, dir.update, dir.trouble && [dir.trouble.who, dir.trouble.what, dirAgo(dir.trouble.ago_s)],
-    due(dir.timers, dirAt), homeElse.map((x) => [x.echo, x.why, x.timers && due(x.timers, homeElseAt)]), dir.lists, homeMonth(), settingValue('mute'), state.clock && state.clock.warn, searchAsks(), updAsks()]);
+    due(dir.timers, dirAt), homeElse.map((x) => [x.echo, x.why, x.timers && due(x.timers, homeElseAt)]), dir.lists, homeMonth(), settingValue('mute'), state.clock && state.clock.warn, searchAsks(), updAsks(), agentAsks()]);
   if (sig === homeSig) return;
   homeSig = sig; homeAsked = false;
   for (const [box, draw] of [[homeBox.now, homeStatus], [homeBox.timers, homeTimers], [homeBox.lists, homeLists], [homeBox.say, () => (homeMissing().length ? '' : homeTry())]]) keepFocus(box, () => box.replaceChildren(draw()));

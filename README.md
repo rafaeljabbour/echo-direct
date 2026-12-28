@@ -24,7 +24,6 @@ It is built on [echo-dot-assist](https://github.com/Gamer92000/echo-dot-assist) 
 
 ## Is it for you?
 
-- **Which Echo.** One [on this list](#supported-echos).
 - **How hard.** You unlock it by hand, in a terminal, as a forum thread says. My estimate: an evening if a cable is enough, a weekend if you have to open it.
 - **What you need.** A PC running Linux, and a key for an AI. A [live USB stick](docs/start.md#from-a-live-usb-stick) will do, a virtual machine will not. A Mac with Apple's own chip cannot start from such a stick.
 - **What it costs.** The software is free. The AI is [about $4 a month](docs/direct.md#what-a-question-costs) for 30 questions a day, or nothing with Gemini's free tier (it has a daily limit) or your own server.
@@ -44,7 +43,7 @@ Read the unlock thread before you buy anything: it may say whether yours still o
 | Number | Echo | Unlock |
 |---|---|---|
 | [C7H6N3](devices/crown/README.md) | Echo Show 8 (1st gen, 2019), **tried** | [thread](https://xdaforums.com/t/unlock-root-twrp-unbrick-amazon-echo-show-8-1st-gen-2019-crown.4766687/) |
-| [RS03QR](devices/biscuit/README.md) | Echo Dot 2 (2016) | [thread](https://xdaforums.com/t/unlock-root-twrp-unbrick-amazon-echo-dot-2nd-gen-2016-biscuit.4761416/) |
+| [RS03QR](devices/biscuit/README.md) | Echo Dot 2 (2016). [One](https://github.com/Gamer92000/echo-dot-assist/issues/477) with a bootloader from 2022 stayed locked | [thread](https://xdaforums.com/t/unlock-root-twrp-unbrick-amazon-echo-dot-2nd-gen-2016-biscuit.4761416/) |
 | [H23K37](devices/checkers/README.md) | Echo Show 5 (1st gen, 2019) | [thread](https://xdaforums.com/t/unlock-root-twrp-unbrick-amazon-echo-show-5-1st-gen-2019-checkers.4762900/) |
 | [C76N8S](devices/cronos/README.md) | Echo Show 5 (2nd gen, 2021) | [thread](https://xdaforums.com/t/unlock-root-twrp-unbrick-amazon-echo-show-5-2nd-gen-2021-cronos.4772596/) |
 | [A8H3N2](devices/athena/README.md) | Echo Show 8 (2nd gen, 2021) | [thread](https://xdaforums.com/t/unlock-root-twrp-unbrick-amazon-echo-show-8-2nd-gen-2021-athena.4804958/) |
@@ -65,7 +64,8 @@ You connect a USB cable to the board inside, usually by soldering. The last thre
 
 </details>
 
-**Not on the list? Then it does not work today**, and that includes look-alikes such as the Echo Dot 3 with C78MP8 or with a clock. [Every other Echo](devices/MODELS.md).
+**Not on the list? Then it does not work with Echo Direct today**, and that includes look-alikes such as the Echo Dot 3 with C78MP8 or with a clock.
+Several people [have the C78MP8 running](https://github.com/Gamer92000/echo-dot-assist/pull/380) with a test version of the original, by an unlock that [can break it for good](https://github.com/Devily0204/echo-mt8167-installer). [Every other Echo](devices/MODELS.md).
 
 ## Install
 
@@ -79,6 +79,8 @@ You connect a USB cable to the board inside, usually by soldering. The last thre
 2. Open the address it shows, `http://<the Echo's address>:28931/`, and press the Echo's action button to log in (on an Echo Show both
    volume keys together, briefly).
 3. Press **Set up…** and paste your key. Gemini or OpenAI is enough on its own; Claude also needs [a service for the voice](docs/start.md#give-it-an-ai). At "Ready", say "Alexa, why is the sky blue?"
+4. **Connect your coding agent.** On the computer where it runs, open the same page: **AI** > **Coding agents** > **Connect a coding agent…**. Paste the line it shows into a terminal,
+   start the agent anew and say "Alexa, what are my agents doing?"
 
 **Next: [the first day](docs/start.md)**, with updates and [going back to Alexa](docs/start.md#going-back). Is your Echo unlocked already? You can also set it up
 [from Windows](docs/WINDOWS.md). Does it run echo-dot-assist? Then it needs [no cable](docs/start.md#from-echo-dot-assist).

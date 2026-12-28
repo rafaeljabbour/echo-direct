@@ -951,7 +951,7 @@ int direct_connect(int direct)
 }
 
 /* Whose names the service for listening is told, so that it hears them (direct_known.h) */
-static names_fn *const names_of[] = { ai_names, peers_names, mcp_names, lists_names, music_rooms, radio_names };
+static names_fn *const names_of[] = { ai_names, peers_names, mcp_names, now_names, lists_names, music_rooms, radio_names };
 
 void direct_start(void)
 {

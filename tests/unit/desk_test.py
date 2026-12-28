@@ -347,7 +347,21 @@ def the_keyboard_seen_from_inside_wsl(r):
     d.touched.update(last=d.touched["last"] - 100, asked=d.touched["asked"] - 10); idle[0] = None; assert all_at_once() == [True] * 8 and len(asked) == 4
 
 
-SCENES = [done_is_of_a_project, a_number_allows, a_task_starts_by_its_number, a_task_for_one_that_works, an_agent_that_went_elsewhere, a_deny_that_comes_too_late, a_worktree_is_its_repository, which_worktree, the_main_folder_is_one_too, names_of_worktrees, one_question_for_all_that_want_the_same, stopped_for_a_reason, what_did_it_say,
+def an_agent_is_one_entry(r):
+    """what is written for Claude Code and Codex is as it always was, to the letter, beside what the user has there; and the page names each agent of the table"""
+    d = r.desk; d.ME, d.CONF["file"], d.console = "/h/.echo-desk/desk.py", "/h/.echo-desk/desk.json", lambda: "/usr/bin/python3"
+    claude = lambda s: {"type": "command", "command": "/usr/bin/python3", "args": ["-I", d.ME, "-c", d.CONF["file"], "hook", "claude"], "timeout": s}; codex = lambda s: {"type": "command", "command": f'"/usr/bin/python3" -I "{d.ME}" -c "{d.CONF["file"]}" hook codex', "timeout": s}
+    mine = {"model": "m", "hooks": {"Stop": [{"hooks": [{"type": "command", "command": "mine"}]}], "PreToolUse": []}, "z": 1}
+    for tool, group, events in (("claude", claude, {"PermissionRequest": 36, "PostToolUse": 5, "UserPromptSubmit": 5, "Stop": 10, "StopFailure": 5, "Interrupt": 3, "SessionEnd": 3}), ("codex", codex, {"PermissionRequest": 36, "UserPromptSubmit": 5, "Stop": 10, "Interrupt": 3, "SessionEnd": 3})):
+        ours = {e: {**({"matcher": "AskUserQuestion"} if e == "PostToolUse" else {}), "hooks": [group(s)]} for e, s in events.items()}; its = d.TOOLS[tool]["install"]; path = r.at(tool + ".json")
+        want = {"model": "m", "hooks": {"Stop": [*mine["hooks"]["Stop"], ours["Stop"]], "PreToolUse": [], **{e: [g] for e, g in ours.items() if e != "Stop"}}, "z": 1}
+        d.write(path, its.changed(mine, True)); assert open(path).read() == json.dumps(want, indent=2) + "\n", tool
+        assert d.written_as(tool, path)["form"] == d.sum_of(json.dumps(ours).encode()) and its.changed(want, False) == mine and its.changed(its.changed({}, True), False) == {}, tool
+    names = [t["name"] for t in d.TOOLS.values()]; page = open(os.path.join(ROOT, "web", "direct_connect.js"), encoding="utf-8").read()
+    assert f"const agentNames = '{', '.join(names[:-1])} or {names[-1]}';" in page, names
+
+
+SCENES = [an_agent_is_one_entry, done_is_of_a_project, a_number_allows, a_task_starts_by_its_number, a_task_for_one_that_works, an_agent_that_went_elsewhere, a_deny_that_comes_too_late, a_worktree_is_its_repository, which_worktree, the_main_folder_is_one_too, names_of_worktrees, one_question_for_all_that_want_the_same, stopped_for_a_reason, what_did_it_say,
           a_task_goes_to_its_folder, a_name_that_becomes_two, each_folder_is_asked_for_alone, names, the_list_of_projects,
           until_when, how_much_is_left, done_though_something_runs, one_that_comes_back_by_the_clock,
           two_desks_on_one_computer, the_keyboard_seen_from_inside_wsl]

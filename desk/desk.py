@@ -111,7 +111,7 @@ def load(path):
     new = {**json.loads(json.dumps(DEFAULTS)), "file": path, **json.load(open(path, encoding="utf-8"))}; its, own = {}, {}
     for name, p in new["projects"].items():                 # (in the file by name, as people write it; here by the folder: Project)
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 _.-]{0,79}", name): sys.exit(f"desk: a project's name is letters and digits, at most 80: {name!r}")
-        p = {"tool": "claude", **(p if isinstance(p, dict) else {"path": p})}; project = Project.of(p["path"])
+        p = {"tool": next(iter(TOOLS)), **(p if isinstance(p, dict) else {"path": p})}; project = Project.of(p["path"])
         if p["tool"] not in TOOLS: sys.exit(f"desk: {name}: no such tool, there are {', '.join(TOOLS)}")
         if project not in its: its[project] = p; own[project] = None if letters(name) in map(letters, project.names()) else name
     new["projects"] = its; CONF.update(new)
@@ -163,13 +163,11 @@ def changed(path):
 # One entry each, and nothing else knows which tool it is:
 #   name     as people call it, for setup's own words
 #   program  what is started for a task; "tools": {"<tool>": {"command": [...]}} in desk.json names another
-#   hooks    its settings file with the hooks, and the handler that sends an event to the desk
-#   read     its hook message as ("asks", kind, command, and for a "question" the one with its choices, or None when it is no such one), ("works",),
+#   install  how its events come to the desk: which file that stands in, and how it is put in there and taken out (Handlers)
+#   read     its message, as what it tells and whose it is.  What: ("asks", kind, command, and for a "question" the one with its choices, or None when it is no such one), ("works",),
 #            and with its prompt where one begins a turn, ("pauses",): its turn is over and its own agents bring it the next one, ("done", its last words, one of
 #            LEFT or None, the prompts it has set a time for), ("ends", and why when its user did not end it): it works no longer and did not finish, or None;
-#            the rest is read the same way for all (cwd, session_id, agent_id, transcript_path)
-#   only     an event of EVENTS that is wanted for one of its tools alone
-#   lacks    the events of EVENTS that it does not have
+#            Whose: "cwd"; "session"; "agent", where it is one that the session started; "writes", the file that grows while it works; "unasked", whether it does all without asking
 #   answer   allow, deny or the place of a choice, in its form; no decision: {} and the tool asks at its screen, as without us
 #   more     what its hook answers when its turn is over, so that it goes on with these words instead of stopping
 #   argv     its documented way without a screen: a new session, or one that goes on.  The task comes on standard input, never on the command line
@@ -178,8 +176,9 @@ def changed(path):
 #   now      its own list of its sessions, where it has one: what the program is started with for it, and how one session of it is read: a state of STATES, and what is
 #            waited for.  Without one, what the hooks told has to do (sessions_now)
 #   left     where it has an official way to say how much of its plan's limits is left: what the program is started with for that, and how a line of what it prints is
-#            read: None, or a list of (which limit, percent used, when it starts anew or None)
+#            read: None, or a list of (which limit, percent used, when it starts anew or None); and where its user sees that
 #   edits    how its user lets it change files in a project (a folder) without being asked, to be told, never written by us
+#   then     what its user has to do once it is installed, or nothing
 
 STOPPED = {"rate_limit": "its limit is reached", "billing_error": "there is no credit left, or a problem with the billing", "authentication_failed": "it has to sign in again", "oauth_org_not_allowed": "it has to sign in again",
            "account_on_hold": "its account is on hold", "cloud_credential_error": "it has to sign in again", "server_error": "its AI service has a fault", "model_not_found": "its AI model was not found"}      # StopFailure's "error"
@@ -197,6 +196,10 @@ PAUSES = "subagent", "workflow", "cloud session"            # what of Stop's "ba
 
 def hook_read(j):
     """Claude Code's hooks (code.claude.com/docs/en/hooks) and Codex's (developers.openai.com/codex/hooks): the same names and fields"""
+    return hook_event(j), {"cwd": j.get("cwd"), "session": j.get("session_id"), "agent": j.get("agent_id"), "writes": j.get("transcript_path"), "unasked": j.get("permission_mode") == "bypassPermissions"}
+
+
+def hook_event(j):
     event = j.get("hook_event_name")
     if event == "UserPromptSubmit": return "works", str(j.get("prompt") or "")      # (also "a session-scoped scheduled task firing, including a /loop iteration")
     if event == "Stop":                                     # (Stop input, Claude Code: what still runs, and the times that are set)
@@ -286,25 +289,53 @@ def codex_widest():
     return "its settings take the sandbox away (danger-full-access)" if re.search(r"(?m)^[^#\n]*danger-full-access", conf) else None
 
 
+class Handlers:
+    """An install: handlers among those of the user, in a JSON file with {"hooks": {event: [{"hooks": [handler, ...]}, ...]}}"""
+    def __init__(self, file, events, handler, ours, only={}):
+        self.file, self.events = file, events               # where that is; each event that is wanted, and for how many seconds the tool waits for us
+        self.handler, self.ours, self.only = handler, ours, only      # what sends an event to the desk; whether one is the desk's; an event that is wanted for one of the tool's own tools alone
+
+    def wanted(self): return {e: {**({"matcher": self.only[e]} if e in self.only else {}), "hooks": [self.handler(seconds())]} for e, seconds in self.events.items()}
+
+    def read(self, path):
+        if not os.path.exists(path): return {}
+        with open(path, encoding="utf-8") as f: return json.load(f)
+
+    def changed(self, settings, on):
+        """SETTINGS without the desk's handlers, and with them when ON"""
+        hooks = dict(settings.get("hooks") or {})
+        for event, groups in list(hooks.items()):           # (what has nothing of ours in it stays as it is, also an empty one)
+            kept = [(g, [h for h in g.get("hooks") or [] if not self.ours(h)]) for g in groups]; kept = [g if theirs == (g.get("hooks") or []) else {**g, "hooks": theirs} for g, theirs in kept if theirs or not g.get("hooks")]
+            if kept != groups: hooks[event] = kept
+            if groups and not kept: del hooks[event]
+        for event, group in self.wanted().items() if on else (): hooks[event] = hooks.get(event, []) + [group]
+        out = {**settings, "hooks": hooks}
+        if not hooks and settings.get("hooks") != {}: del out["hooks"]
+        return out
+
+    def told(self, path): return f"these lines are added to \"hooks\" in {path}\n" + "\n".join(f'    "{e}": {json.dumps(g)}' for e, g in self.wanted().items())
+
+
 def console():
     """The Python that a coding tool starts for an event.  (On Windows the desk itself runs with the other one, which has no window: background)"""
     return re.sub(r"(?i)pythonw(\.exe)$", r"python\1", sys.executable)
 
 
 TOOLS = {
-    "claude": {"name": "Claude Code", "program": "claude", "read": hook_read, "answer": hook_answer, "more": hook_more, "argv": claude_argv, "line": claude_line, "widest": lambda: None, "now": (["agents", "--json"], claude_now), "left": (claude_left, claude_limits),
+    "claude": {"name": "Claude Code", "program": "claude", "read": hook_read, "answer": hook_answer, "more": hook_more, "argv": claude_argv, "line": claude_line, "widest": lambda: None, "now": (["agents", "--json"], claude_now), "left": (claude_left, claude_limits, "with /usage there"),
                "edits": lambda folder: f'{{"permissions": {{"allow": ["Edit", "Write"]}}}} in {os.path.join(folder, ".claude", "settings.local.json")}',
-               "hooks": lambda: os.path.join(os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude"), "settings.json"),
-               "handler": lambda seconds: {"type": "command", "command": console(), "args": ["-I", ME, "-c", CONF["file"], "hook", "claude"], "timeout": seconds},      # (with "args" no shell is between; -I: a project's own json.py is not taken for Python's)
-               "ours": lambda h: (h.get("args") or [])[-2:] == ["hook", "claude"] and any(str(a).endswith("desk.py") for a in h["args"]) or re.match(r"http://127\.0\.0\.1:\d+/hook/claude/", str(h.get("url", ""))), "only": {"PostToolUse": "AskUserQuestion"}, "then": ""},
+               "install": Handlers(lambda: os.path.join(os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude"), "settings.json"),
+                                   {"PermissionRequest": lambda: CONF["wait_s"] + 30, "PostToolUse": lambda: 5, "UserPromptSubmit": lambda: 5, "Stop": lambda: 10, "StopFailure": lambda: 5, "Interrupt": lambda: 3, "SessionEnd": lambda: 3},
+                                   lambda seconds: {"type": "command", "command": console(), "args": ["-I", ME, "-c", CONF["file"], "hook", "claude"], "timeout": seconds},      # (with "args" no shell is between; -I: a project's own json.py is not taken for Python's)
+                                   lambda h: (h.get("args") or [])[-2:] == ["hook", "claude"] and any(str(a).endswith("desk.py") for a in h["args"]) or re.match(r"http://127\.0\.0\.1:\d+/hook/claude/", str(h.get("url", ""))), {"PostToolUse": "AskUserQuestion"})},
     "codex": {"name": "Codex", "program": "codex", "read": hook_read, "answer": hook_answer, "more": hook_more, "line": codex_line, "widest": codex_widest,
               "edits": lambda folder: 'sandbox_mode = "workspace-write" in ' + os.path.join(os.environ.get("CODEX_HOME") or os.path.expanduser("~/.codex"), "config.toml"),
-              "argv": lambda session: ["exec", "--json"] + (["resume", session] if session else []) + ["-"],
-              "hooks": lambda: os.path.join(os.environ.get("CODEX_HOME") or os.path.expanduser("~/.codex"), "hooks.json"),
-              "handler": lambda seconds: {"type": "command", "command": f'"{console()}" -I "{ME}" -c "{CONF["file"]}" hook codex', "timeout": seconds},
-              "ours": lambda h: re.search(r'desk\.py" -c ".*" hook codex$', str(h.get("command", ""))), "lacks": ("StopFailure", "PostToolUse"), "then": "Codex runs a new hook only once you trust it: open /hooks there."},
+              "argv": lambda session: ["exec", "--json"] + (["resume", session] if session else []) + ["-"], "then": "Codex runs a new hook only once you trust it: open /hooks there.",
+              "install": Handlers(lambda: os.path.join(os.environ.get("CODEX_HOME") or os.path.expanduser("~/.codex"), "hooks.json"),
+                                  {"PermissionRequest": lambda: CONF["wait_s"] + 30, "UserPromptSubmit": lambda: 5, "Stop": lambda: 10, "Interrupt": lambda: 3, "SessionEnd": lambda: 3},
+                                  lambda seconds: {"type": "command", "command": f'"{console()}" -I "{ME}" -c "{CONF["file"]}" hook codex', "timeout": seconds},
+                                  lambda h: re.search(r'desk\.py" -c ".*" hook codex$', str(h.get("command", ""))))},
 }
-EVENTS = {"PermissionRequest": lambda: CONF["wait_s"] + 30, "PostToolUse": lambda: 5, "UserPromptSubmit": lambda: 5, "Stop": lambda: 10, "StopFailure": lambda: 5, "Interrupt": lambda: 3, "SessionEnd": lambda: 3}      # (seconds the tool waits for us)
 
 
 def program(tool):
@@ -460,7 +491,7 @@ def plain(folder):
 class Session:
     """What an agent told of itself in a project, by its hooks"""
     tree = None                                             # where it is: Tree
-    last = at = tool = writes = mode = by_time = None       # it works, pauses or waits: what it said so with, last, and when; its tool, where it writes, whether it asks, whether the clock began its turn.  No "last": it does not
+    last = at = tool = writes = unasked = by_time = None       # it works, pauses or waits: what it said so with, last, and when; its tool, where it writes, whether it asks nothing, whether the clock began its turn.  No "last": it does not
     done = None                                             # it finished, and "done" was not said yet: what is said of it, and what it left (LEFT)
     times = None                                            # it stopped and left something: the prompts it has set a time for, until it works again
     def __init__(self): self.at_screen = set()              # its own agents, "" for itself, that the room was told of and that wait at a screen
@@ -778,7 +809,7 @@ def left_by(session):
     return [p.sessions[session] for p in those("sessions") if session in p.sessions and p.sessions[session].times is not None]
 
 
-def told(tree, tool, session, cwd, what, writes, mode):
+def told(tree, tool, session, cwd, what, writes, unasked):
     """What a session at a screen told of itself: it works, pauses, is done, or ended.  (lock held)"""
     project = tree.project; kind = what[0]; busy = kind not in ("done", "ends"); x = project.sessions[session]; x.tree = tree; project.told = now = time.time()
     if kind != "asks": log(f"{project}: one {kind}"); x.at_screen.clear()
@@ -786,7 +817,7 @@ def told(tree, tool, session, cwd, what, writes, mode):
     by_time = x.last and x.by_time and (kind != "works" or not what[1:] or x.last[0] == "pauses") or kind == "works" and what[1:] and what[1][:900] in set_      # this turn was begun by the clock (a long prompt is cut in the list of times), and is until its user says something
     for y in left_by(session): y.times = None
     x.last = None
-    if busy: x.last, x.at, x.tool, x.writes, x.mode, x.by_time, x.done = what[:2] if kind == "asks" else what[:1], now, tool, writes, mode, by_time, None
+    if busy: x.last, x.at, x.tool, x.writes, x.unasked, x.by_time, x.done = what[:2] if kind == "asks" else what[:1], now, tool, writes, unasked, by_time, None
     if kind == "done":
         keep(tree, what[1]); left, times = (*what[2:], None, [])[:2]
         if left and session: x.times = [t[:900] for t in times]
@@ -876,7 +907,7 @@ left_lately = {}                                            # by tool: when that
 
 def look_left(tool, look):
     """How much of its limits is left, by TOOL itself, into LOOK"""
-    argv, one = TOOLS[tool]["left"]
+    argv, one, _ = TOOLS[tool]["left"]
     try: look["its"] = printed(tool, argv(), lambda text: next(filter(None, (one(json.loads(line)) for line in text.splitlines() if line.startswith("{"))), None), LEFT_S, "limits")
     finally: look["done"].set()
 
@@ -901,7 +932,7 @@ def limits():
             if not look or look["done"].is_set() and (now - look["at"] > ANEW_S or any(at and look["at"] < at < now for *_, at in look["its"] or ())):      # (or one has started anew since)
                 look = left_lately[tool] = {"at": now, "its": None, "done": threading.Event()}; threading.Thread(target=look_left, args=(tool, look), daemon=True).start()
         if not look["done"].wait(max(0, until - time.time())): out.append(f"{name} is still looking how much is left. The user can ask again in half a minute."); continue
-        if not look["its"]: out.append(f"{name}: how much is left is not known. The user can see it with /usage there."); continue
+        if not look["its"]: out.append(f"{name}: how much is left is not known. The user can see it {TOOLS[tool]['left'][2]}."); continue
         out.append(f"{name}, asked at {time.strftime('%H:%M', time.localtime(look['at']))}: " + "; ".join(f"{int(100 - used)}% of {limit} is left" + (f", it starts anew {when(at)}" if when(at) else "") for limit, used, at in look["its"]) + ".")
     return "\n".join(out) + "\nSay only this, and guess nothing beyond it.", False
 
@@ -918,7 +949,7 @@ def sessions_now():
     began = time.time(); lists = {t: listed(t) for t in TOOLS}; out = []
     with lock: told_ = at_work()
     for tool, its in lists.items():
-        known = {s or (t, s): (t, a) for t, s, a in told_ if a.tool == tool}; home = plain(os.path.dirname(TOOLS[tool]["hooks"]())) + "/"
+        known = {s or (t, s): (t, a) for t, s, a in told_ if a.tool == tool}; home = plain(os.path.dirname(TOOLS[tool]["install"].file())) + "/"
         for s, (tree, state, wants) in (its or {}).items():
             t, a = known.pop(s, (tree, None))
             out.append(by_hooks(t, s, a) if a and state != "waits for you" and (a.last[0] == "pauses" or a.at > began - 1) else (t, s, state, wants))
@@ -1010,16 +1041,16 @@ def who_works(project):
 def not_allowed(project): return None if CONF["work"] and project in CONF["projects"] else "work by voice is off"
 
 
-def asks_nothing(tool, mode):
+def asks_nothing(tool, unasked):
     """Why a voice may add nothing to a session of TOOL, or None: as a task may not start in the mode that asks nothing, no words go to one that is in it"""
-    return "it does everything without asking" if mode == "bypassPermissions" or TOOLS[tool]["widest"]() else None
+    return "it does everything without asking" if unasked or TOOLS[tool]["widest"]() else None
 
 
-def hand_over(tool, session, tree, what, mode):
+def hand_over(tool, session, tree, what, unasked):
     """(lock held) A turn of SESSION is over, in TREE, or the session is.  The task that was kept for it, if there is one, and why it does not get it, or None.  It is kept no longer, whichever it is"""
     w = next((p.kept.pop(session) for p in those("kept") if session in p.kept), None) if what and what[0] in ("done", "pauses", "ends") else None
     if not w: return None, None
-    return w, "it was stopped" if what[0] == "ends" else "it did not stop in time" if time.time() > w["until"] else "it works in another folder now" if tree.project is not w["project"] or w["only_there"] and tree is not w["tree"] else not_allowed(w["project"]) or asks_nothing(tool, mode)
+    return w, "it was stopped" if what[0] == "ends" else "it did not stop in time" if time.time() > w["until"] else "it works in another folder now" if tree.project is not w["project"] or w["only_there"] and tree is not w["tree"] else not_allowed(w["project"]) or asks_nothing(tool, unasked)
 
 
 def not_given(w, why):
@@ -1176,7 +1207,7 @@ def work(a):
             if to in project.kept: return f"The {agent} already has a task to come when it stops: {project.kept[to]['task']} It takes one at a time. The user can take that back (answer with deny), or wait.", True
             if not to: return f"The {agent} is just beginning. Ask the user to say it again in a moment.", True
             if not run and not its: return f"An agent works in {place(tree, at)} that cannot be told anything: it was started before this computer was connected. The user can wait, start it anew, or ask for a new agent beside it (fresh).", True
-            why = its and asks_nothing(its.tool, its.mode)
+            why = its and asks_nothing(its.tool, its.unasked)
             if why: return f"The {agent} can be told nothing by voice: {why}.", True
         there = {*project.working()}; session, tool = project.goes_on or (None, None)
         if fresh or tool != CONF["projects"][project]["tool"]: session = None
@@ -1228,19 +1259,19 @@ class Desk(socketserver.StreamRequestHandler):
     def agent(self, tool, j):
         """What an agent tells or asks: what it is answered, however long that takes"""
         if tool == "desk": return by_itself(j, self.connection)
-        what = TOOLS[tool]["read"](j); cwd = str(j.get("cwd") or ""); tree = place_of(cwd); project = tree.project; session = str(j.get("session_id") or ""); agent = str(j.get("agent_id") or "")
+        what, its = TOOLS[tool]["read"](j); cwd, session, agent = (str(its.get(k) or "") for k in ("cwd", "session", "agent")); writes, unasked = its.get("writes"), its.get("unasked"); tree = place_of(cwd); project = tree.project
         if not re.fullmatch(r"\w[\w-]{0,99}", session): session = None      # (it is an argument of a program later)
         with lock:
             run = project.run                               # one that we started tells of its end itself.  Its own prompt may be heard of here before its first line is read: that is its session
             if run and not run["session"] and what and what[0] == "works" and plain(real(cwd)) == plain(project.folder): run["session"] = session
-            ours = bool(run and session and run["session"] == session); w, why = hand_over(tool, session, tree, what, j.get("permission_mode"))
+            ours = bool(run and session and run["session"] == session); w, why = hand_over(tool, session, tree, what, unasked)
             if w and not why: what = ("works",); log(f"{project}: the agent stopped, and got what was kept for it")
-            if what and not ours: told(tree, tool, session, cwd, what, j.get("transcript_path"), j.get("permission_mode"))
+            if what and not ours: told(tree, tool, session, cwd, what, writes, unasked)
             if what and what[0] == "works": [w.update(left=True) for w in asked if w["agent"] == (project, session, agent)]      # (it asks no longer: answered at the screen)
         if w and why: threading.Thread(target=not_given, args=(w, why), daemon=True).start()      # (the tool does not wait for the room)
         elif w: return TOOLS[tool]["more"](f"While you worked, your user said this aloud in the room, for you to do next, and confirmed it there. Speech recognition wrote it down, so a word may be wrong: {w['task']}")
         if what and what[0] == "asks":
-            decision = asks(tree, *what[1:], ours, self.connection, (project, session, agent), tool, j.get("transcript_path"))
+            decision = asks(tree, *what[1:], ours, self.connection, (project, session, agent), tool, writes)
             with lock:
                 its = project.working().get(session)
                 if decision is not None and its: its.at, its.last = time.time(), ("works",)      # (answered in the room, so it goes on)
@@ -1417,40 +1448,21 @@ def forever():
 
 # ---------------------------------------------------------------- setup
 
-def wanted(tool):
-    """The desk's hooks for a coding tool, as they stand in its settings: {event: its group}"""
-    t = TOOLS[tool]
-    return {e: {**({"matcher": t["only"][e]} if e in t.get("only", ()) else {}), "hooks": [t["handler"](seconds())]} for e, seconds in EVENTS.items() if e not in t.get("lacks", ())}
-
-
-def hooked(settings, tool, on):
-    """SETTINGS of a coding tool without the desk's hooks, and with them when ON"""
-    t = TOOLS[tool]; hooks = dict(settings.get("hooks") or {})
-    for event, groups in list(hooks.items()):               # (what has nothing of ours in it stays as it is, also an empty one)
-        kept = [(g, [h for h in g.get("hooks") or [] if not t["ours"](h)]) for g in groups]; kept = [g if theirs == (g.get("hooks") or []) else {**g, "hooks": theirs} for g, theirs in kept if theirs or not g.get("hooks")]
-        if kept != groups: hooks[event] = kept
-        if groups and not kept: del hooks[event]
-    for event, group in wanted(tool).items() if on else (): hooks[event] = hooks.get(event, []) + [group]
-    out = {**settings, "hooks": hooks}
-    if not hooks and settings.get("hooks") != {}: del out["hooks"]
-    return out
-
-
 def written_as(tool, path):
     """What the desk's settings keep of the hooks that it wrote: where, and in which form (rehook)"""
-    return {"file": os.path.abspath(path), "form": sum_of(json.dumps(wanted(tool)).encode())}
+    return {"file": os.path.abspath(path), "form": sum_of(json.dumps(TOOLS[tool]["install"].wanted()).encode())}
 
 
 def rehook():
     """A newer desk may want other events of a coding tool, or its hooks in another form: then it writes them anew, once, over its own ones, wherever connect
     put them.  Whose settings have none of the desk's any more took them out, and that stays so.  All else in there is as it was"""
     for tool in TOOLS:
-        was = CONF["hooks"].get(tool) or {}; path = was.get("file") or TOOLS[tool]["hooks"](); now = written_as(tool, path)
+        was = CONF["hooks"].get(tool) or {}; its = TOOLS[tool]["install"]; path = was.get("file") or its.file(); now = written_as(tool, path)
         if was == now or not os.path.exists(path): continue
         try:
-            old = json.load(open(path, encoding="utf-8"))
-            if hooked(old, tool, False) == old: continue
-            new = hooked(old, tool, True)
+            old = its.read(path)
+            if its.changed(old, False) == old: continue
+            new = its.changed(old, True)
             if new != old: write(path, new); log(f"the hooks in {path} were written anew, as this desk wants them")
             with changed(CONF["file"]) as conf: conf.setdefault("hooks", {})[tool] = now
             load(CONF["file"])
@@ -1459,12 +1471,12 @@ def rehook():
 
 def planned(tool, path, on):
     """What becomes of the settings file at PATH with the desk's hooks in it, or out of it: said here, and returned to be written.  None: nothing to do"""
-    name = TOOLS[tool]["name"]
-    try: old = json.load(open(path, encoding="utf-8")) if os.path.exists(path) else {}
+    name, its = TOOLS[tool]["name"], TOOLS[tool]["install"]
+    try: old = its.read(path)
     except ValueError: print(f"  {name}: {path} is not valid JSON, so I leave it alone."); return None
-    new = hooked(old, tool, on)
+    new = its.changed(old, on)
     if new == old: print(f"  {name}: {'the hooks are there already' if on else 'no hooks of the desk'} in {path}"); return None
-    if on: print(f"  {name}: these lines are added to \"hooks\" in {path}\n" + "\n".join(f'    "{e}": {json.dumps(g)}' for e, g in wanted(tool).items()))
+    if on: print(f"  {name}: {its.told(path)}")
     else: print(f"  {name}: the desk's hooks are taken out of {path}")
     if os.path.exists(path): print(f"  A copy of the file as it is now: {path}.before-desk")
     return new
@@ -1538,7 +1550,7 @@ def computer():
 
 def tools_here(args):
     """The coding tools on this computer, each with its settings file"""
-    return dict(h.split("=", 1) for h in args.hooks) or {t: TOOLS[t]["hooks"]() for t in TOOLS if shutil.which(TOOLS[t]["program"])}
+    return dict(h.split("=", 1) for h in args.hooks) or {t: TOOLS[t]["install"].file() for t in TOOLS if shutil.which(TOOLS[t]["program"])}
 
 
 def yes(question):
@@ -1620,14 +1632,14 @@ def connect(args):
     except (OSError, ValueError, KeyError): said = False
     said or print("  The Echo did not say its sentence: is do not disturb on?")
     away_s = CONF["away_after_s"] if os.name == "nt" or sys.platform == "darwin" or in_windows() else None      # (away)
-    print("".join(f"  {TOOLS[t]['then']}\n" for t in files if TOOLS[t]["then"]) + (edits(mine_[1]) + "\n" if mine_ else "")
+    print("".join(f"  {TOOLS[t]['then']}\n" for t in files if TOOLS[t].get("then")) + (edits(mine_[1]) + "\n" if mine_ else "")
           + f"\nNow start your coding agent anew, then say: \"Alexa, what are my agents doing?\"\nThe Echo speaks up by itself when an agent needs you or is done{'' if away_s is None else f', once you have been away from the keyboard for {away_s} seconds'}.\n"
           + f"\nTo hand over tasks by voice{', in another project' if mine_ else ''}:  {stem} work <a project's folder>\nTo take all of it off again:  {stem} remove")
 
 
 def remove(args):
     conf = json.load(open(args.config, encoding="utf-8")) if os.path.exists(args.config) else {}; CONF.clear(); CONF.update(DEFAULTS, **conf, file=args.config)
-    files = {tool: (file, planned(tool, file, False)) for tool, file in ((t, dict(h.split("=", 1) for h in args.hooks).get(t) or (CONF["hooks"].get(t) or {}).get("file") or TOOLS[t]["hooks"]()) for t in TOOLS) if os.path.exists(file)}
+    files = {tool: (file, planned(tool, file, False)) for tool, file in ((t, dict(h.split("=", 1) for h in args.hooks).get(t) or (CONF["hooks"].get(t) or {}).get("file") or TOOLS[t]["install"].file()) for t in TOOLS) if os.path.exists(file)}
     print("  The desk stops, no longer starts with the computer, and leaves the Echo.")
     if not yes("\nGo on? [y/N] "): sys.exit("\nNothing was changed.")
     for file, new in files.values(): new is None or write(file, new)
@@ -1666,7 +1678,7 @@ if __name__ == "__main__":
     ap.add_argument("command", nargs="?", default="run", choices=["run", "connect", "remove", "say", "ask", "work", "try"])
     ap.add_argument("what", nargs="*", help="connect: the Echo's address, with the code of its page in DESK_CODE, where nobody else on this computer can read it. say: a sentence. ask: a question, and choices. work: the folders of projects, or off")
     ap.add_argument("--hooks", action="append", default=[], metavar="TOOL=FILE", help="connect, remove: another settings file for a tool's hooks, such as one project's")
-    ap.add_argument("--tool", default="claude", choices=list(TOOLS), help="work: whose agent works there (default: %(default)s)")
+    ap.add_argument("--tool", default=next(iter(TOOLS)), choices=list(TOOLS), help="work: whose agent works there (default: %(default)s)")
     ap.add_argument("--wait", type=int, metavar="SECONDS", help="ask: how long an answer is waited for (default: wait_s of the settings)")
     args = ap.parse_intermixed_args(); args.config = os.path.abspath(args.config)
     if sys.stderr is None:                                  # without a window (pythonw): what the desk tells goes into a file beside its settings

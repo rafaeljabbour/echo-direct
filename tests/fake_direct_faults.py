@@ -430,8 +430,8 @@ def reminders(port):
     told = lambda: [w[len("Here's your reminder: "):].split(".")[0] for w in echo.said() if w.startswith("Here's")]
     left = lambda: [t["text"] for t in echo.read("direct-timers.json")]
     try:
-        names = [f"thing {i}" for i in range(7)]; at = time.time() + 6 * SLOW            # (the Echo is up and asked before that, on a busy computer too)
-        echo.stop(); echo.write("direct-timers.json", json.dumps([due(9, -6 * SLOW - 1, "every day", repeat=1), *(due(i + 1, -6 * SLOW, n) for i, n in enumerate(names))])); echo.start()
+        names = [f"thing {i}" for i in range(7)]; at = time.time() + 12 * SLOW            # (the Echo is up and asked before that, on a busy computer too)
+        echo.stop(); echo.write("direct-timers.json", json.dumps([due(9, -12 * SLOW - 1, "every day", repeat=1), *(due(i + 1, -12 * SLOW, n) for i, n in enumerate(names))])); echo.start()
         echo.begin("Hello?"); assert time.time() < at; time.sleep(at + 2.5 - time.time()); assert not told() and len(left()) == 8, (told(), left())
         yield "due while a question is answered: they wait, and are still saved"
         echo.stop(signal.SIGKILL); gate.set(); echo.start(); echo.until(lambda: len(told()) == 8, "all reminders", 20); echo.until(lambda: left() == ["every day"] and echo.read("direct-timers.json")[0]["due"] > time.time() + 80000, "the file, the daily one set for tomorrow")

@@ -35,7 +35,7 @@ def whole(port, echo, most, slowly):
     if os.environ.get("WAV"): wav(echo, f"{os.environ['WAV']}-{sys.argv[2]}.wav")
     worst = max([s for _, s in holes], default=0); assert worst < 0.1, holes
     yield f"no silence between them (the longest {worst * 1000:.0f} ms, each piece came {LATE * 1000:.0f} ms late), and the question at the end opens the microphone"
-    echo.until(lambda: len(echo.asked()) == 2, "the next question"); assert echo.asked()[1]["messages"][1]["content"] == answer[0], echo.asked()[1]["messages"]
+    echo.until(lambda: len(echo.counted()) == 2, "the next question"); assert echo.counted()[1]["messages"][1]["content"] == answer[0], echo.counted()[1]["messages"]
     yield "all of it was heard, and counts as said"
 
 
@@ -78,9 +78,10 @@ def small(port):
         words = echo.said()[-1]
         if len(words) > 200: return give(h, json.dumps({"error": {"message": "input must be at most 200 characters"}}).encode(), 400)
         took.append(words); give(h, tone(0.1))
+    got = lambda: echo.once(took)
     try:
-        echo.voice = voice; echo.ask("A short one."); echo.until(lambda: " ".join(took) == answer, "all of it"); assert all(p[-1] == "." for p in took) and len(took) < 8, took
-        took.clear(); echo.idle(); echo.ask("Again."); echo.until(lambda: " ".join(took) == answer, "all of it"); assert len(echo.said()) == len(took), "it was refused again"
+        echo.voice = voice; echo.ask("A short one."); echo.until(lambda: " ".join(got()) == answer, "all of it"); assert all(p[-1] == "." for p in took) and len(got()) < 8, took
+        took.clear(); echo.idle(); echo.ask("Again."); echo.until(lambda: " ".join(got()) == answer, "all of it"); assert len(echo.said()) == len(got()), "it was refused again"
         yield "it says so, once, and gets less"
         echo.conf["speak"]["url"] = echo.at("other"); echo.configure(); echo.voice = lambda h: give(h, tone(0.1)); echo.idle(); echo.ask("Once more.")
         time.sleep(1); assert echo.said() == [answer], [len(p) for p in echo.said()]

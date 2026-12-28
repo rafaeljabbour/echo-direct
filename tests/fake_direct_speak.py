@@ -6,7 +6,7 @@ they run at the same time: `fake_direct_speak.py [scene ...]`."""
 import array, asyncio, base64, json, math, os, re, signal, sys, threading, time
 from aiohttp import WSMsgType, web
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from fake_direct_faults import CLOUD, ROOT, Echo, now, play, text, use
+from fake_direct_faults import CLOUD, DROPPED, ROOT, Echo, now, play, text, use, Script
 from webclient import asked_of
 
 CATALOG = json.load(open(f"{ROOT}/catalog.json"))["services"]["openai"]; HEARS, SAYS, VOICE = CATALOG["listen"]["model"], CATALOG["speak"]["model"], CATALOG["speak"]["voice"]
@@ -16,6 +16,18 @@ READ = "Read this text aloud word for word, exactly as written, in its language,
 
 
 LISTS = ("keywords[]", "keyterms")       # fields of a form that come more than once
+
+
+class Steps(list):
+    """What a pretend voice does, a step for each text it is asked to say, then as usual.  A text that a dropped answer had asked for, asked once more, gets the
+    same step, and uses up nothing"""
+    words, drops = None, 0
+    def take(self, echo, words, usual):
+        drops = echo.log().count(DROPPED)
+        if words != self.words or drops == self.drops: self.step = self.pop(0) if self else usual
+        self.words, self.drops = words, drops
+        return self.step
+    def __setitem__(self, at, steps): super().__setitem__(at, steps); self.words = None
 
 
 class Service:
@@ -34,7 +46,7 @@ class OpenAI(Service):
     """The service, for ECHO.  models: {id: its last day or None}; what it can hear and say with, and the voices; script: what it does with
     the next texts instead of saying them, a function of the session each"""
     def __init__(self, key="K-openai-1"):
-        self.key, self.echo, self.sessions, self.script, self.lists = key, None, [], [], 0
+        self.key, self.echo, self.sessions, self.script, self.lists = key, None, [], Steps(), 0
         self.models, self.hears, self.says, self.voices, self.older = {HEARS: None, SAYS: None, "gpt-6-mini": None}, {HEARS}, {SAYS}, set(CATALOG["speak"]["voices"]), set()
         self.voice, self.refuse, self.list_status = tone(0.25), None, 200; self.list_s = 0
         self.serve([web.get("/v1/realtime", self.realtime), web.get("/v1/models", self.list), web.post("/v1/audio/transcriptions", self.hear), web.post("/v1/audio/speech", self.old)])
@@ -80,7 +92,7 @@ class Session:
             elif j["type"] == "response.create":
                 words = j["response"]["instructions"]; assert words.startswith(READ), words
                 self.texts.append(words[len(READ):]); s.echo.seen.append(("said", "openai", {"input": words[len(READ):]}, now()))
-                asyncio.create_task(self.do(s.script.pop(0) if s.script else lambda x: x.speak(s.voice)))
+                asyncio.create_task(self.do(s.script.take(s.echo, words[len(READ):], lambda x: x.speak(s.voice))))
         self.code = self.ws.close_code
     async def do(self, what):
         try: await what(self)
@@ -118,7 +130,7 @@ def says(port):
             await x.sound(rest); await x.done()
         s.script[:] = [slowly]; gate.set(); heard(echo, first[:9600], "the first sound, before there is more"); more.set(); heard(echo, first + rest, "all of it in order")
         yield "the first sound does not wait for the rest, and all of it is played in order"
-        [x] = s.sessions; pcm = {"type": "audio/pcm", "rate": 24000}
+        *other, x = s.sessions; assert len(other) <= echo.log().count(DROPPED), s.sessions; pcm = {"type": "audio/pcm", "rate": 24000}
         assert x.got == [{"type": "session.update", "session": {"type": "realtime", "output_modalities": ["audio"], "audio": {"input": {"turn_detection": None}, "output": {"format": pcm, "voice": VOICE}}}},
                          {"type": "response.create", "response": {"conversation": "none", "input": [], "instructions": READ + "It is \"4\". Easy."}}] and x.model == SAYS, x.got
         echo.until(lambda: x.code == 1000, "the end of the connection"); f = next(i[2] for i in echo.seen if i[0] == "heard"); assert f["model"] == HEARS and f["languages[]"] == "de" and "language" not in f, f
@@ -153,7 +165,7 @@ def cut(port):
         echo.words = "Chat, hello."; echo.seen.clear(); echo.room(True); echo.proc.send_signal(signal.SIGUSR1); echo.until(lambda: echo.said(), "what is said of the conversation"); echo.room(False)
         assert len(s.sessions) == n + 1 and "can't reach ChatGPT" in echo.said()[0], echo.said()
         yield "a live conversation: none is made for it, only for what is said when it does not come about"
-        echo.brain = lambda service, j: (529, {"error": {"type": "overloaded_error", "message": "Overloaded"}}); n = len(s.sessions); _, words = echo.ask("Hello?"); assert "having trouble" in words and len(s.sessions) == n + 1
+        echo.brain = lambda service, j: (529, {"error": {"type": "overloaded_error", "message": "Overloaded"}}); n = len(s.sessions); _, words = echo.ask("Hello?"); assert "having trouble" in words and n < len(s.sessions) <= n + 1 + echo.log()[echo.since:].count(DROPPED)      # (a dropped answer had one too)
         yield "no answer from the AI: the reason is said over the connection that was ready"
     except BaseException: print(echo.log()[-3000:]); raise
     finally: gate.set(); echo.proc.kill()
@@ -194,7 +206,7 @@ def broken(port):
 def names(port):
     """What a model or a voice is called is the service's to say: a new one works by its name, one that is gone silences nobody"""
     s, echo = scene(port, conf={"listen": {"model": "hear-old", "language": "en"}, "speak": {"model": "say-old", "voice": "victor"}}); at = lambda: s.sessions[-1].got[0]["session"]["audio"]["output"].get("voice")
-    def ask(words="Hello?"): n = len(s.sessions); echo.ask(words); heard(echo, s.voice); return [x.model for x in s.sessions[n:]], [i[2]["model"] for i in echo.seen if i[0] == "heard"]
+    def ask(words="Hello?"): n = len(s.sessions); echo.ask(words); heard(echo, s.voice); return echo.once([x.model for x in s.sessions[n:]]), echo.once([i[2]["model"] for i in echo.seen if i[0] == "heard"])
     try:
         s.models |= {"say-old": None, "hear-old": None}; said, was = ask(); assert said[0] == "say-old" and said[-1] == SAYS and at() == VOICE and was == ["hear-old", HEARS], (said, was)
         yield "settings from before: the service has neither the models nor the voice any more, and the Echo hears and speaks all the same"
@@ -227,7 +239,7 @@ def told(port):
     try:
         echo.ask("Hello?"); assert keywords() == [["Haiku", "my b friend /b", "Nyx"]], keywords()
         yield "the names of the AIs, each once, without what the service would refuse the whole request for"
-        script = [use("lists", do="add", list="Lidl", items=["oat milk"])]; echo.brain = lambda service, j: script.pop(0) if script else text("Fine."); echo.ask("Put oat milk on the Lidl list."); echo.ask("Hello?")
+        script = Script(); script[:] = [use("lists", do="add", list="Lidl", items=["oat milk"])]; echo.brain = script; echo.ask("Put oat milk on the Lidl list."); echo.ask("Hello?")
         assert keywords() == [["Haiku", "Lidl", "my b friend /b", "Nyx"]], keywords(); yield "a list's name from the next question on, and not what is on it"
         s.older.add("ear-1"); echo.conf["listen"] = {"model": "ear-1", "language": "en"}; echo.configure(); echo.ask("Hello?"); f = [i[2] for i in echo.seen if i[0] == "heard"]
         assert "keywords[]" in f[0] and "keywords[]" not in f[-1] and f[-1]["language"] == "en" and len(f) == 3, f; echo.ask("Hello?"); [f] = [i[2] for i in echo.seen if i[0] == "heard"]; assert "keywords[]" not in f and f["language"] == "en", f
@@ -244,7 +256,7 @@ def told(port):
 def voices(port):
     """Each AI may have a voice of its own, at each service that speaks"""
     s, echo = scene(port); s.voices |= {"zoe", "max"}; A, B = echo.conf["routes"][:1], {"title": "Second", "names": ["second"], "api": "anthropic", "url": echo.conf["routes"][0]["url"], "model": "m2"}
-    at = lambda: [x.got[0]["session"]["audio"]["output"].get("voice") for x in s.sessions[n:]]; echo.conf["routes"].append(B); A[0]["voices"] = {s.url: "zoe"}; echo.conf["speak"]["voice"] = "max"; echo.configure()
+    at = lambda: echo.once([x.got[0]["session"]["audio"]["output"].get("voice") for x in s.sessions[n:]]); echo.conf["routes"].append(B); A[0]["voices"] = {s.url: "zoe"}; echo.conf["speak"]["voice"] = "max"; echo.configure()
     def ask(words): nonlocal n; n = len(s.sessions); echo.ask(words); echo.until(lambda: len(s.sessions) > n and s.sessions[-1].texts, "the answer"); return at()
     n = 0
     try:
@@ -260,7 +272,7 @@ def voices(port):
         d = echo.page(); assert sorted(d["voices_gone"]) == [[s.url, "kim"], [s.url, "zoe"]], d["voices_gone"]
         yield "two AIs whose voices are both gone: each is found out once, not again at every change of AI"
         B["voices"] = {s.url: "max", echo.at("tts"): "second-9"}; echo.conf["listen"] = {"url": echo.at("stt"), "key": "K"}; echo.conf["speak"] = {"backup": {"url": echo.at("tts"), "key": "K-tts", "voice": "usual-9"}}; echo.configure(); s.off(); echo.again()
-        said = lambda words: (echo.ask(words), [i[2]["voice"] for i in echo.seen if i[0] == "said" and i[1] == "tts"])[1]
+        said = lambda words: (echo.ask(words), echo.once([i[2]["voice"] for i in echo.seen if i[0] == "said" and i[1] == "tts"]))[1]
         assert said("Second, hello?") == ["second-9"] and said("Hello?") == ["usual-9"], echo.seen
         yield "the second service has its own names for voices, and its own choice"
     except BaseException: print(echo.log()[-3000:]); raise
@@ -273,7 +285,7 @@ class Gemini(Service):
     the sound: a list of events, a (status, message), or a function of the response"""
     key, spell = "K-gemini-1", "languageCodes"
     def __init__(self):
-        self.asked, self.script, self.voice, self.open = [], [], tone(0.5), 0
+        self.asked, self.script, self.voice, self.open = [], Steps(), tone(0.5), 0
         self.serve([web.get("/v1beta/models", self.list), web.post("/v1beta/openai/chat/completions", self.think), web.post("/v1beta/models/{what}", self.make)]); self.url = f"http://{CLOUD}:{self.port}/v1beta/openai"
     def no(self, status, message): return web.json_response({"error": {"code": status, "message": message, "status": "INVALID_ARGUMENT"}}, status=status)
     async def list(self, req): return web.json_response({"models": [{"name": f"models/{m}", "supportedGenerationMethods": ["generateContent"]} for m in ("gemini-helium", GEMINI["listen"]["model"], GEMINI["speak"]["model"])]})
@@ -290,7 +302,7 @@ class Gemini(Service):
             return web.json_response({"candidates": [{"content": {"role": "model", **({"parts": [{"text": self.echo.words}]} if self.echo.words else {})}, "finishReason": "STOP"}], "usageMetadata": {"totalTokenCount": 9}})
         voice = conf.get("speechConfig", {}).get("voiceConfig", {}).get("prebuiltVoiceConfig", {}).get("voiceName", "Kore"); assert conf["responseModalities"] == ["AUDIO"]
         if voice not in GEMINI["speak"]["voices"]: return self.no(400, f"No matching speaker voice found for name: {voice}")
-        self.echo.seen.append(("said", "gemini", {"input": part["text"], "voice": voice}, now())); what = self.script.pop(0) if self.script else self.sound(self.voice)
+        self.echo.seen.append(("said", "gemini", {"input": part["text"], "voice": voice}, now())); what = self.script.take(self.echo, part["text"], self.sound(self.voice))
         if type(what) is tuple: return self.no(*what)
         r = web.StreamResponse(headers={"Content-Type": "text/event-stream"}); await r.prepare(req); self.open += 1
         try:
@@ -313,7 +325,7 @@ def gemini(port):
     second = lambda: [i[2]["input"] for i in echo.seen if i[0] == "said" and i[1] == "tts"]; models = lambda: [m for m, _ in s.asked]
     try:
         asked, words = echo.ask("Was ist zwei plus zwei?"); heard(echo, s.voice); [h] = [i[2] for i in echo.seen if i[0] == "heard"]; w = h["wav"]
-        assert asked[0]["messages"][-1]["content"] == "Was ist zwei plus zwei?" and words == "It is \"4\". Easy." and models() == [GEMINI["listen"]["model"], GEMINI["speak"]["model"]], (asked[0]["messages"], words, s.asked)
+        assert asked[0]["messages"][-1]["content"] == "Was ist zwei plus zwei?" and words == "It is \"4\". Easy." and echo.once(models()) == [GEMINI["listen"]["model"], GEMINI["speak"]["model"]], (asked[0]["messages"], words, s.asked)
         assert w[:4] == b"RIFF" and int.from_bytes(w[4:8], "little") == len(w) - 8 and int.from_bytes(w[24:28], "little") == 16000 and int.from_bytes(w[40:44], "little") == len(w) - 44 > 16000, w[:44]
         assert h["audioTranscriptionConfig"] == {"languageCodes": ["de"], "customVocabulary": ["Gemini"]} and "speechConfig" not in s.asked[1][1], s.asked
         yield "one key: heard in the language that is set, thought, and said word for word with the service's usual voice"
@@ -386,7 +398,7 @@ class ElevenLabs(Service):
 def elevenlabs(port):
     """ElevenLabs hears and speaks, another service thinks"""
     s = ElevenLabs(); echo = Echo(port, lambda service, j: text("It is \"4\".\nEasy."), HASSMIC_ELEVENLABS=s.url); s.echo = echo; at = {"url": s.url}; usual = ELEVEN["speak"]
-    echo.conf.update(listen={**at, "language": "de"}, speak=at, keys=[{**at, "key": s.key}, {"url": echo.at("claude"), "key": "K-claude"}, {"url": echo.at("tts"), "key": "K-tts"}]); echo.configure(); said = lambda: [x for x in s.asked if x[0] != "voices"]
+    echo.conf.update(listen={**at, "language": "de"}, speak=at, keys=[{**at, "key": s.key}, {"url": echo.at("claude"), "key": "K-claude"}, {"url": echo.at("tts"), "key": "K-tts"}]); echo.configure(); said = lambda: echo.once([x for x in s.asked if x[0] != "voices"])
     try:
         s.gate = threading.Event(); echo.begin("Was ist zwei plus zwei?"); heard(echo, s.voice[:9600], "the first sound, before there is more"); s.gate.set(); heard(echo, s.voice)
         [h] = [i[2] for i in echo.seen if i[0] == "heard"]; assert echo.said() == ["It is \"4\". Easy."] and said() == [(usual["model"], usual["voice"])], (echo.said(), s.asked)
@@ -419,15 +431,15 @@ def pitch(pcm, rate=24000):
 
 def speed(port):
     """One speed for the voice (direct_speed.c), by voice and on the page"""
-    s, echo = scene(port); s.voice = tone(2); whole = len(s.voice); script = []
-    echo.brain = lambda service, j: script.pop(0) if script else text("Fine.")
+    s, echo = scene(port); s.voice = tone(2); whole = len(s.voice); script = Script()
+    echo.brain = script
     def length(words="Hello?"):
         """how long the answer to WORDS was heard, by what it was; its pitch is the voice's"""
         n = len(played(echo)); echo.ask(words); last = [0, now()]
         def still(): m = len(played(echo)); last[:] = last if m == last[0] else [m, now()]; return m > n and now() - last[1] > 0.5
         echo.until(still, "the end of the answer"); pcm = played(echo)[n:]; assert abs(pitch(pcm) - 400) < 8, pitch(pcm); return len(pcm) / whole
     def tell(**how):
-        script[:] = [use("set_speed", **how), text("Fine.")]; x = length("Another speed."); return json.loads(echo.asked()[1]["messages"][-1]["content"][0]["content"]), x
+        script[:] = [use("set_speed", **how), text("Fine.")]; x = length("Another speed."); return json.loads(echo.counted()[1]["messages"][-1]["content"][0]["content"]), x
     near = lambda x, percent: abs(x - 100 / percent) < 0.03
     try:
         n = len(played(echo)); assert near(length(), 100) and played(echo)[n:] == s.voice; yield "as it was spoken: not a sample is changed"

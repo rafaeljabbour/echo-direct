@@ -108,6 +108,9 @@ def told(body):                                             # what a tool answer
     last = json.loads(body)["messages"][-1]["content"]; return last[0]["content"] if isinstance(last, list) and last[0]["type"] == "tool_result" else None
 
 
+ran = lambda s: s[1] == "messages" and told(s[2]) is not None and "the user interrupted" not in told(s[2])      # a request with what a tool did (a dropped answer's did not run)
+
+
 class Web(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.0"
     def log_message(self, *a): pass
@@ -263,7 +266,7 @@ class Echo:
         seen.clear(); said[0] = words; open(self.f("play"), "wb").close()
         script["claude"] = {"content": [{"type": "tool_use", "id": "t1", "name": name, "input": args}], "stop_reason": "tool_use"}
         self.p.send_signal(signal.SIGUSR1)
-        two = until(lambda: [s[2] for s in seen if s[1] == "messages" and told(s[2])], f"the tool's answer to {words!r}", 25)
+        two = until(lambda: [s[2] for s in seen if ran(s)], f"the tool's answer to {words!r}", 25)
         assert "radio" in [t["name"] for t in json.loads(two[0])["tools"]]
         if wait: until(lambda: os.path.getsize(self.f("play")) >= len(SPEECH), "the reply")
         return json.loads(told(two[0]))
@@ -297,7 +300,7 @@ def voice(e):
     def once(**args):                                       # the AI's words come with the call: what is said, and how often it was asked
         seen.clear(); said[0] = "Play it."; open(e.f("play"), "wb").close(); script["claude"] = {"content": [{"type": "tool_use", "id": "t1", "name": "radio", "input": {**args, "answer": "As you wish."}}], "stop_reason": "tool_use"}
         e.p.send_signal(signal.SIGUSR1); until(lambda: os.path.getsize(e.f("play")) >= len(SPEECH), "the reply", 25)
-        return next(json.loads(s[2])["input"] for s in seen if s[1] == "audio/speech") == "As you wish.", 1 + sum(s[1] == "messages" and told(s[2]) is not None for s in seen)
+        return next(json.loads(s[2])["input"] for s in seen if s[1] == "audio/speech") == "As you wish.", 1 + sum(map(ran, seen))
     assert once(action="play", search="CBC Radio One Toronto", kind="name") == (True, 1) and once(action="play", search="CBC Radio One", kind="name") == once(action="play", search="jazz", kind="genre") == (False, 2) and once(action="stop") == (True, 1)
     until(lambda: not listening, "it stopped"); print("ok   the station that was named, or a stop: the AI's words for it are said at once; another station: it is told which")
     print("ok   stop, the action button, the music tool and a spoken \"stop\"; stopped, there is no connection")

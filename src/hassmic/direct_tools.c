@@ -305,9 +305,11 @@ static void set_volume(struct tool_call *c)
     pthread_mutex_lock(&core_lock);
     const int was = core_volume(), v = (int)(p + 0.5), to = sign ? was + sign * v : v;
     const int stays = settings_volume_until(to < 0 ? 0 : to > 100 ? 100 : to, until), now = core_volume(); if (now != was) volume_was = was;
-    volume_tenths = tenths; until = settings_volume_end();
+    volume_tenths = tenths; until = settings_volume_end(); const int muted = core_muted();
     pthread_mutex_unlock(&core_lock);
-    puts_(b, "{"); volume_put(b, now, was, tenths, until); if (stays) puts_(b, ",\"note\":\"it does not go back by itself: this is the volume of a Bluetooth speaker\""); puts_(b, "}"); c->as_asked = now == to && asked && !stays;
+    puts_(b, "{"); volume_put(b, now, was, tenths, until); if (stays) puts_(b, ",\"note\":\"it does not go back by itself: this is the volume of a Bluetooth speaker\"");
+    if (!now) putf(b, ",\"microphone\":\"%s\"", muted ? "off" : "on");       /* "mute" may have meant that: the AI is asked again, to say it */
+    puts_(b, "}"); c->as_asked = now && now == to && asked && !stays;
 }
 static void music(struct tool_call *c)
 {

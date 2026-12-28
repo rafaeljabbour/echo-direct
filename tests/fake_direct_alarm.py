@@ -498,6 +498,8 @@ def until(port):
         yield "asked for again without an end: for good"
         told, n, _ = e.until_then(seconds=4); assert n == 2 and told["was"] == 8 and told["goes_back_at"], told; e.until_then(2, seconds=7); e.stays(20, 4); e.back(80)
         yield "another volume and another end: back to what it was before the first"
+        told, n, words = e.until_then(0, answer="Muted."); assert told["microphone"] == "on" and n == 2 and words == "Fine.", (told, n, words); e.set(volume=80)
+        yield "at 0 the AI is told whether the microphone listens, before anything is said of it"
         told = e.until_then(at="2021-01-01T07:00")[0]; assert "over already" in told["error"] and e.vol() == 80, told
         far = time.localtime(time.time() + 3 * 86400); told, n, _ = e.until_then(at=time.strftime("%Y-%m-%dT07:00", far), answer="Until then."); assert n == 2 and told["goes_back_at"].endswith(time.strftime("%Y-%m-%d 07:00", far)), told
         yield "an end that is over: nothing is done; one days off: the AI is told which day that is"

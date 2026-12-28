@@ -2,6 +2,11 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-27 — "Mute", and the microphone
+
+- **After "mute" your AI knows whether the microphone still listens**, and can say so. It does: "mute" turns the sound off, not the microphone. That is the button on the Echo, or **Mute** on the page. The answer comes a moment later than before, as the AI is asked once more.
+- Tried with pretend services, not with a real AI.
+
 ## 2026-12-27 — A timer is heard at volume 0
 
 - **Turned down to nothing, the Echo still rings your timer**, low, at 20. Until now it ended in silence, unless timers had a volume of their own. Nothing else gets louder, and afterwards the volume is what it was.

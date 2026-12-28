@@ -58,7 +58,8 @@ while the voice speaks. A server that answers at once although a stream was aske
 
 **How the speaker is, with each question.** An AI believes its own older words more than its instructions: after somebody had turned the volume by hand, "set it to 30" was answered "it is already at 30". So the question that is asked now, and no later one,
 has a second part after the user's words: "(The speaker as of now: volume 70 percent, nothing plays.)" (`tools_now()`, `direct_tools.c`). It asks each part that has a state for a few words, never a name from outside; a new one adds its own there. It is made once for a question and stays the
-same through its tools' rounds. A service whose messages are one string (`words` in `ai.h` is not set) gets it on a new line. A live conversation, whose questions are sound, is told when it begins and whenever it changes ([Live conversations inside](live.md#how-the-speaker-is)).
+same through its tools' rounds. A service whose messages are one string (`words` in `ai.h` is not set) gets it on a new line. What a connected program had asked aloud and still waits for is told there, too (`now_asked()`, `direct_now.c`): by which program and of what kind, not what.
+Only the Echo that the program is connected to knows of it, as only that one has its tools. A live conversation, whose questions are sound, is told all of it when it begins and whenever it changes ([Live conversations inside](live.md#how-the-speaker-is)).
 
 **Done, and said, in one request.** An AI that uses a tool is asked again with what came of it, and that second request was a good part of the wait. A tool that only does something (`says` in the list of
 [`direct_tools.c`](../src/hassmic/direct_tools.c)) has one more argument for a question's AI, `answer`: what to say once it is done, empty where the AI cannot know it yet (it has to write one: an argument that may be left out was). The tool runs first. Where it did just what it was asked, and tells
@@ -170,6 +171,9 @@ them and ask again. An answer without the right `Echo-Proof` is not the Echo's, 
 - may send `notifications/now` with `{"waits": ["shop"], "works": ["blog"]}`, the names of what waits for the user and what works, whenever
   that changes: an Echo with a screen shows it [on its clock](wiki/Coding-agents.md#on-the-clock-of-an-echo-show). The Echo forgets it when the program
   was away, so send it anew whenever `tools/list` is asked for. An older Echo ignores it.
+  Beside them, `"asked": [{"kind": "permission", "ago": 3, "for": 87}]` is what it had the Echo ask aloud and still waits for: `permission`, `choice`, `answer` (in words) or `task` (whether one shall start),
+  how many seconds ago, and for how many more. An AI is told of it with each question by voice, so that it knows what "don't let it" is about. Send all that waits, and send it anew once something was answered or withdrawn; after `for` it ends by itself.
+  Send it only after `say` said yes: a program that had nothing said is not believed. What is left out of the note stays as it was.
 - may use the Echo's own tools the same way, `tools/call` with `say` for one.
 
 While it waits, the page shows it as there. A request that is not answered within some seconds is given up. At most four programs.

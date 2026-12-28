@@ -10,16 +10,26 @@ What changed for people using the Echo, newest first. Details and measurements a
 - **The list of Echos is up to date.** Others have the Echo Dot 3 with C78MP8, the Echo Pop and the Dots 4 and 5 with a clock running, though not with Echo Direct yet. One Echo Dot 2 with a bootloader from 2022 did not unlock.
 - **The setup shows the address of the download for the Echo Shows, too**, and no longer waits for a "white ring" on an Echo with a screen.
 - Tried with a pretend Echo and dry runs of the setup, not on a real Echo.
+
 ## 2026-12-28 — A live conversation knows it, too, when you turn the volume by hand
 
 - **Talking live, "set the volume to 30" should set it, also after you turned it by hand.** With Gemini and with OpenAI the AI is now told how the speaker is when the conversation begins, and again when that changes: the volume, whether something plays or rings, and Do not disturb. No names of stations or songs.
 - It is told without being asked anything, so it should not speak up because of it. Gemini would break off its answer for such a message, so there it waits until the answer is over.
 - Tried with pretend services only, not yet with the real ones and not on an Echo.
+
 ## 2026-12-28 — A timer under a long story still rings
 
 - **A timer that ends while the Echo is answering or listening now rings afterwards, for its full time.** Its time ran while the sound waited, so it could run out before it was ever heard: a short timer under a long answer made no sound at all.
 - **Going on talking after a pause no longer costs a request to the AI for nothing.** When the answer begun at the pause wanted to do something, such as set a timer, the AI was asked once more about it, though nobody would hear what it said. Nothing was done then, and nothing is now. The same after the button during a second tool.
 - Tried with a pretend AI and a pretend Echo, not on a real Echo.
+
+## 2026-12-28 — "No, don't let it do that"
+
+- **You can answer your coding agents the way you talk.** After "shop wants to run npm test" the AI did not know that anything had been asked, and took "no, don't let it do that" for the music. Now it is told that a connected computer had the Echo ask something and still waits: for a permission, a choice, words, or whether a task shall start. Not what was asked, and not the number.
+- **"Tell blog to use Postgres" answers blog when it has asked you something in words.** Until now it could become a new task, with a number to say. Nothing else got easier: a permission, a choice and a task still need their number.
+- **Shorter answers about your agents.** "Don't tell me about the agents for ten minutes" took 21 seconds to confirm. You hear what is so now and until when; the rest when you ask.
+- Another Echo than the one your computer is connected to does not know of open questions yet.
+- Counted without a real agent: 25 requests about coding agents are now among the everyday ones (`tests/everyday.py`).
 
 ## 2026-12-28 — "The limit is over. The agents in shop and blog have not gone on."
 

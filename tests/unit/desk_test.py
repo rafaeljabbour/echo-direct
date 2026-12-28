@@ -214,7 +214,7 @@ def a_task_goes_to_its_folder(r):
     client, server = r.folder("client", "app"), r.folder("server", "app"); r.settings(client); r.begins("s", server); r.sessions(("s", server, "busy"))
     said, bad = r.says("work", project="app", task="delete the login page"); assert bad and said == "2 projects are called app: client app, server app. Ask the user which one is meant." and not r.said, said
     assert r.says("work", project="server app", task="delete it") == ("No such project. The user listed: client app", True) and [t for t in r.desk.tools() if t["name"] == "work"][0]["inputSchema"]["properties"]["project"]["enum"] == ["client app"]
-    r.says("work", project="Client App", task="delete the login page"); assert r.says("answer", decision="allow", number=r.number("For a new agent in client app, I understood: delete the login page"))[0] == "Started: the agent in client app. The speaker says when it is done."
+    r.says("work", project="Client App", task="delete the login page"); assert r.says("answer", decision="allow", number=r.number("For a new agent in client app, I understood: delete the login page"))[0] == "Started: the agent in client app."
     assert os.path.realpath(r.started()["cwd"]) == client and r.stops("s", server) == {}; r.hears("The agent in client app is done."); r.hears("The agent in server app is done.")
 
 
@@ -365,7 +365,7 @@ SERVER, HELPER, LOOP = {"id": "1", "type": "shell", "status": "running", "comman
 def done_though_something_runs(r):
     """what an agent left running does not make it work: it is done for now, once, holds nobody up, and a task given then does not wait for a stop that is over"""
     shop, blog = r.folder("shop"), r.folder("blog"); r.settings(shop); r.begins("a", shop); r.stops("a", shop, "It is up.", tasks=[SERVER]); assert r.hears("shop") == "The agent in shop is done for now, and something it started still runs."
-    assert re.search(r"The agent in shop finished for now at \d\d:\d\d, and something it started still runs\. The user can ask what it said\.", r.now()[0]) and "works" not in r.now()[0], r.now()
+    assert re.search(r"The agent in shop finished for now at \d\d:\d\d, and something it started still runs\.", r.now()[0]) and "works" not in r.now()[0], r.now()
     r.says("work", project="shop", task="fix it"); r.says("answer", decision="allow", number=r.number("For the agent in shop, I understood")); assert r.started()["task"] == "fix it"; r.hears("The agent in shop is done.")
     r.begins("a", blog); r.begins("b", blog); r.stops("b", blog, tasks=[{"id": "9", "type": "teammate"}]); assert "blog" not in str(r.said); r.stops("a", blog); assert r.hears("blog") == "The 2 agents in blog are done for now, and something they started still runs."
     r.said.clear(); r.begins("a", blog); r.stops("a", blog, tasks=[SERVER, HELPER]); assert r.silent(), r.said      # (its subagent wakes it)
@@ -506,11 +506,11 @@ def done_is_not_told_but_a_question_is(r):
     shop, docs = r.folder("shop"), r.folder("docs"); login = r.worktree("shop", "login"); wish = lambda tell, **more: r.says("news", tell=tell, **more)[0]; done = lambda name: (r.begins("a", name), r.stops("a", name)); done(shop); done(docs); r.hears("shop is done"); r.hears("docs is done"); r.said.clear()
     assert "does not say when the agent in docs is done" in wish("questions", project="docs"); done(docs); done(shop); r.hears("shop"); time.sleep(0.7); assert r.said == ["The agent in shop is done."], r.said
     r.said.clear(); r.begins("a", docs); r.tells("StopFailure", "a", docs, error="rate_limit"); assert r.hears("docs") == "The agent in docs stopped: its limit is reached."
-    r.said.clear(); wish("nothing"); said = wish("all", project="docs"); assert "tells of docs by itself again" in said and "nothing by itself about any agent" in said and "the quieter one" in said, said; done(docs); assert r.silent()
+    r.said.clear(); wish("nothing"); said = wish("all", project="docs"); assert said == "That is kept, but a stronger wish still holds: The speaker says nothing by itself about any agent.", said; done(docs); assert r.silent()
     wish("questions", project="docs"); wish("all"); done(docs); r.hears("docs is done")
     r.said.clear(); r.begins("b", login); r.begins("a", shop); assert "the agent in shop, login" in wish("questions", project="shop login"); r.stops("b", login); r.stops("a", shop); assert r.hears("done") == "The agent in shop is done." and "2 agents in shop finished" in r.now()[0]
     wish("all", project="shop"); assert not r.desk.CONF["news"]
-    r.settings(shop, news=[{"project": shop, "tell": "questions"}]); r.said.clear(); r.says("work", project="shop", task="fix the test", fresh=True); assert "does not say, as the user wished, when it is done" in r.says("answer", decision="allow", number=r.number("I understood"))[0]; r.said.clear(); r.started(); assert r.silent(), r.said
+    r.settings(shop, news=[{"project": shop, "tell": "questions"}]); r.said.clear(); r.says("work", project="shop", task="fix the test", fresh=True); assert "does not say when it is done, as the user wished" in r.says("answer", decision="allow", number=r.number("I understood"))[0]; r.said.clear(); r.started(); assert r.silent(), r.said
 
 
 def one_started_by_voice_still_asks(r):

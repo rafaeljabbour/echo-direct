@@ -41,7 +41,7 @@ agent's settings it changes its own lines only, where a new version needs others
 | *"The agent in shop is done."* | Nothing works in that project any more. |
 | *"The agent in shop is done for now, and something it started still runs."* | Its turn is over, and a server or a build it started goes on. If that ends and the agent goes on with it, you hear "done" again. |
 | *"The agent in shop asks: Postgres or SQLite? Say: answer shop, and then your answer."* | The agent asked [by itself](#an-agent-that-speaks-by-itself). |
-| "Alexa, answer shop: SQLite" | The agent gets your words and goes on. |
+| "Alexa, answer shop: SQLite", or "tell shop to use SQLite" | The agent gets your words and goes on. |
 | "Alexa, what did it say?" | The Echo reads a sentence or two of what the agent wrote last. |
 | "Alexa, what are my agents doing?" | Which wait and for what, which work, which are open with nothing to do, which finished lately. An Echo Show also has a card with a row for each project. |
 | "Alexa, don't tell me about the agents for an hour" | They work on, and the Echo says nothing of them. [More](#quiet-for-a-while) |

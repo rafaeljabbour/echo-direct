@@ -2,6 +2,9 @@
  * ("shop waits for you · 2 are working": the coding agents, desk/desk.py).  A program tells names and nothing else, and when they change
  * (direct_serve.c, "notifications/now"); the words are the Echo's own, in the language spoken here (direct_own_words.h).
  *
+ * Beside that it tells what it had the speaker ask aloud and still waits for ("asked"), which an AI is told with a question by voice (tools_now): one that does not
+ * know of it took "don't let it do that" for the music.  Of that a program gives only a kind out of `kinds` and two times; the words are ours.
+ *
  * It must not say what is so no more.  So it is worth as much as the program's place at the Echo (direct_held.c): a computer that
  * sleeps or left holds none, and its names go with that.  One that comes back tells anew.  A name is a stranger's text: cut, and never more than a name */
 #include "direct_now.h"
@@ -9,14 +12,22 @@
 #include <stdio.h>
 #include <string.h>
 #include "direct_held.h"
+#include "direct_limit.h"
 #include "direct_mcp.h"
 #include "direct_own.h"
 #include "screen.h"
 
 #define NAME_LETTERS 24                     /* of a name: the words after it have to fit, too */
 
+#define ASKED 4                             /* things a program waits for at once */
+#define ASKED_S (30 * 60)                   /* the longest it does */
+
+static const struct { const char *kind, *words; } kinds[] = {
+    { "permission", "for a permission" }, { "choice", "to choose one of several answers" }, { "answer", "a question that is answered in words" }, { "task", "whether a task shall start" },
+};
+struct asked { int kind; long long at, until; };      /* kind: its place in `kinds`, and one more; 0 none */
 struct some { char first[4 * NAME_LETTERS + 4]; int n; };       /* names: how many, and the first */
-static struct told { char by[64]; struct some waits, works; } told[MCP_CONNS];
+static struct told { char by[64]; struct some waits, works; struct asked asked[ASKED]; } told[MCP_CONNS];
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;        /* before those of direct_held.c, direct_own.c and the screen */
 
 static struct told *told_by(const char *by) { for (int i = 0; i < MCP_CONNS; i++) if (!strcmp(told[i].by, by)) return &told[i]; return NULL; }      /* (lock) */
@@ -27,6 +38,15 @@ static void take(const struct json *j, int list, struct some *s)
         if (json_type(j, k) != J_STR || !json_str(j, k, name, sizeof name) || !name[0] || s->n++) continue;
         size_t n = 0; for (int letters = 0; name[n] && letters < NAME_LETTERS; letters++) do n++; while (((unsigned char)name[n] & 0xC0) == 0x80 && n < sizeof s->first - 4);
         snprintf(s->first, sizeof s->first, "%.*s%s", (int)n, name, name[n] ? "\xe2\x80\xa6" : "");
+    }
+}
+static void take_asked(const struct json *j, int list, struct asked *a)
+{
+    int n = 0; const long long now = limit_now(); memset(a, 0, ASKED * sizeof *a);
+    JSON_EACH(j, list, k) {
+        const long long ago = json_int(j, json_get(j, k, "ago"), 0), left = json_int(j, json_get(j, k, "for"), 0); int kind = 0;
+        for (size_t i = 0; i < sizeof kinds / sizeof *kinds; i++) if (json_streq(j, json_get(j, k, "kind"), kinds[i].kind)) kind = (int)i + 1;
+        if (kind && n < ASKED && ago >= 0 && ago <= ASKED_S && left > 0) a[n++] = (struct asked){ kind, now - ago * 1000, now + (left < ASKED_S ? left : ASKED_S) * 1000 };
     }
 }
 static void add(struct some *all, const struct some *s) { if (!all->n) *all = *s; else all->n += s->n; }
@@ -44,11 +64,27 @@ void now_show(void)
     pthread_mutex_unlock(&lock);
 }
 
+void now_asked(struct buf *b)
+{
+    pthread_mutex_lock(&lock);
+    for (int i = 0; i < MCP_CONNS; i++) for (int k = 0; k < ASKED; k++) {
+        const struct asked *a = &told[i].asked[k]; const long long now = limit_now();
+        if (!a->kind || now >= a->until || !held_there(told[i].by) || !held_heard(told[i].by, "", 0)) continue;      /* (what the Echo did not say, nobody was asked) */
+        const long long s = (now - a->at) / 1000, n = s < 60 ? s : s / 60;
+        putf(b, " %lld %s%s ago ", n, s < 60 ? "second" : "minute", n == 1 ? "" : "s"); put_json(b, told[i].by);
+        putf(b, " had this speaker ask the user %s, and waits for the answer.", kinds[a->kind - 1].words);
+    }
+    pthread_mutex_unlock(&lock);
+}
+
 void now_told(const char *by, const struct json *j, int params)
 {
     pthread_mutex_lock(&lock);
     struct told *t = told_by(by); if (!t) t = told_by("");
-    if (t) { snprintf(t->by, sizeof t->by, "%s", by); take(j, json_get(j, params, "waits"), &t->waits); take(j, json_get(j, params, "works"), &t->works); }
+    const int waits = json_get(j, params, "waits"), works = json_get(j, params, "works"), asked = json_get(j, params, "asked");      /* (what it leaves out is as it was) */
+    if (t) snprintf(t->by, sizeof t->by, "%s", by);
+    if (t && (waits >= 0 || works >= 0 || asked < 0)) { take(j, waits, &t->waits); take(j, works, &t->works); }
+    if (t && asked >= 0) take_asked(j, asked, t->asked);
     pthread_mutex_unlock(&lock);
     now_show();
 }

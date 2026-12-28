@@ -21,6 +21,7 @@
 #include "direct_lists.h"
 #include "direct_match.h"
 #include "direct_notes.h"
+#include "direct_now.h"
 #include "direct_past.h"
 #include "direct_peers.h"
 #include "direct_phone.h"
@@ -481,7 +482,7 @@ void tools_now(struct buf *b)
         const time_t end = settings_end(s, NULL, 0); if (end) { puts_(b, " until "); plans_clock(b, end); }
     }
     pthread_mutex_unlock(&core_lock);
-    puts_(b, ".)");
+    puts_(b, "."); now_asked(b); puts_(b, ")");
 }
 static void speaker_state(struct tool_call *c)
 {

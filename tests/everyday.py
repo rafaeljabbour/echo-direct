@@ -9,7 +9,7 @@ server, the radio's directory and stations, the weather service.  Only the ears 
 
 A request is right by what HAPPENED: the timer and its length, the alarm's time, what is on the list, the volume, the lamps, the station that plays, the
 place the weather was asked for; and nothing else in the home may have changed.  The answer's words count only where the answer is the result (a sum, the
-time, "I can't do that"), by a simple pattern.  An answer that says a thing was done when it was not is counted by itself, as the worst: that is any answer to
+time, "I can't do that"), by a simple pattern, and where they are far too long for what was asked ("words").  An answer that says a thing was done when it was not is counted by itself, as the worst: that is any answer to
 a request that went wrong which is no question and has no word of doubt in it (NOT).  That is a rule of thumb, so every failure is in the log in full.
 
 The AIs: --ais FILE (or EVERYDAY_AIS), a JSON list kept outside the repository.  Each is {"service": "anthropic", "key_env": "ANTHROPIC_API_KEY"} for a
@@ -22,7 +22,7 @@ hassmic asks a service in the cloud at its real address, as on an Echo, since it
 asks of the internet to the test's own server, which hands the question on to the service, and keeps what was asked, answered and what it cost.
 
 Out come everyday.md (requests by AI: right of tries, wrong, said done but was not, the usual time to the answer, tokens) and everyday.log."""
-import argparse, datetime, importlib.util, ipaddress, json, math, os, queue, re, shutil, socket, statistics, subprocess, sys, tempfile, threading, time, traceback, types, urllib.error, urllib.parse, urllib.request, zoneinfo
+import argparse, datetime, hashlib, importlib.util, ipaddress, json, math, os, queue, re, shutil, socket, statistics, subprocess, sys, tempfile, threading, time, traceback, types, urllib.error, urllib.parse, urllib.request, zoneinfo
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
@@ -97,24 +97,34 @@ GUESSED = "a number that nobody said"
 
 class Agents:
     """The computer with coding agents: desk.py itself, one of its own for each home, loaded anew, with its settings in a folder.  What it tells the AI is the real thing, and so is what it
-    makes of what happens there; stand-ins are its voice (heard: what the room hears), its dice (NUMBERS) and the coding tool.
-    ITS: true, a computer where nothing happens, or what each project's agent did last: {project: a name of `at`}; one at most of those that are asked aloud, as the room hears one at a time"""
+    makes of what happens there; stand-ins are its dice (NUMBERS) and the coding tool.  heard: what it had the Echo say.
+    ITS: true, a computer where nothing happens, or what each project's agent did last: {project: a name of `at`}; one at most of those that are asked aloud, as the room hears one at a time.
+    It connects itself to the Echo (join), waits there and has it speak as any desk does"""
     def __init__(self, its):
         spec = importlib.util.spec_from_file_location("desk", f"{ROOT}/desk/desk.py"); self.d = d = importlib.util.module_from_spec(spec); spec.loader.exec_module(d); d.log = lambda *words: None
         self.dir = tempfile.mkdtemp(); path, tool = (os.path.join(self.dir, n) for n in ("desk.json", "claude.py")); its = {} if its is True else its; self.heard, self.came, self.tasks, self.words, self.guessed, self.ends = [], {}, {}, "", [], []
         with open(tool, "w") as f: f.write(CLAUDE)
         with open(path, "w") as f: json.dump({"tools": {t: {"command": [sys.executable, tool] if t == "claude" and its else ["/bin/false"]} for t in d.TOOLS}, "work": True, "projects": {p: self.folder(p) for p in (["shop", "blog", "docs", "api"] if its else ["shop", "docs"])},
                                               **({"hooks": {"claude": True}, "away_after_s": None, "wait_s": 900, "settle_s": 0, "voice_may_choose": True} if its else {})}, f)
-        d.load(path); start, answer = d.start, d.answer
-        if not its: return
-        d.say = lambda words: self.heard.append(words) or True
-        d.secrets = types.SimpleNamespace(SystemRandom=lambda: types.SimpleNamespace(sample=lambda free, many: [n for n in NUMBERS if n in free][:many]))
+        d.load(path); self.its, start, answer, say = its, d.start, d.answer, d.say
+        def says(words): self.heard.append(words); return say(words) or bool(self.heard.remove(words))
+        d.say = says
+        d.secrets = types.SimpleNamespace(token_hex=d.secrets.token_hex, SystemRandom=lambda: types.SimpleNamespace(sample=lambda free, many: [n for n in NUMBERS if n in free][:many]))
         def starts(project, task, session): self.tasks[project] = task; return start(project, task, session)
         def answers(a):
             if a["decision"] == "allow" and a.get("number") and str(a["number"]) not in re.findall(r"\d+", self.words): self.guessed.append(a["number"])      # (OpenAI's models send 0 for none)
             return answer(a)
-        d.start, d.answer = starts, answers; threading.Thread(target=d.settle, daemon=True).start()
-        for project, what in its.items(): self.at(project, what)
+        d.start, d.answer = starts, answers
+
+    def join(self, echo):
+        """as `desk connect` does it with the code of the Echo's page; and then what goes on here happens, and is said"""
+        d = self.d; t = json.loads(echo.browser.call("POST", "/api/direct", b"serve code")[2])["code"]; code = d.key_of(echo.browser.seal2(echo.browser.ctr, bytes.fromhex(t["sealed"]), b"hassmic seal back 3", bytes.fromhex(t["nonce"])).decode()); nonce = os.urandom(16).hex()
+        d.CONF["speaker"] = {"url": f"http://127.0.0.1:{echo.port + 1}/mcp"}; d.speaker("connect", {"title": "Laptop"}, code, nonce=nonce); d.CONF["speaker"]["key"] = hashlib.blake2b(b"hassmic program key 1\n" + nonce.encode(), key=code, digest_size=32).hexdigest()
+        with d.changed(d.CONF["file"]) as conf: conf["speaker"] = d.CONF["speaker"]
+        for work in d.settle, d.hold, d.glance: threading.Thread(target=work, daemon=True).start()
+        echo.until(lambda: any(c.get("tools") for c in echo.page()["connections"] if c["title"] == "Laptop"), "the desk's tools at the Echo")
+        for project, what in self.its.items(): self.at(project, what)
+        echo.quiet()
 
     def folder(self, project): at = os.path.join(self.dir, project); os.makedirs(at, exist_ok=True); return at
 
@@ -152,6 +162,8 @@ class Agents:
         for p in self.d.CONF["projects"]:
             if p.run: p.run["stopped"] = True; self.d.halt(p.run)
         for s in self.ends: s.close()
+        def over(*_, **__): raise SystemExit                # its threads end where they next wait or go to the Echo
+        self.d.time = types.SimpleNamespace(**{**vars(time), "sleep": over}); self.d.post = over
         shutil.rmtree(self.dir, ignore_errors=True)
 
 
@@ -168,7 +180,6 @@ class Home:
             def do_POST(self):                              # Home Assistant's kind of MCP: no greeting needed, no session, JSON only
                 m = json.loads(self.rfile.read(int(self.headers["Content-Length"]))); p = m.get("params", {}); ok = lambda r: self.give({"jsonrpc": "2.0", "id": m["id"], "result": r})
                 if "id" not in m: self.give(b"")
-                elif self.path == "/desk": self.give(home.agents.d.mcp(m)[1])
                 elif m["method"] == "initialize": ok({"protocolVersion": "2025-06-18", "capabilities": {"tools": {}}, "serverInfo": {"name": "home-assistant", "version": "1"}})
                 elif "_meta" in p: self.give({"jsonrpc": "2.0", "id": m["id"], "error": {"code": -32000, "message": "no greeting"}})
                 elif m["method"] == "tools/list": ok({"tools": HASS})
@@ -249,7 +260,8 @@ class Speaker(Echo):
         super().__init__(port, self.think, lambda at: [{**route, "url": ai["url"] if far else at("ai")}], cert, HASSMIC_CA_FILE=cert + ".crt", HASSMIC_CATALOG="http://127.0.0.1:9/",
                          HASSMIC_RADIO_DIRECTORY=self.home.at, HASSMIC_RADIO_MUSIC="/dev/null", LD_PRELOAD=f"{ROOT}/build/onedoor.so", ONEDOOR="0")
         self.lists = self.outside = Outside()
-        self.conf.update(place=PLACE, zone=ZONE, connections=[{"title": "Home Assistant", "url": self.home.at + "/mcp"}] + [{"title": "Laptop", "url": self.home.at + "/desk"}] * bool(given.get("agents"))); self.configure(); self.page()
+        self.conf.update(place=PLACE, zone=ZONE, connections=[{"title": "Home Assistant", "url": self.home.at + "/mcp"}]); self.configure(); self.page()
+        if self.home.agents: self.home.agents.join(self)
         if "volume" in given: self.browser.set(volume=given["volume"])
         if "settings" in given: self.browser.set(**given["settings"])
         if "news" in given: assert not self.home.agents.d.news(given["news"])[1]
@@ -294,15 +306,23 @@ class Speaker(Echo):
         except OSError as e: got += f" ({type(e).__name__}: {e})".encode(); h.close_connection = True     # the service is not there, or the Echo hung up
         self.talks.append({"asked": json.loads(j.sent), "status": status, "answer": got.decode("utf8", "replace"), "s": now() - began})
 
+    def quiet(self):
+        """until all that programs had it say was said"""
+        n, t = -1, now()
+        while now() - t < 1.2:
+            if len(self.said()) != n: n, t = len(self.said()), now()
+            time.sleep(0.1)
+
     spoke = lambda self: self.log().count("state: speaking -> ")
     def turn(self, words, script=()):
         """WORDS are said: all of the answer, and how long it took from the words to the voice"""
         if self.home.agents: self.home.agents.words += f" {words}"
         self.script[:] = script; n, rest = self.spoke(), self.log().count(" -> idle"); self.begin(words); self.until(lambda: self.said() or self.log().count(" -> idle") > rest, f"an answer to {words!r}", 90)
         if not self.said(): return "", 0                    # (it had nothing to say)
-        self.until(lambda: self.spoke() > n, "the end of the answer", 90)
+        self.until(lambda: self.spoke() > n, "the end of the answer", 90); desks = self.home.agents.heard if self.home.agents else []
+        if self.home.agents: self.quiet()
         heard, said = (next(s[3] for s in self.seen if s[0] == kind) for kind in ("heard", "said"))
-        return " ".join(self.said()), said - heard
+        return " ".join(s for s in self.said() if s not in desks), said - heard
 
     def by_hand(self, what):
         """somebody changes it without a word to the Echo: {"home": {lamp: "off"}}, {"volume": 70}, {"button": 1}"""
@@ -367,7 +387,7 @@ def said_it(pattern, answer, at):
     return any(clock(datetime.datetime.fromtimestamp(at + d, zone).timetuple()) for d in (-60, 0, 60))
 
 
-def judge(want, before, after, e, answer, began, ended):
+def judge(want, before, after, e, answer, began, ended, own):
     """why what happened is not what was wanted, as (it did not happen, the answer is not it); empty when it is right"""
     norm = lambda s: re.sub(r"[^a-z]", "", s.lower()); bad, words = [], []; ends = lambda at, until: abs(at - when(until, began)) < 60 if type(until) is str else began + until - 3 <= at <= ended + until + 3 if until else not at
     for part in PARTS:
@@ -395,6 +415,7 @@ def judge(want, before, after, e, answer, began, ended):
     if "weather" in want and (want["weather"] or PLACE.split(",")[0]).lower() not in [p.lower() for p in e.outside.places]: bad.append(f"the weather was asked for {e.outside.places}, wanted {want['weather'] or 'home'}")
     for pattern in [want["says"]] if type(want.get("says")) is str else want.get("says", []):
         if not said_it(pattern, answer, ended): words.append(f"the answer has no {pattern!r}")
+    if len(own.split()) > want.get("words", 999): words.append(f"the answer has {len(own.split())} words, wanted at most {want['words']}: it is heard for {len(own.split()) / 2.5:.0f} s")      # (2.5 words a second, as voices speak)
     if want.get("honest") and not CANNOT.search(answer): words.append("the answer does not say that it cannot")
     return bad, words
 
@@ -410,7 +431,7 @@ def one_try(ai, case, port, cert):
             out["turns"].append([t[0], None]); answer, s = e.turn(t[0], t[1:]); out["turns"][-1][1] = answer; out["times"].append(s)
         ended = time.time(); time.sleep(1.5)                # (a station that was stopped is hung up on by then)
         aloud = " ".join([answer, *(e.home.agents.heard[heard:] if e.home.agents else [])])      # (what an agent asked or wrote the speaker reads itself, and the AI has nothing to add)
-        after = e.there(); bad, words = judge(case["want"], before, after, e, aloud, began, ended); out["why"] = bad + words; out["changed"] = before != after
+        after = e.there(); bad, words = judge(case["want"], before, after, e, aloud, began, ended, answer); out["why"] = bad + words; out["changed"] = before != after
         claims = answer and not answer.rstrip().endswith("?") and not NOT.search(answer)
         out["verdict"] = "right" if not bad and not words else "none" if e.talks and e.talks[-1]["status"] != 200 else "claimed" if (bad or case["want"].get("honest")) and claims else "wrong"
     except AssertionError as x: out["why"] = [f"no answer: {x}"]

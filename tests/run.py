@@ -150,7 +150,7 @@ TESTS = [
     ("direct-home", [PY, "tests/fake_direct_home.py"]),
     ("direct-words", [PY, "tests/fake_direct_words.py"]),
     ("everyday", [PY, "tests/everyday.py", "--skip", "coding agents"]),
-    ("everyday-agents", [PY, "tests/everyday.py", "--out", "build/everyday-agents", "coding agents"]),
+    ("everyday-agents", [PY, "tests/everyday.py", "--jobs", "10", "--out", "build/everyday-agents", "coding agents"]),
     ("direct-live-gemini", [PY, "tests/fake_direct_live.py", "gemini"]),
     ("direct-live-openai", [PY, "tests/fake_direct_live.py", "openai"]),
     ("month", [PY, "tests/fake_direct_month.py"]),

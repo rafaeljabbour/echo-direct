@@ -286,7 +286,7 @@ a task while it works, let it ask before it runs a command. In `~/.config/openco
   `desk.log` says when Claude Code's list could not be read. Then only agents that were started after you connected the
   computer are known. Where `claude` is on the PATH of your terminal only, put its whole path into `desk.json`:
   `"tools": {"claude": {"command": ["/path/to/claude"]}}`.
-- **You never hear "wants to run".** [Claude Code](#claude-code) and [OpenCode](#opencode) ask before nearly nothing, as they come.
+- **You never hear "wants to run".** [Claude Code](#claude-code) and [OpenCode](#opencode) ask before nearly nothing, as they come. [Codex](#which-coding-agents) may have its own reviewer.
 - **"Done" is not said.** One agent of the project still counts as working: one that waits for its subagents, or one that
   was ended hard, which counts for half an hour.
 - **A project has a longer name than before**, such as "client app". The desk knows of another folder called `app`: see [Tasks by voice](#tasks-by-voice).
@@ -299,7 +299,8 @@ a task while it works, let it ask before it runs a command. In `~/.config/openco
 
 Claude Code works: tried with the real one on Windows. Its question window also works where an app such as T3 Code shows
 it: tried in the way such apps start Claude Code, not in T3 Code itself. Codex is built from its documentation and not
-run yet; it wants you to trust the new hooks once, under `/hooks`, and does not tell the desk of its own questions.
+run yet; it wants you to trust the new hooks once, under `/hooks`, and does not tell the desk of its own questions. Where Codex's own reviewer
+decides instead of you, which can be so by default since 0.180, the Echo does not ask. To be asked, set `approvals_reviewer = "user"` in its `config.toml`.
 OpenCode works: tried with the real one, 2.6.7, in its terminal windows on Linux, with a stand-in for its AI. It is not tried on Windows or macOS, nor with its desktop app.
 A task for an agent that works is tried with the real Claude Code on Windows and with OpenCode on Linux, and for Codex built from its documentation. The
 setup is tried on Windows, Linux and inside WSL, and written but not tried on macOS.

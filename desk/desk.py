@@ -301,6 +301,23 @@ def codex_widest():
     return "its settings take the sandbox away (danger-full-access)" if re.search(r"(?m)^[^#\n]*danger-full-access", conf) else None
 
 
+def codex_reviews(j):
+    """Whether Codex's own reviewer decides what this PermissionRequest is about.  The hook comes before that one, and its input does not say so; but the session's file has a line
+    for the turn, written before the hook is started, with what is in effect: from the config, the command line, an administrator or by default.  A project that is "untrusted" has its user
+    asked all the same.  (rust-v0.180.0: core/src/tools/approvals.rs, session/turn_context.rs, ext/guardian-reviewer/src/routing.rs.)  No such line: a person is asked, as an older Codex does"""
+    turn = {}
+    try:
+        with open(j["transcript_path"], "rb") as f:
+            for x in (json.loads(line) for line in f if b'"turn_context"' in line):
+                if x["type"] == "turn_context" and x["payload"]["turn_id"] == j["turn_id"]: turn = x["payload"]
+    except (OSError, ValueError, KeyError, TypeError): pass
+    return turn.get("approvals_reviewer") in ("auto_review", "guardian_subagent") and turn.get("approval_policy") != "untrusted"
+
+
+def codex_read(j):
+    what, its = hook_read(j); return None if what and what[0] == "asks" and codex_reviews(j) else what, its
+
+
 OPENCODE = r"""// The desk's (.echo-desk): it asks for OpenCode in the room, on the Echo.  "desk remove" deletes this file, and a newer desk writes it anew
 import { spawn } from "node:child_process"
 
@@ -477,7 +494,7 @@ TOOLS = {
                                    {"PermissionRequest": lambda: CONF["wait_s"] + 30, "PostToolUse": lambda: 5, "UserPromptSubmit": lambda: 5, "Stop": lambda: 10, "StopFailure": lambda: 5, "Interrupt": lambda: 3, "SessionEnd": lambda: 3},
                                    lambda seconds: {"type": "command", "command": console(), "args": ["-I", ME, "-c", CONF["file"], "hook", "claude"], "timeout": seconds},      # (with "args" no shell is between; -I: a project's own json.py is not taken for Python's)
                                    lambda h: (h.get("args") or [])[-2:] == ["hook", "claude"] and any(str(a).endswith("desk.py") for a in h["args"]) or re.match(r"http://127\.0\.0\.1:\d+/hook/claude/", str(h.get("url", ""))), {"PostToolUse": "AskUserQuestion"})},
-    "codex": {"name": "Codex", "program": "codex", "read": hook_read, "answer": hook_answer, "more": hook_more, "line": codex_line, "widest": codex_widest,
+    "codex": {"name": "Codex", "program": "codex", "read": codex_read, "answer": hook_answer, "more": hook_more, "line": codex_line, "widest": codex_widest,
               "edits": lambda folder: 'sandbox_mode = "workspace-write" in ' + os.path.join(os.environ.get("CODEX_HOME") or os.path.expanduser("~/.codex"), "config.toml"),
               "argv": lambda session: ["exec", "--json"] + (["resume", session] if session else []) + ["-"], "then": "Codex runs a new hook only once you trust it: open /hooks there.",
               "install": Handlers(lambda: os.path.join(os.environ.get("CODEX_HOME") or os.path.expanduser("~/.codex"), "hooks.json"),

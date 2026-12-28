@@ -1129,6 +1129,8 @@ both. The Echo never goes to the computer.
   on the computer.
 - **"How much of my limit is left?"** The desk then starts `claude -p "/usage"` on the computer, in its own folder, with all hooks and MCP servers off, and reads how much of
   each limit is used and when it starts anew. That goes to the AI that answers you, and to nobody unless you ask. The desk does not read your login: Claude Code asks Anthropic itself.
+- **Whether Codex asks you or its own reviewer** stands in the file that Codex writes of the session. When Codex wants a permission, the desk looks there for that and
+  keeps nothing of it.
 - **What stands on the screen.** An Echo Show's clock shows which of these projects wait for you or work, without being asked, also on Do not
   disturb: whoever sees the screen reads the names of projects, and nothing else of the agents. For that the desk reads the
   same list once a minute while an agent waits or works, and sends the names to the Echo you connected, with a screen or

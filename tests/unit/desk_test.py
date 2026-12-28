@@ -581,7 +581,23 @@ def whether_a_voice_may_choose(r):
     assert pasted(True, "codex") == (0, None) and pasted(False) == (1, False) and pasted(True) == (0, False); os.remove(path); assert pasted(True) == (1, True) and pasted(False) == (0, True)
 
 
-SCENES = [whether_a_voice_may_choose, no_news_of_the_agents, done_is_not_told_but_a_question_is, one_started_by_voice_still_asks, a_wish_that_nobody_can_read, whose_agent_works_there, one_project_alone, an_agent_is_one_entry, who_is_here, another_agent, what_opencode_tells, the_folder_it_is_pasted_in, done_is_of_a_project, a_number_allows, a_task_starts_by_its_number, a_task_for_one_that_works, an_agent_that_went_elsewhere, a_deny_that_comes_too_late, a_worktree_is_its_repository, which_worktree, the_main_folder_is_one_too, names_of_worktrees, one_question_for_all_that_want_the_same, stopped_for_a_reason, what_did_it_say,
+def codex_has_its_own_reviewer(r):
+    """where Codex's own reviewer decides, the room hears nothing and Codex is answered at once; where its user is asked, by that turn's line in the session's file, the room is asked as ever"""
+    d = r.desk; shop = r.folder("shop"); r.settings(shop, voice_may_allow=["npm test"]); path = r.at("rollout.jsonl"); me = d.Desk.__new__(d.Desk); me.connection = r.sock[0]
+    turn = lambda id, reviewer, policy="on-request": {"timestamp": "2026-12-28T10:00:00.000Z", "type": "turn_context", "payload": {"turn_id": id, "cwd": shop, "approval_policy": policy, **({"approvals_reviewer": reviewer} if reviewer else {}), "model": "m"}}
+    said = {"timestamp": "2026-12-28T10:00:01.000Z", "type": "response_item", "payload": {"type": "message", "content": json.dumps(turn("t2", "auto_review"))}}      # (what an agent wrote is no such line)
+    def wants(*lines, file=path):
+        with open(path, "w") as f: f.write("".join(json.dumps(x) + "\n" for x in lines))
+        r.said.clear(); got = []; t = threading.Thread(target=lambda: got.append(me.agent("codex", {"hook_event_name": "PermissionRequest", "session_id": "c1", "turn_id": "t2", "cwd": shop, "transcript_path": file, "permission_mode": "default", "tool_name": "Bash", "tool_input": {"command": "npm test"}})), daemon=True); t.start()
+        until(lambda: got or r.said, "an answer or a question"); asked = bool(r.said)
+        if asked: r.says("answer", decision="deny")
+        t.join(5); assert got and (asked or got == [{}]), got; return asked
+    for policy in "on-request", {"granular": {"sandbox_approval": True, "rules": True, "mcp_elicitations": True}}: assert not wants(turn("t1", "user"), turn("t2", "auto_review", policy), said)
+    assert not wants(turn("t2", "guardian_subagent")) and wants(turn("t1", "auto_review"), turn("t2", "user"), said) and wants(turn("t2", "auto_review", "untrusted"))
+    assert wants(turn("t2", None)) and wants(turn("t1", "auto_review")) and wants(file=None) and wants(file=r.at("none.jsonl"))
+
+
+SCENES = [codex_has_its_own_reviewer, whether_a_voice_may_choose, no_news_of_the_agents, done_is_not_told_but_a_question_is, one_started_by_voice_still_asks, a_wish_that_nobody_can_read, whose_agent_works_there, one_project_alone, an_agent_is_one_entry, who_is_here, another_agent, what_opencode_tells, the_folder_it_is_pasted_in, done_is_of_a_project, a_number_allows, a_task_starts_by_its_number, a_task_for_one_that_works, an_agent_that_went_elsewhere, a_deny_that_comes_too_late, a_worktree_is_its_repository, which_worktree, the_main_folder_is_one_too, names_of_worktrees, one_question_for_all_that_want_the_same, stopped_for_a_reason, what_did_it_say,
           a_task_goes_to_its_folder, a_name_that_becomes_two, each_folder_is_asked_for_alone, names, the_list_of_projects,
           until_when, the_limit_is_over, the_limit_is_over_and_nobody_is_told, the_limit_ended_while_the_computer_slept, how_much_is_left, what_is_left_is_there_at_once, done_though_something_runs, one_that_comes_back_by_the_clock,
           two_desks_on_one_computer, the_keyboard_seen_from_inside_wsl]

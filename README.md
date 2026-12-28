@@ -3,11 +3,13 @@
 <a href="https://github.com/rafaeljabbour/echo-direct/releases/latest"><img src="docs/img/echo-direct-loop.webp" width="830" alt="Animation: an Echo on a shelf says 'The agent in shop wants to run npm test. Say: allow 47, or deny.' Somebody in the next room answers 'Alexa, allow 47', and the agent goes on"></a>
 <br><sub>An animation. [With sound, 48 seconds](https://github.com/rafaeljabbour/agents-on-alexa/releases/download/v0.1.0/agents-on-alexa.mp4)</sub>
 
-**Your coding agent asks you out loud, and you answer from the couch.** You say "Alexa", then:
+**Your coding agent tells you out loud when it is done or stuck, and you answer from the couch.**
 
-- **"What are my agents doing?"** It tells you who works, who waits for you, and who is done.
-- **"Ask shop to fix the failing test."** It says the task back, and at your "start 31" the agent goes to work. You first name [the projects](docs/wiki/Coding-agents.md#tasks-by-voice) it may do this in.
-- **It speaks up when one is stuck.** "The agent in shop wants to run npm test. Say: allow 47, or deny." You say "Alexa, allow 47".
+- **It speaks up:** "The agent in shop is done." Or that it hit its limit.
+- **"Alexa, what did it do?"** It reads you a sentence or two. "What are my agents doing?" tells of all.
+- **It asks you:** "Postgres or SQLite?" You say "Alexa, answer shop: SQLite".
+- **"Ask shop to fix the failing test."** At your "start 31" it goes to work, in [projects you name](docs/wiki/Coding-agents.md#tasks-by-voice).
+- **"Allow 47"** lets it run a command, if [it asks](docs/wiki/Coding-agents.md#claude-code).
 
 Works with Claude Code and OpenCode 2. Codex is built in, but nobody has run it yet: [tell me](https://github.com/rafaeljabbour/echo-direct/discussions) if you do. [How it works](docs/wiki/Coding-agents.md), and [a skill](https://github.com/rafaeljabbour/agents-on-alexa) that teaches your agent when to speak up.
 
@@ -92,7 +94,6 @@ Several people [have the C78MP8 running](https://github.com/Gamer92000/echo-dot-
 | "why is the sky blue?", then "Alexa, and at sunset?" | your usual AI answers, and knows what you mean |
 | "ask Gemini ...", "talk to Gemini" | another AI answers, or you just talk with it until you say "stop" |
 | "wake me at seven", "set a timer for ten minutes" | they ring without the internet too |
-| "answer shop: SQLite" | your coding agent gets your words and goes on |
 | "play some jazz radio", "play the latest Daily" | radio and podcasts, no account |
 | "drop in on the kitchen" | you talk to whoever is there |
 

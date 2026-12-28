@@ -1969,7 +1969,7 @@ def connect(args):
     said or print("  The Echo did not say its sentence: is do not disturb on?")
     away_s = CONF["away_after_s"] if os.name == "nt" or sys.platform == "darwin" or in_windows() else None      # (away)
     print("".join(f"  {TOOLS[t]['then']}\n" for t in files if TOOLS[t].get("then")) + (edits(mine_[1]) + "\n" if mine_ else "")
-          + f"\nNow start your coding agent anew, then say: \"Alexa, what are my agents doing?\"\nThe Echo speaks up by itself when an agent needs you or is done{'' if away_s is None else f', once you have been away from the keyboard for {away_s} seconds'}.\n"
+          + f"\nNow start your coding agent anew, then say: \"Alexa, what are my agents doing?\"\nThe Echo speaks up by itself{'' if away_s is None else f', once you have been away from the keyboard for {away_s} seconds'}: when an agent is done, when it stopped and why, and when it asks you something.\nThen say: \"Alexa, what did it do?\"\n"
           + f"\nTo hand over tasks by voice{', in another project' if mine_ else ''}:  {stem} work <a project's folder>\nTo take all of it off again:  {stem} remove")
 
 

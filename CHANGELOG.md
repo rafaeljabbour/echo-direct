@@ -2,6 +2,10 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-28 — You hear what your coding agent really does
+
+- **The README, the wiki and the setup now lead with what always comes**: that an agent is done, that it stopped and why, and "what did it do?". Claude Code starts in auto mode since 2.1.283 and hardly asks before a command, so "wants to run npm test" comes last. [What still asks, and how to be asked](docs/wiki/Coding-agents.md#claude-code).
+
 ## 2026-12-28 — The way ends at your coding agents, not at "why is the sky blue?"
 
 - **Once the Echo is ready, the Overview offers to connect your coding agent**, until a computer is connected or you press "Not now". The setup's last screen, the README and [the first day](docs/start.md#your-coding-agents) name that step, too.

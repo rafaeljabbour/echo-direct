@@ -1,7 +1,7 @@
 # Coding agents
 
-A coding agent such as Claude Code, Codex or OpenCode works for minutes and then waits for you. Connected to the Echo, it asks in
-the room, tells you when it is done, and takes a task from you by voice.
+A coding agent such as Claude Code, Codex or OpenCode works for minutes and then waits for you. Connected to the Echo, it tells
+you in the room when it is done or stuck, asks you there, and takes a task from you by voice.
 
 ## Setting it up
 
@@ -32,14 +32,11 @@ agent's settings it changes its own lines only, where a new version needs others
 
 | The Echo says, or you say | What happens |
 |---|---|
-| *"The agent in shop wants to run npm test. Say: allow 47, or deny."* | An agent waits for you. The number is new each time. |
-| "Alexa, allow 47" or "Alexa, deny" | It runs, this once. Or it does not, and the agent is told so. In Claude Code you can press Yes or No at the screen instead: then the Echo's question is over within seconds. |
-| *"The agent in shop wants to change a file. That waits at your screen."* | A voice may not allow this one. |
-| *"The agent in shop asks you something. That waits at your screen."* | Its question window is open, or its plan waits. A voice can answer some of them, [if you let it](#its-question-window). |
-| *"The agent in shop stopped: its limit is reached until 3:45 PM."* | It did not finish. You hear why, once for a project, and until when if Claude Code says so. |
-| *"The limit is over. The agents in shop and blog have not gone on."* | Claude Code goes on by itself after a limit, but not always. About eight minutes after the limit ends you hear once who still rests, if you are away. "What are my agents doing?" tells it, too. If the desk started anew meanwhile, it no longer knows. |
 | *"The agent in shop is done."* | Nothing works in that project any more. |
 | *"The agent in shop is done for now, and something it started still runs."* | Its turn is over, and a server or a build it started goes on. If that ends and the agent goes on with it, you hear "done" again. |
+| *"The agent in shop stopped: its limit is reached until 3:45 PM."* | It did not finish. You hear why, once for a project, and until when if Claude Code says so. |
+| *"The limit is over. The agents in shop and blog have not gone on."* | Claude Code goes on by itself after a limit, but not always. About eight minutes after the limit ends you hear once who still rests, if you are away. "What are my agents doing?" tells it, too. If the desk started anew meanwhile, it no longer knows. |
+| *"The agent in shop asks you something. That waits at your screen."* | Its question window is open, or its plan waits. A voice can answer some of them, [if you let it](#its-question-window). |
 | *"The agent in shop asks: Postgres or SQLite? Say: answer shop, and then your answer."* | The agent asked [by itself](#an-agent-that-speaks-by-itself). |
 | "Alexa, answer shop: SQLite", or "tell shop to use SQLite" | The agent gets your words and goes on. |
 | "Alexa, what did it say?" | The Echo reads a sentence or two of what the agent wrote last. |
@@ -51,6 +48,9 @@ agent's settings it changes its own lines only, where a new version needs others
 | "Alexa, start 31" | The agent of that project begins. |
 | "Alexa, tell shop to also update the README" | While its agent works: it gets that [when it stops](#a-task-for-an-agent-that-works). |
 | "Alexa, stop the agent in shop" | It ends, with what it had started. |
+| *"The agent in shop wants to run npm test. Say: allow 47, or deny."* | An agent waits for you. The number is new each time. [Claude Code](#claude-code) hardly asks this any more. |
+| "Alexa, allow 47" or "Alexa, deny" | It runs, this once. Or it does not, and the agent is told so. In Claude Code you can press Yes or No at the screen instead: then the Echo's question is over within seconds. |
+| *"The agent in shop wants to change a file. That waits at your screen."* | A voice may not allow this one. |
 
 - **You are asked in the room only while you are away**: nobody touched the keyboard or mouse for a minute. Inside WSL the
   desk asks Windows. On any other Linux it cannot tell, and always asks.
@@ -237,6 +237,17 @@ How it is protected, and what leaves the house: [Security](../SECURITY.md#coding
 
 A setting that is not in the file yet is added as a line of its own, for example `"voice_may_choose": true,`.
 
+## Claude Code
+
+**It hardly asks before a command.** Since version 2.1.283 it starts in [auto mode](https://code.claude.com/docs/en/permission-modes) in a terminal and in
+VS Code: another AI checks what it does, instead of you. So what you mostly hear is that it is done or stopped.
+
+- **What still asks:** its question window, what your own `ask` rules name, and the next command after three were blocked in a row, or 20 in all.
+  It is told to ask you fewer questions, too.
+- **You want to be asked before it runs a command?** Start it with `claude --permission-mode default`, or press Shift+Tab in it. Then you hear "wants to run npm test".
+- **You set another mode yourself?** That one stays.
+- **An agent started by voice** is not in auto mode unless your settings say so: see [Tasks by voice](#tasks-by-voice).
+
 ## OpenCode
 
 **As it comes, OpenCode asks before nearly nothing**, so you only hear that it is done or stopped. To be asked in the room, and to give it
@@ -275,7 +286,7 @@ a task while it works, let it ask before it runs a command. In `~/.config/openco
   `desk.log` says when Claude Code's list could not be read. Then only agents that were started after you connected the
   computer are known. Where `claude` is on the PATH of your terminal only, put its whole path into `desk.json`:
   `"tools": {"claude": {"command": ["/path/to/claude"]}}`.
-- **OpenCode never asks in the room.** It asks before nearly nothing until [you tell it to](#opencode).
+- **You never hear "wants to run".** [Claude Code](#claude-code) and [OpenCode](#opencode) ask before nearly nothing, as they come.
 - **"Done" is not said.** One agent of the project still counts as working: one that waits for its subagents, or one that
   was ended hard, which counts for half an hour.
 - **A project has a longer name than before**, such as "client app". The desk knows of another folder called `app`: see [Tasks by voice](#tasks-by-voice).

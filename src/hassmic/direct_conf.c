@@ -49,6 +49,7 @@ const char *service_url(const struct json *j, int obj, char *out, size_t cap)
     return out;
 }
 int at_home(int o) { char u[256]; service_url(&conf, o, u, sizeof u); return direct_home_url(u); }
+int is_proven(int o) { char u[256]; return !strncmp(service_url(&conf, o, u, sizeof u), "https://", 8); }
 
 const char *const conf_fields[] = { "title", "url", "model", "voice", "api", "effort", "language", NULL };
 const char *const part_names[] = { "listen", "speak", "ai", "live" };

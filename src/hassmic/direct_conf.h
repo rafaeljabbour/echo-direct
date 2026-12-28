@@ -40,6 +40,7 @@ int  key_at(const struct json *j, const char *url, char *out, size_t cap);      
 int  own_key(const struct json *j, const char *label, const char *url, char *out, size_t cap);      /* the key called LABEL that one entry has for itself.  Likewise */
 const char *own_label(int o, char *out, size_t cap);            /* of O's own key, "" where it uses the service's */
 int  at_home(int o);                        /* its address is in the home network */
+int  is_proven(int o);                      /* it shows a certificate, so it is the one that was set up; over plain http anybody in the network may answer for it */
 const struct ai_service *ai_of(int o);
 const struct speech_service *speech_of(int o);
 const struct model_list *model_list_of(int o);    /* where its models are listed */

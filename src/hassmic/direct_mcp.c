@@ -842,7 +842,7 @@ void mcp_run(const char *name, const struct outside *read, struct tool_call *c)
     const struct json *const j = c->j; const int a = c->a; const struct limit *const question = c->l; struct buf *const out = c->b;
     const struct lent *e = NULL; for (int i = 0; c->lent && i < c->lent->n; i++) if (!strcmp(c->lent->tool[i].ai, name)) e = &c->lent->tool[i];
     if (!e) { no(out, "", "there is no such tool", ""); return; }
-    if (read && read->any && (e->m > 1 || e->of[0] != read->from)) { no(out, "", NOT_AFTER, ""); return; }
+    if (read && read->any && (e->m > 1 || e->of[0] != read->from)) { no(out, "", NOT_NOW(read), ""); return; }
     LOGT(LOG_REQUESTS, "direct: tool %s\n", name);
     const int shared_ = e->m > 1;
     struct one *u = calloc(MCP_CONNS, sizeof *u), *did[MCP_CONNS]; char goes[64] = ""; int n = 0, m = 0, done = 0; unsigned to = 0; struct buf args = { 0 };

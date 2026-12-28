@@ -528,7 +528,7 @@ static void run_where(const char *name, struct tool_call *c)
 }
 void tools_read(struct outside *o, const struct tool_call *c)
 {
-    if (c->outside) *o = (struct outside){ 1, !o->any || o->from == c->from ? c->from : 0 };
+    if (c->outside) *o = (struct outside){ o->any ? o->any : 1, !o->any || o->from == c->from ? c->from : 0 };
 }
 static int lasts(const struct tool *t, const struct json *j, int a) { return !t->lasts || t->lasts(j, a); }
 /* 1: C has an argument that T does not, and that says something: what was meant by it is not known, so nothing is done, and the AI is told.  (ANSWER asks for nothing) */
@@ -545,11 +545,11 @@ static int stranger(const struct tool *t, struct tool_call *c)
 void tools_run(const char *name, enum tool_user u, const struct outside *read, struct tool_call *c)
 {
     const struct json *const j = c->j; const int a = c->a; struct buf *const b = c->b;
-    const struct tool *t = find(name); c->after = u == FOR_PROGRAM || (read && read->any);
+    const struct tool *t = find(name); c->after = u == FOR_PROGRAM || (read && read->any != 0);
     if (!t) { mcp_run(name, read, c); return; }
     if (!tools_have(name, u)) { put_error(b, "there is no such tool"); return; }       /* only what tools_list and mcp_list gave them */
     if (u == FOR_PROGRAM && lasts(t, j, a)) { put_error(b, "a program cannot have this done: the user sets it up, by voice or on the settings page"); return; }
-    if (c->after && lasts(t, j, a)) { put_error(b, NOT_AFTER); return; }
+    if (c->after && lasts(t, j, a)) { put_error(b, NOT_NOW(read)); return; }
     if (!stranger(t, c)) run_where(name, c);
 }
 int tools_run_asked(const char *name, struct tool_call *c)

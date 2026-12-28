@@ -7,7 +7,9 @@ What changed for people using the Echo, newest first. Details and measurements a
 - **No credit left at Claude no longer leaves the Echo without answers when ChatGPT or Gemini is set up, too.** The next AI on the page answers. You hear once who it was and why, and the AI page shows what to do. Routines are helped out as well.
 - **The questions after that do not wait for the AI that failed.** It is asked again after a minute, after ten when it has no credit or a wrong key, and at once when you change its key or press **Test**. The same ten minutes now hold for the services that listen and speak.
 - **Nothing is done twice**: once an AI has set a timer or begun to speak, no other one begins anew.
-- **What is for an AI at home stays at home**: only another one at home can answer in its place. "Ask Claude ..." asks only Claude.
+- **What is for an AI at home stays at home**: only another one at home can answer in its place. "Ask Claude ..." asks only Claude, also when you answer something it asked.
+- **Security: an AI at home that helps out over `http` keeps nothing for good and uses no connected service.** Nothing proves that it is yours, and somebody in your network could cut off the cloud to take its place. Asked for by its name it can do all.
+- **What you answer an AI at home stays there**, also when its settings were changed a moment before. That was not so until now.
 - The other AI costs what it always costs at its service. There is no new setting. [More](docs/direct.md#when-an-ai-cannot-answer).
 - Not for live conversations. Tried with pretend AIs and a pretend Echo, not on a real Echo.
 

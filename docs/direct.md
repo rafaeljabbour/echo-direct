@@ -451,10 +451,11 @@ The Echo says why, and the AI page keeps the reason. Or ask: "What is not workin
 With more than one AI set up, the next one on the page answers in its place. At the end of that answer you hear once who it was and why: "This answer came from ChatGPT. Claude has no credit left, or has reached its
 spending limit. Please check its billing page." The AI page keeps the reason until Claude works again.
 
-- **The next questions go straight to the other one.** After a minute the first AI is asked again, after ten where only you can help (no credit, a wrong key), and at once when you change its key or model, or press **Test**.
+- **The next questions go straight to the other one.** After a minute the first AI is asked again (at once, where it only did not take that one question), after ten where only you can help (no credit, a wrong key), and at once when you change its key or model, or press **Test**.
 - **Nothing is done twice.** When the first AI has done something already, such as setting a timer, or some of its answer was said, no other one begins anew.
-- **"Ask Claude ..." asks only Claude.** If it cannot answer, you hear why.
-- **What is for an AI at home never goes to one in the cloud.** An AI at home does help out one in the cloud.
+- **"Ask Claude ..." asks only Claude**, also when you answer something it asked. If it cannot answer, you hear why.
+- **What is for an AI at home never goes to one in the cloud.** An AI at home does help out one in the cloud. Over `http` it then answers, sets timers and plays music, but keeps nothing for good and uses no
+  connected service, such as Home Assistant: [nothing proves that it is yours](SECURITY.md). Say its name, or give it [a certificate](#a-server-at-home-with-its-own-certificate), and it can do all.
 - **It costs what the other AI costs**, at its own service, as if you had asked it by name. There is no switch: if you do not want an AI to help out, remove it from the page.
 - Not for live conversations. Routines are helped out, too.
 

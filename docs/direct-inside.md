@@ -63,7 +63,8 @@ Only the Echo that the program is connected to knows of it, as only that one has
 
 **Another AI in its place** (`ask_any()`, `direct_ask.c`). An AI is a service like those that listen and speak, and "which one failed lately" is one table for all of them (`down`, `direct_health.c`): a failure is marked by `health_went()`, and what is
 marked comes second. Speech has one backup; the AIs stand in for each other in the order of the settings (`ai_now()`, `ai_else()`), each at most once for a question, never from one at home to the cloud (`talk_may()`), and not when the AI was named. It goes on to the next only while the list
-of what was done is empty and nothing was said. A failed one rests for a minute, or ten for credit and a key. A speech service is known in the table by its address and key, an AI by all that its request depends on: after a change of the settings
+of what was done is empty and nothing was said. A failed one rests for a minute, or ten for credit and a key, and not at all where the trouble was about that one question (refused, no room, an odd answer). One in the cloud
+has two seconds to take the connection while another one stands by; once it did, it has its full time for the first word, as nobody can tell a slow answer from none. A speech service is known in the table by its address and key, an AI by all that its request depends on: after a change of the settings
 it is another one, and is asked at once. A computer at home is looked for while the user still speaks (`look_ahead()`). That the user was told is kept with the last result (`told`), in memory only: after a restart it is said once more.
 Nobody is told behind an answer that ends in a question, as the Echo listens then: the next answer says it.
 

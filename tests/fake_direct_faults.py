@@ -2,7 +2,7 @@
 """Direct mode when something goes wrong in the middle of a question, on build/hassmic-host against stand-ins of the services:
 what was done for it stays known, and nobody claims to know what they cannot.  Each scene has an Echo of its own, and they run at the same time:
 `fake_direct_faults.py [scene ...]`."""
-import array, hashlib, json, math, os, re, signal, ssl, subprocess, sys, tempfile, threading, time, wave
+import array, hashlib, json, math, os, re, signal, socket, ssl, subprocess, sys, tempfile, threading, time, wave
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from webclient import SLOW, Browser, asked_of, microphone, wait, wait_port
@@ -735,6 +735,10 @@ class Stand(Echo):
         self.ask(words); self.until(lambda: " ".join(self.said()).endswith(end), f"{end!r}"); self.idle()
         kept = without_dropped([s for s in self.seen if s[0] == "asked"], self.log()[self.since:], lambda s: s[2]); return [s[1] for s in kept], " ".join(self.said())
     trouble = lambda self: (lambda t: t and (t["who"], t["what"]))(self.page()["trouble"])
+    def answered(self, words="Paris."):
+        """WORDS are said to the question that an AI asked, without a wake word: who was asked, and what was said"""
+        n = len(self.seen); self.words = words; self.room(True); self.until(lambda: any(s[0] == "said" for s in self.seen[n:]) and self.log().rstrip().endswith("-> idle"), f"an answer to {words!r}"); self.room(False)
+        return {s[1] for s in self.seen[n:] if s[0] == "asked"}, " ".join(s[2]["input"] for s in self.seen[n:] if s[0] == "said")
 
 
 def another(port):
@@ -789,6 +793,55 @@ def nobody_twice(port):
     finally: echo.proc.kill()
 
 
+def meant(port):
+    """Whom the words are meant for, when an AI asked something and when it took only one question ill"""
+    echo = Stand(port, "Gemini", "Den"); ask, answered = echo.tell, echo.answered
+    try:
+        echo.does["den"] = text("Which doctor?"); echo.ask("Den, note my appointment."); assert echo.said() == ["Which doctor?"], echo.said()
+        echo.does.clear(); echo.conf["routes"][1]["key"] = "K-new"; echo.configure(); got = answered("The one for my heart."); assert got == ({"den"}, "den here."), got
+        yield "an AI at home asks, and its key is changed before the user answers: that goes to one at home all the same"
+        echo.does["den"] = text("Which doctor?"); echo.ask("Den, note my appointment."); n = len(echo.seen)
+        echo.conf["routes"].pop(1); echo.configure(); echo.words = "The one for my heart."; echo.room(True); echo.until(lambda: "there is no AI for it" in echo.log(), "that nobody gets it"); echo.room(False)
+        assert not [s for s in echo.seen[n:] if s[0] == "asked"], echo.seen[n:]
+        yield "it was removed, and there is no other at home: nobody gets it"
+        echo.order("Claude", "Gemini", claude=(400, {"error": {"type": "invalid_request_error", "message": "blocked by content filtering policy"}})); got = ask(); assert got[0][-1] == "gemini" and "didn't take that request" in got[1], got
+        echo.does.clear(); got = ask(); assert got == (["claude"], "claude here."), got
+        yield "one question is refused: the next one goes to the usual AI at once"
+        echo.order("Claude", "Gemini", claude=text("Which city?")); echo.ask("Claude, plan my day."); echo.does["claude"] = echo.POOR; got = answered(); assert got == ({"claude"}, echo.BROKE), got
+        yield "asked for by its name, it asks something and then fails: no other AI gets the answer"
+    except BaseException: print(echo.log()[-3000:]); raise
+    finally: echo.proc.kill()
+
+
+def unproven(port):
+    """An AI at home over http stands in for one over https: whoever cut that one off may be the one that answers"""
+    echo = Stand(port, "Claude", "Den"); told = []; notes = lambda: [n["text"] for n in echo.page()["notes"]]
+    def order(): echo.order("Claude", "Den"); echo.conf["routes"][0]["url"] = "https://127.0.0.1:9"; echo.configure()
+    def wants(name, **args):
+        """Den uses the tool NAME, and says what came of it into TOLD"""
+        def brain(service, j):
+            last = latest(j)["content"]
+            if type(last) is list and last[-1]["type"] == "tool_result": told.append(str(last[-1]["content"])); return text("Seen.")
+            return use(name, **args)
+        echo.brain = brain
+    try:
+        order(); wants("remember", text="The door code is 1."); got = echo.tell()[1]; assert got.startswith("Seen. This answer came from Den.") and "does not prove who you are" in told[-1] and not notes(), (got, told, notes())
+        yield "it can keep nothing"
+        wants("set_timer", seconds=600, label="egg"); echo.tell(); assert [t["text"] for t in echo.read("direct-timers.json")] == ["egg"], told
+        yield "a timer it can set"
+        echo.brain = lambda service, j: text("Which one?"); echo.ask(); wants("remember", text="The door code is 1."); n = len(told); echo.answered(); assert len(told) > n and "does not prove who you are" in told[-1] and not notes(), told
+        yield "nor by asking something first"
+        wants("remember", text="The user likes tea."); echo.ask("Den, remember that I like tea."); echo.idle(); assert notes() == ["The user likes tea."], (told, notes())
+        yield "asked for by its name it is as always"
+        full = socket.socket(); full.bind((CLOUD, 0)); full.listen(0); taken = [socket.socket() for _ in range(4)]       # (its queue is full: a connection waits, as at a service that is cut off)
+        for t in taken: t.setblocking(False); t.connect_ex(("127.0.0.1", full.getsockname()[1]))
+        echo.brain = lambda service, j: text("Fine."); echo.order("Claude", "Den"); echo.conf["routes"][0]["url"] = f"http://{CLOUD}:{full.getsockname()[1]}"; echo.configure()
+        echo.begin(); t = now(); echo.until(echo.said, "an answer"); assert now() - t < 4.5 and "can't reach Claude" in echo.said()[0], (now() - t, echo.said())
+        yield "one in the cloud that takes no connection: the next one is asked after two seconds"
+    except BaseException: print(echo.log()[-3000:]); raise
+    finally: echo.proc.kill()
+
+
 def play(scenes, first_port):
     """SCENES of the test that was started, each in a process of its own, all at the same time; or the one its command line names"""
     if len(sys.argv) == 3 and sys.argv[1] == "-1":
@@ -802,4 +855,4 @@ def play(scenes, first_port):
     print("PASS")
 
 
-if __name__ == "__main__": play([done, unsure, slow, slowly, refused, asks, clock, reminders, routines, undone, back, certificate, moved, button, heard, itself, numbers, mute, another, nobody_twice], 26300)
+if __name__ == "__main__": play([done, unsure, slow, slowly, refused, asks, clock, reminders, routines, undone, back, certificate, moved, button, heard, itself, numbers, mute, another, nobody_twice, meant, unproven], 26300)

@@ -1028,7 +1028,12 @@ question it heard too, and a routine's words. What an AI notices by itself becom
 Not covered, because the user places them: what they ask to be remembered, lists, the names of timers and alarms, reminders (all of which every AI and the speaking service may get),
 texts to the phone, what an AI at home asks a connected service, and the speech services, which hear and say every question whichever AI answers. An Echo of an older version does not
 know the mark and treats what it is told as before.
-An AI that answers in another one's place (`ai_else()`) is chosen by the same rule: one in the cloud never gets a question that was for one at home.
+An AI that answers in another one's place (`ai_else()`) is chosen by the same rule: one in the cloud never gets a question that was for one at home. The same holds for the
+answer to a question that one at home asked: when its settings changed meanwhile, another one at home gets it, or nobody.
+
+**An AI at home that is asked over `http` is not proven to be the real one.** Whoever controls your network can make the cloud unreachable, and then gets the question, the last half hour's conversation, the notes
+and the names of your lists in its place. So where such an AI answers for one with a certificate (`is_proven()`), its question begins as if it had read text from outside: it can answer, set a timer and play
+music, but keep nothing that lasts and use no connected service's tools, also when it asked something first. Asked for by its name, or as the usual AI, it can do all: you chose it then. A certificate of its own, which you trust once, proves it.
 
 **The service that hears you is told the names you may say** (`direct_known.h`): the names of your AIs, connected services, other Echos, lists, speakers and favorite stations go to it with your voice, and to nobody else for this.
 Of a service under **Connections** that is its title alone. Only a program that connected itself with a code, as the coding agents' does, can add names of its own (`_meta` of its tools, `echo-direct/names`). They are cleaned, and at most 100 are sent, every owner in turn.

@@ -154,6 +154,7 @@ int health_mark(int part, int o, int well, int s)      /* down for S seconds at 
 void health_went(int part, int o, enum trouble t)      /* how O's service did */
 {
     did_go((struct use){ part_names[part], o }, t, 0); if (t) usage_failed(part_names[part], troubles[t].id);
+    if (t == T_REFUSED || t == T_ROOM || t == T_ODD) return;        /* (that was about what it was asked, and says nothing of the next question) */
     health_mark(part, o, !t, patience(t == T_CREDIT || t == T_KEY ? UNPAID_S : FAILED_S) / 1000);
 }
 int choice_of(int part, int *then)

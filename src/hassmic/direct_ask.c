@@ -185,7 +185,7 @@ static char *use_tools(struct ai_said *s, enum tool_user who, const struct mcp_l
 {
     struct outside now = *read;             /* what they asked for at once is run alike: none of them was asked for by what another one told */
     const struct limit l = { stopper, question_end - patience(CLOUD_S) };       /* the AI has yet to say what came of it */
-    struct buf words = { 0 }; int known = 1;
+    struct buf words = { 0 }; int known = 1; ask_hurry = 0;
     for (int i = 0; i < s->n; i++) {
         struct ai_use *u = &s->use[i]; struct buf told = { 0 }; struct json args = { 0 }; const char *a = u->args[0] ? u->args : "{}";
         struct tool_call c = { .j = &args, .home = home, .lent = lent, .place = place, .l = &l, .b = &told };
@@ -239,7 +239,7 @@ static int writes(void *arg, struct buf *text)
  * goes on as long as it writes.  Out of patience with the voice, or enough said: T_NONE, and OUT is empty */
 static enum trouble ask_along(struct telling *w, const char *what, const struct ai_way *way, const char *base, const char *key, const struct buf *body, int certain, struct buf *out)
 {
-    const struct post p = { .base = base, .path = way->path, .auth = way->auth, .key = key, .headers = way->headers, .connect_s = 8 };
+    const struct post p = { .base = base, .path = way->path, .auth = way->auth, .key = key, .headers = way->headers, .connect_s = ask_hurry ? 2 : 8 };
     const long long began = limit_now(); const int most = time_for(base); struct ai_along *a = ai_along(way, &p, body); struct buf text = { 0 }; struct fault f; int sure, slow = 0, enough = 0; long silent;
     fault_said[0] = 0; if (!a) { snprintf(fault_said, sizeof fault_said, "no memory"); return T_DOWN; }
     w->writes = writes; w->writer = &(struct writing){ a, began, most };
@@ -268,7 +268,7 @@ enum trouble ask_think_as(int route, const struct names *names, void *arg)
     service_url(&conf, route, base, sizeof base); service_key(route, key, sizeof key); catalog_name(id_in_catalog(THINK, route, id), NULL, "effort", usual, sizeof usual);
     conf_str(route, "effort", usual[0] ? usual : at->effort, effort, sizeof effort);
     conf_str(0, "place", "", place, sizeof place);
-    struct outside read = { 0 };            /* by the tools of the rounds before */
+    struct outside read = { of->unproven ? UNPROVEN : 0, 0 };        /* by the tools of the rounds before */
     for (int round = 0, more = 1, anew = 1; more && round <= ROUNDS; round++) {
         if (round && stop_is(stopper)) { why = T_CUT; break; }      /* (stopped, or dropped, at its tools: nobody waits for what it would make of them) */
         struct buf b = { 0 }, out = { 0 }; struct json j = { 0 }; struct ai_said s = { 0 };
@@ -331,10 +331,10 @@ enum trouble ask_think_as(int route, const struct names *names, void *arg)
     return answer ? T_NONE : begun && (why == T_MODEL || why == T_REFUSED) ? T_DOWN : why;       /* (another model would do again what is done, or say it) */
 }
 /* (What was planned is the whole request, kept for its time.  Behind what is spoken of just then, "do it now" would be taken for something left open there) */
-char *ask_think(int route, const char *q, enum tool_user who, struct buf *did, struct telling *tell, struct goes_live *live, enum trouble *why)
+char *ask_think(int route, int unproven, const char *q, enum tool_user who, struct buf *did, struct telling *tell, struct goes_live *live, enum trouble *why)
 {
     struct buf now = { 0 }; if (who & FOR_TURN) tools_now(&now);        /* (once: what it is asked stays the same through all rounds) */
-    struct question a = { .q = q, .now = now.p, .who = who, .earlier = !(who & FOR_PLANNED), .did = did, .tell = tell };
+    struct question a = { .q = q, .now = now.p, .who = who, .earlier = !(who & FOR_PLANNED), .did = did, .tell = tell, .unproven = unproven };
     *why = with_names(THINK, route, ask_think_as, &a); buf_free(&now);
     if (live) *live = a.live;
     return a.answer;
@@ -361,19 +361,20 @@ void early_open(void)
 }
 
 /* (here for the voice's connection, which is made for the AI that is asked) */
-char *ask_any(int *route, int only, const char *q, enum tool_user who, struct buf *did, struct telling *tell, struct goes_live *live, enum trouble *why)
+char *ask_any(int *route, int only, int sure, const char *q, enum tool_user who, struct buf *did, struct telling *tell, struct goes_live *live, enum trouble *why)
 {
-    const int first = *route; int o = only ? first : ai_now(first), next, asked = 0; char name[80], said[sizeof fault_said] = ""; enum trouble t = T_NONE;
+    const int first = *route; int o = only ? first : ai_now(first), last = -1, next, asked = 0; char name[80], said[sizeof fault_said] = ""; enum trouble t = T_NONE;
     for (;; o = next) {
         conf_str(o, "title", "that AI", name, sizeof name);
         LOGT(LOG_REQUESTS, "direct: asking %s%s\n", name, o == first ? "" : " instead");
         speaker = *route = o; early_open();
-        char *a = ask_think(o, q, who, did, tell, live, why);
+        if ((next = ai_else(first, o == first ? last : o)) < 0 && !asked && o != first) next = first;
+        ask_hurry = next >= 0 && !only && !at_home(o);       /* (one at home may be slow, and whether it is there was looked for: look_ahead) */
+        char *a = ask_think(o, sure && !is_proven(o), q, who, did, tell, live, why); ask_hurry = 0;
         if (*why == T_CUT) return a;
         health_went(THINK, o, *why);
         if (a || only || did->n || did->bad || tell_began(tell)) return a;       /* (begun anew it would be done, or said, twice) */
-        if (o == first) { asked = 1; t = *why; memcpy(said, fault_said, sizeof said); health_noted(t, name); }
-        if ((next = ai_else(first, o == first ? -1 : o)) < 0 && !asked) next = first;
+        if (o != first) last = o; else { asked = 1; t = *why; memcpy(said, fault_said, sizeof said); health_noted(t, name); }
         if (next < 0) break;
         early_drop(); tell_anew(tell);
     }

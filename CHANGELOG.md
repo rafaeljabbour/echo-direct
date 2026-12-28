@@ -2,6 +2,11 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-27 — "And how bright is it now?"
+
+- **Asked again, the Echo measures again.** It could repeat the number from before, for up to half an hour: how bright it is, whether something moves, the temperature, and how the speaker itself is doing.
+- Seen on a real Echo 2; the cure was tried with a pretend one.
+
 ## 2026-12-27 — Several computers, one long conversation
 
 - **In a live conversation your words reach the computer they are meant for**, also when another one is connected, disconnected or changes its tools meanwhile. Until now such a program could get words that were for another. If it cannot be known, you are asked.

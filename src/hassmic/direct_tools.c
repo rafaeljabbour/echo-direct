@@ -76,11 +76,12 @@ static int of_a_routine(const struct json *j, int a) { char kind[12]; return (js
 /* A volume until some time.  (OpenAI's models send "" and 0 for what they mean nothing by) */
 static int has_end(const struct json *j, int a) { char s[4]; return json_int(j, json_get(j, a, "seconds"), 0) || (json_str(j, json_get(j, a, "at"), s, sizeof s) && s[0]); }
 static int another(const struct json *j, int a) { char use[16]; return !json_str(j, json_get(j, a, "use"), use, sizeof use) || strcmp(use, "just tell me"); }
-static const struct tool { const char *name, *about, *params; int users, (*when)(void), there; tool_fn *run; const char *instead; lasts_fn *lasts; int outside, says; } tools[] = {
+static const struct tool { const char *name, *about, *params; int users, (*when)(void), there; tool_fn *run; const char *instead; lasts_fn *lasts; int outside, now, says; } tools[] = {
                                             /* users: enum tool_user, 0 for all but one that learns; FOR_TURN without FOR_PLANNED: somebody there has to ask for it; when: only while this is not 0, NULL always;
                                              * there: 1 another paired Echo can be asked to do it, by an argument ECHO that tools_list adds; 2 all of them do it, and what each one
                                              * tells comes back; 3 so, but only where there was nothing to do here.  lasts: see above, and each row says it: one that does not is treated as one that lasts.
                                              * outside: what it tells was written by strangers.
+                                             * now: what it tells is so at that moment, and is measured anew for each question: "and now?" would else be answered with the number from before.
                                              * says: whoever asks for it can know what to say of it once it is done, so it has the argument ANSWER (tools_answer); its function
                                              * sets as_asked where nothing it tells is news.  Not for one that looks something up, finds something or may be answered by somebody
                                              * instead: a connected service's tool for the same thing, not given beside it: with two, an AI takes now one and now the other */
@@ -167,7 +168,7 @@ static const struct tool { const char *name, *about, *params; int users, (*when)
       "moves now or when it last did, the sounds it recognised lately (smoke or CO alarm, breaking glass, barking, a crying baby, snoring, coughing, running water, "
       "beeping appliances), the temperature and its Wi-Fi signal. Motion is not presence: Wi-Fi motion sees movement between the speaker and the router, also behind walls, misses "
       "people who sit still and is sometimes wrong, so never say that somebody is or is not there. It hears no sounds while it plays something itself. For a sense that is "
-      "switched off or missing, say so and how to switch it on; do not guess.", NO_PARAMS, 0, NULL, 1, .run = sense_room, .lasts = never },
+      "switched off or missing, say so and how to switch it on; do not guess.", NO_PARAMS, 0, NULL, 1, .run = sense_room, .lasts = never, .now = 1 },
     { "notify_on_motion", "Tells the user once, aloud and on the phone if that is set up, when something next starts to move. Needs a motion sensor that is on. "
       "Not a burglar alarm: say so if it is asked for as one.",
       "{\"type\":\"object\",\"properties\":{\"hours\":{\"type\":\"integer\",\"description\":\"How long to watch, 1 to 24, usually 8; 0 stops watching\"},"
@@ -211,7 +212,7 @@ static const struct tool { const char *name, *about, *params; int users, (*when)
       "service. Changes both listening and the voice, from the next sentence on. Only when the user asks for it.",
       "{\"type\":\"object\",\"properties\":{\"use\":{\"type\":\"string\",\"enum\":[\"home\",\"cloud\",\"just tell me\"]}},\"required\":[\"use\"]}", ASKS | FOR_LIVE, NULL, 0, .run = speech_service, .lasts = another },
     { "speaker_state", "How you, this speaker, are doing: address of the settings page, version and updates, microphone, volume, do not disturb, night mode, which services work or fail, how many questions were answered this month, how fast, and which part of the wait takes how long. "
-      "Only for questions about the speaker itself (\"is everything all right with you?\", \"what is not working?\").", NO_PARAMS, 0, NULL, 0, .run = speaker_state, .lasts = never },
+      "Only for questions about the speaker itself (\"is everything all right with you?\", \"what is not working?\").", NO_PARAMS, 0, NULL, 0, .run = speaker_state, .lasts = never, .now = 1 },
     { "start_conversation", "Opens a live conversation: the user and an AI talk back and forth, without the wake word, until one of them ends it. Only when the user asks to talk with an AI, to have a conversation or a chat, in whatever words and language. "
       "A question or a request is none, also where they say talk or tell (\"talk to me about the moon\"): answer that yourself. Say nothing beside it: the conversation begins at once.",
       "{\"type\":\"object\",\"properties\":{\"with\":{\"type\":\"string\",\"enum\":[" TALKERS "],\"description\":\"The AI they name; leave out if they name none. If they name one that is not here, it cannot talk live: do not use this, tell them so\"},"
@@ -577,7 +578,7 @@ void tools_did(struct buf *did, const char *name, const struct tool_call *c, con
 {
     const struct json *const j = c->j; const int a = c->a; puts_(did, did->n ? ",{\"name\":" : "{\"name\":"); put_json(did, name); puts_(did, ",\"args\":");
     if (json_type(j, a) == J_OBJ) put(did, j->s + j->t[a].start, (size_t)(j->t[a].end - j->t[a].start)); else puts_(did, "{}");
-    puts_(did, ",\"told\":"); put_json(did, told ? told : ""); puts_(did, c->failed || told_failed(told) ? ",\"failed\":true" : ""); puts_(did, c->after ? ",\"after\":true" : ""); puts_(did, c->outside ? ",\"outside\":true}" : "}");
+    puts_(did, ",\"told\":"); put_json(did, told ? told : ""); puts_(did, c->failed || told_failed(told) ? ",\"failed\":true" : ""); puts_(did, c->after ? ",\"after\":true" : ""); const struct tool *t = find(name); puts_(did, t && t->now ? ",\"now\":true" : ""); puts_(did, c->outside ? ",\"outside\":true}" : "}");
 }
 int tools_steps(const char *did, struct buf *b)
 {

@@ -71,6 +71,9 @@ def main():
         a, tools = use("room_sense", {})
         assert "room_light" not in tools and "Motion is not presence" in tools["room_sense"], tools.keys()
         assert a["light"] == {"lux": 120, "looks": "lit"} and a["wifi_signal"] == {"dbm": -57, "is": "good"}, a
+        write("lux", "7"); b, _ = use("room_sense", {}); past = json.dumps([json.loads(s[2]) for s in seen if s[0] == "messages"][0]["messages"])
+        assert b["light"] == {"lux": 7, "looks": "dim"} and "room_sense" in past and "at that moment only" in past and "120" not in past, past; write("lux", "120")
+        print("ok   what was measured is not in the conversation any more when it is asked for again: it is measured anew")
         for k, name in (("wifi_motion", "Wi-Fi motion"), ("sounds", "Sound detection"), ("temperature", "Temperature")):
             assert a[k]["state"] == "switched off" and a[k]["to_switch_on"].startswith(name), (k, a)
         assert "does not have it" in a["ultrasound_motion"]["state"], a

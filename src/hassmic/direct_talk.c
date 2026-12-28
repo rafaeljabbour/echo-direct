@@ -30,18 +30,20 @@ static void expire(void) { if (turns && mono() - turn_at > patience(FORGET_S) / 
 #define GONE "{\\\"gone\\\":\\\"what it told was text from outside, kept for that question only: use the tool again if you need it\\\"}"      /* (JSON, as all that a tool tells; inside a JSON string here) */
 /* And one asked for after such text was read (tools_did's "after"): what was asked of it may be the text's words as well, and what it told may repeat them */
 #define AFTER "{\\\"gone\\\":\\\"it was used after text from outside was read: what was asked of it and what it told are kept for that question only\\\"}"
+/* And what a tool measured (tools_did's "now"): asked again, an AI that finds the number here says it once more, however long ago it was read (2026-12-27, "how bright is it in my room now?") */
+#define THEN "{\\\"gone\\\":\\\"what it told was so at that moment only: use the tool again for how it is now\\\"}"
 static char *did_kept(const char *did)
 {
     struct buf all = { 0 }, kept = { 0 }; struct json j = { 0 };
     puts_(&all, "["); puts_(&all, did); puts_(&all, "]");
     if (all.bad || json_parse(&j, all.p, all.n)) kept.bad = 1;
     else JSON_EACH(&j, 0, k) {
-        const int after = json_bool(&j, json_get(&j, k, "after"), 0), whole = !after && !json_bool(&j, json_get(&j, k, "outside"), 0), t = whole ? k : after ? -1 : json_get(&j, k, "args");
+        const int after = json_bool(&j, json_get(&j, k, "after"), 0), outside = json_bool(&j, json_get(&j, k, "outside"), 0), whole = !after && !outside && !json_bool(&j, json_get(&j, k, "now"), 0), t = whole ? k : after ? -1 : json_get(&j, k, "args");
         char *name = wire_string(&j, json_get(&j, k, "name"));
         puts_(&kept, kept.n ? "," : "");
         if (!whole) { puts_(&kept, "{\"name\":"); put_json(&kept, name ? name : ""); puts_(&kept, ",\"args\":"); }
         if (t >= 0) put(&kept, j.s + j.t[t].start, (size_t)(j.t[t].end - j.t[t].start)); else puts_(&kept, "{}");
-        if (!whole) puts_(&kept, after ? ",\"told\":\"" AFTER "\"}" : ",\"told\":\"" GONE "\"}");
+        if (!whole) puts_(&kept, after ? ",\"told\":\"" AFTER "\"}" : outside ? ",\"told\":\"" GONE "\"}" : ",\"told\":\"" THEN "\"}");
         free(name);
     }
     json_free(&j); buf_free(&all);

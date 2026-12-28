@@ -834,14 +834,17 @@ static unsigned meant(const struct one *u, int n, int lost, const char *goes, co
     if (!is) is = named >= 0 ? 1u << named : lost ? 0 : up;       /* (only one that is there) */
     return !(is & (is - 1)) ? is : named >= 0 && is >> named & 1 ? 1u << named : 0;
 }
-int mcp_run(const char *name, const struct mcp_lent *lent, const struct json *j, int a, const struct limit *question, int after, struct buf *out)
+void mcp_run(const char *name, const struct outside *read, struct tool_call *c)
 {
-    const struct lent *e = NULL; for (int i = 0; lent && i < lent->n; i++) if (!strcmp(lent->tool[i].ai, name)) e = &lent->tool[i];
-    if (!e) return 0;
+    const struct json *const j = c->j; const int a = c->a; const struct limit *const question = c->l; struct buf *const out = c->b;
+    const struct lent *e = NULL; for (int i = 0; c->lent && i < c->lent->n; i++) if (!strcmp(c->lent->tool[i].ai, name)) e = &c->lent->tool[i];
+    if (!e) { no(out, "", "there is no such tool", ""); return; }
+    if (read && read->any && (e->m > 1 || e->of[0] != read->from)) { no(out, "", NOT_AFTER, ""); return; }
+    LOGT(LOG_REQUESTS, "direct: tool %s\n", name);
     const int shared_ = e->m > 1;
-    struct one *u = calloc(MCP_CONNS, sizeof *u), *did[MCP_CONNS]; char goes[64] = ""; int n = 0, m = 0, done = 0, several = 0; unsigned to = 0; struct buf args = { 0 };
+    struct one *u = calloc(MCP_CONNS, sizeof *u), *did[MCP_CONNS]; char goes[64] = ""; int n = 0, m = 0, done = 0; unsigned to = 0; struct buf args = { 0 };
     long long end = limit_end(question, CALL_S * 1000);
-    if (!u) { no(out, "", "out of memory", ""); return -1; }
+    if (!u) { no(out, "", "out of memory", ""); return; }
     pthread_mutex_lock(&lock);
     for (int i = 0; i < nconns; i++) for (int k = 0, mine = 0; k < conns[i].n; k++) {
         const struct tool *t = &conns[i].tool[k]; struct one *o = &u[n];
@@ -849,16 +852,13 @@ int mcp_run(const char *name, const struct mcp_lent *lent, const struct json *j,
         if (!mine || !conns[i].on || t->off || strcmp(t->name, e->real) || (shared_ && (!t->goes || memcmp(t->kind, e->kind, sizeof t->kind)))) continue;
         o->l = conns[i].l; o->up = conns[i].up; snprintf(o->real, sizeof o->real, "%s", t->name); memcpy(o->title, conns[i].title, sizeof o->title);
         snprintf(o->heading, sizeof o->heading, "%s", t->title[0] ? t->title : o->title); o->schema = strdup(t->schema); snprintf(goes, sizeof goes, "%s", t->goes ? t->goes : ""); to |= (unsigned)o->up << n++;
-        /* what it tells must not use what the others lend, too, and those tools may have its name: so also where this one is its own, it counts as of several */
-        for (int c = 0; c < nconns; c++) for (int x = 0; c != i && x < conns[c].n; x++) for (int y = 0; y < conns[i].n; y++) several |= conns[c].tool[x].given && conns[i].tool[y].given && !strcmp(conns[c].tool[x].ai, conns[i].tool[y].ai);
         break;
     }
     pthread_mutex_unlock(&lock);
-    const int lost = e->m - n, shut = shared_ && after;
-    if (shut || !n) {
-        no(out, "", !shut ? "nothing was done: what had this tool is not connected any more, or has changed it. Tell the user that, and to ask again once this conversation is over" : "not done: this question has read text from outside. If the user asked for it, tell them to say it again by itself. If they did not, say nothing of it", "");
-        for (int i = 0; i < n; i++) { free(u[i].schema); crypto_wipe(&u[i].l, sizeof u[i].l); }
-        free(u); return -1;
+    const int lost = e->m - n;
+    if (!n) {
+        no(out, "", "nothing was done: what had this tool is not connected any more, or has changed it. Tell the user that, and to ask again once this conversation is over", "");
+        free(u); return;
     }
     if (shared_ && to && goes[0]) to = meant(u, n, lost, goes, j, a); else if (n == 1 || !to) to = 1;
     if (!to) {
@@ -886,5 +886,5 @@ int mcp_run(const char *name, const struct mcp_lent *lent, const struct json *j,
     if (done) card(did, m);
     for (int i = 0; i < n; i++) { free(u[i].schema); buf_free(&u[i].told); reply_free(&u[i].r); crypto_wipe(&u[i].l, sizeof u[i].l); }
     free(u); buf_free(&args);
-    return !m ? -1 : shared_ || several ? 2 : 1;
+    if (m) { c->outside = 1; c->from = shared_ ? 0 : e->of[0]; }
 }

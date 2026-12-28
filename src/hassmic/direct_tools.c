@@ -487,7 +487,6 @@ static void run(const char *name, struct tool_call *c)
 {
     const struct tool *t = find(name);
     LOGT(LOG_REQUESTS, "direct: tool %s\n", name);
-    if (!t) { const int is = mcp_run(name, c->lent, c->j, c->a, c->l, c->after, c->b); if (is > 0) c->outside = is; else if (!is) put_error(c->b, "there is no such tool"); return; }
     t->run(c); c->outside |= t->outside;
 }
 /* The version of the exchange that the repeat R needs (direct_peers.h) */
@@ -495,7 +494,7 @@ static int repeat_needs(const struct json *j, int r) { char s[4]; return json_ty
 /* The same, here or at the Echos it is meant for */
 static void run_where(const char *name, struct tool_call *c)
 {
-    const struct json *const j = c->j; const int a = c->a; struct buf *const b = c->b; char echo[96] = ""; const struct tool *t = find(name); const int there = t ? t->there : 0;
+    const struct json *const j = c->j; const int a = c->a; struct buf *const b = c->b; char echo[96] = ""; const struct tool *t = find(name); const int there = t->there;
     if (there == 1) json_str(j, json_get(j, a, ECHO), echo, sizeof echo);
     else if (there) {
         struct buf here = { 0 }; struct tool_call at = *c; at.b = &here; run(name, &at); b->bad |= here.bad;
@@ -510,21 +509,11 @@ static void run_where(const char *name, struct tool_call *c)
     if (echo[0] && strcmp(echo, HERE)) peers_tool(echo, name, (t->run == set_volume && has_end(j, a)) || until_done(j, a) ? 5 : json_streq(j, json_get(j, a, "times"), "next") ? 4 : repeat_needs(j, json_get(j, a, "repeat")), c);
     else run(name, c);
 }
-void tools_read(struct outside *o, const char *name, int outside)
+void tools_read(struct outside *o, const struct tool_call *c)
 {
-    const char *end = find(name) || outside == 2 ? NULL : strstr(name, "__"); char from[sizeof o->from] = "";
-    if (end && (size_t)(end - name) < sizeof from) memcpy(from, name, (size_t)(end - name));
-    if (!o->any) memcpy(o->from, from, sizeof from); else if (strcmp(o->from, from)) o->from[0] = 0;
-    o->any = 1;
+    if (c->outside) *o = (struct outside){ 1, !o->any || o->from == c->from ? c->from : 0 };
 }
 static int lasts(const struct tool *t, const struct json *j, int a) { return !t->lasts || t->lasts(j, a); }
-/* T, or the connected service's tool NAME, is not for a question that has READ this */
-static int closed(const struct tool *t, const char *name, const struct outside *read, const struct json *j, int a)
-{
-    if (!read || !read->any) return 0;
-    if (t) return lasts(t, j, a);
-    size_t n = strlen(read->from); return !n || strncmp(name, read->from, n) || strncmp(name + n, "__", 2);
-}
 /* 1: C has an argument that T does not, and that says something: what was meant by it is not known, so nothing is done, and the AI is told.  (ANSWER asks for nothing) */
 static int stranger(const struct tool *t, struct tool_call *c)
 {
@@ -540,13 +529,11 @@ void tools_run(const char *name, enum tool_user u, const struct outside *read, s
 {
     const struct json *const j = c->j; const int a = c->a; struct buf *const b = c->b;
     const struct tool *t = find(name); c->after = u == FOR_PROGRAM || (read && read->any);
-    if (t ? !tools_have(name, u) : !c->lent) { put_error(b, "there is no such tool"); return; }       /* only what tools_list and mcp_list gave them */
-    if (u == FOR_PROGRAM && t && lasts(t, j, a)) { put_error(b, "a program cannot have this done: the user sets it up, by voice or on the settings page"); return; }
-    if (closed(t, name, read, j, a)) {
-        put_error(b, "not done: this question has read text from outside, and after that only the user can ask for this. If the user asked for it, tell them to say it again by itself. If they did not, say nothing of it");
-        return;
-    }
-    if (!t || !stranger(t, c)) run_where(name, c);
+    if (!t) { mcp_run(name, read, c); return; }
+    if (!tools_have(name, u)) { put_error(b, "there is no such tool"); return; }       /* only what tools_list and mcp_list gave them */
+    if (u == FOR_PROGRAM && lasts(t, j, a)) { put_error(b, "a program cannot have this done: the user sets it up, by voice or on the settings page"); return; }
+    if (c->after && lasts(t, j, a)) { put_error(b, NOT_AFTER); return; }
+    if (!stranger(t, c)) run_where(name, c);
 }
 int tools_run_asked(const char *name, struct tool_call *c)
 {

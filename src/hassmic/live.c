@@ -441,7 +441,7 @@ static long did(const struct job *j, const struct tool_call *c, const char *told
     pthread_mutex_unlock(&mu);
     return at;
 }
-static int run_tool(const struct job *j, const struct outside *read, const struct limit *l, struct buf *out)      /* the call's `outside` */
+static void run_tool(const struct job *j, const struct outside *read, struct outside *now, const struct limit *l, struct buf *out)      /* NOW: and what it told */
 {
     struct json a = { 0 }; struct tool_call c = { .j = &a, .home = s.home, .lent = s.lent, .after = read->any, .place = s.place, .l = l, .b = out };
     if (!j->args) puts_(out, "{\"error\":\"too many tools at once: this one was not run\"}");
@@ -454,7 +454,7 @@ static int run_tool(const struct job *j, const struct outside *read, const struc
     }
     if (out->bad || !out->n) { buf_free(out); puts_(out, "{\"error\":\"no memory\"}"); }
     json_free(&a);
-    return c.outside;
+    tools_read(now, &c);
 }
 struct done { char id[100], name[80]; struct buf out; };
 /* The answers of all the tools that were asked for together; freed here */
@@ -482,7 +482,7 @@ static void *hands(void *arg)
         struct buf out = { 0 };
         if (!more) l.end = limit_now() + TOOLS_S * 1000;
         if (j.turn != turn) { turn = j.turn; memset(&read, 0, sizeof read); memset(&now, 0, sizeof now); }
-        const int outside = j.gone ? 0 : run_tool(&j, &read, &l, &out); if (outside) tools_read(&now, j.name, outside);
+        if (!j.gone) run_tool(&j, &read, &now, &l, &out);
         free(j.args);
         pthread_mutex_lock(&mu);
         int gone = j.gone || s.job_stop, quiet = s.bye; job_now[0] = 0; s.active = tls_now_ms();

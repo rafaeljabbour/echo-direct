@@ -185,4 +185,42 @@ def aside(port):
     return h.scene(steps())
 
 
-if __name__ == "__main__": play([reads, listed, marks, plans, past, aside], 26760)
+def swapped(port):
+    """a connected service leaves, and another one takes its name, before a question is over"""
+    h = Home(port); echo = h.echo
+    def now(**titles):
+        """these alone are connected from now on: a title, and which service has it"""
+        echo.conf["connections"] = [{"title": t, "url": f"http://127.0.0.1:{h.server.server_port}/{kind}", "key": "T-x", "on": True} for t, kind in titles.items()]; echo.configure()
+        for i, c in enumerate(echo.page()["connections"]): assert c["up"] or h.post(f"test connection-{i}") == 200
+        echo.until(lambda: [(c["title"], c["up"]) for c in echo.page()["connections"]] == [(t, True) for t in titles], f"{titles}")
+    def between(name, **titles):
+        """a question that reads /web's text, then is too long for the AI, so that it begins anew with a new list of tools, and then uses NAME"""
+        echo.ask("Hello."); echo.idle(); calls.clear(); lists = []
+        def brain(service, j):
+            lists.append([t["name"] for t in j["tools"] if "__" in t["name"]])
+            if len(lists) == 2: now(**titles); return 400, {"error": {"message": "prompt is too long"}}
+            return use("web__search") if len(lists) == 1 else use(name) if len(lists) == 3 else (told.append(json.loads(j["messages"][-1]["content"][0]["content"])), text("Done."))[1]
+        told = []; was, echo.brain = echo.brain, brain; echo.ask("Do it."); echo.brain = was; assert name in lists[2] and len(lists) == 4, lists; return told[0]
+    def steps():
+        a = between("web__unlock", Web="house"); assert shut(a) and calls == [("web", "search")], (a, calls)
+        yield "a service leaves in the middle of a question and another takes its name: after the first one's text its tools are closed"
+        now(Web="web", House="house"); a = between("internet__search", Internet="web"); assert "error" not in a and calls == [("web", "search")] * 2, (a, calls)
+        yield "one that only gets another name goes on: it is the same service"
+        now(Web="web", House="house"); a = between("web__search", House="house", Web="web"); assert "error" not in a and calls == [("web", "search")] * 2, (a, calls)
+        now(Web="web", House="house"); a = between("house__unlock", House="house", Web="web"); assert shut(a) and calls == [("web", "search")], (a, calls)
+        yield "with a new list the service that the text came from goes on, wherever it stands in it, and another one does not"
+        # ------------------------------------------------------------ in a live conversation, whose AI gets the list once (fake_direct_live.py's provider)
+        argv, sys.argv = sys.argv, sys.argv[:1]; import fake_direct_live as cloud; sys.argv = argv; now(Web="web", House="house"); echo.env["HASSMIC_VOIP"] = echo.f("voip.raw")
+        echo.conf["routes"].append({"title": "Buddy", "names": ["buddy"], "api": "openai", "url": f"http://127.0.0.1:{cloud.serve()}/v1beta/openai", "key": cloud.KEY, "model": "m", "live": {"on": True, "service": "gemini"}}); echo.configure(); echo.again()
+        echo.until(lambda: all(c["up"] for c in echo.page()["connections"]), "both connected services"); h.script[:] = [use("start_conversation", **{"with": "Buddy", "topic": False})]
+        echo.begin("Talk to Buddy."); s = echo.until(lambda: cloud.sessions and cloud.sessions[-1].got and cloud.sessions[-1], "a conversation"); assert {"web__search", "house__unlock"} <= {t["name"] for t in s.setup()[1]}; calls.clear()
+        def does(name): n = len(s.told()); s.tool((name, {})); return echo.until(lambda: len(s.told()) > n and s.told()[-1], f"what {name} told")[2]
+        def anew(): s.voice(440, 0.1, "Well then."); s.heard("Do it."); time.sleep(0.1)      # (another question of the user's)
+        anew(); assert "error" not in does("web__search") and "error" not in does("web__search") and shut(does("house__unlock")) and calls == [("web", "search")] * 2, calls
+        now(Web="house"); a, b = does("web__search"), does("house__unlock"); assert "ask again" in a["error"] and shut(b) and calls == [("web", "search")] * 2, (a, b, calls)
+        anew(); assert "error" not in does("house__unlock") and "error" not in does("house__unlock") and shut(does("web__search")) and calls[2:] == [("house", "unlock")] * 2, calls
+        yield "the same in a live conversation: the one that took the name is closed, and open to the next question under the name that its AI was given"
+    return h.scene(steps())
+
+
+if __name__ == "__main__": play([reads, listed, marks, plans, past, aside, swapped], 26760)

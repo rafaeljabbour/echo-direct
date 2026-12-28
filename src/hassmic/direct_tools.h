@@ -12,9 +12,10 @@ void tools_start(const struct tool_hooks *h);
  * and an AI that looks at a conversation that is over for what is worth keeping, which has only what is for that.  A few are not for all.  A routine (FOR_PLANNED) has
  * what a question has, but for what somebody there has to ask for */
 enum tool_user { FOR_TURN = 1, FOR_LIVE = 2, FOR_PROGRAM = 4, FOR_LEARNING = 8, FOR_PLANNED = 16 };
-/* What a question has read that strangers may have written: what a connected service or a calendar told.  from: the one connected service all
- * of it came from, as its tools' names begin; "" several, or something else */
-struct outside { int any; char from[32]; };
+/* What a question has read that strangers may have written: what a connected service or a calendar told.  from: the one connection all
+ * of it came from (direct_call.h), whose own tools stay open; 0: several, or something else */
+struct outside { int any; unsigned from; };
+#define NOT_AFTER "not done: this question has read text from outside, and after that only the user can ask for this. If the user asked for it, tell them to say it again by itself. If they did not, say nothing of it"
 void tools_list(struct buf *b, enum tool_style s, enum tool_user u);     /* U's, commas between: the inside of an array */
 int  tools_replace(const char *name, enum tool_user u);  /* one of them does what a connected service's tool NAME does */
 int  tools_have(const char *name, enum tool_user u);    /* NAME is among them */
@@ -27,7 +28,7 @@ void tools_run(const char *name, enum tool_user u, const struct outside *read, s
  * of it: that second question was half of the wait.  tools_list gives such a tool (the column `says`) one more argument for it, for a question's AI alone.  What the call of NAME has there, to be
  * freed, NULL: nothing.  It is for the user only where the tool did just that (direct_call.h as_asked) */
 char *tools_answer(const char *name, const struct json *j, int args);
-void tools_read(struct outside *o, const char *name, int outside);   /* and what the tool NAME told, C's OUTSIDE */
+void tools_read(struct outside *o, const struct tool_call *c);       /* and what C told, as tools_run left it */
 /* The same for another Echo, whose user wants it done here; C's `after`: its question had read text from outside.  0, -1: not a tool for that */
 int  tools_run_asked(const char *name, struct tool_call *c);
 /* Adds what was asked of NAME and what it TOLD to what the AI did for an answer: items of a

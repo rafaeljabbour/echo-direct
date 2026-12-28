@@ -15,8 +15,8 @@ struct tool_call {
     const char *place;                      /* where the Echo is, "" unknown */
     const struct limit *l;                  /* the question's */
     struct buf *b;                          /* what came of it goes in here, as JSON */
-    /* What the tool says of it.  outside: what it told is text from outside, of itself or because it was kept AFTER such text; 2: it is of one of several connected programs that share tools, so the tool's name does not say whose it is.  as_asked: it did just what it was asked, and nothing in B is news to whoever knows what was asked (direct_tools.h tools_answer) */
-    int outside, as_asked;
+    /* What the tool says of it.  outside: what it told is text from outside, of itself or because it was kept AFTER such text.  from: the one connection that it is of, by the number that no other ever has (direct_mcp.c); 0: the Echo's own, or several share the tool.  as_asked: it did just what it was asked, and nothing in B is news to whoever knows what was asked (direct_tools.h tools_answer) */
+    int outside, as_asked; unsigned from;
     int failed;                             /* a part of it was not done, where what it told is no error as a whole (direct_tools.h tools_steps) */
     struct goes_live live;
 };

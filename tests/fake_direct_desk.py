@@ -12,7 +12,7 @@ Fourteen scenes side by side, each with an Echo, a desk and a home of its own: t
 else at the Echo's address, an agent that says and asks something of its own accord, the coding tool's own question window with what an agent stopped for,
 a newer desk that belongs to a newer Echo, the room with its agents,
 what an Echo with a screen shows of them, what the agents do now, a task for an agent that works, one answered at its screen, and several computers at one Echo (the last four scenes)."""
-import functools, hashlib, http.client, http.server, itertools, json, os, pty, re, select, shutil, signal, socket, socketserver, subprocess, sys, tempfile, threading, time
+import functools, hashlib, http.client, http.server, itertools, json, os, pty, re, select, shutil, signal, socket, socketserver, struct, subprocess, sys, tempfile, threading, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "desk"))
 import desk as desk_py
@@ -501,8 +501,12 @@ desk.json.dump = lambda o, f, **k: (note(f), j(o, f, **k)); shutil._USE_CP_SENDF
             lent_ = about; about = lambda: lent_()[0]["description"]; has_work = lambda: "work" in [t_["name"] for t_ in lent_()]; assert "shop" in lent_()[0]["_meta"]["echo-direct/names"] == sorted(json.load(open(conf))["projects"]), lent_()
             on_ = about(); assert has_work() and "Where you have no tool work, " in on_ and ".echo-desk/desk work" in on_ and len(on_.encode()) <= 600, on_; run("work", "off"); echo.until(lambda: not has_work(), "the tools without work", 10); assert about() == on_
             yield "without tasks by voice the AI knows from the desk how they are switched on, in words that are true with them, too: they are the same on every computer"
+            clock = at("clock"); open(clock, "wb").write(struct.pack("q", 0)); env.update(LD_PRELOAD=os.path.join(ROOT, "build", "clockstep.so"), CLOCKSTEP=clock)      # (the desk's clock, the scene's to put on)
             put(look_s=1); up(); echo.until(there, "the desk at the Echo"); quiet(); echo.seen.clear(); its(("l1", "/home/dev/till", idle), ("l2", "/home/dev/quay", idle), ("l3", "/home/dev/dock", busy))
-            for s, d in ("l1", "till"), ("l2", "quay"), ("l3", "dock"): tells("StopFailure", s, f"/home/dev/{d}", error="rate_limit", last_assistant_message=f"You've hit your session limit · resets {time.strftime('%I:%M%p').lstrip('0').lower()}")
+            # one end for all three, as the limits of one plan have it: one that is over already ends when its own message comes, and the look may fall between two
+            resets = time.strftime('%I:%M%p', time.localtime(time.time() + 120)).lstrip('0').lower(); took = []
+            for s, d in ("l1", "till"), ("l2", "quay"), ("l3", "dock"): hook("StopFailure", took, cwd=f"/home/dev/{d}", session=s, error="rate_limit", last_assistant_message=f"You've hit your session limit · resets {resets}").join(60)
+            assert len(took) == 3, took; open(clock, "r+b").write(struct.pack("q", 180))
             over = "The limit is over. The agents in quay and till have not gone on."; assert heard("limit is over", 25) == over and over in now()[0] and SECRET not in over
             tells("UserPromptSubmit", "l1", "/home/dev/till"); assert "The limit is over. The agent in quay has not gone on." in now()[0]; time.sleep(3); assert len([s for s in echo.said() if "limit is over" in s]) == 1, echo.said()
             yield "some minutes after a limit is over: the room hears once which agents have not gone on, and not of one that works again; who asks later is told it of those that still rest"
@@ -772,12 +776,13 @@ desk.json.dump = lambda o, f, **k: (note(f), j(o, f, **k)); shutil._USE_CP_SENDF
             yield "one that no hook tells of is seen in the tool's own list, and one whose window was closed is gone soon"
             desk.send_signal(signal.SIGSTOP); t = time.time(); clock("\t", 30); assert time.time() - t > 3; desk.send_signal(signal.SIGCONT); clock("\twebsite is working")
             yield "the computer sleeps, its connection open: the line goes by itself, and is there again when it wakes"
-            desk_py.CONF.update(speaker={**json.load(open(conf))["speaker"], "url": f"http://{HOME}:{PORT + 1}/mcp"}); tell = lambda params: desk_py.post({"jsonrpc": "2.0", "method": "notifications/now", "params": params})
-            desk.send_signal(signal.SIGSTOP)
-            for params in None, 5, [], {"waits": "shop"}, {"waits": [5, None, "", {}], "works": {}}: tell(params); clock("\t", 3); tell({"works": ["x"]}); clock("\tx is working", 3)
-            tell({"waits": ["\u00e9\n\t" + "\u00e9" * 500, *["b"] * 60], "works": ["{number} %s"]}); clock("\u00e9  " + "\u00e9" * 21 + "\u2026 and 60 more wait for you\t{number} %s is working", 3)
+            # a program of its own, which stays at the Echo by itself (in the desk's name, with the desk stopped, all had to be said within the few seconds the Echo still counts it there)
+            desk.kill(); desk.wait(); clock("\t", 30); desk_py.CONF.update(desk_py.DEFAULTS); other = lent_by("Tablet"); echo.until(lambda: "Tablet" in echo.page()["there"], "the other program")
+            tell = lambda params: desk_py.post({"jsonrpc": "2.0", "method": "notifications/now", "params": params}, other.key)
+            for params in None, 5, [], {"waits": "shop"}, {"waits": [5, None, "", {}], "works": {}}: tell({"works": ["x"]}); clock("\tx is working"); tell(params); clock("\t")
+            tell({"waits": ["\u00e9\n\t" + "\u00e9" * 500, *["b"] * 60], "works": ["{number} %s"]}); clock("\u00e9  " + "\u00e9" * 21 + "\u2026 and 60 more wait for you\t{number} %s is working")
             yield "what a program tells is a stranger's text: other shapes are nothing, and a name is cut and stays a name"
-            desk.kill(); desk.wait(); clock("\t", 30); desk = start(); time.sleep(8); assert line() == "\t"
+            tell({"waits": [], "works": []}); clock("\t"); desk = start(); time.sleep(8); assert line() == "\t"
             tells("UserPromptSubmit", "s4", "/home/dev/shop"); clock("\tshop is working"); echo.browser.call("POST", "/api/direct", f"serve forget {name}".encode())
             yield "the desk ends: no line"
         else:

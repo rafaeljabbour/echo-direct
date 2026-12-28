@@ -444,8 +444,10 @@ def reminders(port):
         kept = echo.read("direct-timers.json")[1]["due"]; assert time.localtime(kept)[3:5] == second and kept < time.time(), echo.read("direct-timers.json")       # (an hour later on the clock, at its minute)
         yield "no voice: it rings once instead, and keeps its words; one that is twelve hours old is let go; one that comes every hour rings for each time, and keeps the last"
         echo.stop(); echo.conf["speak"]["url"] = voice; echo.configure(); echo.seen.clear(); echo.start(); echo.until(lambda: left() == ["pills"] and echo.read("direct-timers.json")[0]["due"] > time.time(), "that they were said")
-        late = time.strftime("Your reminder from %H:%M: the oven. Again: the oven.", time.localtime(then)); assert echo.said() == [late, "Here's your reminder: pills. Again: pills."] and echo.log().count("oven rings") == 1 and echo.log().count("pills rings") == 2, echo.said()
-        yield "the voice is back: they are said, the late one with its time, and nothing rings again"
+        # (the one that waits longest first, with its time when that is five minutes ago or more; the night the clocks go back the hourly one can be the older, by an hour)
+        sentence = lambda t, name: time.strftime(f"Your reminder from %H:%M: {name}. Again: {name}.", time.localtime(t)) if time.time() - t >= 300 else f"Here's your reminder: {name}. Again: {name}."
+        assert echo.said() == [sentence(*x) for x in sorted([(then, "the oven"), (kept, "pills")])] and echo.log().count("oven rings") == 1 and echo.log().count("pills rings") == 2, echo.said()
+        yield "the voice is back: they are said, what is late with its time, and nothing rings again"
     except BaseException: print(echo.log()[-3000:]); raise
     finally: gate.set(); echo.proc.kill()
 

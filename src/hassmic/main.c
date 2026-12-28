@@ -3303,7 +3303,7 @@ static long long mono_ms(void);
  * still runs, and must not silence the others.  One ring for all of them; each new one gives the ring its full time
  * again; one press stops them all (the Echo cannot ask which).  Home Assistant sees "Timer ringing" and their names.
  * An alarm clock's ring (core_alarm_rings, direct mode) is one of them that has to wake somebody: stock's alarm tone, softly at
- * first and louder over ALARM_RISE_MS, at ALARM_LEVEL at least however far the speaker was turned down (alarm_wakes), for as
+ * first and louder over ALARM_RISE_MS, at ALARM_LEVEL at least however far the speaker was turned down (ring_floor), for as
  * long as its caller says, whatever timer_ring does.  Its sound can be music instead of the tone (core_ring_music): the tone is only held back, from
  * one bit of that music to the next, so it comes by itself when they stop.  Never beside another ring, nor in a call: then it is the tone */
 #define RINGING_MAX 4
@@ -3311,6 +3311,8 @@ static struct { char id[40], name[64]; int wakes; } ringing[RINGING_MAX];  /* lo
 #define ALARM_RISE_MS 30000
 #define ALARM_RISE_DB 18
 #define ALARM_LEVEL 60
+#define TIMER_LEVEL 20                                          /* a timer: low, but heard.  It was asked for, also at volume 0 */
+static atomic_int ring_floor;                                   /* the lowest that what rings now may be, 0: nothing rings.  Set with the lock */
 static atomic_llong alarm_wakes;                                /* mono_ms since when an alarm clock is among them, 0: none.  Set with the lock */
 static void alarm_wakes_now(void);
 #define RING_MUSIC_MS 10000
@@ -4272,12 +4274,12 @@ static int base_volume(int k) { return k == VOL_TIMERS && !speaker_mode ? day_vo
 /* lock held: what a kind plays at now, its own volume or the music's moved by its offset */
 static int kind_volume(int k) { return kinds[k].linked ? clamp100(base_volume(k) + kinds[k].offset) : kinds[k].level; }
 
-/* lock held: a kind's volume, the volume itself while they are not separate; a ring that has to wake somebody is never quieter
- * than ALARM_LEVEL, but where the user gave timers a volume of their own */
+/* lock held: a kind's volume, the volume itself while they are not separate; a ring is never quieter than ring_floor, but
+ * where the user gave timers a volume of their own (0: none is heard, but one that has to wake somebody) */
 static int kind_now(int k)
 {
-    int v = vol_split ? kind_volume(k) : base_volume(k), chosen = vol_split && !kinds[k].linked && v;
-    return k == VOL_TIMERS && atomic_load(&alarm_wakes) && !chosen && v < ALARM_LEVEL ? ALARM_LEVEL : v;
+    int v = vol_split ? kind_volume(k) : base_volume(k), low = atomic_load(&ring_floor), chosen = vol_split && !kinds[k].linked && (v || low < ALARM_LEVEL);
+    return k == VOL_TIMERS && !chosen && v < low ? low : v;
 }
 
 /* lock held: what everything is turned down from: the volume, or the loudest kind */
@@ -4288,7 +4290,7 @@ static int loudest(void)
     if (vol_split)
         for (int k = 0; k < VOL_KINDS; k++)   /* a call's volume only while one is on: no hidden loud one moves the rest */
             if ((k != VOL_CALLS || atomic_load(&in_call)) && kind_volume(k) > v) v = kind_volume(k);
-    if (atomic_load(&alarm_wakes) && kind_now(VOL_TIMERS) > v) v = kind_now(VOL_TIMERS);
+    if (atomic_load(&ring_floor) && kind_now(VOL_TIMERS) > v) v = kind_now(VOL_TIMERS);
     return v;
 }
 
@@ -4303,7 +4305,7 @@ static int mix_target(void)
 /* lock held: what audio for volume v is multiplied by: 1 at the mixer's own, 0 at volume 0 */
 static float mix_gain(int v)
 {
-    if (stream_owns_volume() && !atomic_load(&alarm_wakes)) return 1;
+    if (stream_owns_volume() && !atomic_load(&ring_floor)) return 1;
     if (v <= 0) return 0;
     if (vol_even && speaker_mode != SPEAKER_ABSOLUTE) return powf(10.0f, (want_db(v) - vol_db(mix_target())) / 20.0f);
     return powf(10.0f, (vol_db(v) - vol_db(loudest())) / 20.0f);
@@ -4327,20 +4329,22 @@ static void mix_apply(void)                  /* lock held: the mixer's volumes a
     hfp_call_volume(kind_now(VOL_CALLS));          /* a phone's call: its speaker gain follows (only stored here) */
 }
 
-/* lock held: an alarm clock began or ended to ring: the volumes for it, and back.  Where the mixer has the volume as stock, the user's is
+/* lock held: something began or ended to ring: the volumes for it, and back.  Where the mixer has the volume as stock and is turned up for it, the user's is
  * kept in a file meanwhile, as beside a Bluetooth speaker (own_volume_path): one that dies in the ring starts with that */
 static void alarm_wakes_now(void)
 {
-    int on = 0, own = stream_owns_volume() && speaker_mode == SPEAKER_NONE; char t[8];
+    int on = 0, own = stream_owns_volume() && speaker_mode == SPEAKER_NONE, was = atomic_load(&ring_floor); char t[8];
     for (int i = 0; i < nringing; i++) on |= ringing[i].wakes;
+    const int low = on ? ALARM_LEVEL : nringing ? TIMER_LEVEL : 0;
     if (!on) atomic_store(&ring_music_until, 0);
-    if (on == !!atomic_load(&alarm_wakes)) return;
-    if (on && own) { snprintf(t, sizeof t, "%d\n", core_volume()); statefile_write(own_volume_path(), 0644, t, strlen(t)); }
+    if (low == was) return;
+    if (own && core_volume() < low) { snprintf(t, sizeof t, "%d\n", core_volume()); statefile_write(own_volume_path(), 0644, t, strlen(t)); }
+    atomic_store(&ring_floor, low);
     atomic_store(&alarm_wakes, on ? mono_ms() : 0);
-    if (!on && nringing) atomic_store(&alarm_until, ring_end(timer_ring_s));     /* the timers go on, for their time */
+    if (!on && was == ALARM_LEVEL && nringing) atomic_store(&alarm_until, ring_end(timer_ring_s));     /* the timers go on, for their time */
     mix_apply();
-    if (!on && own) unlink(own_volume_path());
-    LOGT(LOG_MUSIC, "volume: %d, mixer at %d (%s)\n", core_volume(), mix_target(), on ? "an alarm rings" : "the alarm is over");
+    if (!low && own) unlink(own_volume_path());
+    LOGT(LOG_MUSIC, "volume: %d, mixer at %d (%s)\n", core_volume(), mix_target(), on ? "an alarm rings" : low ? "a timer rings" : "the ring is over");
 }
 
 static void tts_kind(int media)              /* the playback thread, at each start of the TTS stream */
@@ -4814,13 +4818,13 @@ static void volume_sync(void)
     if (speaker_mode == SPEAKER_ABSOLUTE) {                         /* 100 is ours: only a stray TTSVolume to mend */
         if (main_v == 100 && tts_v != 100) { tts_written = -1; mix_apply(); }
     } else if (volume == cur && mix_target() == want) {           /* nobody set it meanwhile */
-        if (main_v != want && stream_owns_volume() && !atomic_load(&alarm_wakes)) {               /* MainVolume is the volume: the user's wish */
+        if (main_v != want && stream_owns_volume() && !atomic_load(&ring_floor)) {               /* MainVolume is the volume: the user's wish */
             volume = main_written = main_v;
             LOGT(LOG_MUSIC, "volume: %d (changed outside)\n", volume);
             if (connected && proto->volume_changed) proto->volume_changed(volume);
             music_volume_changed(volume);
         } else if (main_v != want) {                                /* the loudest of three: ours again */
-            LOGT(LOG_MUSIC, "volume: MainVolume %d changed outside, %d again (%s)\n", main_v, want, vol_split ? "separate volumes" : vol_even ? "even steps" : "an alarm rings");
+            LOGT(LOG_MUSIC, "volume: MainVolume %d changed outside, %d again (%s)\n", main_v, want, vol_split ? "separate volumes" : vol_even ? "even steps" : "something rings");
             main_written = -1;
         }
         if (tts_v != mix_target()) tts_written = -1;               /* set by someone else: ours again */

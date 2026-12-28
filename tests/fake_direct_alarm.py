@@ -61,6 +61,21 @@ def quiet(port):
     finally: e.proc.kill()
 
 
+def low(port):
+    """The speaker is turned down to nothing, with one volume for all, and a timer ends"""
+    e = Clock(port, config="timer_sound=alarm\n")
+    def ring(*items):
+        n, over = len(e.loud()), e.ended(); e.plan(*items); e.until(lambda: len(e.loud()) > n, "the ring"); at = e.loud()[-1], e.main(); e.button(); e.until(lambda: e.ended() > over, "its end"); return at
+    try:
+        e.main(0); heard, at = ring((0, 1, "")); assert heard and at == 20, (heard, at); e.until(lambda: e.main() == 0, "the volume of before")
+        yield "at volume 0 a timer is heard, low, and the volume is 0 again after it"
+        e.main(50); assert ring((0, 1, ""))[1] == 50; yield "louder than that it rings at the volume, as ever"
+        e.stop(); e.write("config", "even_volume=on\nwake_sound=off\ntimer_sound=alarm\n"); e.write("volume.music", "0\n"); assert ring((0, 1, ""))[0]; yield "with even steps too"
+        e.stop(); e.write("config", "even_volume=on\nwake_sound=off\ntimer_sound=alarm\nseparate_volumes=on\ntimer_volume=0\n"); assert not ring((0, 1, ""))[0]; yield "who gave timers a volume of their own, 0, hears none"
+    except BaseException: print(e.main(), e.log()[-3000:]); raise
+    finally: e.proc.kill()
+
+
 def named(port):
     """What the user gave a name says it before it rings, and no ring waits for that"""
     e = Clock(port, lambda service, j: gate.wait(20) and text("Fine."), config="timer_sound=alarm\n"); gate = threading.Event(); wait = threading.Event(); wait.set(); long = [1.5]
@@ -564,4 +579,4 @@ def until_done(port):
     finally: e.proc.kill()
 
 
-if __name__ == "__main__": play([rings, quiet, named, snooze, change, repeats, missed, clocks, busy, talk, stepped, radio, nowhere, mute, hush, breaks, others, ring, skip, shown, until, nights, until_done], 26800)
+if __name__ == "__main__": play([rings, quiet, low, named, snooze, change, repeats, missed, clocks, busy, talk, stepped, radio, nowhere, mute, hush, breaks, others, ring, skip, shown, until, nights, until_done], 26800)

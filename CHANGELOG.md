@@ -2,6 +2,12 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-27 — A timer is heard at volume 0
+
+- **Turned down to nothing, the Echo still rings your timer**, low, at 20. Until now it ended in silence, unless timers had a volume of their own. Nothing else gets louder, and afterwards the volume is what it was.
+- **Want it silent?** Switch on **Sound** > **Separate volumes** and set timers to 0. An alarm clock still rings at 60 at least.
+- Tried with a pretend Echo, not on a real one.
+
 ## 2026-12-27 — A reminder that repeats keeps its words
 
 - **After reading a calendar, a web page or a connected service, your AI can no longer change a reminder or an alarm that comes again by itself.** Such a text could have had it say something else every day, or ring at another time. Say it by itself, and it is changed as before. Connected programs cannot change those, either.

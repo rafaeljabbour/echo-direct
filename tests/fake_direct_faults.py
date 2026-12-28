@@ -651,7 +651,7 @@ def numbers(port):
         echo.voice = ill; echo.begin(); time.sleep(3); echo.voice = None; m = month()
         assert (m["questions"], m["unanswered"], len(m["last"])) == (4, 2, 2) and failed(m)["speak", "down"] == (1, 1), m
         yield "an answer that no voice said: not answered either"
-        echo.conf["speak"] = {"url": "http://127.0.0.1:9/v1", "key": "", "backup": {"url": echo.at("tts"), "key": "K"}}; echo.configure(); echo.ask(); m = month()
+        echo.conf["speak"] = {"url": f"http://{CLOUD}:9/v1", "key": "", "backup": {"url": echo.at("tts"), "key": "K"}}; echo.configure(); echo.ask(); m = month()
         assert (m["questions"], m["unanswered"], len(m["last"])) == (5, 2, 3) and failed(m)["speak", "unreachable"] == (1, 0), m
         yield "the second voice stood in: answered, and the first one's failure is known"
         kept = open(echo.f("direct-usage")).read(); assert not any(w in kept.lower() for w in ("zanzibar", "quokka", "do it", "http", "k-")) and len(kept) < 600, kept
@@ -718,6 +718,77 @@ def mute(port):
     finally: echo.proc.kill()
 
 
+class Stand(Echo):
+    """An Echo with several AIs, each at an address of its own: does[service] is what it answers, or a list of that.  A tenth of the usual patience: one that failed rests for 6 s, one without credit for 60"""
+    POOR = (400, {"error": {"type": "invalid_request_error", "message": "Your credit balance is too low to access the API."}})
+    BROKE = "Claude has no credit left, or has reached its spending limit. Please check its billing page."
+    def __init__(self, port, *titles):
+        self.does, self.fresh = {}, 0
+        def brain(service, j): out = self.does.get(service) or text(f"{service} here."); return out.pop(0) if type(out) is list else out
+        super().__init__(port, brain, lambda at: self.ais(at, titles), HASSMIC_DIRECT_PATIENCE="10")
+    def ais(self, at, titles):
+        """Den and Attic are at home.  Other models than before: nothing is known of any of them yet"""
+        self.fresh += 1; return [{"title": t, "names": [t], "api": "anthropic", "url": at(t.lower(), "127.0.0.1" if t in ("Den", "Attic") else CLOUD), "key": "K-" + t, "model": f"m{self.fresh}"} for t in titles]
+    def order(self, *titles, **does): self.idle(); self.conf["routes"] = self.ais(self.at, titles); self.does = does; self.configure()
+    def tell(self, words="Do it.", end=""):
+        """who was asked WORDS, in that order, and all that was said, up to END"""
+        self.ask(words); self.until(lambda: " ".join(self.said()).endswith(end), f"{end!r}"); self.idle()
+        kept = without_dropped([s for s in self.seen if s[0] == "asked"], self.log()[self.since:], lambda s: s[2]); return [s[1] for s in kept], " ".join(self.said())
+    trouble = lambda self: (lambda t: t and (t["who"], t["what"]))(self.page()["trouble"])
+
+
+def another(port):
+    """An AI that gives no answer has another one stand in, and the user is told once"""
+    echo = Stand(port, "Claude", "Gemini", "Den"); does, ask, trouble, BROKE, poor = echo.does, echo.tell, echo.trouble, echo.BROKE, echo.POOR
+    try:
+        does["claude"] = poor; got = ask(); assert got[0][-1] == "gemini" and "claude" in got[0] and got[1] == "gemini here. This answer came from Gemini. " + BROKE, got
+        yield "no credit: another AI answers, and says who it was and why"
+        got = ask(); assert got == (["gemini"], "gemini here.") and trouble() == ("Claude", "credit"), (got, trouble())
+        yield "the next question does not wait for it, nobody is told again, and the page still shows the trouble"
+        got = ask("Claude, hello."); assert set(got[0]) == {"claude"} and got[1] == BROKE, got
+        yield "asked for by its name: its trouble, and no other AI's answer"
+        does.clear(); echo.conf["routes"][0]["key"] = "K-new"; echo.configure(); got = ask(); assert got == (["claude"], "claude here.") and trouble() is None, (got, trouble())
+        yield "a new key: it is asked again at once"
+        does.update(claude=BUSY, gemini=poor); got = ask(); assert got[1].startswith("den here. This answer came from Den. Claude is having trouble") and got[0][-1] == "den", got
+        yield "the second one fails as well: the third answers, one at home"
+        t = now(); does.clear(); time.sleep(7); got = ask(); assert got[0] == ["claude"], got
+        yield "after a while the first one is asked again"
+    except BaseException: print(echo.log()[-3000:]); raise
+    finally: echo.proc.kill()
+
+
+def nobody_twice(port):
+    """When another AI stands in and when not: nothing is done or said twice, and what is for one at home stays there"""
+    echo = Stand(port, "Claude", "Gemini"); ask, BROKE, poor = echo.tell, echo.BROKE, echo.POOR
+    try:
+        echo.order("Claude", "Gemini", claude=[use("set_timer", seconds=600, label="egg"), BUSY]); got = ask("An egg timer."); assert set(got[0]) == {"claude"} and got[1].startswith("I started on that"), got
+        assert [t["text"] for t in echo.read("direct-timers.json")] == ["egg"]
+        yield "it fails after its tool: nobody begins anew"
+        def breaks(h):
+            put = lambda **e: h.wfile.write(f"event: {e['type']}\ndata: {json.dumps(e)}\n\n".encode())
+            h.send_response(200); h.send_header("Content-Type", "text/event-stream"); h.end_headers()
+            put(type="message_start", message={"content": []}); put(type="content_block_start", index=0, content_block={"type": "text", "text": ""})
+            put(type="content_block_delta", index=0, delta={"type": "text_delta", "text": "The little fox went down to the river. " * 12}); h.wfile.flush(); time.sleep(1.5); h.close_connection = True
+        echo.order("Claude", "Gemini", claude=breaks); got = ask("A story.", "broke off."); assert set(got[0]) == {"claude"} and got[1].startswith("The little fox"), got
+        yield "it breaks off when some of it was said: nobody begins anew"
+        echo.order("Claude", "Gemini", claude=poor, gemini=BUSY); got = ask(); assert got[1] == BROKE and {"claude", "gemini"} == set(got[0]), got
+        yield "nobody can answer: what is wrong with the usual one"
+        echo.order("Den", "Gemini", den=BUSY); got = ask("A secret."); assert set(got[0]) == {"den"} and got[1].startswith("Den is having trouble"), got
+        got = ask("Another secret."); assert set(got[0]) == {"den"}, got
+        yield "one at home fails: what it was asked goes to none in the cloud"
+        echo.order("Claude", "Gemini", claude=poor, gemini=text("Which city?")); echo.ask("Plan my day."); assert echo.said() == ["Which city?"], echo.said()
+        echo.does["gemini"] = text("Fine."); echo.words = "Paris."; echo.room(True); echo.until(lambda: len(echo.said()) > 1, "the answer to its question"); echo.room(False); assert [s[1] for s in echo.seen if s[0] == "asked"][-1] == "gemini", echo.seen
+        yield "one that stood in asks something: the Echo listens, and it is that one that hears the answer"
+        echo.order("Attic", "Den"); echo.conf["routes"][0]["url"] = "http://127.0.0.1:9"; echo.configure(); got = ask()
+        assert got[0] == ["den"] and got[1] == "den here. This answer came from Den. Sorry, I can't reach Attic right now." and "looking ahead for an AI" in echo.log(), got
+        yield "a computer at home that is off: known while the user still speaks, and the other one there answers"
+        echo.order("Claude", "Den", claude=poor, den=text("The bins.")); echo.stop(); echo.seen.clear(); echo.write("direct-timers.json", json.dumps([{"number": 1, "reminder": 2, "total": 0, "due": int(time.time()) + 3, "text": "Say what is up."}])); echo.start()
+        echo.until(lambda: any("The bins." in s for s in echo.said()), "the routine's answer", 20); assert [s[1] for s in echo.seen if s[0] == "asked"] == ["claude", "den"], echo.seen
+        yield "a routine is helped out the same way"
+    except BaseException: print(echo.log()[-3000:]); raise
+    finally: echo.proc.kill()
+
+
 def play(scenes, first_port):
     """SCENES of the test that was started, each in a process of its own, all at the same time; or the one its command line names"""
     if len(sys.argv) == 3 and sys.argv[1] == "-1":
@@ -731,4 +802,4 @@ def play(scenes, first_port):
     print("PASS")
 
 
-if __name__ == "__main__": play([done, unsure, slow, slowly, refused, asks, clock, reminders, routines, undone, back, certificate, moved, button, heard, itself, numbers, mute], 26300)
+if __name__ == "__main__": play([done, unsure, slow, slowly, refused, asks, clock, reminders, routines, undone, back, certificate, moved, button, heard, itself, numbers, mute, another, nobody_twice], 26300)

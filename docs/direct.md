@@ -27,6 +27,7 @@ The rest is on the **AI** page:
 
 - **More than one AI.** Give each a name, such as "smart", and say "Alexa, smart, ...". Without a name, the one with **Answers when you say no name** answers.
 - **A voice for each AI**: **Change** > **Model and more** > **Voice**.
+- **The others help out.** When an AI cannot answer, because it has no credit left or is down, [another one does](#when-an-ai-cannot-answer).
 - **A backup.** Under **Backup speech services**, a second service hears and speaks when the first one fails. "Alexa, use home speech" and "use cloud
   speech" change which comes first.
 - **Your place** is for the weather. **Instructions** say how the AIs talk, in your own words.
@@ -445,6 +446,18 @@ The Echo says why, and the AI page keeps the reason. Or ask: "What is not workin
 | "My AI service has no credit left...", "...doesn't accept its key", "I can't reach my AI services", "I can't answer right now" | the service that speaks failed too, so the Echo says why with sound that it kept from its voice. The page names the service |
 | two falling notes, no voice | the speaking service failed, and its voice never worked on this Echo: the page has the reason |
 
+### When an AI cannot answer
+
+With more than one AI set up, the next one on the page answers in its place. At the end of that answer you hear once who it was and why: "This answer came from ChatGPT. Claude has no credit left, or has reached its
+spending limit. Please check its billing page." The AI page keeps the reason until Claude works again.
+
+- **The next questions go straight to the other one.** After a minute the first AI is asked again, after ten where only you can help (no credit, a wrong key), and at once when you change its key or model, or press **Test**.
+- **Nothing is done twice.** When the first AI has done something already, such as setting a timer, or some of its answer was said, no other one begins anew.
+- **"Ask Claude ..." asks only Claude.** If it cannot answer, you hear why.
+- **What is for an AI at home never goes to one in the cloud.** An AI at home does help out one in the cloud.
+- **It costs what the other AI costs**, at its own service, as if you had asked it by name. There is no switch: if you do not want an AI to help out, remove it from the page.
+- Not for live conversations. Routines are helped out, too.
+
 - **It cuts you off while you think?** **Voice** > **End of request heard on the Echo**: **Relaxed** waits 1.25 seconds, **Take your time** 2.5, in place of 0.7. Every answer comes that much later.
 - **"I started on that, but couldn't finish"**: something was done already. Do not repeat it; the next question knows what.
 - **One question takes much longer now and then?** The log has a line with `direct: slow:` that says which step it was. Packets sent again point to a weak Wi-Fi.
@@ -455,7 +468,7 @@ The Echo says why, and the AI page keeps the reason. Or ask: "What is not workin
 |---|---|---|
 | Your voice | the service for listening, or the backup if you set one up | when you say the wake word (which goes along) or press the button, and only when a voice was heard (a TV's counts). A minute at most. When you pause and go on it is sent anew, up to four times for one question |
 | The names you may say: of your AIs, connected services and what they call things (a coding agent's projects), other Echos, lists, Music Assistant's speakers, favorite stations. At most 100 | the same service, so that it hears "shop" and not "chat": OpenAI, Gemini, ElevenLabs (which charges about a quarter more for it), Mistral, Groq, Together. No other server, and none at home | with your voice |
-| Your question, with the time, your town, the Echo's note, how the speaker is just then (its volume, whether something plays or rings, Do not disturb, and that a connected computer had it ask you something: which computer and what kind, not what; no other names), what it remembers, the names of your lists, other Echos and connected tools, and the last half hour's questions and answers | the AI you asked, also when another one gave those answers. What you said to an [AI at home](#an-ai-at-home) goes to no AI in the cloud, and what a connected service or a calendar told is not sent again | each question |
+| Your question, with the time, your town, the Echo's note, how the speaker is just then (its volume, whether something plays or rings, Do not disturb, and that a connected computer had it ask you something: which computer and what kind, not what; no other names), what it remembers, the names of your lists, other Echos and connected tools, and the last half hour's questions and answers | the AI you asked, also when another one gave those answers; and [the one that answers in its place](#when-an-ai-cannot-answer), when it cannot. What you said to an [AI at home](#an-ai-at-home) goes to no AI in the cloud, and what a connected service or a calendar told is not sent again | each question |
 | What a tool found: a list, calendar events (name, place and time, not notes or guests), the states of your devices, what the senses noticed | the AI you asked | when it uses that tool |
 | Your own words of a conversation, once more | the AI you spoke with last | after the conversation; [can be switched off](#memory) |
 | What the Echo says by itself, such as "your timer is done", without names | your usual AI, [to translate it](#in-your-language) | once for a language other than English |

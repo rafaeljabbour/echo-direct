@@ -5,11 +5,13 @@
 #include "direct_limit.h"
 #include "direct_models.h"
 #include "direct_own.h"
+#include "direct_talk.h"
 #include "direct_usage.h"
 #include "statefile.h"
 #include "../third_party/monocypher.h"
 
 #define FAILED_S 60                         /* one that was there and failed all the same comes second for so long */
+#define UNPAID_S 600                        /* the same where only its owner can help: no credit, or a wrong key */
 
 /* the last one, until something works again */
 pthread_mutex_t note_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -74,6 +76,7 @@ void did_go(struct use u, enum trouble t, long ms)
         i = ntried++; memset(&tried[i], 0, sizeof *tried); memcpy(tried[i].id, id, sizeof id);
     }
     if (!t) { new |= memcmp(&tried[i].instead, &names_took, sizeof names_took) != 0; tried[i].instead = names_took; }
+    if (!t) tried[i].told = T_NONE;
     tried[i].what = t; tried[i].ms = ms; snprintf(tried[i].said, sizeof tried[i].said, "%s", t ? fault_said : "");
     if (new) {                              /* (not after every question: it is flash) */
         struct buf b = { 0 };
@@ -102,11 +105,22 @@ int health_tidy(int route, int is)
     return is < 0 ? i >= 0 : is;
 }
 
-/* ---------------------------------------------------------------- which speech service */
+/* ---------------------------------------------------------------- which service */
 
 /* Listening and speaking each have a service and may have a second one ("backup"), which stands in when the first
  * fails.  Which comes first is as saved, or the one at home or in the cloud when somebody asked for that (state/speech) */
-static struct { char base[256]; time_t until; } down[4]; static int down_next;        /* note_lock.  The speech services that failed: until they answer again, and not before UNTIL */
+static struct { int is; use_id id; time_t until; } down[USES]; static int down_next;        /* note_lock.  The services that failed: until they answer again, and not before UNTIL */
+/* What fails as one: a speech service is its address and its key, for listening and speaking alike, as both are off when its computer is; an AI is all that a request to
+ * it depends on, as another model there may work.  Either way one with a new key is another one, and is tried at once */
+static void down_id(int part, int o, use_id id)
+{
+    char v[KEY_MAX]; struct buf b = { 0 };
+    if (part == THINK) { use_id_of((struct use){ part_names[part], o }, id); return; }
+    put_json(&b, service_url(&conf, o, v, sizeof v)); put_json(&b, service_key(o, v, sizeof v));
+    crypto_blake2b(id, sizeof(use_id), (const uint8_t *)b.p, b.p ? b.n : 0);
+    crypto_wipe(v, sizeof v); if (b.p) crypto_wipe(b.p, b.n);
+    buf_free(&b);
+}
 int speech_wish(void)                /* 1 home, 0 cloud, -1 as saved */
 {
     char p[300], w[12] = ""; FILE *f; state_path(p, sizeof p, "speech");
@@ -118,29 +132,29 @@ int speech_wish_keep(const char *where)
     char p[300], w[16]; state_path(p, sizeof p, "speech"); snprintf(w, sizeof w, "%s\n", where);
     return statefile_write(p, 0644, w, strlen(w)) ? -1 : 0;
 }
-static int down_at(const char *u) { int i = 3; while (i >= 0 && strcmp(down[i].base, u)) i--; return i; }     /* U's place, -1; "": a free one.  note_lock */
-int is_down(int o)
+static int down_at(const use_id id) { int i = USES - 1; while (i >= 0 && !(down[i].is && !memcmp(down[i].id, id, sizeof(use_id)))) i--; return i; }     /* its place, -1.  note_lock */
+int is_down(int part, int o)
 {
-    char u[256]; service_url(&conf, o, u, sizeof u);
-    pthread_mutex_lock(&note_lock); int is = down_at(u) >= 0; pthread_mutex_unlock(&note_lock);
+    use_id id; down_id(part, o, id);
+    pthread_mutex_lock(&note_lock); int is = down_at(id) >= 0; pthread_mutex_unlock(&note_lock);
     return is;
 }
-int health_mark(const char *u, int well, int s)        /* down for S seconds at least.  1: it was otherwise until now */
+int health_mark(int part, int o, int well, int s)      /* down for S seconds at least.  1: it was otherwise until now */
 {
+    use_id id; down_id(part, o, id);
     pthread_mutex_lock(&note_lock);
-    int i = down_at(u), was = i < 0;
-    if (was && !well) { if ((i = down_at("")) < 0) i = down_next++ % 4;
-        snprintf(down[i].base, sizeof down[i].base, "%s", u); }
-    if (well && !was) down[i].base[0] = 0;
+    int i = down_at(id), was = i < 0;
+    if (was && !well) { for (i = 0; i < USES && down[i].is; i++) { } if (i == USES) i = down_next++ % USES;
+        down[i].is = 1; memcpy(down[i].id, id, sizeof id); }
+    if (well && !was) down[i].is = 0;
     if (!well) down[i].until = mono() + s;
     pthread_mutex_unlock(&note_lock);
     return was != well;
 }
 void health_went(int part, int o, enum trouble t)      /* how O's service did */
 {
-    char u[256]; service_url(&conf, o, u, sizeof u);
     did_go((struct use){ part_names[part], o }, t, 0); if (t) usage_failed(part_names[part], troubles[t].id);
-    health_mark(u, !t, patience(FAILED_S) / 1000);
+    health_mark(part, o, !t, patience(t == T_CREDIT || t == T_KEY ? UNPAID_S : FAILED_S) / 1000);
 }
 int choice_of(int part, int *then)
 {
@@ -150,14 +164,35 @@ int choice_of(int part, int *then)
 }
 int service_of(int part, int *then)
 {
-    int b, a = choice_of(part, &b), swap = b >= 0 && is_down(a) && !is_down(b);
+    int b, a = choice_of(part, &b), swap = b >= 0 && is_down(part, a) && !is_down(part, b);
     *then = swap ? a : b;
     return swap ? b : a;
 }
-int health_rests(const char *u)
+int health_rests(int part, int o)
 {
-    pthread_mutex_lock(&note_lock); int i = down_at(u), is = i >= 0 && mono() < down[i].until; pthread_mutex_unlock(&note_lock);
+    use_id id; down_id(part, o, id);
+    pthread_mutex_lock(&note_lock); int i = down_at(id), is = i >= 0 && mono() < down[i].until; pthread_mutex_unlock(&note_lock);
     return is;
+}
+/* The AIs stand in for each other in the order of the settings.  What somebody would say to an AI at home goes to no other than one at home (talk_may), and one that is
+ * only for live conversations answers no question */
+int ai_else(int first, int after)
+{
+    int on = after < 0; const int home = at_home(first);
+    JSON_EACH(&conf, json_get(&conf, 0, "routes"), r) {
+        if (on && r != first && talk_may(home, at_home(r)) && !live_flag(r, "always") && !health_rests(THINK, r)) return r;
+        on |= r == after;
+    }
+    return -1;
+}
+int ai_now(int first) { const int r = health_rests(THINK, first) ? ai_else(first, -1) : -1; return r < 0 ? first : r; }
+enum trouble ai_untold(int o, int told)
+{
+    use_id id; use_id_of((struct use){ part_names[THINK], o }, id); enum trouble t = T_NONE;
+    pthread_mutex_lock(&tried_lock);
+    int i = tried_at(id); if (i >= 0 && tried[i].what != tried[i].told) { t = tried[i].what; if (told) tried[i].told = t; }
+    pthread_mutex_unlock(&tried_lock);
+    return t;
 }
 static int speech_use(const char *where, char *out, size_t cap)
 {

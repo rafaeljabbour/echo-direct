@@ -44,6 +44,7 @@ Almost every answer starts with the log: [Reading the log](Reading-the-log.md).
 | The request does not end while others talk | [Talking to your Echo](Talking-to-your-Echo.md#the-request-does-not-end) |
 | "Alexa, stop" does not stop | [Talking to your Echo](Talking-to-your-Echo.md#alexa-stop-does-not-stop) |
 | Music pauses on a command without "stop" | [Talking to your Echo](Talking-to-your-Echo.md#music-pauses-on-a-command-without-stop) |
+| In direct mode, another AI answers than the usual one | [When an AI cannot answer](../direct.md#when-an-ai-cannot-answer) |
 | The wake sound cuts into short commands | [Sounds](Sounds.md#the-wake-sound-cuts-into-short-commands) |
 | "Alexa, stop the timer" does not stop the ring | [Timers](Timers.md#alexa-stop-the-timer-does-not-stop-the-ring) |
 | A timer never rang | [Timers](Timers.md#a-timer-never-rang) |

@@ -324,6 +324,10 @@ def main():
             until(lambda: os.path.getsize(play) >= len(SPEECH), "it on the speaker"); time.sleep(0.4)
             return json.loads(next(s for s in seen if s[1] == "audio/speech")[3])["input"]
         assert told("local what's up") == "Sorry, I can't reach the workstation right now."
+        def named(*names):                                  # the usual AI's: asked for by one, no other AI answers in its place
+            conf["routes"][0]["names"] = [*names]
+            with open(os.path.join(state, "direct.json"), "w") as f: json.dump(conf, f)
+        named("haiku")
         for service, status, body, words in (
                 ("claude", 401, {"type": "error", "error": {"type": "authentication_error", "message": "invalid x-api-key"}}, "Haiku doesn't accept its key."),
                 ("claude", 400, {"type": "error", "error": {"type": "invalid_request_error", "message": "Your credit balance is too low to access the Anthropic API."}}, "Haiku has no credit left"),
@@ -335,8 +339,9 @@ def main():
                 ("gemini", 400, [{"error": {"code": 400, "message": "API key not valid. Please pass a valid API key.", "status": "INVALID_ARGUMENT"}}], "Gemini doesn't accept its key."),
                 ("stt", 429, {"error": {"message": "no", "code": "insufficient_quota"}}, "The speech recognition has no credit left")):
             fail[service] = (status, body)
-            got = told("scout hello" if service == "gemini" else "hello"); fail.clear()
+            got = told({"gemini": "scout hello", "claude": "haiku hello"}.get(service, "hello")); fail.clear()
             assert got.startswith(words), (service, status, got)
+        told("haiku hello"); named()         # (it works again)
         print("ok   why it cannot answer, said aloud: unreachable, key, credit, model, busy, trouble of its own; speech to text's too")
         fail["tts"] = (401, {"error": {"message": "x" * 3000}}); seen.clear(); said[0] = "hello"; open(play, "wb").close(); proc.send_signal(signal.SIGUSR1)
         until(lambda: "audio/speech" in paths(), "the try to speak", 14); time.sleep(1); fail.clear()

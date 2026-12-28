@@ -164,23 +164,31 @@ static int route_for(const char *text, int follow, const char **rest)
 static void ready_for(const char *text, int follow)
 {
     const char *q; char at[256]; int r = route_for(text, follow, &q);
+    if (r >= 0 && route_of(text, -1, &q) < 0) r = ai_now(r);
     if (r >= 0 && !live_flag(r, "always")) wire_ready(service_url(&conf, r, at, sizeof at), stopper);
 }
 /* While the user still speaks: the connections that the question will need, and are the services there?  A computer at home may have been switched off,
  * or on again, and the question would wait for it.  The worker's; the end of the question ends it, and it knows nothing then unless there was time enough to answer */
 static void look_ahead(int follow)
 {
-    char u[2][256] = { "", "" }, at[256]; int then;
+    char at[256], seen[256] = ""; const char *q; struct fault f = { 0 }; int then, there = 0, of[THINK + 1];
     if (conf_load()) return;
     wire_ready(service_url(&conf, service_of(HEAR, &then), at, sizeof at), stopper);
     ready_for("", follow);
     int say = service_of(SAY, &then); if (!speech_of(say)->way->open) wire_ready(service_url(&conf, say, at, sizeof at), stopper);
-    for (int i = 0; i < 2; i++) { int b, a = choice_of(i, &b); if (b >= 0 && (at_home(a) || is_down(a))) service_url(&conf, a, u[i], sizeof u[i]); }
-    for (int i = 0; i < 2; i++) {
-        if (!u[i][0] || (i && !strcmp(u[0], u[1])) || health_rests(u[i])) continue;
-        long long began = limit_now(); int there = wire_there(u[i], stopper);
-        if (!there && *stopper && limit_now() - began < THERE_MS) return;
-        if (health_mark(u[i], there, 0)) fprintf(stderr, "direct: %s: its service %s\n", part_names[i], there ? "answers again" : "does not answer, the other one is asked first");
+    for (int i = 0; i < 2; i++) { int b, a = choice_of(i, &b); of[i] = b >= 0 && (at_home(a) || is_down(i, a)) ? a : -1; }
+    int r = route_for("", follow, &q); of[THINK] = r >= 0 && at_home(r) && !live_flag(r, "always") && ai_else(r, -1) >= 0 ? r : -1;
+    for (int i = 0; i <= THINK; i++) {
+        if (of[i] < 0 || health_rests(i, of[i])) continue;
+        service_url(&conf, of[i], at, sizeof at);
+        if (strcmp(at, seen)) {
+            long long began = limit_now(); there = wire_there(at, stopper, &f); memcpy(seen, at, sizeof seen);
+            if (!there && *stopper && limit_now() - began < THERE_MS) return;
+        }
+        if (i == THINK) {
+            char name[80]; const enum trouble t = there ? T_CUT : failed_with("looking ahead for an AI", &f, NULL);
+            if (t != T_CUT) { health_went(THINK, r, t); health_noted(t, conf_str(r, "title", "that AI", name, sizeof name)); }
+        } else if (health_mark(i, of[i], there, 0)) fprintf(stderr, "direct: %s: its service %s\n", part_names[i], there ? "answers again" : "does not answer, the other one is asked first");
     }
 }
 /* the ring's colour while the Echo thinks and speaks: where speech goes; -1 the usual look */
@@ -291,7 +299,6 @@ static void counted(const char *name, int told, enum trouble t, const struct tel
 {
     const int part = t ? THINK : SAY; if (!t) t = w->t;
     if (t == T_CUT && !told) return;
-    if (part == THINK && t != T_CUT) usage_failed(part_names[THINK], troubles[t].id);
     usage_asked(told ? name : NULL, told ? run_pace.first : 0, run_pace.late, part_names[part], t && t != T_CUT ? troubles[t].id : NULL);
 }
 
@@ -370,7 +377,7 @@ static void *own_thread(void *arg)
     while (good && !stop_is(&own_stop)) {
         struct buf about = { 0 }, list = { 0 }, did = { 0 }; char language[20]; enum trouble t; int route;
         if (!(left = own_task(OWN_ONCE >> (tries < 3 ? tries : 3), &about, &list, language))) { buf_free(&about); buf_free(&list); break; }
-        route = conf_load() ? -1 : json_first(&conf, json_get(&conf, 0, "routes")); good = 0;
+        route = conf_load() ? -1 : json_first(&conf, json_get(&conf, 0, "routes")); good = 0; if (route >= 0) route = ai_now(route);
         if (route >= 0 && !about.bad && !list.bad) {
             struct question a = { .q = list.p, .about = about.p, .did = &did };
             t = with_names(THINK, route, ask_think_as, &a); if (!t && a.answer) good = own_take(language, a.answer);
@@ -584,6 +591,19 @@ static int live_stopped(unsigned run, const int16_t *pcm, size_t n)
     return done;
 }
 
+/* A, ROUTE's answer to what was for FIRST, with a word at its end of who gave it and why, when the user was not told of that yet.  Not behind a question: the user is
+ * to answer that, and is told the next time.  *TOLD: it has that word */
+static char *with_who(char *a, int first, int route, int *told)
+{
+    char name[80], said[OWN_MAX]; struct buf b = { 0 }; enum trouble t; *told = 0;
+    if (!a || !*a || route == first || reply_asks(a) || !(t = ai_untold(first, 0))) return a;
+    puts_(&b, a); puts_(&b, "\n\n"); puts_(&b, own_say(said, sizeof said, OWN_AI_INSTEAD, conf_str(route, "title", "that AI", name, sizeof name), NULL));
+    puts_(&b, " "); puts_(&b, own_say(said, sizeof said, troubles[t].say, conf_str(first, "title", "that AI", name, sizeof name), NULL));
+    if (b.bad) { buf_free(&b); return a; }
+    free(a); *told = 1;
+    return b.p;
+}
+
 /* WORD: the live wake word began it, and what was said goes to its AI as it is.  KNOWN: `draft` has its words.  FOLLOW: it answers the FOLLOWth question in a
  * row of the AI that spoke last */
 static int wordless;                        /* the worker's: the request that was just answered had no words in it */
@@ -620,14 +640,13 @@ static void answer(unsigned run, const int16_t *pcm, size_t n, int word, int kno
     route = route_for(text, follow, &q);
     if (route >= 0 && live_flag(route, "always")) { go_live(run, route, q, NULL, 0); return; }
     if (route < 0) { fprintf(stderr, "direct: no routes in direct.json\n"); failed(run); return; }
+    const int first = route, named = route_of(text, -1, &q) >= 0; int told;
+    struct buf did = { 0 }; struct telling w = { .run = run, .screen = 1 }; struct goes_live live = { 0 }; char *a = ask_any(&route, named, q, FOR_TURN, &did, &w, &live, &t), *heard = NULL;
     conf_str(route, "title", "that AI", name, sizeof name);
-    LOGT(LOG_REQUESTS, "direct: asking %s\n", name);
-    speaker = route; early_open();
-    struct buf did = { 0 }; struct telling w = { .run = run, .screen = 1 }; struct goes_live live = { 0 }; char *a = ask_think(route, q, FOR_TURN, &did, &w, &live, &t), *heard = NULL;
     /* Of an answer begun at a pause the voice is asked while the microphone is still open, and its first sound ends the request (speech_data): until there is
      * something to play nobody waits for the talker.  That there is no answer ends it here */
     const int gone = !a && !run_sure(), on = !gone && mine(run);
-    if (on) { health_noted(t, name); did_go((struct use){ "ai", route }, t, 0); }
+    if (on && (t || route == first)) health_noted(t, name);       /* (that another one answers does not end the trouble) */
     if (a && live.to) {                     /* the user wants to talk: with whom, the AI has understood */
         if (w.on) tell_end(&w, a, "", 0, NULL);       /* (a word before it, "Sure": to its end) */
         if (did.n) spoke(q, did.bad ? NULL : did.p, "", at_home(route));
@@ -639,12 +658,13 @@ static void answer(unsigned run, const int16_t *pcm, size_t n, int word, int kno
         if (k) sorry[k++] = ' ';
         own_say(sorry + k, sizeof sorry - k, failed_as(t, tell_began(&w)), name, NULL);
     }
-    const int some = tell_began(&w); w.over |= gone;
+    const int some = tell_began(&w); w.over |= gone; a = with_who(a, first, route, &told);
     const int said = tell_end(&w, a, on ? sorry : "", a && follow < ASKS, &heard);
     if (!run_sure()) {                      /* (also a voice that gave no sound ends it) */
         LOGT(LOG_REQUESTS, "direct: the answer that was begun at the pause is dropped: the request was not over\n");
         buf_free(&did); free(heard); free(a); return;
     }
+    if (told && said && !w.over && !w.s.cut) ai_untold(first, 1);
     talks_to(name);
     if (a || some) use_id_of((struct use){ "ai", route }, asker);
     if (!said && on) failed(run);
@@ -687,15 +707,14 @@ static int carry_out(unsigned run, const char *words, int home, enum plans_end *
         return 1;
     }
     question_end = limit_now() + patience(QUESTION_S);
-    mcp_fresh(&conf); models_look(0); peers_fresh(1); conf_str(route, "title", "that AI", name, sizeof name);
-    LOGT(LOG_REQUESTS, "direct: a routine, asking %s\n", name);
+    mcp_fresh(&conf); models_look(0); peers_fresh(1);
+    LOGT(LOG_REQUESTS, "direct: a routine\n");
     snprintf(whole, sizeof whole, "(The user planned this earlier, and now is its time. Do it now and say what there is to say. Nobody can answer, so ask nothing.) %s", q);
-    speaker = route; early_open();
-    struct telling w = { .run = run, .screen = 1, .unasked = 1 }; char *a = ask_think(route, whole, FOR_PLANNED, &did, &w, NULL, &t);
+    const char *rest; const int first = route, named = route_of(words, -1, &rest) == route; int told;
+    struct telling w = { .run = run, .screen = 1, .unasked = 1 }; char *a = ask_any(&route, named, whole, FOR_PLANNED, &did, &w, NULL, &t);
+    conf_str(route, "title", "that AI", name, sizeof name);
     const int some = tell_began(&w); int on = mine(run), over = on || did.n || some;
-    if (on) {
-        health_noted(t, name); did_go((struct use){ "ai", route }, t, 0);
-    }
+    if (on && (t || route == first)) health_noted(t, name);
     puts_(&more, ",\"request\":"); put_json(&more, q); const int bad = tools_steps(did.p, &more);
     if (on && (!a || (!*a && bad))) {       /* (an AI may have nothing to say of what failed: a small one, now and then) */
         size_t k = 0;
@@ -704,11 +723,12 @@ static int carry_out(unsigned run, const char *words, int home, enum plans_end *
         if (did.n) { sorry[k++] = ' '; own_say(sorry + k, sizeof sorry - k, OWN_HALF_DONE, NULL, NULL); }
         free(a); a = NULL;
     }
-    const int hold = sorry[0] && !some && quiet_now();
+    const int hold = sorry[0] && !some && quiet_now(); a = with_who(a, first, route, &told);
     char *heard = NULL;
     if (on || some) {
         const int aloud = tell_end(&w, hold ? "" : a, on ? sorry : "", 0, &heard) || !mine(run) || (a && !*a);
         *how = hold || (!aloud && sorry[0]) ? PLANS_LEFT : aloud ? PLANS_SAID : PLANS_MUTE;
+        if (told && aloud && !w.over && !w.s.cut && on) ai_untold(first, 1);
     }
     if (!on) puts_(&more, ",\"interrupted\":true"); else if (*how == PLANS_LEFT) puts_(&more, ",\"not_told_yet\":true");
     if (did.n || some || (on && a)) talk_remember(q, did.bad ? NULL : did.p, heard ? heard : "", at_home(route));

@@ -99,7 +99,7 @@ static void *listening(void *arg)
 }
 
 /* TEXT ends in a question, in any script (the Greek mark is a semicolon), whatever quote or bracket closes after it */
-static int asks(const char *text)
+int reply_asks(const char *text)
 {
     static const char *const mark[] = { "?", "\uff1f", "\u061f", ";", "\u037e" };
     static const char *const after[] = { " ", "\n", "\r", "\t", "\"", "'", ")", "]", "*", "_", "!", "\u00a0", "\u00bb", "\u200f", "\u2019", "\u201c", "\u201d", "\u203a", "\u3000", "\u300d", "\u300f", "\uff01", "\uff09" };
@@ -239,7 +239,7 @@ int tell_more(struct telling *w, const char *written, enum tell how)
     if (part && w->on && core_tts_queued() > SOON_S * SPEECH_RATE * 2 && strlen(written) < w->at + speech_of(w->o)->most) return 0;
     if (how == TELL_ALL) all_of(w, &plain, written); else end = spoken_so_far(&plain, written);
     const char *text = plain.n && !plain.bad ? plain.p : how == TELL_ALL && !w->at ? written : "";       /* (nothing but a picture: the voice has a word for it) */
-    if (how == TELL_ALL) { end = strlen(text); w->asks = asks(text); } else if (*text) plain.p[end] = 0; else end = 0;
+    if (how == TELL_ALL) { end = strlen(text); w->asks = reply_asks(text); } else if (*text) plain.p[end] = 0; else end = 0;
     const int now = !part || w->on || end >= (how == TELL_SURE ? FIRST_LEAST : ASIDE_LEAST), ahead = !now && how == TELL_GROWS && w->writes && !w->tried && end >= bytes_of(AHEAD_MS);
     if ((now || ahead) && !w->on && !run_paused()) { w->over = 1; w->t = T_CUT; buf_free(&plain); return 1; }
     if (w->screen && now && (how == TELL_ALL || end > w->at)) tell_screen(w, written, how == TELL_ALL);

@@ -45,5 +45,6 @@ int  tell_began(const struct telling *w), tell_over(const struct telling *w);   
  * spoken, and the run ends with the playback: of it, or, where no voice said any of it, the Echo's kept sentence for why (w->kept).  LISTEN: when it ends in a question the user is heard without the wake word.
  * *HEARD, when given: what the user heard of it, "" nothing; to be freed, NULL: no memory */
 int  tell_end(struct telling *w, const char *a, const char *sorry, int listen, char **heard);
+int  reply_asks(const char *text);           /* it ends in a question */
 int  reply_say(unsigned run, const char *text);         /* TEXT, all at once, in the run RUN, and on the Show's screen.  1: something was spoken */
 #endif

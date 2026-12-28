@@ -42,6 +42,10 @@ Home Assistant's it depends on the model:
 sentences do not take a command with the wake word in front until you add one file to Home Assistant
 ([how](Wake-word-end.md#wake-word-in-the-request)). The Echo cannot add it for you.
 
+**What if my AI has no credit left, or is down?** In direct mode, with more than one AI set up, another one answers in
+its place and says so once: [When an AI cannot answer](../direct.md#when-an-ai-cannot-answer). With only one, the Echo
+says what is wrong.
+
 **Why a Linux PC, and not a virtual machine?** The unlock needs the PC's USB directly. A live USB stick works. Once the
 Echo is unlocked, the rest of the setup also runs on Windows: [An Echo from Windows](../WINDOWS.md).
 

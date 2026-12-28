@@ -15,6 +15,8 @@ OWN(AI_REFUSED, "{name} didn't take that request. My settings page says why.")
 OWN(AI_ODD, "I didn't understand the answer from {name}.")
 OWN(AI_ROOM, "{name} ran out of room before it had an answer. My settings page says what helps.")
 OWN(AI_BROKE_OFF, "Sorry, the connection to {name} broke off.")
+/* said after the answer of an AI that stood in for another one, and before what is wrong with that one: one of those above */
+OWN(AI_INSTEAD, "This answer came from {name}.")
 /* the same of the service that turns speech into words: it has no name, and where an article stands differs */
 OWN(HEAR_REACH, "Sorry, I can't reach the speech recognition right now.")
 OWN(HEAR_CERT, "The speech recognition shows a certificate that I can't check, so I didn't send it anything. My settings page says more.")

@@ -360,6 +360,28 @@ void early_open(void)
     crypto_wipe(s.key, sizeof s.key);
 }
 
+/* (here for the voice's connection, which is made for the AI that is asked) */
+char *ask_any(int *route, int only, const char *q, enum tool_user who, struct buf *did, struct telling *tell, struct goes_live *live, enum trouble *why)
+{
+    const int first = *route; int o = only ? first : ai_now(first), next, asked = 0; char name[80], said[sizeof fault_said] = ""; enum trouble t = T_NONE;
+    for (;; o = next) {
+        conf_str(o, "title", "that AI", name, sizeof name);
+        LOGT(LOG_REQUESTS, "direct: asking %s%s\n", name, o == first ? "" : " instead");
+        speaker = *route = o; early_open();
+        char *a = ask_think(o, q, who, did, tell, live, why);
+        if (*why == T_CUT) return a;
+        health_went(THINK, o, *why);
+        if (a || only || did->n || did->bad || tell_began(tell)) return a;       /* (begun anew it would be done, or said, twice) */
+        if (o == first) { asked = 1; t = *why; memcpy(said, fault_said, sizeof said); health_noted(t, name); }
+        if ((next = ai_else(first, o == first ? -1 : o)) < 0 && !asked) next = first;
+        if (next < 0) break;
+        early_drop(); tell_anew(tell);
+    }
+    if (o != first) early_drop();           /* (its voice is another one) */
+    speaker = *route = first; *why = t; memcpy(fault_said, said, sizeof said);      /* nobody has one: what is wrong with the one it was for */
+    return NULL;
+}
+
 /* TEXT as speech, piece by piece to DATA */
 struct to_say { const char *text; int (*data)(void *, const void *, size_t); void *arg; };
 static enum trouble voice_as(int o, const struct names *n, void *arg)

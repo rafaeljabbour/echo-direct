@@ -124,10 +124,12 @@ int wire_post(const struct post *p, const struct buf *body, struct buf *out, str
     return fault_is(f, r.status, out->p ? out->p : "");
 }
 
-int wire_there(const char *url, const volatile int *stop)
+int wire_there(const char *url, const volatile int *stop, struct fault *f)
 {
-    char err[256];
-    return run(NULL, &(struct http){ .url = url, .agent = "hassmic", .verify = 1, .connect_s = 1, .total_s = 2, .stop = stop }, err, sizeof err) == HTTP_OK;
+    char err[256] = "";
+    const int rc = run(NULL, &(struct http){ .url = url, .agent = "hassmic", .verify = 1, .connect_s = 1, .total_s = 2, .stop = stop }, err, sizeof err);
+    if (rc != HTTP_OK) fault_is(f, rc == HTTP_CANCELLED ? FAULT_CUT : 0, err);
+    return rc == HTTP_OK;
 }
 
 /* HOST, PORT and the rest of the address of an http or https URL: 1 for https, 0, or -1 */

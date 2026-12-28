@@ -96,6 +96,7 @@ static void try_next(void)
         do { from = limit_now(); t = try_one(u[i]); } while (t == T_CUT && again--);
         did_go(u[i], t, (long)(limit_now() - from));
         if (!t) {                           /* the last trouble was its own: over */
+            if (part_of(u[i].as) != LIVE) health_mark(part_of(u[i].as), u[i].o, 1, 0);
             if (!strcmp(u[i].as, "listen") || !strcmp(u[i].as, "speak")) snprintf(who, sizeof who, "%s", u[i].as[0] == 'l' ? "Listening" : "Speaking");
             else conf_str(u[i].o, "title", "that AI", who, sizeof who);
             pthread_mutex_lock(&note_lock); if (!strcmp(health_note.who, who)) health_note.what = T_NONE; pthread_mutex_unlock(&note_lock);

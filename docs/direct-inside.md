@@ -61,6 +61,12 @@ has a second part after the user's words: "(The speaker as of now: volume 70 per
 same through its tools' rounds. A service whose messages are one string (`words` in `ai.h` is not set) gets it on a new line. What a connected program had asked aloud and still waits for is told there, too (`now_asked()`, `direct_now.c`): by which program and of what kind, not what.
 Only the Echo that the program is connected to knows of it, as only that one has its tools. A live conversation, whose questions are sound, is told all of it when it begins and whenever it changes ([Live conversations inside](live.md#how-the-speaker-is)).
 
+**Another AI in its place** (`ask_any()`, `direct_ask.c`). An AI is a service like those that listen and speak, and "which one failed lately" is one table for all of them (`down`, `direct_health.c`): a failure is marked by `health_went()`, and what is
+marked comes second. Speech has one backup; the AIs stand in for each other in the order of the settings (`ai_now()`, `ai_else()`), each at most once for a question, never from one at home to the cloud (`talk_may()`), and not when the AI was named. It goes on to the next only while the list
+of what was done is empty and nothing was said. A failed one rests for a minute, or ten for credit and a key. A speech service is known in the table by its address and key, an AI by all that its request depends on: after a change of the settings
+it is another one, and is asked at once. A computer at home is looked for while the user still speaks (`look_ahead()`). That the user was told is kept with the last result (`told`), in memory only: after a restart it is said once more.
+Nobody is told behind an answer that ends in a question, as the Echo listens then: the next answer says it.
+
 **Done, and said, in one request.** An AI that uses a tool is asked again with what came of it, and that second request was a good part of the wait. A tool that only does something (`says` in the list of
 [`direct_tools.c`](../src/hassmic/direct_tools.c)) has one more argument for a question's AI, `answer`: what to say once it is done, empty where the AI cannot know it yet (it has to write one: an argument that may be left out was). The tool runs first. Where it did just what it was asked, and tells
 nothing that whoever asked does not know, it says so beside its result (`as_asked`, [`direct_call.h`](../src/hassmic/direct_call.h)), and the words are said (`use_tools()`, `direct_ask.c`). With several tools at once that has to hold for

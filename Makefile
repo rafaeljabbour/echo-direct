@@ -863,7 +863,7 @@ unit-direct_events:
 # parts of direct_health.c and live.c by themselves; what the rest of them needs is left out by the linker
 unit-direct_health:
 	@mkdir -p build
-	cc -O1 -g -ffunction-sections -Wl,--gc-sections -Wall -Wextra -D_GNU_SOURCE -DBUF_GUARD -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc/hassmic -Isrc/include tests/unit/direct_health_test.c -lpthread -o build/direct_health_test && build/direct_health_test
+	cc -O1 -g -ffunction-sections -Wl,--gc-sections -Wall -Wextra -D_GNU_SOURCE -DBUF_GUARD -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc/hassmic -Isrc/include tests/unit/direct_health_test.c src/hassmic/direct_buf.c src/hassmic/json.c src/third_party/monocypher.c -lm -lpthread -o build/direct_health_test && build/direct_health_test
 unit-direct_live:
 	@mkdir -p build
 	cc -O1 -g -ffunction-sections -Wl,--gc-sections -Wall -Wextra -D_GNU_SOURCE -DBUF_GUARD -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc/hassmic -Isrc/include tests/unit/direct_live_test.c src/hassmic/direct_buf.c src/hassmic/json.c -lm -lpthread -o build/direct_live_test && build/direct_live_test

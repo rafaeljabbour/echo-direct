@@ -43,6 +43,10 @@ struct question { const char *q, *now; enum tool_user who; int earlier; const ch
 enum trouble ask_think_as(int route, const struct names *names, void *arg);        /* for with_names: ARG is a struct question */
 char *ask_think(int route, const char *q, enum tool_user who, struct buf *did, struct telling *tell, struct goes_live *live, enum trouble *why);      /* ROUTE's answer to the user's Q, with its tools: to be freed, or NULL and *WHY.  *LIVE: as in a question; NULL: it has no tool for that */
 
+/* The same from the first AI that has one: *ROUTE is who is asked, and then who answered, or whose failure *WHY is.  Another one is asked only while nothing was done and nothing said.
+ * ONLY: nobody else, as the user named that one */
+char *ask_any(int *route, int only, const char *q, enum tool_user who, struct buf *did, struct telling *tell, struct goes_live *live, enum trouble *why);
+
 enum trouble transcribe(int o, const int16_t *pcm, size_t n, char *text, size_t cap);      /* what O's service hears in N samples */
 enum trouble ask_hear(const int16_t *pcm, size_t n, char *text, size_t cap, int *used);        /* the request's words from the first service that has them; *USED the one that did */
 extern long long home_ms;                   /* what the one at home needed last.  The worker's */

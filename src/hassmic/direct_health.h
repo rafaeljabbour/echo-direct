@@ -18,7 +18,7 @@
 #define UNNAMED "."                         /* no voice at all, which leaves it to the service */
 typedef uint8_t use_id[16];
 struct names { char model[100], voice[64]; };
-extern struct tried { use_id id; enum trouble what; long ms; char said[240]; struct names instead; } tried[USES];        /* tried_lock; the oldest first */
+extern struct tried { use_id id; enum trouble what; long ms; char said[240]; struct names instead; enum trouble told; } tried[USES];        /* tried_lock; the oldest first.  told: the user was told of it (ai_untold) */
 extern pthread_mutex_t tried_lock;
 void use_id_of(struct use u, use_id id);        /* of all that a request to U depends on */
 int  id_in(use_id *list, int n, const use_id id);       /* its place in LIST, -1 */
@@ -38,10 +38,14 @@ int  speech_wish(void);                     /* which the user asked for: 1 home,
 int  speech_wish_keep(const char *where);   /* "home", "cloud" or "saved" from now on (state/speech).  0, or -1: not written */
 int  choice_of(int part, int *then);        /* PART's services as the user wants them: the first's token, the other's in *THEN (-1 none) */
 int  service_of(int part, int *then);       /* the same in the order to try them: one that failed comes second */
-int  is_down(int o);
-int  health_mark(const char *u, int well, int s);  /* the service at U answers (WELL) or is down for S seconds at least.  1: it was otherwise until now */
-int  health_rests(const char *u);                  /* it is down, and not to be tried yet */
+int  is_down(int part, int o);
+int  health_mark(int part, int o, int well, int s);        /* O's service answers (WELL) or is down for S seconds at least.  1: it was otherwise until now */
+int  health_rests(int part, int o);                /* it is down, and not to be tried yet */
 void health_went(int part, int o, enum trouble t); /* how O's service did */
+/* An AI that gives no answer has the others stand in */
+int  ai_now(int first);                     /* whom to ask what is for FIRST: that one, or another while it rests */
+int  ai_else(int first, int after);         /* the next that may answer in its place, behind AFTER in the settings (-1: from the first on).  -1: none */
+enum trouble ai_untold(int o, int told);    /* why O gave no answer, where the user was not told of that yet, T_NONE else.  TOLD: now they are */
 int  speech_choice(const char *where, char *out, size_t cap);   /* the tool speech_service (tool_hooks): what is used now, after a change to WHERE when given */
 
 /* What a model and a voice are called: the settings' names, else the catalog's suggestion */

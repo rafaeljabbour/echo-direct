@@ -1028,6 +1028,7 @@ question it heard too, and a routine's words. What an AI notices by itself becom
 Not covered, because the user places them: what they ask to be remembered, lists, the names of timers and alarms, reminders (all of which every AI and the speaking service may get),
 texts to the phone, what an AI at home asks a connected service, and the speech services, which hear and say every question whichever AI answers. An Echo of an older version does not
 know the mark and treats what it is told as before.
+An AI that answers in another one's place (`ai_else()`) is chosen by the same rule: one in the cloud never gets a question that was for one at home.
 
 **The service that hears you is told the names you may say** (`direct_known.h`): the names of your AIs, connected services, other Echos, lists, speakers and favorite stations go to it with your voice, and to nobody else for this.
 Of a service under **Connections** that is its title alone. Only a program that connected itself with a code, as the coding agents' does, can add names of its own (`_meta` of its tools, `echo-direct/names`). They are cleaned, and at most 100 are sent, every owner in turn.

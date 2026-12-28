@@ -186,7 +186,7 @@ def main():
 
             reqs, _ = ask("Play.", use("musik__play_media", what="jazz")); assert told(reqs) == {"from": "Musik \u266b", "result": "playing"} and calls[-1] == ("play_media", {"what": "jazz"}), told(reqs)
             n = len(rpc); sessions.clear(); reqs, _ = ask("Stop.", use("musik__stop")); assert json.loads(told(reqs)["result"]) == {"stopped": "yes"}, told(reqs)
-            assert [r[1] for r in rpc[n:]] == ["tools/call", "initialize", "notifications/initialized", "tools/call", "e1"], rpc[n:]
+            assert [r[1] for r in rpc[n:] if r[1]] == ["tools/call", "initialize", "notifications/initialized", "tools/call", "e1"], rpc[n:]       # (without a method: the look whether the AI at home is there)
             print("ok   event streams: read piece by piece, taken up again after a hang-up; a session that ran out is begun anew")
             reqs, _ = ask("Ask.", use("home_assistant__play")); assert "cannot be answered" in told(reqs)["error"], told(reqs)
 

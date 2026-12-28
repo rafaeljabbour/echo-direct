@@ -23,7 +23,7 @@ struct post {
 };
 int  wire_post(const struct post *p, const struct buf *body, struct buf *out, struct fault *f);
 extern __thread long wire_up_ms;            /* of this thread's last wire_post: how long BODY took until the service had all of it, 0: it never had */
-int  wire_there(const char *url, const volatile int *stop);     /* 1: something answers at that address, whatever it says */
+int  wire_there(const char *url, const volatile int *stop, struct fault *f);     /* 1: something answers at that address, whatever it says; else F says why not */
 
 /* Connections to services over TLS stay open for the next request.  READY: one to BASE's, when there is none, so that a question need not wait for it;
  * nothing is sent.  REST: all are closed; whoever asks calls it once nobody talks */

@@ -313,14 +313,14 @@ static void k_mcp(int which, char *arg)     /* ARG: a tool's arguments */
     mcp_try(&c, 0); settle();
     mcp_status(&c, &b); is_json("mcp_status", &b, "", "");
     mcp_about(&b, &never); buf_free(&b);
-    puts_(&all, "[{\"name\":\"-\"}"); mcp_list(&all, which % 5); puts_(&all, "]");
+    puts_(&all, "[{\"name\":\"-\"}"); struct mcp_lent *lent = mcp_list(&all, which % 5); puts_(&all, "]");
     if (json_parse(&l, all.p, all.n)) bad("mcp_list", &all);
     if (json_parse(&a, arg, strlen(arg)) || json_type(&a, 0) != J_OBJ) { json_free(&a); json_parse(&a, "{}", 2); }
     JSON_EACH(&l, 0, t) if (n++ < 5) {
         int f = json_get(&l, t, "function"); json_str(&l, json_get(&l, f < 0 ? t : f, "name"), name, sizeof name);
-        if (mcp_run(name, &a, 0, &s, 0, &b)) is_json("a tool's answer", &b, "", "");
+        if (mcp_run(name, lent, &a, 0, &s, 0, &b)) is_json("a tool's answer", &b, "", "");
     }
-    settle(); mcp_fresh(&(struct json){ 0 }); settle();
+    free(lent); settle(); mcp_fresh(&(struct json){ 0 }); settle();
     json_free(&c); json_free(&l); json_free(&a); buf_free(&all);
 }
 static void k_calendar(int which, char *arg)        /* ARG: the tool's arguments */
@@ -348,7 +348,7 @@ static void k_tool(int which, char *arg)    /* ARG: a tool's name, a new line, i
     *args++ = 0;
     if (!json_parse(&a, args, strlen(args)) && json_type(&a, 0) == J_OBJ) {
         struct tool_call c = { .j = &a, .home = which & 4, .place = "Springfield", .l = &s, .b = &b };
-        if (which % 2) { c.after = !!(which & 2); tools_run_asked(arg, &c); } else tools_run(arg, FOR_TURN | FOR_LIVE | FOR_PROGRAM | FOR_LEARNING, 1, which & 2 ? &(struct outside){ 1, "" } : NULL, &c);
+        if (which % 2) { c.after = !!(which & 2); tools_run_asked(arg, &c); } else tools_run(arg, FOR_TURN | FOR_LIVE | FOR_PROGRAM | FOR_LEARNING, which & 2 ? &(struct outside){ 1, "" } : NULL, &c);
         tools_did(&did, arg, &c, b.p);
         if (b.p) is_json("a tool", &b, "", "");
         is_json("tools_did", &did, "[", "]");

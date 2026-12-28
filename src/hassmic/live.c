@@ -64,7 +64,7 @@ static struct {
     char said[3000]; int voiced, cut; unsigned part_of; size_t said_at; long long part, part_in;     /* what the AI says: see live_said */
     char words[400]; long long words_at; int words_new, words_done;      /* what the user said; not looked at yet; the AI answers it already */
     int leaving, bye; long long leave_by;
-    int lent, home;                                     /* it was given the connected services' tools too; its service is at home */
+    struct mcp_lent *lent; int home;                    /* the connected services' tools as it was given them, NULL none; its service is at home */
     struct job *job; int jobs, given, busy; volatile int job_stop;     /* given: how many of them may run, whole batches */
 } s;
 static char job_now[100];                               /* mu: the tool that runs */
@@ -443,13 +443,13 @@ static long did(const struct job *j, const struct tool_call *c, const char *told
 }
 static int run_tool(const struct job *j, const struct outside *read, const struct limit *l, struct buf *out)      /* the call's `outside` */
 {
-    struct json a = { 0 }; struct tool_call c = { .j = &a, .home = s.home, .after = read->any, .place = s.place, .l = l, .b = out };
+    struct json a = { 0 }; struct tool_call c = { .j = &a, .home = s.home, .lent = s.lent, .after = read->any, .place = s.place, .l = l, .b = out };
     if (!j->args) puts_(out, "{\"error\":\"too many tools at once: this one was not run\"}");
     else if (json_parse(&a, j->args, strlen(j->args)) || json_type(&a, 0) != J_OBJ) puts_(out, "{\"error\":\"the arguments were not valid JSON\"}");
     else {
         /* the conversation may end while it runs, and what was said and done is kept at once then (keep) */
         long at = did(j, &c, "{\"error\":\"the conversation ended meanwhile: it may have been done or not\"}", -1);
-        tools_run(j->name, FOR_LIVE, s.lent, read, &c);
+        tools_run(j->name, FOR_LIVE, read, &c);
         did(j, &c, out->p, at);
     }
     if (out->bad || !out->n) { buf_free(out); puts_(out, "{\"error\":\"no memory\"}"); }
@@ -545,7 +545,7 @@ static void watch(int plays)
 static void reset(void)                     /* mu held: no conversation */
 {
     for (int i = 0; i < s.jobs; i++) free(s.job[i].args);
-    free(s.job); free(s.mic); play_clear();
+    free(s.job); free(s.mic); free(s.lent); play_clear();
     for (int i = 0; i < LIVE_TURNS; i++) buf_free(&s.turn[i].did);
     int id = s.id; memset(&s, 0, sizeof s); s.id = id;
     pthread_cond_broadcast(&moved);
@@ -621,7 +621,7 @@ static int reach(const struct live_ask *a, struct fault *f)
     pthread_mutex_lock(&mu); s.wired = 1; int stop = s.stop; pthread_mutex_unlock(&mu);
     ws_timeout(&s.ws, SETUP_S);
     tools_list(&tools, s.sv->tools, FOR_LIVE);
-    int lent = s.lent = a->lent && mcp_list(&tools, s.sv->tools) > 0;
+    const int lent = (s.lent = a->lent ? mcp_list(&tools, s.sv->tools) : NULL) != NULL;
     if (!stop && !tools.bad) s.sv->hello(a, tools.p);
     buf_free(&tools);
     for (long long until = tls_now_ms() + SETUP_S * 1000; !s.ready && !stop_is(&s.stop); ) {

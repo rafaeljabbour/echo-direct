@@ -222,7 +222,7 @@ static int call(const char *by, const struct json *j, int params, struct buf *b)
     char name[64], place[100], said[PEERS_TEXT + 8]; struct buf told = { 0 }; struct json t = { 0 }; const struct limit l = { NULL, limit_now() + CALL_MS };
     if (!json_str(j, json_get(j, params, "name"), name, sizeof name) || !tools_have(name, FOR_PROGRAM)) return -1;
     int args = json_get(j, params, "arguments"); direct_place(place, sizeof place);
-    tools_run(name, FOR_PROGRAM, 0, NULL, &(struct tool_call){ .j = j, .a = json_type(j, args) == J_OBJ ? args : -1, .place = place, .l = &l, .b = &told });
+    tools_run(name, FOR_PROGRAM, NULL, &(struct tool_call){ .j = j, .a = json_type(j, args) == J_OBJ ? args : -1, .place = place, .l = &l, .b = &told });
     int no = !told.p || json_parse(&t, told.p, told.n) || json_get(&t, 0, "error") >= 0;
     if (!no && !strcmp(name, "say")) { text_of(j, json_get(j, args, "message"), said, sizeof said); held_said(by, said); }
     puts_(b, "\"content\":[{\"type\":\"text\",\"text\":"); put_json(b, told.p ? told.p : ""); puts_(b, "}],\"isError\":"); puts_(b, no ? "true" : "false");

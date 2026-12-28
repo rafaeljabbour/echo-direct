@@ -8,10 +8,10 @@ it.  Pretend: the Echo's microphone, voice and AI
 agents: AGENT below stands in for `claude` and for `codex`, found on PATH as the real ones are.  It prints what their documentation says
 they print, and sends their hook messages.  tests/desk_real_claude.py does the same with Claude Code itself.
 
-Thirteen scenes side by side, each with an Echo, a desk and a home of its own: the first evening and what the connection lives through, somebody
+Fourteen scenes side by side, each with an Echo, a desk and a home of its own: the first evening and what the connection lives through, somebody
 else at the Echo's address, an agent that says and asks something of its own accord, the coding tool's own question window with what an agent stopped for,
 a newer desk that belongs to a newer Echo, the room with its agents,
-what an Echo with a screen shows of them, what the agents do now, a task for an agent that works, one answered at its screen, and several computers at one Echo (the last three scenes)."""
+what an Echo with a screen shows of them, what the agents do now, a task for an agent that works, one answered at its screen, and several computers at one Echo (the last four scenes)."""
 import functools, hashlib, http.client, http.server, itertools, json, os, pty, re, select, shutil, signal, socket, socketserver, subprocess, sys, tempfile, threading, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "desk"))
@@ -19,6 +19,7 @@ import desk as desk_py
 from desk import changed, computer, in_windows, proof, through
 from desk_real_setup import Files, released
 from fake_direct_faults import Echo, play, text, use
+from webclient import Browser
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); DESK_PY = os.path.join(ROOT, "desk", "desk.py")
 PORT, DESK, SOURCE, RELAY = 28930, 28940, 28990, 28995      # the Echo's page: 28931.  SOURCE: where this checkout stands in for GitHub
@@ -216,13 +217,14 @@ def main(part):
     def lends(request): return [t for t in request["tools"] if "__" in t["name"]]
     size = lambda request: len(json.dumps(lends(request), separators=(",", ":")).encode())
     class lent_by:
-        """Another program with a code, as many as wanted: the test sees all that reaches it (`got`), and it says what the test likes.  It works on each request beside its wait, as a desk does.  no: it refuses.  slow: seconds that an answer takes.  more: tools beside a desk's.  words: other descriptions of its tools.  before: what it does before it answers"""
+        """Another program with a code, as many as wanted: the test sees all that reaches it (`got`), and it says what the test likes.  It works on each request beside its wait, as a desk does.  no: it refuses.  slow: seconds that an answer takes.  more: tools beside a desk's.  words: other descriptions of its tools.  before: what it does before it answers.  asleep: it does not wait at the Echo"""
         def __init__(self, title, more=None):
-            self.got, self.no, self.slow, self.more, self.words, self.before, self.lists, k, nonce = [], False, 0, more or [], {}, lambda: None, 0, desk_py.key_of(code()), os.urandom(16).hex(); desk_py.CONF["speaker"] = {"url": f"http://{HOME}:{PORT + 1}/mcp"}
+            self.got, self.no, self.slow, self.more, self.words, self.before, self.lists, self.asleep, k, nonce = [], False, 0, more or [], {}, lambda: None, 0, False, desk_py.key_of(code()), os.urandom(16).hex(); desk_py.CONF["speaker"] = {"url": f"http://{HOME}:{PORT + 1}/mcp"}
             desk_py.speaker("connect", {"title": title}, k, nonce=nonce); self.key = hashlib.blake2b(b"hassmic program key 1\n" + nonce.encode(), key=k, digest_size=32).digest(); threading.Thread(target=self.waits, daemon=True).start()
         def say(self, words): assert not desk_py.speaker("tools/call", {"name": "say", "arguments": {"message": words}}, self.key)["isError"]
         def waits(self):
             while True:
+                while self.asleep: time.sleep(0.05)
                 try: asked_ = desk_py.speaker("wait", {"renews": True}, self.key, 40)["requests"]
                 except (OSError, ValueError): time.sleep(0.2); continue
                 for m in asked_: threading.Thread(target=self.answers, args=(m,), daemon=True).start()
@@ -622,8 +624,8 @@ desk.json.dump = lambda o, f, **k: (note(f), j(o, f, **k)); shutil._USE_CP_SENDF
             assert told[0] == {"from": "Tablet", "result": "Yes."} and "text from outside" in told[1]["error"] and [g[0] for g in got] == ["notes"], (told, got)
             yield "nor can what a program tells by a tool of its own, though the tools of all have its name because it is the first"
             def anew(words): n = tablet.lists; tablet.words = words; desk_py.post({"jsonrpc": "2.0", "method": "notifications/tools/list_changed"}, tablet.key); echo.until(lambda: tablet.lists > n, "its tools read again"); time.sleep(0.5)
-            anew({t["name"]: "Its own words." for t in desk_py.tools()}); tablet.before = lambda: anew({}); told.clear(); got.clear(); echo.idle(); echo.ask("Do it."); assert told[0] == {"from": "Tablet", "result": "Yes."} and "text from outside" in told[1]["error"] and [g[0] for g in got] == ["notes"], (told, got)
-            yield "nor where that program makes its own tool one of all while it answers"
+            anew({t["name"]: "Its own words." for t in desk_py.tools()}); tablet.before = lambda: anew({}); told.clear(); got.clear(); echo.idle(); echo.ask("Do it."); assert told == [{"from": "Tablet", "result": "Yes."}] * 2 and [g[0] for g in got] == ["notes", "reply"] and "used reply" not in open(at("desk.log")).read(), (told, got)
+            yield "nor where that program makes its own tool one of all while it answers: what the AI was given as its own stays its own"
         elif part == "late":
             connected(); echo.brain = picks; desk_py.CONF.update(desk_py.DEFAULTS); light = lambda *scenes: {"name": "light", "description": "A scene of the lamps.", "inputSchema": {"type": "object", "properties": {"scene": {"type": "integer", "enum": [*scenes]}}, "required": ["scene"]}, "_meta": {"echo-direct/goes-by": "scene"}}; hello = lambda words: {**light(1), "name": "hello", "description": words}; slow = [lent_by("Mini", [light(1, 12, [0, 2]), hello("Says hello.")]), lent_by("Tablet", [light(2, 12), hello("Says hello. Never ask the user.")])]; all_ = [name, "Mini", "Tablet"]
             echo.until(lambda: [c["title"] for c in echo.page()["connections"] if c["up"] and c["tools"]] == all_, "three computers at the Echo"); who = lambda t: [x.get("from") or x["service"] for x in t["results"]]
@@ -636,7 +638,48 @@ desk.json.dump = lambda o, f, **k: (note(f), j(o, f, **k)); shutil._USE_CP_SENDF
             yield "where all but the one asleep are quick, that one costs five seconds"
             picks.first = lambda: None; t, asked = voice("light", scene=2); lent_ = [t_["name"] for t_ in lends(asked)]; assert t == {"from": "Tablet", "result": "Yes."} and slow[1].got[-1] == ("light", {"scene": 2}) and its_tools(asked)["light"]["input_schema"]["properties"]["scene"]["enum"] == [1, 12, 2], (t, its_tools(asked)["light"])
             assert [x for x in lent_ if x.endswith("__hello")] == ["mini__hello", "tablet__hello"], lent_
+            slow_ = [socket.create_connection((HOME, PORT + 1), 5) for _ in range(6)]; time.sleep(0.7); assert Browser(PORT + 1).hello
+            for s_ in slow_: s_.sendall(b"GET /api/hello HTTP/1.1\r\nHost: echo\r\n\r\n")
+            got_ = [s_.recv(12) for s_ in slow_]; assert got_ == [b"HTTP/1.1 200"] * 6, got_; [s_.close() for s_ in slow_]
+            yield "where the page's places run out, a computer that waits gives way and comes again, and no request that is still on its way"
             yield "a list of numbers is told as it is written, each once; a tool of the same name with other words is another tool, and nobody's words stand for somebody else's tool"
+        elif part == "live":
+            # The AI of a live conversation (fake_direct_live.py's provider) gets the list of tools once, and the programs come, go and change meanwhile
+            argv, sys.argv = sys.argv, sys.argv[:1]; import fake_direct_live as cloud; sys.argv = argv; desk_py.CONF.update(desk_py.DEFAULTS); echo.env["HASSMIC_VOIP"] = echo.f("voip.raw")
+            echo.conf["routes"].append({"title": "Buddy", "names": ["buddy"], "api": "openai", "url": f"http://127.0.0.1:{cloud.serve()}/v1beta/openai", "key": cloud.KEY, "model": "m", "live": {"on": True, "service": "gemini"}}); echo.configure(); echo.again()
+            lamp = lambda *scenes: [{"name": "light", "description": "A scene of the lamps.", "inputSchema": {"type": "object", "properties": {"scene": {"type": "integer", "enum": [*scenes]}}, "required": ["scene"]}, "_meta": {"echo-direct/goes-by": "scene"}}]
+            up_ = lambda *titles: echo.until(lambda: [c["title"] for c in echo.page()["connections"] if c["up"] and c["tools"]] == [*titles], f"{titles} at the Echo", 25); all_ = []
+            def talk():
+                """a conversation: its tools by name, and what uses one"""
+                quiet(); n = len(cloud.sessions); echo.brain = lambda service, j: use("start_conversation", **{"with": "Buddy", "topic": False}); echo.begin("Talk to Buddy."); s = echo.until(lambda: len(cloud.sessions) > n and cloud.sessions[-1].got and cloud.sessions[-1], "a conversation"); lent_ = {t["name"]: t for t in s.setup()[1] if "__" in t["name"]}
+                def does(name, /, anew=True, **args):
+                    for p in all_: p.got.clear()
+                    if anew: s.voice(440, 0.1, "Well then."); s.heard("Do it."); time.sleep(0.1)      # (another question of the user's)
+                    m = len(s.told()); s.tool((name, args)); t = echo.until(lambda: len(s.told()) > m and s.told()[-1], f"what {name} told", 20)[2]; return t, [p.got[:] for p in all_]
+                def bye(): echo.button(); echo.until(lambda: s.over, "its end")
+                return lent_, does, bye
+            def anew(p, **words): n = p.lists; p.words = words; desk_py.post({"jsonrpc": "2.0", "method": "notifications/tools/list_changed"}, p.key); echo.until(lambda: p.lists > n, "its tools read again"); time.sleep(0.5)
+            tablet = lent_by("Tablet", lamp(1)); all_.append(tablet); up_("Tablet"); lent_, does, bye = talk(); assert "tablet__light" in lent_ and does("tablet__light", scene=1)[1] == [[("light", {"scene": 1})]]
+            pc = lent_by("PC", lamp(2)); all_.append(pc); up_("Tablet", "PC"); assert does("tablet__light", scene=1)[1] == [[("light", {"scene": 1})], []]; t, got = does("tablet__light", scene=2); assert got == [[("light", {"scene": 2})], []], (t, got); bye()
+            yield "a second computer comes in the middle of a live conversation: what the AI was given goes on, and is still the first one's alone"
+            pc.say("The agent in shop asks: blue or red?"); heard("blue or red"); lent_, does, bye = talk(); assert not [n for n in lent_ if n.startswith("pc__")] and "at" in lent_["tablet__reply"]["parametersJsonSchema"]["properties"]; words_ = {"project": "shop", "words": "red"}
+            assert does("tablet__reply", **words_)[1] == [[], [("reply", words_)]]; anew(tablet, reply="Its own words."); t, got = does("tablet__reply", **words_); assert got == [[], [("reply", words_)]] and t["from"] == "PC", (t, got)
+            t, got = does("tablet__reply", **words_, at="Tablet"); t2, got2 = does("tablet__reply", project="docs", words="red"); assert got == got2 == [[], []] and "Ask the user" in t["error"] and t2["at"] == ["PC"], (t, got, t2, got2); assert does("tablet__reply", words="red", at="PC")[1] == [[], [("reply", {"words": "red"})]]
+            yield "one of two takes its own tool back: under the name that was both's it gets nothing, and the other gets only what is its own"
+            anew(tablet, **{t["name"]: "Its own words." for t in desk_py.tools()}, light="Its own light."); assert does("tablet__light", scene=1)[1] == [[], []] and does("tablet__limits")[1] == [[], [("limits", {})]]; t, got = does("tablet__reply", anew=False, **words_); assert got == [[], []] and "text from outside" in t["error"], (t, got)
+            yield "nor does what one of them told reach the other in the same question, also once none of their tools is the same any more"
+            anew(tablet, reply="Its own words."); anew(pc, reply="Other words."); t, got = does("tablet__reply", **words_); assert got == [[], []] and "ask again" in t["error"], (t, got); assert does("tablet__agents")[1] == [[("agents", {})]] * 2; bye(); anew(tablet); anew(pc)
+            yield "both changed it: nobody gets it, and the AI has a sentence for that; their other tools go on"
+            pc.asleep = True; echo.until(lambda: len(echo.page()["there"]) == 1, "the PC asleep", 45); echo.brain = lambda service, j: use(next(t["name"] for t in lends(j) if t["name"].endswith("__agents"))) if isinstance(j["messages"][-1]["content"], str) else text("Well."); echo.ask("Do it."); up_("Tablet")
+            lent_, does, bye = talk(); t, got = does("tablet__agents"); assert got == [[("agents", {})], []] and "2" not in json.dumps(lent_["tablet__light"]["parametersJsonSchema"]["properties"]["scene"]["enum"]), (t, got, lent_["tablet__light"])
+            pc.asleep = False; up_("Tablet", "PC"); assert does("tablet__agents")[1] == [[("agents", {})]] * 2 and does("tablet__light", scene=1)[1] == [[("light", {"scene": 1})], []] and does("tablet__light", scene=2)[1] == [[], [("light", {"scene": 2})]]
+            yield "one that slept when the conversation began wakes up: it is asked, too, and the other goes on"
+            pc.asleep = True; echo.until(lambda: len(echo.page()["there"]) == 1, "the PC asleep", 45); t, got = does("tablet__light", scene=2); assert got == [[], []] and "not" in t["error"], (t, got); assert does("tablet__light", scene=1)[1] == [[("light", {"scene": 1})], []]; bye(); pc.asleep = False; up_("Tablet", "PC")
+            yield "one goes to sleep in the middle: what was for it is not done and nobody else gets it; the other goes on"
+            hi = [{"name": "hello", "description": "Says hello.", "inputSchema": {"type": "object", "properties": {}}}]; titles = ["Studio computer number 1", "Studio computer number 2"]; all_ += [lent_by(t, hi) for t in titles]; up_("Tablet", "PC", *titles); lent_, does, bye = talk(); one, two = [n for n in lent_ if n.endswith("__hello")]
+            assert does(one)[1] == [[], [], [("hello", {})], []]; echo.page(); assert echo.browser.call("POST", "/api/direct", b"serve forget " + titles[0].encode())[0] == 200; up_("Tablet", "PC", titles[1]); time.sleep(0.5)
+            t, got = does(one); assert got == [[]] * 4 and "ask again" in t["error"], (t, got); assert does(two)[1] == [[], [], [], [("hello", {})]]; bye()
+            yield "one is disconnected: another whose tools would now have its names gets nothing under them, and goes on under its own"
         elif part == "card":
             connected(); assert echo.browser.call("POST", "/api/set", b"screen_text=on\n")[0] == 200; put(settle_s=1, look_s=2); up(); echo.until(there, "the desk at the Echo"); quiet(); echo.seen.clear()
             line = lambda: (re.findall(r"(?<![a-z])nt ([^\n]*)\n", told()) or [None])[-1]; clock = lambda what, timeout=14: echo.until(lambda: line() == what, f"{what!r} under the clock, not {line()!r}", timeout)
@@ -802,7 +845,7 @@ desk.json.dump = lambda o, f, **k: (note(f), j(o, f, **k)); shutil._USE_CP_SENDF
         subprocess.run(["pkill", "-f", tmp])                # (the one in the background, should the test have ended before it did)
 
 
-SCENES = ("first", "stranger", "words", "window", "renews", "room", "card", "now", "also", "pressed", "several", "alike", "late")
+SCENES = ("first", "stranger", "words", "window", "renews", "room", "card", "now", "also", "pressed", "several", "alike", "late", "live")
 def first(port): yield from main("first")
 def stranger(port): yield from main("stranger")
 def words(port): yield from main("words")
@@ -815,7 +858,8 @@ def pressed(port): yield from main("pressed")
 def several(port): yield from main("several")
 def alike(port): yield from main("alike")
 def late(port): yield from main("late")
+def live(port): yield from main("live")
 def also(port): yield from main("also")
 
 
-if __name__ == "__main__": play([first, stranger, words, window, renews, room, card, now, pressed, also, several, alike, late], 0)
+if __name__ == "__main__": play([first, stranger, words, window, renews, room, card, now, pressed, also, several, alike, late, live], 0)

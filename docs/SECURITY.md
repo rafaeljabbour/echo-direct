@@ -1078,7 +1078,8 @@ both. The Echo never goes to the computer.
 - **Several computers.** The Echo decides which one a call is for, not the AI. It remembers, in memory, the last words that it said for each, which count for half an hour, and gives a number only to the
   one that said it. If two said the same number, neither gets it until you say which computer. A number that nobody said goes to each that waits for one, so that each counts the wrong
   guess. No computer is told what is meant for another. After a question has read what they told, it can use none of their tools any more, also where
-  only one of them was asked. A tool is given to the AI as one of all only where all describe it in the same words, so none describes another's. A service under
+  only one of them was asked. A tool is given to the AI as one of all only where all describe it in the same words, so none describes another's. What a tool's name meant when the AI was given it, it means for that whole question or live
+  conversation: a computer that comes, goes or changes its tools meanwhile gets nothing that was meant for another. What cannot be told apart then is asked back or not done. A service under
   **Connections** cannot join in by offering a tool of the same name; another program that you connected with a code can, but gets only what is its own by these rules.
 - **The key.** The computer does what the Echo's answers say, and that can be a task for a coding agent. So each
   answer has to prove that the Echo sent it. The computer and the Echo share a key, which both make of the code and

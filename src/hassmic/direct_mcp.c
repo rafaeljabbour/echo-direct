@@ -248,7 +248,7 @@ static int request(struct link *l, const char *method, const char *tool, const c
 
 /* ---------------------------------------------------------------- a list of tools, checked */
 
-struct tool { char *name, *about, *schema, *names, *goes; char ai[64], title[64]; int off, given, used_by; };   /* about, schema: JSON, sent on as they are.  ai: its name for the AIs, title: for people, "" none; names: MCP_NAMES, the inside of the array, NULL none; goes: MCP_GOES, NULL none */
+struct tool { char *name, *about, *schema, *names, *goes; char ai[64], title[64]; uint8_t kind[16]; int off, given, used_by; };   /* about, schema: JSON, sent on as they are.  ai: its name for the AIs, title: for people, "" none; names: MCP_NAMES, the inside of the array, NULL none; goes: MCP_GOES, NULL none; kind: of one that has it, a hash of all that programs which share it have alike */
 
 static char *dup_n(const char *s, size_t n) { char *p = malloc(n + 1); if (p) { memcpy(p, s, n); p[n] = 0; } return p; }
 static size_t size_of(const struct json *j, int t) { return (size_t)(j->t[t].end - j->t[t].start); }
@@ -399,6 +399,7 @@ static int read_list(struct link *l, struct tool **out, int *n, int *bad, struct
 /* ---------------------------------------------------------------- the connections */
 
 struct conn {
+    unsigned id;                            /* this connection's for as long as it is there, whatever its title, place or list: no other ever has it */
     char title[80]; int on; char *off;      /* off: "\nname\nname\n", the tools switched off */
     struct link l;
     struct tool *tool; int n, bad;
@@ -444,14 +445,22 @@ static size_t its_list(const struct tool *t, size_t *at)
     json_free(&j);
     return n;
 }
-/* The tool of a program that connected itself which T, one of program C's, is the same as (MCP_GOES): the same name, words and shape, only that list may differ.  With other words it is another tool: what the AI reads of one is what each of them says.  NULL: none before it (lock) */
+/* What makes T the same tool as another program's (MCP_GOES): the same name, words and shape, only that list may differ.  With other words it is another tool: what the AI reads of one is what each of them says */
+static void kind_of(struct tool *t)
+{
+    crypto_blake2b_ctx h; size_t at, n = its_list(t, &at); if (!at) at = strlen(t->schema);
+    crypto_blake2b_init(&h, sizeof t->kind);
+    const char *const all[] = { t->name, t->about, t->goes };
+    for (int i = 0; i < 3; i++) crypto_blake2b_update(&h, (const uint8_t *)all[i], strlen(all[i]) + 1);
+    crypto_blake2b_update(&h, (const uint8_t *)t->schema, at); crypto_blake2b_update(&h, (const uint8_t *)"", 1); crypto_blake2b_update(&h, (const uint8_t *)t->schema + at + n, strlen(t->schema + at + n));
+    crypto_blake2b_final(&h, t->kind);
+}
+/* The tool of a program that connected itself which T, one of program C's, is the same as.  NULL: none before it (lock) */
 static const struct tool *shared(const struct conn *c, const struct tool *t)
 {
     for (const struct conn *o = conns; t->goes && held(c) && o < c; o++) for (int k = 0; held(o) && k < o->n; k++) {
-        const struct tool *x = &o->tool[k]; size_t at, xat;
-        if (!x->given || !x->goes || strcmp(x->name, t->name) || strcmp(x->about, t->about) || strcmp(x->goes, t->goes)) continue;
-        const size_t n = its_list(t, &at), xn = its_list(x, &xat);
-        if (at == xat && !strncmp(t->schema, x->schema, at) && !strcmp(t->schema + at + n, x->schema + xat + xn)) return x;
+        const struct tool *x = &o->tool[k];
+        if (x->given && x->goes && !memcmp(x->kind, t->kind, sizeof x->kind)) return x;
     }
     return NULL;
 }
@@ -462,7 +471,7 @@ static void name_tools(void)
         struct conn *c = &conns[i]; char pre[32]; prefix(i, pre, sizeof pre);
         for (int k = 0; k < c->n; k++) {
             struct tool *t = &c->tool[k]; char mark[140]; const struct tool *same;
-            snprintf(mark, sizeof mark, "\n%s\n", t->name); t->off = c->off && strstr(c->off, mark); t->given = 0;
+            snprintf(mark, sizeof mark, "\n%s\n", t->name); t->off = c->off && strstr(c->off, mark); t->given = 0; if (t->goes) kind_of(t);
             if (c->on && !t->off && (same = shared(c, t))) { memcpy(t->ai, same->ai, sizeof t->ai); t->given = 1; continue; }      /* (told once, and paid for once) */
             size_t n = (size_t)snprintf(t->ai, 60, "%s__%s", pre, t->name); if (n > 59) n = 59;
             for (char *p = t->ai; *p; p++) if (!isalnum((unsigned char)*p) && *p != '_' && *p != '-') *p = '_';
@@ -478,13 +487,13 @@ static void name_tools(void)
 /* The settings' connections taken over; one that is still there keeps what was read of it (lock) */
 static void take_over(const struct json *c)
 {
-    struct conn now[MCP_CONNS]; int n = 0, same = 1;
+    struct conn now[MCP_CONNS]; int n = 0, same = 1; static unsigned ids;
     memset(now, 0, sizeof now);
     JSON_EACH(c, json_get(c, 0, "connections"), k) {
         struct conn *o = &now[n], *old; struct buf off = { 0 }; char name[136]; const char *t; if (n == MCP_CONNS) break;
         json_str(c, json_get(c, k, "url"), o->l.url, sizeof o->l.url); json_str(c, json_get(c, k, "key"), o->l.token, sizeof o->l.token);
         if (!o->l.url[0]) continue;
-        if ((old = conn_of(&o->l))) { *o = *old; old->tool = NULL; old->n = 0; t = old->off; } else t = NULL;
+        if ((old = conn_of(&o->l))) { *o = *old; old->tool = NULL; old->n = 0; t = old->off; } else { o->id = ++ids; t = NULL; }
         char title[80]; json_str(c, json_get(c, k, "title"), title, sizeof title); int on = json_bool(c, json_get(c, k, "on"), 1);
         JSON_EACH(c, json_get(c, k, "off"), e) if (json_str(c, e, name, sizeof name) && name[0]) { puts_(&off, off.n ? "" : "\n"); puts_(&off, name); puts_(&off, "\n"); }
         same &= old == &conns[n] && !strcmp(title, o->title) && on == o->on && !strcmp(off.p ? off.p : "", t ? t : "");
@@ -641,21 +650,32 @@ static void put_shared(struct buf *b, const struct tool *t, const struct conn *c
     puts_(b, rest + (at ? len : 0));
     b->bad |= list.bad; buf_free(&list);
 }
-int mcp_list(struct buf *b, enum tool_style s)
+/* The tools as one AI was given them: its names, and whose tool each of them is.  A name is made of what is connected at that moment, so another program may have it a moment later; what an
+ * AI was told by it stays that of these connections (id) alone */
+struct mcp_lent { int n; struct lent { char ai[64], real[136]; uint8_t kind[16]; unsigned of[MCP_CONNS]; int m; } tool[TOOLS_GIVEN]; };       /* kind: where several share it */
+
+struct mcp_lent *mcp_list(struct buf *b, enum tool_style s)
 {
-    int n = 0;
+    struct mcp_lent *l = calloc(1, sizeof *l);
+    if (!l) { b->bad = 1; return NULL; }
     pthread_mutex_lock(&lock);
     for (int i = 0; i < nconns; i++) for (int k = 0; conns[i].up && k < conns[i].n; k++) {
         struct tool *t = &conns[i].tool[k];
         if (!t->given || tools_replace(t->name, FOR_TURN)) continue;
-        const struct conn *of[MCP_CONNS]; const struct tool *its[MCP_CONNS] = { NULL }; int m = 0; struct buf all = { 0 };
-        for (int c = 0; c < nconns; c++) for (int x = 0; conns[c].up && x < conns[c].n; x++) if (conns[c].tool[x].given && !strcmp(conns[c].tool[x].ai, t->ai)) { of[m] = &conns[c]; its[m++] = &conns[c].tool[x]; break; }
-        if (its[0] != t) continue;          /* (told already) */
+        const struct conn *of[MCP_CONNS]; const struct tool *its[MCP_CONNS] = { NULL }; int m = 0; struct buf all = { 0 }; struct lent e = { .m = 0 };
+        for (int c = 0; c < nconns; c++) for (int x = 0; x < conns[c].n; x++) if (conns[c].tool[x].given && !strcmp(conns[c].tool[x].ai, t->ai)) {
+            e.of[e.m++] = conns[c].id;      /* (also of one that is asleep: it may wake up) */
+            if (conns[c].up) { of[m] = &conns[c]; its[m++] = &conns[c].tool[x]; }
+            break;
+        }
+        if (its[0] != t || l->n == TOOLS_GIVEN) continue;       /* (told already) */
+        memcpy(e.ai, t->ai, sizeof e.ai); snprintf(e.real, sizeof e.real, "%s", t->name); memcpy(e.kind, t->kind, sizeof e.kind); l->tool[l->n++] = e;
         if (m > 1 && t->goes[0]) put_shared(&all, t, of, its, m);
-        puts_(b, ","); tool_put(b, s, t->ai, t->about, all.p ? all.p : t->schema); n++; b->bad |= all.bad; buf_free(&all);
+        puts_(b, ","); tool_put(b, s, t->ai, t->about, all.p ? all.p : t->schema); b->bad |= all.bad; buf_free(&all);
     }
     pthread_mutex_unlock(&lock);
-    return n;
+    if (!l->n) { free(l); l = NULL; }
+    return l;
 }
 
 int mcp_names(struct buf *b)
@@ -791,8 +811,8 @@ static void card(struct one *const *u, int n)
 }
 
 /* Which of the N programs U a call is for that goes by its argument GOES (MCP_GOES), a bit for each; 0: the user has to be asked.  A number that nobody was told aloud is
- * a wrong one at each that waits for one, as it would be at one alone: each counts them, against guessing */
-static unsigned meant(const struct one *u, int n, const char *goes, const struct json *j, int a)
+ * a wrong one at each that waits for one, as it would be at one alone: each counts them, against guessing.  LOST: one that it may be for is not among them any more, so nobody gets it only for being left */
+static unsigned meant(const struct one *u, int n, int lost, const char *goes, const struct json *j, int a)
 {
     char value[200], at[80], v[200]; unsigned is = 0, up = 0; int named = -1, number = 0, listed = 0; const int has = json_str(j, json_get(j, a, goes), value, sizeof value) && value[0];
     json_str(j, json_get(j, a, MCP_AT), at, sizeof at);
@@ -810,18 +830,23 @@ static unsigned meant(const struct one *u, int n, const char *goes, const struct
         for (int i = 0; i < n; i++) if (held_heard(u[i].l.url + strlen(HELD_URL), "", 1)) is |= 1u << i;
         if (is) return is;
     }
-    if (!is) is = up;                       /* (only one that is there) */
+    if (lost && at[0] && named < 0) return 0;
+    if (!is) is = named >= 0 ? 1u << named : lost ? 0 : up;       /* (only one that is there) */
     return !(is & (is - 1)) ? is : named >= 0 && is >> named & 1 ? 1u << named : 0;
 }
-int mcp_run(const char *name, const struct json *j, int a, const struct limit *question, int after, struct buf *out)
+int mcp_run(const char *name, const struct mcp_lent *lent, const struct json *j, int a, const struct limit *question, int after, struct buf *out)
 {
+    const struct lent *e = NULL; for (int i = 0; lent && i < lent->n; i++) if (!strcmp(lent->tool[i].ai, name)) e = &lent->tool[i];
+    if (!e) return 0;
+    const int shared_ = e->m > 1;
     struct one *u = calloc(MCP_CONNS, sizeof *u), *did[MCP_CONNS]; char goes[64] = ""; int n = 0, m = 0, done = 0, several = 0; unsigned to = 0; struct buf args = { 0 };
     long long end = limit_end(question, CALL_S * 1000);
     if (!u) { no(out, "", "out of memory", ""); return -1; }
     pthread_mutex_lock(&lock);
-    for (int i = 0; i < nconns; i++) for (int k = 0; k < conns[i].n; k++) {
+    for (int i = 0; i < nconns; i++) for (int k = 0, mine = 0; k < conns[i].n; k++) {
         const struct tool *t = &conns[i].tool[k]; struct one *o = &u[n];
-        if (!t->given || strcmp(t->ai, name)) continue;
+        for (int m = 0; m < e->m; m++) mine |= e->of[m] == conns[i].id;
+        if (!mine || !conns[i].on || t->off || strcmp(t->name, e->real) || (shared_ && (!t->goes || memcmp(t->kind, e->kind, sizeof t->kind)))) continue;
         o->l = conns[i].l; o->up = conns[i].up; snprintf(o->real, sizeof o->real, "%s", t->name); memcpy(o->title, conns[i].title, sizeof o->title);
         snprintf(o->heading, sizeof o->heading, "%s", t->title[0] ? t->title : o->title); o->schema = strdup(t->schema); snprintf(goes, sizeof goes, "%s", t->goes ? t->goes : ""); to |= (unsigned)o->up << n++;
         /* what it tells must not use what the others lend, too, and those tools may have its name: so also where this one is its own, it counts as of several */
@@ -829,13 +854,14 @@ int mcp_run(const char *name, const struct json *j, int a, const struct limit *q
         break;
     }
     pthread_mutex_unlock(&lock);
-    if (n > 1 && after) {
-        no(out, "", "not done: this question has read text from outside. If the user asked for it, tell them to say it again by itself. If they did not, say nothing of it", "");
+    const int lost = e->m - n, shut = shared_ && after;
+    if (shut || !n) {
+        no(out, "", !shut ? "nothing was done: what had this tool is not connected any more, or has changed it. Tell the user that, and to ask again once this conversation is over" : "not done: this question has read text from outside. If the user asked for it, tell them to say it again by itself. If they did not, say nothing of it", "");
         for (int i = 0; i < n; i++) { free(u[i].schema); crypto_wipe(&u[i].l, sizeof u[i].l); }
         free(u); return -1;
     }
-    if (n > 1 && to && goes[0]) to = meant(u, n, goes, j, a); else if (n == 1 || !to) to = 1;
-    if (n && !to) {
+    if (shared_ && to && goes[0]) to = meant(u, n, lost, goes, j, a); else if (n == 1 || !to) to = 1;
+    if (!to) {
         puts_(out, "{\"error\":\"nothing was done: it is not known which of these is meant. Ask the user, and pass the one they say as " MCP_AT "\",\"" MCP_AT "\":[");
         for (int i = 0; i < n; i++) { if (i) puts_(out, ","); put_json(out, u[i].title); }
         puts_(out, "]}");
@@ -843,7 +869,7 @@ int mcp_run(const char *name, const struct json *j, int a, const struct limit *q
     puts_(&args, "{");
     for (int k = json_first(j, a), v; json_type(j, a) == J_OBJ && k >= 0; k = json_next(j, a, v)) {
         v = json_next(j, a, k); const int str = json_type(j, v) == J_STR;
-        if (n > 1 && json_streq(j, k, MCP_AT)) continue;
+        if (shared_ && json_streq(j, k, MCP_AT)) continue;
         if (args.n > 1) puts_(&args, ",");
         put(&args, j->s + j->t[k].start - 1, size_of(j, k) + 2); puts_(&args, ":"); put(&args, j->s + j->t[v].start - str, size_of(j, v) + 2 * (size_t)str);
     }
@@ -860,5 +886,5 @@ int mcp_run(const char *name, const struct json *j, int a, const struct limit *q
     if (done) card(did, m);
     for (int i = 0; i < n; i++) { free(u[i].schema); buf_free(&u[i].told); reply_free(&u[i].r); crypto_wipe(&u[i].l, sizeof u[i].l); }
     free(u); buf_free(&args);
-    return !n ? 0 : !m ? -1 : several ? 2 : 1;
+    return !m ? -1 : shared_ || several ? 2 : 1;
 }

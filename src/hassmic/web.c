@@ -2471,7 +2471,7 @@ static void direct_api(int fd, struct req *r)
 static int mcp_gone(void *arg)
 {
     struct conn *c = arg; char x; ssize_t n;
-    if (conn_until(c, now_ms() + REQ_HEAD_MS)) return 1;
+    if (conn_until(c, 1)) return 1;         /* (the first to give way: never a request that is still on its way) */
     return !(n = recv(c->fd, &x, 1, MSG_PEEK | MSG_DONTWAIT)) || (n < 0 && errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR);
 }
 static void mcp_api(struct conn *c, struct req *r)
@@ -4477,6 +4477,9 @@ static void *listener(void *arg)
 {
     int ls = net_listen(port);
     (void)arg;
+    /* a browser comes with six connections at once, and net_listen's queue holds one: the others waited a second for their next
+     * try, and now and then the kernel reset one, of which nobody here hears */
+    if (ls >= 0) listen(ls, 16);
     if (ls < 0) perror("web: listen");                          /* (net_accept_kept tries again every second) */
     else fprintf(stderr, "web: settings page on port %d\n", port);
     for (;;) {

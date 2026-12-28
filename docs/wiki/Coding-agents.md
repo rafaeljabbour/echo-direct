@@ -205,7 +205,8 @@ A voice has no name on it: a guest, a child or the television can say "allow". S
 - **It may hand a task** to a project you named, also to the agent that works there at your screen. The task is said back first, and
   starts only with the number.
 - **It may answer an agent's question**, in words. They reach the agent marked as said by somebody in the room, and
-  allow nothing: what waits for a number still waits for it.
+  allow nothing: what waits for a number still waits for it. An agent that you let do everything without asking simply does
+  what the words say.
 - **It may choose in the question window only if you switch that on.** The agent does not know that a voice chose, and a
   choice can be "yes, delete it". It takes the number of that choice, so the television or an AI cannot guess it, but a
   guest who hears it can say it.

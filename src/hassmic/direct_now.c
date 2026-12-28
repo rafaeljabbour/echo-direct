@@ -71,9 +71,9 @@ void now_asked(struct buf *b)
         const struct asked *a = &told[i].asked[k]; const long long now = limit_now();
         if (!a->kind || now >= a->until || !held_there(told[i].by) || !held_heard(told[i].by, "", 0)) continue;      /* (what the Echo did not say, nobody was asked) */
         const long long n = (now - a->at) / 60000;       /* (no seconds: a live conversation is told whenever the words are other ones) */
-        if (n) putf(b, " %lld minute%s ago ", n, n == 1 ? "" : "s"); else puts_(b, " Just now ");
+        if (n) putf(b, " %lld minute%s ago the user heard ", n, n == 1 ? "" : "s"); else puts_(b, " Just now the user heard ");
         put_json(b, told[i].by);
-        putf(b, " had this speaker ask the user %s, and waits for the answer.", kinds[a->kind - 1].words);
+        putf(b, " ask them %s, and may be answering it.", kinds[a->kind - 1].words);
     }
     pthread_mutex_unlock(&lock);
 }

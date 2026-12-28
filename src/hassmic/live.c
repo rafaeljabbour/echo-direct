@@ -40,7 +40,8 @@ static const struct live_service *const services[] = { &live_gemini, &live_opena
 #define QUIET_MS 20000                      /* nobody says anything */
 #define LONGEST_MS (10 * 60 * 1000)
 #define WORDS_MS 600                        /* no more words for so long: the user has said them all */
-#define LOOK_MS 500                         /* how the speaker is: so often it is looked whether that changed */
+#define LOOK_MS 500                         /* how the speaker is: so often it is looked whether that changed, */
+#define TOLD_MS 3000                        /* and so long after it was told: each stays in the conversation, and a hand on the volume changes it at every step */
 #define JOBS 16                             /* tools waiting to run; what is asked for beyond them is refused */
 #define REFUSED 256                         /* ...so many of them wait to be told so, and still more get no answer */
 
@@ -413,7 +414,7 @@ static void tell_now(void)
     if (not) return;
     s.look_at = at + LOOK_MS; tools_now(&b);
     if (b.bad || (s.now.p && !strcmp(b.p, s.now.p)) || !s.sv->now(b.p)) { buf_free(&b); return; }
-    buf_free(&s.now); s.now = b;
+    buf_free(&s.now); s.now = b; s.look_at = at + TOLD_MS;
 }
 static void *sender(void *arg)
 {

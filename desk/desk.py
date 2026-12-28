@@ -1402,12 +1402,12 @@ def tools():
            {"name": "limits", "description": "How much of the limits of the user's plan their coding agents have left, and when each starts anew. For \"how much of my limit is left?\", only when the user asks it now. It may be some minutes old, and says so; asked again half a minute later there is a newer one. The first time it takes up to ten seconds.", "inputSchema": {"type": "object", "properties": {}}})
     if CONF["work"] and names: out += [
            {"name": "work", "description": "Hands a task to the coding agent of one of the user's projects, in the user's own words, as one sentence: for \"ask shop to fix the failing test\" or \"tell the agent in blog to also update the README\". "
-                                           "An agent there that asked the user something in words gets it at once, as the answer. One that works gets it when it stops, and then nothing starts yet: the speaker itself says aloud what was understood, with a number, and the user starts it by saying that number (then use answer). Only when the user asks for it now.",
+                                           "Not for the answer to what an agent there asked: that is reply. One that works gets it when it stops, and then nothing starts yet: the speaker itself says aloud what was understood, with a number, and the user starts it by saying that number (then use answer). Only when the user asks for it now.",
             "inputSchema": {"type": "object", "properties": {"project": which, "task": {"type": "string", "maxLength": 180, "description": "What to do, as the user said it"},
                                                              "fresh": {"type": "boolean", "description": "true, only when the user asks for a new agent: begin anew, also beside one that works there. Otherwise the agent goes on where it was in that project, if it can"}}, "required": ["project", "task"]}},
            {"name": "stop", "description": "Stops the coding agent that works on a task given by voice. For \"stop the agent in shop\".", "inputSchema": {"type": "object", "properties": {"project": which}, "required": ["project"]}}]
     if CONF["read_back"]: out.append(
-           {"name": "said", "description": "Has the speaker read aloud, in a sentence or two, what a coding agent wrote last. For \"what did it say?\". The text does not come back here: the speaker says it itself.",
+           {"name": "said", "description": "Has the speaker read aloud, in a sentence or two, what a coding agent wrote last. For \"what did it say?\" or \"what did it do?\". The text does not come back here: the speaker says it itself.",
             "inputSchema": {"type": "object", "properties": {"project": {"type": "string", "description": "The project, when the user names one"}}}})
     for t in out: t.setdefault("_meta", {})["echo-direct/goes-by"] = {"agents": "", "news": "", "limits": "", "answer": "number"}.get(t["name"], "project")      # of several computers at one Echo: whose a call is (src/hassmic/direct_mcp.h MCP_GOES)
     return out
@@ -1510,9 +1510,9 @@ def answer(a):
 
 def work(a):
     """A task is said back with a number, and waits for it.  Where one agent works, it is for that one, when it stops; where several do, in other worktrees, the user
-    says which: "shop login".  Nobody guesses.  Where the agent of that project asks for words, they are its answer: that needs no number (reply_to)"""
+    says which: "shop login".  Nobody guesses.  Nor whether they are the answer to what the agent there asks: it may have begun to ask while they were said"""
     with lock: q = state["question"]; p, tree, _ = meant([q["project"]], a.get("project")) if q and not q["answered"].is_set() and not a.get("fresh") else (None, None, None)
-    if p and tree in (None, q["tree"]): return reply_to({"words": a.get("task"), "project": str(q["tree"])})
+    if p and tree in (None, q["tree"]): return f"Not handed over: the {agent_in(q['tree'])} asks the user something and waits for the answer. Did the user hear that, and are these words the answer? Then use reply. If not, say that it waits for an answer first.", True
     project, tree, which = meant(CONF["projects"], a.get("project")); task = " ".join(str(a.get("task") or "").split())
     if not project: return which or "No such project. The user listed: " + ", ".join(sorted(map(str, CONF["projects"]))), True
     if not 3 <= len(task) <= 180 or not task.isprintable(): return "A task is one plain sentence of at most 180 letters. Ask the user to say it shorter.", True

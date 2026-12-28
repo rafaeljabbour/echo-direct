@@ -709,7 +709,7 @@ desk.json.dump = lambda o, f, **k: (note(f), j(o, f, **k)); shutil._USE_CP_SENDF
             def told(by=name):
                 """the kinds that an AI hears of with a question that is asked now; and nothing else is there"""
                 quiet(); asked, _ = echo.ask("Well?"); m = re.fullmatch(r"\(The speaker as of now: volume \d+ percent, nothing plays(?:, do_not_disturb is on)?\.(.*)\)", asked[0].now[0]); assert m, asked[0].now
-                its = re.findall(rf' (?:Just now|1 minute ago) "{re.escape(by)}" had this speaker ask the user ([\w ]+), and waits for the answer\.', m[1]); assert len(its) == m[1].count(" had this speaker"), m[1]; return sorted(next(k for k, words in SORTS.items() if words == w) for w in its)
+                its = re.findall(rf' (?:Just now|1 minute ago) the user heard "{re.escape(by)}" ask them ([\w ]+), and may be answering it\.', m[1]); assert len(its) == m[1].count(" the user heard "), m[1]; return sorted(next(k for k, words in SORTS.items() if words == w) for w in its)
             soon = lambda want, what: echo.until(lambda: told() == want, lambda: f"{what}: {want}, not {told()}", 20); assert told() == []
             def cli(*a, cwd="shop"): return subprocess.Popen([sys.executable, DESK_PY, "-c", conf, *a], env=env, cwd=at(cwd), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
             if part == "asked":
@@ -723,15 +723,16 @@ desk.json.dump = lambda o, f, **k: (note(f), j(o, f, **k)); shutil._USE_CP_SENDF
                 p = cli("ask", "Which database?"); heard("Which database?"); assert told() == ["answer"]; p.kill(); p.wait(); soon([], "its agent was stopped")
                 p = cli("ask", "Is anybody there?", "--wait", "8"); heard("Is anybody there?"); assert told() == ["answer"]; p.communicate(timeout=20); assert p.returncode == 5; soon([], "nobody answered")
                 yield "a choice and a question in words, each as what it is; withdrawn, and out of time: gone"
-                # Words for the agent that asks are its answer, whichever tool the AI takes for them; words for another are a task, and need their number
+                # Words for the agent that asks are its answer only where the AI says so: it may ask while the user gives it a task, unheard
                 p = cli("ask", "Which database?"); heard("Which database?"); said, bad = tool("work", project="blog", task="Use Postgres."); assert not bad and "Nothing has started" in said and p.poll() is None and heard("I understood: Use Postgres."); tool("answer", decision="deny")
                 said, bad = tool("work", project="shop", task="Use Postgres.", fresh=True); assert not bad and "Nothing has started" in said and p.poll() is None; tool("answer", decision="deny"); quiet(); echo.seen.clear()
-                assert tool("work", project="shop", task="Use Postgres.") == ("Told the agent in shop: Use Postgres.", False); out, _ = p.communicate(timeout=10); assert p.returncode == 0 and "Use Postgres." in out and not echo.said() and not started(), (out, echo.said())
+                said, bad = tool("work", project="shop", task="Use Postgres."); assert bad and "Not handed over" in said and "use reply" in said and p.poll() is None and not echo.said() and not started(), said
+                assert tool("reply", project="shop", words="Use Postgres.") == ("Told the agent in shop: Use Postgres.", False); out, _ = p.communicate(timeout=10); assert p.returncode == 0 and "Use Postgres." in out and not echo.said() and not started(), (out, echo.said())
                 said, bad = tool("work", project="shop", task="Use Postgres."); assert not bad and "Nothing has started" in said and heard("Use Postgres. Say: start") and not started(); tool("answer", decision="deny")
                 a = []; h = hook("PermissionRequest", a, cwd=at("shop"), **bash("npm test")); heard("wants to run npm test"); said, bad = tool("work", project="shop", task="Yes, do it."); assert not a and h.is_alive() and not started(), said
                 while h.is_alive() and not tool("answer", decision="deny", which=1)[1]: time.sleep(0.3)
                 h.join(5); quiet(); tool("answer", decision="deny"); soon([], "all is answered")
-                yield "a task for the agent that waits for words is its answer, at once and without a number; for any other, for a new agent, once it is answered, and where it is a permission that waits, it is a task as ever"
+                yield "a task for the agent that waits for words is not handed over, and never taken for its answer; for any other, for a new agent, once it is answered, and where it is a permission that waits, it is a task as ever"
             else:
                 echo.browser.call("POST", "/api/set", b"do_not_disturb=on\n"); echo.idle(); a = []; hook("PermissionRequest", a, cwd=at("shop"), **bash("npm test")).join(10); assert a == [{}] and told() == []; echo.browser.call("POST", "/api/set", b"do_not_disturb=off\n")
                 h = hook("PermissionRequest", [], cwd=at("shop"), session="z1", **bash("npm test")); heard("wants to run npm test"); assert told() == ["permission"]; desk.send_signal(signal.SIGSTOP); soon([], "the computer sleeps"); desk.send_signal(signal.SIGCONT); soon(["permission"], "it woke, and still waits")

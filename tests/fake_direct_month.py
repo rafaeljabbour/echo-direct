@@ -125,6 +125,7 @@ class Echo:
         self.name, self.slot, self.s, self.port, self.dir, self.proc, self.tail, self.pos, self.state, self.rings, self.browser, self.rang, self.bytes = name, slot, services, PORT + 10 * slot, state, None, collections.deque(maxlen=300), 0, "idle", False, None, collections.Counter(), 0
         self.beside = tempfile.mkdtemp(); self.log = os.path.join(self.beside, "log"); self.cap = os.path.join(self.beside, "cap.raw"); s = services; at = s.at
         os.makedirs(state, exist_ok=True); self.write("config", "even_volume=off\nwake_sound=off\n"); self.write("clock-from", "ntp")
+        self.put_off = collections.Counter()           # (what it was about to say when a request came: asked of the voice again after it)
         self.conf = {"listen": {"url": f"{at}/stt", "key": "K-stt"}, "speak": {"url": f"{at}/tts", "key": "K-tts"}, "place": "Berlin", "zone": "Europe/Berlin",
                      "routes": [{"title": "Claude", "names": ["claude"], "api": "anthropic", "url": f"{at}/claude", "key": "K-claude", "model": "c"},
                                 {"title": "The other one", "names": ["buddy"], "api": "openai", "url": f"{at}/v1beta/openai", "key": live.KEY, "model": "g", "live": {"on": True, "service": "gemini"}}],
@@ -166,6 +167,7 @@ class Echo:
             elif m := re.search(r"alarm: (.*) rings", line): self.rings = True; self.rang[m[1]] += 1
             elif "alarm: off" in line: self.rings = False
             elif "a conversation is over" in line: self.overs += 1
+            elif "said after it: " in line: self.put_off.update(set(re.findall(r"(?:thing|daily) \d+", line)))
         if self.pos > 1 << 20: os.truncate(self.log, 0); self.pos = 0
     def until(self, pred, what, secs=60):
         end = max(clock.now() + secs, 0); real = time.monotonic() + secs / SPEED + 2          # (a busy computer: two seconds of its own are always given)
@@ -359,7 +361,8 @@ def main():
     tmp = tempfile.mkdtemp(); ca, key = certificate(tmp); s = Services(ca, key); a = Echo("Echo A", 0, s, ca, os.environ[OWN]); b = Echo("Echo B", 1, s, ca, os.path.join(tmp, "b")); a.start(); m = Month(a, b, s)
     try:
         clock.skip(60); m.live(DAYS); bad = m.watch.verdict(DAYS)
-        late = [n for n, t in m.due.items() if t < clock.wall() - 3600]; times = lambda n: max(a.rang[n], s.told_of[n])        # (both: its voice broke off on the way, so it rang)
+        a.look(); b.look(); said = lambda n: max(s.told_of[n] - a.put_off[n] - b.put_off[n], min(s.told_of[n], 1))      # (a voice a request came before was never heard)
+        late = [n for n, t in m.due.items() if t < clock.wall() - 3600]; times = lambda n: max(a.rang[n], said(n))        # (both: its voice broke off on the way, so it rang)
         odd = {n: times(n) for n in late if times(n) != 1}
         for n, h in (("wake up", 6), ("daily 1", 7), ("daily 2", 8)):        # (each morning from the second one on; one of the last hour may still be on its way)
             least, most = ((datetime.datetime.fromtimestamp(clock.wall() - ago) - datetime.timedelta(hours=h, minutes=45)).date() - datetime.date.fromtimestamp(START) for ago in (3600, 0))

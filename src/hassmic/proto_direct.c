@@ -773,6 +773,8 @@ static int went_on(void)
     buf_free(&all); free(heard); free(rest); free(was);
     return 1;
 }
+/* (not said and not done: a request came first, and it comes again after it) */
+static void put_off(const char *words) { log_private("direct: a request came first: said after it: %s", words); }
 static void remind(void)
 {
     if (went_on()) return;
@@ -784,10 +786,10 @@ static void remind(void)
     if (!go) return;
     int none = conf_load();
     enum plans_end how = PLANS_SAID;
-    if (!none && kind == ITEM_ROUTINE) { if (carry_out(run, words, home, &how)) plans_said(n, how); return; }
+    if (!none && kind == ITEM_ROUTINE) { if (carry_out(run, words, home, &how)) plans_said(n, how); else put_off(words); return; }
     struct telling w = { .run = run, .screen = 1, .unasked = 1 };
     const int aloud = !none && tell_end(&w, words, "", 0, NULL);
-    if (aloud || mine(run)) plans_said(n, aloud ? PLANS_SAID : PLANS_MUTE);       /* else a request came first: after it */
+    if (aloud || mine(run)) plans_said(n, aloud ? PLANS_SAID : PLANS_MUTE); else put_off(words);
 }
 
 static void *worker(void *arg)

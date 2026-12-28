@@ -71,11 +71,11 @@ agent's settings it changes its own lines only, where a new version needs others
 *"Don't tell me when docs is done." "Nothing about the agents until nine." "Tell me about my agents again."*
 
 - **"Not when it is done":** you still hear its questions, and that it stopped at its limit or with an error, since it does not go on without you.
-- **"Nothing":** you hear neither. What an agent asks waits at your screen at once.
+- **"Nothing":** you hear neither. What an agent asks waits at your screen at once. One that you started by voice has no screen, so it still asks out loud.
 - **For all of them, one project or one worktree, for good or for a while.** After that it is as before. It stays so when the computer starts again.
 - **Where two wishes meet, the quieter one holds.** "Tell me about my agents again" ends all of them.
 - **You wonder why you hear nothing?** "What are my agents doing?" says what is held back, and until when.
-- **On several computers** it counts on each. A project counts wherever there is one of that name.
+- **On several computers** it counts on each that is on. A project counts wherever there is one of that name.
 
 [The clock of an Echo Show](#on-the-clock-of-an-echo-show) goes on showing them. **Do not disturb** silences everything else, too.
 

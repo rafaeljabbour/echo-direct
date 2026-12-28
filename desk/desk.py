@@ -114,7 +114,7 @@ def load(path):
         p = {"tool": next(iter(TOOLS)), **(p if isinstance(p, dict) else {"path": p})}; project = Project.of(p["path"])
         if p["tool"] not in TOOLS: sys.exit(f"desk: {name}: no such tool, there are {', '.join(TOOLS)}")
         if project not in its: its[project] = p; own[project] = None if letters(name) in map(letters, project.names()) else name
-    new["projects"] = its; new["news"] = {whom(e): e for e in new["news"] if e.get("tell") in TELL}; CONF.update(new)
+    new["projects"] = its; new["news"] = {whom(e): e for e in wishes(new)}; CONF.update(new)
     for project in list(Project.known.values()): project.own = own.get(project)
     for k in [k for k in CONF if k not in new]: del CONF[k]
 
@@ -864,7 +864,7 @@ def asks(tree, kind, command, question, by_voice_only, sock, who, tool, writes):
         by_voice = bool(texts) and 2 <= len(texts[1:]) == len({t.casefold() for t in texts[1:]}) <= 4
     log(f"asks: {project}, {kind}, a voice may {'allow' if by_voice else 'not allow'} it")
     with lock: project.sessions[who[1]].at_screen.discard(who[2])      # (what it waited for before is answered: it asks anew)
-    if not by_voice_only and not away() or not wanted(tree, True): return None
+    if not by_voice_only and not (away() and wanted(tree, True)): return None      # (whom a voice started has no screen where it could wait)
     if not by_voice:
         with lock: first = not by_voice_only and not any(x.at_screen and x.tree is tree for x in project.sessions.values()); by_voice_only or project.sessions[who[1]].at_screen.add(who[2])
         if first: say(f"The {agent_in(tree)} {wants}. That waits at your screen.")      # once: while that waits, the others in the same place add nothing to it
@@ -879,7 +879,7 @@ def asks(tree, kind, command, question, by_voice_only, sock, who, tool, writes):
     try:
         while not room.acquire(timeout=0.5): gone(sock, w)      # (it may be answered at the screen before it is its turn)
         try:
-            if time.time() < w["until"] - CONF["wait_s"] / 3 and state["nobody"] < w["since"] and not locked() and wanted(tree, True) and not gone(sock, w):      # (nobody answered the one before: nobody is there)
+            if time.time() < w["until"] - CONF["wait_s"] / 3 and state["nobody"] < w["since"] and not locked() and (by_voice_only or wanted(tree, True)) and not gone(sock, w):      # (nobody answered the one before: nobody is there)
                 if question: words = texts[0] + "".join(f" For {t}{'' if i else ', say'}: take {n}." for i, (t, n) in enumerate(zip(texts[1:], numbers_for(w, len(texts) - 1)))); keep_asked(tree, words)
                 else: words = f"Say: allow {numbers_for(w)[0]}, or deny."
                 if answered(w, f"The {agent_in(tree)} {'asks:' if question else wants + '.'} {words}", sock) and not w["answered"].is_set() and not gone(sock, w) and not by_voice_only:
@@ -912,6 +912,12 @@ def own_words(texts):
 
 
 TELL = "all", "questions", "nothing"                       # what the room hears of the agents by itself, the quietest last
+
+
+def wishes(conf):
+    """The wishes in the settings CONF that can be read: what somebody wrote there by hand and no desk would is as if it were not there"""
+    its = conf.get("news"); text = lambda e, *keys: all(isinstance(e.get(k, ""), str) for k in keys)
+    return [e for e in its if isinstance(e, dict) and text(e, "tell", "then", "project", "worktree") and e.get("tell") in TELL and e.get("then", "all") in TELL and type(e.get("until", 0)) is int and 0 <= e.get("until", 0) < 1 << 32] if isinstance(its, list) else []
 
 
 def whom(e):
@@ -951,7 +957,7 @@ def news(a):
     if said and not project: return "Nothing was changed: " + (which or "on this computer no agent is known in a project of that name. There are: " + (", ".join(sorted(map(str, known))) or "none")), True
     x = tree or project; ends = lambda y: y is x or tell == "all" and not until and (not x or isinstance(y, Tree) and y.project is x)      # ("tell me about my agents again" ends every wish, and that of a project those of its worktrees)
     with changed(CONF["file"]) as conf:
-        its = [(whom(e), e) for e in conf.get("news", [])]; old = next((e for y, e in its if y is x), {"tell": "all"}); conf["news"] = [e for y, e in its if not ends(y)]
+        its = [(whom(e), e) for e in wishes(conf)]; old = next((e for y, e in its if y is x), {"tell": "all"}); conf["news"] = [e for y, e in its if not ends(y)]
         if until or tell != "all": conf["news"].append({**({"project": project.folder} if project else {}), **({"worktree": "" if tree is project.tree() else tree.folder} if tree else {}), "tell": tell, **({"until": until, "then": old.get("then", old["tell"])} if until else {})})
     load(CONF["file"]); its = held_back(); mine = its.pop(x, None); log(f"the room hears {tell} of {x or 'all agents'}{' for a while' if until else ''}")
     return " ".join(filter(None, [mine or f"The speaker tells of {x or 'the agents'} by itself again" + (f". That ends {when(until)}, and then it is as before." if until else "."), its and f"This still holds, too, and of two wishes the quieter one: {' '.join(its.values())}",
@@ -1137,8 +1143,8 @@ def fresh(look): return bool(look) and not begun_anew(look) and time.time() - lo
 
 def look_ahead():
     """Somebody who asked how much is left asks again, so it is there by then: looked for when it has changed, that is while agents work and once after, and only while nobody is
-    at the computer.  Where nobody asks, it is never looked for"""
-    with lock: due = [t for t in says_left() if t in left_lately and time.time() - left_lately[t]["asked"] < WANTED_S and time.time() - left_lately[t]["look"]["at"] > ANEW_S and (worked_since(left_lately[t]["look"]["at"]) or begun_anew(left_lately[t]["look"]))]
+    at the computer.  Where nobody asks, or none ever came, it is not looked for"""
+    with lock: due = [t for t in says_left() if left_lately.get(t, {}).get("last") and time.time() - left_lately[t]["asked"] < WANTED_S and time.time() - left_lately[t]["look"]["at"] > ANEW_S and (worked_since(left_lately[t]["look"]["at"]) or begun_anew(left_lately[t]["look"]))]
     if due and away():
         with lock: [look_anew(t) for t in due]
 
@@ -1580,7 +1586,7 @@ def stay():
         try:
             now = os.stat(CONF["file"]).st_mtime
             if now != stamp: load(CONF["file"]); stamp = now; log("the settings were read anew"); tell()
-        except (OSError, ValueError, SystemExit): pass     # (half written: read again in a moment.  The Echo not reached: it is told of other tools before the next wait)
+        except (Exception, SystemExit): pass               # (half written, or nothing that can be read: again in a moment.  The Echo not reached: it is told of other tools before the next wait)
 
 
 def reply(m):

@@ -340,7 +340,8 @@ def how_much_is_left(r):
 
 def what_is_left_is_there_at_once(r):
     """how much is left is told at once with its age, and looked for again meanwhile; while agents work it is kept fresh when somebody asked lately and nobody is at the computer; and what is too old, or of a limit that began anew, is not told"""
-    d = r.desk; shop = r.folder("shop"); r.settings(shop, settle_s=60); row, prints, asked = reports(r); there = [False]; d.away = lambda: not there[0]      # (settle_s: "done" is not said in the middle of it, which counts as work, too)
+    d = r.desk; shop = r.folder("shop"); r.settings(shop, settle_s=60); row, prints, asked = reports(r); prints({"type": "result"}); r.begins("a", shop); d.away = lambda: True; says_ = r.says("limits"); d.left_lately["claude"]["look"]["at"] -= 400; d.look_ahead(); assert len(asked()) == 1 and "not known" in says_[0], says_; d.left_lately.clear(); os.remove(r.at("asked.txt"))      # (none ever came: not looked for again)
+    there = [False]; d.away = lambda: not there[0]      # (settle_s: "done" is not said in the middle of it, which counts as work, too)
     its = lambda: d.left_lately["claude"]; over = lambda: until(lambda: its()["look"]["done"].is_set(), "the look"); older = lambda s: [x.update(at=x["at"] - s) for x in {id(x): x for x in (its()["look"], its()["last"])}.values()]
     says = lambda: r.says("limits")[0].partition("\n")[0]; prints(row("session", 38, time.time() + 7200)); r.begins("a", shop); d.look_ahead(); assert not asked()      # (nobody ever asked)
     assert says().startswith("Claude Code, looked up just now: 62% of the session limit is left") and len(asked()) == 1
@@ -507,6 +508,21 @@ def done_is_not_told_but_a_question_is(r):
     r.settings(shop, news=[{"project": shop, "tell": "questions"}]); r.said.clear(); r.says("work", project="shop", task="fix the test", fresh=True); assert "does not say, as the user wished, when it is done" in r.says("answer", decision="allow", number=r.number("I understood"))[0]; r.said.clear(); r.started(); assert r.silent(), r.said
 
 
+def one_started_by_voice_still_asks(r):
+    """ "nothing about the agents", and then a task by voice: its agent has no screen, so what it asks is heard all the same; that it is done is not"""
+    shop = r.folder("shop"); r.settings(shop); r.says("news", tell="nothing"); r.says("work", project="shop", task="fix it slowly"); r.says("answer", decision="allow", number=r.number("I understood")); r.started()
+    run = until(lambda: r.desk.Project.of(shop).run, "the agent"); until(lambda: run["session"], "its session"); got = r.wants("voice", shop, "npm test"); r.says("answer", decision="allow", number=r.number("shop wants to run npm test")); until(lambda: got, "the answer"); assert got == [ALLOW], got
+    r.said.clear(); r.says("stop", project="shop"); assert r.silent(), r.said
+
+
+def a_wish_that_nobody_can_read(r):
+    """what somebody wrote into the settings by hand and no desk would, is as if it were not there: all is said, and the next wish mends the file"""
+    shop = r.folder("shop"); of = lambda **more: [{"project": shop, "tell": "nothing", **more}]
+    for its in None, "x", 7, ["x"], [None], of(project=7), of(worktree=7), of(until="9"), of(until=1e30), of(until=-1), of(then="loud"), of(then=None), of(tell="loud"), of(tell=["all"]):
+        r.settings(shop, news=its); assert not r.desk.CONF["news"] and "wished" not in r.now()[0], its
+    r.said.clear(); r.begins("a", shop); r.stops("a", shop); r.hears("The agent in shop is done."); r.says("news", tell="questions", project="shop"); assert json.load(open(r.at("desk.json")))["news"] == [{"project": r.desk.Project.of(shop).folder, "tell": "questions"}]
+
+
 def whose_agent_works_there(r):
     """`desk work` takes the coding agent that is connected here; of several it says how to choose, and a project that is listed keeps its own"""
     shop, blog = r.folder("shop"), r.folder("blog"); path = r.at("desk.json"); run = lambda *a: subprocess.run([sys.executable, os.path.join(ROOT, "desk", "desk.py"), "-c", path, "work", *a], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30)
@@ -535,7 +551,7 @@ def the_folder_it_is_pasted_in(r):
     asked = []; d.yes = lambda q: asked.append(q) or True; assert d.offered(["claude"], shop)[0] == "shop" and "shop" in asked[0]
 
 
-SCENES = [no_news_of_the_agents, done_is_not_told_but_a_question_is, whose_agent_works_there, an_agent_is_one_entry, who_is_here, another_agent, what_opencode_tells, the_folder_it_is_pasted_in, done_is_of_a_project, a_number_allows, a_task_starts_by_its_number, a_task_for_one_that_works, an_agent_that_went_elsewhere, a_deny_that_comes_too_late, a_worktree_is_its_repository, which_worktree, the_main_folder_is_one_too, names_of_worktrees, one_question_for_all_that_want_the_same, stopped_for_a_reason, what_did_it_say,
+SCENES = [no_news_of_the_agents, done_is_not_told_but_a_question_is, one_started_by_voice_still_asks, a_wish_that_nobody_can_read, whose_agent_works_there, an_agent_is_one_entry, who_is_here, another_agent, what_opencode_tells, the_folder_it_is_pasted_in, done_is_of_a_project, a_number_allows, a_task_starts_by_its_number, a_task_for_one_that_works, an_agent_that_went_elsewhere, a_deny_that_comes_too_late, a_worktree_is_its_repository, which_worktree, the_main_folder_is_one_too, names_of_worktrees, one_question_for_all_that_want_the_same, stopped_for_a_reason, what_did_it_say,
           a_task_goes_to_its_folder, a_name_that_becomes_two, each_folder_is_asked_for_alone, names, the_list_of_projects,
           until_when, the_limit_is_over, the_limit_is_over_and_nobody_is_told, the_limit_ended_while_the_computer_slept, how_much_is_left, what_is_left_is_there_at_once, done_though_something_runs, one_that_comes_back_by_the_clock,
           two_desks_on_one_computer, the_keyboard_seen_from_inside_wsl]

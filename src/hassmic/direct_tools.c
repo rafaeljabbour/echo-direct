@@ -82,7 +82,7 @@ static const struct tool { const char *name, *about, *params; int users, (*when)
                                              * there: 1 another paired Echo can be asked to do it, by an argument ECHO that tools_list adds; 2 all of them do it, and what each one
                                              * tells comes back; 3 so, but only where there was nothing to do here.  lasts: see above, and each row says it: one that does not is treated as one that lasts.
                                              * outside: what it tells was written by strangers.
-                                             * now: what it tells is so at that moment, and is measured anew for each question: "and now?" would else be answered with the number from before.
+                                             * now: what it tells is so at that moment (a light, the time left, what plays), and is measured anew for each question: "and now?" would else be answered with what was so before.
                                              * says: whoever asks for it can know what to say of it once it is done, so it has the argument ANSWER (tools_answer); its function
                                              * sets as_asked where nothing it tells is news.  Not for one that looks something up, finds something or may be answered by somebody
                                              * instead: a connected service's tool for the same thing, not given beside it: with two, an AI takes now one and now the other */
@@ -107,7 +107,7 @@ static const struct tool { const char *name, *about, *params; int users, (*when)
       "it is said every ten minutes, five times at most, until they say that it is done. Not with carry_out\"},"
       AT REPEAT "},\"required\":[\"text\"]}", 0, NULL, 1, .run = plans_reminder, .lasts = a_routine, .says = 1 },
     { "list_timers", "All running timers and coming alarms, reminders and routines in the home, with their numbers and the time left: those of this speaker, and by its name those of each other one. "
-      "An error at a name: that one could not be asked, so what is set there is not known; say so. To change or cancel one there, give its name as echo.", NO_PARAMS, 0, NULL, 2, .run = plans_list, .lasts = never },
+      "An error at a name: that one could not be asked, so what is set there is not known; say so. To change or cancel one there, give its name as echo.", NO_PARAMS, 0, NULL, 2, .run = plans_list, .lasts = never, .now = 1 },
     { "change_timer", "Changes a timer, an alarm, a reminder or a routine that is set: more or less time, another time, another repeat, other words. For \"five more minutes\", \"no, make it eight\". Of what rings now, a new time moves this ring alone. "
       "What you leave out stays as it is: do not ask for it.",
       "{\"type\":\"object\",\"properties\":{\"kind\":{\"type\":\"string\",\"enum\":[\"timer\",\"alarm\",\"reminder\",\"routine\"]},"
@@ -154,7 +154,7 @@ static const struct tool { const char *name, *about, *params; int users, (*when)
       "\"minutes\":{\"type\":\"integer\",\"description\":\"For play and resume, only if the user says how long\"}},\"required\":[\"action\"]}", 0, NULL, 1, .run = radio_tool, .lasts = never, .says = 1 },
     { "music", "Controls what plays on this speaker, whether from a phone over Bluetooth, Music Assistant or the radio: what plays now, pause, going on, and a sleep timer (stop_in). It cannot search for or start new music.",
       "{\"type\":\"object\",\"properties\":{\"do\":{\"type\":\"string\",\"enum\":[\"now\",\"pause\",\"play\",\"next\",\"previous\",\"stop_in\"]},"
-      "\"minutes\":{\"type\":\"integer\",\"description\":\"For stop_in: from now; 0 plays on\"}},\"required\":[\"do\"]}", 0, NULL, 1, .run = music, .lasts = never, .says = 1 },
+      "\"minutes\":{\"type\":\"integer\",\"description\":\"For stop_in: from now; 0 plays on\"}},\"required\":[\"do\"]}", 0, NULL, 1, .run = music, .lasts = never, .says = 1, .now = 1 },
     { "play_music", "The user's own music service, Music Assistant: plays an artist, album, song, playlist or kind of music here or in another room, and says what plays. "
       "Say what plays in one short sentence, as the result gives it: with exactly_that false it is something else, so say that. Radio stations and podcasts: radio.",
       "{\"type\":\"object\",\"properties\":{\"do\":{\"type\":\"string\",\"enum\":[\"play\",\"add_room\",\"move\",\"stop\",\"next\",\"previous\",\"now\"],\"description\":\"play: search, or without it what played last; "
@@ -162,7 +162,7 @@ static const struct tool { const char *name, *about, *params; int users, (*when)
       "\"search\":{\"type\":\"string\",\"description\":\"The name alone: Kind of Blue, jazz\"},\"artist\":{\"type\":\"string\",\"description\":\"Of a song or album, if you know it\"},"
       "\"kind\":{\"type\":\"string\",\"enum\":[\"song\",\"album\",\"artist\",\"playlist\",\"genre\"]},"
       "\"room\":{\"type\":\"string\",\"enum\":[" ROOMS "],\"description\":\"Leave out for this speaker\"},"
-      "\"from\":{\"type\":\"string\",\"description\":\"For add_room and move: the room it plays in, if the user names it\"}},\"required\":[\"do\"]}", 0, mass_up, 0, .run = music_tool, .lasts = never, .says = 1, .instead = "HassMediaSearchAndPlay" },
+      "\"from\":{\"type\":\"string\",\"description\":\"For add_room and move: the room it plays in, if the user names it\"}},\"required\":[\"do\"]}", 0, mass_up, 0, .run = music_tool, .lasts = never, .says = 1, .now = 1, .instead = "HassMediaSearchAndPlay" },
     { "bluetooth_pairing", "Lets a phone or computer nearby pair with this speaker for a few minutes, to play its music here, or for its calls where Phone calls over Bluetooth is on.", NO_PARAMS, ASKS | FOR_LIVE, NULL, 1, .run = bluetooth_pairing, .lasts = always },
     { "bluetooth_disconnect", "Disconnects the phones and computers connected to this speaker by Bluetooth. They stay paired and can connect again from their own Bluetooth settings.", NO_PARAMS, 0, NULL, 1, .run = bluetooth_disconnect, .lasts = never, .says = 1 },
     { "room_sense", "What this speaker notices around it: how much light reaches it (in lux, and how that looks), whether something "

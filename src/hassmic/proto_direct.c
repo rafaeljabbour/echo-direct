@@ -674,7 +674,8 @@ static void answer(unsigned run, const int16_t *pcm, size_t n, int word, int kno
     talks_to(name);
     if (a || some) { use_id_of((struct use){ "ai", route }, asker.id); asker.home = at_home(route); asker.named = named; asker.unproven = sure && !is_proven(route); }
     if (!said && on) failed(run);
-    if (did.n || some || (on && a)) spoke(q, did.bad ? NULL : did.p, heard ? heard : "", at_home(route));
+    const char *silent = on && a && !a[0] && !some ? "(there was nothing to add)" : "";      /* (after a tool that speaks by itself: nobody interrupted it, talk_remember) */
+    if (did.n || some || (on && a)) spoke(q, did.bad ? NULL : did.p, heard && heard[0] ? heard : did.n ? silent : "", at_home(route));
     counted(name, a || some, on ? t : T_CUT, &w);        /* also one that nobody waited for: it was asked.  (Not before it is said: it is flash) */
     buf_free(&did); free(heard); free(a);
 }

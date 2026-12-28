@@ -301,6 +301,9 @@ calendar.** If it got out, make a new one where you found it.
 
 **Anything else that speaks MCP** over HTTP, up to four services. The AIs are told at most 40 tools or 24 kB of them, and fewer make quicker and cheaper answers: each has a switch.
 
+**What a service says of its tools goes along** with each question, as with Home Assistant: how to name a room, and which devices it lets the Echo control. That is about 550 tokens with 10 devices. Of a
+long text the AI gets 4 kB, its beginning and its end: with 300 devices about 35 of them (1,200 tokens), and it looks up the others when it needs them. Exposing only what you ask for by voice makes answers cheaper.
+
 ### A table on the screen
 
 For those who write such a service: a tool that also returns a small table as `structuredContent` gets a card on an Echo Show. The AI is told the text in `content`, as before.

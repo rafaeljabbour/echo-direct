@@ -248,6 +248,7 @@ int json_esc(char *out, size_t n, const char *s)
     for (; *s; s++) {
         unsigned char c = (unsigned char)*s;
         if (c == '"' || c == '\\') { PUT('\\'); PUT((char)c); }
+        else if (c == '\n') { PUT('\\'); PUT('n'); }        /* (short: an AI that is given such a text pays by its length) */
         else if (c < 0x20) { if (o + 7 >= n) return esc_fail(out, n); o += (size_t)snprintf(out + o, n - o, "\\u%04x", c); }
         else PUT((char)c);
     }

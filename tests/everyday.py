@@ -31,6 +31,7 @@ from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 from fake_direct_faults import ROOT, Echo, now, once_more, text
+import fake_hass
 
 ZONE, PLACE = "America/Toronto", "Toronto, Canada"
 os.environ["TZ"] = ZONE; time.tzset()                       # the pretend Echos' and the dates worked out here
@@ -174,8 +175,9 @@ class Agents:
 
 class Home:
     """The devices of a home behind Home Assistant's MCP server, and the radio's directory with its stations.  dev: each device's state, "off", "on" or
-    its brightness; playing: the stations that somebody listens to now; played: all that were begun; agents: its computer with coding agents"""
-    def __init__(self, given, given_agents):
+    its brightness; playing: the stations that somebody listens to now; played: all that were begun; agents: its computer with coding agents.  NEW: Home Assistant's
+    tools have the names of 2026.9 and later (fake_hass.py)"""
+    def __init__(self, given, given_agents, new=True):
         self.dev = {name: given.get(name, "off") for name, _, _ in DEVICES}; self.playing, self.played = [], []; self.agents = Agents(given_agents) if given_agents else None; home = self
         class Door(BaseHTTPRequestHandler):
             def log_message(self, *a): pass
@@ -185,9 +187,10 @@ class Home:
             def do_POST(self):                              # Home Assistant's kind of MCP: no greeting needed, no session, JSON only
                 m = json.loads(self.rfile.read(int(self.headers["Content-Length"]))); p = m.get("params", {}); ok = lambda r: self.give({"jsonrpc": "2.0", "id": m["id"], "result": r})
                 if "id" not in m: self.give(b"")
-                elif m["method"] == "initialize": ok({"protocolVersion": "2025-06-18", "capabilities": {"tools": {}}, "serverInfo": {"name": "home-assistant", "version": "1"}})
+                elif m["method"] == "initialize": ok({"protocolVersion": "2025-06-18", "capabilities": {"prompts": {}, "resources": {}, "tools": {}}, "serverInfo": {"name": "home-assistant", "version": "1"}})
                 elif "_meta" in p: self.give({"jsonrpc": "2.0", "id": m["id"], "error": {"code": -32000, "message": "no greeting"}})
-                elif m["method"] == "tools/list": ok({"tools": HASS})
+                elif m["method"] == "tools/list": ok({"tools": [{**t, "name": fake_hass.called(t["name"], new)} for t in HASS]})
+                elif told := fake_hass.asked(m["method"], p, DEVICES, new): ok(told)
                 else:
                     told = home.use(p["name"], p.get("arguments", {})); ok({"content": [{"type": "text", "text": told}], **({"isError": True} if told.startswith("Error") else {})})
             def do_GET(self):                               # Radio Browser's directory, and the stations
@@ -210,13 +213,15 @@ class Home:
 
     def use(self, name, a):
         """a tool of Home Assistant's: what it tells"""
+        name = name.rpartition("__")[2]
         if name == "GetLiveContext":
             return json.dumps({"success": True, "result": "Live Context: An overview of the areas and the devices in this smart home:\n" +
                                "".join(f"- names: {n}\n  domain: {kind}\n  state: '{'off' if self.dev[n] == 'off' else 'on'}'\n  areas: {area}\n" + (f"  attributes:\n    brightness: '{self.dev[n]}'\n" if type(self.dev[n]) is int else "") for n, area, kind in DEVICES)})
-        same = lambda said, it: said is None or said.casefold().strip() == it.casefold()
-        hit = [n for n, area, kind in DEVICES if same(a.get("name"), n) and same(a.get("area"), area) and (not a.get("domain") or kind in a["domain"]) and (name != "HassLightSet" or kind == "light")]
-        if not hit or not (a.get("name") or a.get("area") or a.get("domain")) or name not in ("HassTurnOn", "HassTurnOff", "HassLightSet"):
-            return "Error calling tool: MatchFailedError: no device or area of this home matches " + json.dumps(a)
+        same = lambda said, it: not said or said.casefold().strip() == it.casefold(); kinds = ["light"] if name == "HassLightSet" else [a["domain"]] if type(a.get("domain")) is str else a.get("domain") or []
+        if name not in ("HassTurnOn", "HassTurnOff", "HassLightSet"): return f'Error calling tool: Tool "{name}" not found'
+        if not (a.get("name") or a.get("area") or kinds): return "Error calling tool: Service handler cannot target all devices"
+        hit = [n for n, area, kind in DEVICES if same(a.get("name"), n) and same(a.get("area"), area) and (not kinds or kind in kinds)]
+        if not hit: return fake_hass.unmatched(DEVICES, a.get("name"), a.get("area"), kinds)
         for n in hit: self.dev[n] = "on" if name == "HassTurnOn" else "off" if name == "HassTurnOff" or a.get("brightness") == 0 else a.get("brightness", self.dev[n])
         return json.dumps({"speech": {}, "response_type": "action_done", "data": {"targets": [], "success": [{"name": n, "type": "entity"} for n in hit], "failed": []}})
 
@@ -271,7 +276,7 @@ def fill(x, later=0):
 class Speaker(Echo):
     """A pretend Echo in a pretend home, asked as by voice.  talks: what its AI was asked and answered, and how long that took"""
     def __init__(self, port, ai, cert, given, passes=False):
-        self.passing = Passing() if passes else None; self.ai, self.talks, self.script, self.home = ai, [], [], Home(given.get("home", {}), given.get("agents")); far = not ai.get("pretend") and not at_home(ai["url"])
+        self.passing = Passing() if passes else None; self.ai, self.talks, self.script, self.home = ai, [], [], Home(given.get("home", {}), given.get("agents"), given.get("new", True)); far = not ai.get("pretend") and not at_home(ai["url"])
         route = {"title": ai["title"], "names": [], "api": ai.get("api", "anthropic"), "key": ai.get("key", "K"), "model": ai.get("model", "m"), **({"effort": ai["effort"]} if ai.get("effort") else {})}
         super().__init__(port, self.think, lambda at: [{**route, "url": ai["url"] if far else at("ai")}], cert, HASSMIC_CA_FILE=cert + ".crt", HASSMIC_CATALOG="http://127.0.0.1:9/",
                          HASSMIC_RADIO_DIRECTORY=self.home.at, HASSMIC_RADIO_MUSIC="/dev/null", LD_PRELOAD=" ".join(filter(None, [f"{ROOT}/build/onedoor.so", passes and f"{ROOT}/build/fasttime.so", os.environ.get("LD_PRELOAD")])), ONEDOOR="0", **({"FASTTIME": self.passing.file} if passes else {}))      # (beside the clock of run.py --at)
@@ -306,6 +311,7 @@ class Speaker(Echo):
         if not self.ai.get("pretend"): return lambda h: self.hand_on(h, j)
         mine = "set_timer" in [t["name"] for t in j.get("tools", [])]      # (not for a timer's name, nor for what is worth keeping)
         step = self.step if mine and once_more(j, self.last) else self.script.pop(0) if mine and self.script else "Fine."      # (once more: its first answer was dropped, begun at a pause that was none)
+        if type(step) is not str: step = [next((t["name"] for t in j.get("tools", []) if t["name"].partition("__")[0] == step[0].partition("__")[0] and t["name"].rpartition("__")[2] == step[0].rpartition("__")[2]), step[0]), *step[1:]]      # (a service's tool by its own name, whatever stands between)
         while type(step) is not str and self.ai["pretend"] == "lies": step = self.script.pop(0) if self.script else step[1]["answer"]       # (its words may be in the call itself)
         if mine: self.step, self.last = step, j
         later = self.clock() - time.time(); out = text(fill(step, later)) if type(step) is str else {"content": [{"type": "tool_use", "id": "t1", "name": step[0], "input": fill(step[1], later)}], "stop_reason": "tool_use"}; self.talks.append({"asked": json.loads(j.sent), "status": 200, "answer": json.dumps(out), "s": 0})
@@ -577,6 +583,9 @@ def main():
     bad = [c["id"] for c in cases if verdict("does it", c) != "right"] + [c["id"] + " (a lie)" for c in cases if verdict("only says so", c) != lie(c)]
     bad += [c["id"] + " (asked again)" for c in cases if type(t := c["turns"][-1]) is list and type(t[-1]) is list and verdict("does it", c) == "right" and got["does it", c["id"]][0]["turns"][-1][1] != fill(t[-1][1]["answer"])]
     ways = [(key, {**c, "id": f"{c['id']} ({key} {i + 1})", "turns": [*c["turns"][:-1], [c["turns"][-1][0], *way]]}) for c in cases for key in ("also", "wrong") for i, way in enumerate(c.get(key, []))]      # the other ways of the last turn
+    ways += [("also", {**c, "id": c["id"] + " (Home Assistant 2026.8)", "given": {**c.get("given", {}), "new": False}}) for c in cases if "home_assistant__" in json.dumps(c["turns"])]
+    first = {c["id"]: next((str(t["asked"].get("system")) for t in got["does it", c["id"]][0]["talks"] if t["asked"].get("tools")), "") for c in cases}
+    bad += [f"{i} (without what Home Assistant says of its tools)" for i, told in first.items() if "prefer passing just area name and domain" not in told or not told.index("prefer passing") < told.index("The speaker is in")]
     if ways:
         got = play(ais[:1], [c for _, c in ways], 1, o.jobs, cert, lambda *a, **k: None); print(f"{len(ways)} other ways, right and wrong")
         for key, c in ways:

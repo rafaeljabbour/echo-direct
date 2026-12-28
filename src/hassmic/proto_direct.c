@@ -481,7 +481,7 @@ enum trouble live_as(int route, const struct names *names, void *arg)
     char service[20], url[256], key[400], name[80], place[100], hears[100], like[100]; struct buf about = { 0 };
     conf_str(entry_of(LIVE, route), "service", "", service, sizeof service); service_url(&conf, route, url, sizeof url);
     catalog_name(service, "listen", "model", hears, sizeof hears); memcpy(like, hears, sizeof like); model_lasting(url, like, HEAR, hears);
-    told_first(&about); puts_(&about, more); if (!o->try_) put_turns(&about, at_home(route));
+    told_first(&about); told_now(&about); puts_(&about, more); if (!o->try_) put_turns(&about, at_home(route));
     size_t bare = about.n;
     struct live_ask a = { .service = service, .url = url, .key = service_key(route, key, sizeof key), .model = names->model, .voice = names->voice, .hears = hears, .name = conf_str(route, "title", "that AI", name, sizeof name),
         .place = conf_str(0, "place", "", place, sizeof place), .first = o->first, .pcm = o->pcm, .n = o->n, .over = live_over, .kept = spoke_live, .lent = !spared((struct use){ "live", route }), .home = at_home(route) };

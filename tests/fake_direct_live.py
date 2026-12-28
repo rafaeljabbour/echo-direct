@@ -153,6 +153,7 @@ async def home(req):
     if "id" not in m: return web.Response(status=202)
     if m["method"] == "initialize": return ok({"protocolVersion": "2025-06-18", "capabilities": {"tools": {}}, "serverInfo": {"name": "x", "version": "1"}})
     if m["method"] == "tools/list": return ok({"tools": [{"name": n, "description": "Does it.", "inputSchema": {"type": "object", "properties": {}}} for n in house["tools"]]})
+    if m["method"] != "tools/call": return web.json_response({"jsonrpc": "2.0", "id": m["id"], "error": {"code": -32601, "message": "Method not found"}})
     house["calls"] += 1
     if m["params"]["name"] != "wait": return ok({"content": [{"type": "text", "text": "The lamp is on."}]})
     try: await asyncio.sleep(60)

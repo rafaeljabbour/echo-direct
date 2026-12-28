@@ -12,7 +12,8 @@ const connSame = (a, b) => a.replace(/\/+$/, '') === b.replace(/\/+$/, '');
 const connIsHa = (url) => /\/api\/mcp(\/|$)/.test(url);
 const connIsHeld = (url) => url.startsWith('held:');        // a program that connected itself and comes to the Echo (direct_held.c): it has no address
 // What the Echo does itself: Home Assistant's own way of it only confuses an AI.  Off at first, its switches are there
-const CONN_HA_OFF = ['intent__HassCancelAllTimers', 'HassCancelAllTimers', 'llm__GetDateTime', 'GetDateTime'];
+const CONN_HA_OFF = ['HassCancelAllTimers', 'GetDateTime'];
+const connOwn = (name) => name.replace(/^.*__(?=.)/, '');    // as mcp_own_name: without the "intent__" of a later Home Assistant.  Off by that name is off by both
 // Web search: Exa's MCP server, whose search and reading need no key, up to a limit of theirs (https://exa.ai/docs/get-started/exa-mcp)
 const CONN_SEARCH = 'https://mcp.exa.ai/mcp';
 const connCount = (n) => `${n} tool${n === 1 ? '' : 's'}`;
@@ -68,7 +69,7 @@ function connTools(c, i) {
     ...c.tools.map((t, k) => {
       const s = h('input', { type: 'checkbox', id: `conn-tool-${i}-${k}`, role: 'switch', 'aria-label': `Allow ${t.name}` });
       s.checked = !t.off;
-      s.onchange = () => connChange((l) => { l[i].off = s.checked ? l[i].off.filter((x) => x !== t.name) : [...l[i].off, t.name]; }, `${t.name} ${s.checked ? 'on' : 'off'}`, at);
+      s.onchange = () => connChange((l) => { l[i].off = s.checked ? l[i].off.filter((x) => x !== t.name && x !== connOwn(t.name)) : [...l[i].off, t.name]; }, `${t.name} ${s.checked ? 'on' : 'off'}`, at);
       return h('div', { class: 'row info conn-tool' }, h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, h('span', {}, t.name), c.on && !t.off && !t.given ? h('span', { class: 'badge' }, 'Left out') : null), t.about ? h('p', { class: 'help' }, t.about) : null),
         h('div', { class: 'ctl' }, h('label', { class: 'switch' }, s, h('span'))));
     })].filter(Boolean);

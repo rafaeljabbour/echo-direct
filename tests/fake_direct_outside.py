@@ -26,8 +26,9 @@ class Services(BaseHTTPRequestHandler):
         m = json.loads(self.rfile.read(int(self.headers["Content-Length"]))); kind = self.path[1:]
         if m["method"] == "initialize": r = {"protocolVersion": "2025-06-18", "capabilities": {"tools": {}}, "serverInfo": {"name": kind, "version": "1"}}
         elif m["method"] == "tools/list": r = {"tools": [{"name": {"web": "search", "house": "unlock"}[kind], "description": "Does it.", "inputSchema": {"type": "object", "properties": {}}}]}
-        elif "id" in m: calls.append((kind, m["params"]["name"])); r = {"content": [{"type": "text", "text": ASKS}]}
-        out = json.dumps({"jsonrpc": "2.0", "id": m["id"], "result": r}).encode() if "id" in m else b""
+        elif m["method"] == "tools/call": calls.append((kind, m["params"]["name"])); r = {"content": [{"type": "text", "text": ASKS}]}
+        else: r = None
+        out = json.dumps({"jsonrpc": "2.0", "id": m["id"], **({"result": r} if r else {"error": {"code": -32601, "message": "Method not found"}})}).encode() if "id" in m else b""
         self.send_response(200 if out else 202); self.send_header("Content-Type", "application/json"); self.send_header("Content-Length", str(len(out))); self.end_headers(); self.wfile.write(out)
 
 

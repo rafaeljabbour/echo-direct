@@ -76,6 +76,16 @@ words were not said. The conversation keeps the tool, its result and what was he
 `as_asked` only where it was. The words are an argument and not the text beside the tool's use, because services take that for remarks on the way ("Let me look"): it does not say whether it
 holds before or after the tool worked, and [Gemini's documentation](https://ai.google.dev/gemini-api/docs/function-calling) advises against asking for text there.
 
+**How a connected service wants its tools used** comes from the service, never from us (`read_says()`, `direct_mcp.c`). MCP has a field for it, `instructions`, in the answer to `initialize` or, since 2026-07-28, to
+`server/discover`. A service without it may have it as a prompt, as Home Assistant does. Prompts are for a user to pick, so one counts only if it is the service's only one, takes no arguments, and speaks as the
+`assistant`: what a prompt says as the `user` is a request that nobody made. It is read with the list of tools, in the background and three seconds at most. A failure there costs the tools nothing, and what was read before stays.
+It goes into the instructions as one quoted string, and is the same from question to question until the service says something else. The time and the place come behind it (`told_now()`), since many services charge less for a beginning that they had just before. Over 4,000 bytes the middle goes, from the start of one line that is not indented to the
+start of another: a long text is mostly a list, and Home Assistant's rules stand behind the list since 2026.8 and stood before it until then. A service knows nothing of the Echo's own tools (Home Assistant: "This device is not able to start timers"), so the
+AI is told that its words are about its own.
+
+**Names of tools change.** Home Assistant writes the integration before them since 2026.9 (`intent__HassTurnOff`). So a tool that was switched off is known by its name without that as well (`mcp_own_name()`), and which tools `play_music`
+stands in for is told by the words in a name ("search media", "play media": `named_for()`, `direct_tools.c`), not by a list of names.
+
 ## Sound
 
 How a text becomes sound is one file for each kind of interface, `speech_<way>.c`, behind three functions (`struct speech_way`,

@@ -207,12 +207,19 @@ static char *use_tools(struct ai_said *s, enum tool_user who, const struct mcp_l
     return words.p;
 }
 
-/* What every AI is told before a question: what always holds, how to talk, what it was asked to remember, the time, the place.  The room is the note on the
- * settings page, and told as a note: it may say "the black one" */
+/* What every AI is told before a question: what always holds, how to talk, what it was asked to remember */
 void told_first(struct buf *b)
 {
-    static __thread char sys[4096]; char place[100], room[96]; web_note(room, sizeof room);
-    puts_(b, ask_always); puts_(b, "\n\n"); puts_(b, conf_str(0, "prompt", ask_prompt, sys, sizeof sys)); puts_(b, "\n\n"); notes_tell(b); lists_tell(b); plans_now(b);
+    static __thread char sys[4096];
+    puts_(b, ask_always); puts_(b, "\n\n"); puts_(b, conf_str(0, "prompt", ask_prompt, sys, sizeof sys)); puts_(b, "\n\n"); notes_tell(b); lists_tell(b);
+}
+/* And the time, the place.  Behind all else that it is told, since services charge less for a beginning that they had before, and this is another one every minute.  The room is the note on the
+ * settings page, and told as a note: it may say "the black one" */
+void told_now(struct buf *b)
+{
+    char place[100], room[96]; web_note(room, sizeof room);
+    if (b->n && b->p[b->n - 1] != '\n') puts_(b, "\n\n");
+    plans_now(b);
     if (conf_str(0, "place", "", place, sizeof place)[0]) { puts_(b, " The speaker is in "); puts_(b, place); puts_(b, "."); }
     if (room[0]) { puts_(b, " The user's note on this speaker, the room it stands in or what else tells it from others: "); put_json(b, room); puts_(b, "."); }
 }
@@ -279,6 +286,7 @@ enum trouble ask_think_as(int route, const struct names *names, void *arg)
             anew = 0; about.n = tools.n = 0; free(lent); lent = NULL;
             if (of->about) puts_(&about, of->about); else told_first(&about);
             if (hands && !(no & (NO_TOOLS | NO_HANDS))) mcp_about(&about, stopper);
+            if (!of->about) told_now(&about);
             if (!(no & NO_TOOLS)) { tools_list(&tools, way->tools, of->who); if (hands && !(no & NO_HANDS)) lent = mcp_list(&tools, way->tools); }
             past = begin_talk(&talk, way, earlier, home, !(no & NO_TOOLS), q, of->now ? of->now : "", did);
         }

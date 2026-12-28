@@ -2,6 +2,13 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-28 — Lamps at the first try
+
+- **The AI now knows how Home Assistant wants to be asked, and which devices are in which room.** For "turn off the lights in the kitchen" it mostly asked in a way that failed first, which cost about a second, and "and the bedroom, too" could end in "I couldn't find a bedroom light". Home Assistant says how it is done, and the Echo now passes that on. So does any other connected service that says it.
+- **Each question to the AI gets a little longer** by that: by about 550 tokens with 10 devices, and at most about 1,200 for each service.
+- **A tool of Home Assistant's that you switched off stays off after its update to 2026.9**, which renamed them all. After that update it was on again. And with Music Assistant connected, Home Assistant's own music search is no longer given beside it, whatever its version calls it.
+- Tried with a pretend Home Assistant that has the real one's words, not yet with a real AI or a real home.
+
 ## 2026-12-28 — From echo-dot-assist without a PC
 
 - **An Echo that runs the original changes over on its own settings page**, and Home Assistant installs it: [three steps](docs/start.md#from-echo-dot-assist). Tried with a pretend Echo on the original's software and our real release at GitHub, not on a real Echo.

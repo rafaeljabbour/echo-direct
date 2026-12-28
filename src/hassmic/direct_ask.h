@@ -31,7 +31,8 @@ void spare_it(struct use u, int no);        /* U answered without NO */
 enum trouble with_names(int part, int o, enum trouble (*one)(int o, const struct names *n, void *arg), void *arg);
 
 extern const char ask_prompt[], ask_always[];       /* what an AI is told when the user wrote nothing, and what every AI is told */
-void told_first(struct buf *b);             /* what every AI is told before a question: what always holds, how to talk, what it was asked to remember, the time, the place, the room */
+void told_first(struct buf *b);             /* what every AI is told before a question: what always holds, how to talk, what it was asked to remember */
+void told_now(struct buf *b);               /* and behind all else: the time, the place, the room */
 struct telling;
 /* ROUTE's answer to Q: to be freed, or NULL.  WHO: whose tools it has, 0 none.  EARLIER: the last turns are sent along.  ABOUT: its instructions,
  * NULL what every AI is told.  NOW: how the speaker is as Q is asked (tools_now), NULL nothing.  DID: what it did for it.  TRY_: only to see whether it answers: no tool is run.  MOST:

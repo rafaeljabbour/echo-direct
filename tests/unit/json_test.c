@@ -53,7 +53,7 @@ int main(void)
     json_free(&j);
 
     /* escaping, and back */
-    char q[64]; assert(json_esc(q, sizeof q, "a\"b\\c\n\x01") > 0 && !strcmp(q, "\"a\\\"b\\\\c\\u000a\\u0001\""));
+    char q[64]; assert(json_esc(q, sizeof q, "a\"b\\c\n\x01") > 0 && !strcmp(q, "\"a\\\"b\\\\c\\n\\u0001\""));
     assert(!json_parse(&j, q, strlen(q)) && json_str(&j, 0, b, sizeof b) && !strcmp(b, "a\"b\\c  "));
     assert(json_lines(&j, 0, b, sizeof b) && !strcmp(b, "a\"b\\c\n "));
     assert(json_esc(q, 4, "abcdef") < 0);

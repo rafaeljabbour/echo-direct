@@ -34,6 +34,7 @@
 #define REPLY_MAX (512 * 1024)
 #define CONNECT_S 3
 #define LIST_S 10                           /* reading a list, all its pages */
+#define SAYS_S 3                            /* and then what the service says of their use */
 #define CALL_S 15                           /* one use of a tool */
 #define FRESH_S 600                         /* a list older than this is read again */
 #define AGAIN_S 30                          /* a service that failed is left alone for so long */
@@ -43,6 +44,7 @@
 #define BYTES_GIVEN 24000                   /* and all of it is paid for with every question */
 #define ABOUT_MAX 600                       /* of a description */
 #define SCHEMA_MAX 4096
+#define SAYS_MAX 4000                       /* of what a service says of the use of its tools, about 1,000 tokens */
 #define RESULT_MAX 6000                     /* bytes of a result that the AI is given */
 #define MIRRORS 8                           /* arguments a tool wants as headers too */
 
@@ -53,8 +55,11 @@ static const char *const outcome[] = { "none", "unreachable", "cert", "key", "ad
 
 /* ---------------------------------------------------------------- one message and its answer */
 
-struct link { char url[256], token[400], session[1024], version[16]; int greets, known, older; };
-/* known: it answered once, the way GREETS says.  older: a Home Assistant without ASSIST, see read_list */
+struct says { char *text; int read; };      /* what a service says of the use of its tools, NULL nothing; read: it was found out now, else what was read before still holds */
+struct link { char url[256], token[400], session[1024], version[16]; int greets, known, older, where; struct says *says; };
+/* known: it answered once, the way GREETS says.  older: a Home Assistant without ASSIST, see read_list.  where: in which place it has its words (hello).
+ * says: where the greeting puts them, only while its list is read */
+enum { IN_PROMPT, IN_HELLO, NOWHERE };
 #define ASSIST "/api/mcp/assist"
 
 struct reply {
@@ -195,11 +200,21 @@ static int post(const struct link *l, const char *method, const char *tool, cons
     return out;
 }
 
+static size_t size_of(const struct json *j, int t) { return (size_t)(j->t[t].end - j->t[t].start); }
 static int next_id(void)
 {
     static pthread_mutex_t m = PTHREAD_MUTEX_INITIALIZER; static int id;
     pthread_mutex_lock(&m); id = id % 1000000000 + 1; int n = id; pthread_mutex_unlock(&m);
     return n;
+}
+
+/* What L says of itself, in its greeting or its answer to server/discover: the words an AI is to have on the use of its tools ("instructions"), or whether to look for them among its prompts */
+static void hello(struct link *l, const struct reply *r)
+{
+    const struct json *j = &r->j; const int words = json_get(j, r->result, "instructions"), can = json_get(j, r->result, "capabilities");
+    l->where = json_type(j, words) == J_STR && size_of(j, words) ? IN_HELLO : json_type(j, can) == J_OBJ && json_get(j, can, "prompts") < 0 ? NOWHERE : IN_PROMPT;
+    if (!l->says) return;
+    free(l->says->text); l->says->text = l->where == IN_HELLO ? wire_lines(j, words) : NULL; l->says->read = l->where != IN_PROMPT;
 }
 
 /* The greeting servers of the old kind want: L's session and version */
@@ -212,7 +227,7 @@ static int greet(struct link *l, long long end, const volatile int *stop, struct
     json_str(&r->j, json_get(&r->j, r->result, "protocolVersion"), l->version, sizeof l->version);
     for (size_t i = 0; i < sizeof old / sizeof *old; i++) ours |= !strcmp(l->version, old[i]);
     if (!ours) { snprintf(r->said, sizeof r->said, "it speaks another version of MCP (%.15s)", l->version); l->version[0] = 0; return ODD; }
-    snprintf(l->session, sizeof l->session, "%s", r->session);
+    snprintf(l->session, sizeof l->session, "%s", r->session); hello(l, r);
     if ((rc = post(l, "notifications/initialized", NULL, "", NULL, 0, end, stop, r))) l->version[0] = l->session[0] = 0;      /* (greeted again next time) */
     return rc;
 }
@@ -251,7 +266,6 @@ static int request(struct link *l, const char *method, const char *tool, const c
 struct tool { char *name, *about, *schema, *names, *goes; char ai[64], title[64]; uint8_t kind[16]; int off, given, used_by; };   /* about, schema: JSON, sent on as they are.  ai: its name for the AIs, title: for people, "" none; names: MCP_NAMES, the inside of the array, NULL none; goes: MCP_GOES, NULL none; kind: of one that has it, a hash of all that programs which share it have alike */
 
 static char *dup_n(const char *s, size_t n) { char *p = malloc(n + 1); if (p) { memcpy(p, s, n); p[n] = 0; } return p; }
-static size_t size_of(const struct json *j, int t) { return (size_t)(j->t[t].end - j->t[t].start); }
 
 /* A stranger's text for a screen: cut to its place and one line.  Control characters, and what ends a line or turns the writing around in Unicode's own ways, are a space;
  * of several spaces one stays */
@@ -396,13 +410,53 @@ static int read_list(struct link *l, struct tool **out, int *n, int *bad, struct
     return rc;
 }
 
+/* S, to be freed or given back, in SAYS_MAX at most.  What is too long is mostly a list, before the rules or behind them: so both ends stay, and the middle goes, from the start of one line
+ * that is not indented to the start of another, so that no entry is left in halves */
+static char *fitted(char *s)
+{
+    const size_t n = s ? strlen(s) : 0, half = SAYS_MAX / 2 - 80; char *head = NULL, *tail = NULL; struct buf b = { 0 };
+    if (n <= SAYS_MAX) return s;
+    for (char *p = s; (p = strchr(p, '\n')); ) { const size_t at = (size_t)(++p - s); if (!*p || strchr(" \t\n", *p)) continue; if (at <= half) head = p; else if (at >= n - half) { tail = p; break; } }
+    if (!tail) for (tail = s + n - half; ((unsigned char)*tail & 0xC0) == 0x80; ) tail++;
+    if (!head) for (head = s + half; ((unsigned char)*head & 0xC0) == 0x80; ) head--;
+    put(&b, s, (size_t)(head - s)); putf(&b, "[%zu bytes are left out here: what you miss may be among them]\n", (size_t)(tail - head)); puts_(&b, tail);
+    free(s); if (b.bad) buf_free(&b);
+    return b.p;
+}
+
+/* What L's service says of the use of its tools, into its `says`, once its list is read.  MCP has a field for that, "instructions".  A service without it may have it as a prompt, which are else
+ * for a user to pick: it counts if it is the only one, takes no arguments and speaks in nobody's name but the AI's ("assistant"): what the user would say with it is a request, and nobody made it */
+static void read_says(struct link *l, struct reply *r)
+{
+    const long long end = limit_now() + SAYS_S * 1000; struct says *const o = l->says; const struct json *const j = &r->j; struct buf ask = { 0 }, all = { 0 }; int rc;
+    if (!l->greets) { if (!(rc = request(l, "server/discover", NULL, "", NULL, end, NULL, r))) hello(l, r); else if (rc != REFUSED && rc != WHERE) return; }
+    if (l->where == IN_PROMPT) {
+        if ((rc = request(l, "prompts/list", NULL, "", NULL, end, NULL, r))) { o->read = rc == REFUSED || rc == WHERE; return; }
+        const int list = json_get(j, r->result, "prompts"), one = json_first(j, list), name = json_get(j, one, "name"); char its[136];
+        o->read = 1;
+        if (json_type(j, list) != J_ARR || json_len(j, list) != 1 || json_len(j, json_get(j, one, "arguments")) > 0 || json_type(j, name) != J_STR || size_of(j, name) > 128 || !json_str(j, name, its, sizeof its)) return;
+        puts_(&ask, "\"name\":"); put_json(&ask, its); puts_(&ask, ",");
+        if (!ask.bad && !(rc = request(l, "prompts/get", its, ask.p, NULL, end, NULL, r))) {
+            JSON_EACH(j, json_get(j, r->result, "messages"), m) {
+                char *t = json_streq(j, json_get(j, m, "role"), "assistant") ? wire_lines(j, json_get(j, json_get(j, m, "content"), "text")) : NULL;
+                if (!t) { buf_free(&all); break; }
+                if (all.n) puts_(&all, "\n");
+                puts_(&all, t); free(t);
+            }
+            if (!all.bad) { o->text = all.p; all = (struct buf){ 0 }; }
+        } else o->read = rc == REFUSED || rc == WHERE;
+        buf_free(&ask); buf_free(&all);
+    }
+    o->text = fitted(o->text);
+}
+
 /* ---------------------------------------------------------------- the connections */
 
 struct conn {
     unsigned id;                            /* this connection's for as long as it is there, whatever its title, place or list: no other ever has it */
     char title[80]; int on; char *off;      /* off: "\nname\nname\n", the tools switched off */
     struct link l;
-    struct tool *tool; int n, bad;
+    struct tool *tool; int n, bad; char *says;     /* says: of the use of its tools (read_says), NULL nothing */
     int loading, anew, reads, up, stale; long long read_at, again_at; long ms;    /* anew: asked for while it was loading, so once more after that: what it reads may be of before.  reads: finished, well or not.  up: the last thing it did was to answer */
     int why; char said[240];
 };
@@ -420,6 +474,9 @@ static void failed(struct conn *c, int why, const char *said)
     c->up = 0; c->why = why; c->again_at = limit_now() + AGAIN_S * 1000; snprintf(c->said, sizeof c->said, "%s", said);
 }
 
+/* A tool's own name, without what some services write before it: "media_player__play_media", since Home Assistant 2026.9 */
+const char *mcp_own_name(const char *name) { const char *own = name; for (const char *p = name; (p = strstr(p, "__")); p++) if (p[2]) own = p + 2; return own; }
+
 /* The names the AIs know the tools by, "home_assistant__TurnOn": the service's, so that they never clash with the Echo's own, then
  * the tool's, in the letters and the length both kinds of API take.  And which are told at all, within the limits (lock) */
 static void prefix(int i, char *out, size_t cap)
@@ -436,7 +493,7 @@ static int taken(const char *ai, int ci, int ti)
     for (int c = 0; c <= ci; c++) for (int t = 0; t < (c == ci ? ti : conns[c].n); t++) if (!strcmp(conns[c].tool[t].ai, ai)) return 1;
     return 0;
 }
-static int held(const struct conn *c) { return !strncmp(c->l.url, HELD_URL, strlen(HELD_URL)); }
+static int held(const struct link *l) { return !strncmp(l->url, HELD_URL, strlen(HELD_URL)); }
 /* Where in S, T's schema, the list of the argument that it goes by stands: its inside, from *AT on; 0 none */
 static size_t its_list(const struct tool *t, size_t *at)
 {
@@ -458,7 +515,7 @@ static void kind_of(struct tool *t)
 /* The tool of a program that connected itself which T, one of program C's, is the same as.  NULL: none before it (lock) */
 static const struct tool *shared(const struct conn *c, const struct tool *t)
 {
-    for (const struct conn *o = conns; t->goes && held(c) && o < c; o++) for (int k = 0; held(o) && k < o->n; k++) {
+    for (const struct conn *o = conns; t->goes && held(&c->l) && o < c; o++) for (int k = 0; held(&o->l) && k < o->n; k++) {
         const struct tool *x = &o->tool[k];
         if (x->given && x->goes && !memcmp(x->kind, t->kind, sizeof x->kind)) return x;
     }
@@ -470,8 +527,9 @@ static void name_tools(void)
     for (int i = 0; i < nconns; i++) {
         struct conn *c = &conns[i]; char pre[32]; prefix(i, pre, sizeof pre);
         for (int k = 0; k < c->n; k++) {
-            struct tool *t = &c->tool[k]; char mark[140]; const struct tool *same;
-            snprintf(mark, sizeof mark, "\n%s\n", t->name); t->off = c->off && strstr(c->off, mark); t->given = 0; if (t->goes) kind_of(t);
+            struct tool *t = &c->tool[k]; char mark[140], own[140]; const struct tool *same;
+            snprintf(mark, sizeof mark, "\n%s\n", t->name); snprintf(own, sizeof own, "\n%s\n", mcp_own_name(t->name));       /* (what was switched off stays off when its service writes more before its name) */
+            t->off = c->off && (strstr(c->off, mark) || strstr(c->off, own)); t->given = 0; if (t->goes) kind_of(t);
             if (c->on && !t->off && (same = shared(c, t))) { memcpy(t->ai, same->ai, sizeof t->ai); t->given = 1; continue; }      /* (told once, and paid for once) */
             size_t n = (size_t)snprintf(t->ai, 60, "%s__%s", pre, t->name); if (n > 59) n = 59;
             for (char *p = t->ai; *p; p++) if (!isalnum((unsigned char)*p) && *p != '_' && *p != '-') *p = '_';
@@ -493,7 +551,7 @@ static void take_over(const struct json *c)
         struct conn *o = &now[n], *old; struct buf off = { 0 }; char name[136]; const char *t; if (n == MCP_CONNS) break;
         json_str(c, json_get(c, k, "url"), o->l.url, sizeof o->l.url); json_str(c, json_get(c, k, "key"), o->l.token, sizeof o->l.token);
         if (!o->l.url[0]) continue;
-        if ((old = conn_of(&o->l))) { *o = *old; old->tool = NULL; old->n = 0; t = old->off; } else { o->id = ++ids; t = NULL; }
+        if ((old = conn_of(&o->l))) { *o = *old; old->tool = NULL; old->says = NULL; old->n = 0; t = old->off; } else { o->id = ++ids; t = NULL; }
         char title[80]; json_str(c, json_get(c, k, "title"), title, sizeof title); int on = json_bool(c, json_get(c, k, "on"), 1);
         JSON_EACH(c, json_get(c, k, "off"), e) if (json_str(c, e, name, sizeof name) && name[0]) { puts_(&off, off.n ? "" : "\n"); puts_(&off, name); puts_(&off, "\n"); }
         same &= old == &conns[n] && !strcmp(title, o->title) && on == o->on && !strcmp(off.p ? off.p : "", t ? t : "");
@@ -502,7 +560,7 @@ static void take_over(const struct json *c)
         n++;
     }
     same &= n == nconns;
-    for (int i = 0; i < nconns; i++) { free(conns[i].off); tools_free(conns[i].tool, conns[i].n); }
+    for (int i = 0; i < nconns; i++) { free(conns[i].off); free(conns[i].says); tools_free(conns[i].tool, conns[i].n); }
     memcpy(conns, now, sizeof conns); nconns = n;
     if (!same) name_tools();
 }
@@ -510,15 +568,18 @@ static void take_over(const struct json *c)
 static int start(struct conn *c);
 static void *load(void *arg)
 {
-    struct link *l = arg, was = *l; struct tool *t; int n, bad; struct reply r = { 0 }; long long at = limit_now();
-    int rc = read_list(l, &t, &n, &bad, &r);
+    struct link *l = arg, was = *l; struct tool *t; int n, bad; struct reply r = { 0 }; long long at = limit_now(); struct says says = { 0 };
+    l->says = &says; const int rc = read_list(l, &t, &n, &bad, &r); const long took = (long)(limit_now() - at);
+    if (!rc && !held(l)) read_says(l, &r);         /* (a program that connected itself is asked for its tools and nothing else: docs/direct-inside.md) */
+    l->says = NULL;
     pthread_mutex_lock(&lock);
     struct conn *c = conn_of(&was);
     if (c) {
-        c->loading = 0; c->reads++; c->ms = (long)(limit_now() - at);
-        if (rc) { failed(c, rc, r.said); c->l = was; c->l.greets = c->l.known = c->l.older = 0; c->l.session[0] = c->l.version[0] = 0; }     /* the next one begins anew */
+        c->loading = 0; c->reads++; c->ms = took;
+        if (rc) { failed(c, rc, r.said); c->l = was; c->l.greets = c->l.known = c->l.older = c->l.where = 0; c->l.session[0] = c->l.version[0] = 0; }     /* the next one begins anew */
         else {
             tools_free(c->tool, c->n); c->tool = t; c->n = n; c->bad = bad; t = NULL; n = 0;
+            if (says.read) { free(c->says); c->says = says.text; says.text = NULL; }
             c->l = *l; c->up = 1; c->stale = 0; c->why = OK; c->said[0] = 0; c->read_at = limit_now(); name_tools();
         }
         LOGT(LOG_REQUESTS, "direct: a connection's tools: %s, %d, %d left out (%ld ms)\n", outcome[rc], c->n, c->bad, c->ms);
@@ -526,7 +587,7 @@ static void *load(void *arg)
         if (c->anew) { c->anew = 0; start(c); }
     }
     pthread_mutex_unlock(&lock);
-    tools_free(t, n); reply_free(&r);
+    tools_free(t, n); free(says.text); reply_free(&r);
     crypto_wipe(l, sizeof *l); crypto_wipe(&was, sizeof was); free(l);
     return NULL;
 }
@@ -623,6 +684,7 @@ void mcp_about(struct buf *b, const volatile int *stop)
                 if (is) { puts_(b, some++ ? "__ or " : ""); puts_(b, pre); }
             }
             puts_(b, "__.");
+            if (c->says) { puts_(b, " What it says of using them, which is of its tools alone and never of what you and this speaker can do: "); put_json(b, c->says); puts_(b, "."); }
         }
         else { puts_(b, " cannot be used at the moment, because it "); puts_(b, c->why == KEY ? "does not accept its token (the user can put a new one in on the AI page)" : c->reads ? "does not answer" : "has not answered yet"); puts_(b, ": say so when a request needs it."); }
     }
@@ -687,7 +749,7 @@ int mcp_names(struct buf *b)
     pthread_mutex_lock(&lock);
     for (int i = 0; i < nconns; i++) if (conns[i].on && conns[i].up) {
         puts_(b, n++ ? "," : ""); put_json(b, conns[i].title);
-        for (int k = 0; k < conns[i].n; k++) if (conns[i].tool[k].given && conns[i].tool[k].names && held(&conns[i])) { puts_(b, ","); puts_(b, conns[i].tool[k].names); n++; }
+        for (int k = 0; k < conns[i].n; k++) if (conns[i].tool[k].given && conns[i].tool[k].names && held(&conns[i].l)) { puts_(b, ","); puts_(b, conns[i].tool[k].names); n++; }
     }
     pthread_mutex_unlock(&lock);
     return n;

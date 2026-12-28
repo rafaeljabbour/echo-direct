@@ -78,7 +78,7 @@ def brain(service, j):
     told = re.match(r"(?i)(?:answer|tell) ([\w-]+)[,:]? (.*)", words)
     a = (tool("reply"), {"project": told.group(1), "words": told.group(2)}) if told else (tool("answer"), {"decision": "allow", **({"number": int(number.group())} if number else {})}) if low.startswith(("allow", "start")) else (tool("answer"), {"decision": "deny"}) if "deny" in low or "forget" in low else \
         (tool("stop"), {"project": words.split()[-1].strip(".")}) if low.startswith("stop the agent") else (tool("work"), {"project": task.group(1), "task": task.group(2), **({"fresh": True} if "anew" in low else {})}) if task else \
-        (tool("said"), {}) if "what did" in low else (tool("agents"), {}) if "agents" in low else (None, {})
+        ("past_conversations", {}) if low == "what was that?" else (tool("said"), {}) if "what did" in low else (tool("agents"), {}) if "agents" in low else (None, {})
     return use(a[0], **a[1]) if a[0] else text("I cannot do that.")
 
 
@@ -787,9 +787,10 @@ desk.json.dump = lambda o, f, **k: (note(f), j(o, f, **k)); shutil._USE_CP_SENDF
             echo.idle(); echo.seen.clear(); answers = []; asked = hook("PermissionRequest", answers, tool_name="Bash", tool_input={"command": "npm test", "description": "Run the test suite"})
             q = heard("wants to"); number = int(re.search(r"allow (\d+)", q).group(1)); assert q == f"The agent in shop wants to run npm test. Say: allow {number}, or deny.", q
             said, bad = tool("answer", decision="allow", number=number + 1 if number < 99 else 10); assert bad and not answers and "not the number" in said, (answers, said)
+            echo.ask("What was that?"); kept = json.dumps(echo.asked()); assert "wants to run npm test. Say: allow ##, or deny." in kept and str(number) not in re.findall(r"allow (\d+)", kept), kept[-1500:]
             said = ask(f"Allow {number}."); asked.join(10); assert answers == [ALLOW] and said.startswith("Allowed, this once"), (answers, said)
-            assert "Say: allow" not in json.dumps(echo.asked()), "the sentence with the number, which was only said aloud, is in what the AI was sent"
-            yield "a command on the user's list: asked in the room, a wrong number allows nothing, the right one does; the AI never has the number before"
+            assert f"Say: allow {number}" not in json.dumps(echo.asked()), "the sentence with the number, which was only said aloud, is in what the AI was sent"
+            yield "a command on the user's list: asked in the room, a wrong number allows nothing, the right one does; the AI never has the number before, not when it looks up what the Echo said either"
             quiet(); echo.seen.clear(); answers = []; t = time.time(); hook("PermissionRequest", answers, **bash(f"git push --force origin main  # {SECRET}")).join(10)
             q = heard("waits at your screen"); assert answers == [{}] and time.time() - t < 3 and q == "The agent in shop wants to run a command. That waits at your screen.", (answers, q)
             hook("PermissionRequest", answers, session="s2", tool_name="Edit", tool_input={"file_path": "/home/dev/shop/.env", "old_string": "a", "new_string": "b"}).join(10)

@@ -84,14 +84,17 @@ static struct plans_hooks hook;
 static int own(const struct item *t) { return kinds[t->kind].name != NULL; }
 static int owns(void) { int n = 0; for (int i = 0; i < nitems; i++) n += own(&items[i]); return n; }
 
-/* It is said, or rings now, or was MISSED_: that with its time.  Of a routine that was carried out its answer is kept, by who has that (proto_direct.c) */
+/* It is said, or rings now, or was MISSED_: that with its time.  Of a routine that was carried out its answer is kept, by who has that (proto_direct.c).
+ * A program's words are kept without their figures: "say allow 47" is a number that only the room may know, and an AI can look up what is kept here */
 static void when(struct buf *b, time_t t);
 static void aside(const struct item *t, int missed_)
 {
     const struct kind *k = &kinds[t->kind]; char kind[24]; struct buf more = { 0 };
     snprintf(kind, sizeof kind, "%s%s", missed_ ? "missed " : "", k->name ? k->name : k->as);
     if (missed_) { puts_(&more, ",\"its_time\":"); when(&more, t->snoozed ? t->snoozed : t->due); puts_(&more, ",\"why\":\"the speaker was off or busy then, or did not know the time\""); }
-    past_aside(kind, t->text, more.bad ? NULL : more.p, t->home, t->outside); buf_free(&more);
+    char text[sizeof t->text]; memcpy(text, t->text, sizeof text);
+    if (t->kind == ITEM_PROGRAM) for (char *c = text; *c; c++) if (*c >= '0' && *c <= '9') *c = '#';
+    past_aside(kind, text, more.bad ? NULL : more.p, t->home, t->outside); buf_free(&more);
 }
 
 static time_t at(const struct item *t) { return t->snoozed ? t->snoozed : t->due; }

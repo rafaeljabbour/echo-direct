@@ -110,6 +110,28 @@ async def main(e):
     fr = frames(bytes(va.mic)); said = [i for i, f in enumerate(fr) if talker(f)]; tail = (len(fr) - 1 - said[-1]) * 0.05 if said else -1
     check(va.stopped == [False] and said and (said[-1] - said[0]) * 0.05 <= 0.4 and 0.45 <= tail <= 1.0, f"one short word: the Echo ends the run {tail:.2f} s after it: stops {va.stopped}, the talker in {len(said)} frames")
     c.send_voice_assistant_event(Ev.VOICE_ASSISTANT_RUN_END, None)
+    # the wake word again while the request is open ("relaxed": a pause of 1.25 s ends it).  SIGUSR1's word began 0.6 s ago.
+    async def again(frames_quiet):                      # said once the talker was quiet for so many 50 ms: how long the
+        va.started.clear(); va.mic.clear(); va.stopped.clear()          # request stays open after it, the talker again in it?
+        e.wake()
+        await asyncio.wait_for(va.started.wait(), 5)
+        def quiet():
+            fr = frames(bytes(va.mic[-64000:]))         # the last 2 s: all of it at every look is slow on a busy machine
+            last = max((i for i, f in enumerate(fr) if talker(f)), default=len(fr))
+            return len(fr) - 1 - last >= frames_quiet
+        await until(quiet, TALKER + DISHES + OTHERS + 4); n = len(va.mic); e.wake()
+        await until(lambda: va.stopped, TALKER + DISHES + OTHERS + 4)
+        res = (len(va.mic) - n) / 32000, any(talker(f) for f in frames(bytes(va.mic[n:])))
+        c.send_voice_assistant_event(Ev.VOICE_ASSISTANT_RUN_END, None)
+        await sync(c); await asyncio.sleep(0.3)
+        return res
+    page.set(end_of_request="relaxed")
+    # the talker heard while it was said: the pause begins anew, and ends the request though nothing loud follows
+    after, spoke = await again(5)
+    check(va.stopped == [False] and not spoke and 1.1 <= after <= 2, f"the wake word again, as loud: the pause begins anew, the end {after:.2f} s after it")
+    # said too softly to count as the talker, and so is what follows (the other voices): no end until the talker is heard
+    after, spoke = await again(16)
+    check(va.stopped == [False] and spoke, f"the wake word again, softly: what follows as softly does not end the request, the talker's next pause does ({after:.2f} s)")
     await sync(c)
 
 if __name__ == "__main__":                              # capture() is tests/ha_real_end.py's too

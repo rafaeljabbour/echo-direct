@@ -13,10 +13,6 @@ What changed for people using the Echo, newest first. Details and measurements a
 - The other AI costs what it always costs at its service. There is no new setting. [More](docs/direct.md#when-an-ai-cannot-answer).
 - Not for live conversations. Tried with pretend AIs and a pretend Echo, not on a real Echo.
 
-## 2026-12-28 — The wake word said again is heard
-
-- **If you say the wake word a second time while the Echo still listens, what follows is heard.** Said softly or from further away, the request could end a moment later, and the rest was lost. Tried on a PC, not on an Echo.
-
 ## 2026-12-28 — "Ask shop to fix the failing test" can really fix it
 
 - **A task by voice may change files without asking, if you allow that for the project.** Until now Claude Code refused it that, unless your own settings let it, so such a task often ended with nothing changed. With your yes it works in Claude Code's auto mode, where another AI checks commands. Just Enter means no: whoever is in the room and hears the number can start it.
@@ -24,6 +20,44 @@ What changed for people using the Echo, newest first. Details and measurements a
 - **You hear which it is before each task starts**: "It may change files and run commands without asking", or "It changes files only if your settings let it." For an agent at your screen: "It works by what you set at the screen." When a project is switched to the first, the Echo says that, too.
 - **Security, from our own review:** the task starts only the way it was said back, and with nothing in it that you could not hear. In auto mode it never goes on in a session from your screen. The yes is asked only in a terminal window. After three wrong numbers the wait doubles each time, up to a day.
 - Tried with pretend agents, and with the real Claude Code against a pretend AI. Not for Codex or OpenCode.
+
+## 2026-12-28 — The wake word said again keeps the request open
+
+- **With "End of request" heard on the Echo, the wake word said a second time during the pause no longer goes unheard.** Said
+  softly or from further away, the request could end a moment later, and what you said after it was lost. Now what you
+  say after it counts even if it is as soft: the Echo ends the request only after hearing you clearly again; until then
+  Home Assistant decides, as without the setting. This helps mostly with "Relaxed": the shorter pauses of "Normal" and
+  "Aggressive" are often over before a soft wake word is recognised, and the Echo then starts a new request, as before.
+
+## 2026-12-28 — A timer that ends during a long answer is heard
+
+- **A timer that ends while the Echo answers or listens now rings for its whole time afterwards.** The ring's time ran while its
+  sound waited, so with a short ring time or a long answer it was over before anybody heard it. "Timer ringing" in Home
+  Assistant is on while the sound waits too, so it can be on for longer than the ring time.
+- **A timer that ends while Home Assistant plays media on the Echo (a radio station, for example) rings over it.** It was
+  silent until the media ended.
+
+## 2026-12-28 — The setup needs no unzip with the release build
+
+- **On Windows the setup of an Echo Dot 2, Echo Dot 3, Echo 2 or Echo Input no longer stops at a missing `unzip`** (issue
+  #474). Not every Git for Windows has it. Python, which the setup needs anyway, does its work now, on Linux too. Building
+  on your own PC still needs `unzip`, and so do the Echo Shows.
+
+## 2026-12-28 — Setup on Windows works with Python before 3.13
+
+- **The setup no longer stops at "Build" on Windows with Python 3.12 or older** (issue #474). It could not unpack the release
+  and said that the bundle "does not verify", although its signature was good.
+
+## 2026-12-28 — Light ring live: a picture written over right away comes back
+
+- **A still picture on the live light ring no longer stays away when something else lights or darkens the ring just as it
+  is shown.** The Echo took what it read back a moment later for its own picture. It now writes it once more to be sure.
+
+## 2026-12-28 — The light ring blinks again with "Light ring live" on
+
+- **With "Light ring live" on, the light "Light ring" flashes and blinks as Home Assistant asks.** Its flash and its
+  effect "Blink" showed one blink at most, and then the ring stayed dark.
+  A flash also begins at once now, not up to a second late.
 
 ## 2026-12-28 — You hear what your coding agent really does
 

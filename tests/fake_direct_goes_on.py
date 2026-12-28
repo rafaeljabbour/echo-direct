@@ -92,6 +92,10 @@ def called_again(port):
         echo.until(echo.said, "an answer"); time.sleep(0.5); asked = [asked_for(a) for a in echo.asked()]
         assert asked == ["Words 1.", "Words 2."] and len(echo.said()) == 1, (asked, echo.said())
         yield "the wake word again just before the pause would have ended the request: it listens on, and what follows is part of it"
+        echo.idle(); before = len(echo.asked()); echo.proc.send_signal(signal.SIGUSR1); time.sleep(0.3)
+        talker(True); time.sleep(5.5); talker(False); time.sleep(1.2); echo.proc.send_signal(signal.SIGUSR1)
+        echo.until(lambda: len(echo.said()) > 1, "an answer", 15); assert len(echo.asked()) > before, echo.asked()
+        yield "that after more than six seconds, and nothing loud follows: the pause ends the request, and it is answered"
     except BaseException: print(echo.log()[-3000:]); raise
     finally: echo.proc.kill()
 

@@ -186,17 +186,17 @@ DURATIONS = {
     "zigbee-rejoin": 63, "direct-early": 62, "direct-goes-on": 45, "esphome": 61, "plugins-community": 61, "screen-words": 58,
     "sources": 58, "dropin": 56, "direct-own": 75, "remote-retry": 55, "wifi-join": 55, "arb-duck": 54,
     "direct-connect": 52, "direct-senses": 52, "esphome-features": 52, "direct-radio": 80, "direct-music": 60, "month": 50,
-    "arb-ringstop": 49, "plugins-race": 46, "plugins-music": 45, "direct-phone": 43, "ring-live": 40, "wakealign": 40, "web-conns": 25,
-    "bt-reconnect": 38, "log-detail": 36, "stop-word": 35, "hfp": 34, "bt-chime": 32, "esphome-timers": 32,
-    "zigbee-choice": 31, "ring-acs": 28, "direct-long": 27, "wake-clips": 26, "end-of-request": 25, "ota-push": 25,
+    "arb-ringstop": 49, "plugins-race": 46, "plugins-music": 45, "direct-phone": 43, "ring-live": 50, "wakealign": 40, "web-conns": 25,
+    "bt-reconnect": 42, "log-detail": 36, "stop-word": 35, "hfp": 34, "bt-chime": 32, "esphome-timers": 32,
+    "zigbee-choice": 31, "ring-acs": 28, "direct-long": 27, "wake-clips": 26, "end-of-request": 52, "ota-push": 25,
     "esphome-address": 24, "arbitration": 23, "plugins-lan": 22, "sendspin": 22, "sendspin-14": 22, "sendspin-9": 22,
     "sounds": 22, "arb-rounds": 20, "arb-kiosk": 19, "wakesound": 19, "mww": 18, "wake-sound-auto": 18,
     "esphome-buttons": 17, "time": 17, "update": 17, "arb-afe": 16, "direct-alarm-0006": 16, "direct-alarm-0059": 16,
     "direct-alarm-2230": 16, "direct-alarm-2330": 16, "night": 16, "plugins-button": 16, "direct-lossy": 15,
-    "plugins-ha": 14, "direct-parts": 30, "timer-sound": 13, "plugins-listen": 12, "talk-duplex": 12, "volumes": 12, "direct-models": 11,
+    "plugins-ha": 14, "direct-parts": 30, "timer-sound": 13, "plugins-listen": 12, "talk-duplex": 12, "volumes": 15, "direct-models": 11,
     "radio": 25, "arb-join": 10, "arb-ring": 10, "davs": 10, "direct-words": 10, "clock-step": 9, "direct-serve": 51, "direct-hostile": 19, "direct-outside": 32, "direct-home": 45, "everyday": 150, "everyday-agents": 150,
     "remote-bargein": 7, "bt-proxy": 6, "direct-update": 6, "ring-designs": 6, "ring-live-acs": 6, "ring": 5,
-    "wyoming": 4, "artifacts": 2, "remote-followup": 2, "direct-page": 1, "mww-migrate": 1, "otatool": 1, "overlay": 1
+    "wyoming": 4, "artifacts": 2, "remote-followup": 2, "direct-page": 1, "mww-migrate": 42, "otatool": 1, "overlay": 1
 }
 DEFAULT_SECS = 60
 

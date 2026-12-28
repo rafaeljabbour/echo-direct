@@ -129,9 +129,10 @@ int main(int argc, char **argv)
      * before, which ringlive.c reads back with it, is not taken for ours */
     snprintf(p, sizeof p, "%s/5", leds_dir); put(p, "mark");
     char c2[24][16] = { "#0000ff", "", "00ff00" };
-    ringlive_frame(c2, 3, 1, 0, e, sizeof e); WAIT(green_puts);
-    snprintf(w, sizeof w, "a change: only that LED written again (%d written)", green_puts); check(green_puts == 1, w);
-    check(WAIT(led_is(1, "0 255 0") && led_is(5, "0 0 0")), "  what another writer had put into LED 5 is put back");
+    ringlive_frame(c2, 3, 1, 0, e, sizeof e);
+    WAIT(green_puts); snprintf(w, sizeof w, "a change: only that LED written again (%d written)", green_puts); check(green_puts == 1, w);
+    WAIT(led_is(5, "0 0 0")); led(1, a); led(5, b);
+    check(!strcmp(a, "0 255 0") && !strcmp(b, "0 0 0"), "  what another writer had put into LED 5 is put back");
 
     /* the Echo's own pattern: ledcontroller writes all of them, then the dark frame and the supply off; ours back whole */
     hold = 1; msleep(300);

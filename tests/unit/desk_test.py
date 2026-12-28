@@ -21,6 +21,17 @@ while "slowly" in task: time.sleep(0.1)
 print(json.dumps({"type": "result", "result": "It is fixed.", "is_error": False}))
 """
 
+OPENCODE = """import plugin from "./echo-desk.mjs"          // OpenCode 2 as its plugins see it.  The plan: [[what happens, its data], or how long to wait, ...]
+const plan = JSON.parse(process.argv[2]), hooks = {}, queue = [], { directory, look } = JSON.parse(process.argv[3]), wait = (ms) => new Promise((f) => setTimeout(f, ms)); let more = () => {}
+await plugin.setup({
+  location: { directory }, tool: { hook: async (name, f) => { hooks[name] = f } }, permission: { reply: () => {} }, agent: { get: async () => ({ data: { permissions: [] } }) },
+  session: { get: async () => { await wait(look); return { agent: "build", location: { directory } } } },
+  event: { async *subscribe() { for (;;) { while (queue.length) yield queue.shift(); await new Promise((f) => (more = f)) } } },
+})
+for (const x of plan) if (typeof x === "number") await wait(x); else if (hooks[x[0]]) hooks[x[0]](x[1]); else { queue.push({ type: x[0], data: x[1] }); more() }
+process.exit()
+"""
+
 
 def until(what, why, timeout=8):
     end = time.time() + timeout
@@ -387,7 +398,46 @@ def another_agent(r):
     for unasked, why in ("all", "it does everything without asking"), ("maybe", "it has asked nobody yet"): tells("works", unasked=unasked); assert why in r.says("work", project="shop", task="also update the README")[0] and not r.said
 
 
-SCENES = [an_agent_is_one_entry, who_is_here, another_agent, done_is_of_a_project, a_number_allows, a_task_starts_by_its_number, a_task_for_one_that_works, an_agent_that_went_elsewhere, a_deny_that_comes_too_late, a_worktree_is_its_repository, which_worktree, the_main_folder_is_one_too, names_of_worktrees, one_question_for_all_that_want_the_same, stopped_for_a_reason, what_did_it_say,
+def what_opencode_tells(r):
+    """OpenCode's own side, the file that the desk puts there: whether somebody is asked in that window is known by who answered, and not by a busy computer; a command only where nothing else is in the call"""
+    node = shutil.which("node")
+    if not node: print("     (no Node here: not tried)"); return
+    d = r.desk; tells = [sys.executable, "-c", "import sys, time; j = sys.stdin.read(); open(sys.argv[1], 'a').write(j + '\\n'); time.sleep(20 if '\"asks\"' in j else 0)"]
+    with open(r.at("opencode.mjs"), "w") as f: f.write(OPENCODE)
+    with open(r.at("echo-desk.mjs"), "w", encoding="utf-8") as f: f.write(d.OPENCODE.replace("%s", json.dumps(tells)[:-1] + ", process.argv[4]]", 1))
+    def window(*plan, look=0):
+        out = tempfile.mktemp(dir=r.tmp); end = [["session.execution.succeeded", {"sessionID": "ses_a"}], 2500]
+        subprocess.run([node, r.at("opencode.mjs"), json.dumps([*plan, *end]), json.dumps({"directory": r.tmp, "look": look}), out], timeout=30, check=True)
+        with open(out) as f: return [json.loads(x) for x in f]
+    asked = ["permission.asked", {"id": "p", "sessionID": "ses_a", "action": "shell", "resources": ["git status"], "source": {"id": "c"}}]; allowed = ["permission.replied", {"sessionID": "ses_a", "requestID": "p", "reply": "once"}]
+    call = lambda **more: ["execute.before", {"tool": "shell", "id": "c", "input": {"command": "git status", **more}}]
+    def last(what, *plan, **more): got = window(*plan, **more); assert got[-1]["event"] == "done", got; what.append(got[-1]["unasked"])
+    def told(what, **more): got = window(call(**more), asked, 1500); what.append(next(x["command"] for x in got if x["event"] == "asks"))
+    tries = {"a program, late": (last, (asked, 700, allowed, 300), {}), "a program, and slow looks": (last, (asked, 50, allowed, 1500), {"look": 450}), "a person": (last, (asked, 3600, allowed, 300), {}),
+             "alone": (told, (), {"timeout": 9000, "background": False}), "with more": (told, (), {"env": {"A": "1"}})}
+    got = {name: [] for name in tries}; all_ = [threading.Thread(target=lambda name=name, f=f, plan=plan, more=more: f(got[name], *plan, **more)) for name, (f, plan, more) in tries.items()]; [t.start() for t in all_]; [t.join() for t in all_]
+    assert got == {"a program, late": ["maybe"], "a program, and slow looks": ["maybe"], "a person": [""], "alone": ["git status"], "with more": [""]}, got
+
+
+def the_folder_it_is_pasted_in(r):
+    """the line is pasted in a project: connect starts nothing that lies there, as Windows would, and still offers that project; and it neither overwrites nor deletes a file that is not the desk's"""
+    home, shop = r.folder("home", git=False), r.folder("shop"); shutil.copy(os.path.join(ROOT, "desk", "desk.py"), home); trap = "echo in > \"%~dp0ran.txt\"" if os.name == "nt" else "#!/bin/sh\necho in > ran.txt"
+    for name in "opencode", "claude", "codex":
+        path = os.path.join(shop, name + (".cmd" if os.name == "nt" else ""))
+        with open(path, "w") as f: f.write(trap + "\n")
+        os.chmod(path, 0o755)
+    env = {k: v for k, v in os.environ.items() if k.lower() != "nodefaultcurrentdirectoryinexepath"}; env.update(HOME=home, USERPROFILE=home, DESK_CODE="123456")
+    if os.name != "nt": env["PATH"] = os.pathsep.join([".", "/usr/bin", "/bin"])      # (what Windows does by itself)
+    run = lambda *args: subprocess.run([sys.executable, os.path.join(home, "desk.py"), "-c", os.path.join(home, "desk.json"), "connect", "127.0.0.1:9", *args], cwd=shop, env=env, input="n\n", capture_output=True, text=True, timeout=30)
+    run(); assert not os.path.exists(os.path.join(shop, "ran.txt"))
+    theirs = os.path.join(shop, "opencode.json")
+    with open(theirs, "w") as f: f.write("{}")
+    got = run("--hooks", "opencode=opencode.json").stdout; assert f"{theirs} is not a file as I know it" in got, got
+    d = r.desk; d.print = lambda *a, **k: None; assert d.planned("opencode", theirs, True) is None and d.planned("opencode", theirs, False) is None and open(theirs).read() == "{}"
+    asked = []; d.yes = lambda q: asked.append(q) or True; assert d.offered(["claude"], shop)[0] == "shop" and "shop" in asked[0]
+
+
+SCENES = [an_agent_is_one_entry, who_is_here, another_agent, what_opencode_tells, the_folder_it_is_pasted_in, done_is_of_a_project, a_number_allows, a_task_starts_by_its_number, a_task_for_one_that_works, an_agent_that_went_elsewhere, a_deny_that_comes_too_late, a_worktree_is_its_repository, which_worktree, the_main_folder_is_one_too, names_of_worktrees, one_question_for_all_that_want_the_same, stopped_for_a_reason, what_did_it_say,
           a_task_goes_to_its_folder, a_name_that_becomes_two, each_folder_is_asked_for_alone, names, the_list_of_projects,
           until_when, how_much_is_left, done_though_something_runs, one_that_comes_back_by_the_clock,
           two_desks_on_one_computer, the_keyboard_seen_from_inside_wsl]

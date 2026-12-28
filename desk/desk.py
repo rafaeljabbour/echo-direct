@@ -298,6 +298,7 @@ import { spawn } from "node:child_process"
 
 const HOOK = %s      // it takes a message to the desk, which proves itself to it, and brings the answer back.  Nothing else is listened to
 const AT_ONCE = 400                                         // ms: what is answered sooner was answered by a program (--auto, opencode run), and nobody has to be asked
+const A_PERSON = 3000                                       // ms: what is allowed sooner may have been, on a busy computer: it shows nobody who is asked
 
 // What the agents of one folder do, for the desk.  IT: this OpenCode, whichever version: parent, free, permission, choice and prompt of a session
 function desk(cwd, it) {
@@ -327,8 +328,8 @@ function desk(cwd, it) {
     async over(id, allowed) {
       const mine = asks.get(id); if (!mine) return
       asks.delete(id); mine.over = true
+      if (allowed && Date.now() - mine.at < A_PERSON) waited.delete(await root(mine.session).catch(() => mine.session))
       if (mine.hook) { mine.hook.end(); if (!waits(mine.session)) tell(mine.session, { event: "works" }) }      // (the desk sees that nobody waits there any more)
-      else if (allowed && Date.now() - mine.at < AT_ONCE) waited.delete(await root(mine.session).catch(() => mine.session))
     },
     async begins(session) { works.set(session, root(session).catch(() => session)); if ((await works.get(session)) === session) tell(session, { event: "works" }) },
     wrote(session, words) { said.set(session, words); if (told.has(session) && Date.now() - told.get(session) > 600000 && !waits(session)) tell(session, { event: "works" }) },      // (a long turn is not a silent one)
@@ -344,8 +345,9 @@ function desk(cwd, it) {
 
 // Whether RULES, of which the last one that fits counts, let it run any command without asking
 const free = (rules) => rules.findLast((r) => /^[*? ]+$/.test(r.resource) && (r.action === "shell" || r.action === "*" || (r.effect === "allow" && /[*?]/.test(r.action))))?.effect === "allow"
-// What it wants, by the call that asks.  A command is told only where it is all that runs: one, in the session's folder, as the whole call says it.  Else it waits at the screen
-const wants = (action, resources, call, cwd) => ({ kind: action, command: action === "shell" && call?.tool === action && resources.length === 1 && resources[0] === call.input?.command && [undefined, "", ".", cwd].includes(call.input.workdir) ? call.input.command : "" })
+// What it wants, by the call that asks.  A command is told only where it is all that runs: one, in the session's folder, as the whole call says it, with nothing in it that is not known here.  Else it waits at the screen
+const known = (input) => Object.keys(input).every((k) => ["command", "workdir", "timeout", "background"].includes(k))
+const wants = (action, resources, call, cwd) => ({ kind: action, command: action === "shell" && call?.tool === action && known(call.input) && resources.length === 1 && resources[0] === call.input?.command && [undefined, "", ".", cwd].includes(call.input.workdir) ? call.input.command : "" })
 
 export default {
   id: "echo-desk",
@@ -408,7 +410,9 @@ class OwnFile:
 
     def read(self, path):
         if not os.path.exists(path): return None
-        with open(path, encoding="utf-8") as f: return f.read()
+        with open(path, encoding="utf-8") as f: its = f.read()
+        if "(.echo-desk)" not in its.partition("\n")[0]: raise ValueError("not the desk's")      # (--hooks names any file)
+        return its
 
     def changed(self, old, on): return self.wanted() if on else None
 
@@ -1615,7 +1619,7 @@ def planned(tool, path, on):
     """What becomes of the file at PATH with the desk's hooks in it, or out of it: said here, and returned to be done.  None: nothing to do"""
     name, its = TOOLS[tool]["name"], TOOLS[tool]["install"]
     try: old = its.read(path)
-    except ValueError: print(f"  {name}: {path} is not valid JSON, so I leave it alone."); return None
+    except ValueError: print(f"  {name}: {path} is not a file as I know it, so I leave it alone."); return None
     new = its.changed(old, on)
     if new == old: print(f"  {name}: {'the hooks are there already' if on else 'no hooks of the desk'} in {path}"); return None
     print(f"  {name}: {its.told(path, on)}"); return lambda: its.write(path, new)
@@ -1632,7 +1636,7 @@ def write(path, new):
 
 def command(*more):
     """This program as it was started, and what is needed to start it again"""
-    return [sys.executable, os.path.abspath(__file__), "-c", CONF["file"], *more]
+    return [sys.executable, ME, "-c", CONF["file"], *more]
 
 
 def detached(argv): subprocess.Popen(argv, creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP, close_fds=True)      # (Windows)
@@ -1715,9 +1719,9 @@ def edits(p):
     return f"  An agent started by voice changes files only if your own settings let it. For {TOOLS[p['tool']]['name']}: {TOOLS[p['tool']]['edits'](p['path'])}"
 
 
-def offered(tools):
-    """The project that the line was pasted in, where that is one (a repository, and not the whole home folder) and its user says yes: its name and what is kept of it"""
-    root, _ = root_of(os.getcwd())
+def offered(tools, folder):
+    """The project of FOLDER, which the line was pasted in, where that is one (a repository, and not the whole home folder) and its user says yes: its name and what is kept of it"""
+    root, _ = root_of(folder)
     if not tasks(tools) or not os.path.exists(os.path.join(root, ".git")) or plain(os.path.realpath(root)) == plain(os.path.realpath(os.path.expanduser("~"))) or not re.match(r"[A-Za-z0-9]", project_of(root).last): return None
     print(f"\nYou are in the project {project_of(root)}. A voice can hand tasks to the agent there, if you want: said back first, and started only with a number that the Echo says.\nWhoever is in the room can do that.")
     return project_in(root, tasks(tools)[0]) if yes(f"Tasks by voice for {project_of(root)}? [y/N] ") else None
@@ -1743,7 +1747,7 @@ def connect(args):
     if not files: sys.exit("  I found none of " + ", ".join(t["name"] for t in TOOLS.values()) + " here. Install one, then press the button on the Echo's page again.")
     print(f"  A small program, the desk, runs without a window and starts with the computer. It lies in {os.path.dirname(path)}")
     if not yes("\nGo on? [y/N] "): sys.exit("\nNothing was changed.")
-    mine_ = None if conf["projects"] else offered(files)
+    mine_ = None if conf["projects"] else offered(files, args.at)
     try:                                                    # the key: made of the code and of what this request alone has, here and at the Echo.  It is not sent
         mine = secrets.token_hex(16); told = speaker("connect", {"title": name}, key_of(code), nonce=mine)
         conf["speaker"].update(key=hashlib.blake2b(b"hassmic program key 1\n" + mine.encode(), key=key_of(code), digest_size=32).hexdigest(), name=str(told.get("name") or "")); its = told.get("desk") or {}
@@ -1822,7 +1826,8 @@ if __name__ == "__main__":
     ap.add_argument("--hooks", action="append", default=[], metavar="TOOL=FILE", help="connect, remove: another settings file for a tool's hooks, such as one project's")
     ap.add_argument("--tool", default=next(iter(TOOLS)), choices=tasks(), help="work: whose agent works there (default: %(default)s)")
     ap.add_argument("--wait", type=int, metavar="SECONDS", help="ask: how long an answer is waited for (default: wait_s of the settings)")
-    args = ap.parse_intermixed_args(); args.config = os.path.abspath(args.config)
+    args = ap.parse_intermixed_args(); args.config, args.at = os.path.abspath(args.config), os.getcwd(); args.hooks = ["=".join([tool, os.path.abspath(file)]) for tool, _, file in (h.partition("=") for h in args.hooks)]
+    if args.command in ("connect", "remove"): os.chdir(os.path.dirname(ME))      # (Windows starts what it finds in the folder it is in before what is on the PATH, and the line is pasted in a project)
     if sys.stderr is None:                                  # without a window (pythonw): what the desk tells goes into a file beside its settings
         log_to = os.path.join(os.path.dirname(args.config), "desk.log"); sys.stderr = sys.stdout = open(log_to, "a" if os.path.exists(log_to) and os.path.getsize(log_to) < 1 << 20 else "w", encoding="utf-8")
     if args.command == "connect": connect(args)
@@ -1833,4 +1838,4 @@ if __name__ == "__main__":
         load(args.config)
         if args.command == "try": attempt()
         elif args.command in ("say", "ask"): aloud(args)
-        else: os.chdir(os.path.dirname(args.config)); serve(); rehook(); forever()      # (Windows starts what it finds in the folder it is in before what is on the PATH)
+        else: os.chdir(os.path.dirname(args.config)); serve(); rehook(); forever()      # (as above)

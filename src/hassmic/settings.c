@@ -1111,8 +1111,8 @@ int settings_set_until(const struct setting *s, const char *value, time_t until,
     int k = row_of((enum id)(s - table)), day = k < 0 ? 0 : day_of(k);
     if (settings_set(s->name, value, err, errsz)) return -1;
     if (!until) return 0;
-    int v = settings_get(s), by_night = night_active && night_wants(k);
-    if (s->type == S_BOOL && (v || !by_night)) day = !v;               /* (one that was on already, "until eight": off then, or the end would be none) */
+    const int v = settings_get(s);
+    if (s->type == S_BOOL && v) day = 0;                               /* (one that was on already, "until eight": off then, or the end would be none.  "Off for an hour" switches nothing on that was not) */
     until_lay(k, v, day, until, awhile);
     core_settings_changed();
     return 0;

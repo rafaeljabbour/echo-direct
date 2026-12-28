@@ -551,6 +551,7 @@ int tools_run_asked(const char *name, struct tool_call *c)
 {
     const struct tool *t = find(name);
     if (!t || !t->there) return -1;
+    if (c->after && lasts(t, c->j, c->a)) { put_error(c->b, "not done: after text from outside only the user can ask for this"); return 0; }       /* (an Echo of ours does not even ask: closed) */
     if (!stranger(t, c)) run(name, c);        /* (one of a later version: it is not done without what is new) */
     return 0;
 }

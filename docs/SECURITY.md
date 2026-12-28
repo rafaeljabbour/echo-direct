@@ -1107,7 +1107,7 @@ both. The Echo never goes to the computer.
   nothing else. It answers OpenCode with "once" or "reject", never "always", and only the question that was asked: OpenCode refuses an answer to one that is over.
   A command is told to the desk only where the whole of it is one command in the project's folder; anything else a voice cannot allow.
   OpenCode's `--auto` is a mode of its window, which the file cannot see. So a task by voice is handed only to a session where
-  a question has stood for a person, for 0.4 seconds at least, and to none any more once something was allowed there sooner than that. Somebody who switches a window over in between is noticed at the next question.
+  a question has stood for a person, and to none any more once something was allowed there within three seconds. Somebody who switches a window over in between is noticed at the next question. What you once allowed with "always" is not seen: such a session asks less and still counts as one that asks.
 - **A voice** can allow only a command on your own list, once, and start a task only in a project you named, each
   with a number that the Echo said aloud a moment before. That number is never given to an AI, so nothing an AI
   read can allow or start anything. Three wrong numbers end it for ten minutes. Whoever hears the number can say it.

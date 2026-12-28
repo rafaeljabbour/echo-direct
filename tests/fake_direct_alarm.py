@@ -552,9 +552,11 @@ def put_right(e):
 @scene
 def by_hand(e):
     e.set(do_not_disturb="on"); e.change("on", seconds=3); e.comes(0, "on already, and off at the end")
+    e.change("off", seconds=2); time.sleep(4); assert e.value() == (0, False), e.value(); e.change("on", seconds=600); e.change("off", seconds=2); time.sleep(4); assert e.value() == (0, False), e.value()
+    e.set(do_not_disturb="on"); e.change("off", seconds=2); assert not e.value()[0]; e.comes(1, "on for good, but for a while")
     e.change("on", seconds=4); e.set(do_not_disturb="off"); assert e.value() == (0, False); e.set(do_not_disturb="on"); assert e.value() == (1, False); time.sleep(5); assert e.value() == (1, False)
     e.change("on", seconds=600); assert e.change("off", answer="I'm back.")[1] == 1 and e.value() == (0, False); e.until(lambda: not os.path.exists(e.f("night")), "nothing is kept of it", 5)
-    yield "on already: off at its end; switched by hand meanwhile: that stays; \"you may talk again\": at once, and for good"
+    yield "on already: off at its end; off for a while: on again only if it was on for good; switched by hand meanwhile: that stays; \"you may talk again\": at once, and for good"
 
 
 @scene

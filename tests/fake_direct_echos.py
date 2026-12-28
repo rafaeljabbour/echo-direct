@@ -180,7 +180,8 @@ def main():
         d_ = use(a, "set_speed", echo="K\u00fcche", how="normal"); assert d_ == {"speed_percent": 100} == {"speed_percent": fast(b)}, d_
         d_ = use(a, "cancel_timer", echo="K\u00fcche", number=0); assert "error" not in d_ and not timers(b), d_
         d_ = use(a, "set_timer", echo="Attic", seconds=60); assert "does not answer" in d_["error"] and not timers(a), d_
-        print("ok   timers, the volume, the speed and the rest at the other Echo, by its room; what is wrong comes back in words")
+        d_ = asks(b, do="tool", name="change_setting", outside=True, args={"echo": "K\u00fcche", "setting": "do_not_disturb", "to": "on"}); assert "after text from outside" in d_["told"]["error"] and not quiet_(b)["value"], d_
+        print("ok   timers, the volume, the speed and the rest at the other Echo, by its room; what is wrong comes back in words; what text from outside may not have done is not done there either")
         d_ = asks(b, do="tool", name="set_timer", args={"echo": "K\u00fcche", "seconds": 60, "softly": True}); assert d_ == {"told": {"error": "nothing was done: set_timer has no argument softly"}} and not timers(b), (d_, timers(b))
         d_ = asks(b, do="tool", name="set_timer", args={"echo": "K\u00fcche", "seconds": 60, "label": "", "answer": "One minute."}); assert d_["told"]["started"] and d_["as_asked"] and len(timers(b)) == 1 and "error" not in use(a, "cancel_timer", echo="K\u00fcche", number=0), d_
         d_ = asks(b, do="tool", name="list_timers", args={"answer": "None."}); assert d_ == {"told": {"timers_and_reminders": []}}, d_      # (a later version may let more tools have the AI's answer with them)

@@ -90,6 +90,17 @@ static int fits(const struct repeat *r, int y, int mon, int mday, int wday)
 }
 int repeat_on(const struct repeat *r, const struct tm *t) { return fits(r, t->tm_year + 1900, t->tm_mon, t->tm_mday, t->tm_wday); }
 
+/* The moment the clock on the wall shows TM (its tm_isdst is not looked at).  Of a time that comes twice, the night the clocks go back, the first
+ * (RFC 5545 3.3.5): mktime alone takes either, by what it was asked before.  One the clocks skip is past the gap, as mktime has it */
+static time_t wall_time(struct tm tm)
+{
+    tm.tm_isdst = -1; const time_t t = mktime(&tm);             /* (TM is now as the clock shows T) */
+    for (int back = 3600; t != (time_t)-1 && back >= 1800; back -= 1800) {
+        const time_t first = t - back; struct tm was; localtime_r(&first, &was);
+        if (was.tm_hour == tm.tm_hour && was.tm_min == tm.tm_min) return first;
+    }
+    return t;
+}
 time_t repeat_next(const struct repeat *r, time_t due, int *minute, time_t now, int any)
 {
     struct tm from; time_t t = (time_t)-1; int y, mon, mday; local_time(due, &from); y = from.tm_year + 1900; mon = from.tm_mon; mday = from.tm_mday;

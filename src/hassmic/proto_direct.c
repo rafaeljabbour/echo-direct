@@ -811,7 +811,7 @@ static void remind(void)
     struct telling w = { .run = run, .screen = 1, .unasked = 1, .as_is = kind == ITEM_PROGRAM };
     if (kind == ITEM_PROGRAM) held_aloud(words);
     const int aloud = !none && tell_end(&w, words, "", 0, NULL);
-    if (aloud || mine(run)) plans_said(n, aloud ? PLANS_SAID : PLANS_MUTE); else put_off(words);
+    if (aloud || mine(run)) plans_said(n, aloud ? PLANS_SAID : PLANS_MUTE); else put_off(kind == ITEM_PROGRAM ? "(what a program said)" : words);       /* (the number that allows something can be in it) */
 }
 
 static void *worker(void *arg)

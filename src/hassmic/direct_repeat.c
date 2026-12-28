@@ -97,16 +97,16 @@ time_t repeat_next(const struct repeat *r, time_t due, int *minute, time_t now, 
         long long k = now > due ? (long long)(now - due) / 60 / r->every - 180 / r->every - 1 : 0;
         for (int i = 0; i < 1000; i++) {
             if (++k < 1) k = 1;
-            long long m = *minute + k * r->every; struct tm tm = { .tm_year = from.tm_year, .tm_mon = mon, .tm_mday = mday + (int)(m / 1440), .tm_hour = (int)(m % 1440 / 60), .tm_min = (int)(m % 60), .tm_isdst = -1 };
-            if ((t = mktime(&tm)) > now) { if (!r->until || t <= r->until) { *minute = (int)(m % 1440); return t; } break; }
+            long long m = *minute + k * r->every; struct tm tm = { .tm_year = from.tm_year, .tm_mon = mon, .tm_mday = mday + (int)(m / 1440), .tm_hour = (int)(m % 1440 / 60), .tm_min = (int)(m % 60) };
+            if ((t = wall_time(tm)) > now) { if (!r->until || t <= r->until) { *minute = (int)(m % 1440); return t; } break; }
         }
         return (time_t)-1;
     }
     for (int d = 0; r->unit && d < 40000; d++) {
         const int wday = (from.tm_wday + d) % 7, passed = r->unit == REPEAT_DAYS ? d : r->unit == REPEAT_WEEKS ? ((from.tm_wday + 6) % 7 + d) / 7 : (y - from.tm_year - 1900) * 12 + mon - from.tm_mon;
         if ((any || (d && passed % r->every == 0)) && fits(r, y, mon, mday, wday)) {
-            struct tm tm = { .tm_year = y - 1900, .tm_mon = mon, .tm_mday = mday, .tm_hour = *minute / 60, .tm_min = *minute % 60, .tm_isdst = -1 };
-            if ((t = mktime(&tm)) > now) return !r->until || t <= r->until ? t : (time_t)-1;
+            struct tm tm = { .tm_year = y - 1900, .tm_mon = mon, .tm_mday = mday, .tm_hour = *minute / 60, .tm_min = *minute % 60 };
+            if ((t = wall_time(tm)) > now) return !r->until || t <= r->until ? t : (time_t)-1;
         }
         if (++mday > repeat_month_days(y, mon)) { mday = 1; if (++mon == 12) { mon = 0; y++; } }
     }

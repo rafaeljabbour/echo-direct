@@ -49,6 +49,9 @@ int main(void)
     COMES("FREQ=MINUTELY;INTERVAL=90;UNTIL=20270105T180000", "2027-01-05 13:30", "2027-01-05 15:00, 2027-01-05 16:30, 2027-01-05 18:00, over", NULL);
     COMES("FREQ=HOURLY;INTERVAL=8", "2027-03-27 14:00", "2027-03-27 22:00, 2027-03-28 06:00, 2027-03-28 14:00", NULL); COMES("FREQ=HOURLY;INTERVAL=8", "2027-10-30 14:00", "2027-10-30 22:00, 2027-10-31 06:00", NULL);
     COMES("FREQ=MINUTELY;INTERVAL=30", "2027-03-28 01:00", "2027-03-28 01:30, 2027-03-28 03:00, 2027-03-28 03:30, 2027-03-28 04:00", NULL);
+    /* a time that comes twice, the night the clocks go back, is the first of the two, also right after a winter's time was reckoned: mktime alone takes either */
+    struct repeat h; int m = 60; time_t was = at("2027-10-31 01:00"); assert(!repeat_read("FREQ=HOURLY", &h)); at("2027-12-01 12:00");
+    assert(repeat_next(&h, was, &m, was, 0) == was + 3600 && m == 120);      /* 02:00 in summer time, an hour on */
     COMES("RRULE:FREQ=DAILY;UNTIL=20270106", "2027-01-05 23:00", "2027-01-06 23:00, over", "FREQ=DAILY;UNTIL=20270106T235900");
     /* the Echo was off for days, or for years: the next one that is still to come, in step */
     struct repeat r; int minute = 6 * 60; assert(!repeat_read("FREQ=HOURLY;INTERVAL=8", &r) && repeat_next(&r, at("2024-01-01 06:00"), &minute, at("2027-01-05 07:00"), 0) == at("2027-01-05 14:00") && minute == 14 * 60);

@@ -29,6 +29,17 @@ void clock_home(double lat, double lon);
 void clock_home_expect(void);                   /* zone.home asked for: the zone waits up to 2 s for it (once a run) */
 /* the time here.  The zone may have changed since the last call (another process or thread learned it): localtime_r alone need not look */
 static inline void local_time(time_t t, struct tm *tm) { tzset(); localtime_r(&t, tm); }
+/* The moment the clock on the wall shows TM (its tm_isdst is not looked at).  Of a time that comes twice, the night the clocks go back, the first
+ * (RFC 5545 3.3.5): mktime alone takes either, by what it was asked before.  One the clocks skip is past the gap, as mktime has it */
+static inline time_t wall_time(struct tm tm)
+{
+    tm.tm_isdst = -1; const time_t t = mktime(&tm);             /* (TM is now as the clock shows T) */
+    for (int back = 3600; t != (time_t)-1 && back >= 1800; back -= 1800) {
+        const time_t first = t - back; struct tm was; localtime_r(&first, &was);
+        if (was.tm_hour == tm.tm_hour && was.tm_min == tm.tm_min) return first;
+    }
+    return t;
+}
 /* By how many seconds the clock was put elsewhere since the look before at L (all 0: there was none); 0: it was not (a second more or less is the two clocks' rounding) */
 struct clock_look { time_t wall; long long up; };
 long long clock_put(struct clock_look *l);

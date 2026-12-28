@@ -414,6 +414,12 @@ def certificate(port):
     finally: echo.proc.kill()
 
 
+def on_the_clock(t, hours):
+    """HOURS on from T by the clock on the wall, which a rule in hours goes by (direct_repeat.c): the night the clocks change has an hour less or more"""
+    w = time.localtime(t); t = time.mktime((*w[:3], w[3] + hours, w[4], 0, 0, 0, -1))
+    return next((e for e in (t - 3600, t - 1800) if time.localtime(e)[3:5] == time.localtime(t)[3:5]), t)       # (of a time that comes twice, the first, as the Echo has it)
+
+
 def reminders(port):
     """A due reminder is kept until it was said"""
     gate = threading.Event(); echo = Echo(port, lambda service, j: gate.wait(20) and text("Fine."))
@@ -430,10 +436,12 @@ def reminders(port):
         time.sleep(1); assert len(told()) == 8
         yield "the power is cut meanwhile: all eight are said after it, each once, and the daily one waits for tomorrow"
         voice = echo.conf["speak"]["url"]; echo.stop(); echo.conf["speak"]["url"] = "http://127.0.0.1:9"; echo.configure(); then = int(time.time()) - 400
-        echo.write("direct-timers.json", json.dumps([due(1, 400, "the oven"), due(2, 13 * 3600, "long ago"), due(3, 3700, "pills", rule="FREQ=HOURLY")])); echo.start()
+        # (the one every hour: an hour before the one that is due just now, by the clock on the wall as its rule goes, so that both are past also where the clocks change)
+        first = min(then - 3300, on_the_clock(then + 300, -1)); second = time.localtime(on_the_clock(first, 1))[3:5]
+        echo.write("direct-timers.json", json.dumps([due(1, 400, "the oven"), due(2, 13 * 3600, "long ago"), due(3, int(time.time() - first), "pills", rule="FREQ=HOURLY")])); echo.start()
         echo.seen.clear(); echo.until(lambda: echo.log().count("pills rings") == 2 and [(t["text"], t.get("unsaid")) for t in echo.read("direct-timers.json")] == [("the oven", 1), ("pills", 1)], "the rings, and that they are kept")
         time.sleep(1.5); assert echo.log().count("oven rings") == 1 and echo.log().count("pills rings") == 2 and "ago rings" not in echo.log() and not [w for w in echo.said() if "long ago" in w], echo.said()
-        assert 0 <= then + 300 - echo.read("direct-timers.json")[1]["due"] < 61, echo.read("direct-timers.json")        # (an hour later, at its minute)
+        kept = echo.read("direct-timers.json")[1]["due"]; assert time.localtime(kept)[3:5] == second and kept < time.time(), echo.read("direct-timers.json")       # (an hour later on the clock, at its minute)
         yield "no voice: it rings once instead, and keeps its words; one that is twelve hours old is let go; one that comes every hour rings for each time, and keeps the last"
         echo.stop(); echo.conf["speak"]["url"] = voice; echo.configure(); echo.seen.clear(); echo.start(); echo.until(lambda: left() == ["pills"] and echo.read("direct-timers.json")[0]["due"] > time.time(), "that they were said")
         late = time.strftime("Your reminder from %H:%M: the oven. Again: the oven.", time.localtime(then)); assert echo.said() == [late, "Here's your reminder: pills. Again: pills."] and echo.log().count("oven rings") == 1 and echo.log().count("pills rings") == 2, echo.said()

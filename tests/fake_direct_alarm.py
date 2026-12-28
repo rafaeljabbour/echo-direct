@@ -4,7 +4,7 @@
 import array, json, math, os, re, signal, struct, sys, tempfile, threading, time, urllib.parse, wave
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from fake_direct_faults import ROOT, Echo, Script, play, text, use
+from fake_direct_faults import ROOT, Echo, Script, on_the_clock, play, text, use
 from fake_direct_phone import Ntfy, setting
 from webclient import SLOW, Browser
 
@@ -284,9 +284,10 @@ def repeats(port):
         e.stop(); end = time.strftime("%Y%m%dT%H%M%S", time.localtime(now + 1800))
         e.plan((1, 1, "bins", {"rule": "FREQ=WEEKLY;INTERVAL=2;BYDAY=" + wday(1)}), (1, -5 * 3600, "pills", {"rule": "FREQ=HOURLY;INTERVAL=2"}), (1, -60, "eggs", {"rule": "FREQ=HOURLY;UNTIL=" + end})); went = time.time()
         e.until(lambda: len(e.said()) == 3, "each of them once", 15); e.until(lambda: len(e.left()) == 2 and all(x["due"] > time.time() for x in e.left()), "the next times"); x, y = e.left()
-        assert abs(x["due"] - went - 14 * 86400) <= 3660 and abs(y["due"] - went - 3600) <= 90, (went, e.left()); time.sleep(1); assert len(e.said()) == 3, e.said()
+        step = next(t for k in range(1, 9) if (t := on_the_clock(went - 5 * 3600, 2 * k)) > went)       # in step: by the clock on the wall, every two hours from where it was
+        assert abs(x["due"] - went - 14 * 86400) <= 3660 and abs(y["due"] - step) <= 90, (went, step, e.left()); time.sleep(1); assert len(e.said()) == 3, e.said()
         yield "due: said, then the next time; after five hours without power what came every two hours is said once, in step; what has reached its end is gone"
-        e.plan((3, 1, "pills", {"rule": "FREQ=HOURLY;INTERVAL=8"})); e.until(e.rings, "the ring"); e.button(); e.until(lambda: e.left()[0]["due"] > time.time() + 7 * 3600, "eight hours later"); assert e.left()[0]["rule"] == "FREQ=HOURLY;INTERVAL=8"
+        e.plan((3, 1, "pills", {"rule": "FREQ=HOURLY;INTERVAL=8"})); later = on_the_clock(time.time(), 8); e.until(e.rings, "the ring"); e.button(); e.until(lambda: abs(e.left()[0]["due"] - later) <= 90, "eight hours later"); assert e.left()[0]["rule"] == "FREQ=HOURLY;INTERVAL=8"
         yield "an alarm every eight hours: stopped, it rings eight hours later"
     except BaseException: print(e.log()[-3000:]); raise
     finally: e.proc.kill()

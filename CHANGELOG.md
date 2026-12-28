@@ -2,6 +2,11 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-28 — The night the clocks go back
+
+- **A repeating reminder or alarm comes when the clock first shows its time.** That night an hour comes twice, and it could wait for the second one, an hour late. As in a calendar, it does not come again in the repeated hour.
+- Found by the nightly tests, not seen on a real Echo.
+
 ## 2026-12-28 — When one AI cannot answer, another one does
 
 - **No credit left at Claude no longer leaves the Echo without answers when ChatGPT or Gemini is set up, too.** The next AI on the page answers. You hear once who it was and why, and the AI page shows what to do. Routines are helped out as well.

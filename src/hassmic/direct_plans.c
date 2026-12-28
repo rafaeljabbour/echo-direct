@@ -626,7 +626,7 @@ void plans_cancel_tool(struct tool_call *c)
     for (int i = 0; i < nitems; i++) ring |= called(&items[i], n, of) && in_its_ring(&items[i]);
     for (int i = 0; i < nitems; i++) {
         struct item *t = &items[i]; if (!called(t, n, of) || (ring && !in_its_ring(t))) continue;
-        if (!ring && !next && kept_from(c, t)) { kept++; continue; }
+        if (!ring && !(next && t->again.unit) && kept_from(c, t)) { kept++; continue; }
         if ((!ring && !next) || !t->again.unit) { drop(i--, 1); gone++; continue; }
         char id[24]; item_id(t, id); if (t->rings) { pthread_mutex_lock(&core_lock); core_timer_cancelled(id); pthread_mutex_unlock(&core_lock); }
         const int had = nitems; putf(&once, "%s{\"number\":%d,\"text\":", stay++ ? "," : "", t->number); put_json(&once, t->text); c->outside |= t->outside;

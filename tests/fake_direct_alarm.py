@@ -246,6 +246,7 @@ def shown(port):
     def say(words, name, **args): script[:] = [use(name, **args)]; e.ask(words)
     def tells(at, what): e.until(lambda: told()[-1:] == [at], what)
     try:
+        e.until(lambda: "screen: up" in e.log(), "the first screen program")      # (one still starting over a restart writes its "#start" after the next one's lines)
         e.plan((0, 600, "tea"), (1, 700, "bins")); e.until(lambda: b"ck " in open(tmp + "log", "rb").read().split(b"#start")[-1], "the screen's program"); time.sleep(1); assert not told(), told()
         yield "a timer and a reminder are no alarm: nothing is told"
         e.plan((3, 9000, "late"), (3, 7200, "work", {"days": 127})); late, work = (t["due"] for t in e.left()); tells(work, "the earlier of two")

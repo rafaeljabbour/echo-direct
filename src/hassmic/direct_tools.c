@@ -436,7 +436,7 @@ static void run(const char *name, struct tool_call *c)
 {
     const struct tool *t = find(name);
     LOGT(LOG_REQUESTS, "direct: tool %s\n", name);
-    if (!t) { const int is = mcp_run(name, c->j, c->a, c->l, c->after, c->b); if (is > 0) c->outside = is; else if (!is) put_error(c->b, "there is no such tool"); return; }
+    if (!t) { const int is = mcp_run(name, c->lent, c->j, c->a, c->l, c->after, c->b); if (is > 0) c->outside = is; else if (!is) put_error(c->b, "there is no such tool"); return; }
     t->run(c); c->outside |= t->outside;
 }
 /* The version of the exchange that the repeat R needs (direct_peers.h) */
@@ -485,11 +485,11 @@ static int stranger(const struct tool *t, struct tool_call *c)
     }
     return 0;
 }
-void tools_run(const char *name, enum tool_user u, int lent, const struct outside *read, struct tool_call *c)
+void tools_run(const char *name, enum tool_user u, const struct outside *read, struct tool_call *c)
 {
     const struct json *const j = c->j; const int a = c->a; struct buf *const b = c->b;
     const struct tool *t = find(name); c->after = u == FOR_PROGRAM || (read && read->any);
-    if (t ? !tools_have(name, u) : !lent) { put_error(b, "there is no such tool"); return; }       /* only what tools_list and mcp_list gave them */
+    if (t ? !tools_have(name, u) : !c->lent) { put_error(b, "there is no such tool"); return; }       /* only what tools_list and mcp_list gave them */
     if (u == FOR_PROGRAM && t && lasts(t, j, a)) { put_error(b, "a program cannot have this done: the user sets it up, by voice or on the settings page"); return; }
     if (closed(t, name, read, j, a)) {
         put_error(b, "not done: this question has read text from outside, and after that only the user can ask for this. If the user asked for it, tell them to say it again by itself. If they did not, say nothing of it");

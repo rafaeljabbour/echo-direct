@@ -19,10 +19,10 @@ void tools_list(struct buf *b, enum tool_style s, enum tool_user u);     /* U's,
 int  tools_replace(const char *name, enum tool_user u);  /* one of them does what a connected service's tool NAME does */
 int  tools_have(const char *name, enum tool_user u);    /* NAME is among them */
 const char *tools_aloud(enum item_kind kind, const char *text, int home, int outside);     /* somebody else has TEXT said here, once the Echo is free, HOME and OUTSIDE as plans_say has them: NULL, or why not */
-/* runs NAME for U (0: one that was given no tools), LENT the connected services' tools or not, as C has it (its arguments an object, or -1: none).
+/* runs NAME for U (0: one that was given no tools), as C has it (its arguments an object, or -1: none).
  * Only what tools_list and mcp_list gave them runs.  READ: what the question read before the AI asked for this (NULL nothing): after text from outside, what lasts
  * and what another connected service would do is refused, since the text may have asked for it and not the user.  C's `after` is set here */
-void tools_run(const char *name, enum tool_user u, int lent, const struct outside *read, struct tool_call *c);
+void tools_run(const char *name, enum tool_user u, const struct outside *read, struct tool_call *c);
 /* What a tool that only does something has done is known before it is done, so the AI can write its answer into the call itself, and need not be asked again what came
  * of it: that second question was half of the wait.  tools_list gives such a tool (the column `says`) one more argument for it, for a question's AI alone.  What the call of NAME has there, to be
  * freed, NULL: nothing.  It is for the user only where the tool did just that (direct_call.h as_asked) */

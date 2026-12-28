@@ -20,7 +20,10 @@ void mcp_status(const struct json *conf, struct buf *b);        /* the connectio
 /* One question of the worker's: what its AI is told of the services, "" without any (waits a moment for a list that is on its
  * way for the first time, never for a service that failed) */
 void mcp_about(struct buf *b, const volatile int *stop);
-int  mcp_list(struct buf *b, enum tool_style s);    /* their tools, each with a comma before it: how many */
+/* Their tools, each with a comma before it, and what the AI that is given them needs to use them (free); NULL: there are none.  What a name meant in this list it means for as long as the AI
+ * has it, whoever comes, goes or changes its tools meanwhile: mcp_run asks those that it was given for, and nobody else */
+struct mcp_lent;
+struct mcp_lent *mcp_list(struct buf *b, enum tool_style s);
 /* What people may call by name there (direct_known.h): the services' titles, and what a tool of a program that connected itself (direct_held.h) lists for that in its "_meta" as
  * MCP_NAMES, an array of strings, 4 kB at most.  Not of any other service: a service that hears may take such a name for what was said when there was only noise, and it would count as the user's word */
 #define MCP_NAMES "echo-direct/names"
@@ -30,8 +33,8 @@ int  mcp_names(struct buf *b);
  * that of the program in whose words the Echo said it aloud (direct_held.h held_heard).  Where that leaves several, nobody guesses: the AI is told to ask, and says it with MCP_AT */
 #define MCP_GOES "echo-direct/goes-by"
 #define MCP_AT "at"
-/* runs NAME as tools_run does: 1, or 2: it is of a program that shares tools with others (direct_call.h `outside`); -1: the words are the Echo's own; 0: it is no tool of theirs.
+/* runs NAME of the list LENT (NULL: it was given none) as tools_run does: 1, or 2: it is of a program that shares tools with others (direct_call.h `outside`); -1: the words are the Echo's own; 0: it is no tool of theirs.
  * AFTER: the question has read text from outside, so what several share is closed: looked at here, as whose a tool is can change while one of them answers */
-int  mcp_run(const char *name, const struct json *j, int args, const struct limit *l, int after, struct buf *out);
+int  mcp_run(const char *name, const struct mcp_lent *lent, const struct json *j, int args, const struct limit *l, int after, struct buf *out);
 unsigned mcp_version(void);                         /* another number after any change to what mcp_list gives */
 #endif

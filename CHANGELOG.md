@@ -2,6 +2,12 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-27 — Several computers, one long conversation
+
+- **In a live conversation your words reach the computer they are meant for**, also when another one is connected, disconnected or changes its tools meanwhile. Until now such a program could get words that were for another. If it cannot be known, you are asked.
+- **The settings page opens without a pause while several computers are connected.** Some of its parts, and now and then a computer's request, had to come a second time.
+- Tried with pretend computers and a pretend live service, not on a real Echo.
+
 ## 2026-12-27 — OpenCode asks in the room, too
 
 - **OpenCode 2 works like Claude Code:** it asks out loud, you say "allow 47" or "deny", you hear when it is done or stopped, and "tell shop to also update the README" reaches it when it stops, once it has asked you something. Several windows at once are told apart.

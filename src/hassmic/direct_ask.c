@@ -181,17 +181,17 @@ const char ask_always[] =
 
 /* The tools the AI asked for, run, and added to DID.  What to say of them, to be freed, where that is known without asking the AI again: every one did just what it was asked,
  * and the AI had written its words for that.  NULL: it has to see what came of them, unless it goes LIVE: that is no part of what was done, it is still to come */
-static char *use_tools(struct ai_said *s, enum tool_user who, int lent, int home, struct outside *read, const char *place, struct buf *did, struct goes_live *live)
+static char *use_tools(struct ai_said *s, enum tool_user who, const struct mcp_lent *lent, int home, struct outside *read, const char *place, struct buf *did, struct goes_live *live)
 {
     struct outside now = *read;             /* what they asked for at once is run alike: none of them was asked for by what another one told */
     const struct limit l = { stopper, question_end - patience(CLOUD_S) };       /* the AI has yet to say what came of it */
     struct buf words = { 0 }; int known = 1;
     for (int i = 0; i < s->n; i++) {
         struct ai_use *u = &s->use[i]; struct buf told = { 0 }; struct json args = { 0 }; const char *a = u->args[0] ? u->args : "{}";
-        struct tool_call c = { .j = &args, .home = home, .place = place, .l = &l, .b = &told };
+        struct tool_call c = { .j = &args, .home = home, .lent = lent, .place = place, .l = &l, .b = &told };
         if (stop_is(stopper) || !run_sure()) puts_(&told, "{\"error\":\"the user interrupted\"}");
         else if (json_parse(&args, a, strlen(a)) || json_type(&args, 0) != J_OBJ) puts_(&told, "{\"error\":\"the arguments were not valid JSON\"}");
-        else { tools_run(u->name, who, lent, read, &c); if (c.outside) tools_read(&now, u->name, c.outside); if (c.live.to) *live = c.live; else tools_did(did, u->name, &c, told.p); u->say = tools_answer(u->name, &args, 0); }
+        else { tools_run(u->name, who, read, &c); if (c.outside) tools_read(&now, u->name, c.outside); if (c.live.to) *live = c.live; else tools_did(did, u->name, &c, told.p); u->say = tools_answer(u->name, &args, 0); }
         known &= u->say && !told.bad && c.as_asked;
         s->own.bad |= told.bad; u->told = told.p; json_free(&args);
     }
@@ -264,7 +264,7 @@ enum trouble ask_think_as(int route, const struct names *names, void *arg)
     struct question *of = arg; const char *q = of->q, *model = names->model; int earlier = of->earlier; struct buf *did = of->did; enum trouble why = T_ODD;
     char base[256], key[KEY_MAX], effort[16], usual[16], id[20], place[100], *answer = NULL; struct buf talk = { 0 }, about = { 0 }, tools = { 0 };
     const struct ai_service *at = ai_of(route); const struct ai_way *way = at->way;
-    int no = of->who ? spared((struct use){ "ai", route }) : NO_TOOLS, learned = 0, hands = (of->who & (FOR_TURN | FOR_PLANNED)) != 0, lent = 0, past = 0; const int home = at_home(route);
+    int no = of->who ? spared((struct use){ "ai", route }) : NO_TOOLS, learned = 0, hands = (of->who & (FOR_TURN | FOR_PLANNED)) != 0, past = 0; struct mcp_lent *lent = NULL; const int home = at_home(route);
     service_url(&conf, route, base, sizeof base); service_key(route, key, sizeof key); catalog_name(id_in_catalog(THINK, route, id), NULL, "effort", usual, sizeof usual);
     conf_str(route, "effort", usual[0] ? usual : at->effort, effort, sizeof effort);
     conf_str(0, "place", "", place, sizeof place);
@@ -275,7 +275,7 @@ enum trouble ask_think_as(int route, const struct names *names, void *arg)
         /* Its instructions, its tools and what was said stay the same through all rounds, whatever comes or goes meanwhile: what an AI thought holds only behind
          * what it was thought behind, and some refuse it behind anything else.  To change one of them is to begin anew, without what it thought */
         if (anew) {
-            anew = 0; about.n = tools.n = 0; lent = 0;
+            anew = 0; about.n = tools.n = 0; free(lent); lent = NULL;
             if (of->about) puts_(&about, of->about); else told_first(&about);
             if (hands && !(no & (NO_TOOLS | NO_HANDS))) mcp_about(&about, stopper);
             if (!(no & NO_TOOLS)) { tools_list(&tools, way->tools, of->who); if (hands && !(no & NO_HANDS)) lent = mcp_list(&tools, way->tools); }
@@ -324,7 +324,7 @@ enum trouble ask_think_as(int route, const struct names *names, void *arg)
         }
         json_free(&j); buf_free(&b); buf_free(&out); ai_free(&s);
     }
-    crypto_wipe(key, sizeof key); buf_free(&talk); buf_free(&about); buf_free(&tools);
+    crypto_wipe(key, sizeof key); buf_free(&talk); buf_free(&about); buf_free(&tools); free(lent);
     of->answer = answer;
     const int begun = did->n || (of->tell && tell_began(of->tell));
     return answer ? T_NONE : begun && (why == T_MODEL || why == T_REFUSED) ? T_DOWN : why;       /* (another model would do again what is done, or say it) */

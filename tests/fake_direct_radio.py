@@ -103,6 +103,10 @@ def stations(at):
             *(s(20 + i, name, f"/h/{kind}.m3u8", hls=1, codec="AAC") for i, (name, kind) in enumerate((("Locked Radio", "key"), ("Boxed Radio", "map"), ("Seen Radio", "tv"), ("Old Recording", "end"), ("Empty Air", "none"))))]
 
 
+def told(body):                                             # what a tool answered, where a request to the AI ends with that.  (One begun at a pause and dropped is no turn of its own: the AI goes by what it is asked, not by how often)
+    last = json.loads(body)["messages"][-1]["content"]; return last[0]["content"] if isinstance(last, list) and last[0]["type"] == "tool_result" else None
+
+
 class Web(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.0"
     def log_message(self, *a): pass
@@ -116,7 +120,7 @@ class Web(BaseHTTPRequestHandler):
         seen.append((service, path, body))
         out = b""
         if path == "audio/transcriptions": out = json.dumps({"text": said[0]}).encode()
-        elif path == "messages": out = json.dumps(script["claude"].pop(0) if script.get("claude") else {"content": [{"type": "text", "text": "Here you go."}], "stop_reason": "end_turn"}).encode()
+        elif path == "messages": out = json.dumps(script["claude"] if script.get("claude") and not told(body) else {"content": [{"type": "text", "text": "Here you go."}], "stop_reason": "end_turn"}).encode()
         elif path == "audio/speech": out = SPEECH
         self.answer(200, out)
 
@@ -256,12 +260,12 @@ class Echo:
 
     def tool(self, words, name="radio", wait=True, **args):       # says WORDS, the AI uses the tool: what it is told of it
         seen.clear(); said[0] = words; open(self.f("play"), "wb").close()
-        script["claude"] = [{"content": [{"type": "tool_use", "id": "t1", "name": name, "input": args}], "stop_reason": "tool_use"}]
+        script["claude"] = {"content": [{"type": "tool_use", "id": "t1", "name": name, "input": args}], "stop_reason": "tool_use"}
         self.p.send_signal(signal.SIGUSR1)
-        two = until(lambda: [json.loads(s[2]) for s in seen if s[1] == "messages"][1:], f"the tool's answer to {words!r}", 25)
-        assert "radio" in [t["name"] for t in two[0]["tools"]]
+        two = until(lambda: [s[2] for s in seen if s[1] == "messages" and told(s[2])], f"the tool's answer to {words!r}", 25)
+        assert "radio" in [t["name"] for t in json.loads(two[0])["tools"]]
         if wait: until(lambda: os.path.getsize(self.f("play")) >= len(SPEECH), "the reply")
-        return json.loads(two[0]["messages"][-1]["content"][0]["content"])
+        return json.loads(told(two[0]))
 
 
 def voice(e):
@@ -290,9 +294,9 @@ def voice(e):
     e.p.send_signal(signal.SIGUSR2); until(lambda: listening == ["cbc"], "the button"); e.grows(); seen.clear(); said[0] = "Stop."; e.p.send_signal(signal.SIGUSR1)
     until(lambda: not listening, "a spoken \"stop\"", 15); assert "messages" not in [s[1] for s in seen], "an AI was asked about it"
     def once(**args):                                       # the AI's words come with the call: what is said, and how often it was asked
-        seen.clear(); said[0] = "Play it."; open(e.f("play"), "wb").close(); script["claude"] = [{"content": [{"type": "tool_use", "id": "t1", "name": "radio", "input": {**args, "answer": "As you wish."}}], "stop_reason": "tool_use"}]
+        seen.clear(); said[0] = "Play it."; open(e.f("play"), "wb").close(); script["claude"] = {"content": [{"type": "tool_use", "id": "t1", "name": "radio", "input": {**args, "answer": "As you wish."}}], "stop_reason": "tool_use"}
         e.p.send_signal(signal.SIGUSR1); until(lambda: os.path.getsize(e.f("play")) >= len(SPEECH), "the reply", 25)
-        return next(json.loads(s[2])["input"] for s in seen if s[1] == "audio/speech") == "As you wish.", sum(s[1] == "messages" for s in seen)
+        return next(json.loads(s[2])["input"] for s in seen if s[1] == "audio/speech") == "As you wish.", 1 + sum(s[1] == "messages" and told(s[2]) is not None for s in seen)
     assert once(action="play", search="CBC Radio One Toronto", kind="name") == (True, 1) and once(action="play", search="CBC Radio One", kind="name") == once(action="play", search="jazz", kind="genre") == (False, 2) and once(action="stop") == (True, 1)
     until(lambda: not listening, "it stopped"); print("ok   the station that was named, or a stop: the AI's words for it are said at once; another station: it is told which")
     print("ok   stop, the action button, the music tool and a spoken \"stop\"; stopped, there is no connection")
@@ -400,8 +404,9 @@ def podcast(e):
     assert e.level() > 1000 and parts == [("the-daily-3000", 0)], parts; d = array.array("h", open(e.f("radio"), "rb").read()[:80000]); assert max(abs(d[i + 2] - d[i]) for i in range(0, len(d) - 2, 2)) < 6000, "the picture is played as sound"
     print("ok   the newest episode of a show with 3000: the feed is left early, the picture before the sound skipped")
 
-    time.sleep(1); seen.clear(); script.clear(); said[0] = "What time is it?"; open(e.f("play"), "wb").close(); e.p.send_signal(signal.SIGUSR1); time.sleep(1); n = e.heard()
-    until(lambda: os.path.getsize(e.f("play")) >= len(SPEECH) or e.heard() != n, "the reply", 15); assert os.path.getsize(e.f("play")) >= len(SPEECH), "it talks on under the question"; e.grows("it goes on"); assert len(parts) == 1, parts
+    time.sleep(1); seen.clear(); script.clear(); said[0] = "What time is it?"; open(e.f("play"), "wb").close(); q = len(e.text()); e.p.send_signal(signal.SIGUSR1)
+    until(lambda: "audio: radio stream 24000" in e.text()[q:], "it goes on", 20); assert os.path.getsize(e.f("play")) >= len(SPEECH), "it goes on before the reply is over"
+    t = e.text()[q:]; assert t.index("audio: radio stream closed") < t.index("thinking -> speaking") < t.index("audio: radio stream 24000"), t; e.grows("it goes on"); assert len(parts) == 1, parts
     print("ok   a question in between: silent, not only quieter, and then on from there")
 
     a = e.tool("No more of it.", action="stop"); assert a == {"stopped": True}, a; assert e.silent(); k = until(lambda: [x for x in kept(e) if x["ms"] > 2000], "its place kept")[0]

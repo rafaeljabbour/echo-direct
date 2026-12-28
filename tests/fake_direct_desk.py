@@ -881,7 +881,7 @@ desk.json.dump = lambda o, f, **k: (note(f), j(o, f, **k)); shutil._USE_CP_SENDF
             # 4. "What did it say?": the Echo reads it aloud itself, and its AI gets none of it
             echo.ask("What did it say?"); words = heard("The agent in shop said")
             assert words == "The agent in shop said: I fixed the failing test: parse_date in a file read the month first. All 212 tests pass now. There is more on your screen.", words
-            everything = json.dumps(echo.asked()) + open(at("desk.log")).read(); assert SECRET not in json.dumps(echo.seen, default=str) and "Ignore" not in everything and "212" not in everything, "what an agent wrote went to the Echo's AI, or into the log"
+            everything = json.dumps(echo.asked()) + open(at("desk.log")).read().replace(tmp, ""); assert SECRET not in json.dumps(echo.seen, default=str) and "Ignore" not in everything and "212" not in everything, "what an agent wrote went to the Echo's AI, or into the log"
             yield "\"what did it say?\": a sentence or two, without code, paths or keys, said by the Echo itself; nothing an agent wrote reaches the Echo's AI"
 
             # 5. Work by voice: switched on for the projects the user names, and then only with the number

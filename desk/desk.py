@@ -112,7 +112,7 @@ def load(path):
     for name, p in new["projects"].items():                 # (in the file by name, as people write it; here by the folder: Project)
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 _.-]{0,79}", name): sys.exit(f"desk: a project's name is letters and digits, at most 80: {name!r}")
         p = {"tool": next(iter(TOOLS)), **(p if isinstance(p, dict) else {"path": p})}; project = Project.of(p["path"])
-        if p["tool"] not in TOOLS: sys.exit(f"desk: {name}: no such tool, there are {', '.join(TOOLS)}")
+        if p["tool"] not in tasks(): sys.exit(f"desk: {name}: no such tool, there are {', '.join(tasks())}")
         if project not in its: its[project] = p; own[project] = None if letters(name) in map(letters, project.names()) else name
     new["projects"] = its; CONF.update(new)
     for project in list(Project.known.values()): project.own = own.get(project)
@@ -163,14 +163,14 @@ def changed(path):
 # One entry each, and nothing else knows which tool it is:
 #   name     as people call it, for setup's own words
 #   program  what is started for a task; "tools": {"<tool>": {"command": [...]}} in desk.json names another
-#   install  how its events come to the desk: which file that stands in, and how it is put in there and taken out (Handlers)
+#   install  how its events come to the desk: which file that stands in, and how it is put in there and taken out (Handlers, OwnFile)
 #   read     its message, as what it tells and whose it is.  What: ("asks", kind, command, and for a "question" the one with its choices, or None when it is no such one), ("works",),
 #            and with its prompt where one begins a turn, ("pauses",): its turn is over and its own agents bring it the next one, ("done", its last words, one of
 #            LEFT or None, the prompts it has set a time for), ("ends", and why when its user did not end it): it works no longer and did not finish, or None;
-#            Whose: "cwd"; "session"; "agent", where it is one that the session started; "writes", the file that grows while it works; "unasked", whether it does all without asking
+#            Whose: "cwd"; "session"; "agent", where it is one that the session started; "writes", the file that grows while it works; "unasked", why no words may be handed to it, as it may do all without asking (UNASKED), or None
 #   answer   allow, deny or the place of a choice, in its form; no decision: {} and the tool asks at its screen, as without us
 #   more     what its hook answers when its turn is over, so that it goes on with these words instead of stopping
-#   argv     its documented way without a screen: a new session, or one that goes on.  The task comes on standard input, never on the command line
+#   argv     where a voice can start it with a task (then also line and edits): its documented way without a screen: a new session, or one that goes on.  The task comes on standard input, never on the command line
 #   line     one line of what it prints then: the session, whether it would ask nothing ("unasked"), its last words, whether it failed, how often it was refused
 #   widest   why a task may not start as its settings are, or None
 #   now      its own list of its sessions, where it has one: what the program is started with for it, and how one session of it is read: a state of STATES, and what is
@@ -178,6 +178,7 @@ def changed(path):
 #   left     where it has an official way to say how much of its plan's limits is left: what the program is started with for that, and how a line of what it prints is
 #            read: None, or a list of (which limit, percent used, when it starts anew or None); and where its user sees that
 #   edits    how its user lets it change files in a project (a folder) without being asked, to be told, never written by us
+#   needs    why the desk cannot go with the one that is on this computer, or None; without it any will do
 #   then     what its user has to do once it is installed, or nothing
 
 STOPPED = {"rate_limit": "its limit is reached", "billing_error": "there is no credit left, or a problem with the billing", "authentication_failed": "it has to sign in again", "oauth_org_not_allowed": "it has to sign in again",
@@ -194,9 +195,12 @@ def back_at(shown):
 PAUSES = "subagent", "workflow", "cloud session"            # what of Stop's "background_tasks" is the agent's own work, done by others.  All else there can run for days: a server, a watcher, an idle teammate
 
 
+UNASKED = "it does everything without asking"
+
+
 def hook_read(j):
     """Claude Code's hooks (code.claude.com/docs/en/hooks) and Codex's (developers.openai.com/codex/hooks): the same names and fields"""
-    return hook_event(j), {"cwd": j.get("cwd"), "session": j.get("session_id"), "agent": j.get("agent_id"), "writes": j.get("transcript_path"), "unasked": j.get("permission_mode") == "bypassPermissions"}
+    return hook_event(j), {"cwd": j.get("cwd"), "session": j.get("session_id"), "agent": j.get("agent_id"), "writes": j.get("transcript_path"), "unasked": UNASKED if j.get("permission_mode") == "bypassPermissions" else None}
 
 
 def hook_event(j):
@@ -289,6 +293,134 @@ def codex_widest():
     return "its settings take the sandbox away (danger-full-access)" if re.search(r"(?m)^[^#\n]*danger-full-access", conf) else None
 
 
+OPENCODE = r"""// The desk's (.echo-desk): it asks for OpenCode in the room, on the Echo.  "desk remove" deletes this file, and a newer desk writes it anew
+import { spawn } from "node:child_process"
+
+const HOOK = %s      // it takes a message to the desk, which proves itself to it, and brings the answer back.  Nothing else is listened to
+const AT_ONCE = 400                                         // ms: what is answered sooner was answered by a program (--auto, opencode run), and nobody has to be asked
+
+// What the agents of one folder do, for the desk.  IT: this OpenCode, whichever version: parent, free, permission, choice and prompt of a session
+function desk(cwd, it) {
+  const calls = new Map(), asks = new Map(), works = new Map(), said = new Map(), told = new Map(), waited = new Set(), running = new Set()
+  let last = Promise.resolve()
+  const hook = (message) => {
+    const child = spawn(HOOK[0], HOOK.slice(1), { stdio: ["pipe", "pipe", "ignore"], windowsHide: true }); let out = ""; running.add(child)
+    child.stdout.on("data", (d) => (out += d)); child.stdin.on("error", () => {}); child.stdin.end(JSON.stringify(message))
+    const answer = new Promise((done) => { child.on("error", () => done({})); child.on("close", () => { running.delete(child); try { done(JSON.parse(out)) } catch { done({}) } }) })
+    return { answer, end: () => child.kill() }
+  }
+  const root = async (session) => { for (let up; (up = await it.parent(session)); ) session = up; return session }
+  const whose = async (session) => { const its = await root(session); return { cwd, session: its, agent: its === session ? "" : session, unasked: (await it.free(its).catch(() => true)) ? "all" : waited.has(its) ? "" : "maybe" } }      // (that a window has --auto is told nowhere: only one where a question stood, for a person, is known to ask)
+  const tell = (session, message) => { told.set(session, Date.now()); return (last = last.then(async () => hook({ ...(await whose(session)), ...message }).answer).then(async (got) => { if (got.more) await it.prompt(session, got.more) }).catch(() => {})) }      // (one after the other, as it happened)
+  const waits = (session) => [...asks.values()].some((x) => x.session === session)
+  async function asked(id, session, what, reply) {
+    const mine = { session, at: Date.now() }; asks.set(id, mine); await new Promise((f) => setTimeout(f, AT_ONCE)); await last
+    if (mine.over) return
+    if (what.kind !== "question") waited.add(await root(session))
+    const who = await whose(session); if (mine.over) return
+    mine.hook = hook({ event: "asks", ...who, ...what }); const got = await mine.hook.answer
+    if (!mine.over) await reply(got)                        // (OpenCode itself refuses an answer to what is over)
+  }
+  return {
+    calls,
+    asked: (...a) => void asked(...a).catch(() => {}),
+    async over(id, allowed) {
+      const mine = asks.get(id); if (!mine) return
+      asks.delete(id); mine.over = true
+      if (mine.hook) { mine.hook.end(); if (!waits(mine.session)) tell(mine.session, { event: "works" }) }      // (the desk sees that nobody waits there any more)
+      else if (allowed && Date.now() - mine.at < AT_ONCE) waited.delete(await root(mine.session).catch(() => mine.session))
+    },
+    async begins(session) { works.set(session, root(session).catch(() => session)); if ((await works.get(session)) === session) tell(session, { event: "works" }) },
+    wrote(session, words) { said.set(session, words); if (told.has(session) && Date.now() - told.get(session) > 600000 && !waits(session)) tell(session, { event: "works" }) },      // (a long turn is not a silent one)
+    async stops(session, event, why) {
+      const its = await (works.get(session) ?? root(session).catch(() => session)); works.delete(session)
+      if (its !== session) return                           // (one that it started: it hears of that itself)
+      const others = await Promise.all(works.values()), words = said.get(session) ?? ""; said.delete(session)
+      tell(session, { event, why, said: words, pauses: others.includes(session) })
+    },
+    end() { for (const child of running) child.kill() },
+  }
+}
+
+// Whether RULES, of which the last one that fits counts, let it run any command without asking
+const free = (rules) => rules.findLast((r) => /^[*? ]+$/.test(r.resource) && (r.action === "shell" || r.action === "*" || (r.effect === "allow" && /[*?]/.test(r.action))))?.effect === "allow"
+// What it wants, by the call that asks.  A command is told only where it is all that runs: one, in the session's folder, as the whole call says it.  Else it waits at the screen
+const wants = (action, resources, call, cwd) => ({ kind: action, command: action === "shell" && call?.tool === action && resources.length === 1 && resources[0] === call.input?.command && [undefined, "", ".", cwd].includes(call.input.workdir) ? call.input.command : "" })
+
+export default {
+  id: "echo-desk",
+  async server() { return {} },                             // (OpenCode 1 calls this one, and complains where there is none: it goes on as without us)
+  async setup(ctx) {
+    const cwd = ctx.location.directory, stop = new AbortController(), get = (sessionID) => ctx.session.get({ sessionID })
+    const its = desk(cwd, {
+      parent: async (s) => (await get(s)).parentID,
+      free: async (s) => { const x = await get(s), agent = await ctx.agent.get({ agentID: x.agent }); return free([...agent.data.permissions, ...(x.permissions ?? [])]) },
+      prompt: (sessionID, text) => ctx.session.prompt({ sessionID, text }),
+    })
+    await ctx.tool.hook("execute.before", (e) => { if (e.tool === "shell") its.calls.set(e.id, { tool: e.tool, input: { ...e.input } }) })
+    await ctx.tool.hook("execute.after", (e) => { its.calls.delete(e.id) })
+    const on = {
+      "permission.asked": (d) => its.asked(d.id, d.sessionID, wants(d.action, d.resources, its.calls.get(d.source?.id), cwd), (got) => typeof got.allow === "boolean" && ctx.permission.reply({ sessionID: d.sessionID, requestID: d.id, ...(got.allow ? { decision: "once" } : { decision: "reject", message: "Denied by voice, in the room." }) })),
+      "permission.replied": (d) => its.over(d.requestID, d.reply === "once"),
+      "form.created": ({ form: f }) => {
+        const [q, more] = f.fields ?? [], one = f.metadata?.kind === "question" && !more && q.type === "string" && q.options?.length ? q : null
+        if (f.sessionID.startsWith("ses")) its.asked(f.id, f.sessionID, { kind: "question", question: one && [one.description, one.options.map((o) => o.label)] }, (got) => one?.options[got.choice] && ctx.session.form.reply({ sessionID: f.sessionID, formID: f.id, answer: { [one.key]: one.options[got.choice].value } }))
+      },
+      "form.replied": (d) => its.over(d.id),
+      "form.cancelled": (d) => its.over(d.id),
+      "session.execution.started": (d) => its.begins(d.sessionID),
+      "session.text.ended": (d) => its.wrote(d.sessionID, d.text),
+      "session.execution.succeeded": (d) => its.stops(d.sessionID, "done"),
+      "session.execution.failed": (d) => its.stops(d.sessionID, "ends", d.error.type),
+      "session.execution.interrupted": (d) => its.stops(d.sessionID, "ends"),
+    }
+    const here = async (s) => { const at = (await get(s)).location; return at.directory === cwd && at.workspaceID === ctx.location.workspaceID }      // (each folder's plugin hears of the sessions in all of them)
+    void (async () => { for await (const e of ctx.event.subscribe({ types: Object.keys(on), signal: stop.signal })) if (await here(e.data.sessionID ?? e.data.form.sessionID).catch(() => false)) on[e.type](e.data) })().catch(() => {})
+    return () => { stop.abort(); its.end() }
+  },
+}
+"""
+
+
+def opencode_read(j):
+    """What the desk's own plugin says (OPENCODE), which goes by OpenCode 2's names (opencode.ai/docs/build/plugins/server; read in its source and tried, 2.6.7)"""
+    event, kind = j.get("event"), {"shell": "command", "bash": "command"}.get(j.get("kind"), j.get("kind")); what = ("works",) if event == "works" else None; q = j.get("question")
+    if event == "done": what = ("pauses",) if j.get("pauses") else ("done", str(j.get("said") or ""))
+    if event == "ends": what = ("ends", OPENCODE_STOPPED.get(str(j["why"]).split(".")[-1], "there was an error")) if j.get("why") else ("ends",)
+    if event == "asks": what = "asks", kind if kind in ("command", "edit", "question") else "other", str(j.get("command") or ""), (str(q[0]), [str(x) for x in q[1]]) if q else None
+    return what, {**j, "unasked": {"all": UNASKED, "maybe": "it has asked nobody yet, so it may be one that does everything without asking"}.get(j.get("unasked"))}
+
+
+def opencode_needs():
+    """OpenCode 1 has other names for all of it, and fetches 25 MB from npm for the first file among its plugins (tried, 1.19.6)"""
+    try: its = re.search(r"(\d+)\.\d+", subprocess.run(program("opencode") + ["--version"], stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace", timeout=20, **QUIET).stdout)
+    except (OSError, subprocess.SubprocessError): its = None
+    return None if its and int(its.group(1)) >= 2 else f"left as it is. The desk needs OpenCode 2, and here is {its.group(0) if its else 'one that does not tell its version'}"
+
+
+OPENCODE_STOPPED = {**dict.fromkeys(("rate-limit", "free-limit", "go-limit", "budget-limit", "model-budget-limit", "chatgpt-limit", "chatgpt-workspace-limit"), "its limit is reached"), "quota": "there is no credit left, or a problem with the billing",
+                    "auth": "it has to sign in again", "internal": "its AI service has a fault", "transport": "its AI service was not reached", "timeout": "its AI service was not reached"}      # "provider.<this>" (packages/schema/src/session-error.ts and its uses, 2.6.7)
+
+
+class OwnFile:
+    """An install: a file of the desk's own, with TEXT, in a folder of which the tool loads all by itself"""
+    def __init__(self, file, text): self.file, self.wanted = file, text
+
+    def read(self, path):
+        if not os.path.exists(path): return None
+        with open(path, encoding="utf-8") as f: return f.read()
+
+    def changed(self, old, on): return self.wanted() if on else None
+
+    def write(self, path, new):
+        if new is None: return os.remove(path)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with private(path + ".new") as f: f.write(new)
+        os.replace(path + ".new", path)
+
+    def told(self, path, on): return f"this file is {'added, and it loads that by itself' if on else 'deleted'}: {path}"
+
+
 class Handlers:
     """An install: handlers among those of the user, in a JSON file with {"hooks": {event: [{"hooks": [handler, ...]}, ...]}}"""
     def __init__(self, file, events, handler, ours, only={}):
@@ -313,7 +445,11 @@ class Handlers:
         if not hooks and settings.get("hooks") != {}: del out["hooks"]
         return out
 
-    def told(self, path): return f"these lines are added to \"hooks\" in {path}\n" + "\n".join(f'    "{e}": {json.dumps(g)}' for e, g in self.wanted().items())
+    def write(self, path, new): write(path, new)
+
+    def told(self, path, on):
+        return ((f"these lines are added to \"hooks\" in {path}\n" + "\n".join(f'    "{e}": {json.dumps(g)}' for e, g in self.wanted().items()) if on else f"the desk's hooks are taken out of {path}")
+                + (f"\n  A copy of the file as it is now: {path}.before-desk" if os.path.exists(path) else ""))
 
 
 def console():
@@ -335,7 +471,13 @@ TOOLS = {
                                   {"PermissionRequest": lambda: CONF["wait_s"] + 30, "UserPromptSubmit": lambda: 5, "Stop": lambda: 10, "Interrupt": lambda: 3, "SessionEnd": lambda: 3},
                                   lambda seconds: {"type": "command", "command": f'"{console()}" -I "{ME}" -c "{CONF["file"]}" hook codex', "timeout": seconds},
                                   lambda h: re.search(r'desk\.py" -c ".*" hook codex$', str(h.get("command", ""))))},
+    "opencode": {"name": "OpenCode", "program": "opencode", "read": opencode_read, "answer": lambda decision, j: {} if decision is None else {"choice": decision} if isinstance(decision, int) else {"allow": decision == "allow"}, "more": lambda words: {"more": words}, "widest": lambda: None, "needs": opencode_needs,
+                 "install": OwnFile(lambda: os.path.join(os.environ.get("OPENCODE_CONFIG_DIR") or os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "opencode"), "plugins", "echo-desk.js"),
+                                    lambda: OPENCODE.replace("%s", json.dumps([console(), "-I", ME, "-c", CONF["file"], "hook", "opencode"]), 1))},
 }
+
+
+def tasks(among=TOOLS): return [t for t in among if "argv" in TOOLS[t]]      # those that a voice can start with a task
 
 
 def program(tool):
@@ -491,7 +633,7 @@ def plain(folder):
 class Session:
     """What an agent told of itself in a project, by its hooks"""
     tree = None                                             # where it is: Tree
-    last = at = tool = writes = unasked = by_time = None       # it works, pauses or waits: what it said so with, last, and when; its tool, where it writes, whether it asks nothing, whether the clock began its turn.  No "last": it does not
+    last = at = tool = writes = unasked = by_time = None       # it works, pauses or waits: what it said so with, last, and when; its tool, where it writes, why it may do all without asking, whether the clock began its turn.  No "last": it does not
     done = None                                             # it finished, and "done" was not said yet: what is said of it, and what it left (LEFT)
     times = None                                            # it stopped and left something: the prompts it has set a time for, until it works again
     def __init__(self): self.at_screen = set()              # its own agents, "" for itself, that the room was told of and that wait at a screen
@@ -1043,7 +1185,7 @@ def not_allowed(project): return None if CONF["work"] and project in CONF["proje
 
 def asks_nothing(tool, unasked):
     """Why a voice may add nothing to a session of TOOL, or None: as a task may not start in the mode that asks nothing, no words go to one that is in it"""
-    return "it does everything without asking" if unasked or TOOLS[tool]["widest"]() else None
+    return unasked or (UNASKED if TOOLS[tool]["widest"]() else None)
 
 
 def hand_over(tool, session, tree, what, unasked):
@@ -1463,23 +1605,20 @@ def rehook():
             old = its.read(path)
             if its.changed(old, False) == old: continue
             new = its.changed(old, True)
-            if new != old: write(path, new); log(f"the hooks in {path} were written anew, as this desk wants them")
+            if new != old: its.write(path, new); log(f"the hooks in {path} were written anew, as this desk wants them")
             with changed(CONF["file"]) as conf: conf.setdefault("hooks", {})[tool] = now
             load(CONF["file"])
         except (OSError, ValueError, AttributeError, TypeError) as e: log(f"the hooks in {path} are of an older desk and could not be written anew. The line from the Echo's page does it:", e)
 
 
 def planned(tool, path, on):
-    """What becomes of the settings file at PATH with the desk's hooks in it, or out of it: said here, and returned to be written.  None: nothing to do"""
+    """What becomes of the file at PATH with the desk's hooks in it, or out of it: said here, and returned to be done.  None: nothing to do"""
     name, its = TOOLS[tool]["name"], TOOLS[tool]["install"]
     try: old = its.read(path)
     except ValueError: print(f"  {name}: {path} is not valid JSON, so I leave it alone."); return None
     new = its.changed(old, on)
     if new == old: print(f"  {name}: {'the hooks are there already' if on else 'no hooks of the desk'} in {path}"); return None
-    if on: print(f"  {name}: {its.told(path)}")
-    else: print(f"  {name}: the desk's hooks are taken out of {path}")
-    if os.path.exists(path): print(f"  A copy of the file as it is now: {path}.before-desk")
-    return new
+    print(f"  {name}: {its.told(path, on)}"); return lambda: its.write(path, new)
 
 
 def write(path, new):
@@ -1550,7 +1689,10 @@ def computer():
 
 def tools_here(args):
     """The coding tools on this computer, each with its settings file"""
-    return dict(h.split("=", 1) for h in args.hooks) or {t: TOOLS[t]["install"].file() for t in TOOLS if shutil.which(TOOLS[t]["program"])}
+    if args.hooks: return dict(h.split("=", 1) for h in args.hooks)
+    here = {t: TOOLS[t].get("needs", lambda: None)() for t in TOOLS if shutil.which(TOOLS[t]["program"])}
+    for t, why in here.items(): why and print(f"  {TOOLS[t]['name']}: {why}.")
+    return {t: TOOLS[t]["install"].file() for t, why in here.items() if not why}
 
 
 def yes(question):
@@ -1576,9 +1718,9 @@ def edits(p):
 def offered(tools):
     """The project that the line was pasted in, where that is one (a repository, and not the whole home folder) and its user says yes: its name and what is kept of it"""
     root, _ = root_of(os.getcwd())
-    if not os.path.exists(os.path.join(root, ".git")) or plain(os.path.realpath(root)) == plain(os.path.realpath(os.path.expanduser("~"))) or not re.match(r"[A-Za-z0-9]", project_of(root).last): return None
+    if not tasks(tools) or not os.path.exists(os.path.join(root, ".git")) or plain(os.path.realpath(root)) == plain(os.path.realpath(os.path.expanduser("~"))) or not re.match(r"[A-Za-z0-9]", project_of(root).last): return None
     print(f"\nYou are in the project {project_of(root)}. A voice can hand tasks to the agent there, if you want: said back first, and started only with a number that the Echo says.\nWhoever is in the room can do that.")
-    return project_in(root, next(iter(tools))) if yes(f"Tasks by voice for {project_of(root)}? [y/N] ") else None
+    return project_in(root, tasks(tools)[0]) if yes(f"Tasks by voice for {project_of(root)}? [y/N] ") else None
 
 
 def connect(args):
@@ -1619,7 +1761,7 @@ def connect(args):
         now.update({k: v for k, v in conf.items() if k not in now or k in ("speaker", "program", "hooks")})
         if mine_ and not now["projects"]: now.update(projects=dict([mine_]), work=True)
     load(path); how = background(True); stem = os.path.join(os.path.dirname(path), "desk")
-    for file, new in files.values(): new is None or write(file, new)
+    for _, do in files.values(): do and do()
     if os.name == "nt": open(stem + ".cmd", "w").write("@" + subprocess.list2cmdline(command()) + " %*\n")
     sh = stem + (".sh" if os.name == "nt" else "")          # (Windows too, beside desk.cmd: Git Bash, in which agents work there, cannot start a .cmd in a folder with a space in its name)
     with open(sh, "w", encoding="utf-8", newline="\n") as f: f.write("#!/bin/sh\nexec " + " ".join('"' + (a.replace("\\", "/") if os.name == "nt" else a) + '"' for a in command()) + ' "$@"\n')
@@ -1642,7 +1784,7 @@ def remove(args):
     files = {tool: (file, planned(tool, file, False)) for tool, file in ((t, dict(h.split("=", 1) for h in args.hooks).get(t) or (CONF["hooks"].get(t) or {}).get("file") or TOOLS[t]["install"].file()) for t in TOOLS) if os.path.exists(file)}
     print("  The desk stops, no longer starts with the computer, and leaves the Echo.")
     if not yes("\nGo on? [y/N] "): sys.exit("\nNothing was changed.")
-    for file, new in files.values(): new is None or write(file, new)
+    for _, do in files.values(): do and do()
     if conf:
         desk({"stop": True}); background(False)
         try: speaker("disconnect", {})
@@ -1678,7 +1820,7 @@ if __name__ == "__main__":
     ap.add_argument("command", nargs="?", default="run", choices=["run", "connect", "remove", "say", "ask", "work", "try"])
     ap.add_argument("what", nargs="*", help="connect: the Echo's address, with the code of its page in DESK_CODE, where nobody else on this computer can read it. say: a sentence. ask: a question, and choices. work: the folders of projects, or off")
     ap.add_argument("--hooks", action="append", default=[], metavar="TOOL=FILE", help="connect, remove: another settings file for a tool's hooks, such as one project's")
-    ap.add_argument("--tool", default=next(iter(TOOLS)), choices=list(TOOLS), help="work: whose agent works there (default: %(default)s)")
+    ap.add_argument("--tool", default=next(iter(TOOLS)), choices=tasks(), help="work: whose agent works there (default: %(default)s)")
     ap.add_argument("--wait", type=int, metavar="SECONDS", help="ask: how long an answer is waited for (default: wait_s of the settings)")
     args = ap.parse_intermixed_args(); args.config = os.path.abspath(args.config)
     if sys.stderr is None:                                  # without a window (pythonw): what the desk tells goes into a file beside its settings

@@ -237,7 +237,7 @@ async function serveOff() {
 // ---------------------------------------------------------------- a coding agent on a computer (desk/): its program connects itself, and comes to the Echo for what is asked of it
 
 const agentHow = () => h('a', { href: 'https://github.com/rafaeljabbour/echo-direct/blob/main/docs/wiki/Coding-agents.md', target: '_blank', rel: 'noopener' }, 'What it can do');
-const agentNames = 'Claude Code or Codex';                // those of the table in desk/desk.py (tests/unit/desk_test.py)
+const agentNames = 'Claude Code, Codex or OpenCode';      // those of the table in desk/desk.py (tests/unit/desk_test.py)
 // What is pasted on the computer, [where, the line]: it fetches the program of this Echo's own version (SRC) and runs it with a code that works once
 const agentLines = (src, at, code) => [
   ['On Windows, in PowerShell', `powershell -NoProfile -c "& ([scriptblock]::Create((irm ${src}/desk/connect.ps1))) ${src} ${at} ${code}"`],

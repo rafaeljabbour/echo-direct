@@ -328,7 +328,7 @@ your other Echos. It cannot hear the room, start a Drop In, set a routine or any
 
 **The token is the key to all of it.** It goes over your network unencrypted, so do not open the port to the internet. **New token…** ends the old one.
 
-Claude Code or Codex: **AI** > **Coding agents** gives you one line to paste: [Coding agents](wiki/Coding-agents.md). Any other program can [connect itself](direct-inside.md#a-program-that-connects-itself) the same way.
+Claude Code, Codex or OpenCode: **AI** > **Coding agents** gives you one line to paste: [Coding agents](wiki/Coding-agents.md). Any other program can [connect itself](direct-inside.md#a-program-that-connects-itself) the same way.
 
 ### From an automation
 

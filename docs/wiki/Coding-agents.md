@@ -1,6 +1,6 @@
 # Coding agents
 
-A coding agent such as Claude Code or Codex works for minutes and then waits for you. Connected to the Echo, it asks in
+A coding agent such as Claude Code, Codex or OpenCode works for minutes and then waits for you. Connected to the Echo, it asks in
 the room, tells you when it is done, and takes a task from you by voice.
 
 ## Setting it up
@@ -19,6 +19,8 @@ The line puts a small program, the desk, into `.echo-desk` in your home folder. 
 the computer. It goes to the Echo by itself, so nothing has to be opened on the computer.
 **Agents on Windows and inside WSL?** Paste a line in each. The Echo's page shows both, the one in WSL with its Linux's name, such as "MyPC Ubuntu".
 `desk remove` in that folder takes all of it off again.
+
+**Installed another coding agent later?** Paste a new line: only then the desk looks which ones are there. It shows what it adds, as the first time.
 
 **It updates itself.** When the Echo has a new version, the desk brings itself to the same one, once no agent has worked or
 asked for ten minutes. It never goes back to an older version, and it leaves your settings as they are. In your coding
@@ -57,7 +59,7 @@ agent's settings it changes its own lines only, where a new version needs others
   only one works there, you hear "shop" as ever. "That waits at your screen" is said once for each of them.
 - **"What are my agents doing?" also knows the agents you started before you connected the computer.** For Claude Code the
   desk reads `claude agents --json`, Claude Code's own list, when you ask, and once a minute for [the clock](#on-the-clock-of-an-echo-show) while one waits or works. Codex has no such list here: there the desk goes by
-  what the agent told it last, and says since when it waits. So it does with an older Claude Code, or where the list takes
+  what the agent told it last, and says since when it waits. So it does with [OpenCode](#opencode), with an older Claude Code, or where the list takes
   longer than two seconds.
 - **An app that starts Claude Code for you**, such as T3 Code, is heard too. Where it lets the agent do everything without
   asking, you only hear that it is done.
@@ -70,7 +72,7 @@ agent's settings it changes its own lines only, where a new version needs others
   about eight seconds. If it takes longer, the Echo says so, and has it when you ask again in half a minute. For five minutes you get the same answer again, with the time it is from.
 - **"Not known"** means that Claude Code did not say: it is signed in with an API key or not at all, it is older than about September 2026, or it was asked
   too often. Nothing is guessed. `/usage` in Claude Code shows it, too.
-- **Codex** does not tell the desk.
+- **Codex and OpenCode** do not tell the desk.
 
 ## Agents on several computers
 
@@ -122,7 +124,7 @@ Your coding agent may ask before it runs them. To allow just these in Claude Cod
 
 ## Its question window
 
-Claude Code asks with a window of its own, and it needs no skill for that. To answer it by voice, set `"voice_may_choose": true`
+Claude Code and OpenCode ask with a window of their own, and need no skill for that. To answer it by voice, set `"voice_may_choose": true`
 in [desk.json](#settings). Then the Echo says:
 
 *"The agent in shop asks: Which database? For Postgres, say: take 21. For SQLite: take 92."*
@@ -143,7 +145,7 @@ This is off until you name a project, in the setup or later on the computer:
 ~/.echo-desk/desk work ~/code/shop
 ```
 
-The folder's name is the name you say. Add `--tool codex` where Codex works. `desk work off` switches it off, and `desk work` alone shows the
+The folder's name is the name you say. Add `--tool codex` where Codex works. OpenCode cannot be started by voice yet, but it gets [a task while it works](#a-task-for-an-agent-that-works). `desk work off` switches it off, and `desk work` alone shows the
 names.
 
 **Two folders with the same name** get the folder above in front: "client app" and "server app". Say only "app", and the Echo asks which
@@ -171,7 +173,7 @@ one you mean. That also goes for a folder you did not name, once an agent works 
 - **Several agents work in that project?** Say the worktree, too: "Alexa, tell shop login to also update the README". Say only "shop", and
   the Echo asks which one you mean. Two in the same worktree have no name of their own: nothing is handed over there. Ask for a new
   agent if you want one beside them; it starts in the project's own folder.
-- **Not for an agent that does everything without asking** (`bypassPermissions`), nor for one that was started before you
+- **Not for an agent that does everything without asking** (`bypassPermissions` in Claude Code; [OpenCode as it comes](#opencode)), nor for one that was started before you
   connected the computer.
 
 ## What a voice may do
@@ -203,7 +205,7 @@ How it is protected, and what leaves the house: [Security](../SECURITY.md#coding
 | Setting | Default | What it does |
 |---|---|---|
 | `voice_may_allow` | tests, builds, `git status`, `git diff`, `git log` | What a voice may allow: patterns, each for a whole command. |
-| `voice_may_choose` | `false` | Whether a voice may answer Claude Code's [question window](#its-question-window). |
+| `voice_may_choose` | `false` | Whether a voice may answer an agent's [question window](#its-question-window). |
 | `away_after_s` | 60 | Seconds without keyboard or mouse before the room is asked. `null`: always. |
 | `wait_s` | 90 | How long an answer is waited for. After that it is left to the screen, or to the agent that asked. |
 | `settle_s` | 30 | Seconds without work in a project before "done" is said. |
@@ -213,6 +215,24 @@ How it is protected, and what leaves the house: [Security](../SECURITY.md#coding
 | `say_what_was_done` | `false` | Whether the agent's first sentence follows "is done", where it is short and without code. Everybody in the room hears it. |
 
 A setting that is not in the file yet is added as a line of its own, for example `"voice_may_choose": true,`.
+
+## OpenCode
+
+**As it comes, OpenCode asks before nearly nothing**, so you only hear that it is done or stopped. To be asked in the room, and to give it
+a task while it works, let it ask before it runs a command. In `~/.config/opencode/opencode.json`:
+
+```json
+{ "permissions": [{ "action": "shell", "resource": "*", "effect": "ask" }] }
+```
+
+- **What it can do:** ask, get your "allow 47" or "deny", tell that it is done or stopped and what it wrote last, let you choose in its
+  question window, and take a task while it works. **What it cannot:** be started by voice, or say how much of a limit is left.
+- **A voice may allow a command only where that is all that runs.** One with a `>`, a `&&` or a folder of its own waits at your screen.
+- **"Deny" also refuses what it asked at the same moment.** That is OpenCode's own rule.
+- **Started with `--auto`** it asks nobody, and the room is not asked either. The desk cannot see this mode. So
+  a session gets a task by voice only once it has asked you something: *"It has asked nobody yet"*, the Echo says before.
+- **It takes one small file**, `echo-desk.js` in `~/.config/opencode/plugins`, which `desk remove` deletes. Without the desk, OpenCode works as if it were not there.
+- **OpenCode 2 only.** `opencode --version` says which one you have. An OpenCode 1 is left as it is.
 
 ## When something goes wrong
 
@@ -234,6 +254,7 @@ A setting that is not in the file yet is added as a line of its own, for example
   `desk.log` says when Claude Code's list could not be read. Then only agents that were started after you connected the
   computer are known. Where `claude` is on the PATH of your terminal only, put its whole path into `desk.json`:
   `"tools": {"claude": {"command": ["/path/to/claude"]}}`.
+- **OpenCode never asks in the room.** It asks before nearly nothing until [you tell it to](#opencode).
 - **"Done" is not said.** One agent of the project still counts as working: one that waits for its subagents, or one that
   was ended hard, which counts for half an hour.
 - **A project has a longer name than before**, such as "client app". The desk knows of another folder called `app`: see [Tasks by voice](#tasks-by-voice).
@@ -247,5 +268,6 @@ A setting that is not in the file yet is added as a line of its own, for example
 Claude Code works: tried with the real one on Windows. Its question window also works where an app such as T3 Code shows
 it: tried in the way such apps start Claude Code, not in T3 Code itself. Codex is built from its documentation and not
 run yet; it wants you to trust the new hooks once, under `/hooks`, and does not tell the desk of its own questions.
-A task for an agent that works is tried with the real Claude Code on Windows, and for Codex built from its documentation. The
+OpenCode works: tried with the real one, 2.6.7, in its terminal windows on Linux, with a stand-in for its AI. It is not tried on Windows or macOS, nor with its desktop app.
+A task for an agent that works is tried with the real Claude Code on Windows and with OpenCode on Linux, and for Codex built from its documentation. The
 setup is tried on Windows, Linux and inside WSL, and written but not tried on macOS.

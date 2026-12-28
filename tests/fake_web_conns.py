@@ -79,6 +79,14 @@ def main():
         check(got == [200] * 8, f"a browser's connections opened ahead, four used 2 s later, two never, and four new ones: {got}")
         close(ahead)
 
+        a.send_signal(signal.SIGSTOP); t = time.monotonic(); came = []
+        try:
+            for _ in range(6): came.append(socket.create_connection(("127.0.0.1", WEB), 0.5)); came[-1].sendall(GET)
+        except OSError: pass
+        a.send_signal(signal.SIGCONT); got = [answer(s) for s in came]
+        check(got == [200] * 6, f"a browser's six connections while the Echo is busy with something else for a moment: {got} after {time.monotonic() - t:.1f} s")
+        close(came)
+
         # a phone at the edge of the Wi-Fi: its request comes in pieces while others open connections and say nothing
         silent = dial(WEB, PLACES - 1); phone = dial(WEB)[0]; body = b"0" * 6000; whole = POST % len(body) + body
         for i in range(0, len(whole), 500):

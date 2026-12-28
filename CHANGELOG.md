@@ -6,6 +6,7 @@ What changed for people using the Echo, newest first. Details and measurements a
 
 - **The README, the wiki and the setup now lead with what always comes**: that an agent is done, that it stopped and why, and "what did it do?". Claude Code starts in auto mode since 2.1.283 and hardly asks before a command, so "wants to run npm test" comes last. [What still asks, and how to be asked](docs/wiki/Coding-agents.md#claude-code).
 - **The setup asks whether a voice may choose where an agent asks you to**, such as "Postgres or SQLite?". Just Enter means no: whoever is in the room could choose then. It is asked once. If your computer is connected already, a new line asks it, or [change it by hand](docs/wiki/Coding-agents.md#its-question-window).
+- **A project you just added works at once.** When your computer changed what it offers while the Echo was still reading it, the Echo could miss that for a while.
 - **Codex: no false "wants to run".** Its own reviewer can decide instead of you, by default for some since 0.180. Then the Echo now says nothing, and Codex does not wait a minute and a half for an answer.
 - Tried with pretend agents. The part for Codex is built from its source and was never run with a real Codex.
 

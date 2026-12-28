@@ -403,7 +403,7 @@ struct conn {
     char title[80]; int on; char *off;      /* off: "\nname\nname\n", the tools switched off */
     struct link l;
     struct tool *tool; int n, bad;
-    int loading, reads, up, stale; long long read_at, again_at; long ms;    /* reads: finished, well or not.  up: the last thing it did was to answer */
+    int loading, anew, reads, up, stale; long long read_at, again_at; long ms;    /* anew: asked for while it was loading, so once more after that: what it reads may be of before.  reads: finished, well or not.  up: the last thing it did was to answer */
     int why; char said[240];
 };
 static struct conn conns[MCP_CONNS]; static int nconns; static unsigned version = 1;     /* lock */
@@ -507,6 +507,7 @@ static void take_over(const struct json *c)
     if (!same) name_tools();
 }
 
+static int start(struct conn *c);
 static void *load(void *arg)
 {
     struct link *l = arg, was = *l; struct tool *t; int n, bad; struct reply r = { 0 }; long long at = limit_now();
@@ -522,6 +523,7 @@ static void *load(void *arg)
         }
         LOGT(LOG_REQUESTS, "direct: a connection's tools: %s, %d, %d left out (%ld ms)\n", outcome[rc], c->n, c->bad, c->ms);
         if (rc) log_private("direct: connection %s: %s", c->title, r.said);
+        if (c->anew) { c->anew = 0; start(c); }
     }
     pthread_mutex_unlock(&lock);
     tools_free(t, n); reply_free(&r);
@@ -553,6 +555,7 @@ int mcp_try(const struct json *conf, int n)
 {
     pthread_mutex_lock(&lock);
     take_over(conf);
+    if (n >= 0 && n < nconns && conns[n].loading) conns[n].anew = 1;
     int rc = n >= 0 && n < nconns ? start(&conns[n]) : -1;
     pthread_mutex_unlock(&lock);
     return rc;

@@ -25,13 +25,13 @@ static void forget(int n)                   /* the N oldest; turn_lock held */
 }
 static void expire(void) { if (turns && mono() - turn_at > patience(FORGET_S) / 1000) forget(turns); }      /* turn_lock held */
 /* DID as the conversation keeps it: without what a tool told that strangers wrote (tools_did's "outside").  Such text is for the question that read it, in which
- * the tools take care (direct_tools.c tools_run); no later question, with every tool open again, finds it here.  That the tool was used stays, or the AI takes its
- * own answer for made up, and it can use it again.  To be freed; NULL: no memory, or not what tools_did writes */
-#define GONE "{\\\"gone\\\":\\\"what it told was text from outside, kept for that question only: use the tool again if you need it\\\"}"      /* (JSON, as all that a tool tells; inside a JSON string here) */
+ * the tools take care (direct_tools.c tools_run); no later question, with every tool open again, finds it here.  That the tool was used stays, with a
+ * note, "gone", of why the rest is not here (put_done): it can use it again.  To be freed; NULL: no memory, or not what tools_did writes */
+#define GONE "it is from outside and not kept: use the tool again if you need more of it"
 /* And one asked for after such text was read (tools_did's "after"): what was asked of it may be the text's words as well, and what it told may repeat them */
-#define AFTER "{\\\"gone\\\":\\\"it was used after text from outside was read: what was asked of it and what it told are kept for that question only\\\"}"
+#define AFTER "it was used after text from outside was read: what was asked of it and what it told are not kept"
 /* And what a tool measured (tools_did's "now"): asked again, an AI that finds the number here says it once more, however long ago it was read (2026-12-27, "how bright is it in my room now?") */
-#define THEN "{\\\"gone\\\":\\\"what it told was so at that moment only: use the tool again for how it is now\\\"}"
+#define THEN "that was so at that moment only: use the tool again for how it is now"
 static char *did_kept(const char *did)
 {
     struct buf all = { 0 }, kept = { 0 }; struct json j = { 0 };
@@ -43,7 +43,7 @@ static char *did_kept(const char *did)
         puts_(&kept, kept.n ? "," : "");
         if (!whole) { puts_(&kept, "{\"name\":"); put_json(&kept, name ? name : ""); puts_(&kept, ",\"args\":"); }
         if (t >= 0) put(&kept, j.s + j.t[t].start, (size_t)(j.t[t].end - j.t[t].start)); else puts_(&kept, "{}");
-        if (!whole) puts_(&kept, after ? ",\"told\":\"" AFTER "\"}" : outside ? ",\"told\":\"" GONE "\"}" : ",\"told\":\"" THEN "\"}");
+        if (!whole) puts_(&kept, after ? ",\"gone\":\"" AFTER "\"}" : outside ? ",\"gone\":\"" GONE "\"}" : ",\"gone\":\"" THEN "\"}");
         free(name);
     }
     json_free(&j); buf_free(&all);
@@ -83,14 +83,23 @@ void talk_went_on(const char *was, const char *now)
 }
 void talk_forget(void) { pthread_mutex_lock(&turn_lock); forget(turns); pthread_mutex_unlock(&turn_lock); }     /* all turns */
 
-/* DID (tools_did), what was done for turn I, added to TALK, whichever AI did it */
-static void put_done(struct buf *talk, const struct ai_way *way, const char *did, int i)
+/* What a tool told, as an AI finds it with an older question.  Where it is GONE, in its place stands what the user was told, A, which the conversation holds anyway: an
+ * AI that found its answer beside a tool that told nothing took it for made up, and took it back ("I need to correct my last answer", Claude, 2026-12-28).  To be freed */
+static char *told_then(char *gone, const char *a)
+{
+    struct buf b = { 0 };
+    puts_(&b, "{\"you_told_the_user\":"); put_json(&b, a); puts_(&b, ",\"the_rest\":"); put_json(&b, gone); puts_(&b, "}"); free(gone);
+    if (b.bad) { buf_free(&b); return NULL; }
+    return b.p;
+}
+/* DID (tools_did), what was done for turn I, answered with A, added to TALK, whichever AI did it */
+static void put_done(struct buf *talk, const struct ai_way *way, const char *did, const char *a, int i)
 {
     struct buf all = { 0 }; struct json j = { 0 }; struct ai_said s = { 0 }; char id[16];      /* (ids are ours, of the nine letters and digits that the strictest service takes) */
     puts_(&all, "["); puts_(&all, did); puts_(&all, "]");
     if (!all.bad && !json_parse(&j, all.p, all.n)) JSON_EACH(&j, 0, k) {
-        snprintf(id, sizeof id, "past%02d%03d", i, s.n);
-        ai_add(&s, strdup(id), wire_string(&j, json_get(&j, k, "name")), wire_text(&j, json_get(&j, k, "args")), wire_string(&j, json_get(&j, k, "told")));
+        snprintf(id, sizeof id, "past%02d%03d", i, s.n); char *gone = wire_string(&j, json_get(&j, k, "gone"));
+        ai_add(&s, strdup(id), wire_string(&j, json_get(&j, k, "name")), wire_text(&j, json_get(&j, k, "args")), gone ? told_then(gone, a) : wire_string(&j, json_get(&j, k, "told")));
     }
     if (s.n) { way->used(talk, s.use, s.n); way->told(talk, s.use, s.n); }
     json_free(&j); buf_free(&all); ai_free(&s);
@@ -101,12 +110,12 @@ int begin_talk(struct buf *talk, const struct ai_way *way, int earlier, int home
     talk->n = 0;
     if (earlier) {
         pthread_mutex_lock(&turn_lock); expire();
-        for (int i = 0; i < turns; i++) if (talk_may(turn[i].home, home)) { ai_message(talk, "user", turn[i].q); if (tools) put_done(talk, way, turn[i].did, i); ai_message(talk, "assistant", turn[i].a); }
+        for (int i = 0; i < turns; i++) if (talk_may(turn[i].home, home)) { ai_message(talk, "user", turn[i].q); if (tools) put_done(talk, way, turn[i].did, turn[i].a, i); ai_message(talk, "assistant", turn[i].a); }
         pthread_mutex_unlock(&turn_lock);
     }
     int before = talk->n != 0;
     ai_question(talk, way, q, now);
-    if (tools && done->n) put_done(talk, way, done->p, TURNS);
+    if (tools && done->n) put_done(talk, way, done->p, "", TURNS);
     return before;
 }
 

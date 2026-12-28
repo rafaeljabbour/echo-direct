@@ -150,6 +150,11 @@ What changed for people using the Echo, newest first. Details and measurements a
 - **A press that comes a moment after a ring or a call ended by itself lets no browser in either.** A browser that asked
   while it rang is refused as soon as the ring is over, and gets in with a press of its own.
 
+## 2026-12-27 — Uninstalling works from a fresh copy of the project
+
+- **`scripts/install-system.sh --uninstall` takes hassmic off a Dot from a folder where nothing was built yet**, say
+  after you cloned the project again. It stopped because `otatool` was missing there. It now takes the Echo's own.
+
 ## 2026-12-27 — "And how bright is it now?"
 
 - **Asked again, the Echo measures again.** It could repeat the number from before, for up to half an hour: how bright it is, whether something moves, the temperature, and how the speaker itself is doing.

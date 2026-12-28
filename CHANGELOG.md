@@ -6,6 +6,7 @@ What changed for people using the Echo, newest first. Details and measurements a
 
 - **Do not disturb by voice, with an end.** "Don't tell me about the agents for an hour", "you may talk again". It goes off by itself at its time, also after a restart. Timers, alarms and reminders still come, and on a Show the names of waiting agents stay.
 - **You see until when** on the Overview, where Do not disturb is new, and on the Voice page. "Are you in do not disturb?" is answered with it.
+- **The page says all that Do not disturb silences**: Drop In, announcements and coding agents. It named Drop In alone.
 - **The wake sound too**: "no beep until seven". Nothing else on the page can be changed this way: not the microphone, for instance, as a voice could not switch it on again.
 - **Also for another room**: "do not disturb in the bedroom until nine". Both Echos need this version.
 - **"For an hour" stays an hour** when the Echo's clock is put right meanwhile, also for "be quiet for an hour".

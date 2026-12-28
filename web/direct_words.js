@@ -33,8 +33,6 @@ const DIRECT_PAGES = {
 const DIRECT_SUB = {
   mic_level: 'How loud your voice is sent to be understood',
   end_of_request: 'After this pause you are done. Answers wait as long',
-  do_not_disturb: 'No Drop In from your other Echos',
-  night_do_not_disturb: 'No Drop In from your other Echos',
   night_quieter: 'Timers and alarms ring as loud as by day',
   timer_stop_from_others: '"Stop" said to another Echo stops a timer or an alarm here too',
   https_verify: 'Makes sure a music server is the one it says it is',
@@ -55,7 +53,7 @@ const DIRECT_HELP = {
   noise_reduction: 'Takes steady background noise (fans, traffic, the dishwasher) out of what you say before it is turned into words. The wake word always gets the untouched sound. Try it if questions are misheard in a noisy room.',
   wake_sound_removal: 'Takes the wake sound back out of the recording, so you can speak straight on without waiting for the tone.',
   mute: 'Stops listening for the wake word. The mic-off button on the Echo is a separate, hardware mute: only the button can lift it.',
-  do_not_disturb: 'Nobody can drop in on this Echo while it is on, and a Show\'s screen goes dark after a minute. The ring pulses purple when you switch it on. Timers and reminders still come.',
+  do_not_disturb: 'A Show\'s screen goes dark after a minute, or to its clock, which still names the coding agents that wait for you. The ring pulses purple when you switch it on. By voice it can have an end: “leave me alone until tomorrow at eight”.',
   night_mode: 'Between the two times the Echo does what you pick here; in the morning everything is as it was before. What somebody changes during the night, by hand or by asking, stays, in the morning too. Timers and alarms ring as by day, reminders come at the night\'s volume, and mute is left alone.',
   night_quieter: 'How loud answers, reminders, music and the Echo\'s sounds are at night. Timers and alarms ring as loud as by day; a Bluetooth speaker keeps its own volume.',
   timer_ring: 'How long a finished timer rings before it gives up. All the way left: until someone stops it ("<wake word>, stop", or the action button). Default 1 min.',
@@ -99,13 +97,15 @@ function directWords(on) {
   if (on) {
     directWas = { help: {}, sub: {}, pages: {}, layout: { ...LAYOUT } };
     for (const [k, help] of Object.entries(DIRECT_HELP)) if (HELP[k]) { directWas.help[k] = HELP[k]; HELP[k] = { ...HELP[k], help }; }
-    for (const { name } of state.settings.filter((s) => s.about)) {      // what a voice can change, until some time too: when that is over
+    const sub = { ...DIRECT_SUB };
+    for (const { name, about } of state.settings.filter((s) => s.about)) {       // what a voice can change: the AIs' words for it (settings.c), and when it is over
+      sub[name] = about; if (HELP['night_' + name]) sub['night_' + name] = about;
       directWas.help[name] = directWas.help[name] || HELP[name];
       HELP[name] = { ...HELP[name], status: () => { const end = homeEnd(name); return end && h('p', { class: 'help' }, end); } };
     }
     HELP.speech_language.status = undefined;              // how Home Assistant's time zone was read
     const found = HELP.online_updates.status; HELP.online_updates.status = () => found() || updStatus();
-    for (const [k, t] of Object.entries(DIRECT_SUB)) { directWas.sub[k] = SUB[k]; SUB[k] = t; }
+    for (const [k, t] of Object.entries(sub)) { directWas.sub[k] = SUB[k]; SUB[k] = t; }
     for (const p of PAGES) if (DIRECT_PAGES[p.id]) { directWas.pages[p.id] = p.intro; p.intro = DIRECT_PAGES[p.id].intro; }
     LAYOUT.lights = LAYOUT.lights.map((c) => (c.includes('ring_live') ? ['Ring designs', ...c.slice(1)] : c));
   } else {

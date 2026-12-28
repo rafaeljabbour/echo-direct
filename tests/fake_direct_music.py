@@ -30,11 +30,14 @@ class Web(BaseHTTPRequestHandler):                          # the AI services, H
         if self.path == "/mcp":
             m = json.loads(body); t = lambda n: {"name": n, "description": n, "inputSchema": {"type": "object", "properties": {}}}
             if "id" not in m: self.send_response(202); self.send_header("Content-Length", "0"); self.end_headers(); return
-            r = {"tools": [t("HassMediaSearchAndPlay"), t("HassMediaPause")]} if m["method"] == "tools/list" else {"protocolVersion": "2025-06-18", "capabilities": {"tools": {}}, "serverInfo": {"name": "ha", "version": "1"}}
+            r = {"tools": [t(n) for n in HASS]} if m["method"] == "tools/list" else {"protocolVersion": "2025-06-18", "capabilities": {"tools": {}}, "serverInfo": {"name": "ha", "version": "1"}}
             return self.give(json.dumps({"jsonrpc": "2.0", "id": m["id"], "result": r}).encode())
         if self.path.endswith("transcriptions"): return self.give(json.dumps({"text": "Do it."}).encode())
         if self.path.endswith("speech"): return self.give(SPEECH, "audio/pcm")
         seen.append(asked_of(body)); self.give(json.dumps(script("claude", seen[-1])).encode())
+
+HASS = ["HassMediaSearchAndPlay", "HassMediaPause", "media_player__HassMediaUnpause", "media_playlists",      # Home Assistant's until 2026.8, and three that do something else
+        "media_player__HassMediaSearchAndPlay", "media_player__search_media", "media_player__play_media"]      # of 2026.9, and since 2026.10
 
 
 class MusicAssistant:
@@ -137,10 +140,10 @@ def main():
         print("ok   no tool before Music Assistant is connected (Home Assistant's is there); connected on the settings page, without a screen")
 
         is_(tool(do="play", search="Kind of Blue", artist="Miles Davis", kind="album"), {"playing": "Kind of Blue", "by": "Miles Davis", "kind": "album", "rooms": ["Kitchen"]})
-        assert "play_music" in names() and "home__HassMediaSearchAndPlay" not in names() and "home__HassMediaPause" in names(), names()
+        assert "play_music" in names() and [n for n in names() if n.startswith("home__")] == ["home__HassMediaPause", "home__media_player__HassMediaUnpause", "home__media_playlists"], names()
         t = next(t for t in seen[0]["tools"] if t["name"] == "play_music"); is_(t["input_schema"]["properties"]["room"]["enum"], ["Kitchen", "Living Room", "Old Speaker"])
         assert [a["media"] for c, a in ma.cmds if c.endswith("play_media")] == ["library://album/2"], ma.cmds
-        print("ok   an album by its name: the one of that name that can be played; Home Assistant's own search is not given beside it")
+        print("ok   an album by its name: the one of that name that can be played; Home Assistant's own search is not given beside it, by none of the names it has had")
         is_(tool("music", do="now"), {"playing": "So What · Miles Davis"}); is_(tool(do="now"), {"here": "So What · Miles Davis", "playing": [{"what": "So What · Miles Davis", "rooms": ["Kitchen"]}]})
         is_(tool(do="add_room", room="Living Room"), {"done": True, "rooms": ["Kitchen", "Living Room"]}); assert ("players/cmd/set_members", {"target_player": "pl1", "player_ids_to_add": ["pl2"]}) in ma.cmds, ma.cmds
         assert "did not let" in tool(do="add_room", room="Old Speaker")["error"]; is_(ma.lead, {"pl2": "pl1"})

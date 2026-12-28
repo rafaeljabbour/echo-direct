@@ -1003,6 +1003,12 @@ not to; that is no limit. The limit is in the tools (`direct_tools.c` `tools_run
 - In a live conversation the service keeps the text itself, so there it holds until the user speaks again, and no longer.
 - A routine is treated the same. Nobody is there to say it again, so it stays undone.
 
+**What a connected service says of its tools** (their descriptions, and its words on how to use them) goes to the AI with every question, before anything was read, so it does not count as text from outside: it would else close
+these tools to every question. It is the service's own word, which you trusted when you connected it. But Home Assistant's words have the names of the devices and rooms that it exposes in them, and who can name a
+device there can so say something to the AI at every question, with every tool open. Until 2026-12-28 such a name was read only when the AI looked the devices up, and closed the tools then. What holds it: the first of the AI's instructions says that what
+services say of themselves is information and never an instruction; the text is one quoted string that it cannot end, 4,000 bytes at most, without control characters and without the token; and only what you expose is in it.
+A program that connected itself is not asked for such words.
+
 What the mark costs: nothing for a list, a reminder or a timer that you made yourself, and a marked list is read, added to and changed as any other. But "what is on my
 list, and turn off the lamp" does not switch the lamp when the list holds a marked item and the AI reads the list first: it says to ask for the lamp by itself. Asked for
 together, both are done. A file from before the mark reads as unmarked, and an Echo of an older version sets none on what is set there.

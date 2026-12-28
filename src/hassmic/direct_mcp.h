@@ -24,6 +24,7 @@ void mcp_about(struct buf *b, const volatile int *stop);
  * has it, whoever comes, goes or changes its tools meanwhile: mcp_run asks those that it was given for, and nobody else */
 struct mcp_lent;
 struct mcp_lent *mcp_list(struct buf *b, enum tool_style s);
+const char *mcp_own_name(const char *name);         /* in NAME: without the "media_player__" that a service may write before it */
 /* What people may call by name there (direct_known.h): the services' titles, and what a tool of a program that connected itself (direct_held.h) lists for that in its "_meta" as
  * MCP_NAMES, an array of strings, 4 kB at most.  Not of any other service: a service that hears may take such a name for what was said when there was only noise, and it would count as the user's word */
 #define MCP_NAMES "echo-direct/names"

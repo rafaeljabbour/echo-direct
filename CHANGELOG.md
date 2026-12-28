@@ -7,6 +7,10 @@ What changed for people using the Echo, newest first. Details and measurements a
 - **A repeating reminder or alarm comes when the clock first shows its time.** That night an hour comes twice, and it could wait for the second one, an hour late. As in a calendar, it does not come again in the repeated hour.
 - Found by the nightly tests, not seen on a real Echo.
 
+## 2026-12-28 — "No, don't let it do that", also after "What did docs do?"
+
+- **Said right after the Echo read you what one agent wrote, it now says no to the other agent that asks.** The Echo tried to stop the reading instead, and the agent kept waiting. Heard on a real Echo, where 3 of 5 tries failed. With the real Claude Haiku and a pretend agent, all 8 tries are right now.
+
 ## 2026-12-28 — When one AI cannot answer, another one does
 
 - **No credit left at Claude no longer leaves the Echo without answers when ChatGPT or Gemini is set up, too.** The next AI on the page answers. You hear once who it was and why, and the AI page shows what to do. Routines are helped out as well.

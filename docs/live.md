@@ -62,6 +62,7 @@ the AI interrupts itself, too high and it cannot be interrupted. `HASSMIC_DROPIN
 | `address`, `auth` | the path on the host, and the header with the key |
 | `hello` | the first message: model, voice, instructions, tools |
 | `audio`, `text` | a piece of the microphone, or something typed for the user, as a message |
+| `now` | adds how the speaker is to the conversation and asks for no answer. 0: not at this moment; it is tried again. Left out: the service cannot |
 | `event` | a message from the provider: calls live.c's `live_ready`, `live_voice`, `live_cut`, `live_heard`, `live_said`, `live_tool`, `live_leaving`, `live_failed` |
 | `told` | what the tools answered |
 
@@ -70,6 +71,21 @@ conversation: then it is connected once more without those, and they stay out un
 
 **One memory.** A conversation is told direct mode's last questions and answers of half an hour in its instructions. When it ends, its own last six turns are added, from the
 providers' transcripts, with what the tools told. A question without an answer is left out, and an answer that was talked over is cut about where the sound was.
+
+## How the speaker is
+
+An AI goes by its own words of before, and people use the buttons as well ([the same in turns](direct-inside.md)). A question here is sound, so nothing can be put beside it. Instead the line of `tools_now()`
+goes into the conversation by itself: before the first words, and again when it is another one than the AI was told last. `tell_now()` in live.c looks twice a second, on the thread that sends the microphone, and not while a tool runs.
+What the AI's own tool changed is told too: one short line, and no need to know who it was. How it is added is the provider's `now`:
+
+| | |
+|---|---|
+| OpenAI | `conversation.item.create` with a message of the role `system`, meant for "smaller updates" at any point; an answer comes only with `response.create` ([reference](https://developers.openai.com/api/reference/resources/realtime/client-events), read 2026-12-27) |
+| Gemini | `clientContent` with `turnComplete: false`, meant "to append background context without \[…\] triggering a turn" ([guide](https://ai.google.dev/gemini-api/docs/live-api/session-management#context-updates), read 2026-12-27). It "will interrupt any current model generation" ([reference](https://ai.google.dev/api/live)), so it waits from the user's first written words, or a tool's answer, to the end of the AI's turn |
+
+Not used: new instructions in the middle (`session.update`, `contextUpdate`), since the same line in the instructions did not help in turns, and Gemini's `realtimeInput.text`, which is answered.
+
+Gemini writes down what the user says a little after they said it. A change in just that moment, after the last word and before the first written one, could still break off an answer.
 
 ## The flow
 
@@ -118,6 +134,7 @@ The ten minutes stay under all of them, so there is no code to resume a session.
 - the echo in a louder room, at a higher volume and on other models, the Shows above all (the caps above);
 - the delay from the last word to the answer, and the processor's load;
 - the other voices, and what a conversation costs;
+- how the speaker is, with the real services: that they take the line, stay silent, and go by it;
 - Gemini's tools are declared as `BLOCKING`, which its documentation allows for its models that do not think at length: another model may refuse them.
 
 ## Later: Claude

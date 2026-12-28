@@ -39,7 +39,7 @@ class Session:
     """One connection: what came, and what the provider does.  The test calls voice(), tool(), heard(), ... from its thread"""
     def __init__(self, ws, req):
         self.ws, self.headers, self.url, self.got, self.audio, self.loop = ws, dict(req.headers), str(req.rel_url), [], bytearray(), asyncio.get_running_loop()
-        self.talking = self.over = self.busy = False; self.user = ""; self.quiet = 0; self.code = None
+        self.talking = self.over = self.busy = False; self.user = ""; self.quiet = 0; self.code = None; self.broken = []
 
     def send(self, **m):
         t = json.dumps(m); f = asyncio.run_coroutine_threadsafe(self.ws.send_bytes(t.encode()) if WHICH == "gemini" else self.ws.send_str(t), self.loop); f.result(5)
@@ -68,9 +68,15 @@ class Session:
 class Gemini(Session):
     RATE, PATH = 16000, "/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent"
     HEADER = ("x-goog-api-key", KEY)
+    answers = False                                         # the model is at an answer
+
+    def send(self, **m):
+        c = m.get("serverContent", {}); self.answers = c.get("interactionStatus") == "IN_PROGRESS" if c.get("turnComplete") else self.answers or "inputTranscription" in c or "modelTurn" in c; super().send(**m)
 
     def audio_of(self, j): a = j.get("realtimeInput", {}).get("audio"); assert not a or a["mimeType"] == "audio/pcm;rate=16000", a; return a and a["data"]
     async def on(self, j):
+        if "clientContent" in j and self.answers: self.broken.append(j)          # it breaks off what the model is at (api/live, BidiGenerateContentClientContent)
+        if "toolResponse" in j: self.answers = True
         if "setup" not in j: return
         if any("bad" in t["name"] for t in self.setup()[1]): await self.ws.close(code=1007, message=b"Request contains an invalid argument.")
         elif self.setup()[2] == "models/live-old": await self.ws.close(code=1008, message=b"models/live-old is not found for API version v1beta, or is not supported for bidiGenerateContent.")
@@ -80,6 +86,9 @@ class Gemini(Session):
     async def stop(self): pass
     def setup(self): s = self.got[0]["setup"]; return s["systemInstruction"]["parts"][0]["text"], s["tools"][0]["functionDeclarations"], s["model"], s["generationConfig"].get("speechConfig", {}).get("voiceConfig", {}).get("prebuiltVoiceConfig", {}).get("voiceName")
     def texts(self): return [j["realtimeInput"]["text"] for j in self.got if "text" in j.get("realtimeInput", {})]
+    def states(self):
+        """what it was told of the speaker beside the user's words, and that it is not to answer that"""
+        c = [j["clientContent"] for j in self.got if "clientContent" in j]; assert all(x["turnComplete"] is False and [t["role"] for t in x["turns"]] == ["user"] for x in c), c; return [x["turns"][0]["parts"][0]["text"] for x in c]
     def voice(self, hz, secs, words="la la la la"):
         pcm = b"\0\0" + sound(hz, secs); self.send(serverContent={"modelTurn": {"parts": [{"inlineData": {"mimeType": "audio/pcm;rate=24000", "data": "AAA="}}]}})
         for i in range(0, len(pcm), 48000): self.send(serverContent={"modelTurn": {"parts": [{"inlineData": {"mimeType": "audio/pcm;rate=24000", "data": base64.b64encode(pcm[i:i + 48000]).decode()}}]}, **({"outputTranscription": {"text": words[:9]}} if i == 0 else {})})
@@ -110,7 +119,8 @@ class OpenAI(Session):
         if self.auto: self.busy = True; await self.raw(type="response.created", response={"id": "r"})
     def asked(self): return sum(j["type"] == "response.create" for j in self.got)
     def setup(self): s = self.got[0]["session"]; return s["instructions"], s["tools"], "models/" + USUAL, s["audio"]["output"]["voice"]
-    def texts(self): return [c["text"] for j in self.got if j["type"] == "conversation.item.create" and j["item"]["type"] == "message" for c in j["item"]["content"]]
+    def texts(self, role="user"): return [c["text"] for j in self.got if j["type"] == "conversation.item.create" and j["item"].get("role") == role for c in j["item"]["content"]]
+    def states(self): return self.texts("system")
     def begin(self): self.busy = True; self.send(type="response.created", response={"id": "r"})
     def end(self, output=(), **more): self.busy = False; self.send(type="response.done", response={"id": "r", "status": "completed", "output": list(output), **more})
     def voice(self, hz, secs, words="la la la la"):
@@ -433,6 +443,23 @@ def main():
         s.heard("Remember that I like coffee."); s.tool(("remember", {"text": "The user likes coffee."})); r = until(lambda: len(s.told()) == n + 4 and s.told()[-1], "asked for by the user"); assert "remembered" in str(r[2]), r
         proc.send_signal(signal.SIGUSR2); over(s, "the button", m)
         print("ok   after a connected service's text nothing is kept for good, until the user speaks again")
+        # ------------------------------------------------------------ how the speaker is
+        so = lambda what: f"(The speaker as of now: {what}.)"; b.set(volume=70); m = ended(); s = talk("Let's talk about black holes.", topic=True)
+        until(lambda: s.states(), "how the speaker is"); at = [i for i, j in enumerate(s.got) if "as of now" in json.dumps(j) or "black holes" in json.dumps(j)]; assert s.states() == [so("volume 70 percent, nothing plays")] and len(at) == 2 and "black holes" in json.dumps(s.got[at[1]]), s.got[1:]
+        s.voice(440, 1); until(lambda: tones(440) > 0.85, "its answer"); n = len(s.got); b.set(volume=55); until(lambda: len(s.states()) == 2, "that it was turned by hand"); time.sleep(1.5 * SLOW)
+        assert s.states()[1:] == [so("volume 55 percent, nothing plays")] and len(s.got) == n + 1, s.got[n:]          # once, and no answer is asked for
+        print("ok   how the speaker is: before the first words, and again once somebody turned the volume by hand; no answer is asked for")
+        k = len(s.told()); s.tool(("set_volume", {"how": "to", "amount": 30, "scale": "percent"})); until(lambda: len(s.told()) > k, "the tool's answer"); s.voice(450, 1); until(lambda: s.states()[2:] == [so("volume 30 percent, nothing plays")], "what the tool did")
+        if WHICH == "gemini":                               # its message of this kind would break the answer off: after it
+            s.heard("Tell me a story."); time.sleep(0.3); b.set(volume=40); time.sleep(1.3 * SLOW); assert len(s.states()) == 3, "while it thinks"
+            s.send(serverContent={"turnComplete": True, "interactionStatus": "IN_PROGRESS"}); time.sleep(1.3 * SLOW); assert len(s.states()) == 3, "while it goes on thinking"
+            s.voice(460, 1)
+        else: s.begin(); b.set(volume=40)
+        until(lambda: s.states()[3:] == [so("volume 40 percent, nothing plays")], "the next one")
+        if WHICH == "openai": k = s.asked(); s.end(); time.sleep(0.3); assert s.asked() == k, "it is asked to speak"
+        b.set(do_not_disturb="on"); until(lambda: s.states()[4:] == [so("volume 40 percent, nothing plays, do_not_disturb is on")], "Do not disturb"); b.set(do_not_disturb="off"); assert not s.broken, s.broken
+        proc.send_signal(signal.SIGUSR2); over(s, "the button", m); m = ended(); s = talk(); assert "as of now" not in s.setup()[0] + text(); until(lambda: s.states() == [so("volume 40 percent, nothing plays")], "a new one"); proc.send_signal(signal.SIGUSR2); over(s, "the button", m)
+        print("ok   and what a tool did or the page switched, " + ("never while an answer is under way" if WHICH == "gemini" else "at any time, and nobody is made to speak") + "; it is neither kept nor in the log")
         # ------------------------------------------------------------ time
         os.killpg(proc.pid, signal.SIGTERM); proc.wait(10); proc = run(HASSMIC_LIVE_QUIET_MS="2500", HASSMIC_LIVE_MAX_MS="9000")
         n = ended(); s = talk(); s.voice(440, 3); time.sleep(3.5); assert not s.over; over(s, "silence", n)

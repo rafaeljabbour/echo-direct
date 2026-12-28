@@ -10,6 +10,11 @@ What changed for people using the Echo, newest first. Details and measurements a
 - **The list of Echos is up to date.** Others have the Echo Dot 3 with C78MP8, the Echo Pop and the Dots 4 and 5 with a clock running, though not with Echo Direct yet. One Echo Dot 2 with a bootloader from 2022 did not unlock.
 - **The setup shows the address of the download for the Echo Shows, too**, and no longer waits for a "white ring" on an Echo with a screen.
 - Tried with a pretend Echo and dry runs of the setup, not on a real Echo.
+## 2026-12-28 — A live conversation knows it, too, when you turn the volume by hand
+
+- **Talking live, "set the volume to 30" should set it, also after you turned it by hand.** With Gemini and with OpenAI the AI is now told how the speaker is when the conversation begins, and again when that changes: the volume, whether something plays or rings, and Do not disturb. No names of stations or songs.
+- It is told without being asked anything, so it should not speak up because of it. Gemini would break off its answer for such a message, so there it waits until the answer is over.
+- Tried with pretend services only, not yet with the real ones and not on an Echo.
 
 ## 2026-12-28 — "The limit is over. The agents in shop and blog have not gone on."
 

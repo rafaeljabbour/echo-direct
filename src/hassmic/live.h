@@ -54,6 +54,7 @@ struct live_service {
     void (*hello)(const struct live_ask *a, const char *tools);     /* sends the first message; TOOLS: the inside of the list */
     void (*audio)(struct buf *b, const char *b64);      /* the message with this piece of the microphone */
     void (*text)(const char *words);                    /* sends what the user is taken to have said, to be answered */
+    int (*now)(const char *state);                      /* adds how the speaker is (tools_now) to the conversation, and asks for no answer.  0: not at this moment, it would break off one.  NULL: the service cannot */
     void (*event)(const struct json *j);                /* a message came; calls what is below */
     void (*told)(const struct live_told *t, int n);     /* sends the tools' answers, all of one live_tools_go; on another thread than event */
 };

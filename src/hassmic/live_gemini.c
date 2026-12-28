@@ -5,10 +5,13 @@
  * Its messages have no type: each is an object with one or more of a few members, sent as binary frames.  The voice comes
  * faster than it plays; "interrupted" says that the user talks over it.  What was not heard Gemini reckons itself. */
 #include <pthread.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "live.h"
+
+static atomic_int answering;                /* from the user's words, or a tool's answer, to the end of what it says to them */
 
 static void address(struct buf *path, const char *base, const char *model)
 {
@@ -18,7 +21,7 @@ static void address(struct buf *path, const char *base, const char *model)
 
 static void hello(const struct live_ask *a, const char *tools)
 {
-    struct buf b = { 0 }; char name[120];
+    struct buf b = { 0 }; char name[120]; atomic_store(&answering, 0);
     snprintf(name, sizeof name, "%s%s", strncmp(a->model, "models/", 7) ? "models/" : "", a->model);
     puts_(&b, "{\"setup\":{\"model\":"); put_json(&b, name);
     puts_(&b, ",\"generationConfig\":{\"responseModalities\":[\"AUDIO\"]");
@@ -37,12 +40,23 @@ static void text(const char *words)
 {
     struct buf b = { 0 };
     puts_(&b, "{\"realtimeInput\":{\"text\":"); put_json(&b, words); puts_(&b, "}}");
+    atomic_store(&answering, 1); live_send(&b);
+}
+/* A message of this kind breaks off an answer under way, also one that is still thought about */
+static int now(const char *state)
+{
+    struct buf b = { 0 };
+    if (atomic_load(&answering)) return 0;
+    puts_(&b, "{\"clientContent\":{\"turns\":[{\"role\":\"user\",\"parts\":[{\"text\":"); put_json(&b, state); puts_(&b, "}]}],\"turnComplete\":false}}");
     live_send(&b);
+    return 1;
 }
 
 static void content(const struct json *j, int c)
 {
-    char *words;
+    char *words; const int whole = json_bool(j, json_get(j, c, "turnComplete"), 0);
+    if (whole) atomic_store(&answering, json_streq(j, json_get(j, c, "interactionStatus"), "IN_PROGRESS"));
+    else if (json_get(j, c, "inputTranscription") >= 0 || json_get(j, c, "modelTurn") >= 0) atomic_store(&answering, 1);
     if (json_bool(j, json_get(j, c, "interrupted"), 0)) { live_cut(NULL, 0); live_said("", 1); }
     if ((words = wire_string(j, json_get(j, json_get(j, c, "inputTranscription"), "text")))) live_heard(words, "");
     free(words);
@@ -53,7 +67,7 @@ static void content(const struct json *j, int c)
     }
     if ((words = wire_string(j, json_get(j, json_get(j, c, "outputTranscription"), "text")))) live_said(words, 0);
     free(words);
-    if (json_bool(j, json_get(j, c, "turnComplete"), 0)) live_said("", 1);
+    if (whole) live_said("", 1);
 }
 
 static void event(const struct json *j)
@@ -84,8 +98,8 @@ static void told(const struct live_told *t, int n)
         puts_(&b, ",\"response\":{\"result\":"); puts_(&b, t[i].result); puts_(&b, "}}");
     }
     puts_(&b, "]}}");
-    live_send(&b);
+    atomic_store(&answering, 1); live_send(&b);
 }
 
 const struct live_service live_gemini = { .id = "gemini", .api = "openai",
-    .rate_in = 16000, .rate_out = 24000, .auth = GEMINI_AUTH, .tools = TOOLS_GEMINI, .address = address, .hello = hello, .audio = audio, .text = text, .event = event, .told = told };
+    .rate_in = 16000, .rate_out = 24000, .auth = GEMINI_AUTH, .tools = TOOLS_GEMINI, .address = address, .hello = hello, .audio = audio, .text = text, .now = now, .event = event, .told = told };

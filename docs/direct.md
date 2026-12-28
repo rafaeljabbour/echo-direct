@@ -461,7 +461,7 @@ The Echo says why, and the AI page keeps the reason. Or ask: "What is not workin
 | What the Echo says by itself, such as "your timer is done", without names | your usual AI, [to translate it](#in-your-language) | once for a language other than English |
 | The answer, and the names of timers, alarms and reminders | the service for speaking | when they are said |
 | Four sentences of the Echo's own, without names: why it cannot answer | the service for speaking. Their sound stays on the Echo | once for a voice and a language, while nobody talks |
-| **All the sound of the room** | the provider of a [live conversation](#live-conversations) | while it runs |
+| **All the sound of the room**, and how the speaker is, as with a question | the provider of a [live conversation](#live-conversations) | while it runs |
 | The town asked for, and the two letters of your language | Open-Meteo | the weather |
 | Search words and the addresses of pages | Exa | web search |
 | Search words, your country, the station you start | Radio Browser. The station sees your internet address | radio |

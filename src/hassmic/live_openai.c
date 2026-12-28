@@ -57,12 +57,14 @@ static void not_asked(const char *id, int busy)
     else if (strcmp(id, ASK_HELD)) wanted = 1;
     pthread_mutex_unlock(&lock);
 }
-static void text(const char *words)
+static void message(const char *role, const char *words)
 {
     struct buf b = { 0 };
-    puts_(&b, "{\"type\":\"conversation.item.create\",\"item\":{\"type\":\"message\",\"role\":\"user\",\"content\":[{\"type\":\"input_text\",\"text\":"); put_json(&b, words); puts_(&b, "}]}}");
-    live_send(&b); answer();
+    putf(&b, "{\"type\":\"conversation.item.create\",\"item\":{\"type\":\"message\",\"role\":\"%s\",\"content\":[{\"type\":\"input_text\",\"text\":", role); put_json(&b, words); puts_(&b, "}]}}");
+    live_send(&b);
 }
+static void text(const char *words) { message("user", words); answer(); }
+static int now(const char *state) { message("system", state); return 1; }     /* (at any time: it breaks off nothing) */
 
 static void talked_over(void)
 {
@@ -132,4 +134,4 @@ static void told(const struct live_told *t, int n)
 }
 
 const struct live_service live_openai = { .id = "openai", .api = "openai",
-    .rate_in = 24000, .rate_out = 24000, .auth = OPENAI_AUTH, .tools = TOOLS_OPENAI, .address = openai_address, .hello = hello, .audio = audio, .text = text, .event = event, .told = told };
+    .rate_in = 24000, .rate_out = 24000, .auth = OPENAI_AUTH, .tools = TOOLS_OPENAI, .address = openai_address, .hello = hello, .audio = audio, .text = text, .now = now, .event = event, .told = told };

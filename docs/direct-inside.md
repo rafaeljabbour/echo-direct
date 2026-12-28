@@ -58,7 +58,7 @@ while the voice speaks. A server that answers at once although a stream was aske
 
 **How the speaker is, with each question.** An AI believes its own older words more than its instructions: after somebody had turned the volume by hand, "set it to 30" was answered "it is already at 30". So the question that is asked now, and no later one,
 has a second part after the user's words: "(The speaker as of now: volume 70 percent, nothing plays.)" (`tools_now()`, `direct_tools.c`). It asks each part that has a state for a few words, never a name from outside; a new one adds its own there. It is made once for a question and stays the
-same through its tools' rounds. A service whose messages are one string (`words` in `ai.h` is not set) gets it on a new line. A live conversation gets its instructions once, so it does not have this.
+same through its tools' rounds. A service whose messages are one string (`words` in `ai.h` is not set) gets it on a new line. A live conversation, whose questions are sound, is told when it begins and whenever it changes ([Live conversations inside](live.md#how-the-speaker-is)).
 
 **Done, and said, in one request.** An AI that uses a tool is asked again with what came of it, and that second request was a good part of the wait. A tool that only does something (`says` in the list of
 [`direct_tools.c`](../src/hassmic/direct_tools.c)) has one more argument for a question's AI, `answer`: what to say once it is done, empty where the AI cannot know it yet (it has to write one: an argument that may be left out was). The tool runs first. Where it did just what it was asked, and tells

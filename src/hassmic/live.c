@@ -4,7 +4,7 @@
  * messages are the provider's file's (struct live_service).
  *
  * Threads: live_talk connects on its caller's.  Then there are four until the end: `reader` (the connection), `sender`
- * (the microphone), `hands` (the tools) and `owner`, which feeds the speaker, watches the clock and cleans up.
+ * (the microphone, and how the speaker is), `hands` (the tools) and `owner`, which feeds the speaker, watches the clock and cleans up.
  * Lock: `mu`, after core_lock or call.c's tx_mu, and nothing is taken or waited for under it but its own conditions. */
 #include "live.h"
 #include "direct_own.h"
@@ -40,6 +40,7 @@ static const struct live_service *const services[] = { &live_gemini, &live_opena
 #define QUIET_MS 20000                      /* nobody says anything */
 #define LONGEST_MS (10 * 60 * 1000)
 #define WORDS_MS 600                        /* no more words for so long: the user has said them all */
+#define LOOK_MS 500                         /* how the speaker is: so often it is looked whether that changed */
 #define JOBS 16                             /* tools waiting to run; what is asked for beyond them is refused */
 #define REFUSED 256                         /* ...so many of them wait to be told so, and still more get no answer */
 
@@ -64,6 +65,7 @@ static struct {
     char said[3000]; int voiced, cut; unsigned part_of; size_t said_at; long long part, part_in;     /* what the AI says: see live_said */
     char words[400]; long long words_at; int words_new, words_done;      /* what the user said; not looked at yet; the AI answers it already */
     int leaving, bye; long long leave_by;
+    struct buf now; long long look_at;                  /* how the speaker is, as the service was told last; when to look again: see tell_now */
     struct mcp_lent *lent; int home;                    /* the connected services' tools as it was given them, NULL none; its service is at home */
     struct job *job; int jobs, given, busy; volatile int job_stop;     /* given: how many of them may run, whole batches */
 } s;
@@ -402,6 +404,17 @@ static int send_pcm(const int16_t *pcm, size_t n)
     s.sv->audio(&b, b64);
     return live_send(&b);
 }
+/* An AI goes by its own words of before, and people use the buttons as well: how the speaker is, to begin with and whenever that is
+ * something else.  Not while a tool runs, which may be changing it.  live_talk's, then the sender's */
+static void tell_now(void)
+{
+    struct buf b = { 0 }; const long long at = tls_now_ms();
+    pthread_mutex_lock(&mu); const int not = !s.sv->now || at < s.look_at || s.jobs || s.busy || s.stop; pthread_mutex_unlock(&mu);
+    if (not) return;
+    s.look_at = at + LOOK_MS; tools_now(&b);
+    if (b.bad || (s.now.p && !strcmp(b.p, s.now.p)) || !s.sv->now(b.p)) { buf_free(&b); return; }
+    buf_free(&s.now); s.now = b;
+}
 static void *sender(void *arg)
 {
     int16_t piece[PIECE]; (void)arg;
@@ -413,6 +426,7 @@ static void *sender(void *arg)
         if (!stop) { s.mic_at = (s.mic_at + PIECE) % MIC_MAX; s.mic_n -= PIECE; }
         pthread_mutex_unlock(&mu);
         if (stop || send_pcm(piece, PIECE)) return NULL;
+        tell_now();
     }
 }
 /* call.c's sending thread, its tx_mu held: a frame of the microphone.  ARG: which conversation (one may come after the end) */
@@ -545,7 +559,7 @@ static void watch(int plays)
 static void reset(void)                     /* mu held: no conversation */
 {
     for (int i = 0; i < s.jobs; i++) free(s.job[i].args);
-    free(s.job); free(s.mic); free(s.lent); play_clear();
+    free(s.job); free(s.mic); free(s.lent); buf_free(&s.now); play_clear();
     for (int i = 0; i < LIVE_TURNS; i++) buf_free(&s.turn[i].did);
     int id = s.id; memset(&s, 0, sizeof s); s.id = id;
     pthread_cond_broadcast(&moved);
@@ -657,6 +671,7 @@ int live_talk(const struct live_ask *a, const volatile int *stop, struct fault *
     if (take(a, 0, f)) return -1;
     if (stop_is(stop)) live_cancel();
     if (reach(a, f)) return give_back(f);
+    tell_now();
     if (a->first) {
         pthread_mutex_lock(&mu); struct turn *said = turn_new(""); add(said->q, sizeof said->q, a->first, strlen(a->first)); pthread_mutex_unlock(&mu);
         s.sv->text(a->first);

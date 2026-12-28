@@ -2,6 +2,11 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-28 — From echo-dot-assist without a PC
+
+- **An Echo that runs the original changes over on its own settings page**, and Home Assistant installs it: [three steps](docs/start.md#from-echo-dot-assist). Tried with a pretend Echo on the original's software and our real release at GitHub, not on a real Echo.
+- Once changed over, the page no longer warns about a server and a key of your own when they are this project's.
+
 ## 2026-12-28 — The night the clocks go back
 
 - **A repeating reminder or alarm comes when the clock first shows its time.** That night an hour comes twice, and it could wait for the second one, an hour late. As in a calendar, it does not come again in the repeated hour.

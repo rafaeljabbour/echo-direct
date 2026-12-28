@@ -85,7 +85,7 @@ Several people [have the C78MP8 running](https://github.com/Gamer92000/echo-dot-
    start the agent anew and say "Alexa, what are my agents doing?"
 
 **Next: [the first day](docs/start.md)**, with updates and [going back to Alexa](docs/start.md#going-back). Is your Echo unlocked already? You can also set it up
-[from Windows](docs/WINDOWS.md). Does it run echo-dot-assist? Then it needs [no cable](docs/start.md#from-echo-dot-assist).
+[from Windows](docs/WINDOWS.md). Does it run echo-dot-assist? Then it needs [no cable and no PC](docs/start.md#from-echo-dot-assist).
 
 ## What you can say
 

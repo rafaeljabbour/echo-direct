@@ -161,8 +161,13 @@ static void read_file(struct sources *s)
         }
     }
     fclose(f);
-    /* a key or no check only for a server of the owner's (sources_parse's rule; a file edited by hand the same) */
-    for (int w = 0; w < SRC_N; w++) if (!s->s[w].url[0]) s->s[w].has_key = s->s[w].unchecked = 0;
+    /* The address of this build's own project is no server of the owner's: a fork's software reads it so once it came
+     * in by the original's page.  And a key or no check only for a server of the owner's (sources_parse's rule; a file
+     * edited by hand the same) */
+    for (int w = 0; w < SRC_N; w++) {
+        if (!strcasecmp(s->s[w].url, sources_default(w))) s->s[w].url[0] = 0;
+        if (!s->s[w].url[0]) s->s[w].has_key = s->s[w].unchecked = 0;
+    }
 }
 
 static int write_file(const struct sources *s)

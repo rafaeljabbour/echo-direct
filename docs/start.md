@@ -43,8 +43,21 @@ curl -fsSL https://raw.githubusercontent.com/rafaeljabbour/echo-direct/main/inst
 
 ### From echo-dot-assist
 
-No unlock and no cable: run the [update command](#updates) on the PC you set the Echo up from. It finds the key in `~/echo-dot-assist` (elsewhere: put `ECHO_DOT_ASSIST_DIR=/your/folder` before `bash`).
-Your settings stay. Home Assistant goes on answering until you add an AI on the **AI** page and press **Answer directly…**.
+No unlock, no cable and no PC. Your settings stay, and Home Assistant goes on answering until you add an AI on the **AI** page and press **Answer directly…**.
+
+1. On the Echo's settings page, search for **Where software comes from**. At **Updates** press **Change…** and enter:
+
+   | | |
+   |---|---|
+   | Repository | `https://github.com/rafaeljabbour/echo-direct` |
+   | Your signing key | `95d230b71d99df04ddcacbd2711bc6633da3cf1289e09c215c9a33a42e6b2250` |
+
+2. Press **Save**, then **Trust it**, then the action button on the Echo. The page now warns in red: from here on our key can install software on your Echo. It is [this one](../keys/release.pub).
+3. Set **Online updates** to **Release** and install the update in Home Assistant. Is none offered? Then your Echo runs something newer than our last release: wait for the next one, or
+   take the way below.
+
+Without Home Assistant, or with an older version that has no such setting: run the [update command](#updates) on the PC you set the Echo up from. It finds the key in `~/echo-dot-assist`
+(elsewhere: put `ECHO_DOT_ASSIST_DIR=/your/folder` before `bash`).
 
 To go back to the original, run `DEVICE=<model> scripts/ota-push.sh <the Echo's address>` in your old folder (the model's short name:
 `radar`, `donut`).

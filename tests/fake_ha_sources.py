@@ -131,7 +131,7 @@ async def main():
         other = Browser(WEB)                            # (before any wait: one withdrawn keeps logins back for its time)
         check(other.login_with_button(proc, busy_secs=20), "a second browser logged in")
         src = lambda: page.state()["sources"]
-        s = src()
+        s = src0 = src()
         check(s["level"] == 0 and s["updates"]["url"] == "" and s["updates"]["default"].startswith("https://github.com/") and s["plugins"]["default"] == project_index.base,
               f"the project's both by default, level 0: {s}")
 
@@ -260,6 +260,14 @@ async def main():
         r = post(page, "updates_url=\nupdates_unchecked=0\n")
         check(r.get("sources") == "applied" and src()["level"] == 0 and not os.path.exists(ownk), f"back to the project's at once, own key gone: {r}")
         check(await wait_for(lambda: rootlog.count("forgot") >= 2 and not os.path.exists(os.path.join(tmp, "page-update.pub"))), "root's key taken away")
+
+        # a fork's software that came in by the original's page finds its own address and key saved: the project's own
+        proc.terminate(); proc.wait()
+        open(os.path.join(state, "sources"), "w").write(f"updates_url {src0['updates']['default']}\nupdates_key {mine}\n")
+        open(os.path.join(tmp, "page-update.pub"), "wb").write(bytes.fromhex(mine))
+        proc = start(); wait_port(PORT, WEB); s = src()
+        check(s["level"] == 0 and not s["updates"]["url"] and not s["updates"]["key"], f"this build's own address saved as the owner's: level 0, no key {s['updates']}")
+        check(await wait_for(lambda: not os.path.exists(os.path.join(tmp, "page-update.pub"))), "root told to forget that key")
 
         # the plugin index: a site of the owner's restarts hassmic and forgets the old one's floors
         page.set(plugins="on")

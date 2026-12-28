@@ -202,6 +202,10 @@ def scenes(way):
             yield "a model that refuses an effort is asked without, the next time at once, and keeps its tools"
             e.conf["routes"][0]["model"] = "m2"; e.configure(); _, _, asked = e.ask("Hello?"); assert [way.effort(r) for r in asked] == [usual], asked
             yield "another model is asked as usual"
+            if way is Messages:
+                e.conf["routes"][0].update(model="m3", effort="none"); e.configure(); _, _, asked = e.ask("Hello?"); assert [r.get("thinking") for r in asked] == [{"type": "disabled"}] and "output_config" not in asked[0], asked
+                _, said, asked = e.ask("Hello?", (400, {"error": {"type": "invalid_request_error", "message": "thinking.type: disabled is not supported by this model"}})); assert said == "Fine." and "thinking" not in asked[1] and way.tools(asked[1]), asked
+                yield "no thinking where the effort is none, and a model that always thinks is asked without that word"
         finally: e.stop()
     def gone(port):
         e = One(port, way, model="sun-4-large"); has = ["sun-6-large", "sun-6-large-pics", "sun-7-mini", "sun-5-large"]; own = way is Responses; tried = lambda: e.page()["routes"][0]

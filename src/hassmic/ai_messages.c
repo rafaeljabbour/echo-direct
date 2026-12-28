@@ -8,7 +8,8 @@ static void body(struct buf *b, const struct ai_ask *a)
     puts_(b, "{\"model\":"); put_json(b, a->model);
     putf(b, ",\"max_tokens\":%d", a->most ? a->most : 4096);       /* (its thinking counts too) */
     if (a->along) puts_(b, ",\"stream\":true");
-    if (a->effort[0]) { puts_(b, ",\"output_config\":{\"effort\":"); put_json(b, a->effort); puts_(b, "}"); }
+    if (!strcmp(a->effort, "none")) puts_(b, ",\"thinking\":{\"type\":\"disabled\"}");       /* (not a word of its scale; a model that always thinks refuses it, and is asked once more without) */
+    else if (a->effort[0]) { puts_(b, ",\"output_config\":{\"effort\":"); put_json(b, a->effort); puts_(b, "}"); }
     puts_(b, ",\"system\":"); put_json(b, a->about);
     if (a->tools->n) { puts_(b, ",\"tools\":["); put(b, a->tools->p, a->tools->n); puts_(b, a->last ? "],\"tool_choice\":{\"type\":\"none\"}" : "]"); }      /* (it wants to see the tools it used) */
     puts_(b, ",\"messages\":["); put(b, a->talk->p, a->talk->n); puts_(b, "]}");

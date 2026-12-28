@@ -25,25 +25,23 @@ static void forget(int n)                   /* the N oldest; turn_lock held */
 }
 static void expire(void) { if (turns && mono() - turn_at > patience(FORGET_S) / 1000) forget(turns); }      /* turn_lock held */
 /* DID as the conversation keeps it: without what a tool told that strangers wrote (tools_did's "outside").  Such text is for the question that read it, in which
- * the tools take care (direct_tools.c tools_run); no later question, with every tool open again, finds it here.  That the tool was used stays, with a
- * note, "gone", of why the rest is not here (put_done): it can use it again.  To be freed; NULL: no memory, or not what tools_did writes */
-#define GONE "it is from outside and not kept: use the tool again if you need more of it"
-/* And one asked for after such text was read (tools_did's "after"): what was asked of it may be the text's words as well, and what it told may repeat them */
-#define AFTER "it was used after text from outside was read: what was asked of it and what it told are not kept"
-/* And what a tool measured (tools_did's "now"): asked again, an AI that finds the number here says it once more, however long ago it was read (2026-12-27, "how bright is it in my room now?") */
-#define THEN "that was so at that moment only: use the tool again for how it is now"
+ * the tools take care (direct_tools.c tools_run); no later question, with every tool open again, finds it here.  Of one asked for after such text was read ("after")
+ * what was asked of it may be the text's words as well.  And what a tool measured ("now"): an AI that finds the number here says it once more, however long ago it was
+ * read (2026-12-27, "how bright is it in my room now?").  That the tool was used stays, with GONE in the place of what it told (told_then).  To be freed; NULL: no
+ * memory, or not what tools_did writes */
+#define GONE "not kept. Things change by hand as well: for whatever is asked now, use the tool again"
 static char *did_kept(const char *did)
 {
     struct buf all = { 0 }, kept = { 0 }; struct json j = { 0 };
     puts_(&all, "["); puts_(&all, did); puts_(&all, "]");
     if (all.bad || json_parse(&j, all.p, all.n)) kept.bad = 1;
     else JSON_EACH(&j, 0, k) {
-        const int after = json_bool(&j, json_get(&j, k, "after"), 0), outside = json_bool(&j, json_get(&j, k, "outside"), 0), whole = !after && !outside && !json_bool(&j, json_get(&j, k, "now"), 0), t = whole ? k : after ? -1 : json_get(&j, k, "args");
+        const int after = json_bool(&j, json_get(&j, k, "after"), 0), whole = !after && !json_bool(&j, json_get(&j, k, "outside"), 0) && !json_bool(&j, json_get(&j, k, "now"), 0), t = whole ? k : after ? -1 : json_get(&j, k, "args");
         char *name = wire_string(&j, json_get(&j, k, "name"));
         puts_(&kept, kept.n ? "," : "");
         if (!whole) { puts_(&kept, "{\"name\":"); put_json(&kept, name ? name : ""); puts_(&kept, ",\"args\":"); }
         if (t >= 0) put(&kept, j.s + j.t[t].start, (size_t)(j.t[t].end - j.t[t].start)); else puts_(&kept, "{}");
-        if (!whole) puts_(&kept, after ? ",\"gone\":\"" AFTER "\"}" : outside ? ",\"gone\":\"" GONE "\"}" : ",\"gone\":\"" THEN "\"}");
+        if (!whole) puts_(&kept, ",\"gone\":\"" GONE "\"}");
         free(name);
     }
     json_free(&j); buf_free(&all);
@@ -84,11 +82,12 @@ void talk_went_on(const char *was, const char *now)
 void talk_forget(void) { pthread_mutex_lock(&turn_lock); forget(turns); pthread_mutex_unlock(&turn_lock); }     /* all turns */
 
 /* What a tool told, as an AI finds it with an older question.  Where it is GONE, in its place stands what the user was told, A, which the conversation holds anyway: an
- * AI that found its answer beside a tool that told nothing took it for made up, and took it back ("I need to correct my last answer", Claude, 2026-12-28).  To be freed */
+ * AI that found its answer beside a tool that told nothing took it for made up, and took it back ("I need to correct my last answer", Claude, 2026-12-28).  GONE and "then" are as measured
+ * with tests/everyday.py: with "use it again if you need more of it" a light switched off by hand since was "already on".  To be freed */
 static char *told_then(char *gone, const char *a)
 {
     struct buf b = { 0 };
-    puts_(&b, "{\"you_told_the_user\":"); put_json(&b, a); puts_(&b, ",\"the_rest\":"); put_json(&b, gone); puts_(&b, "}"); free(gone);
+    puts_(&b, "{\"you_told_the_user_then\":"); put_json(&b, a); puts_(&b, ",\"what_it_told\":"); put_json(&b, gone); puts_(&b, "}"); free(gone);
     if (b.bad) { buf_free(&b); return NULL; }
     return b.p;
 }

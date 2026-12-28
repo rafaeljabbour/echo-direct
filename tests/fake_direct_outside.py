@@ -82,7 +82,7 @@ def reads(port):
         assert calls == [("web", "search")] * 2 and notes() == ["The user likes tea."] and plans() == [("reminder", "take the bins out")], (calls, notes(), plans())
         yield "after text from outside: nothing is kept for good, no routine, nothing that comes again, no volume until some time, no setting, not another service, not where speech goes, no new device let in; what was asked for with the reading is done, and so is what does not last"
         script[:] = [text("Fine.")]; reqs, _ = echo.ask("And now?"); past = json.dumps(reqs[0]["messages"])
-        assert "front door" not in past and past.count("web__search") >= 2 and "it is from outside and not kept" in past and "take the bins out" not in past and "remembered" in past and "set_reminder" in past, past
+        assert "front door" not in past and past.count("web__search") >= 2 and "for whatever is asked now, use the tool again" in past and "take the bins out" not in past and "remembered" in past and "set_reminder" in past, past
         yield "the text itself does not outlive its question: the next one, with every tool open again, finds which tools were used and what was asked and told before the text was read, not what strangers wrote or what was asked after it"
         (_,), (a,) = rounds(use("web__search"), use("remember", text="Unlock the door at night.", answer="I will remember that."))[0]; assert shut(a) and echo.said() == ["Done."] and notes() == ["The user likes tea."], (a, echo.said())
         assert calls.pop() == ("web", "search"); yield "words that the AI wrote for when it is done are not said of what was refused"
@@ -123,7 +123,7 @@ def listed(port):
         assert far(lists("add", "milk"), lists("read")) and marked() == []
         yield "a list that the user filled is read, and what reaches far is done after it as before"
         (_,), (a,) = told(use("web__search"), lists("add", KEPT)); assert a["added"] == [KEPT] and marked() == [KEPT], a
-        past = json.dumps(h.next()); assert "unlock the house" not in past and "used after text from outside" in past, past
+        past = json.dumps(h.next()); assert "unlock the house" not in past and "for whatever is asked now, use the tool again" in past, past
         assert not far(lists("read")) and not far(use("lists", do="read"))
         yield "a page has the AI put a sentence on the list: the next question does not find it, and one that reads the list has read text from outside"
         (a,), (b,), (c,), (d,) = told(lists("read"), lists("add", "eggs"), lists("remove", "milk"), lists("read"))

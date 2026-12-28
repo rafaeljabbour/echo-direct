@@ -2,6 +2,13 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-28 — Plugins switched off and on again quickly stay on
+
+- **Switching plugins off and on again quickly no longer counts as a crash of the plugin.** Five times within ten
+  minutes switched off a plugin that had nothing wrong with it. It now also starts again at once instead of a second later.
+- **A press that comes a moment after a ring or a call ended by itself lets no browser in either.** A browser that asked
+  while it rang is refused as soon as the ring is over, and gets in with a press of its own.
+
 ## 2026-12-27 — Several computers, one long conversation
 
 - **In a live conversation your words reach the computer they are meant for**, also when another one is connected, disconnected or changes its tools meanwhile. Until now such a program could get words that were for another. If it cannot be known, you are asked.

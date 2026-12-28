@@ -50,7 +50,8 @@
  *   Limits: someone who can change traffic (not only read it) can change the page itself, as with any plain HTTP
  *   page; and the Echo's public key comes from GET /api/hello unsigned.
  *
- * The page may come from another Echo: answers allow any origin (CORS), as the signature, not a cookie, is what counts.
+ * The page may come from another Echo: answers allow any origin (CORS), as the signature, not a cookie, is what counts;
+ * the page's own files are for its own pages only (respond_file).
  * What /api/hello says without one goes by who asks (hello_for).
  */
 #include "web.h"
@@ -194,6 +195,7 @@ static long long hold_saved;
  * with no lock, by a thread that holds improv.c's; taken under lk by whoever looks at the waits next (phone_over) */
 static atomic_llong phone_off;
 static long long phone_until;       /* lk: the strangers_from the last such end asked for (hold_save: written with time to spare) */
+static atomic_llong rang_off;       /* a ring or a call at the Echo ended (web_rang): when, 0 none or taken; as phone_off */
 static atomic_int expiry_runs;      /* hold_cv is there to be signalled */
 #define NOTE_ARMS 3
 static long long note_arms[NOTE_ARMS];
@@ -394,7 +396,9 @@ static int voucher(uint8_t out[16], const uint8_t target[32], const uint8_t brow
  *    the note's "keep", "run anyway"'s cancel, a revoke of the browser that armed
  *    it).  A login, which has no signed word, also ends when
  *    another browser that is not approved asks (it turns contested: armed for nobody, below), by a press a
- *    phone's setup has a claim to, and with a phone's wait that showed beside it (Improv, below).  No request puts another wait in an armed one's place: whoever
+ *    phone's setup has a claim to, with a phone's wait that showed beside it (Improv, below), and by the press that
+ *    ends a timer's or an alarm's ring or a call, or with that ring or call when it ends without one (web_approve's
+ *    `elsewhere`, rang_over).  No request puts another wait in an armed one's place: whoever
  *    asks while one is armed is told "busy" or "contested", and is not armed.
  *  I2, the press is for who armed it.  A press lets browser K in only while K's login is armed.  And K's login is
  *    armed at a time t only when every wait W that was armed before, other than K's own login that ran out, is
@@ -630,9 +634,23 @@ static void phone_over(long long now)
     }
 }
 
+/* lk held: a ring or a call at the Echo ended since anyone looked (web_rang).  A login armed before that end is over:
+ * whoever is on his way to the Echo may be coming for what rang, and the press was the login's as soon as the ring
+ * was silent, which for a timer that rings out is a known second.  One armed after the end is not touched, and with
+ * none armed nobody is held back: a timer's end is no wait of this page's */
+static void rang_over(long long now)
+{
+    long long t = atomic_exchange(&rang_off, 0);
+    if (!t || login.state != 1 || login.kind != W_LOGIN || login.at > t) return;
+    login.state = 3; login.end = now; login.why = "busy"; wait_over(t, 1, NULL);
+    fprintf(stderr, "web: what rang at the Echo beside the login (%s) is over: the login is ended, a press now is not its\n", login.label);
+    if (hooks->attention) hooks->attention(0);
+}
+
 static void login_expire(long long now)     /* lk held; first in everything that looks at the waits */
 {
     phone_over(now);
+    rang_over(now);
     if (login.state == 1 && now - login.at > LOGIN_MS) {
         login.state = 3; login.end = now; login.why = "timeout";
         fprintf(stderr, "web: %s ran out without the button\n", login.kind == W_ADB ? "adb request" : login.kind == W_PLUGIN ? "plugin install" : login.kind == W_NOTE ? "the wait to take a copied plugin's note off"
@@ -666,16 +684,19 @@ int web_approve(int elsewhere)
     phone = improv_waits();
     login_expire(now);
     /* (a contested login, state 4, is not armed: the press is not this page's, r stays 0) */
-    if (elsewhere) {
+    if (elsewhere == 1 || (elsewhere && login.kind == W_LOGIN)) {
         /* The press ends a timer's or an alarm's ring or a call (main.c on_action): that is what whoever pressed came
          * for, whatever waits here, and the ring's own light and sound are over the wait's.  Who is not approved may
          * be the one who made it ring, or knew when it would: in direct mode a program with the /mcp token sets a
          * timer and so does an AI, and an alarm rings at its hour every day.  The press approved the login armed
          * beside the ring, and that browser set everything from then on.  So the login ends as beside a phone's wait
-         * (below): told "busy", its page asks again.  An approved browser's wait stays armed, for a press of its own */
+         * (below): told "busy", its page asks again.  An approved browser's wait stays armed, for a press of its own.
+         * Right after that end (2) only a login is refused: an approved browser's wait gets the press, as it gets the
+         * late press for a login ("A signed ask meanwhile").  Its page says "waiting", and a plugin's install asked
+         * for within 2 s of a call's end took no notice of the owner's press */
         if (login.state == 1 && login.kind == W_LOGIN) {
             login.state = 3; login.end = now; login.why = "busy"; wait_over(now, 1, NULL);
-            fprintf(stderr, "web: the press ended what rang at the Echo: the login (%s) is not approved by it\n", login.label);
+            fprintf(stderr, "web: the press was for what rang at the Echo: the login (%s) is not approved by it\n", login.label);
             if (hooks->attention) hooks->attention(0);
         }
     }
@@ -800,6 +821,13 @@ int web_approve(int elsewhere)
 void web_quiet(void)
 {
     atomic_store(&phone_off, now_ms());
+    if (atomic_load(&expiry_runs)) hold_poke();
+}
+
+/* A ring or a call at the Echo ended (main.c rang_over, core_lock held): the mark for rang_over, as web_quiet's */
+void web_rang(void)
+{
+    atomic_store(&rang_off, now_ms());
     if (atomic_load(&expiry_runs)) hold_poke();
 }
 
@@ -1231,16 +1259,27 @@ static int send_all(int fd, const void *p, size_t n)
     return 0;
 }
 
-static void respond(int fd, int code, const char *type, const char *extra, const void *body, size_t len)
+/* who: which pages may read the answer, header lines */
+static void respond_to(int fd, int code, const char *type, const char *who, const char *extra, const void *body, size_t len)
 {
     char h[1024];
     const char *msg = code == 200 ? "OK" : code == 202 ? "Accepted" : code == 204 ? "No Content" : code == 400 ? "Bad Request" : code == 401 ? "Unauthorized" : code == 403 ? "Forbidden" : code == 405 ? "Method Not Allowed"
                     : code == 404 ? "Not Found" : code == 409 ? "Conflict" : code == 413 ? "Payload Too Large" : code == 503 ? "Service Unavailable" : "Error";
-    int n = snprintf(h, sizeof h, "HTTP/1.1 %d %s\r\nContent-Type: %s\r\nContent-Length: %zu\r\nConnection: close\r\nCache-Control: no-store\r\n"
-                     "Access-Control-Allow-Origin: *\r\nAccess-Control-Allow-Headers: X-HM-Pub, X-HM-Ctr, X-HM-Mac, Content-Type\r\n"
-                     "Access-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Private-Network: true\r\n%s\r\n",
-                     code, msg, type, len, extra ? extra : "");
+    int n = snprintf(h, sizeof h, "HTTP/1.1 %d %s\r\nContent-Type: %s\r\nContent-Length: %zu\r\nConnection: close\r\nCache-Control: no-store\r\n%s%s\r\n",
+                     code, msg, type, len, who, extra ? extra : "");
     if (send_all(fd, h, (size_t)n) == 0 && len) send_all(fd, body, len);
+}
+/* The API: any page's (another Echo's calls it) */
+static void respond(int fd, int code, const char *type, const char *extra, const void *body, size_t len)
+{
+    respond_to(fd, code, type, "Access-Control-Allow-Origin: *\r\nAccess-Control-Allow-Headers: X-HM-Pub, X-HM-Ctr, X-HM-Mac, Content-Type\r\n"
+               "Access-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Private-Network: true\r\n", extra, body, len);
+}
+/* The page's own files: this Echo's page only.  They are public and tell the build as well as a version would, which
+ * hello keeps from other pages; without CORS a <script src> would still run them there, the second header stops that */
+static void respond_file(int fd, const struct web_asset *a)
+{
+    respond_to(fd, 200, a->type, "Cross-Origin-Resource-Policy: same-origin\r\n", "Content-Encoding: gzip\r\n", a->data, a->len);
 }
 
 static void respond_json(int fd, int code, const char *json) { respond(fd, code, "application/json", NULL, json, strlen(json)); }
@@ -1465,10 +1504,10 @@ static int note_save(const char *s, size_t len)
     return e;
 }
 
-/* members: the Echos of our network (for the login page's "through another Echo"; what beacons say anyway).
- * port: the page's own, which it calls the other Echos on; the URL it was opened at may be a reverse proxy's (80, 443) */
 /* Whom the answer is for: any web page; the login page, a page at home, a program; the page once logged in (state_json,
- * which has the members itself) */
+ * which has the members itself).
+ * members: the Echos of our network (for the login page's "through another Echo"; what beacons say anyway).
+ * port: the page's own, which it calls the other Echos on; the URL it was opened at may be a reverse proxy's (80, 443) */
 enum { HELLO_ANY, HELLO_HOME, HELLO_IN };
 static size_t hello_json(char *o, size_t cap, int whom)
 {
@@ -1487,7 +1526,9 @@ static size_t hello_json(char *o, size_t cap, int whom)
 
 /* /api/hello, unsigned.  A browser names the page that asks (Origin) unless it is this Echo's own.  Another Echo's is
  * at a private address or a .local name, which no web site has; behind a proxy or another name it cannot be told from
- * a web site, and gets what a login takes */
+ * a web site, and gets what a login takes.  Not kept out: a web site whose own name is made to lead to the Echo's
+ * address (DNS rebinding).  To the browser that is the Echo's own page, no Origin; only Host would tell, and that is as
+ * foreign on a login page behind a proxy, which needs the note and the members */
 static int hello_for(const struct req *r)
 {
     char h[sizeof r->origin]; struct in_addr a; size_t n;
@@ -4274,7 +4315,7 @@ static void handle(struct conn *c)
     else if (!strcmp(r.method, "GET") && strncmp(r.path, "/api/", 5)) {
         int found = 0;
         for (int i = 0; i < web_nassets; i++) if (!strcmp(web_assets[i].path, r.path)) {
-            respond(fd, 200, web_assets[i].type, "Content-Encoding: gzip\r\n", web_assets[i].data, web_assets[i].len); found = 1; break;
+            respond_file(fd, &web_assets[i]); found = 1; break;
         }
         if (!found) respond_json(fd, 404, "{\"error\":\"not found\"}");
     }

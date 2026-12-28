@@ -77,7 +77,9 @@ The Echo tries a new address before it keeps it:
    Automatic), and the page says why.
 
 Going back to **Automatic** works the same way. The router may then hand out another address; the page finds the
-Echo through your other Echos when it can.
+Echo through your other Echos when it can. It cannot if you opened it under a name of your own (a proxy, your router's
+name for the Echo) or at a VPN's address: look in your router's list then, or in Home Assistant
+under **Web UI address**.
 
 What else to know:
 

@@ -304,10 +304,12 @@ def codex_widest():
 def codex_reviews(j):
     """Whether Codex's own reviewer decides what this PermissionRequest is about.  The hook comes before that one, and its input does not say so; but the session's file has a line
     for the turn, written before the hook is started, with what is in effect: from the config, the command line, an administrator or by default.  A project that is "untrusted" has its user
-    asked all the same.  (rust-v0.180.0: core/src/tools/approvals.rs, session/turn_context.rs, ext/guardian-reviewer/src/routing.rs.)  No such line: a person is asked, as an older Codex does"""
-    turn = {}
+    asked all the same.  (rust-v0.180.0: core/src/tools/approvals.rs, session/turn_context.rs, ext/guardian-reviewer/src/routing.rs.)  No such line: a person is asked, as an older Codex does.
+    The path is what somebody says: a plain file of this computer, for a pipe has no end, and Windows signs in at another computer that a path names"""
+    turn = {}; path = j.get("transcript_path")
+    if not isinstance(path, str) or path.replace("\\", "/").startswith("//") or not os.path.isfile(path): return False
     try:
-        with open(j["transcript_path"], "rb") as f:
+        with open(path, "rb") as f:
             for x in (json.loads(line) for line in f if b'"turn_context"' in line):
                 if x["type"] == "turn_context" and x["payload"]["turn_id"] == j["turn_id"]: turn = x["payload"]
     except (OSError, ValueError, KeyError, TypeError): pass

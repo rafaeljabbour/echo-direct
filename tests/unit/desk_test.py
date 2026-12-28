@@ -595,6 +595,10 @@ def codex_has_its_own_reviewer(r):
     for policy in "on-request", {"granular": {"sandbox_approval": True, "rules": True, "mcp_elicitations": True}}: assert not wants(turn("t1", "user"), turn("t2", "auto_review", policy), said)
     assert not wants(turn("t2", "guardian_subagent")) and wants(turn("t1", "auto_review"), turn("t2", "user"), said) and wants(turn("t2", "auto_review", "untrusted"))
     assert wants(turn("t2", None)) and wants(turn("t1", "auto_review")) and wants(file=None) and wants(file=r.at("none.jsonl"))
+    if hasattr(os, "mkfifo"): os.mkfifo(r.at("pipe")); assert wants(file=r.at("pipe"))      # (opened, it would hang)
+    seen = []; isfile = os.path.isfile; os.path.isfile = lambda p: seen.append(p) or isfile(p)
+    try: assert wants(file=7) and wants(file=r"\\elsewhere\c\x") and wants(file="//elsewhere/c/x") and not [p for p in seen if "elsewhere" in str(p)]
+    finally: os.path.isfile = isfile
 
 
 SCENES = [codex_has_its_own_reviewer, whether_a_voice_may_choose, no_news_of_the_agents, done_is_not_told_but_a_question_is, one_started_by_voice_still_asks, a_wish_that_nobody_can_read, whose_agent_works_there, one_project_alone, an_agent_is_one_entry, who_is_here, another_agent, what_opencode_tells, the_folder_it_is_pasted_in, done_is_of_a_project, a_number_allows, a_task_starts_by_its_number, a_task_for_one_that_works, an_agent_that_went_elsewhere, a_deny_that_comes_too_late, a_worktree_is_its_repository, which_worktree, the_main_folder_is_one_too, names_of_worktrees, one_question_for_all_that_want_the_same, stopped_for_a_reason, what_did_it_say,

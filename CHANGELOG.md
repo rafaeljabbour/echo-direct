@@ -15,6 +15,11 @@ What changed for people using the Echo, newest first. Details and measurements a
 - **Talking live, "set the volume to 30" should set it, also after you turned it by hand.** With Gemini and with OpenAI the AI is now told how the speaker is when the conversation begins, and again when that changes: the volume, whether something plays or rings, and Do not disturb. No names of stations or songs.
 - It is told without being asked anything, so it should not speak up because of it. Gemini would break off its answer for such a message, so there it waits until the answer is over.
 - Tried with pretend services only, not yet with the real ones and not on an Echo.
+## 2026-12-28 — A timer under a long story still rings
+
+- **A timer that ends while the Echo is answering or listening now rings afterwards, for its full time.** Its time ran while the sound waited, so it could run out before it was ever heard: a short timer under a long answer made no sound at all.
+- **Going on talking after a pause no longer costs a request to the AI for nothing.** When the answer begun at the pause wanted to do something, such as set a timer, the AI was asked once more about it, though nobody would hear what it said. Nothing was done then, and nothing is now. The same after the button during a second tool.
+- Tried with a pretend AI and a pretend Echo, not on a real Echo.
 
 ## 2026-12-28 — "The limit is over. The agents in shop and blog have not gone on."
 

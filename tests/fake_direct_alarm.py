@@ -206,7 +206,7 @@ def ring(port):
         yield "turned off by the tool that deletes: the ring ends and the alarm stays, and so does every other; asked for once it is silent, they are gone"
         at = len(e.log()); e.plan((3, 0, "once")); e.until(lambda: "once rings" in e.log()[at:], "the ring"); a = say("Turn off the alarm.", "cancel_timer", number=0, kind="alarm"); assert a["stopped"] and "still_set" not in a and not e.left(), a
         for name, args in (("change_timer", {"kind": "timer", "add_seconds": 300}), ("ringing", {"do": "snooze", "minutes": 5})):
-            at = len(e.log()); e.plan((0, 1, "pasta")); e.until(lambda: "pasta rings" in e.log()[at:], "the ring"); assert not e.left() and e.page()["timers"][0]["rings"]; at = len(e.log())
+            at = len(e.log()); e.plan((0, 1, "pasta")); e.until(lambda: "pasta rings" in e.log()[at:] and not e.left(), "the ring, and the file without the timer"); assert e.page()["timers"][0]["rings"]; at = len(e.log())      # (the file is written just after the line)
             a = say("Five more minutes.", name, **args); t, = e.left(); assert (t["text"], t["total"]) == ("pasta", 300) and 290 < t["due"] - time.time() <= 300, (a, t); silent()
         yield "a timer that rings runs again for so long, by its name"
         rang = lambda *items: (e.plan(*items), e.until(lambda: e.rings() >= at + len(items), "the ring"), e.ask("I'm up."))[2][0][0].now; at = e.rings(); held = "rings, held while the user speaks.)"

@@ -40,7 +40,7 @@ the result of another key, model or address does not count. Beside it is the mod
 A save with `"partial": true` changes only what is in it; an empty one clears. `routes`, `listen` and `speak` come together or not at all. An older page and another Echo send all there is without that word, and what they leave out is cleared. A new plain field of an AI,
 of listening or of speaking is a name in `conf_fields` (`direct_conf.c`) and a row in its form on the page; `direct-page` finds it in the code and saves, reads back and clears it.
 A setting that can be changed by voice, for good or until some time, has words in `settings.c` (`said`, beside the table): that one line gives it to the AIs (`change_setting`)
-and its words to the page. Mark only what does no harm and what a voice can take back. What is on until when is in `state/night`.
+and its words to the page. Beside them is how it is usually: an AI is told with each question when it is not. Mark only what does no harm and what a voice can take back. What is on until when is in `state/night`.
 `state/direct-usage` has this month's questions and seconds of live talk for each AI, counts only, and begins anew with the next month. How well questions were answered is in it too,
 in lines that begin with a word: how many were asked, got no answer and had to wait for the worker; how long the first word took after the user's last, in six classes; and what failed, by part and
 kind; and where that wait usually goes (`took`): the pause until the request counts as over, the words, the AI's first sentence and the voice's first sound, which together are the whole of it, each with
@@ -55,6 +55,10 @@ Responses, and Chat Completions for Gemini, your own server and everybody else. 
 memory and what is done after a refusal are the same for all. A way also reads its service's stream (`part()`): it puts the events together to the same answer that
 would have come at once, so there is one place that decides what an answer means. [`ai_along.c`](../src/hassmic/ai_along.c) does the asking on a thread of its own, so reading goes on
 while the voice speaks. A server that answers at once although a stream was asked for is read as always; one that refuses a stream is asked again without. Which service has which is said once, in [`ai.c`](../src/hassmic/ai.c).
+
+**How the speaker is, with each question.** An AI believes its own older words more than its instructions: after somebody had turned the volume by hand, "set it to 30" was answered "it is already at 30". So the question that is asked now, and no later one,
+has a second part after the user's words: "(The speaker as of now: volume 70 percent, nothing plays.)" (`tools_now()`, `direct_tools.c`). It asks each part that has a state for a few words, never a name from outside; a new one adds its own there. It is made once for a question and stays the
+same through its tools' rounds. A service whose messages are one string (`words` in `ai.h` is not set) gets it on a new line. A live conversation gets its instructions once, so it does not have this.
 
 **Done, and said, in one request.** An AI that uses a tool is asked again with what came of it, and that second request was a good part of the wait. A tool that only does something (`says` in the list of
 [`direct_tools.c`](../src/hassmic/direct_tools.c)) has one more argument for a question's AI, `answer`: what to say once it is done, empty where the AI cannot know it yet (it has to write one: an argument that may be left out was). The tool runs first. Where it did just what it was asked, and tells

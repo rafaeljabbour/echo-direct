@@ -9,6 +9,13 @@ What changed for people using the Echo, newest first. Details and measurements a
 - **`desk work` with only OpenCode connected no longer sets the project up for Claude Code.** It says what is possible there: a task while its agent works, none that starts it.
 - Tried with pretend agents and a pretend Echo, not with a real limit.
 
+## 2026-12-28 — It knows that you turned the volume by hand
+
+- **"Set the volume to 30" sets it, also when you changed it by hand since you last asked.** The AI could answer "it is already at 30", since it went by its own words of before. The same for a radio that you had stopped with the button.
+- **"I'm up" stops the alarm that is ringing.** Until now it could get a "good evening" while the alarm rang on.
+- With every question by voice the AI is now told how the speaker is: how loud, whether music, radio or a podcast plays, whether something rings, and whether Do not disturb is on and until when. No names of stations or songs. It is not kept with the conversation. A live conversation does not have this yet.
+- Tried with the real Claude on a PC, not yet on an Echo.
+
 ## 2026-12-28 — A room with its lights on is not "dim"
 
 - **"How bright is it in my room?" is answered for a home now.** Everything under 100 lux was called dim, and the AI was told that a lit room has 300, as an office has: with all lights on it said "dim", then "lit, though fairly dim". A living room in the evening has 50 to 150.

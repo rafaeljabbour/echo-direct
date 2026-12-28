@@ -21,9 +21,9 @@ int  talk_did_outside(const char *did);     /* DID (tools_did, NULL nothing) has
 void talk_remember(const char *q, const char *did, const char *a, int home);
 void talk_went_on(const char *was, const char *now);        /* the answer WAS of the newest turn that has it went on, and NOW is what was heard of it */
 void talk_forget(void);                     /* all turns */
-/* TALK from its start, for WAY's API: with EARLIER the last turns that an AI at HOME or not may have, then Q, and what was DONE for it already; what was done only
- * where the model takes TOOLS.  Whether there are turns before Q */
-int  begin_talk(struct buf *talk, const struct ai_way *way, int earlier, int home, int tools, const char *q, const struct buf *done);
+/* TALK from its start, for WAY's API: with EARLIER the last turns that an AI at HOME or not may have, then Q with how the speaker is NOW ("" nothing), and what was DONE for it already; what was done only
+ * where the model takes TOOLS.  NOW is for this question alone: no turn keeps it.  Whether there are turns before Q */
+int  begin_talk(struct buf *talk, const struct ai_way *way, int earlier, int home, int tools, const char *q, const char *now, const struct buf *done);
 void put_turns(struct buf *b, int home);    /* the same turns as words for a live conversation's instructions */
 
 void talks_to(const char *title);           /* the AI that somebody speaks with now: it will be the one to look through their words */

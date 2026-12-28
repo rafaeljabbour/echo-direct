@@ -82,4 +82,4 @@ static void told(struct buf *talk, const struct ai_use *u, int n)
 }
 
 const struct ai_way ai_messages = { .path = "/messages", .auth = "x-api-key: %s", .headers = (const char *const[]){ "Content-Type: application/json", CLAUDE_VERSION, 0 },
-    .tools = TOOLS_CLAUDE, .body = body, .read = read_, .part = part, .used = used, .told = told };
+    .tools = TOOLS_CLAUDE, .body = body, .read = read_, .part = part, .words = "text", .used = used, .told = told };

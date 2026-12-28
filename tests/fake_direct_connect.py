@@ -5,7 +5,7 @@ service that is off, slow, or refuses the token, tools no AI would take, and wha
 import array, json, math, os, re, signal, subprocess, sys, tempfile, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from webclient import Browser, microphone, wait, wait_port
+from webclient import Browser, as_said, microphone, wait, wait_port
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PART = int(sys.argv[1]) if len(sys.argv) > 1 else 0        # its two halves run at the same time, each with an Echo of its own
@@ -47,7 +47,7 @@ class Server(BaseHTTPRequestHandler):
         if path.startswith("mcp-"): return self.mcp(path[4:], json.loads(body))
         service, _, path = path.partition("/")
         if path == "audio/transcriptions": names[:] = [v.decode() for v in re.findall(rb'name="context_bias"\r\n\r\n(.*?)\r\n--', body, re.S)]; return self.give(200, {"text": said[0]})
-        seen.append((service, path, body, time.time()))
+        body = as_said(body); seen.append((service, path, body, time.time()))
         if path == "audio/speech": return self.give(200, SPEECH)
         if any(w in json.dumps(json.loads(body).get("tools", [])) for w in refuse): return self.give(400, {"error": {"message": "tools.11.custom.input_schema: JSON schema is invalid"}})
         if script: return self.give(200, script.pop(0))

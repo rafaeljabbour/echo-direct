@@ -95,8 +95,8 @@ static void put_done(struct buf *talk, const struct ai_way *way, const char *did
     if (s.n) { way->used(talk, s.use, s.n); way->told(talk, s.use, s.n); }
     json_free(&j); buf_free(&all); ai_free(&s);
 }
-/* TALK from its start: with EARLIER the last turns that an AI at HOME or not may have, then Q, and what was DONE for it already.  What was done only where the model takes TOOLS.  Whether there are turns before Q */
-int begin_talk(struct buf *talk, const struct ai_way *way, int earlier, int home, int tools, const char *q, const struct buf *done)
+/* TALK from its start: with EARLIER the last turns that an AI at HOME or not may have, then Q with NOW, and what was DONE for it already.  What was done only where the model takes TOOLS.  Whether there are turns before Q */
+int begin_talk(struct buf *talk, const struct ai_way *way, int earlier, int home, int tools, const char *q, const char *now, const struct buf *done)
 {
     talk->n = 0;
     if (earlier) {
@@ -105,7 +105,7 @@ int begin_talk(struct buf *talk, const struct ai_way *way, int earlier, int home
         pthread_mutex_unlock(&turn_lock);
     }
     int before = talk->n != 0;
-    ai_message(talk, "user", q);
+    ai_question(talk, way, q, now);
     if (tools && done->n) put_done(talk, way, done->p, TURNS);
     return before;
 }

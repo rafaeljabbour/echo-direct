@@ -5,7 +5,7 @@ and the settings page's side of it (/api/direct)."""
 import array, json, math, os, signal, subprocess, sys, tempfile, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from webclient import Browser, microphone, req, wait, wait_port
+from webclient import Browser, as_said, microphone, req, wait, wait_port
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PORT, WEB = 26155, 26156
@@ -25,7 +25,7 @@ class Cloud(BaseHTTPRequestHandler):
         self.send_response(200 if calendar[0] else 404); self.send_header("Content-Length", str(len(out))); self.end_headers(); self.wfile.write(out)
 
     def do_POST(self):
-        body = self.rfile.read(int(self.headers["Content-Length"]))
+        body = as_said(self.rfile.read(int(self.headers["Content-Length"])))
         service, _, path = self.path[1:].partition("/")
         seen.append((service, path, dict(self.headers), body))
         code, out = 200, b""

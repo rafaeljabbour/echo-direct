@@ -16,7 +16,7 @@ os.environ["TZ"] = "Europe/Berlin"; time.tzset()
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import fake_direct_live as live, fake_direct_radio as radio
 from fake_direct_faults import BUSY, text, use
-from webclient import Browser, microphone, wait_port
+from webclient import Browser, asked_of, microphone, wait_port
 from aiohttp import web
 
 ROOT = live.ROOT; PORT, ARB, HOUR, DAY = 26900, 26990, 3600, 86400
@@ -95,7 +95,7 @@ class Services:
         body = await req.read()
         if service == "stt": return web.json_response({"text": self.words})
         if service == "tts": self.said.append(json.loads(body)["input"]); self.told_of.update(set(re.findall(r"(?:thing|daily) \d+", self.said[-1]))); return web.Response(body=live.SPEECH)
-        j = json.loads(body); self.asked += 1; out = self.think(j, what == "messages")
+        j = asked_of(body); self.asked += 1; out = self.think(j, what == "messages")
         if what == "messages": return web.json_response(out)
         c = out["content"][0]
         return web.json_response({"choices": [{"message": {"role": "assistant", "content": c.get("text"), **({"tool_calls": [{"id": "c1", "type": "function", "function": {"name": c["name"], "arguments": json.dumps(c["input"])}}]} if c["type"] == "tool_use" else {})}}]})

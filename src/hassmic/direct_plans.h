@@ -29,5 +29,7 @@ int  plans_ring(int minutes, time_t *then);         /* all that rings here stops
  * was asked for (direct_call.h as_asked); *AWHILE: it was a length of time.  NULL, or why not.  plans_when: a time as the AIs are told it */
 const char *plans_until(const struct json *j, int a, time_t *until, int *awhile, int *asked);
 void plans_when(struct buf *b, time_t t);
+void plans_clock(struct buf *b, time_t t);          /* the same in a sentence: "08:00", with its day where that is not within a day */
+void plans_tell(struct buf *b);                     /* what rings now, in a few words without a name (direct_tools.h tools_now): what the tool "ringing" is for */
 void plans_now(struct buf *b);                      /* "It is Friday, 25 December 2026, 15:12 (EST)." */
 #endif

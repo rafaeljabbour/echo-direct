@@ -449,6 +449,13 @@ int radio_now(struct buf *b)
     return 1;
 }
 
+int radio_tell(struct buf *b)
+{
+    struct player_now now; player_now(&now);
+    if (now.on && !now.of->wakes) puts_(b, podcast_on(&now) ? ", a podcast or audiobook plays" : station_on(&now) ? ", the radio plays" : ", a sound to sleep by plays");
+    return now.on;
+}
+
 /* ---------------------------------------------------------------- an alarm's */
 
 const char *radio_find(const char *words, const struct limit *l, struct tune *s)

@@ -24,7 +24,7 @@ def noticed(port):
         yield "on as it comes; switched off, nobody looks"
         script[:] = [keep(("The user lives in Vaughan.", 0), ("The user eats no fish.", 0)), text("done")]
         asked, _ = echo.ask("I live in Vaughan and I hate fish."); assert not learns(asked[0])
-        first = echo.until(looks, "a look at what was said")[0]; assert first["messages"][-1]["content"] == "- I live in Vaughan and I hate fish.\n" and tools(first) == ["notice"] and "Anna" in about(first) and "Fine." not in json.dumps(first["messages"]), first
+        first = echo.until(looks, "a look at what was said")[0]; assert first["messages"][-1]["content"] == "- I live in Vaughan and I hate fish.\n" and tools(first) == ["notice"] and "Anna" in about(first) and "Fine." not in json.dumps(first["messages"]) and asked[0].now and not first.now, first
         echo.until(lambda: len(notes()) == 3, "both facts"); assert notes()[1:] == [(2, "The user lives in Vaughan.", True), (3, "The user eats no fish.", True)], notes()
         time.sleep(7); assert len(looks()) == 2 and len(echo.said()) == 1, "looked twice, or said something of it"
         yield "a conversation is over: the AI sees the people's own words alone, and keeps two facts without a sound"

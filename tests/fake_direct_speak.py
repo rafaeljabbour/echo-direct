@@ -7,6 +7,7 @@ import array, asyncio, base64, json, math, os, re, signal, sys, threading, time
 from aiohttp import WSMsgType, web
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from fake_direct_faults import CLOUD, ROOT, Echo, now, play, text, use
+from webclient import asked_of
 
 CATALOG = json.load(open(f"{ROOT}/catalog.json"))["services"]["openai"]; HEARS, SAYS, VOICE = CATALOG["listen"]["model"], CATALOG["speak"]["model"], CATALOG["speak"]["voice"]
 tone = lambda secs, hz=400: array.array("h", (int(6000 * math.sin(2 * math.pi * hz * i / 24000)) for i in range(int(secs * 24000)))).tobytes()
@@ -277,7 +278,7 @@ class Gemini(Service):
     def no(self, status, message): return web.json_response({"error": {"code": status, "message": message, "status": "INVALID_ARGUMENT"}}, status=status)
     async def list(self, req): return web.json_response({"models": [{"name": f"models/{m}", "supportedGenerationMethods": ["generateContent"]} for m in ("gemini-helium", GEMINI["listen"]["model"], GEMINI["speak"]["model"])]})
     async def think(self, req):
-        assert req.headers["Authorization"] == f"Bearer {self.key}"; j = await req.json(); self.echo.seen.append(("asked", "gemini", j, now()))
+        assert req.headers["Authorization"] == f"Bearer {self.key}"; j = asked_of(await req.read()); self.echo.seen.append(("asked", "gemini", j, now()))
         return web.json_response({"choices": [{"message": {"role": "assistant", "content": self.answer}}]})
     async def make(self, req):
         assert req.headers["x-goog-api-key"] == self.key and "Authorization" not in req.headers; model, _, method = req.match_info["what"].partition(":"); j = await req.json(); conf = j.get("generationConfig", {}); [part] = j["contents"][0]["parts"]

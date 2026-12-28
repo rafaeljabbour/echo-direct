@@ -467,6 +467,22 @@ static void speech_service(struct tool_call *c)
     puts_(b, "{\"speech\":"); put_json(b, s); puts_(b, "}");
 }
 
+void tools_now(struct buf *b)
+{
+    pthread_mutex_lock(&core_lock); const int volume = core_volume(); pthread_mutex_unlock(&core_lock);
+    putf(b, "(The speaker as of now: volume %d percent", volume); const size_t silent = b->n;
+    if (!radio_tell(b) && core_music_playing()) puts_(b, ", music plays");
+    plans_tell(b);
+    if (b->n == silent) puts_(b, ", nothing plays");
+    pthread_mutex_lock(&core_lock);
+    for (int i = 0, k = settings_count(); i < k; i++) {
+        const struct setting *s = settings_at(i); char v[48]; if (!settings_unusual(s)) continue;
+        settings_value(s, v, sizeof v); putf(b, ", %s is %s", s->name, v);
+        const time_t end = settings_end(s, NULL, 0); if (end) { puts_(b, " until "); plans_clock(b, end); }
+    }
+    pthread_mutex_unlock(&core_lock);
+    puts_(b, ".)");
+}
 static void speaker_state(struct tool_call *c)
 {
     struct buf *const b = c->b; struct update_state u; char url[64]; update_get(&u); web_url(url, sizeof url);

@@ -279,7 +279,7 @@ enum trouble ask_think_as(int route, const struct names *names, void *arg)
             if (of->about) puts_(&about, of->about); else told_first(&about);
             if (hands && !(no & (NO_TOOLS | NO_HANDS))) mcp_about(&about, stopper);
             if (!(no & NO_TOOLS)) { tools_list(&tools, way->tools, of->who); if (hands && !(no & NO_HANDS)) lent = mcp_list(&tools, way->tools); }
-            past = begin_talk(&talk, way, earlier, home, !(no & NO_TOOLS), q, did);
+            past = begin_talk(&talk, way, earlier, home, !(no & NO_TOOLS), q, of->now ? of->now : "", did);
         }
         const int along = of->tell && !(no & NO_ALONG) && (at->id || !way->mixes || health_tidy(route, -1));
         way->body(&b, &(struct ai_ask){ .model = model, .effort = e, .about = about.p ? about.p : "", .talk = &talk, .tools = &tools, .last = round == ROUNDS, .most = of->most, .along = along });      /* (the last time it says what came of it) */
@@ -332,8 +332,9 @@ enum trouble ask_think_as(int route, const struct names *names, void *arg)
 /* (What was planned is the whole request, kept for its time.  Behind what is spoken of just then, "do it now" would be taken for something left open there) */
 char *ask_think(int route, const char *q, enum tool_user who, struct buf *did, struct telling *tell, struct goes_live *live, enum trouble *why)
 {
-    struct question a = { .q = q, .who = who, .earlier = !(who & FOR_PLANNED), .did = did, .tell = tell };
-    *why = with_names(THINK, route, ask_think_as, &a);
+    struct buf now = { 0 }; if (who & FOR_TURN) tools_now(&now);        /* (once: what it is asked stays the same through all rounds) */
+    struct question a = { .q = q, .now = now.p, .who = who, .earlier = !(who & FOR_PLANNED), .did = did, .tell = tell };
+    *why = with_names(THINK, route, ask_think_as, &a); buf_free(&now);
     if (live) *live = a.live;
     return a.answer;
 }

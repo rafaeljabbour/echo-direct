@@ -34,11 +34,11 @@ extern const char ask_prompt[], ask_always[];       /* what an AI is told when t
 void told_first(struct buf *b);             /* what every AI is told before a question: what always holds, how to talk, what it was asked to remember, the time, the place, the room */
 struct telling;
 /* ROUTE's answer to Q: to be freed, or NULL.  WHO: whose tools it has, 0 none.  EARLIER: the last turns are sent along.  ABOUT: its instructions,
- * NULL what every AI is told.  DID: what it did for it.  TRY_: only to see whether it answers: no tool is run.  MOST:
+ * NULL what every AI is told.  NOW: how the speaker is as Q is asked (tools_now), NULL nothing.  DID: what it did for it.  TRY_: only to see whether it answers: no tool is run.  MOST:
  * only to see how much it reads, so many tokens of an answer are enough.  read: the tokens it says it was sent, 0 unknown.
  * live: its answer is a live conversation instead, and answer is "" (direct_call.h).
  * TELL: it is said while it is written, as far as that is possible; the answer is there in the end all the same */
-struct question { const char *q; enum tool_user who; int earlier; const char *about; struct buf *did; int try_, most; struct telling *tell; struct goes_live live; char *answer; long long read; };
+struct question { const char *q, *now; enum tool_user who; int earlier; const char *about; struct buf *did; int try_, most; struct telling *tell; struct goes_live live; char *answer; long long read; };
 
 enum trouble ask_think_as(int route, const struct names *names, void *arg);        /* for with_names: ARG is a struct question */
 char *ask_think(int route, const char *q, enum tool_user who, struct buf *did, struct telling *tell, struct goes_live *live, enum trouble *why);      /* ROUTE's answer to the user's Q, with its tools: to be freed, or NULL and *WHY.  *LIVE: as in a question; NULL: it has no tool for that */

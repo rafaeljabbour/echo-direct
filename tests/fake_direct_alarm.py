@@ -193,6 +193,11 @@ def ring(port):
             at = len(e.log()); e.plan((0, 1, "pasta")); e.until(lambda: "pasta rings" in e.log()[at:], "the ring"); assert not e.left() and e.page()["timers"][0]["rings"]; at = len(e.log())
             a = say("Five more minutes.", name, **args); t, = e.left(); assert (t["text"], t["total"]) == ("pasta", 300) and 290 < t["due"] - time.time() <= 300, (a, t); silent()
         yield "a timer that rings runs again for so long, by its name"
+        rang = lambda *items: (e.plan(*items), e.until(lambda: e.rings() >= at + len(items), "the ring"), e.ask("I'm up."))[2][0][0].now; at = e.rings(); held = "rings, held while the user speaks.)"
+        [now] = rang((3, 0, "work")); assert now.startswith("(The speaker as of now: volume ") and now.endswith(" percent, an alarm " + held) and "work" not in now, now
+        at = e.rings(); [now] = rang((3, 0, "work"), (0, 0, "pasta"), (0, 0, "eggs")); assert now.endswith(" percent, an alarm rings, a timer " + held), now
+        e.button(); silent(); [now] = e.ask("And now?")[0][0].now; assert now.endswith(" percent, nothing plays.)"), now
+        yield "the AI is told with the question that something rings, and what kind of thing, not its name"
     except BaseException: print(e.log()[-3000:]); raise
     finally: e.proc.kill()
 
@@ -402,7 +407,7 @@ def radio(port):
         assert not [q for q in e.station.asked if "name" in q] and e.main() == 60, e.main(); soft = e.level(); time.sleep(8); assert 0 < soft and e.level() > soft * 1.3, (soft, e.level())
         time.sleep(3.5); assert not e.loud() and not e.ended() and e.station.on == 1 and e.left()[0]["began"], e.loud()
         yield "started again before its time: it rings with the station, softly at first, at an alarm's volume, and the tone is not heard"
-        loud = e.level(); e.words = "Is it raining?"; e.seen.clear(); e.room(True); e.proc.send_signal(signal.SIGUSR1); e.until(lambda: e.level() < loud * 0.5, "quieter while the Echo listens"); e.until(lambda: any(s[0] == "heard" for s in e.seen), "the words"); e.room(False); e.until(e.said, "the answer"); e.until(lambda: e.level() > loud * 0.9, "loud again"); assert not e.ended() and not e.loud()
+        loud = e.level(); e.words = "Is it raining?"; e.seen.clear(); e.room(True); e.proc.send_signal(signal.SIGUSR1); e.until(lambda: e.level() < loud * 0.5, "quieter while the Echo listens"); e.until(lambda: any(s[0] == "heard" for s in e.seen), "the words"); e.room(False); e.until(e.said, "the answer"); [now] = e.asked()[0].now; assert now == "(The speaker as of now: volume 10 percent, an alarm rings, held while the user speaks.)", now; e.until(lambda: e.level() > loud * 0.9, "loud again"); assert not e.ended() and not e.loud()
         yield "a question in between: quieter, and then on"
         n = len(e.log()); e.say("Snooze.", "ringing", do="snooze"); e.until(lambda: not e.station.on, "the station's end"); e.until(lambda: e.main() == 10, "the volume of before"); time.sleep(1); assert not e.loud() and e.left()[0]["snoozed"], e.left()
         t = e.left()[0]; t["snoozed"] = int(time.time()) + 1; e.stop(); e.write("direct-timers.json", json.dumps([t])); e.start(); e.until(lambda: e.station.on == 1 and e.rings() == 2, "it is back"); e.stop(signal.SIGKILL); e.start(); e.until(lambda: e.station.on == 1 and e.rings() == 3, "it plays on after a restart")

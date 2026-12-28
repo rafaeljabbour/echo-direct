@@ -73,7 +73,7 @@ class One(Echo):
         super().__init__(port, lambda service, j: self.script.pop(0) if self.script else way.say("Fine."), lambda at: [{"title": "Ada", "names": [], "key": "K-ada", "model": "m", **({} if way is Responses else {"url": at("ada")}), **way.route, **route}])
     def start(self): self.env["HASSMIC_OPENAI"] = self.at("openai"); super().start()
     def strict(self, service, j):
-        now, was = {"instructions": self.way.about(j), "tools": j.get("tools", []), "conversation": list(self.way.talk(j))}, self.before; self.before = now
+        now, was = {"instructions": self.way.about(j), "tools": j.get("tools", []), "conversation": list(self.way.talk(j)), "how the speaker is": j.now}, self.before; self.before = now
         if was and any(t[0] == "thought" for t in now["conversation"]):
             other = [k for k in now if (now[k][:len(was[k])] if k == "conversation" else now[k]) != was[k]]; self.broke += other
             if other: return 400, {"error": {"type": "invalid_request_error", "message": "messages.1.content.0: Invalid `signature` in `thinking` block. The block is bound to a different conversation."}}
@@ -230,7 +230,28 @@ def scenes(way):
             _, said, _ = e.ask("Tell me a story.", way.cut("")); assert said.startswith("Ada ran out of room"), said
             yield "cut before a word of it: why"
         finally: e.stop()
-    for s in (tools, done, same, words, effort, gone, cut): s.__name__ = f"{way.__name__.lower()}_{s.__name__}"; yield s
+    def now(port):
+        """how the speaker is goes with the question that is asked now, apart from the user's words, and with no later one"""
+        e = One(port, way); word = {Messages: "text", Responses: "input_text"}.get(way); state = lambda what: f"(The speaker as of now: {what}.)"; quiet = {"setting": "do_not_disturb", "to": "on"}
+        def one(words, *script):
+            """what goes with WORDS: the same in every round, as this service takes it"""
+            _, _, asked = e.ask(words, *script); [is_] = asked[0].now; assert all(j.now == [is_] for j in asked), [j.now for j in asked]
+            for j in asked:
+                m = json.loads(j.sent); mine = [x["content"] for x in m.get("messages") or m["input"] if x.get("role") == "user" and "as of now" in json.dumps(x)]
+                assert mine == [[{"type": word, "text": words}, {"type": word, "text": is_}] if word else f"{words}\n{is_}"], mine
+            return is_
+        try:
+            e.page(); e.browser.set(volume=70); assert one("Set the volume to 30 percent.", way.use(("c1", "set_volume", {"how": "to", "amount": 30, "scale": "percent"})), way.say("It is at 30.")) == state("volume 70 percent, nothing plays")
+            assert one("And now?") == state("volume 30 percent, nothing plays"); e.browser.set(volume=65); assert one("Set the volume to 30 percent.") == state("volume 65 percent, nothing plays")
+            yield "the volume, also one that was changed by hand; the same through all rounds of a question, and gone from the next"
+            at = time.localtime(time.time() + 7200); one("Leave me alone.", way.use(("c1", "change_setting", {**quiet, "at": time.strftime("%Y-%m-%dT%H:%M", at)}))); assert one("And now?") == state("volume 65 percent, nothing plays, do_not_disturb is on until " + time.strftime("%H:%M", at))
+            at = time.localtime(time.time() + 3 * 86400); one("Leave me alone.", way.use(("c1", "change_setting", {**quiet, "at": time.strftime("%Y-%m-%dT%H:%M", at)}))); assert one("And now?").endswith("do_not_disturb is on until " + time.strftime("%A %Y-%m-%d %H:%M", at) + ".)")
+            e.browser.set(do_not_disturb="on"); assert one("And now?") == state("volume 65 percent, nothing plays, do_not_disturb is on"); e.browser.set(do_not_disturb="off", wake_sound="on"); assert one("And now?") == state("volume 65 percent, nothing plays")
+            yield "a setting that a voice may change, while it is not as usual, and until when"
+            assert "as of now" not in e.log() + json.dumps(e.said()) and not [f for f in os.listdir(e.state) if f != "log" and os.path.isfile(e.f(f)) and b"as of now" in open(e.f(f), "rb").read()], "it is kept"
+            yield "neither said, nor in the log or a file"
+        finally: e.stop()
+    for s in (tools, done, now, same, words, effort, gone, cut): s.__name__ = f"{way.__name__.lower()}_{s.__name__}"; yield s
 
 
 def thoughts(port):

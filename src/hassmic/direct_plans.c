@@ -475,6 +475,7 @@ const char *plans_until(const struct json *j, int a, time_t *until, int *awhile,
     return NULL;
 }
 void plans_when(struct buf *b, time_t t) { when(b, t); }
+void plans_clock(struct buf *b, time_t t) { struct tm tm; char s[60]; local_time(t, &tm); strftime(s, sizeof s, t - time(NULL) < 86400 ? "%H:%M" : "%A %Y-%m-%d %H:%M", &tm); puts_(b, s); }
 static void set(struct tool_call *c, enum item_kind kind)     /* all that has a time of day */
 {
     const struct json *const j = c->j; const int a = c->a; struct buf *const b = c->b; struct item t = { .kind = kind, .home = kind == ITEM_REMINDER && c->home, .outside = c->after }; const char *why, *silent = NULL; char play[100];
@@ -591,6 +592,19 @@ int plans_ring(int minutes, time_t *again_at)
     if (!minutes) { pthread_mutex_lock(&core_lock); n = core_timers_ringing(NULL, 0); core_alarm_stop("asked to"); pthread_mutex_unlock(&core_lock); }
     pthread_mutex_unlock(&items_lock);
     return n;
+}
+void plans_tell(struct buf *b)
+{
+    unsigned told = 0;
+    pthread_mutex_lock(&items_lock); pthread_mutex_lock(&core_lock);
+    for (int i = 0; i < nitems; i++) {
+        char id[24]; const struct kind *k = &kinds[items[i].kind]; const char *what = k->name ? k->name : k->as; item_id(&items[i], id);
+        if (told & 1u << items[i].kind || !core_rings(id)) continue;
+        told |= 1u << items[i].kind; putf(b, ", %s %s rings", strchr("aeiou", what[0]) ? "an" : "a", what);
+    }
+    if (!told && core_timers_ringing(NULL, 0) > 0) { told = 1; puts_(b, ", something rings"); }     /* (an alert that no voice could say is no item any more) */
+    pthread_mutex_unlock(&core_lock); pthread_mutex_unlock(&items_lock);
+    if (told) puts_(b, ", held while the user speaks");
 }
 void plans_ringing(struct tool_call *c)
 {

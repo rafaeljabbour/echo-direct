@@ -1033,7 +1033,7 @@ know the mark and treats what it is told as before.
 Of a service under **Connections** that is its title alone. Only a program that connected itself with a code, as the coding agents' does, can add names of its own (`_meta` of its tools, `echo-direct/names`). They are cleaned, and at most 100 are sent, every owner in turn.
 A service that hears can take a name for what was said when there was only noise, and what it hears counts as your words: that is why no other service may add any.
 
-**What an AI is told without being asked, and what it can look up:** the note on the settings page (the room) goes to every AI with each question. The timers, alarms, reminders and routines of the whole home, with their
+**What an AI is told without being asked, and what it can look up:** the note on the settings page (the room) goes to every AI with each question. With each one by voice goes how the speaker is just then: its volume, whether music, radio or a podcast plays, whether a timer, an alarm or a reminder rings, and Do not disturb. Never what plays or what a timer is called: such names come from outside or from other people (`direct_tools.c` `tools_now`). It is not kept. The timers, alarms, reminders and routines of the whole home, with their
 names, can be asked for at each paired Echo, by its AIs and on its settings page. The last ten things an Echo said or rang for by itself are kept for a day, in memory only, and told when somebody asks, a routine's with its words, its steps and why one failed: with both marks above,
 but for a timer's name, which every AI may get. **Forget all…** under **Past conversations** empties them, and with those switched off none are kept.
 

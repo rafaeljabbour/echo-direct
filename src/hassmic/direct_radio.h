@@ -8,6 +8,7 @@ void radio_home(char cc[3], char *town, size_t cap);        /* where the Echo is
 void radio_begin(void);                     /* direct mode starts: the player (asleep until a station is asked for) */
 int  radio_names(struct buf *b);            /* what the favourite stations are called (direct_known.h) */
 int  radio_now(struct buf *b);              /* what the player plays, as members of a JSON object; 0: nothing */
+int  radio_tell(struct buf *b);             /* the same in a few words without a name (direct_tools.h tools_now), none for an alarm's: that rings */
 tool_fn radio_tool;                         /* the AIs' tool "radio" (direct_tools.c) */
 /* An alarm's station (direct_plans.c): found by WORDS when the alarm is set, 0 or why not; kept with it as JSON, and read again (1: it is one); played when
  * the alarm rings, for as long as it does and plays (core_ring_music).  radio_wake does not wait, so any lock but the player's may be held */

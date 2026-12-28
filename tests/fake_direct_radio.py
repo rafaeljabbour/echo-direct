@@ -5,17 +5,18 @@ and the way back, a dead station and what plays instead, what cannot be played, 
 found, its newest episode, its place over a question, a stop and a restart, back and forward, older and newer, its end; a book from its first chapter on; stations in HLS and their faults; sounds to sleep by, made on the Echo, and the sleep timer.
 Its parts run side by side, an Echo each; ONLY=voice, music, trouble, refused, page, podcast, shows, odd, book, chapters, bedtime, sounds, hls or speed: that one, ONLY=look: an Echo to look at the
 page's card with, for a minute."""
-import array, email.utils, json, math, os, select, signal, struct, subprocess, sys, tempfile, threading, time, urllib.parse
+import array, email.utils, json, math, os, re, select, signal, struct, subprocess, sys, tempfile, threading, time, urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from webclient import Browser, microphone, req, wait, wait_port
+from webclient import Browser, as_said, asked_of, microphone, req, wait, wait_port
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PARTS = ("voice", "music", "trouble", "refused", "page", "podcast", "shows", "odd", "book", "chapters", "bedtime", "sounds", "hls", "speed", "look"); ONLY = os.environ.get("ONLY", "")
 PORT = 26240 + 2 * PARTS.index(ONLY or "look"); WEB = PORT + 1
 SPEECH = array.array("h", (int(6000 * math.sin(i * 0.1)) for i in range(24000))).tobytes()     # 1 s at 24 kHz
 MP3 = open(f"{ROOT}/testdata/sine440_24k.mp3", "rb").read()                 # 1 s
-seen, said, script, asked, listening, cut = [], [""], {}, [], [], threading.Event()
+seen, said, script, asked, listening, cut = [], [""], {}, [], [], threading.Event(); states = []      # states: how the speaker was, as the AI was told with each question
+def told_now(what): assert states and re.fullmatch(r"\(The speaker as of now: volume \d+ percent, " + what + r"\.\)", states[-1]), (what, states[-1:])
 state_of = {"flaky": 0, "directory": True}
 
 
@@ -116,8 +117,8 @@ class Web(BaseHTTPRequestHandler):
         except OSError: pass
 
     def do_POST(self):                                      # the clouds, as tests/fake_direct.py has them
-        body = self.rfile.read(int(self.headers["Content-Length"])); service, _, path = self.path[1:].partition("/")
-        seen.append((service, path, body))
+        body = self.rfile.read(int(self.headers["Content-Length"])); service, _, path = self.path[1:].partition("/"); raw = asked_of(body) if path == "messages" else None; body = as_said(body)
+        seen.append((service, path, body)); states.extend(raw.now if raw else [])
         out = b""
         if path == "audio/transcriptions": out = json.dumps({"text": said[0]}).encode()
         elif path == "messages": out = json.dumps(script["claude"] if script.get("claude") and not told(body) else {"content": [{"type": "text", "text": "Here you go."}], "stop_reason": "end_turn"}).encode()
@@ -280,12 +281,12 @@ def voice(e):
     time.sleep(1.3); loud = e.level(); assert loud > 1000, loud
     seen.clear(); script.clear(); said[0] = "What time is it?"; open(e.f("play"), "wb").close(); e.p.send_signal(signal.SIGUSR1)
     until(lambda: e.level() < loud * 0.4, "ducked under the request", 6); assert listening == ["cbc"]
-    until(lambda: os.path.getsize(e.f("play")) >= len(SPEECH), "the reply", 15); until(lambda: e.level() > loud * 0.8, "loud again after the reply")
+    until(lambda: os.path.getsize(e.f("play")) >= len(SPEECH), "the reply", 15); until(lambda: e.level() > loud * 0.8, "loud again after the reply"); told_now("the radio plays")
     print("ok   the wake word: quieter while the Echo listens and speaks, then as before")
 
     a = e.tool("Stop the radio.", action="stop"); assert a == {"stopped": True}, a
     until(lambda: not listening, "the connection's end"); assert e.silent(), "it plays on"
-    assert "no radio plays" in e.tool("Stop the radio.", action="stop")["error"]
+    assert "no radio plays" in e.tool("Stop the radio.", action="stop")["error"]; told_now("nothing plays")
     e.p.send_signal(signal.SIGUSR2); until(lambda: listening == ["cbc"], "the button goes on with it"); e.grows()
     e.p.send_signal(signal.SIGUSR2); until(lambda: not listening, "the button stops it"); assert e.silent()
     a = e.tool("Go on.", "music", do="play"); assert a == {"done": True}, a
@@ -310,7 +311,7 @@ def music(e):
 
     with open(e.f("other"), "w") as f: f.write("play")
     until(lambda: not listening, "other music started"); assert e.silent()
-    a = e.tool("Play the radio.", action="play"); assert a["station"] == "Smooth Jazz World", a; until(lambda: open(e.f("other")).read().strip() == "paused", "the other music pauses")
+    a = e.tool("Play the radio.", action="play"); assert a["station"] == "Smooth Jazz World", a; until(lambda: open(e.f("other")).read().strip() == "paused", "the other music pauses"); told_now("music plays")
     print("ok   the newest music wins, both ways; \"play the radio\" is the last station")
 
     a = e.tool("Play Radio Cedille.", action="play", search="radio cedille"); assert "error" in a or a["station"] == "Radio Çédille", a
@@ -406,7 +407,7 @@ def podcast(e):
 
     time.sleep(1); seen.clear(); script.clear(); said[0] = "What time is it?"; open(e.f("play"), "wb").close(); q = len(e.text()); e.p.send_signal(signal.SIGUSR1)
     until(lambda: "audio: radio stream 24000" in e.text()[q:], "it goes on", 20); assert os.path.getsize(e.f("play")) >= len(SPEECH), "it goes on before the reply is over"
-    t = e.text()[q:]; assert t.index("audio: radio stream closed") < t.index("thinking -> speaking") < t.index("audio: radio stream 24000"), t; e.grows("it goes on"); assert len(parts) == 1, parts
+    t = e.text()[q:]; assert t.index("audio: radio stream closed") < t.index("thinking -> speaking") < t.index("audio: radio stream 24000"), t; e.grows("it goes on"); assert len(parts) == 1, parts; told_now("a podcast or audiobook plays")
     print("ok   a question in between: silent, not only quieter, and then on from there")
 
     a = e.tool("No more of it.", action="stop"); assert a == {"stopped": True}, a; assert e.silent(); k = until(lambda: [x for x in kept(e) if x["ms"] > 2000], "its place kept")[0]
@@ -519,7 +520,7 @@ def bedtime(e):
 
 def sounds(e):
     asked.clear(); state_of["directory"] = False; a = e.tool("Play rain.", action="play", search="rain sounds", kind="sound"); assert a == {"sound": "rain", "playing": True}, a
-    until(lambda: e.level() > 700, "it comes up"); e.grows(); a = e.tool("Another one.", action="next"); assert a == {"sound": "sea", "playing": True}, a; assert not asked and not listening, asked
+    until(lambda: e.level() > 700, "it comes up"); e.grows(); a = e.tool("Another one.", action="next"); assert a == {"sound": "sea", "playing": True}, a; told_now("a sound to sleep by plays"); assert not asked and not listening, asked
     a = e.tool("Whales.", action="play", search="whale song", kind="sound"); assert "rain and sea" in a["error"], a; e.grows(); assert "always there" in e.tool("Keep it.", action="keep")["error"]
     with open(e.f("other"), "w") as f: f.write("play")
     until(lambda: "radio stream" in e.text() and e.silent(), "other music started"); a = e.tool("White noise.", action="play", search="white noise", kind="sound"); until(lambda: open(e.f("other")).read().strip() == "paused", "the other music pauses")

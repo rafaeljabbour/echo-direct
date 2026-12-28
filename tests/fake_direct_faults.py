@@ -5,7 +5,7 @@ what was done for it stays known, and nobody claims to know what they cannot.  E
 import array, hashlib, json, math, os, re, signal, ssl, subprocess, sys, tempfile, threading, time, wave
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from webclient import SLOW, Browser, microphone, wait, wait_port
+from webclient import SLOW, Browser, asked_of, microphone, wait, wait_port
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SPEECH = array.array("h", (int(6000 * math.sin(i * 0.1)) for i in range(6000))).tobytes()      # 0.25 s at 24 kHz
@@ -32,7 +32,7 @@ class Echo:
             def do_POST(self):
                 body = self.rfile.read(int(self.headers["Content-Length"])); service, _, path = self.path[1:].partition("/")
                 kind = {"audio/transcriptions": "heard", "audio/speech": "said"}.get(path, "asked")
-                j = body if kind == "heard" else json.loads(body); echo.over.append((now(), self.client_address[1], service))
+                j = body if kind == "heard" else asked_of(body); echo.over.append((now(), self.client_address[1], service))
                 echo.seen.append((kind, service, j, now()))
                 if kind == "heard": echo.seconds.append(len(body) // 32000)
                 if kind == "said" and echo.voice and not echo.down: self.asked = j; return echo.voice(self)

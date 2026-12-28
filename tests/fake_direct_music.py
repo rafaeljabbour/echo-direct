@@ -7,7 +7,7 @@ import array, asyncio, json, math, os, re, signal, subprocess, sys, tempfile, th
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from aiohttp import WSMsgType, web
-from webclient import Browser, microphone, req, wait_port
+from webclient import Browser, asked_of, microphone, req, wait_port
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); PORT, WEB, SS, MA = 26270, 26271, 26272, 26273
 SPEECH = array.array("h", (int(6000 * math.sin(i * 0.1)) for i in range(4800))).tobytes(); TOKEN = "T-" + "x" * 60
@@ -33,7 +33,7 @@ class Web(BaseHTTPRequestHandler):                          # the AI services, H
             return self.give(json.dumps({"jsonrpc": "2.0", "id": m["id"], "result": r}).encode())
         if self.path.endswith("transcriptions"): return self.give(json.dumps({"text": "Do it."}).encode())
         if self.path.endswith("speech"): return self.give(SPEECH, "audio/pcm")
-        seen.append(json.loads(body)); self.give(json.dumps(script.pop(0) if script else {"content": [{"type": "text", "text": "Done."}], "stop_reason": "end_turn"}).encode())
+        seen.append(asked_of(body)); self.give(json.dumps(script.pop(0) if script else {"content": [{"type": "text", "text": "Done."}], "stop_reason": "end_turn"}).encode())
 
 
 class MusicAssistant:

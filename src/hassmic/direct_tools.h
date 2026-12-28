@@ -37,4 +37,7 @@ int  tools_run_asked(const char *name, struct tool_call *c);
 void tools_did(struct buf *did, const char *name, const struct tool_call *c, const char *told);
 /* How each step of DID ended, for whoever asks later: a member "steps" for an object in B.  How many failed: told {"error"}, a connected service's {"failed":true}, or C's `failed` */
 int  tools_steps(const char *did, struct buf *b);
+/* How this speaker is as a question by voice is asked: "(The speaker as of now: volume 40 percent, nothing plays.)".  Goes with the user's words, and with no later question: people also use
+ * the buttons and the page, and an AI believes its own older words more than its instructions (Claude, "it is already at 30").  Each part that has a state says it in a few words, never a name that comes from outside */
+void tools_now(struct buf *b);
 #endif

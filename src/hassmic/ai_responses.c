@@ -68,4 +68,4 @@ static void told(struct buf *talk, const struct ai_use *u, int n)
 }
 
 const struct ai_way ai_responses = { .path = "/responses", .auth = OPENAI_AUTH, .headers = (const char *const[]){ "Content-Type: application/json", 0 },
-    .tools = TOOLS_OPENAI, .body = body, .read = read_, .part = part, .used = used, .told = told };
+    .tools = TOOLS_OPENAI, .body = body, .read = read_, .part = part, .words = "input_text", .used = used, .told = told };

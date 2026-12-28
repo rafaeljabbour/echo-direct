@@ -53,6 +53,7 @@ int  settings_min(const struct setting *s);                     /* S_INT: s->min
 int  settings_max(const struct setting *s);                     /* S_INT: s->max, or less where this Echo has less */
 /* Not NULL: S can be changed by voice (direct_tools.c change_setting), and this says what it does, to the AIs and, in direct mode, on the page */
 const char *settings_said(const struct setting *s);
+int  settings_unusual(const struct setting *s);                 /* S can be changed by voice, and is not as it is most of the time, or goes back by itself (settings_end) */
 int  settings_get(const struct setting *s);                     /* S_CHOICE: the index */
 int  settings_choices(const struct setting *s, const char *const **names);   /* S_CHOICE: count and the value names */
 /* Set from text ("on"/"off"/"1"/"0", a number, a choice's value name).  0 ok, -1 unknown or out of range: err says why.

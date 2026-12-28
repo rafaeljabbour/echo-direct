@@ -39,6 +39,7 @@ struct ai_way {
     void (*body)(struct buf *b, const struct ai_ask *a);
     void (*read)(const struct json *j, struct ai_said *s);
     int (*part)(const struct json *j, struct ai_part *p);      /* one more event of an answer.  -1, or where J says that the service gave up, and why */
+    const char *words;                      /* the type of a part of a message that is words: a message may have several.  NULL: it is one string */
     int mixes;                              /* what a model thought may stand in the text (`mixed`), depending on the server */
     /* added to a conversation: that the AI used these (for what it did earlier, whichever AI it was), and what they told */
     void (*used)(struct buf *talk, const struct ai_use *u, int n);
@@ -59,6 +60,7 @@ const char *ai_api(const char *api);
 
 /* for the ways, and the same in all of them */
 void ai_message(struct buf *talk, const char *role, const char *text);
+void ai_question(struct buf *talk, const struct ai_way *way, const char *q, const char *now);        /* the user's Q, and NOW (direct_tools.h tools_now) apart from it, "" none */
 void ai_comma(struct buf *b);               /* before one more item */
 int  ai_say(struct ai_said *s, const struct json *j, int t);    /* a string to be said; 1: there was one */
 void ai_put(struct buf *b, const struct json *j, int t);        /* the same, added to B */

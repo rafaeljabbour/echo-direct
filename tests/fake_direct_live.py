@@ -6,7 +6,7 @@ to end, what is said when it fails, and that no key is logged."""
 import array, asyncio, base64, json, math, os, re, signal, subprocess, sys, tempfile, threading, time
 from aiohttp import WSMsgType, web
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from webclient import SLOW, Browser, cap_pos, microphone, wait, wait_port
+from webclient import SLOW, Browser, as_said, cap_pos, microphone, wait, wait_port
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WHICH = sys.argv[1] if len(sys.argv) > 1 else "gemini"
@@ -168,7 +168,7 @@ async def slowly(req, *content):
 
 async def cloud(req):
     if req.path == "/house": return await home(req)
-    body = await req.read(); seen.append((req.path, body))
+    body = as_said(await req.read()); seen.append((req.path, body))
     if req.path.endswith("transcriptions"): return web.json_response({"text": said[0]})
     if req.path.endswith("messages") and script: s = script.pop(0); return await slowly(req, *s) if type(s) is tuple else web.json_response(s)
     if (a := wish(json.loads(body)) if req.path.endswith(("messages", "completions")) else None) is not None:

@@ -497,12 +497,15 @@ static const struct setting table[NSET] = {
     [LOG_LIGHT]   = { "log_lights", "Lights, screen and sensors in detail", "Log", NULL, S_BOOL, 0, 1, 0, 0 },
 };
 
-/* What a voice may change, and what it does: a line here is all it takes (settings_said).  Only for what does no harm and what a voice can take back */
-static const char *const said[NSET] = {
-    [DND]         = "No Drop In, no announcements, nothing from coding agents. Timers, alarms and reminders still come",
-    [WAKE_SOUND]  = "A tone when the Echo starts listening, or only after a pause",
+/* What a voice may change, and what it does: a line here is all it takes (settings_said).  Only for what does no harm and what a voice can take back.
+ * usual: how it is most of the time, ANY: however the user has it */
+#define ANY (-1)
+static const struct { const char *does; int usual; } said[NSET] = {
+    [DND]         = { "No Drop In, no announcements, nothing from coding agents. Timers, alarms and reminders still come", 0 },
+    [WAKE_SOUND]  = { "A tone when the Echo starts listening, or only after a pause", ANY },
 };
-const char *settings_said(const struct setting *s) { return said[s - table]; }
+const char *settings_said(const struct setting *s) { return said[s - table].does; }
+int settings_unusual(const struct setting *s) { const int usual = said[s - table].usual; return settings_said(s) && ((usual != ANY && settings_get(s) != usual) || settings_end(s, NULL, 0)); }
 
 static int present(enum id i)
 {
@@ -918,7 +921,7 @@ static int nrows = 9;                                   /* those above; rows_mak
 #define NIGHTS nrows
 static int loaded, night_active, importing;
 static int row_of(enum id i) { int k = 0; while (k < NIGHTS && nights[k].id != i) k++; return k < NIGHTS ? k : -1; }
-static void rows_make(void) { for (int i = 0; i < NSET && nrows < NIGHTS_MAX; i++) if (said[i] && row_of(i) < 0) { nights[nrows].id = nights[nrows].with = i; nrows++; } }
+static void rows_make(void) { for (int i = 0; i < NSET && nrows < NIGHTS_MAX; i++) if (said[i].does && row_of(i) < 0) { nights[nrows].id = nights[nrows].with = i; nrows++; } }
 static int any_until(void) { for (int k = 0; k < NIGHTS; k++) if (nights[k].until) return 1; return 0; }
 
 static int night_get(int k) { return nights[k].id == VOLUME ? core_own_volume(-1) : settings_get(&table[nights[k].id]); }

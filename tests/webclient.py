@@ -1,6 +1,6 @@
 """A browser's side of the settings page (web.c), written from the protocol with Python's X25519 and BLAKE2b: for tests
 that change settings the way a user now does (features, page-only settings)."""
-import array, hashlib, http.client, itertools, json, os, random, signal, time
+import array, hashlib, http.client, itertools, json, os, random, re, signal, time
 os.environ.setdefault("HASSMIC_LOG_TOPICS", "all")     # every topic of the log and its words: tests read the detail (logread.h)
 os.environ.setdefault("HASSMIC_CATALOG", "http://127.0.0.1:9/")        # no test asks the project's repository (direct_catalog.c)
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey, X25519PublicKey
@@ -16,6 +16,16 @@ def req(port, method, path, body=b"", headers=None, src=None):
     c.request(method, path, body=body, headers=headers or {})
     r = c.getresponse(); data = r.read(); c.close()
     return r.status, dict(r.getheaders()), data
+
+
+class Asked(dict): """What an AI was asked, with the user's words as they were said.  now: how the speaker was, which goes with them (direct_tools.c tools_now), once for each message that has it; sent: all of it as it came"""
+def asked_of(body):
+    j = Asked(json.loads(body)); j.sent, j.now = body, []
+    for m in j.get("messages") or (j["input"] if type(j.get("input")) is list else []):
+        c = m.get("content"); parts = [p.get("text", "") for p in c] if type(c) is list and len(c) == 2 else c.rsplit("\n", 1) if type(c) is str else []
+        if m.get("role") == "user" and len(parts) == 2 and re.fullmatch(r"\(The speaker as of now: .*\)", parts[1]): m["content"] = parts[0]; j.now.append(parts[1])
+    return j
+def as_said(body): return json.dumps(asked_of(body)).encode() if body[:1] == b"{" else body       # for a stand-in that keeps what it got
 
 
 _dice = random.Random(1); _noise = [_dice.gauss(0, 8) for _ in range(64000)]

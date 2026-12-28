@@ -5,7 +5,7 @@ text with its address kept to itself."""
 import array, json, math, os, signal, subprocess, sys, tempfile, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from webclient import Browser, microphone, req, wait, wait_port
+from webclient import Browser, as_said, microphone, req, wait, wait_port
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PORT, WEB = 26165, 26166
@@ -17,7 +17,7 @@ class Cloud(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
 
     def do_POST(self):
-        body = self.rfile.read(int(self.headers["Content-Length"])); path = self.path.split("/", 2)[-1]
+        body = as_said(self.rfile.read(int(self.headers["Content-Length"]))); path = self.path.split("/", 2)[-1]
         seen.append((path, dict(self.headers), body)); code, out = 200, b"{}"
         if path == "audio/transcriptions": out = json.dumps({"text": "What about the room?"}).encode()
         elif path == "messages":

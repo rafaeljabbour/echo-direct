@@ -57,6 +57,17 @@ void ai_message(struct buf *talk, const char *role, const char *text)
 {
     ai_comma(talk); puts_(talk, "{\"role\":\""); puts_(talk, role); puts_(talk, "\",\"content\":"); put_json(talk, text); puts_(talk, "}");
 }
+void ai_question(struct buf *talk, const struct ai_way *way, const char *q, const char *now)
+{
+    const char *const part[] = { q, now }; struct buf one = { 0 };
+    if (now[0] && way->words) {
+        ai_comma(talk); puts_(talk, "{\"role\":\"user\",\"content\":[");
+        for (int i = 0; i < 2; i++) { putf(talk, "%s{\"type\":\"%s\",\"text\":", i ? "," : "", way->words); put_json(talk, part[i]); puts_(talk, "}"); }
+        puts_(talk, "]}"); return;
+    }
+    puts_(&one, q); if (now[0]) { puts_(&one, "\n"); puts_(&one, now); }
+    ai_message(talk, "user", one.p ? one.p : ""); talk->bad |= one.bad; buf_free(&one);
+}
 void ai_put(struct buf *b, const struct json *j, int t) { char *d = wire_lines(j, t); if (d) puts_(b, d); free(d); }
 int ai_say(struct ai_said *s, const struct json *j, int t) { size_t n = s->text.n; ai_put(&s->text, j, t); return s->text.n > n; }
 void ai_part_free(struct ai_part *p)

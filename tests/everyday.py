@@ -213,14 +213,14 @@ class Speaker(Echo):
         if not self.ai.get("pretend"): return lambda h: self.hand_on(h, j)
         step = self.script.pop(0) if self.script and "set_timer" in [t["name"] for t in j.get("tools", [])] else "Fine."      # (not for a timer's name, nor for what is worth keeping)
         while type(step) is not str and self.ai["pretend"] == "lies": step = self.script.pop(0) if self.script else step[1]["answer"]       # (its words may be in the call itself)
-        out = text(fill(step)) if type(step) is str else {"content": [{"type": "tool_use", "id": "t1", "name": step[0], "input": fill(step[1])}], "stop_reason": "tool_use"}; self.talks.append({"asked": j, "status": 200, "answer": json.dumps(out), "s": 0})
+        out = text(fill(step)) if type(step) is str else {"content": [{"type": "tool_use", "id": "t1", "name": step[0], "input": fill(step[1])}], "stop_reason": "tool_use"}; self.talks.append({"asked": json.loads(j.sent), "status": 200, "answer": json.dumps(out), "s": 0})
         return out
 
     def hand_on(self, h, j):
         """the question J goes on to the AI's service, and its answer back to the Echo as it comes"""
         to = self.ai["url"].rstrip("/") + h.path[3:] if h.path.startswith("/ai/") else f"https://{h.headers['Host']}{h.path}"; began = now(); got = b""; status = 502
         try:
-            try: up = urllib.request.urlopen(urllib.request.Request(to, json.dumps(j).encode(), {k: v for k, v in h.headers.items() if k.lower() not in ("host", "content-length", "connection")}), timeout=180)
+            try: up = urllib.request.urlopen(urllib.request.Request(to, j.sent, {k: v for k, v in h.headers.items() if k.lower() not in ("host", "content-length", "connection")}), timeout=180)
             except urllib.error.HTTPError as e: up = e
             status = up.status; h.send_response(status); h.send_header("Content-Type", up.headers.get("Content-Type", "application/json")); h.send_header("Transfer-Encoding", "chunked"); h.end_headers()
             while True:
@@ -229,7 +229,7 @@ class Speaker(Echo):
                 got += piece; h.wfile.write(b"%x\r\n" % len(piece) + piece + b"\r\n"); h.wfile.flush()
             h.wfile.write(b"0\r\n\r\n")
         except OSError as e: got += f" ({type(e).__name__}: {e})".encode(); h.close_connection = True     # the service is not there, or the Echo hung up
-        self.talks.append({"asked": j, "status": status, "answer": got.decode("utf8", "replace"), "s": now() - began})
+        self.talks.append({"asked": json.loads(j.sent), "status": status, "answer": got.decode("utf8", "replace"), "s": now() - began})
 
     spoke = lambda self: self.log().count("state: speaking -> ")
     def turn(self, words, script=()):

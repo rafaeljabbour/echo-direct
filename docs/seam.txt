@@ -170,6 +170,7 @@ settings.c settings_min
 settings.c settings_night_active
 settings.c settings_said
 settings.c settings_set_until
+settings.c settings_unusual
 settings.c settings_value
 settings.c settings_volume_until
 sntp.c sntp_enabled

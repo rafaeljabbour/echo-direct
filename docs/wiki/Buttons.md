@@ -88,6 +88,8 @@ The volume steps when you let go of the button within a second, so a step comes 
 The hardware mute, as on a stock Echo: the microphones are cut and the ring turns red.
 
 - Home Assistant can mute the Echo too (its **Mute** switch), but only this button unmutes a hardware mute.
+- Is it muted there, on the settings page or by "stop listening" ([direct mode](../direct.md#at-night)), one press adds
+  the hardware mute, and the next one ends both. So press twice, with a second or two between.
 - It plays Alexa's own sounds for off and on ([Sounds](Sounds.md)). If the microphones are already off when the
   Echo's software starts, the ring shows it, but no sound plays.
 

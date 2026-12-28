@@ -319,7 +319,7 @@ static int  music_skip(int dir);
 static atomic_llong cap_bytes;                      /* capture thread adds: micAsr bytes read since the start */
 static uint64_t cap_clock(void) { return (uint64_t)atomic_load(&cap_bytes) / 2; }   /* the ring's sample index, -w remote too */
 static atomic_int dump_toggle;                      /* SIGTTIN: start / stop writing the processed mic stream to a file */
-static int soft_mute;                               /* under lock: mute switch from Home Assistant */
+static int soft_mute;                               /* under lock: the mute switch (Home Assistant's, the page's), and "stop listening" */
 static int dnd;                                     /* under lock: do not disturb */
 static int barge_in;                                /* under lock: start a new pipeline once the current one has ended
                                                       * (wake word during a reply, or the server asked to continue the conversation) */
@@ -4238,8 +4238,10 @@ static void mute_latch(int muted, int sound)
     ringlive_yield();                   /* ledcontroller's red ring comes: the live ring's SIGTERM leaves it alone */
     pthread_mutex_lock(&core_lock);
     int was = last || soft_mute; last = muted;
-    if (!muted && soft_mute) { soft_mute = 0; fprintf(stderr, "soft mute: 0 (released with the button)\n"); }
+    const int freed = !muted && soft_mute;
+    if (freed) { soft_mute = 0; fprintf(stderr, "soft mute: 0 (released with the button)\n"); }
     mute_update(was, sound);
+    if (freed) settings_save();         /* or the next start had it on again */
     pthread_mutex_unlock(&core_lock);
     ringlive_yield_end();               /* core_muted() holds the writer off now */
 }

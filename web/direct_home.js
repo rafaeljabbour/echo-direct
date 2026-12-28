@@ -12,7 +12,7 @@ const dirAgo = (s) => s < 90 ? 'just now' : s < 5400 ? `${Math.round(s / 60)} mi
 // one to set up: its key may do the rest
 function homeMissing() {
   const out = [];
-  if (settingValue('mute')) out.push(['The microphones are off', 'Switch Mute off below, or press the microphone button on the Echo.', null]);
+  if (settingValue('mute')) out.push(['The microphones are off', `${homeEnd('mute') ? `They come on again ${homeUntil(homeSetting('mute').until * 1000)}. Sooner` : 'To have it listen again'}: switch Mute off below, or press the microphone button on the Echo twice, slowly.`, null]);
   if (!dir.routes.length) out.push(['No AI yet', `${dirOneKey()} To try it without paying, take ${dirOr(dirFew('think').filter((id) => dir.services[id].free))}.${dir.echos.length ? ' Or copy it all from another Echo: on its AI page, under Your other Echos.' : ''}`, () => dirAiForm()]);
   else if (!dirReady(dir.listen)) out.push(['Nothing turns your voice into words yet', `It needs a speech service: one ${dirOr(dirFew('listen', 'speak'))} key does listening and speaking.`, () => dirSpeechForm('listen')]);
   else if (!dirReady(dir.speak)) out.push(['Nothing reads the answers aloud yet', `It needs a speech service, such as ${dirOr(dirFew('speak'))}.`, () => dirSpeechForm('speak')]);
@@ -208,7 +208,7 @@ function directHome(el) {
   // two columns of their own, not flow(): a card that grows by a line must not send the others across
   el.append(h('div', { class: 'home' }, h('div', {}, homeBox.now, homeBox.timers), h('div', {}, titled('Quick controls',
     overviewRow('volume', 'Volume', () => homeEnd('volume') || (settingValue('separate_volumes') ? 'The music volume; the others are on the Sound page' : 'Everything the Echo plays')),
-    overviewRow('mute', 'Mute', 'Stops listening for the wake word'),
+    overviewRow('mute', 'Mute', () => homeEnd('mute') || 'Stops listening for the wake word'),
     overviewRow('do_not_disturb', 'Do not disturb', () => homeEnd('do_not_disturb') || homeSetting('do_not_disturb').about),
     overviewRow('wake_sound', 'Wake sound', () => homeEnd('wake_sound') || ({ off: 'No tone when the Echo starts listening', auto: 'A tone only when you pause after the wake word' })[settingValue('wake_sound')] || 'A tone when the Echo starts listening')),
   homeBox.lists, homeBox.say, ovEchos)), homeBox.tiles);
@@ -239,7 +239,7 @@ function directHomePaint() {
   const due = (list, at) => list.map((t) => [t.number, t.text, t.rings, t.snoozed, Math.round((at / 1000 + t.left_s) / 5)]);
   // drawn anew only when it says something else: nothing moves under the hand, and a screen reader is not told twice
   const sig = JSON.stringify([dir.routes, dir.listen, dir.speak, dir.hears, dir.speaks, dir.wish, dir.place, dir.wake, dir.update, dir.trouble && [dir.trouble.who, dir.trouble.what, dirAgo(dir.trouble.ago_s)],
-    due(dir.timers, dirAt), homeElse.map((x) => [x.echo, x.why, x.timers && due(x.timers, homeElseAt)]), dir.lists, homeMonth(), settingValue('mute'), state.clock && state.clock.warn, searchAsks(), updAsks(), agentAsks()]);
+    due(dir.timers, dirAt), homeElse.map((x) => [x.echo, x.why, x.timers && due(x.timers, homeElseAt)]), dir.lists, homeMonth(), settingValue('mute') && homeEnd('mute'), state.clock && state.clock.warn, searchAsks(), updAsks(), agentAsks()]);
   if (sig === homeSig) return;
   homeSig = sig; homeAsked = false;
   for (const [box, draw] of [[homeBox.now, homeStatus], [homeBox.timers, homeTimers], [homeBox.lists, homeLists], [homeBox.say, () => (homeMissing().length ? '' : homeTry())]]) keepFocus(box, () => box.replaceChildren(draw()));

@@ -2,6 +2,16 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-28 — "Stop listening for an hour" does that
+
+- **"Stop listening for an hour" and "stop listening until six" now switch the microphones off**, and they come on again by themselves. Until now the AI switched on do not disturb, the Echo went on listening, and not every AI said so. One was heard to claim that it had stopped.
+- **"Stop listening" without a time** switches them off until you switch them on by hand, and the Echo says how before you need it: **Mute** on the page, or the microphone button pressed twice, slowly.
+- **After a restart the Echo does not listen early.** While it does not know the time, the microphones stay off.
+- **By hand always wins.** No AI can switch the microphones on, and if you switched them off yourself, no AI sets a time for that.
+- Timers and alarms still ring, and "Alexa, stop" still ends them: that word is heard in the Echo alone. **"Mute" is still the sound**, and "do not disturb" still leaves the microphones on.
+- A calendar, a web page, a connected program or a routine cannot do it. The Overview shows until when. After you unmuted with the button, a restart no longer brings the mute back.
+- Tried with pretend Echos and services, not with a real AI or a real Echo.
+
 ## 2026-12-28 — The night the clocks go back
 
 - **A repeating reminder or alarm comes when the clock first shows its time.** That night an hour comes twice, and it could wait for the second one, an hour late. As in a calendar, it does not come again in the repeated hour.

@@ -78,7 +78,7 @@ int  settings_apply_text(const char *text, char *err, size_t errsz);
 void settings_night_tick(void);
 int  settings_night_active(void);
 int  settings_night_minute(void);       /* the Echo's local time, minutes since midnight, -1 while its clock is not set */
-/* The setting S (one with settings_said) as of now, until the time UNTIL: then it is what it was before, a switch the other way, or the night's, unless somebody changed it
+/* The setting S (one with settings_said, or the mute) as of now, until the time UNTIL: then it is what it was before, a switch the other way, or the night's, unless somebody changed it
  * meanwhile.  A restart changes nothing.  AWHILE: a length of time was asked for, which stays as long when the clock is put right.  UNTIL 0: for good.  As settings_set */
 int  settings_set_until(const struct setting *s, const char *value, time_t until, int awhile, char *err, size_t errsz);
 /* The same for the volume.  Finished timers ring by the one from before.  -1: it is V, but for good, as it is a Bluetooth speaker's */

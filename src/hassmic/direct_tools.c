@@ -10,6 +10,7 @@
 #include <unistd.h>
 #include "a2dp.h"
 #include "arb.h"
+#include "buttons.h"
 #include "core.h"
 #include "direct.h"
 #include "direct_calendar.h"
@@ -61,7 +62,7 @@
 #define OTHERS "%s"                         /* in PARAMS: the names of the other Echos there are now.  Without any the tool is not given */
 #define TALKERS "%t"                        /* in PARAMS: what the AIs that can talk live are called */
 #define SETTINGS "%v"                       /* in PARAMS: the settings that have settings_said: their names, values and what each does */
-static tool_fn start_conversation, bluetooth_pairing, bluetooth_disconnect, speaker_state, drop_in, announce, set_volume, change_setting, music, call, say, remember, notice, forget, speech_service;
+static tool_fn start_conversation, bluetooth_pairing, bluetooth_disconnect, speaker_state, drop_in, announce, set_volume, change_setting, stop_listening, music, call, say, remember, notice, forget, speech_service;
 static int phone_connected(void) { return hfp_status(NULL, 0, NULL, 0) != HFP_NONE; }
 static int talkers(void) { JSON_EACH(&conf, json_get(&conf, 0, "routes"), r) if (live_of(r) >= 0) return 1; return 0; }
 static int can_drop_in(void) { return dropin_running() && dropin_enable(-1); }
@@ -136,6 +137,11 @@ static const struct tool { const char *name, *about, *params; int users, (*when)
       "\"at\":{\"type\":\"string\",\"description\":\"Only if they say until when: YYYY-MM-DDTHH:MM\"},"
       "\"seconds\":{\"type\":\"integer\",\"description\":\"In place of at, if they say for how long\"}},"
       "\"required\":[\"setting\",\"to\"]}", ASKS | FOR_LIVE, NULL, 1, .run = change_setting, .lasts = always, .says = 1 },
+    /* No way back is offered, as no voice is heard then: whatever an AI is talked into, it can only have the Echo hear less.  Not for a routine: nobody is there who hears of it */
+    { "stop_listening", "Switches the microphones of this speaker off (\"stop listening for an hour\", \"microphone off\"). Only this does it: do not disturb and volume 0 leave them on, so never say that you stopped listening without it. "
+      "Not for \"mute\", which is the volume. With at or seconds they come on again by themselves then, else only by hand. It is done now, never at a later time or by a routine. You cannot switch them on again.",
+      "{\"type\":\"object\",\"properties\":{\"at\":{\"type\":\"string\",\"description\":\"Only if they say until when: YYYY-MM-DDTHH:MM\"},"
+      "\"seconds\":{\"type\":\"integer\",\"description\":\"In place of at, if they say for how long\"}}}", FOR_TURN | FOR_LIVE, NULL, 1, .run = stop_listening, .lasts = always },
     { "set_speed", "Changes how fast this speaker talks, at its natural pitch: your voice, podcasts and audiobooks, all at one speed, until it is changed again. Music and radio stay as they are. "
       "Your next words are at the new speed already.",
       "{\"type\":\"object\",\"properties\":{\"how\":{\"type\":\"string\",\"enum\":[\"slower\",\"faster\",\"normal\",\"to\"],\"description\":\"slower, faster: a step each time\"},"
@@ -331,6 +337,24 @@ static void change_setting(struct tool_call *c)
     pthread_mutex_unlock(&core_lock);
     if (why) put_error(b, why);
 }
+/* When the microphones come on by themselves, 0: they do not, also where the button on the Echo holds them.  core_lock */
+static time_t mics_end(void) { return buttons_muted() ? 0 : settings_end(settings_find("mute"), NULL, 0); }
+/* Off as they are already they stay so, and with the end they had: who switched them off by hand meant it, and a text from outside must not end that with "for one minute" */
+static void stop_listening(struct tool_call *c)
+{
+    struct buf *const b = c->b; char err[160], no[260]; time_t until; int awhile, asked; const char *why = plans_until(c->j, c->a, &until, &awhile, &asked);
+    pthread_mutex_lock(&core_lock);
+    const int was = core_muted(), held = buttons_muted();
+    if (was) why = NULL; else if (!why && settings_set_until(settings_find("mute"), "on", until, awhile, err, sizeof err)) why = err;
+    until = mics_end();
+    pthread_mutex_unlock(&core_lock);
+    if (why) { snprintf(no, sizeof no, "%s. Nothing was changed, and the microphones are still on: say so", why); put_error(b, no); return; }
+    puts_(b, was ? "{\"microphone\":\"off\",\"note\":\"it was off already, and nothing was changed\"" : "{\"microphone\":\"off\"");
+    puts_(b, ",\"listens_again\":"); if (until) plans_when(b, until); else puts_(b, "\"only when somebody switches it on by hand\"");
+    /* (the first press of a button that was not pressed cuts them off for itself: nothing but a second one ends that) */
+    puts_(b, held ? ",\"by_hand\":\"the microphone button on the speaker\"" : ",\"by_hand\":\"Mute on its settings page, or the microphone button on the speaker pressed twice, slowly\"");
+    puts_(b, ",\"now\":\"tell the user when it listens again, and without a time how to switch it on. Ask nothing: it hears no answer\"}");
+}
 /* Each volume is told on the scale the last one was asked in, with the one before it: "eight" is answered with eight, and "unmute" has a level to go back to */
 static int volume_was = -1, volume_tenths;        /* core_lock */
 static time_t volume_end(void) { return settings_end(settings_find("volume"), NULL, 0); }
@@ -487,12 +511,13 @@ void tools_now(struct buf *b)
 static void speaker_state(struct tool_call *c)
 {
     struct buf *const b = c->b; struct update_state u; char url[64]; update_get(&u); web_url(url, sizeof url);
-    pthread_mutex_lock(&core_lock); int muted = core_muted(), v = core_volume(), was = volume_was, tenths = volume_tenths; const time_t until = volume_end(); struct buf set = { 0 };
+    pthread_mutex_lock(&core_lock); int muted = core_muted(), v = core_volume(), was = volume_was, tenths = volume_tenths; const time_t until = volume_end(), mics = mics_end(); struct buf set = { 0 };
     for (int i = 0, k = settings_count(); i < k; i++) if (settings_said(settings_at(i))) { putf(&set, "\"%s\":", settings_at(i)->name); setting_put(&set, settings_at(i)); puts_(&set, ","); }
     pthread_mutex_unlock(&core_lock);
     puts_(b, "{\"address\":"); put_json(b, url[0] ? url : "not known");
     puts_(b, ",\"version\":"); put_json(b, VERSION); puts_(b, ",\"newer_version\":"); put_json(b, update_newer(&u) ? u.latest : u.url[0] ? "none" : "not looked yet");
     if (u.failed) { puts_(b, ",\"update_failed\":"); put_json(b, u.summary); }
+    if (mics) { puts_(b, ",\"listens_again\":"); plans_when(b, mics); }
     putf(b, ",\"microphone\":\"%s\",\"speed_percent\":%d,\"night_mode\":\"%s\",\"phone\":\"%s\",", muted ? "off" : "on", speed_now(),
          settings_night_active() ? "on now" : "not now", phone_set() ? "set up" : "not set up");
     if (set.p) put(b, set.p, set.n);

@@ -64,6 +64,8 @@ agent's settings it changes its own lines only, where a new version needs others
   desk reads `claude agents --json`, Claude Code's own list, when you ask, and once a minute for [the clock](#on-the-clock-of-an-echo-show) while one waits or works. Codex has no such list here: there the desk goes by
   what the agent told it last, and says since when it waits. So it does with [OpenCode](#opencode), with an older Claude Code, or where the list takes
   longer than two seconds.
+- **The names are heard right.** The service that hears you is told the names of the projects where an agent waits, works or was
+  heard of in the last 12 hours, so "docs" is not taken for "dogs". [What leaves the house](../SECURITY.md#coding-agents).
 - **An app that starts Claude Code for you**, such as T3 Code, is heard too. Where it lets the agent do everything without
   asking, you only hear that it is done.
 
@@ -250,6 +252,7 @@ How it is protected, and what leaves the house: [Security](../SECURITY.md#coding
 | `settle_s` | 30 | Seconds without work in a project before "done" is said. |
 | `read_back` | `true` | Whether the Echo reads aloud what an agent wrote. |
 | `keep_s` | 1800 | How long a task is kept for an agent that works. |
+| `named_s` | 43200 | Seconds for which a project's name is still told to the service that hears you, after its last agent was heard of. |
 | `quiet_s` | 600 | Seconds without anything from an agent before the desk updates itself. |
 | `say_what_was_done` | `false` | Whether the agent's first sentence follows "is done", where it is short and without code. Everybody in the room hears it. |
 

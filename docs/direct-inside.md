@@ -176,8 +176,9 @@ them and ask again. An answer without the right `Echo-Proof` is not the Echo's, 
 - sends each answer as a POST of its own, the JSON-RPC response as it is, of at most 16 kB. It gets `202`.
 - sends `notifications/tools/list_changed` when its tools are others, and `disconnect` to leave.
 - may send `notifications/now` with `{"waits": ["shop"], "works": ["blog"]}`, the names of what waits for the user and what works, whenever
-  that changes: an Echo with a screen shows it [on its clock](wiki/Coding-agents.md#on-the-clock-of-an-echo-show). The Echo forgets it when the program
-  was away, so send it anew whenever `tools/list` is asked for. An older Echo ignores it.
+  that changes: an Echo with a screen shows it [on its clock](wiki/Coding-agents.md#on-the-clock-of-an-echo-show). With them, `"names": ["shop", "docs"]` is what somebody may
+  call by name now, the most likely first: the service that hears the user is told, so that it hears them right (32 of a program at most, each 50 bytes and 5 words at most). The
+  Echo forgets all of it when the program was away, so send it anew whenever `tools/list` is asked for. An older Echo ignores it.
   Beside them, `"asked": [{"kind": "permission", "ago": 3, "for": 87}]` is what it had the Echo ask aloud and still waits for: `permission`, `choice`, `answer` (in words) or `task` (whether one shall start),
   how many seconds ago, and for how many more. An AI is told of it with each question by voice, so that it knows what "don't let it" is about. Send all that waits, and send it anew once something was answered or withdrawn; after `for` it ends by itself.
   Send it only after `say` said yes: a program that had nothing said is not believed. What is left out of the note stays as it was.

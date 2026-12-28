@@ -5,6 +5,9 @@
  * Beside that it tells what it had the speaker ask aloud and still waits for ("asked"), which an AI is told with a question by voice (tools_now): one that does not
  * know of it took "don't let it do that" for the music.  Of that a program gives only a kind out of `kinds` and two times; the words are ours.
  *
+ * And it tells what somebody may call by name now ("names": projects whose agents run or ran a little while ago), which the service that hears is told (direct_known.h):
+ * else "docs" is heard as "dogs" before anything was set up.  The list of tools, which every request to an AI begins with, stays as it is.
+ *
  * It must not say what is so no more.  So it is worth as much as the program's place at the Echo (direct_held.c): a computer that
  * sleeps or left holds none, and its names go with that.  One that comes back tells anew.  A name is a stranger's text: cut, and never more than a name */
 #include "direct_now.h"
@@ -12,12 +15,14 @@
 #include <stdio.h>
 #include <string.h>
 #include "direct_held.h"
+#include "direct_known.h"
 #include "direct_limit.h"
 #include "direct_mcp.h"
 #include "direct_own.h"
 #include "screen.h"
 
 #define NAME_LETTERS 24                     /* of a name: the words after it have to fit, too */
+#define NAMES 32                            /* of a program's, that somebody may say: the first it tells */
 
 #define ASKED 4                             /* things a program waits for at once */
 #define ASKED_S (30 * 60)                   /* the longest it does */
@@ -28,7 +33,7 @@ static const struct { const char *kind, *words; } kinds[] = {
 };
 struct asked { int kind; long long at, until; };      /* kind: its place in `kinds`, and one more; 0 none */
 struct some { char first[4 * NAME_LETTERS + 4]; int n; };       /* names: how many, and the first */
-static struct told { char by[64]; struct some waits, works; struct asked asked[ASKED]; } told[MCP_CONNS];
+static struct told { char by[64]; struct some waits, works; struct asked asked[ASKED]; char name[NAMES][2 * KNOWN_LONG]; } told[MCP_CONNS];        /* name: cut where far too long, which direct_known.c leaves out */
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;        /* before those of direct_held.c, direct_own.c and the screen */
 
 static struct told *told_by(const char *by) { for (int i = 0; i < MCP_CONNS; i++) if (!strcmp(told[i].by, by)) return &told[i]; return NULL; }      /* (lock) */
@@ -51,6 +56,22 @@ static void take_asked(const struct json *j, int list, struct asked *a)
     }
 }
 static void add(struct some *all, const struct some *s) { if (!all->n) *all = *s; else all->n += s->n; }
+static void take_names(const struct json *j, int list, struct told *t)
+{
+    int n = 0; memset(t->name, 0, sizeof t->name);
+    JSON_EACH(j, list, k) if (n < NAMES && json_type(j, k) == J_STR && json_str(j, k, t->name[n], sizeof *t->name) && t->name[n][0]) n++;
+}
+
+int now_names(struct buf *b)
+{
+    int n = 0;
+    pthread_mutex_lock(&lock);
+    int there[MCP_CONNS]; for (int i = 0; i < MCP_CONNS; i++) there[i] = told[i].by[0] && held_there(told[i].by);
+    for (int k = 0; k < NAMES; k++) for (int i = 0; i < MCP_CONNS; i++)        /* (the programs take turns, so that one with many keeps none of another's out) */
+        if (there[i] && told[i].name[k][0]) { puts_(b, n++ ? "," : ""); put_json(b, told[i].name[k]); }
+    pthread_mutex_unlock(&lock);
+    return n;
+}
 
 void now_show(void)
 {
@@ -83,9 +104,9 @@ void now_told(const char *by, const struct json *j, int params)
 {
     pthread_mutex_lock(&lock);
     struct told *t = told_by(by); if (!t) t = told_by("");
-    const int waits = json_get(j, params, "waits"), works = json_get(j, params, "works"), asked = json_get(j, params, "asked");      /* (what it leaves out is as it was) */
+    const int waits = json_get(j, params, "waits"), works = json_get(j, params, "works"), names = json_get(j, params, "names"), asked = json_get(j, params, "asked");      /* (what it leaves out is as it was) */
     if (t) snprintf(t->by, sizeof t->by, "%s", by);
-    if (t && (waits >= 0 || works >= 0 || asked < 0)) { take(j, waits, &t->waits); take(j, works, &t->works); }
+    if (t && (waits >= 0 || works >= 0 || names >= 0 || asked < 0)) { take(j, waits, &t->waits); take(j, works, &t->works); take_names(j, names, t); }
     if (t && asked >= 0) take_asked(j, asked, t->asked);
     pthread_mutex_unlock(&lock);
     now_show();

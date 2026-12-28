@@ -785,6 +785,40 @@ desk.json.dump = lambda o, f, **k: (note(f), j(o, f, **k)); shutil._USE_CP_SENDF
             tell({"waits": [], "works": []}); clock("\t"); desk = start(); time.sleep(8); assert line() == "\t"
             tells("UserPromptSubmit", "s4", "/home/dev/shop"); clock("\tshop is working"); echo.browser.call("POST", "/api/direct", f"serve forget {name}".encode())
             yield "the desk ends: no line"
+        elif part == "named":
+            # Nothing is listed (no `desk work`), and speech to text is still told what the agents' projects are called (direct_now.c): else "docs" was heard as "dogs"
+            connected(); put(settle_s=1); up(); echo.until(there, "the desk at the Echo"); heard_with = lambda: [s[2] for s in echo.seen if s[0] == "heard"][-1]
+            def names():
+                """What the service that hears was told with a question asked now"""
+                ask("Hello?"); return [n.decode() for n in re.findall(rb'name="keywords\[\]"\r\n\r\n(.*?)\r\n', heard_with())]
+            def knows(right, what):
+                for _ in range(8):
+                    got = names()
+                    if right(set(got)): return got
+                    time.sleep(1)
+                raise AssertionError(f"{what}: {got}")
+            tells("UserPromptSubmit", "s1", "/home/dev/blog"); time.sleep(3); ask("Hello?"); assert b"blog" not in heard_with() and b"keywords" not in heard_with(), heard_with()[:2000]
+            yield "a service for listening that no entry names, as one at home, is told no names at all"
+            echo.env["HASSMIC_OPENAI"] = echo.at("stt"); echo.again(); echo.until(there, "the desk at the Echo again")
+            knows(lambda n: "blog" in n, "the project of an agent that works"); assert "blog" not in json.dumps(echo.asked()[-1]["tools"]), echo.asked()[-1]["tools"]
+            yield "no project is listed and an agent runs: the service that hears is told its name, and the list of tools that every request to the AI begins with is as before"
+            tells("Stop", "s1", "/home/dev/blog"); heard("The agent in blog is done."); time.sleep(2); knows(lambda n: "blog" in n, "of one that is done")
+            yield "and once it is done, so that \"what did blog do?\" is heard"
+            os.makedirs(at("shop", ".git", "worktrees", "shop-2")); os.makedirs(at("shop-2")); open(at("shop-2", ".git"), "w").write(f"gitdir: {at('shop')}/.git/worktrees/shop-2\n"); open(at("shop", ".git", "worktrees", "shop-2", "gitdir"), "w").write(at("shop-2", ".git") + "\n")
+            tells("UserPromptSubmit", "s2", at("shop")); tells("UserPromptSubmit", "s3", at("shop-2")); knows(lambda n: {"shop", "shop shop-2", "shop main folder", "blog"} <= n, "worktrees")
+            yield "where agents work in several worktrees of a project, those are named too"
+            put(named_s=4); tells("Stop", "s2", at("shop")); tells("Stop", "s3", at("shop-2")); tells("UserPromptSubmit", "s4", "/home/dev/site"); time.sleep(6)
+            knows(lambda n: "site" in n and not n & {"blog", "shop", "shop shop-2"}, "after named_s")
+            yield "one whose agents have been over for named_s is named no more, one that works still is"
+            desk.kill(); desk.wait(); echo.until(lambda: echo.page()["there"] == [], "the desk gone"); knows(lambda n: "site" not in n, "with the desk gone")
+            yield "and none of a program that is gone"
+            desk_py.CONF.update(desk_py.DEFAULTS); tablet, mini = lent_by("Tablet"), lent_by("Mini"); echo.until(lambda: {"Tablet", "Mini"} <= set(echo.page()["there"]), "two other programs")
+            tell = lambda program, names: desk_py.post({"jsonrpc": "2.0", "method": "notifications/now", "params": {"names": names}}, program.key)
+            tell(tablet, ["x" * 51, "one two three four five six", "a <b>{c}\\[d]\r\ntwo", "blog", "Blog", "n" * 5000, 5, None, {"y": "no"}, ["no"], "", *[f"name {i}" for i in range(500)]]); tell(mini, ["Kitchen wall"])
+            got = names(); theirs = set(got) - {"Haiku", "Tablet", "Mini", name}
+            assert theirs == {"a b c d two", "blog", "Kitchen wall", *(f"name {i}" for i in range(26))} and len(got) == len({n.lower() for n in got}), sorted(got)
+            tell(tablet, "blog"); got = names(); assert "Kitchen wall" in got and "blog" not in got and "name 0" not in got, got
+            yield "a program is a stranger: of its names those are left out that are too long or too many, the signs that a service refuses are gone, another's are still told, and what is no list is none"
         else:
             connected()
 
@@ -919,7 +953,7 @@ desk.json.dump = lambda o, f, **k: (note(f), j(o, f, **k)); shutil._USE_CP_SENDF
         subprocess.run(["pkill", "-f", tmp])                # (the one in the background, should the test have ended before it did)
 
 
-SCENES = ("first", "stranger", "words", "window", "renews", "room", "card", "now", "also", "pressed", "several", "alike", "late", "live", "asked", "unasked")
+SCENES = ("first", "stranger", "words", "window", "renews", "room", "card", "now", "also", "pressed", "several", "alike", "late", "live", "asked", "unasked", "named")
 def first(port): yield from main("first")
 def stranger(port): yield from main("stranger")
 def words(port): yield from main("words")
@@ -936,6 +970,7 @@ def live(port): yield from main("live")
 def also(port): yield from main("also")
 def asked(port): yield from main("asked")
 def unasked(port): yield from main("unasked")
+def named(port): yield from main("named")
 
 
-if __name__ == "__main__": play([first, stranger, words, window, renews, room, card, now, pressed, also, several, alike, late, live, asked, unasked], 0)
+if __name__ == "__main__": play([first, stranger, words, window, renews, room, card, now, pressed, also, several, alike, late, live, asked, unasked, named], 0)

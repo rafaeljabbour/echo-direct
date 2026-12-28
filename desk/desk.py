@@ -88,7 +88,7 @@ HOME = os.path.join(os.path.expanduser("~"), ".echo-desk")
 WAIT_S = 30                                                 # how long the Echo keeps one that waits (src/hassmic/direct_held.c)
 NAME = os.environ.get("DESK_NAME", "echo-desk")             # what starts it with the computer is called so (the tests have a name of their own)
 QUIET = {"creationflags": 0x08000000} if os.name == "nt" else {}      # CREATE_NO_WINDOW: the desk has no window, and what it starts opens none
-DEFAULTS = {"port": 28940, "wait_s": 90, "lock_s": 600, "away_after_s": 60, "settle_s": 30, "silent_s": 1800, "quiet_s": 600, "keep_s": 1800, "look_s": 60, "work": False, "projects": {}, "news": [], "hooks": {}, "read_back": True, "tools": {},
+DEFAULTS = {"port": 28940, "wait_s": 90, "lock_s": 600, "away_after_s": 60, "settle_s": 30, "silent_s": 1800, "quiet_s": 600, "keep_s": 1800, "named_s": 43200, "look_s": 60, "work": False, "projects": {}, "news": [], "hooks": {}, "read_back": True, "tools": {},
             "voice_may_choose": False, "say_what_was_done": False,
             "voice_may_allow": ["npm test", "npm run (test|lint|build)", "pytest", "make( test| check)?", "cargo (test|build|check)", "git (status|diff|log)"]}
 CONF = {}
@@ -749,7 +749,7 @@ class Project(Folder):
 class Tree(Folder):
     """Where in PROJECT an agent works: in one of its git worktrees, called by its folder, or, without FOLDER, in the project's own.  Its name has the project's before it: "shop login" """
     def __init__(self, project, folder):
-        super().__init__(folder or "main folder"); self.project = project
+        super().__init__(folder or "main folder"); self.project = project; self.told = 0      # (when an agent there last told of itself)
 
     def said(self):
         """Its project's name and its own"""
@@ -894,16 +894,26 @@ def waits_aloud():
     return [(kind, w["aloud"], w["until"]) for kind, w in its if "aloud" in w and time.time() < w["until"] and not ("answered" in w and w["answered"].is_set())]
 
 
+def called():
+    """(lock held) What somebody may ask for by name now, which the Echo tells the service that hears them (src/hassmic/direct_now.c): where an agent waits or works, then where
+    one was heard of in the last named_s, the newest first, and of a project where that was in several of its worktrees, those too"""
+    since = time.time() - CONF["named_s"]; at = lambda p: max(p.told, p.ended[0] if p.ended else 0)      # (named_s, half a day: "what did docs do?" comes in the evening for the morning's work)
+    lately = sorted((p for p in list(Project.known.values()) if at(p) > since), key=at, reverse=True)
+    trees = [t for p in lately for several in [[t for t in list(p.trees.values()) if t.told > since]] if len(several) > 1 for t in several]
+    return list(dict.fromkeys([*sorted(state["now"]), *map(str, lately), *map(str, trees)]))[:50]
+
+
 def tell_now():
-    """The Echo hears what is so now, if that is not what it heard last: what waits and what works, for its clock (glance), and what was asked aloud, for its AI.  OSError, ValueError: it did not.
+    """The Echo hears what is so now, if that is not what it heard last: what waits and what works, for its clock (glance), what was asked aloud, for its AI, and the names that
+    may be said (called).  OSError, ValueError: it did not.
     (A project's name is for our Echo alone, so it proves itself first: say)"""
     with telling:
-        with lock: now = state["now"], waits_aloud()
+        with lock: now = state["now"], waits_aloud(), called()
         if now == state["shown"]: return
         state["shown"] = now                                # (first: the Echo may ask for it anew before this is over)
         try:
             speaker("ping", {})
-            post({"jsonrpc": "2.0", "method": "notifications/now", "params": {"waits": [p for p in now[0] if now[0][p] == STATES[0]][:50], "works": [p for p in now[0] if now[0][p] == STATES[1]][:50],
+            post({"jsonrpc": "2.0", "method": "notifications/now", "params": {"waits": [p for p in now[0] if now[0][p] == STATES[0]][:50], "works": [p for p in now[0] if now[0][p] == STATES[1]][:50], "names": now[2],
                   "asked": [{"kind": kind, "ago": int(time.time() - at), "for": int(until - time.time()) + 1} for kind, at, until in now[1]]}})
         except (OSError, ValueError, KeyError): state["shown"] = None; raise
 
@@ -1099,7 +1109,7 @@ def left_by(session):
 
 def told(tree, tool, session, cwd, what, writes, unasked):
     """What a session at a screen told of itself: it works, pauses, is done, or ended.  (lock held)"""
-    project = tree.project; kind = what[0]; busy = kind not in ("done", "ends"); x = project.sessions[session]; x.tree = tree; project.told = now = time.time()
+    project = tree.project; kind = what[0]; busy = kind not in ("done", "ends"); x = project.sessions[session]; x.tree = tree; tree.told = project.told = now = time.time()
     if kind != "asks": log(f"{project}: one {kind}"); x.at_screen.clear()
     limited.pop(session, None)
     if session and kind == "ends" and what[2:] and what[2]: limited[session] = {"at": max(what[2], now), "looked": False}

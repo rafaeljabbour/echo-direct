@@ -1032,7 +1032,7 @@ An AI that answers in another one's place (`ai_else()`) is chosen by the same ru
 answer to a question that one at home asked: when its settings changed meanwhile, another one at home gets it, or nobody.
 
 **An AI at home that is asked over `http` is not proven to be the real one.** Whoever controls your network can make the cloud unreachable, and then gets the question, the last half hour's conversation, the notes
-and the names of your lists in its place. So where such an AI answers for one with a certificate (`is_proven()`), its question begins as if it had read text from outside: it can answer, set a timer and play
+and the names of your lists in its place. By its tools it can also read the calendar, the lists and what the senses noticed, send a text to your phone and speak at your other Echos, but not look up past conversations. So where such an AI answers for one with a certificate (`is_proven()`), its question begins as if it had read text from outside: it can answer, set a timer and play
 music, but keep nothing that lasts and use no connected service's tools, also when it asked something first. Asked for by its name, or as the usual AI, it can do all: you chose it then. A certificate of its own, which you trust once, proves it.
 
 **The service that hears you is told the names you may say** (`direct_known.h`): the names of your AIs, connected services, other Echos, lists, speakers and favorite stations, and of the projects your coding agents work in, go to it with your voice, and to nobody else for this.

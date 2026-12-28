@@ -65,7 +65,8 @@ agent's settings it changes its own lines only, where a new version needs others
   what the agent told it last, and says since when it waits. So it does with [OpenCode](#opencode), with an older Claude Code, or where the list takes
   longer than two seconds.
 - **The names are heard right.** The service that hears you is told the names of the projects where an agent waits, works or was
-  heard of in the last 12 hours, so "docs" is not taken for "dogs". [What leaves the house](../SECURITY.md#coding-agents).
+  heard of in the last 12 hours, so "docs" is not taken for "dogs". A project is
+  called after its folder, so an agent that you start in your home folder gives away your user name. [What leaves the house](../SECURITY.md#coding-agents).
 - **An app that starts Claude Code for you**, such as T3 Code, is heard too. Where it lets the agent do everything without
   asking, you only hear that it is done.
 

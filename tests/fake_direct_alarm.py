@@ -663,6 +663,7 @@ def deaf(run):
 @deaf
 def deaf_hour(e):
     told = e.off("Not for a while. Is that all right?", seconds=14); end = e.ends(MICS); assert told["microphone"] == "off" and time.strftime("%H:%M", time.localtime(end)) in told["listens_again"] and "error" not in told and e.is_off(True) and not e.value()[0], told
+    e.set(separate_volumes="on"); assert "soft mute: 0" not in e.log() and e.is_off(True), "another setting switched them on for a moment"
     assert not e.hears() and "muted: the conversation" in e.log(); e.again(); assert e.is_off(True) and not e.hears() and time.time() < end, "the scene took longer than the time asked for"
     yield "for a while: the answer is said, no question after it opens the microphone, and the wake word does nothing, also after a restart"
     e.until(lambda: e.value(MICS) == (0, False), "its end"); assert time.time() >= end - 1 and e.hears(); e.until(lambda: not os.path.exists(e.f("night")), "nothing is kept of it", 5); e.again(); assert e.hears()

@@ -840,6 +840,8 @@ def unproven(port):
     try:
         order(); wants("remember", text="The door code is 1."); got = echo.tell()[1]; assert got.startswith("Seen. This answer came from Den.") and "does not prove who you are" in told[-1] and not notes(), (got, told, notes())
         yield "it can keep nothing"
+        wants("past_conversations", search="door"); echo.tell(); assert "does not prove who you are" in told[-1], told
+        yield "nor look up what was said here on other days"
         wants("set_timer", seconds=600, label="egg"); echo.tell(); assert [t["text"] for t in echo.read("direct-timers.json")] == ["egg"], told
         yield "a timer it can set"
         echo.brain = lambda service, j: text("Which one?"); echo.ask(); wants("remember", text="The door code is 1."); n = len(told); echo.answered(); assert len(told) > n and "does not prove who you are" in told[-1] and not notes(), told

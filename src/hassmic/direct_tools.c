@@ -78,7 +78,7 @@ static int of_a_routine(const struct json *j, int a) { char kind[12]; return (js
 /* A volume until some time.  (OpenAI's models send "" and 0 for what they mean nothing by) */
 static int has_end(const struct json *j, int a) { char s[4]; return json_int(j, json_get(j, a, "seconds"), 0) || (json_str(j, json_get(j, a, "at"), s, sizeof s) && s[0]); }
 static int another(const struct json *j, int a) { char use[16]; return !json_str(j, json_get(j, a, "use"), use, sizeof use) || strcmp(use, "just tell me"); }
-static const struct tool { const char *name, *about, *params; int users, (*when)(void), there; tool_fn *run; const char *instead; lasts_fn *lasts; int outside, now, says; } tools[] = {
+static const struct tool { const char *name, *about, *params; int users, (*when)(void), there; tool_fn *run; const char *instead; lasts_fn *lasts; int outside, now, says, before; } tools[] = {
                                             /* users: enum tool_user, 0 for all but one that learns; FOR_TURN without FOR_PLANNED: somebody there has to ask for it; when: only while this is not 0, NULL always;
                                              * there: 1 another paired Echo can be asked to do it, by an argument ECHO that tools_list adds; 2 all of them do it, and what each one
                                              * tells comes back; 3 so, but only where there was nothing to do here.  lasts: see above, and each row says it: one that does not is treated as one that lasts.
@@ -86,7 +86,8 @@ static const struct tool { const char *name, *about, *params; int users, (*when)
                                              * now: what it tells is so at that moment (a light, the time left, what plays), and is measured anew for each question: "and now?" would else be answered with what was so before.
                                              * says: whoever asks for it can know what to say of it once it is done, so it has the argument ANSWER (tools_answer); its function
                                              * sets as_asked where nothing it tells is news.  Not for one that looks something up, finds something or may be answered by somebody
-                                             * instead: a connected service's tool for the same thing, not given beside it: with two, an AI takes now one and now the other */
+                                             * instead: a connected service's tool for the same thing, not given beside it: with two, an AI takes now one and now the other.
+                                             * before: it tells what was said here to whoever answered then, for weeks back: not for one that may be a stranger (UNPROVEN) */
     { "set_timer", "Starts a countdown that rings at its end. For anything counted from now (\"in 10 minutes\", \"for the pasta\"). "
       "Use set_reminder instead when the user wants to be told something, set_alarm to be woken. " INSTEAD,
       "{\"type\":\"object\",\"properties\":{\"seconds\":{\"type\":\"integer\",\"description\":\"How long, 1 to 86400, as the user said it: ask when they did not\"},"
@@ -210,7 +211,7 @@ static const struct tool { const char *name, *about, *params; int users, (*when)
       "(\"what was that restaurant you told me about yesterday?\"). What it was then may have changed since. It also has what each speaker said or rang for by itself in the last day (reminders, timers, announcements, routines): "
       "for \"what was that?\", \"what did I miss?\", \"did you remind me?\", \"did my morning routine work?\".",
       "{\"type\":\"object\",\"properties\":{\"search\":{\"type\":\"string\",\"description\":\"A few words that were probably said, in the language it was said in, such as: restaurant dinner pizza. Leave out for the newest\"},"
-      "\"days\":{\"type\":\"integer\",\"description\":\"From how many days ago on: 0 today, 1 since yesterday, up to 30\"}}}", ASKS | FOR_LIVE, past_on, 2, .run = past_tool, .lasts = never },
+      "\"days\":{\"type\":\"integer\",\"description\":\"From how many days ago on: 0 today, 1 since yesterday, up to 30\"}}}", ASKS | FOR_LIVE, past_on, 2, .run = past_tool, .lasts = never, .before = 1 },
     { "notice", "Keeps the lasting facts of a conversation, each one by itself. Most conversations have none: then the list is empty.",
       "{\"type\":\"object\",\"properties\":{\"facts\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{"
       "\"fact\":{\"type\":\"string\",\"description\":\"One short sentence about the user or their home that makes sense by itself in a year, at most 200 letters, in the user's language\"},"
@@ -574,7 +575,7 @@ void tools_run(const char *name, enum tool_user u, const struct outside *read, s
     if (!t) { mcp_run(name, read, c); return; }
     if (!tools_have(name, u)) { put_error(b, "there is no such tool"); return; }       /* only what tools_list and mcp_list gave them */
     if (u == FOR_PROGRAM && lasts(t, j, a)) { put_error(b, "a program cannot have this done: the user sets it up, by voice or on the settings page"); return; }
-    if (c->after && lasts(t, j, a)) { put_error(b, NOT_NOW(read)); return; }
+    if ((c->after && lasts(t, j, a)) || (t->before && read && read->any == UNPROVEN)) { put_error(b, NOT_NOW(read)); return; }
     if (!stranger(t, c)) run_where(name, c);
 }
 int tools_run_asked(const char *name, struct tool_call *c)

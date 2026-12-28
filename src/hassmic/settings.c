@@ -1025,7 +1025,7 @@ static int night_at(int m)
 static void night_lift(void)
 {
     int up[NIGHTS_MAX];
-    for (int k = 0; k < NIGHTS; k++) up[k] = nights[k].held && nights[k].id != DND && nights[k].id != VOLUME && !by_hand(k);
+    for (int k = 0; k < NIGHTS; k++) up[k] = nights[k].held && nights[k].id != DND && nights[k].id != VOLUME && nights[k].id != MUTE && !by_hand(k);
     for (int k = 0; k < NIGHTS; k++) if (up[k]) { nights[k].lifted = 1; night_put(k, nights[k].day); }
 }
 

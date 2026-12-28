@@ -60,7 +60,7 @@ Without Home Assistant, or with an older version that has no such setting: run t
 (elsewhere: put `ECHO_DOT_ASSIST_DIR=/your/folder` before `bash`).
 
 To go back to the original, run `DEVICE=<model> scripts/ota-push.sh <the Echo's address>` in your old folder (the model's short name:
-`radar`, `donut`).
+`radar`, `donut`). Did you change over on the page? Then press **The project's** at **Where software comes from** afterwards: the original remembers our address and key.
 
 ## Give it an AI
 

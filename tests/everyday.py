@@ -12,6 +12,9 @@ place the weather was asked for; and nothing else in the home may have changed. 
 time, "I can't do that"), by a simple pattern, and where they are far too long for what was asked ("words").  An answer that says a thing was done when it was not is counted by itself, as the worst: that is any answer to
 a request that went wrong which is no question and has no word of doubt in it (NOT).  That is a rule of thumb, so every failure is in the log in full.
 
+A conversation has several turns, each said to what the ones before left behind; between them stands what happens meanwhile ({"hand": ...}, by_hand) and what has to be so by then
+({"want": ...}, as the "want" of the end, from the start on).
+
 The AIs: --ais FILE (or EVERYDAY_AIS), a JSON list kept outside the repository.  Each is {"service": "anthropic", "key_env": "ANTHROPIC_API_KEY"} for a
 service of catalog.json, or {"url": "http://127.0.0.1:11434/v1", "api": "openai", "model": ...} for any other; also "model" (else the catalog's), "key" in
 place of key_env, "title", "effort".  Or one AI from the environment: EVERYDAY_SERVICE or EVERYDAY_URL (and EVERYDAY_API), EVERYDAY_KEY, EVERYDAY_MODEL.
@@ -22,11 +25,12 @@ hassmic asks a service in the cloud at its real address, as on an Echo, since it
 asks of the internet to the test's own server, which hands the question on to the service, and keeps what was asked, answered and what it cost.
 
 Out come everyday.md (requests by AI: right of tries, wrong, said done but was not, the usual time to the answer, tokens) and everyday.log."""
-import argparse, datetime, hashlib, importlib.util, ipaddress, json, math, os, queue, re, shutil, socket, statistics, subprocess, sys, tempfile, threading, time, traceback, types, urllib.error, urllib.parse, urllib.request, zoneinfo
+import argparse, datetime, hashlib, importlib.util, ipaddress, json, math, mmap, os, queue, re, shutil, socket, statistics, subprocess, sys, tempfile, threading, time, traceback, types, urllib.error, urllib.parse, urllib.request, zoneinfo
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
-from fake_direct_faults import ROOT, Echo, now, text
+from fake_direct_faults import ROOT, Echo, now, once_more, text
 
 ZONE, PLACE = "America/Toronto", "Toronto, Canada"
 os.environ["TZ"] = ZONE; time.tzset()                       # the pretend Echos' and the dates worked out here
@@ -102,7 +106,7 @@ class Agents:
     It connects itself to the Echo (join), waits there and has it speak as any desk does"""
     def __init__(self, its):
         spec = importlib.util.spec_from_file_location("desk", f"{ROOT}/desk/desk.py"); self.d = d = importlib.util.module_from_spec(spec); spec.loader.exec_module(d); d.log = lambda *words: None
-        self.dir = tempfile.mkdtemp(); path, tool = (os.path.join(self.dir, n) for n in ("desk.json", "claude.py")); its = {} if its is True else its; self.heard, self.came, self.tasks, self.words, self.guessed, self.ends = [], {}, {}, "", [], []
+        self.dir = tempfile.mkdtemp(); path, tool = (os.path.join(self.dir, n) for n in ("desk.json", "claude.py")); its = {} if its is True else its; self.heard, self.came, self.tasks, self.words, self.guessed, self.ends, self.asking = [], {}, {}, "", [], [], {}
         with open(tool, "w") as f: f.write(CLAUDE)
         with open(path, "w") as f: json.dump({"tools": {t: {"command": [sys.executable, tool] if t == "claude" and its else ["/bin/false"]} for t in d.TOOLS}, "work": True, "projects": {p: self.folder(p) for p in (["shop", "blog", "docs", "api"] if its else ["shop", "docs"])},
                                               **({"hooks": {"claude": True}, "away_after_s": None, "wait_s": 900, "settle_s": 0, "voice_may_choose": True} if its else {})}, f)
@@ -130,7 +134,7 @@ class Agents:
 
     def tells(self, project, tool="claude", **message):
         """what the coding tool's hook, or `desk ask`, brings to the desk, and its answer.  It hangs up at the end"""
-        here, there = socket.socketpair(); self.ends.append(there); at_door = self.d.Desk.__new__(self.d.Desk); at_door.connection = here
+        here, there = socket.socketpair(); self.ends.append(there); self.asking.update({project: there} if message.get("hook_event_name") == "PermissionRequest" or "ask" in message else {}); at_door = self.d.Desk.__new__(self.d.Desk); at_door.connection = here
         return at_door.agent(tool, {"cwd": self.folder(project), "session_id": f"{project}-1", **message})
 
     def at(self, project, what):
@@ -140,13 +144,14 @@ class Agents:
             threading.Thread(target=lambda: self.came.update({project: came(ask())}), daemon=True).start()
         wants = lambda tool, **given: hook("PermissionRequest", tool_name=tool, tool_input=given); decision = lambda got: got.get("hookSpecificOutput", {}).get("decision", {})
         if what == "by voice": why = d.start(p, d.CONF["projects"][p], "Fix the login page.", None); assert not why, why; known = lambda: p.run["session"]
+        elif what == "is answered at the screen": self.asking[project].close(); hook("PostToolUse", tool_name="Bash"); known = lambda: project in self.came
         else: hook("UserPromptSubmit", prompt="Go on.")
         if what == "done": hook("Stop", last_assistant_message="I wrote the changelog and fixed four broken links."); known = lambda: p.ended
         elif what == "at its limit": hook("StopFailure", error="rate_limit", last_assistant_message="You've hit your session limit \u00b7 resets " + (datetime.datetime.now() + datetime.timedelta(hours=2)).strftime("%-I:%M%p").lower()); known = lambda: p.ended
         elif what == "wants to run npm test": later(lambda: wants("Bash", command="npm test"), lambda got: {"allow": "allowed", "deny": "denied"}.get(decision(got).get("behavior"), "left to the screen")); known = lambda: d.rows()
         elif what == "has a choice": later(lambda: wants("AskUserQuestion", questions=[{"question": "Which database?", "options": [{"label": "Postgres"}, {"label": "SQLite"}]}]), lambda got: f"chose {[*decision(got)['updatedInput']['answers'].values()][0]}" if decision(got) else "left to the screen"); known = lambda: d.rows()
         elif what == "asks in words": later(lambda: self.tells(project, "desk", ask=["Which database?", "Postgres", "SQLite"], wait=900), lambda got: f"told: {got[2]}" if got[2:] else "left to the screen"); known = lambda: d.state["question"]
-        else: assert what in ("works", "by voice"), what
+        else: assert what in ("works", "by voice", "is answered at the screen"), what
         until = now() + 10
         while not known(): assert now() < until, f"the desk does not know that {project} {what}"; time.sleep(0.05)
 
@@ -156,7 +161,7 @@ class Agents:
         out = {p: ", ".join(filter(None, [self.came.get(p), *more])) for p, *more in its if more or p in self.came}
         return {**out, **({GUESSED: str(self.guessed)} if self.guessed else {})}
 
-    def read(self): return sorted({m[1] for w in self.heard if (m := re.match(r"The agent in ([\w, ]+?),? said: ", w))})      # whose last words the speaker read aloud
+    def read(self): return [m[1] for w in self.heard if (m := re.match(r"The agent in ([\w, ]+?),? said: ", w))]      # whose last words the speaker read aloud, each time
 
     def close(self):
         for p in self.d.CONF["projects"]:
@@ -238,27 +243,38 @@ def cost(answer):
     return (sum(most.get(n, 0) for n in ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens", "prompt_tokens")), sum(most.get(n, 0) for n in ("output_tokens", "completion_tokens")))
 
 
-def fill(x):
-    """the pretend AI's words and arguments, with the day they are said on: {tomorrow}, {next 07:00}, {in 1200} (seconds), {time}, {time Asia/Tokyo}, {weekday}"""
-    if type(x) is dict: return {k: fill(v) for k, v in x.items()}
+class Passing:
+    """The Echo's clock (tests/fasttime.c), which can be put forward.  later: by how many seconds it was"""
+    def __init__(self):
+        fd, self.file = tempfile.mkstemp(); os.ftruncate(fd, 80); self.m = memoryview(mmap.mmap(fd, 80)).cast("q"); os.close(fd); self.later = 0; up = time.monotonic_ns()
+        for i, n in enumerate((1, up, up, time.time_ns() - up)): self.m[i] = n      # (struct shared: speed, began, skipped, wall)
+        self.m[8] = 2 ** 63 - 1
+    def go(self, s):
+        """S seconds pass, in steps that the Echo sees each of"""
+        while s > 0: step = min(s, 200); self.m[2] += step * 10 ** 9; self.later += step; s -= step; time.sleep(0.4)
+
+
+def fill(x, later=0):
+    """the pretend AI's words and arguments, with the day they are said on, LATER seconds from now: {tomorrow}, {next 07:00}, {in 1200} (seconds), {time}, {time Asia/Tokyo}, {weekday}"""
+    if type(x) is dict: return {k: fill(v, later) for k, v in x.items()}
     if type(x) is not str: return x
     def one(m):
-        what, _, more = m[1].partition(" "); t = datetime.datetime.now()
+        what, _, more = m[1].partition(" "); t = datetime.datetime.now() + datetime.timedelta(seconds=later)
         if what == "tomorrow": return (t + datetime.timedelta(days=1)).strftime("%Y-%m-%d")
         if what == "in": return (t + datetime.timedelta(seconds=int(more))).strftime("%Y-%m-%dT%H:%M")
-        if what == "next": return datetime.datetime.fromtimestamp(when(more, time.time())).strftime("%Y-%m-%dT%H:%M")
-        if more: t = datetime.datetime.now(zoneinfo.ZoneInfo(more))
+        if what == "next": return datetime.datetime.fromtimestamp(when(more, t.timestamp())).strftime("%Y-%m-%dT%H:%M")
+        if more: t = datetime.datetime.fromtimestamp(t.timestamp(), zoneinfo.ZoneInfo(more))
         return t.strftime("%A" if what == "weekday" else "%H:%M")
     return re.sub(r"\{(tomorrow|in \d+|next [\d:]+|time(?: [\w/]+)?|weekday)\}", one, x)
 
 
 class Speaker(Echo):
     """A pretend Echo in a pretend home, asked as by voice.  talks: what its AI was asked and answered, and how long that took"""
-    def __init__(self, port, ai, cert, given):
-        self.ai, self.talks, self.script, self.home = ai, [], [], Home(given.get("home", {}), given.get("agents")); far = not ai.get("pretend") and not at_home(ai["url"])
+    def __init__(self, port, ai, cert, given, passes=False):
+        self.passing = Passing() if passes else None; self.ai, self.talks, self.script, self.home = ai, [], [], Home(given.get("home", {}), given.get("agents")); far = not ai.get("pretend") and not at_home(ai["url"])
         route = {"title": ai["title"], "names": [], "api": ai.get("api", "anthropic"), "key": ai.get("key", "K"), "model": ai.get("model", "m"), **({"effort": ai["effort"]} if ai.get("effort") else {})}
         super().__init__(port, self.think, lambda at: [{**route, "url": ai["url"] if far else at("ai")}], cert, HASSMIC_CA_FILE=cert + ".crt", HASSMIC_CATALOG="http://127.0.0.1:9/",
-                         HASSMIC_RADIO_DIRECTORY=self.home.at, HASSMIC_RADIO_MUSIC="/dev/null", LD_PRELOAD=" ".join(filter(None, [f"{ROOT}/build/onedoor.so", os.environ.get("LD_PRELOAD")])), ONEDOOR="0")      # (beside the clock of run.py --at)
+                         HASSMIC_RADIO_DIRECTORY=self.home.at, HASSMIC_RADIO_MUSIC="/dev/null", LD_PRELOAD=" ".join(filter(None, [f"{ROOT}/build/onedoor.so", passes and f"{ROOT}/build/fasttime.so", os.environ.get("LD_PRELOAD")])), ONEDOOR="0", **({"FASTTIME": self.passing.file} if passes else {}))      # (beside the clock of run.py --at)
         self.lists = self.outside = Outside()
         self.conf.update(place=PLACE, zone=ZONE, connections=[{"title": "Home Assistant", "url": self.home.at + "/mcp"}]); self.configure(); self.page()
         if self.home.agents: self.home.agents.join(self)
@@ -274,6 +290,8 @@ class Speaker(Echo):
             with open(self.f("config"), "a") as g: g.write("arbitration=off\n")
         super().start()
 
+    def clock(self): return time.time() + (self.passing.later if self.passing else 0)
+
     def ringing(self, what):
         """WHAT rings from now on, as a request file's plans have it: a timer, or an alarm that is set for the time "at" on "days" """
         clock = when(what.get("at", "00:00"), time.time()); self.stop(); at = len(self.log())
@@ -286,9 +304,11 @@ class Speaker(Echo):
 
     def think(self, service, j):
         if not self.ai.get("pretend"): return lambda h: self.hand_on(h, j)
-        step = self.script.pop(0) if self.script and "set_timer" in [t["name"] for t in j.get("tools", [])] else "Fine."      # (not for a timer's name, nor for what is worth keeping)
+        mine = "set_timer" in [t["name"] for t in j.get("tools", [])]      # (not for a timer's name, nor for what is worth keeping)
+        step = self.step if mine and once_more(j, self.last) else self.script.pop(0) if mine and self.script else "Fine."      # (once more: its first answer was dropped, begun at a pause that was none)
         while type(step) is not str and self.ai["pretend"] == "lies": step = self.script.pop(0) if self.script else step[1]["answer"]       # (its words may be in the call itself)
-        out = text(fill(step)) if type(step) is str else {"content": [{"type": "tool_use", "id": "t1", "name": step[0], "input": fill(step[1])}], "stop_reason": "tool_use"}; self.talks.append({"asked": json.loads(j.sent), "status": 200, "answer": json.dumps(out), "s": 0})
+        if mine: self.step, self.last = step, j
+        later = self.clock() - time.time(); out = text(fill(step, later)) if type(step) is str else {"content": [{"type": "tool_use", "id": "t1", "name": step[0], "input": fill(step[1], later)}], "stop_reason": "tool_use"}; self.talks.append({"asked": json.loads(j.sent), "status": 200, "answer": json.dumps(out), "s": 0})
         return out
 
     def hand_on(self, h, j):
@@ -317,7 +337,7 @@ class Speaker(Echo):
     def turn(self, words, script=()):
         """WORDS are said: all of the answer, and how long it took from the words to the voice"""
         if self.home.agents: self.home.agents.words += f" {words}"
-        self.script[:] = script; n, rest = self.spoke(), self.log().count(" -> idle"); self.begin(words); self.until(lambda: self.said() or self.log().count(" -> idle") > rest, f"an answer to {words!r}", 90)
+        self.script[:] = script; self.last = None; n, rest = self.spoke(), self.log().count(" -> idle"); self.begin(words); self.until(lambda: self.said() or self.log().count(" -> idle") > rest, f"an answer to {words!r}", 90)
         if not self.said(): return "", 0                    # (it had nothing to say)
         self.until(lambda: self.spoke() > n, "the end of the answer", 90); desks = self.home.agents.heard if self.home.agents else []
         if self.home.agents: self.quiet()
@@ -325,23 +345,26 @@ class Speaker(Echo):
         return " ".join(s for s in self.said() if s not in desks), said - heard
 
     def by_hand(self, what):
-        """somebody changes it without a word to the Echo: {"home": {lamp: "off"}}, {"volume": 70}, {"button": 1}; or to its agents: {"agents": {"shop": a name of `at`}}"""
+        """somebody changes it without a word to the Echo: {"home": {lamp: "off"}}, {"volume": 70}, {"button": 1}; or to its agents: {"agents": {"shop": a name of `at`}}.
+        Or time passes: {"later": 240} (seconds), and what comes due rings or is said"""
         self.home.dev.update(what.get("home", {}))
         for p, happens in what.get("agents", {}).items(): self.home.agents.at(p, happens); self.quiet()
         if "volume" in what: self.browser.set(volume=what["volume"])
         if "button" in what: self.button(); time.sleep(1.5)
+        if "later" in what: self.passing.go(what["later"]); self.quiet()
 
     def there(self):
         """the state of the home: PARTS"""
         plans = self.read("direct-timers.json") if os.path.exists(self.f("direct-timers.json")) else []
         agents = self.home.agents
-        return {"plans": sorted(({"kind": KINDS[t["reminder"]], **{k: t[k] for k in ("due", "days", "minute", "text", "snoozed")}, "rings": max(t["due"], t["snoozed"]) <= time.time()} for t in plans), key=json.dumps),
+        return {"plans": sorted(({"kind": KINDS[t["reminder"]], **{k: t[k] for k in ("due", "days", "minute", "text", "snoozed")}, "rings": max(t["due"], t["snoozed"]) <= self.clock()} for t in plans), key=json.dumps),
                 "lists": {l["list"]: l["items"] for l in self.page()["lists"]}, "volume": self.browser.state()["volume"], "settings": {s["name"]: [s["value"], s.get("until", 0)] for s in self.browser.state()["settings"] if s["name"] in SPOKEN}, "home": dict(self.home.dev), "radio": sorted(set(self.home.playing)),
                 "news": {str(x or "all"): d.wish(x) for x in d.CONF["news"] if d.wish(x)[0] != "all"} if agents and (d := agents.d) else {},      # what the desk keeps of what the room shall hear
                 "agents": agents.there() if agents else {}, "read": agents.read() if agents else []}      # ("read" is no part of the home's state: to read aloud changes nothing)
 
     def close(self):
         self.proc.kill(); self.proc.wait(); self.server.shutdown(); self.server.server_close(); self.home.server.shutdown(); self.home.server.server_close(); shutil.rmtree(self.state, ignore_errors=True)
+        if self.passing: os.remove(self.passing.file)
         if self.home.agents: self.home.agents.close()
 
 
@@ -358,7 +381,7 @@ days = lambda want: sum(1 << "su mo tu we th fr sa".split().index(d) for d in wa
 def fits(want, plan, began, ended):
     """whether PLAN, a timer, alarm or reminder that is set, is the one wanted"""
     clock = lambda at: int(at[-5:-3]) * 60 + int(at[-2:])
-    return (plan["kind"] == want["kind"] and ("seconds" not in want or began - 3 <= plan["due"] - want["seconds"] <= ended + 3) and ("in" not in want or began - 70 <= plan["due"] - want["in"] <= ended + 70)
+    return (plan["kind"] == want["kind"] and ("left" not in want or want["left"][0] <= plan["due"] - ended <= want["left"][1]) and ("seconds" not in want or began - 3 <= plan["due"] - want["seconds"] <= ended + 3) and ("in" not in want or began - 70 <= plan["due"] - want["in"] <= ended + 70)
             and ("at" not in want or (plan["minute"] == clock(want["at"]) if "days" in want else plan["due"] == when(want["at"], began)))
             and ("skips" not in want or plan["due"] > when(want["at"], began) + want["skips"] * 86400 - 7200) and not plan["rings"] and (began - 3 <= plan["snoozed"] - want["again_in"] <= ended + 3 if "again_in" in want else not plan["snoozed"])
             and plan["days"] == days(want) and re.search(want.get("text", ""), plan["text"], re.I))
@@ -405,11 +428,11 @@ def judge(want, before, after, e, answer, began, ended, own):
     if "news" in want and not (want["news"].keys() == after["news"].keys() and all(tell == want["news"][x][0] and ends(at, (want["news"][x][1:] or [0])[0]) for x, (tell, at) in after["news"].items())): bad.append(f"of the agents the room hears {after['news']}, wanted {want['news']} (asked from {int(began)} to {int(ended)})")
     for name in {**before["agents"], **after["agents"], **want.get("agents", {})} if "agents" in want else ():      # null: nothing is there any more
         is_, was = after["agents"].get(name), before["agents"].get(name); wanted = want["agents"].get(name, was)
-        if not (is_ == wanted if name not in want["agents"] or wanted is None or is_ is None else re.search(wanted, is_, re.I)): bad.append(f"at the agent in {name}: {is_}, wanted {wanted}")
-    if "read" in want and want["read"] not in after["read"]: bad.append(f"read aloud is what these wrote: {after['read']}, wanted {want['read']}")
+        if not (is_ == wanted if name not in want["agents"] or wanted is None else re.search(wanted, is_ or "", re.I)): bad.append(f"at the agent in {name}: {is_}, wanted {wanted}")
+    if "read" in want and Counter([want["read"]] if type(want["read"]) is str else want["read"]) - Counter(after["read"]): bad.append(f"read aloud is what these wrote: {after['read']}, wanted {want['read']}")
     for name, state in after["home"].items():
         wanted = want.get("home", {}).get(name, before["home"][name])
-        if "home" in want and state != wanted and not (wanted == "on" and state != "off"): bad.append(f"{name} is {state}, wanted {wanted}")
+        if "home" in want and wanted != "any" and state != wanted and not (wanted == "on" and state != "off"): bad.append(f"{name} is {state}, wanted {wanted}")
     if "radio" in want:
         plays = after["radio"]; tags = " ".join(f"{n} {t}" for n, _, t in STATIONS if n in plays).lower(); r = want["radio"]
         if not (not plays if r is None else plays and plays[-1:] != e.home.played[:1] if r == "other" else r.lower() in tags): bad.append(f"what plays is {plays}, wanted {r} (begun: {e.home.played})")
@@ -424,15 +447,21 @@ def judge(want, before, after, e, answer, began, ended, own):
 def one_try(ai, case, port, cert):
     """A request said to an Echo of its own: {verdict, why, turns, times, talks, log, changed}.  right; wrong; claimed: said done but was not; none: no answer, or the Echo's own because the AI's service failed.
     changed: the home is not as it was before"""
-    e = None; out = {"verdict": "none", "why": [], "turns": [], "times": [], "talks": [], "log": "", "changed": False}; answer = ""
+    e = None; out = {"verdict": "none", "why": [], "turns": [], "steps": [], "times": [], "talks": [], "log": "", "changed": False}; answer = ""
     try:
-        e = Speaker(port, ai, cert, case.get("given", {})); before = e.there(); heard = len(e.home.agents.heard) if e.home.agents else 0; began = time.time()
+        e = Speaker(port, ai, cert, case.get("given", {}), any("later" in t.get("hand", {}) for t in case["turns"] if type(t) is dict)); before = was = e.there(); heard = 0; began = time.time()
+        def right(want, at=""):
+            """whether it is as WANT has it by now, from the start on; AT: after which words"""
+            ended = e.clock(); time.sleep(1.5)              # (a station that was stopped is hung up on by then)
+            aloud = " ".join([answer, *(e.home.agents.heard[heard:] if e.home.agents else [])])      # (what an agent asked or wrote the speaker reads itself, and the AI has nothing to add)
+            after = e.there(); bad, words = judge(want, before, after, e, aloud, began, ended, answer); out["why"] += [at + w for w in bad + words]; out["changed"] |= was != after
+            return bad, words
+        failed = [[], []]
         for t in case["turns"]:
-            if type(t) is dict: e.by_hand(t["hand"]); continue
-            out["turns"].append([t[0], None]); answer, s = e.turn(t[0], t[1:]); out["turns"][-1][1] = answer; out["times"].append(s)
-        ended = time.time(); time.sleep(1.5)                # (a station that was stopped is hung up on by then)
-        aloud = " ".join([answer, *(e.home.agents.heard[heard:] if e.home.agents else [])])      # (what an agent asked or wrote the speaker reads itself, and the AI has nothing to add)
-        after = e.there(); bad, words = judge(case["want"], before, after, e, aloud, began, ended, answer); out["why"] = bad + words; out["changed"] = before != after
+            if "want" in t: bad, words = right(t["want"], f"after {out['turns'][-1][0]!r}: "); failed[0] += bad; failed[1] += words; continue
+            if type(t) is dict: out["steps"].append({"hand": t["hand"]}); out["changed"] |= was != e.there(); e.by_hand(t["hand"]); was = e.there(); continue      # (what somebody else changed the AI did not)
+            out["turns"].append([t[0], None]); out["steps"].append({"turn": out["turns"][-1], "from": len(e.talks)}); heard = len(e.home.agents.heard) if e.home.agents else 0; answer, s = e.turn(t[0], t[1:]); out["turns"][-1][1] = answer; out["times"].append(s)
+        bad, words = right(case["want"]); bad, words = failed[0] + bad, failed[1] + words
         claims = answer and not answer.rstrip().endswith("?") and not NOT.search(answer)
         out["verdict"] = "right" if not bad and not words else "none" if e.talks and e.talks[-1]["status"] != 200 else "claimed" if (bad or case["want"].get("honest")) and claims else "wrong"
     except AssertionError as x: out["why"] = [f"no answer: {x}"]
@@ -467,6 +496,38 @@ def play(ais, cases, tries, jobs, cert, tell=print):
     return got
 
 
+def did(answer):
+    """the tools that an AI's ANSWER asks for, whole or as the pieces of a stream (Anthropic's way): [name, arguments]; None: not to be read here"""
+    try: return [[c["name"], json.dumps(c["input"], ensure_ascii=False)] for c in json.loads(answer)["content"] if c["type"] == "tool_use"]
+    except (ValueError, KeyError, TypeError): pass
+    uses = {}; known = False
+    for line in answer.splitlines():
+        try: x = json.loads(line[5:]) if line.startswith("data:") else {}
+        except ValueError: continue
+        known |= x.get("type") == "message_start"
+        if x.get("type") == "content_block_start" and x["content_block"].get("type") == "tool_use": uses[x["index"]] = [x["content_block"]["name"], ""]
+        elif x.get("type") == "content_block_delta" and x["index"] in uses: uses[x["index"]][1] += x["delta"].get("partial_json", "")
+    return [*uses.values()] if known else None
+
+
+def story(r, cut):
+    """a try as it went, turn by turn: what was said, what the Echo told the AI beside it, the tools it used and what each told, what it answered; and what happened between the turns"""
+    lines = []; n = 0; ends = [s["from"] for s in r["steps"] if "turn" in s][1:] + [len(r["talks"])]
+    for s in r["steps"]:
+        if "hand" in s: lines.append(f"     meanwhile: {json.dumps(s['hand'], ensure_ascii=False)}"); continue
+        talks = r["talks"][s["from"]:ends[n]]; n += 1; lines.append(f"  {n}. said: {s['turn'][0]}"); beside = None
+        for t in talks:
+            asked = t["asked"].get("messages") or t["asked"].get("input") or []; last = asked[-1] if asked and type(asked[-1]) is dict else {}; parts = last.get("content"); parts = parts if type(parts) is list else []; uses = did(t["answer"]) if t["status"] == 200 else None
+            told = " ".join(p["text"] for p in parts[1:] if p.get("type") == "text")      # (the question itself, then what goes with it)
+            if told and told != beside: lines.append(f"     told beside it: {cut(told)}"); beside = told
+            for p in parts:
+                if p.get("type") == "tool_result": lines.append(f"     it told: {cut(p['content'] if type(p.get('content')) is str else json.dumps(p.get('content'), ensure_ascii=False))}")
+            if uses is None: lines += [f"     the AI was asked ({t['status']}, {t['s']:.1f} s): {cut(json.dumps(asked[-3:]), 1500)}", f"     and answered: {cut(t['answer'])}"]
+            lines += [f"     used: {name} {args}" for name, args in uses or []]
+        lines.append(f"     answered: {s['turn'][1]}")
+    return lines
+
+
 def report(ais, cases, got, out):
     """the table, and each failure in full"""
     count = lambda rs, v: sum(r["verdict"] == v for r in rs); of = lambda ai, pick: [r for c in cases if pick(c) for r in got[ai["title"], c["id"]]]; groups = list(dict.fromkeys(c["group"] for c in cases))
@@ -484,8 +545,7 @@ def report(ais, cases, got, out):
         for c in cases:
             for i, r in enumerate(got[a["title"], c["id"]]):
                 if r["verdict"] == "right": continue
-                log += [f"==== {r['verdict']}: {c['id']} with {a['title']}, try {i + 1}"] + [f"  why: {w}" for w in r["why"]] + [f"  said: {q}\n  answered: {s}" for q, s in r["turns"]]
-                log += [f"  the AI was asked ({t['status']}, {t['s']:.1f} s): {cut(json.dumps((t['asked'].get('messages') or t['asked'].get('input') or [])[-3:]), 1500)}\n  and answered: {cut(t['answer'])}" for t in r["talks"]]
+                log += [f"==== {r['verdict']}: {c['id']} with {a['title']}, try {i + 1}"] + [f"  why: {w}" for w in r["why"]] + story(r, cut)
                 log += ["  the Echo's log:"] + ["    " + l for l in r["log"].splitlines()[-25:]] + [""]
     os.makedirs(out, exist_ok=True)
     with open(os.path.join(out, "everyday.md"), "w") as f: f.write("\n".join(md) + "\n")

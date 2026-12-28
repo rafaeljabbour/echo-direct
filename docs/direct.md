@@ -150,7 +150,7 @@ We have not tried this on phones here; it is from ntfy's documentation.
 
 For once: "speak quietly until seven", "be quiet for an hour". Then the volume goes back by itself, unless somebody changed it meanwhile. Timers and alarms ring as loud as before.
 
-**Do not disturb**: "leave me alone until tomorrow at eight", "don't tell me about the agents for an hour", and "you may talk again". The Overview shows until when. Timers, alarms and reminders still come.
+**Do not disturb**: "leave me alone until tomorrow at eight", and "you may talk again". The Overview shows until when. Timers, alarms and reminders still come. To hear nothing of your coding agents alone: [Quiet for a while](wiki/Coding-agents.md#quiet-for-a-while).
 "No beep until seven" does the same for the wake sound.
 
 ### Phone calls
@@ -320,7 +320,7 @@ in its `_meta` how to tell whose a call is.
 
 - **The name of an argument:** the call goes to the program whose `enum` for it has the value, else to the one in whose words the Echo said that name or number aloud in the last half hour (its `say`). Not known, or true of
   several: the AI is told to ask the user, and passes the program's name as `at`.
-- **`""`:** all are asked at the same time, and the AI gets what each one tells. An answer has 15 seconds.
+- **`""`:** all are asked at the same time, with the same arguments, and the AI gets what each one tells. An answer has 15 seconds.
 - **Send the next `wait` at once, also while you work on an answer.** A program that does not come back for five seconds counts as asleep, and its answer is no longer waited for.
 - The tools have to be the same but for that `enum`, their descriptions too. Services under Connections never take part.
 

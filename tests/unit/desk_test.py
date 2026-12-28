@@ -246,7 +246,7 @@ def names(r):
 
 def the_list_of_projects(r):
     """`desk work` keeps two folders of one name, each once, beside a list that was there; a link to a folder is that folder"""
-    client, server, blog = r.folder("client", "app"), r.folder("server", "app"), r.folder("blog"); r.settings({"app": client, "weblog": blog})
+    client, server, blog = r.folder("client", "app"), r.folder("server", "app"), r.folder("blog"); r.settings({"app": client, "weblog": blog}, hooks={"claude": {}})
     work = lambda *a: subprocess.run([sys.executable, os.path.join(ROOT, "desk", "desk.py"), "-c", r.at("desk.json"), "work", *a], capture_output=True, text=True, timeout=30); out = work(server); its = lambda: {n: p["path"] for n, p in json.load(open(r.at("desk.json")))["projects"].items()}
     assert its() == {"app": client, "weblog": blog, "server app": server} and f"client app: {client}" in out.stdout and f"server app: {server}" in out.stdout and f"weblog: {blog}" in out.stdout, (its(), out)
     work(server, blog, client); assert len(its()) == 3, its()
@@ -443,6 +443,43 @@ def what_opencode_tells(r):
     assert got == {"a program, late": ["maybe"], "a program, and slow looks": ["maybe"], "a program, while it looks": ["maybe"], "a person": [""], "alone": ["git status"], "with more": [""]}, got
 
 
+def no_news_of_the_agents(r):
+    """ "don't tell me about the agents": nothing is said for as long as was wished, a question is the screen's at once, and "what are my agents doing?" tells why; it outlasts a new desk"""
+    shop, docs = r.folder("shop"), r.folder("docs"); wish = lambda tell, **more: r.says("news", tell=tell, **more); done = lambda name: (r.begins("a", name), r.stops("a", name)); d = r.desk; soon = lambda s: (datetime.datetime.now() + datetime.timedelta(seconds=s)).strftime("%Y-%m-%dT%H:%M")
+    r.begins("a", shop); said, bad = wish("nothing", seconds=600); assert not bad and "says nothing by itself about any agent. That ends at " in said and "says nothing by itself about any agent. That ends at " in r.now()[0], said
+    got = r.wants("a", shop, "npm test"); until(lambda: got, "the screen's turn, at once", 2); r.stops("a", shop); r.tells("StopFailure", "b", docs, error="rate_limit"); assert got == [{}] and r.silent() and "finished at" in r.now()[0] and "its limit is reached" in r.now()[0], (got, r.said)
+    assert d.by_itself({"say": ["The release is out."], "cwd": shop}, r.sock[0])[0] == d.by_itself({"ask": ["Which one?"], "cwd": shop, "wait": 5}, r.sock[0])[0] == "not said" and not r.said
+    d.CONF.update(news={}); d.load(r.at("desk.json")); done(shop); assert r.silent(), r.said      # (as a desk that starts anew)
+    said, bad = wish("all"); assert not bad and "again" in said and "wished" not in r.now()[0]; done(shop); r.hears("The agent in shop is done."); r.said.clear()
+    # the end of a while: what was wished for good before holds again
+    wish("questions", project="docs"); wish("nothing", project="Docs", seconds=600); its = d.CONF["news"][d.Project.of(docs)]; assert (its["tell"], its["then"]) == ("nothing", "questions"); its["until"] = time.time() - 1
+    done(docs); assert r.silent(); got = r.wants("a", docs, "npm test"); r.says("answer", decision="allow", number=r.number("docs wants to run npm test")); until(lambda: got, "the answer"); assert got == [ALLOW]
+    for bad_ in dict(at="2020-01-01T09:00"), dict(at="tomorrow"), dict(seconds=-5), dict(seconds="ten"), dict(seconds=10 ** 12), dict(project="blog"): said, bad = wish("nothing", **bad_); assert bad and said.startswith("Nothing was changed"), (bad_, said)
+    assert list(d.CONF["news"]) == [d.Project.of(docs)] and "There are: docs, shop" in wish("nothing", project="blog")[0]; assert not wish("nothing", project="", seconds=0, at=soon(7200))[1] and abs(d.CONF["news"][None]["until"] - time.time() - 7200) < 61
+
+
+def done_is_not_told_but_a_question_is(r):
+    """ "don't tell me when docs is done": its questions are heard, and that it cannot go on; of two wishes the quieter one holds, a worktree has its own, and "tell me about my agents again" ends all"""
+    shop, docs = r.folder("shop"), r.folder("docs"); login = r.worktree("shop", "login"); wish = lambda tell, **more: r.says("news", tell=tell, **more)[0]; done = lambda name: (r.begins("a", name), r.stops("a", name)); done(shop); done(docs); r.hears("shop is done"); r.hears("docs is done"); r.said.clear()
+    assert "does not say when the agent in docs is done" in wish("questions", project="docs"); done(docs); done(shop); r.hears("shop"); time.sleep(0.7); assert r.said == ["The agent in shop is done."], r.said
+    r.said.clear(); r.begins("a", docs); r.tells("StopFailure", "a", docs, error="rate_limit"); assert r.hears("docs") == "The agent in docs stopped: its limit is reached."
+    r.said.clear(); wish("nothing"); said = wish("all", project="docs"); assert "tells of docs by itself again" in said and "nothing by itself about any agent" in said and "the quieter one" in said, said; done(docs); assert r.silent()
+    wish("questions", project="docs"); wish("all"); done(docs); r.hears("docs is done")
+    r.said.clear(); r.begins("b", login); r.begins("a", shop); assert "the agent in shop, login" in wish("questions", project="shop login"); r.stops("b", login); r.stops("a", shop); assert r.hears("done") == "The agent in shop is done." and "2 agents in shop finished" in r.now()[0]
+    wish("all", project="shop"); assert not r.desk.CONF["news"]
+    r.settings(shop, news=[{"project": shop, "tell": "questions"}]); r.said.clear(); r.says("work", project="shop", task="fix the test", fresh=True); assert "does not say, as the user wished, when it is done" in r.says("answer", decision="allow", number=r.number("I understood"))[0]; r.said.clear(); r.started(); assert r.silent(), r.said
+
+
+def whose_agent_works_there(r):
+    """`desk work` takes the coding agent that is connected here; of several it says how to choose, and a project that is listed keeps its own"""
+    shop, blog = r.folder("shop"), r.folder("blog"); path = r.at("desk.json"); run = lambda *a: subprocess.run([sys.executable, os.path.join(ROOT, "desk", "desk.py"), "-c", path, "work", *a], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30)
+    its = lambda: {name: p["tool"] for name, p in json.load(open(path))["projects"].items()}
+    r.settings(hooks={"codex": {}}); got = run(shop); assert its() == {"shop": "codex"} and "For Codex" in got.stdout, (its(), got)
+    r.settings(hooks={"claude": {}, "codex": {}, "opencode": {}}); got = run(shop); assert got.returncode and "--tool claude or --tool codex" in got.stderr and not its(), got
+    assert not run(shop, "--tool", "codex").returncode and not run("off").returncode and not run(shop).returncode and its() == {"shop": "codex"}; assert run(shop, blog).returncode and its() == {"shop": "codex"}
+    r.settings(hooks={"opencode": {}}); assert not run(shop).returncode and its() == {"shop": "claude"}
+
+
 def the_folder_it_is_pasted_in(r):
     """the line is pasted in a project: connect starts nothing that lies there, as Windows would, and still offers that project; and it neither overwrites nor deletes a file that is not the desk's"""
     home, shop = r.folder("home", git=False), r.folder("shop"); shutil.copy(os.path.join(ROOT, "desk", "desk.py"), home); trap = "echo in > \"%~dp0ran.txt\"" if os.name == "nt" else "#!/bin/sh\necho in > ran.txt"
@@ -461,7 +498,7 @@ def the_folder_it_is_pasted_in(r):
     asked = []; d.yes = lambda q: asked.append(q) or True; assert d.offered(["claude"], shop)[0] == "shop" and "shop" in asked[0]
 
 
-SCENES = [an_agent_is_one_entry, who_is_here, another_agent, what_opencode_tells, the_folder_it_is_pasted_in, done_is_of_a_project, a_number_allows, a_task_starts_by_its_number, a_task_for_one_that_works, an_agent_that_went_elsewhere, a_deny_that_comes_too_late, a_worktree_is_its_repository, which_worktree, the_main_folder_is_one_too, names_of_worktrees, one_question_for_all_that_want_the_same, stopped_for_a_reason, what_did_it_say,
+SCENES = [no_news_of_the_agents, done_is_not_told_but_a_question_is, whose_agent_works_there, an_agent_is_one_entry, who_is_here, another_agent, what_opencode_tells, the_folder_it_is_pasted_in, done_is_of_a_project, a_number_allows, a_task_starts_by_its_number, a_task_for_one_that_works, an_agent_that_went_elsewhere, a_deny_that_comes_too_late, a_worktree_is_its_repository, which_worktree, the_main_folder_is_one_too, names_of_worktrees, one_question_for_all_that_want_the_same, stopped_for_a_reason, what_did_it_say,
           a_task_goes_to_its_folder, a_name_that_becomes_two, each_folder_is_asked_for_alone, names, the_list_of_projects,
           until_when, how_much_is_left, what_is_left_is_there_at_once, done_though_something_runs, one_that_comes_back_by_the_clock,
           two_desks_on_one_computer, the_keyboard_seen_from_inside_wsl]

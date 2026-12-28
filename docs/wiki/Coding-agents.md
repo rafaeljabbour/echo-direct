@@ -43,6 +43,7 @@ agent's settings it changes its own lines only, where a new version needs others
 | "Alexa, answer shop: SQLite" | The agent gets your words and goes on. |
 | "Alexa, what did it say?" | The Echo reads a sentence or two of what the agent wrote last. |
 | "Alexa, what are my agents doing?" | Which wait and for what, which work, which are open with nothing to do, which finished lately. An Echo Show also has a card with a row for each project. |
+| "Alexa, don't tell me about the agents for an hour" | They work on, and the Echo says nothing of them. [More](#quiet-for-a-while) |
 | "Alexa, how much of my limit is left?" | What is left of each limit of your Claude plan, and when it starts anew. [More](#what-is-left-of-your-limit) |
 | "Alexa, ask shop to fix the failing test" | With [tasks by voice](#tasks-by-voice). The Echo says it back with a number. |
 | "Alexa, start 31" | The agent of that project begins. |
@@ -63,6 +64,19 @@ agent's settings it changes its own lines only, where a new version needs others
   longer than two seconds.
 - **An app that starts Claude Code for you**, such as T3 Code, is heard too. Where it lets the agent do everything without
   asking, you only hear that it is done.
+
+## Quiet for a while
+
+*"Don't tell me when docs is done." "Nothing about the agents until nine." "Tell me about my agents again."*
+
+- **"Not when it is done":** you still hear its questions, and that it stopped at its limit or with an error, since it does not go on without you.
+- **"Nothing":** you hear neither. What an agent asks waits at your screen at once.
+- **For all of them, one project or one worktree, for good or for a while.** After that it is as before. It stays so when the computer starts again.
+- **Where two wishes meet, the quieter one holds.** "Tell me about my agents again" ends all of them.
+- **You wonder why you hear nothing?** "What are my agents doing?" says what is held back, and until when.
+- **On several computers** it counts on each. A project counts wherever there is one of that name.
+
+[The clock of an Echo Show](#on-the-clock-of-an-echo-show) goes on showing them. **Do not disturb** silences everything else, too.
 
 ## What is left of your limit
 
@@ -119,7 +133,7 @@ The skill [agents-on-alexa](https://github.com/rafaeljabbour/agents-on-alexa) te
 | 1 | The desk does not run here. |
 | 2 | Not said: longer than 160 letters, code, or what looks like a key. |
 | 3 | Not said: you are at the computer. |
-| 4 | Not said: the Echo is off, out of reach, or on **Do not disturb**. |
+| 4 | Not said: the Echo is off, out of reach, or on **Do not disturb**, or you wanted [quiet](#quiet-for-a-while). |
 | 5 | Nobody answered in time, or another agent's question went unanswered before it. |
 
 Your coding agent may ask before it runs them. To allow just these in Claude Code, add
@@ -149,7 +163,7 @@ This is off until you name a project, in the setup or later on the computer:
 ~/.echo-desk/desk work ~/code/shop
 ```
 
-The folder's name is the name you say. Add `--tool codex` where Codex works. OpenCode cannot be started by voice yet, but it gets [a task while it works](#a-task-for-an-agent-that-works). `desk work off` switches it off, and `desk work` alone shows the
+The folder's name is the name you say. It takes the coding agent that is connected here, and asks where both Claude Code and Codex are: `--tool codex` says it at once. OpenCode cannot be started by voice yet, but it gets [a task while it works](#a-task-for-an-agent-that-works). `desk work off` switches it off, and `desk work` alone shows the
 names.
 
 **Two folders with the same name** get the folder above in front: "client app" and "server app". Say only "app", and the Echo asks which
@@ -241,7 +255,7 @@ a task while it works, let it ask before it runs a command. In `~/.config/openco
 ## When something goes wrong
 
 - **The Echo says nothing when an agent waits.** You touched the keyboard in the last minute, the Echo is on
-  **Do not disturb**, or the coding agent was started before you connected it.
+  **Do not disturb**, you wanted [quiet](#quiet-for-a-while), or the coding agent was started before you connected it.
 - **The page says "Off or away now".** The computer is off, asleep or in another network. Back again, it is there
   within a minute, by itself. If it stays away though it is on, it was connected before 28 December 2026, or
   **Disconnect** was pressed: press **Connect a coding agent…** and paste the new line.

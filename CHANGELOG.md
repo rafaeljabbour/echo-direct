@@ -7,6 +7,13 @@ What changed for people using the Echo, newest first. Details and measurements a
 - **"How bright is it in my room?" is answered for a home now.** Everything under 100 lux was called dim, and the AI was told that a lit room has 300, as an office has: with all lights on it said "dim", then "lit, though fairly dim". A living room in the evening has 50 to 150.
 - Measured on a real Echo 2 (80 lux) and a real Echo Show 8 (102) with the lights on; the new answers were tried with the real Claude, not yet on an Echo.
 
+## 2026-12-28 — "Don't tell me when docs is done"
+
+- **You choose what you hear of your coding agents**: "don't tell me about the agents for ten minutes", "only tell me when shop asks something", "nothing until nine", "tell me about my agents again". Until now only Do not disturb helped, which silences everything else, too.
+- **A question that is not said waits at your screen at once.** "What are my agents doing?" tells what is held back, and until when.
+- **`desk work` takes the coding agent that is connected**, and asks where there are two. It took Claude Code also where only Codex was.
+- Tried with pretend agents, a pretend AI and a pretend Echo, not on a real Echo.
+
 ## 2026-12-28 — "How much of my limit is left?", at once
 
 - **The answer is there at once, and says how old it is**: "looked up 7 minutes ago". Until now the Echo was silent for up to ten seconds whenever the last answer was over five minutes old.

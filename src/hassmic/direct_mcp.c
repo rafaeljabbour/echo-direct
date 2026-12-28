@@ -383,7 +383,7 @@ static int read_list(struct link *l, struct tool **out, int *n, int *bad, struct
             memcpy(o->about + 1 + al, "\"", 2); cell(j, json_get(j, t, "title"), o->title, sizeof o->title); ++*n;
             const int called = json_get(j, json_get(j, t, "_meta"), MCP_NAMES);
             const int goes = json_get(j, json_get(j, t, "_meta"), MCP_GOES), has_ = json_get(j, json_get(j, t, "inputSchema"), "properties"); char by[64];
-            if (json_type(j, goes) == J_STR && size_of(j, goes) < sizeof by && json_get(j, has_, MCP_AT) < 0 && (json_str(j, goes, by, sizeof by), !by[0] || json_get(j, has_, by) >= 0)) o->goes = strdup(by);
+            if (json_type(j, goes) == J_STR && size_of(j, goes) < sizeof by && (json_str(j, goes, by, sizeof by), !by[0] || (json_get(j, has_, by) >= 0 && json_get(j, has_, MCP_AT) < 0))) o->goes = strdup(by);
             if (json_type(j, called) == J_ARR && json_len(j, called) && size_of(j, called) <= SCHEMA_MAX) o->names = dup_n(j->s + j->t[called].start + 1, size_of(j, called) - 2);
         }
         if (json_type(&r->j, next) != J_STR || page == 19) break;
@@ -869,7 +869,7 @@ void mcp_run(const char *name, const struct outside *read, struct tool_call *c)
     puts_(&args, "{");
     for (int k = json_first(j, a), v; json_type(j, a) == J_OBJ && k >= 0; k = json_next(j, a, v)) {
         v = json_next(j, a, k); const int str = json_type(j, v) == J_STR;
-        if (shared_ && json_streq(j, k, MCP_AT)) continue;
+        if (shared_ && goes[0] && json_streq(j, k, MCP_AT)) continue;      /* (where all are asked it is an argument of the tool's own) */
         if (args.n > 1) puts_(&args, ",");
         put(&args, j->s + j->t[k].start - 1, size_of(j, k) + 2); puts_(&args, ":"); put(&args, j->s + j->t[v].start - str, size_of(j, v) + 2 * (size_t)str);
     }

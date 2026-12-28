@@ -207,10 +207,10 @@ def main(fetch_python):
         if WINDOWS: assert shows() == ["pythonw.exe"], shows()
         elif systemd: assert st("is-active") == "active"
         yield "the Echo has a newer desk: one that does not work here is not taken and the old one goes on; the next one is, by itself, in the background as before"
-        n = len(Echo.calls); out = subprocess.run([launcher, "work", at("shop")], capture_output=True, text=True, env=env, timeout=60).stdout; assert "Work by voice is on" in out, out
+        n = len(Echo.calls); out = subprocess.run([launcher, "work", "--tool", "claude", at("shop")], capture_output=True, text=True, env=env, timeout=60).stdout; assert "Work by voice is on" in out, out
         until(lambda: Echo.tools.get(name) == ["agents", "answer", "reply", "said", "stop", "work"], "the Echo reading the desk's tools anew", 30); assert (name, "notifications/tools/list_changed", {}) in Echo.calls[n:], Echo.calls[n:]
         for i in range(12): os.mkdir(at(f"many-{i}"))
-        for p in [subprocess.Popen([sys.executable, os.path.join(own, "desk.py"), "-c", conf, "work", at(f"many-{i}")], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE) for i in range(12)]: err = p.communicate(timeout=60)[1]; assert not p.returncode, err
+        for p in [subprocess.Popen([sys.executable, os.path.join(own, "desk.py"), "-c", conf, "work", "--tool", "claude", at(f"many-{i}")], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE) for i in range(12)]: err = p.communicate(timeout=60)[1]; assert not p.returncode, err
         assert set(json.load(open(conf))["projects"]) == {"shop", *(f"many-{i}" for i in range(12))}, "a change of the settings was lost"
         away = json.load(open(conf)); away["away_after_s"] = None; json.dump(away, open(conf, "w")); time.sleep(4)      # (whoever sits at this keyboard)
         shell = [r"C:\Program Files\Git\bin\bash.exe"] if WINDOWS else ["sh"]

@@ -6,7 +6,7 @@ import json, os, re, signal, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from fake_direct_ai import Messages
 from fake_direct_along import Pen
-from fake_direct_faults import SPEECH, Echo, play, text, use
+from fake_direct_faults import SPEECH, Echo, Script, play, text, use
 
 LONG = SPEECH * 32                                          # 8 s of sound
 MORE = "There is more, but I stop here. Ask me to go on."
@@ -20,7 +20,7 @@ def give(h, pcm):
 
 def seconds(port):
     """The words take 0.4 s, the AI a second and the voice 0.6 s: each is known by itself, with the service that it was"""
-    script = []; echo = Echo(port, lambda service, j: (time.sleep(1), script.pop(0) if script else text("Fine."))[1]); echo.hear = lambda: time.sleep(0.4); echo.voice = lambda h: (time.sleep(0.6), give(h, SPEECH))
+    script = Script(); echo = Echo(port, lambda service, j: (time.sleep(1), script(service, j))[1]); echo.hear = lambda: time.sleep(0.4); echo.voice = lambda h: (time.sleep(0.6), give(h, SPEECH))
     month = lambda: (time.sleep(1.5), echo.page()["month"])[1]; parts = lambda m: {(x["part"], x.get("by", "")): x["usual_ms"] for x in m["wait_parts"]}
     whole = ("end_of_request_pause", ""), ("speech_to_text", "home"), ("ai_first_sentence", "Haiku"), ("voice_first_sound", "home")
     try:
@@ -98,7 +98,7 @@ def written(port):
 
 def planned(port):
     """A reminder, which no AI wrote, and a timer that rings before the silence is over"""
-    words = story(4); whole = story(40); script = []; echo = Echo(port, lambda service, j: script.pop(0) if script else text(whole))
+    words = story(4); whole = story(40); script = Script(text(whole)); echo = Echo(port, script)
     try:
         echo.stop(); echo.write("direct-timers.json", json.dumps([{"number": 1, "reminder": 1, "total": 0, "due": int(time.time()) + 2, "text": words}]))
         echo.voice = lambda h: give(h, LONG if len(echo.said()) == 1 else SPEECH); echo.seen.clear(); echo.start(); echo.until(echo.said, "the reminder", 15); wake(echo)

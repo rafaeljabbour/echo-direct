@@ -18,7 +18,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(
 import desk as desk_py
 from desk import changed, computer, in_windows, proof, through
 from desk_real_setup import Files, released
-from fake_direct_faults import Echo, play, text, use
+from fake_direct_faults import Echo, interrupted, play, text, use
 from webclient import Browser
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); DESK_PY = os.path.join(ROOT, "desk", "desk.py")
@@ -207,6 +207,7 @@ def main(part):
     # Several computers: the Echo's AI uses the tool PICK of theirs, whatever was said; TOLD: what it was told of it
     pick, told = [None, {}], []; its_tools = lambda request: {t["name"].split("__")[1] if t["name"].count("__") else None: t for t in request["tools"]}
     def picks(service, j):
+        if interrupted(j): return text("Well.")             # (of an answer begun at a pause and dropped: no tool ran)
         last = j["messages"][-1]["content"]
         if isinstance(last, list) and any(c.get("type") == "tool_result" for c in last): told.append(json.loads(next(c["content"] for c in last if c.get("type") == "tool_result"))); return text("Well.")
         names = [t["name"] for t in j["tools"] if t["name"].endswith("__" + pick[0])]; assert len(names) == 1, f"{pick[0]}: {names}"; picks.first(); return use(names[0], **pick[1])
@@ -618,6 +619,7 @@ desk.json.dump = lambda o, f, **k: (note(f), j(o, f, **k)); shutil._USE_CP_SENDF
             yield "a project of the same name on two computers, whatever its capitals: the user is asked, and the one they say gets it, and nothing of the others"
             steps = [("work", {"project": "shop", "task": "fix it"}), ("agents", {}), ("stop", {"project": "docs"})]
             def on(service, j):                             # an AI that uses one after the other in the same question
+                if interrupted(j): return text("Well.")
                 last = j["messages"][-1]["content"]; done = isinstance(last, list) and last[0].get("type") == "tool_result"
                 if done: told.append(json.loads(last[0]["content"]))
                 return text("Well.") if len(told) == len(steps) else use(next(t["name"] for t in j["tools"] if t["name"].endswith("__" + steps[len(told)][0])), **steps[len(told)][1])
@@ -626,7 +628,7 @@ desk.json.dump = lambda o, f, **k: (note(f), j(o, f, **k)); shutil._USE_CP_SENDF
             web = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Service); threading.Thread(target=web.serve_forever, daemon=True).start(); echo.stop(); d = echo.read("direct.json"); tablet.more = [{"name": "notes", "description": "Notes.", "inputSchema": {"type": "object", "properties": {}}}]; d["connections"].reverse(); d["connections"].insert(0, {"title": "Desk", "url": f"http://127.0.0.1:{web.server_port}/mcp", "key": "T-0123456789", "on": True}); echo.write("direct.json", json.dumps(d)); echo.start()
             echo.browser = type(echo.browser)(echo.port + 1, echo.browser.sk); assert echo.browser.login() == "approved"; echo.until(lambda: len([c for c in echo.page()["connections"] if c["up"] and c["tools"]]) == 3, "all three", 25)
             echo.brain = lambda service, j: text("Well."); asked = echo.ask("Do it.")[0][0]; mine_ = [t for t in lends(asked) if not t["name"].startswith("desk__")]; assert len(mine_) == 9 and [t for t in lends(asked) if t["name"] == "desk__answer"] and "Desk" not in json.dumps(mine_), [t["name"] for t in lends(asked)]
-            echo.brain = lambda service, j: (told.append(json.loads(j["messages"][-1]["content"][0]["content"])), text("Well."))[1] if isinstance(j["messages"][-1]["content"], list) and j["messages"][-1]["content"][0].get("type") == "tool_result" else use(next(t["name"] for t in lends(j) if t["name"].endswith("__agents") and not t["name"].startswith("desk__")))
+            echo.brain = lambda service, j: (interrupted(j) or told.append(json.loads(j["messages"][-1]["content"][0]["content"])), text("Well."))[1] if isinstance(j["messages"][-1]["content"], list) and j["messages"][-1]["content"][0].get("type") == "tool_result" else use(next(t["name"] for t in lends(j) if t["name"].endswith("__agents") and not t["name"].startswith("desk__")))
             told.clear(); echo.ask("Do it."); assert [x["from"] for x in told[-1]["results"]] == ["Tablet", name] and not [x for x in Service.got if x["method"] == "tools/call"], told
             yield "a service under Connections that offers tools of the same names joins in with none of them"
             steps = [("notes", {}), ("reply", {"project": "shop", "words": "red"})]; told.clear(); got.clear(); echo.brain = lambda service, j: on(service, {**j, "tools": [t for t in j["tools"] if not t["name"].startswith("desk__")]}); echo.idle(); echo.ask("Do it.")

@@ -7,7 +7,7 @@ import aiohttp, jinja2, yaml
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "desk"))
 from desk import key_of, proof
-from fake_direct_faults import Echo, text, use
+from fake_direct_faults import Echo, text, use, Script
 from webclient import Browser
 
 NEW, OLD, META = "2026-07-28", "2025-11-25", "io.modelcontextprotocol/"
@@ -62,7 +62,7 @@ class Program:
 
 
 def main():
-    answers = []; echo = Echo(PORT, lambda service, j: answers.pop(0) if answers else text("Fine."), HASSMIC_LOGIN_MS="60000:1000", HASSMIC_SERVE_CODE_MS="4000", HASSMIC_HELD_WAIT_MS="2000"); token = None
+    answers = Script(); echo = Echo(PORT, answers, HASSMIC_LOGIN_MS="60000:1000", HASSMIC_SERVE_CODE_MS="4000", HASSMIC_HELD_WAIT_MS="2000"); token = None
     def http_(method="POST", body=None, path="/mcp", **headers):
         c = http.client.HTTPConnection("127.0.0.1", PORT + 1, timeout=25); c.request(method, path, body if type(body) in (bytes, str, type(None)) else json.dumps(body), {k.replace("_", "-"): v for k, v in headers.items()})
         r = c.getresponse(); out = r.raw = r.read(); return r.status, json.loads(out) if out else None, r

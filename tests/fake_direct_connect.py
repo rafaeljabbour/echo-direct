@@ -5,6 +5,7 @@ service that is off, slow, or refuses the token, tools no AI would take, and wha
 import array, json, math, os, re, signal, subprocess, sys, tempfile, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from fake_direct_faults import Script, counts_now, without_dropped
 from webclient import Browser, as_said, microphone, wait, wait_port
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -12,7 +13,7 @@ PART = int(sys.argv[1]) if len(sys.argv) > 1 else 0        # its two halves run 
 PORT, WEB = 26175 + 2 * PART, 26176 + 2 * PART
 SPEECH = array.array("h", (int(6000 * math.sin(i * 0.1)) for i in range(6000))).tobytes()      # 0.25 s at 24 kHz
 NEW, OLD = "2026-07-28", "2025-11-25"
-seen, script, refuse, calls, rpc, said, names = [], [], [], [], [], ["Do it."], []     # refuse: words in a question's tools that the AI refuses it for
+seen, script, refuse, calls, rpc, said, names = [], Script(False), [], [], [], ["Do it."], []     # refuse: words in a question's tools that the AI refuses it for
 sessions, streams, state_of = set(), {}, {"closed": False, "slow": 0, "junk": []}
 
 obj = lambda props=None, **more: {"type": "object", "properties": props or {}, **more}
@@ -50,7 +51,8 @@ class Server(BaseHTTPRequestHandler):
         body = as_said(body); seen.append((service, path, body, time.time()))
         if path == "audio/speech": return self.give(200, SPEECH)
         if any(w in json.dumps(json.loads(body).get("tools", [])) for w in refuse): return self.give(400, {"error": {"message": "tools.11.custom.input_schema: JSON schema is invalid"}})
-        if script: return self.give(200, script.pop(0))
+        step = script(service, json.loads(body))
+        if step: return self.give(200, step)
         self.give(200, {"content": [{"type": "text", "text": "Done."}], "stop_reason": "end_turn"} if path == "messages" else {"choices": [{"message": {"role": "assistant", "content": "Done."}}]})
 
     def mcp(self, kind, m):
@@ -133,9 +135,10 @@ def main():
             reads = get()[n]["reads"]; st, d = post(f"test connection-{n}".encode()); assert st == 200, d
             until(lambda: get()[n]["reads"] > reads and not get()[n]["busy"], f"the test of {n}", 20); return get()[n]
         def ask(words="Do it.", *turns):                    # a question; the AI's turns before its answer; its requests, and what was said
-            seen.clear(); said[0] = words; script[:] = turns; proc.send_signal(signal.SIGUSR1)
-            until(lambda: any(s[1] == "audio/speech" for s in seen), f"an answer to {words!r}", 40); time.sleep(0.5)
-            return [json.loads(s[2]) for s in seen if s[1] != "audio/speech"], json.loads(next(s for s in seen if s[1] == "audio/speech")[2])["input"]
+            seen.clear(); said[0] = words; script[:] = turns; since = len(text()); proc.send_signal(signal.SIGUSR1)
+            until(lambda: any(s[1] == "audio/speech" for s in seen) and counts_now(text()[since:]), f"an answer to {words!r}", 40); time.sleep(0.5)
+            asked = without_dropped([json.loads(s[2]) for s in seen if s[1] != "audio/speech"], text()[since:])
+            return asked, json.loads(next(s for s in seen if s[1] == "audio/speech")[2])["input"]
         use = lambda name, /, **a: {"content": [{"type": "tool_use", "id": "t1", "name": name, "input": a}], "stop_reason": "tool_use"}
         use2 = lambda name, /, **a: {"choices": [{"message": {"content": None, "tool_calls": [{"id": "c1", "type": "function", "function": {"name": name, "arguments": json.dumps(a)}}]}}]}
         told = lambda reqs: json.loads(reqs[1]["messages"][-1]["content"][0]["content"] if "system" in reqs[1] else reqs[1]["messages"][-1]["content"])

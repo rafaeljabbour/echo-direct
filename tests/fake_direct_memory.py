@@ -3,7 +3,7 @@
 (direct_notes.c, proto_direct.c learn), and what was said in the last weeks (direct_past.c).  Both until they are switched off."""
 import json, os, signal, stat, sys, threading, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from fake_direct_faults import BUSY, Echo, play, text, use
+from fake_direct_faults import BUSY, Echo, Script, play, text, use
 
 told = lambda request: [json.loads(c["content"]) for m in request["messages"] if type(m["content"]) is list for c in m["content"] if c.get("type") == "tool_result"]
 tools = lambda request: [t["name"] for t in request["tools"]]
@@ -15,7 +15,7 @@ def post(echo, body): echo.page(); st, _, out = echo.browser.call("POST", "/api/
 
 def noticed(port):
     """A conversation counts as over after 6 s here (2 % of 5 minutes)"""
-    script = []; echo = Echo(port, lambda service, j: (lambda x: x() if callable(x) else x)(script.pop(0) if learns(j) and script else text("Fine.")), HASSMIC_DIRECT_PATIENCE="2", routes=lambda at: [{"title": t, "names": [t.lower()], "api": "anthropic", "url": at(t.lower()), "key": "K", "model": "m"} for t in ("Usual", "Other")])
+    script = Script(); echo = Echo(port, lambda service, j: (lambda x: x() if callable(x) else x)(script(service, j) if learns(j) else text("Fine.")), HASSMIC_DIRECT_PATIENCE="2", routes=lambda at: [{"title": t, "names": [t.lower()], "api": "anthropic", "url": at(t.lower()), "key": "K", "model": "m"} for t in ("Usual", "Other")])
     notes = lambda: [(x["number"], x["text"], x["noticed"]) for x in echo.page()["notes"]]
     looks = lambda: [r for r in echo.asked() if learns(r)]
     try:
@@ -58,7 +58,7 @@ def noticed(port):
 
 def past(port):
     """What was said is kept here, and looked up"""
-    script = []; echo = Echo(port, lambda service, j: script.pop(0) if script else text("Try Pizzeria Libretto."))
+    script = Script(text("Try Pizzeria Libretto.")); echo = Echo(port, script)
     def ask(words): r = echo.ask(words); echo.idle(); return r        # (what was heard is written down once it was)
     def look(**args): script[:] = [use("past_conversations", **args), text("That one.")]; return told(ask("What was it?")[0][1])[-1]["here"]
     said = lambda a: [x["user"] for x in a["newest_first"]]; p = echo.f("direct-past")
@@ -87,7 +87,7 @@ def past(port):
 
 def lists(port):
     """Shopping and the like (direct_lists.c)"""
-    script = []; echo = Echo(port, lambda service, j: script.pop(0) if script else text("Done."))
+    script = Script(text("Done.")); echo = Echo(port, script)
     def do(**args): script[:] = [use("lists", **args), text("Done.")]; return told(echo.ask("The list, please.")[0][1])[-1]
     page = lambda: {x["list"]: x["items"] for x in echo.page()["lists"]}
     try:
@@ -122,7 +122,7 @@ def lists(port):
 
 def aside(port):
     """What the Echo said or rang for by itself: "what was that?" (direct_past.c past_aside)"""
-    script = []; echo = Echo(port, lambda service, j: script.pop(0) if script else text("A cat walks into a bar."))
+    script = Script(text("A cat walks into a bar.")); echo = Echo(port, script)
     def look(): script[:] = [use("past_conversations", search="elephant"), text("That one.")]; r = echo.ask("What was that?")[0]; echo.idle(); return [(x["kind"], x["text"]) for x in told(r[1])[-1]["here"]["said_by_itself"]]
     def rings(): echo.until(lambda: all(t["rings"] for t in echo.page()["timers"]), "the ring"); assert post(echo, "ring stop")[0] in (200, 400)
     try:

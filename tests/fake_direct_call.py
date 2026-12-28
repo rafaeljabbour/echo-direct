@@ -3,7 +3,7 @@
 controller on a pseudo terminal) is told which number to dial, and only when somebody asked for it.  `fake_direct_call.py [scene ...]`"""
 import json, os, signal, subprocess, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from fake_direct_faults import ROOT, Echo, play, text, use, wait_port
+from fake_direct_faults import ROOT, Echo, Script, play, text, use, wait_port
 from fake_hfp import PHONE, Phone, mux, slc
 
 MUM = "The number of the user's mother is +1 (555) 010-0199."
@@ -28,7 +28,7 @@ class Caller(Echo):
 
 
 def calls(port):
-    script = []; e = Caller(port, lambda service, j: script.pop(0) if script else text("Fine."))
+    script = Script(); e = Caller(port, script)
     def told(name, **args):
         script[:] = [use(name, **args)]; reqs, _ = e.ask("Call Mum."); return json.loads(reqs[1]["messages"][-1]["content"][0]["content"])
     try:
@@ -54,7 +54,7 @@ def calls(port):
 
 def alone(port):
     """a routine: nobody is there who meant it"""
-    script = []; e = Caller(port, lambda service, j: script.pop(0) if script else text("Fine."))
+    script = Script(); e = Caller(port, script)
     try:
         e.stop(); e.write("direct-timers.json", json.dumps([{"number": 1, "reminder": 2, "days": 0, "total": 0, "due": int(time.time()) + 12, "text": "call Mum"}])); e.start(); e.connect()
         script[:] = [use("call", number="+15550100199", said_back=True), text("Not done.")]; e.until(lambda: len(e.asked()) == 2, "the routine", 20); a, b = e.asked()

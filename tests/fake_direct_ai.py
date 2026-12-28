@@ -5,7 +5,7 @@ and they run at the same time: `fake_direct_ai.py [scene ...]`."""
 import json, os, re, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from fake_direct_faults import Echo, play
+from fake_direct_faults import Echo, Script, play
 
 SERVICES = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../catalog.json")))["services"]; THINKS = SERVICES["openai"]["think"]["model"]
 THOUGHT = "gAAAA-its-thought"                               # what a model wants to see again, unread, with the tools it used
@@ -69,8 +69,8 @@ class One(Echo):
     the same instructions, the same tools and the same conversation as it was thought behind.  broke: what was sent otherwise"""
     brain = property(lambda self: self.held, lambda self, brain: setattr(self, "held", lambda service, j: self.strict(service, j) or brain(service, j)))
     def __init__(self, port, way, **route):
-        self.way, self.script, self.before, self.broke = way, [], None, []
-        super().__init__(port, lambda service, j: self.script.pop(0) if self.script else way.say("Fine."), lambda at: [{"title": "Ada", "names": [], "key": "K-ada", "model": "m", **({} if way is Responses else {"url": at("ada")}), **way.route, **route}])
+        self.way, self.script, self.before, self.broke = way, Script(way.say("Fine.")), None, []
+        super().__init__(port, self.script, lambda at: [{"title": "Ada", "names": [], "key": "K-ada", "model": "m", **({} if way is Responses else {"url": at("ada")}), **way.route, **route}])
     def start(self): self.env["HASSMIC_OPENAI"] = self.at("openai"); super().start()
     def strict(self, service, j):
         now, was = {"instructions": self.way.about(j), "tools": j.get("tools", []), "conversation": list(self.way.talk(j)), "how the speaker is": j.now}, self.before; self.before = now
@@ -202,7 +202,7 @@ def scenes(way):
         finally: e.stop()
     def gone(port):
         e = One(port, way, model="sun-4-large"); has = ["sun-6-large", "sun-6-large-pics", "sun-7-mini", "sun-5-large"]; own = way is Responses; tried = lambda: e.page()["routes"][0]
-        def brain(service, j): return (e.script.pop(0) if e.script else way.say("Fine.")) if j["model"] in has else (404, {"error": {"type": "not_found_error", "code": "model_not_found", "message": f"model: {j['model']}"}})
+        def brain(service, j): return e.script(service, j) if j["model"] in has else (404, {"error": {"type": "not_found_error", "code": "model_not_found", "message": f"model: {j['model']}"}})
         def listed(**ends): e.lists = {"/openai/models" if own else "/ada/models" + "?limit=1000" * (way is Messages): {"data": [{"id": m, "created": 1700000000 - i, "shutdown_date": ends.get(m)} for i, m in enumerate(has)]}}
         def again(): n = len(e.fetched); e.again(); e.page(); e.until(lambda: len(e.fetched) > n, "the list"); time.sleep(0.3)
         ask = lambda *script: (lambda r: ([j["model"] for j in r[2]], r[1]))(e.ask("Hello?", *script)); e.brain = brain
@@ -277,13 +277,13 @@ def room(way):
     def scene(port):
         """A server that nobody knows, with room for so many tokens.  How one too many is dealt with: Ollama keeps the end, about half of the room, and says nothing; llama.cpp refuses"""
         e = One(port, way, url=None); e.conf["routes"][0]["url"] = e.at("home"); e.configure(); has, how, counts = [0], ["cut"], [True]
-        tokens = lambda j: len(json.dumps(j)) // 4
+        tokens = lambda j: len(json.dumps(j)) // 4; e.script.rest = way.say("Hello.")
         def brain(service, j):
             n = tokens(j)
             if n >= has[0]:
                 if how[0] == "refuse": return 400, {"error": {"code": 400, "type": "exceed_context_size_error", "message": f"request ({n} tokens) exceeds the available context size ({has[0]} tokens), try increasing it"}}
                 n = has[0] - 1 if how[0] == "full" else has[0] // 2
-            return {**(e.script.pop(0) if e.script else way.say("Hello.")), **(way.count(n) if counts[0] else {})}
+            return {**e.script(service, j), **(way.count(n) if counts[0] else {})}
         def tried():
             e.seen.clear(); e.page(); r = json.loads(e.browser.call("POST", "/api/direct", b"test 0")[2]); e.until(lambda: e.page()["routes"][0]["tried"]["what"] != "trying", "the test"); return e.page()["routes"][0]["tried"]
         e.brain = brain; short = lambda r: r.get("max_tokens", 4096) < 100
@@ -335,7 +335,7 @@ def data(port):
         if j.get("reasoning_effort") != "none" and any(m.get("tool_calls") and "reasoning_content" not in m for m in j["messages"]): return no(400, "The `reasoning_content` in the thinking mode must be passed back to the API.")
     strict = {"groq": groq, "mistral": mistral, "deepseek": deepseek}
     def brain(service, j):
-        if service in what: return what.pop(service)
+        if service in what: return what[service]
         assert j["model"] == S[service]["think"]["model"] and j["tools"] and "stream" not in j or j["stream"], j
         if bad := strict.get(service, lambda j: None)(j): return bad
         used = [m for m in j["messages"] if m["role"] == "tool"]; asks = j["messages"][-1]["role"] == "user" and "egg" in j["messages"][-1]["content"]
@@ -357,7 +357,7 @@ def data(port):
         for i, answer, want in (("openrouter", (200, {"error": {"code": 502, "message": "Provider returned error", "metadata": {}}}), "down"), ("openrouter", (402, {"error": {"code": 402, "message": "Insufficient credits"}}), "credit"), ("xai", (400, {"code": "Client specified an invalid argument", "error": "Incorrect API key provided: K-x***"}), "key"),
                                 ("mistral", (401, {"message": "Unauthorized", "request_id": "r"}), "key"), ("mistral", (400, {"object": "error", "message": "Invalid model: x", "type": "invalid_model", "code": "1500"}), "refused"), ("deepseek", (402, {"error": {"message": "Insufficient Balance", "type": "unknown_error"}}), "credit"),
                                 ("groq", (429, {"error": {"message": "Rate limit reached for model", "type": "tokens", "code": "rate_limit_exceeded"}}), "busy")):
-            what[i] = answer; e.ask(f"{i}, hello?"); t = how(i); assert t["what"] == want and t["said"][:12] in json.dumps(answer[1]) and t["said"], (i, want, t)
+            what[i] = answer; e.ask(f"{i}, hello?"); del what[i]; t = how(i); assert t["what"] == want and t["said"][:12] in json.dumps(answer[1]) and t["said"], (i, want, t)
             yield f"{i}: what went wrong ({want}) in its own words"
         next(r for r in e.conf["routes"] if r["title"] == "deepseek")["effort"] = "high"; e.configure(); asked, said = e.ask("deepseek, an egg timer, please."); assert said.startswith("deepseek here") and [r.get("reasoning_effort") for r in asked][-1] == "none", (said, [r.get("reasoning_effort") for r in asked])
         yield "deepseek told to think: it wants its thoughts back with a tool, so the question goes on without them"

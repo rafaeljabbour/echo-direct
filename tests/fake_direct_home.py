@@ -5,7 +5,7 @@ as the turns before its own question, not to look through for lasting facts, not
 one at home gets all of it, and with every AI at home nothing is different."""
 import json, os, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from fake_direct_faults import Echo, text, use
+from fake_direct_faults import Echo, Script, text, use
 
 PORT = 26790
 SECRET, ANSWER = "positive", "I am sorry to hear that."     # of what is said at home, and of its answer
@@ -14,10 +14,10 @@ told = lambda request: [json.loads(c["content"]) for m in request["messages"] if
 
 
 def main():
-    script, got = [], []                                    # got: (service, request) of all that the AIs were asked
+    script, got = Script(False), []                                    # got: (service, request) of all that the AIs were asked
     def brain(service, j):
         got.append((service, j))
-        return text("done") if "notice" in tools(j) else script.pop(0) if script else text(ANSWER if service == "home" else "Fine.")
+        return text("done") if "notice" in tools(j) else script(service, j) or text(ANSWER if service == "home" else "Fine.")
     echo = Echo(PORT, brain, HASSMIC_DIRECT_PATIENCE="2", routes=lambda at: [{"title": "Haiku", "names": ["haiku"], "api": "anthropic", "url": at("cloud"), "key": "K-c", "model": "m", "live": {"on": True, "service": "gemini"}},
                                                                               {"title": "Llama", "names": ["llama"], "api": "anthropic", "url": at("home"), "key": "K-h", "model": "m"}])
     sent = lambda service: json.dumps([j for s, j in got if s == service]); looks = lambda: [(s, j) for s, j in got if "notice" in tools(j)]

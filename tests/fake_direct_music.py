@@ -7,11 +7,12 @@ import array, asyncio, json, math, os, re, signal, subprocess, sys, tempfile, th
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from aiohttp import WSMsgType, web
+from fake_direct_faults import Script, interrupted, without_dropped
 from webclient import Browser, asked_of, microphone, req, wait_port
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); PORT, WEB, SS, MA = 26270, 26271, 26272, 26273
 SPEECH = array.array("h", (int(6000 * math.sin(i * 0.1)) for i in range(4800))).tobytes(); TOKEN = "T-" + "x" * 60
-MP3 = open(f"{ROOT}/testdata/sine440_24k.mp3", "rb").read(); seen, script = [], []
+MP3 = open(f"{ROOT}/testdata/sine440_24k.mp3", "rb").read(); seen, script = [], Script({"content": [{"type": "text", "text": "Done."}], "stop_reason": "end_turn"})
 
 
 class Web(BaseHTTPRequestHandler):                          # the AI services, Home Assistant's MCP server, a directory of stations and a station
@@ -33,7 +34,7 @@ class Web(BaseHTTPRequestHandler):                          # the AI services, H
             return self.give(json.dumps({"jsonrpc": "2.0", "id": m["id"], "result": r}).encode())
         if self.path.endswith("transcriptions"): return self.give(json.dumps({"text": "Do it."}).encode())
         if self.path.endswith("speech"): return self.give(SPEECH, "audio/pcm")
-        seen.append(asked_of(body)); self.give(json.dumps(script.pop(0) if script else {"content": [{"type": "text", "text": "Done."}], "stop_reason": "end_turn"}).encode())
+        seen.append(asked_of(body)); self.give(json.dumps(script("claude", seen[-1])).encode())
 
 
 class MusicAssistant:
@@ -121,7 +122,8 @@ def main():
 
     def tool(name="play_music", **args):                    # the AI uses it: what it is told
         seen.clear(); ma.cmds.clear(); script[:] = [{"content": [{"type": "tool_use", "id": "t1", "name": name, "input": args}], "stop_reason": "tool_use"}]
-        n = text().count("state IDLE"); p.send_signal(signal.SIGUSR1); two = until(lambda: seen[1:], f"the answer of {args}", 25); time.sleep(0.6)
+        since = len(text()); answers = lambda: [r for r in without_dropped(list(seen), text()[since:]) if not interrupted(r)][1:]       # the requests after its first, of the question that counts
+        p.send_signal(signal.SIGUSR1); two = until(answers, f"the answer of {args}", 25); time.sleep(0.6); two = answers() or two
         return json.loads(two[0]["messages"][-1]["content"][0]["content"])
     names = lambda: [t["name"] for t in seen[0]["tools"]]
     def is_(a, want): assert a == want, (a, want)

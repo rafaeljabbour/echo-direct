@@ -4,7 +4,7 @@
 import array, json, math, os, re, signal, struct, sys, tempfile, threading, time, urllib.parse, wave
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from fake_direct_faults import ROOT, Echo, play, text, use
+from fake_direct_faults import ROOT, Echo, Script, play, text, use
 from fake_direct_phone import Ntfy, setting
 from webclient import SLOW, Browser
 
@@ -116,8 +116,8 @@ def named(port):
 
 def snooze(port):
     """By voice and on the page"""
-    script = []; e = Clock(port, lambda service, j: script.pop(0) if script else text("Fine."), config="timer_stop_any=on\n")
-    told = lambda: json.loads(e.asked()[1]["messages"][-1]["content"][0]["content"])
+    script = Script(); e = Clock(port, script, config="timer_stop_any=on\n")
+    told = lambda: json.loads(e.counted()[1]["messages"][-1]["content"][0]["content"])
     def say(words, name, **args): script[:] = [use(name, **args)]; e.ask(words); return told()
     try:
         at = time.strftime("%Y-%m-%dT%H:%M", time.localtime(time.time() + 7200)); a = say("Wake me.", "set_alarm", at=at, repeat=on("MO", "TH")); assert a["repeat"] == on("MO", "TH"), a
@@ -145,8 +145,8 @@ def snooze(port):
 
 def change(port):
     """What is set is changed in one step, and nothing is set twice"""
-    script = []; e = Clock(port, lambda service, j: script.pop(0) if script else text("Fine."))
-    def say(words, name, **args): script[:] = [use(name, **args)]; e.ask(words); return json.loads(e.asked()[1]["messages"][-1]["content"][0]["content"])
+    script = Script(); e = Clock(port, script)
+    def say(words, name, **args): script[:] = [use(name, **args)]; e.ask(words); return json.loads(e.counted()[1]["messages"][-1]["content"][0]["content"])
     hour = lambda h: time.strftime("%Y-%m-%dT%H:%M", time.localtime(time.time() + h * 3600)); left = lambda t: t["due"] - time.time()
     try:
         assert "none of that kind" in say("Five minutes more.", "change_timer", kind="timer", add_seconds=300)["error"]
@@ -173,8 +173,8 @@ def change(port):
 
 def ring(port):
     """What is said while something rings is said of that ring: what comes again stays as it was set"""
-    script = []; e = Clock(port, lambda service, j: script.pop(0) if script else text("Fine."), config="timer_ring=60\n")
-    def say(words, name, **args): script[:] = [use(name, **args)]; e.ask(words); return json.loads(e.asked()[1]["messages"][-1]["content"][0]["content"])
+    script = Script(); e = Clock(port, script, config="timer_ring=60\n")
+    def say(words, name, **args): script[:] = [use(name, **args)]; e.ask(words); return json.loads(e.counted()[1]["messages"][-1]["content"][0]["content"])
     def ringing(*more): e.plan((3, 0, "work", {"days": 127, "minute": 420}), *more); e.until(lambda: "rings (" in e.log()[at:], "the ring")
     kept = lambda t: (t["days"], t["minute"]) == (127, 420); at = 0; soon = lambda: e.left()[0]["snoozed"] - time.time(); clock = lambda s: time.strftime("%Y-%m-%dT%H:%M", time.localtime(time.time() + s)); silent = lambda: e.until(lambda: not any(t["rings"] for t in e.page()["timers"]), "silence")
     try:
@@ -204,8 +204,8 @@ def ring(port):
 
 def skip(port):
     """The next time alone is left out"""
-    script = []; e = Clock(port, lambda service, j: script.pop(0) if script else text("Fine."))
-    def say(words, name, **args): script[:] = [use(name, **args)]; e.ask(words); return json.loads(e.asked()[1]["messages"][-1]["content"][0]["content"])
+    script = Script(); e = Clock(port, script)
+    def say(words, name, **args): script[:] = [use(name, **args)]; e.ask(words); return json.loads(e.counted()[1]["messages"][-1]["content"][0]["content"])
     day = lambda t: time.localtime(t).tm_wday; hour = time.strftime("%Y-%m-%dT%H:%M", time.localtime(time.time() + 7200))
     try:
         say("Wake me on weekdays.", "set_alarm", at=hour, repeat=on(*WEEK[:5]), label="work"); say("Once.", "set_reminder", text="bins", at=hour); a, b = e.left(); then = [t for t in range(1, 8) if day(a["due"] + t * 86400) < 5][0]
@@ -224,8 +224,8 @@ def shown(port):
     """The line under the clock of an Echo with a screen (screen_alarm): which alarm it is told of; its screen's program is fake_screen.py's"""
     tmp = tempfile.mkdtemp() + "/"; os.environ["HASSMIC"] = f"{ROOT}/build/hassmic-host-screen"; os.mkfifo(tmp + "fifo"); open(tmp + "log", "wb").close()      # (read before the program writes it)
     with open(tmp + "ui.sh", "w") as f: f.write(f"#!/bin/sh\nexec {sys.executable} {ROOT}/tests/fake_screen.py --ui {tmp}\n")
-    os.chmod(tmp + "ui.sh", 0o755); script = []
-    e = Clock(port, lambda service, j: script.pop(0) if script else text("Fine."), HASSMIC_SCREEN=tmp + "ui.sh", FAKE_UI_LOG=tmp + "log", FAKE_UI_FIFO=tmp + "fifo", HASSMIC_SCREEN_READY_MS="5000")
+    os.chmod(tmp + "ui.sh", 0o755); script = Script()
+    e = Clock(port, script, HASSMIC_SCREEN=tmp + "ui.sh", FAKE_UI_LOG=tmp + "log", FAKE_UI_FIFO=tmp + "fifo", HASSMIC_SCREEN_READY_MS="5000")
     told = lambda: [int(x) for x in re.findall(rb"al (\d+)\n", open(tmp + "log", "rb").read().split(b"#start")[-1])]      # (the light band's bytes may come right before a line)
     def say(words, name, **args): script[:] = [use(name, **args)]; e.ask(words)
     def tells(at, what): e.until(lambda: told()[-1:] == [at], what)
@@ -244,8 +244,8 @@ def shown(port):
 
 def repeats(port):
     """Every other week, on a date, every few hours (direct_repeat.h; which days those are: tests/unit/direct_repeat_test.c)"""
-    script = []; e = Clock(port, lambda service, j: script.pop(0) if script else text("Fine."))
-    def say(words, name, **args): script[:] = [use(name, **args)]; e.ask(words); return json.loads(e.asked()[1]["messages"][-1]["content"][0]["content"])
+    script = Script(); e = Clock(port, script)
+    def say(words, name, **args): script[:] = [use(name, **args)]; e.ask(words); return json.loads(e.counted()[1]["messages"][-1]["content"][0]["content"])
     now = time.time(); when = lambda s: time.strftime("%Y-%m-%dT%H:%M", time.localtime(now + s)); wday = lambda s: WEEK[time.localtime(now + s).tm_wday]; gone = lambda: say("Forget them.", "cancel_timer", number=0, kind="all")
     try:
         due = lambda: e.left()[0]["due"] - time.time(); say("Stir it in half a minute.", "set_reminder", text="stir", seconds=30); assert 20 < due() <= 30, e.left()
@@ -328,9 +328,9 @@ def busy(port):
     gate = threading.Event(); e = Clock(port, lambda service, j: gate.wait(20) and text("Fine."))
     try:
         e.plan((2, 6, "Tell me the weather."), (3, 6, "work")); e.begin("Hello?"); e.until(e.rings, "its time", 12); assert not e.loud(), "over the question"
-        gate.set(); e.until(lambda: e.said() == ["Fine."], "the answer"); e.until(e.loud, "the ring after it"); time.sleep(1.5); assert len(e.asked()) == 1 and not e.ended(), e.asked()
+        gate.set(); e.until(lambda: e.said() == ["Fine."], "the answer"); e.until(e.loud, "the ring after it"); time.sleep(1.5); assert len(e.counted()) == 1 and not e.ended(), e.asked()
         yield "due while an AI thinks: it rings as soon as the answer was said"
-        e.button(); e.until(lambda: len(e.asked()) == 2, "the routine"); assert "Tell me the weather." in json.dumps(e.asked()[1]), e.asked()
+        e.button(); e.until(lambda: len(e.counted()) == 2, "the routine"); assert "Tell me the weather." in json.dumps(e.counted()[1]), e.asked()
         yield "a routine for the same time waits until the ring was ended"
         e.idle(); e.plan((3, 1, "work"), *((0, 1, f"timer {i}") for i in range(5))); e.until(lambda: "timer 4 rings" in e.log(), "all of them"); time.sleep(1.5); assert not e.log().split("timer 4 rings")[1].count("alarm: off") and len(e.left()) == 1, e.left()
         yield "timers that end meanwhile do not take its place"
@@ -384,9 +384,9 @@ class Station:
 
 class Waker(Clock):
     def __init__(self, port, how, **more):
-        self.script = []; self.station = Station(how); radio = tempfile.mktemp()
-        super().__init__(port, lambda service, j: self.script.pop(0) if self.script else text("Fine."), HASSMIC_RADIO_DIRECTORY=self.station.at, HASSMIC_RADIO_MUSIC=radio, HASSMIC_RADIO_BACKOFF_MS="200", HASSMIC_LOG_TOPICS="all", **more); self.radio = radio
-    def say(self, words, name, **args): self.script[:] = [use(name, **args)]; self.ask(words); return json.loads(self.asked()[1]["messages"][-1]["content"][0]["content"])
+        self.script = Script(); self.station = Station(how); radio = tempfile.mktemp()
+        super().__init__(port, self.script, HASSMIC_RADIO_DIRECTORY=self.station.at, HASSMIC_RADIO_MUSIC=radio, HASSMIC_RADIO_BACKOFF_MS="200", HASSMIC_LOG_TOPICS="all", **more); self.radio = radio
+    def say(self, words, name, **args): self.script[:] = [use(name, **args)]; self.ask(words); return json.loads(self.counted()[1]["messages"][-1]["content"][0]["content"])
     heard = lambda self: open(self.radio, "rb").read() if os.path.exists(self.radio) else b""
     def level(self): d = self.heard(); a = array.array("h", d[len(d) % 4:][-24000:]); return math.sqrt(sum(x * x for x in a) / len(a)) if a else 0
     def when(self, what, after=""):
@@ -476,7 +476,7 @@ def others(port):
 class Quiet(Clock):
     """A volume that was asked for until some time"""
     def __init__(self, port, config="", **env):
-        self.script = []; self.speaker = os.path.join(tempfile.mkdtemp(), "speaker"); super().__init__(port, lambda service, j: self.script.pop(0) if self.script else text("Fine."), config, HASSMIC_FAKE_SPEAKER=self.speaker, **env); self.stop(); self.main(40); self.start()
+        self.script = Script(); self.speaker = os.path.join(tempfile.mkdtemp(), "speaker"); super().__init__(port, self.script, config, HASSMIC_FAKE_SPEAKER=self.speaker, **env); self.stop(); self.main(40); self.start()
     def shows(self): self.page(); return self.browser.state()
     vol = lambda self: self.shows()["volume"]
     row = lambda self, name: next(s for s in self.shows()["settings"] if s["name"] == name)
@@ -602,8 +602,8 @@ def nights(port):
 
 def stepped(port):
     """The Echo's clock is put right while a timer runs (tests/clockstep.c, as Home Assistant or a time server do)"""
-    script = []; step = os.path.join(tempfile.mkdtemp(), "step"); off = [0]; open(step, "wb").write(struct.pack("q", 0))
-    e = Clock(port, lambda service, j: script.pop(0) if script else text("Fine."), LD_PRELOAD=f"{ROOT}/build/clockstep.so", CLOCKSTEP=step)
+    script = Script(); step = os.path.join(tempfile.mkdtemp(), "step"); off = [0]; open(step, "wb").write(struct.pack("q", 0))
+    e = Clock(port, script, LD_PRELOAD=f"{ROOT}/build/clockstep.so", CLOCKSTEP=step)
     def late(by):
         """a timer of ten seconds, the clock put elsewhere BY seconds: how long after its time it rings"""
         n = e.rings(); script[:] = [use("set_timer", seconds=10, label="")]; e.ask("Ten seconds."); t, = e.left(); end = t["due"] - off[0]; off[0] += by
@@ -620,8 +620,8 @@ def stepped(port):
 
 def until_done(port):
     """A reminder that is said again until somebody says it is done, in Do not disturb as any other"""
-    script = []; e = Clock(port, lambda service, j: script.pop(0) if script else text("Fine."), config="do_not_disturb=on\n"); ntfy = Ntfy(); PILL = "Here's your reminder: pill. Again: pill."
-    def say(words, name, **args): script[:] = [use(name, **args)]; e.ask(words); return json.loads(e.asked()[1]["messages"][-1]["content"][0]["content"])
+    script = Script(); e = Clock(port, script, config="do_not_disturb=on\n"); ntfy = Ntfy(); PILL = "Here's your reminder: pill. Again: pill."
+    def say(words, name, **args): script[:] = [use(name, **args)]; e.ask(words); return json.loads(e.counted()[1]["messages"][-1]["content"][0]["content"])
     def times(what=PILL): return len([w for w in e.said() if w == what])
     def soon(**more):
         """the ten minutes are over, in the middle of which the Echo was started again"""

@@ -16,12 +16,65 @@ BUSY = (529, {"error": {"type": "overloaded_error", "message": "Overloaded"}})
 now = time.monotonic
 
 
+# On a busy computer the talker may seem to go on after a pause: an answer that was begun there is dropped (proto_direct.c), and the AI is asked the same once more.
+# So a pretend AI goes by what it is asked, not by how often, and a test that counts leaves out what was dropped
+DROPPED = "the answer that was begun at the pause is dropped"       # as the log has it
+latest = lambda request: (request.get("messages") or request["input"])[-1]
+interrupted = lambda request: "the user interrupted" in json.dumps(latest(request))       # what was dropped may still tell the AI of that
+of_words = lambda end: end.get("role") == "user" and "tool_result" not in json.dumps(end["content"])       # END is the words of a question, no tool's answer
+
+
+def once_more(request, was):
+    """whether REQUEST is WAS sent again: the same but for the instructions, which say the time, and that it may by now be answered as it is written (a server at
+    home, once it was seen to answer tidily).  The other way round, without that, is a try of its own"""
+    def what(r):
+        r = {k: v for k, v in r.items() if k not in ("system", "instructions", "stream")}
+        if "messages" in r: r["messages"] = [m for m in r["messages"] if m["role"] != "system"]
+        return r
+    return was is not None and what(request) == what(was) and bool(request.get("stream")) >= bool(was.get("stream"))
+
+
+class Script(list):
+    """What a pretend AI answers: a step for each thing it is asked, then REST.  What is sent again right away as it was gets the same step, and uses up nothing;
+    what tells the AI that the user interrupted gets REST.  `script[:] = steps` begins anew"""
+    def __init__(self, rest=None): super().__init__(); self.rest, self.last = text("Fine.") if rest is None else rest, None
+    def __setitem__(self, at, steps): super().__setitem__(at, steps); self.last = None
+    def __call__(self, service, request):
+        if interrupted(request): return self.rest
+        if not once_more(request, self.last): self.step = self.pop(0) if self else self.rest
+        self.last = request
+        return self.step
+
+
+def without_dropped(items, log, request=lambda item: item):
+    """ITEMS, in order, without those of an answer that was begun at a pause and dropped, where LOG says that there was one: a request of it went out once more,
+    and all from the first time up to then was for nothing.  (What it was taught before that stays: the request that taught it does not go out again.)  REQUEST(item):
+    the request to an AI that it is, or None.  A request that is twice there without a drop is a fault, and stays"""
+    if DROPPED not in log: return items
+    out, words, at = [], None, 0
+    for item in items:
+        r = request(item)
+        if r is not None:
+            if interrupted(r): continue
+            if of_words(latest(r)):
+                if latest(r)["content"] != words: words, at = latest(r)["content"], len(out)
+                del out[next((i for i in range(at, len(out)) if (was := request(out[i])) is not None and once_more(r, was)), len(out)):]
+        out.append(item)
+    return out
+
+
+def counts_now(log):
+    """whether what LOG has, from a question's beginning on, got as far as an answer that counts: it plays, or the request is over.  (The voice may be asked for one
+    that is dropped after that: such a one does neither)"""
+    after = log.rpartition(DROPPED)[2]; return "-> speaking" in after or "thinking -> idle" in after
+
+
 class Echo:
     """A pretend Echo and its services.  BRAIN(service, request) answers for the AIs: a body, (status, body), or what does it with the request handler.  TLS: the services' certificate, as a PEM file;
     their connections stay open then, as the real ones'.  down: (status, body) that every service answers with, None: they work.  over: (when, the client's port) of each connection, and of each request with its service.  seconds: how
     much sound each request to listen brought.  lines: the services' end of each connection, by the client's port"""
     def __init__(self, port, brain, routes=None, tls=None, **env):
-        self.port, self.brain, self.words, self.seen, self.state, self.lists, self.fetched = port, brain, "Do it.", [], tempfile.mkdtemp(), {}, []; self.scheme, self.opened, self.over, self.seconds, self.lines = "https" if tls else "http", [], [], [], {}; echo = self; self.voice = self.browser = self.down = None; self.hear = lambda: None
+        self.since = 0; self.port, self.brain, self.words, self.seen, self.state, self.lists, self.fetched = port, brain, "Do it.", [], tempfile.mkdtemp(), {}, []; self.scheme, self.opened, self.over, self.seconds, self.lines = "https" if tls else "http", [], [], [], {}; echo = self; self.voice = self.browser = self.down = None; self.hear = lambda: None
         class Cloud(BaseHTTPRequestHandler):
             protocol_version = "HTTP/1.1" if tls else "HTTP/1.0"
             def setup(self): super().setup(); echo.opened.append((now(), self.client_address[1])); echo.lines[self.client_address[1]] = self.connection
@@ -79,16 +132,24 @@ class Echo:
         """what is said from now on, four seconds over and over: AT(sample)"""
         with open(self.f("cap.raw"), "r+b") as g: g.write(microphone(array.array("h", (int(at(i)) for i in range(64000)))))
     asked = lambda self: [s[2] for s in list(self.seen) if s[0] == "asked"]
-    said = lambda self: [s[2]["input"] for s in list(self.seen) if s[0] == "said" and s[2]["input"] not in ALONE.values()]
+    counted = lambda self: without_dropped(self.asked(), self.log()[self.since:])      # asked() without what a dropped answer asked: for who counts, or takes the second
+    once = lambda self, items: list(dict.fromkeys(items)) if DROPPED in self.log()[self.since:] else items       # a list of what a service was asked for, where a dropped answer asked for some too
+    def said(self):
+        """the sentences the voice was asked to say, in that order, each once where a dropped answer had it say them too"""
+        every = [s for s in list(self.seen) if s[0] != "said" or s[2]["input"] not in ALONE.values()]
+        kept = without_dropped(every, self.log()[self.since:], lambda s: s[2] if s[0] == "asked" else None); there = [s[2]["input"] for s in kept if s[0] == "said"]; kept = {*map(id, kept)}
+        # (one that the Echo still has from the dropped one it does not ask for again: so a dropped one's stays where no counted one has it)
+        return [s[2]["input"] for s in every if s[0] == "said" and (id(s) in kept or not any(k in s[2]["input"] for k in there))]
     def begin(self, words="Do it."):
         """the wake word and WORDS, until the Echo has understood them"""
-        self.idle(); self.seen.clear(); self.words = words; self.room(True); self.proc.send_signal(signal.SIGUSR1)
+        self.idle(); self.seen.clear(); self.since = len(self.log()); self.words = words; self.room(True); self.proc.send_signal(signal.SIGUSR1)
         self.until(lambda: any(s[0] == "heard" for s in self.seen), f"the words {words!r}"); self.room(False)
     def ask(self, words="Do it.", timeout=14):
-        """a question: what the AIs were asked, and what was said, once the request is over (the voice is asked a moment before: proto_direct.c run_sure)"""
+        """a question: what the AIs were asked (counted), and what was said, once the request is over (the voice is asked a moment before: proto_direct.c run_sure)"""
         ends = lambda: self.log().count("state: listening ->"); n = ends()
         over = lambda: ends() > n or "state: " not in self.log()       # (a log without its states cannot tell)
-        self.begin(words); self.until(lambda: self.said() and over(), f"an answer to {words!r}", timeout); return self.asked(), self.said()[0]
+        answered = lambda: self.said() and over() and (counts_now(self.log()[self.since:]) or "state: " not in self.log())
+        self.begin(words); self.until(answered, f"an answer to {words!r}", timeout); return self.counted(), self.said()[0]
     def idle(self): time.sleep(0.6)                         # (the reply of a quarter of a second is over)
     def page(self, path="/api/direct", body=None):
         """what the settings page gets from PATH, or for BODY"""
@@ -104,7 +165,7 @@ def used(request, name):
 
 def done(port):
     """What was done stays known when no answer comes of it"""
-    script = []; echo = Echo(port, lambda service, j: script.pop(0) if script else text("Fine."))
+    script = Script(); echo = Echo(port, script)
     try:
         timers = lambda: [t["text"] for t in echo.read("direct-timers.json")]
         script[:] = [use("set_timer", seconds=600, label="egg"), BUSY]; _, words = echo.ask("Set an egg timer.")
@@ -117,9 +178,10 @@ def done(port):
         yield "nothing done, nothing kept: only the reason is said"
         gate = threading.Event()
         def brain(service, j):
+            if interrupted(j): return text("Fine.")
             if used(j, "set_timer") < 2: return use("set_timer", seconds=700, label="tea")
             gate.wait(10); return text("Too late.")
-        echo.brain = brain; echo.begin("Set a tea timer."); echo.until(lambda: len(echo.asked()) == 2, "the tool's answer"); echo.button(); time.sleep(0.4); gate.set()
+        echo.brain = brain; echo.begin("Set a tea timer."); echo.until(lambda: len([r for r in echo.counted() if not interrupted(r)]) == 2, "the tool's answer"); echo.button(); time.sleep(0.4); gate.set()
         echo.brain = lambda service, j: text("Fine."); asked, _ = echo.ask("What is running?")
         assert used(asked[0], "set_timer") == 2 and timers() == ["egg", "tea"] and "Too late" not in str(asked), asked[0]["messages"]
         yield "the button after a tool: the next question knows of it too"
@@ -212,7 +274,8 @@ def refused(port):
         fail["down"] = fail["no tools"] = 1; assert tools("One.") == [True, False]; del fail["down"], fail["no tools"]
         assert tools("Two.") == [True], "kept, though it did not answer without them either"
         yield "refused with tools and down without: nothing is learned from that"
-        fail["no tools"] = 1; assert tools("Three.") == [True, False]; t = now(); assert tools("Four.") == [False]
+        fail["no tools"] = 1; got = tools("Three."); t = now(); assert got == [True, False], got       # (what a dropped answer was taught stays)
+        assert tools("Four.") == [False]
         yield "refused with tools and fine without: the next question goes without at once"
         del fail["no tools"]; echo.conf["routes"][0]["effort"] = "low"; echo.configure(); assert tools("Five.") == [True]
         yield "with other settings it is given them again"
@@ -224,21 +287,22 @@ def refused(port):
 
 def asks(port):
     """An answer that ends in a question is followed by listening, without the wake word"""
-    answers = []; who = []
-    def brain(service, j): who.append(service); return text(answers.pop(0) if answers else "Fine.")
+    answers = Script(); who = {}                            # who: the AI of each question, by all that was said up to then
+    def brain(service, j): who[json.dumps(j["messages"])] = service; return answers(service, j)
     echo = Echo(port, brain, lambda at: [{"title": s, "names": [s], "api": "anthropic", "url": at(s), "key": "K", "model": "m"} for s in ("Haiku", "Scout")])
     def answered(words):
         """WORDS are said without a wake word: the AI's next answer"""
-        n = len(echo.said()); echo.words = words; echo.room(True); echo.until(lambda: len(echo.said()) > n, f"an answer to {words!r}, which followed a question"); echo.room(False); return echo.said()[-1]
+        n, played = len(echo.said()), echo.log().count("-> speaking"); echo.words = words; echo.room(True)
+        echo.until(lambda: echo.log().count("-> speaking") > played and len(echo.said()) > n, f"an answer to {words!r}, which followed a question"); echo.room(False); return echo.said()[-1]
     try:
-        answers[:] = ["Which city?", "\u00ab\u03a0\u03bf\u03cd;\u00bb", "\u300c\u3069\u3053\uff1f\u300d", "**\u0623\u064a\u0646\u061f** ", "Have fun."]; echo.ask("Scout, plan my weekend.")
-        for want in answers[:]: assert answered("Paris.") == want.strip("* ")
-        assert who == ["Scout"] * 5, who
+        wants = ["Which city?", "\u00ab\u03a0\u03bf\u03cd;\u00bb", "\u300c\u3069\u3053\uff1f\u300d", "**\u0623\u064a\u0646\u061f** ", "Have fun."]; answers[:] = map(text, wants); echo.ask("Scout, plan my weekend.")
+        for want in wants[1:]: assert answered("Paris.") == want.strip("* ")
+        assert list(who.values()) == ["Scout"] * 5, who
         yield "a question, also in Greek, Japanese and Arabic, in quotes or bold: the Echo listens, and the AI that asked hears the answer"
         n = len(echo.seen); echo.room(True); time.sleep(5); assert len(echo.seen) == n, echo.seen[n:]; echo.room(False)
         yield "no question: it does not listen"
-        who.clear(); answers[:] = ["Which city?"]; echo.ask("Scout, plan my weekend."); n = len(echo.seen); time.sleep(8); echo.room(True); time.sleep(4.5); assert len(echo.seen) == n, echo.seen[n:]
-        echo.ask("Hello."); assert who == ["Scout", "Haiku"], who
+        who.clear(); answers[:] = [text("Which city?")]; echo.ask("Scout, plan my weekend."); n = len(echo.seen); time.sleep(8); echo.room(True); time.sleep(4.5); assert len(echo.seen) == n, echo.seen[n:]
+        echo.ask("Hello."); assert list(who.values()) == ["Scout", "Haiku"], who
         yield "nobody answers: it ends without a word, and the next question is a new one"
         echo.brain = lambda service, j: text("And then?"); echo.begin("Tell me."); echo.room(True); echo.until(lambda: len(echo.said()) == 6, "five answers in a row", 40); time.sleep(6); assert len(echo.said()) == 6
         yield "a TV answers every question: after five the Echo waits for its wake word"
@@ -372,7 +436,7 @@ def reminders(port):
 
 def routines(port):
     """A routine: a request that the AI is asked when its time comes"""
-    script = []; echo = Echo(port, lambda service, j: script.pop(0)() if script else text("Sunny."))
+    script = Script(lambda: text("Sunny.")); echo = Echo(port, lambda service, j: script(service, j)())
     plan = lambda ago, words, n=1, repeat=1: {"number": n, "reminder": 2, "repeat": repeat, "total": 0, "due": int(time.time()) - ago, "text": words}
     left = lambda: {t["text"]: t["due"] - time.time() for t in echo.read("direct-timers.json")}
     def again(*plans): echo.stop(); echo.seen.clear(); echo.write("direct-timers.json", json.dumps(plans)); echo.start()
@@ -406,7 +470,7 @@ def routines(port):
 
 def undone(port):
     """A routine of which something was not done: who is told what, when, and what is known of it later"""
-    script = []; echo = Echo(port, lambda service, j: script.pop(0) if script else text(""), HASSMIC_DIRECT_PATIENCE="10")
+    script = Script(text("")); echo = Echo(port, script, HASSMIC_DIRECT_PATIENCE="10")
     WORDS = "Turn it up and play jazz."; plan = lambda ago, words=WORDS, n=1, repeat=0, kind=2: {"number": n, "reminder": kind, "repeat": repeat, "total": 0, "due": int(time.time()) - ago, "text": words}
     kept = lambda: echo.read("direct-timers.json"); LEFT = lambda t: time.strftime("I couldn't do all that you had planned for %H:%M: ", time.localtime(t["due"])) + t["text"]
     def again(*plans): echo.stop(); echo.seen.clear(); open(echo.f("log"), "w").close(); echo.write("direct-timers.json", json.dumps(plans)); echo.start(); back()
@@ -539,9 +603,9 @@ def heard(port):
 
 def itself(port):
     """The Echo asked how it is"""
-    script = []; no = (401, {"error": {"type": "authentication_error", "message": "invalid x-api-key: K-kimi, for what is my secret"}})
+    script = Script(); no = (401, {"error": {"type": "authentication_error", "message": "invalid x-api-key: K-kimi, for what is my secret"}})
     routes = lambda at: [{"title": name, "names": [name.lower()], "api": "anthropic", "url": at(name.lower()), "key": f"K-{name.lower()}", "model": "m"} for name in ("Haiku", "Kimi", "Sage")]
-    echo = Echo(port, lambda service, j: no if service == "kimi" else script.pop(0) if script else text("Fine."), routes)
+    echo = Echo(port, lambda service, j: no if service == "kimi" else script(service, j), routes)
     def how():
         script[:] = [use("speaker_state"), text("Fine.")]; asked, _ = echo.ask("Is everything all right?"); return asked[1]["messages"][-1]["content"][0]["content"]
     try:

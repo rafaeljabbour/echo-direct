@@ -2,18 +2,20 @@
 """Direct mode (src/hassmic/proto_direct.c) on build/hassmic-host against stand-ins of the cloud services: which AI a
 request goes to, what each is sent, the reply on the speaker, what is said when one fails, what never leaves the Echo,
 and the settings page's side of it (/api/direct)."""
-import array, json, math, os, signal, subprocess, sys, tempfile, threading, time
+import array, collections, json, math, os, signal, subprocess, sys, tempfile, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from fake_direct_faults import Script, counts_now, without_dropped
 from webclient import Browser, as_said, microphone, req, wait, wait_port
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PORT, WEB = 26155, 26156
 SPEECH = array.array("h", (int(6000 * math.sin(i * 0.1)) for i in range(12000))).tobytes()     # 0.5 s at 24 kHz
 seen, said, delay, long_speech = [], [""], [0], [False]
+for_last = []                                               # what the AIs were asked for the question that was asked last
 fail = {}                                                   # service: (status, body) it answers with instead
 calendar = [None]                                           # what a GET is answered; None: 404
-script = {}                                                 # service: answers it gives first, one a request
+script = collections.defaultdict(lambda: Script(False))      # service: answers it gives first (fake_direct_faults.py Script)
 
 
 class Cloud(BaseHTTPRequestHandler):
@@ -35,7 +37,7 @@ class Cloud(BaseHTTPRequestHandler):
             out = json.dumps({"content": [{"type": "thinking", "thinking": ""}, {"type": "text", "text": 'It is "4".\nEasy.'}], "stop_reason": "end_turn"}).encode()
         elif path == "chat/completions": out = json.dumps({"choices": [{"message": {"role": "assistant", "content": "Gemini here."}}]}).encode()
         elif path == "audio/speech": out = SPEECH * (40 if long_speech[0] else 1)
-        if script.get(service): out = json.dumps(script[service].pop(0)).encode()
+        if service in script and (step := script[service](service, json.loads(body))): out = json.dumps(step).encode()
         if service == "gemini" and "gemini-tools" in fail and json.loads(body).get("reasoning_effort") != "none": code, out = 400, json.dumps({"error": {"message": fail["gemini-tools"]}}).encode()
         if service == "gemini" and "gemini-none" in fail and "tools" in json.loads(body): code, out = 400, json.dumps({"error": {"message": fail["gemini-none"]}}).encode()
         if service in fail: code, out = fail[service]; out = (out if type(out) is str else json.dumps(out)).encode()
@@ -189,8 +191,8 @@ def tools(request, proc, log, state, conf, at):
         if kind == "claude": return {"content": [{"type": "thinking", "thinking": "", "signature": "s\u00e9"}, {"type": "tool_use", "id": "t1", "name": name, "input": args}], "stop_reason": "tool_use"}
         return {"choices": [{"message": {"content": None, "tool_calls": [{"id": "c1", "type": "function", "function": {"name": name, "arguments": json.dumps(args)}, "extra": {"sig": "x"}}]}}]}
     def told(kind, words, name, args):
-        script[kind] = [turn(kind, name, args)]; request(words, kind, 2)
-        two = [json.loads(s[3]) for s in seen if s[0] == kind]; assert len(two) == 2, paths()
+        script[kind][:] = [turn(kind, name, args)]; request(words, kind, 2)
+        two = [json.loads(s[3]) for s in for_last if s[0] == kind]; assert len(two) == 2, paths()
         m = two[1]["messages"]
         if kind == "claude":
             assert m[-2]["content"][0]["signature"] == "s\u00e9" and m[-1]["content"][0]["tool_use_id"] == "t1" and two[0]["tools"][0]["input_schema"], m
@@ -281,12 +283,12 @@ def main():
     proc = run()
 
     def request(words, service, times=1):
-        seen.clear(); said[0] = words; open(play, "wb").close()
+        seen.clear(); said[0] = words; open(play, "wb").close(); since = len(open(log).read())
         proc.send_signal(signal.SIGUSR1)
-        until(lambda: "audio/speech" in paths(), f"an answer to {words!r}", 14)
+        until(lambda: "audio/speech" in paths() and counts_now(open(log).read()[since:]), f"an answer to {words!r}", 14)
         until(lambda: os.path.getsize(play) >= len(SPEECH), "the reply on the speaker")
         time.sleep(0.4)
-        got = [s for s in seen if s[1] in ("messages", "chat/completions")]
+        got = for_last[:] = without_dropped([s for s in seen if s[1] in ("messages", "chat/completions")], open(log).read()[since:], lambda s: json.loads(s[3]))
         assert len(got) == times and got[0][0] == service, [s[:2] for s in seen]
         spoken = json.loads(next(s for s in seen if s[1] == "audio/speech")[3])
         return got[0][2], json.loads(got[0][3]), spoken

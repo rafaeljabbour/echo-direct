@@ -6,7 +6,7 @@ from email.header import decode_header, make_header
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from fake_direct_faults import Echo, play, text, use
+from fake_direct_faults import Echo, Script, play, text, use
 from webclient import Browser
 
 TOPIC, TOKEN = "echo-s3cr3t-t0p1c", "tk_s3cr3tt0k3n"
@@ -54,7 +54,7 @@ def user(script):
 
 def texts(port):
     """What an AI sends, and which tool it has"""
-    script = []; echo = Echo(port, lambda service, j: script.pop(0) if script else text("Fine.")); ntfy = Ntfy(); do = user(script)
+    script = Script(); echo = Echo(port, script); ntfy = Ntfy(); do = user(script)
     tools = lambda: {t["name"] for t in echo.ask("What now?")[0][0]["tools"]} & {"phone", "phone_setup"}
     try:
         assert tools() == {"phone_setup"}; a = do(echo, "phone_setup"); assert "no phone is set up" in a["error"] and "Your phone" in a["to_set_it_up"], a
@@ -77,7 +77,7 @@ def texts(port):
 
 def refused(port):
     """What the Echo itself does not send"""
-    script = []; echo = Echo(port, lambda service, j: script.pop(0) if script else text("Fine.")); ntfy = Ntfy(); do = user(script)
+    script = Script(); echo = Echo(port, script); ntfy = Ntfy(); do = user(script)
     try:
         setting(echo, ntfy.at)
         for args, why in (({"text": "x" * 4097}, "too long"), ({"text": "ü" * 2100}, "too long"), ({"text": " \n "}, "no text"), ({}, "no text"), ({"text": "x", "title": "t" * 201}, "title"), ({"text": "x", "link": "javascript:alert(1)"}, "link"),
@@ -91,7 +91,7 @@ def refused(port):
 
 def truth(port):
     """Nobody hears "sent" when it was not"""
-    script = []; echo = Echo(port, lambda service, j: script.pop(0) if script else text("Fine.")); ntfy = Ntfy(); do = user(script)
+    script = Script(); echo = Echo(port, script); ntfy = Ntfy(); do = user(script)
     try:
         setting(echo, ntfy.at)
         for answer, why in ((401, "token"), (403, "token"), (404, "no such address"), (413, "too long"), (429, "too many"), (507, "trouble"), (302, "somewhere else"), (418, "HTTP 418"), ("page", "web page")):

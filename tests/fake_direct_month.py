@@ -15,7 +15,7 @@ SPEED = int(os.environ.get("MONTH_SPEED", 40))
 os.environ["TZ"] = "Europe/Berlin"; time.tzset()
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import fake_direct_live as live, fake_direct_radio as radio
-from fake_direct_faults import BUSY, text, use
+from fake_direct_faults import BUSY, Script, interrupted, text, use
 from webclient import Browser, asked_of, microphone, wait_port
 from aiohttp import web
 
@@ -73,7 +73,7 @@ class Services:
     """The AIs, speech both ways and a connected service over TLS, as the real ones; radio and podcasts beside them.  Each request to an AI is answered by
     what the question that is asked now has left of its steps"""
     def __init__(self, ca, key):
-        self.words, self.steps, self.answer, self.told, self.fail, self.hold, self.said, self.asked, self.told_of = "", [], "", [], {}, {}, collections.deque(maxlen=400), 0, collections.Counter()
+        self.words, self.steps, self.answer, self.told, self.fail, self.hold, self.said, self.asked, self.told_of = "", Script(False), "", [], {}, {}, collections.deque(maxlen=400), 0, collections.Counter()
         ready = threading.Event()
         async def go():
             app = web.Application(client_max_size=1 << 24); app.router.add_get(live.Provider.PATH, live.live); app.router.add_post("/{all:.*}", self.post); app.router.add_get("/{all:.*}", self.look)
@@ -104,9 +104,10 @@ class Services:
         m = j["messages"][-1]; q = m["content"]; tools = [t.get("name") or t["function"]["name"] for t in j.get("tools", [])]
         if tools == ["notice"]: return text("done") if type(q) is list or not claude and m["role"] == "tool" else use("notice", facts=[{"fact": f"The user likes thing {self.asked % 90}.", "replaces": 0}] if self.asked % 5 == 0 else [])
         if type(q) is str and q.startswith("(The user planned"): return text("Routine: " + q.rpartition(") ")[2])
-        if type(q) is list and q[0]["type"] == "tool_result": self.told.append(json.loads(q[0]["content"]))
+        if interrupted(j): pass                             # (of an answer begun at a pause and dropped)
+        elif type(q) is list and q[0]["type"] == "tool_result": self.told.append(json.loads(q[0]["content"]))
         elif m["role"] == "tool": self.told.append(json.loads(q))
-        return self.steps.pop(0) if self.steps else text(self.answer)
+        return self.steps(None, j) or text(self.answer)
 
     def swallow(self, on):
         """nothing arrives any more, new connections neither, and nobody is told: the Wi-Fi says it is up (a filter on our end of all of them that drops everything)"""
@@ -221,7 +222,7 @@ class Month:
     def __init__(self, a, b, s): self.a, self.b, self.s, self.n, self.rng, self.due, self.unanswered, self.watch, self.off, self.took = a, b, s, 0, random.Random(int(os.environ.get("MONTH_SEED", 7))), {}, 0, Watch(a), 0, collections.Counter()
 
     def begin(self, words, *steps, both=False):
-        a, s = self.a, self.s; a.rest(); self.n += 1; s.words, s.steps, s.answer = words, list(steps), f"Answer {self.n}."; s.told.clear(); a.room(True)
+        a, s = self.a, self.s; a.rest(); self.n += 1; s.words, s.steps[:], s.answer = words, steps, f"Answer {self.n}."; s.told.clear(); a.room(True)
         if both and self.b.proc: self.b.room(True); self.b.wake()
         self.at = clock.now(); a.wake()
     def ask(self, words, *steps, want=None, **kw):
@@ -257,7 +258,7 @@ class Month:
         self.s.hold["ai" if self.n % 2 else "tts"] = 2; self.begin("Wait."); asked = self.s.asked; self.a.until(lambda: self.s.asked > asked or self.a.state == "thinking", "it thinks"); clock.sleep(self.rng.random() * 3); self.a.button(); self.a.room(False); self.s.hold.clear(); self.a.rest()
     def again(self):
         """the wake word in the middle of a question"""
-        self.begin("Wait."); clock.sleep(1 + self.rng.random() * 4); self.a.room(False); self.n += 1; self.s.words, self.s.steps, self.s.answer = "And now?", [], f"Answer {self.n}."; self.a.room(True); self.a.wake()
+        self.begin("Wait."); clock.sleep(1 + self.rng.random() * 4); self.a.room(False); self.n += 1; self.s.words, self.s.steps[:], self.s.answer = "And now?", [], f"Answer {self.n}."; self.a.room(True); self.a.wake()
         self.a.until(lambda: any(self.s.answer in x for x in list(self.s.said)[-6:]), "the answer to the second one"); self.a.room(False); self.a.rest()
     def fails(self):
         for service, answer, words in (("ai", BUSY, "having trouble"), ("ai", (401, {"error": {"message": "invalid x-api-key"}}), "accept its key"), ("ai", (404, {"error": {"message": "model: x"}}), "know the model"), ("stt", (500, {}), "speech recognition is having trouble")):

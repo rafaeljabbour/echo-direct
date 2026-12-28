@@ -3,7 +3,7 @@
 translates into a language of its own: « and » around every sentence.  So whatever is said without them, and not by the AI, is English."""
 import json, os, re, sys, tempfile, threading, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from fake_direct_faults import BUSY, Echo, ROOT, now, play, text, use
+from fake_direct_faults import BUSY, Echo, ROOT, now, play, text, use, Script
 from tzdata_file import build as build_tzdata
 from webclient import Browser
 
@@ -19,7 +19,7 @@ translate = lambda sentences: text(json.dumps({k: f"«{v}»" for k, v in sentenc
 class Abroad(Echo):
     """script: what the AI answers to questions; other: what it makes of the list, None: as above"""
     def __init__(self, port, language="xx", before=None, **env):
-        self.script, self.other, self.asks = [], None, []; self.language, self.before = language, before
+        self.script, self.other, self.asks = Script(), None, []; self.language, self.before = language, before
         super().__init__(port, self.think, **env)
     def configure(self):
         if self.language: self.conf["listen"]["language"] = self.language
@@ -27,7 +27,7 @@ class Abroad(Echo):
         super().configure()
     def think(self, service, j):
         s = listed(j)
-        if s is None: a = self.script.pop(0) if self.script else text("Fine."); return a
+        if s is None: return self.script(service, j)
         self.asks.append((now(), s, about(j))); return (self.other or translate)(s)
     own = lambda self: self.page()["own"]
     def ready(self, timeout=30): self.until(lambda: self.own()["state"] == "ready", "the translation", timeout)

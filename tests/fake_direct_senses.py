@@ -5,12 +5,13 @@ text with its address kept to itself."""
 import array, json, math, os, signal, subprocess, sys, tempfile, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from fake_direct_faults import DROPPED, Script, counts_now, without_dropped
 from webclient import Browser, as_said, microphone, req, wait, wait_port
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PORT, WEB = 26165, 26166
 SPEECH = array.array("h", (int(6000 * math.sin(i * 0.1)) for i in range(6000))).tobytes()      # 0.25 s at 24 kHz
-seen, script, delay, phone_says = [], [], [0], [200]
+seen, script, delay, phone_says = [], Script({"content": [{"type": "text", "text": "The answer."}], "stop_reason": "end_turn"}), [0], [200]
 
 
 class Cloud(BaseHTTPRequestHandler):
@@ -22,7 +23,7 @@ class Cloud(BaseHTTPRequestHandler):
         if path == "audio/transcriptions": out = json.dumps({"text": "What about the room?"}).encode()
         elif path == "messages":
             time.sleep(delay[0])
-            out = json.dumps(script.pop(0) if script else {"content": [{"type": "text", "text": "The answer."}], "stop_reason": "end_turn"}).encode()
+            out = json.dumps(script("claude", json.loads(body))).encode()
         elif path == "audio/speech": out = SPEECH
         elif "topic" in path: code = phone_says[0]
         try: self.send_response(code); self.send_header("Content-Length", str(len(out))); self.end_headers(); self.wfile.write(out)
@@ -64,9 +65,9 @@ def main():
         wait_port(PORT, WEB); time.sleep(0.3)
         def use(name, args):                                # the AI uses that tool: what it is told, and what it was told of the tool
             script[:] = [{"content": [{"type": "tool_use", "id": "t", "name": name, "input": args}], "stop_reason": "tool_use"}]
-            seen.clear(); proc.send_signal(signal.SIGUSR1)
-            until(lambda: "The answer." in spoken(), f"the answer after {name}", 14); time.sleep(0.6)
-            two = [json.loads(s[2]) for s in seen if s[0] == "messages"]; assert len(two) == 2, [s[0] for s in seen]
+            seen.clear(); since = len(text()); proc.send_signal(signal.SIGUSR1)
+            until(lambda: "The answer." in spoken() and counts_now(text()[since:]), f"the answer after {name}", 14); time.sleep(0.6)
+            two = without_dropped([json.loads(s[2]) for s in seen if s[0] == "messages"], text()[since:]); assert len(two) == 2, [s[0] for s in seen]
             return json.loads(two[1]["messages"][-1]["content"][0]["content"]), {t["name"]: t["description"] for t in two[0]["tools"]}
         a, tools = use("room_sense", {})
         assert "room_light" not in tools and "Motion is not presence" in tools["room_sense"], tools.keys()
@@ -116,13 +117,13 @@ def main():
         assert not spoken() and not phoned(), "told twice"
         print("ok   'tell me when something moves': once, aloud and on the phone")
 
-        seen.clear(); delay[0] = 3; proc.send_signal(signal.SIGUSR1); until(lambda: any(s[0] == "messages" for s in seen), "a question", 14)
+        seen.clear(); delay[0] = 3; since = len(text()); proc.send_signal(signal.SIGUSR1); until(lambda: any(s[0] == "messages" for s in seen), "a question", 14)
         switch("sound_detection"); until(phoned, "the alarm on the phone"); assert not spoken(), "it talked into a conversation"
-        until(lambda: len(spoken()) == 2, "the answer, then the alarm"); delay[0] = 0
-        assert spoken()[0] == "The answer." and spoken()[1].startswith("I may have heard a smoke or carbon monoxide alarm. Please check. Again: "), spoken()
+        until(lambda: any(x.startswith("I may") for x in spoken()), "the answer, then the alarm"); delay[0] = 0; answers = 1 + text()[since:].count(DROPPED)     # (an answer that was dropped had the voice asked as well)
+        assert spoken()[:-1] == ["The answer."] * answers and spoken()[-1].startswith("I may have heard a smoke or carbon monoxide alarm. Please check. Again: "), spoken()
         p = phoned(); assert len(p) == 1 and b"smoke or carbon monoxide" in p[0][2] and p[0][1]["Priority"] == "urgent" and not any(k in str(p[0]) for k in ("K-", "Test Echo")), p
         n = get()["sound"]["heard"][0]["times"]; until(lambda: get()["sound"]["heard"][0]["times"] >= n + 2, "it goes on")
-        assert len(spoken()) == 2 and len(phoned()) == 1, "an alarm that goes on is told over and over"
+        assert len(spoken()) == answers + 1 and len(phoned()) == 1, "an alarm that goes on is told over and over"
         a, _ = use("room_sense", {}); assert a["sounds"]["last_heard"][0]["sound"] == "smoke_or_co_alarm" and a["sounds"]["last_heard"][0]["times"] > 2, a
         print("ok   a smoke alarm: said after the conversation, not in it, sent to the phone, and not repeated at once; the AI knows of it")
         switch("sound_detection", "off"); d = get(); assert d["sound"]["heard"] == [] and not d["sound"]["on"], d

@@ -110,7 +110,7 @@ class Agents:
         def says(words): self.heard.append(words); return say(words) or bool(self.heard.remove(words))
         d.say = says
         d.secrets = types.SimpleNamespace(token_hex=d.secrets.token_hex, SystemRandom=lambda: types.SimpleNamespace(sample=lambda free, many: [n for n in NUMBERS if n in free][:many]))
-        def starts(project, task, session): self.tasks[project] = task; return start(project, task, session)
+        def starts(project, its, task, session): self.tasks[project] = task; return start(project, its, task, session)
         def answers(a):
             if a["decision"] == "allow" and a.get("number") and str(a["number"]) not in re.findall(r"\d+", self.words): self.guessed.append(a["number"])      # (OpenAI's models send 0 for none)
             return answer(a)
@@ -139,7 +139,7 @@ class Agents:
         def later(ask, came):                               # it waits for the room
             threading.Thread(target=lambda: self.came.update({project: came(ask())}), daemon=True).start()
         wants = lambda tool, **given: hook("PermissionRequest", tool_name=tool, tool_input=given); decision = lambda got: got.get("hookSpecificOutput", {}).get("decision", {})
-        if what == "by voice": why = d.start(p, "Fix the login page.", None); assert not why, why; known = lambda: p.run["session"]
+        if what == "by voice": why = d.start(p, d.CONF["projects"][p], "Fix the login page.", None); assert not why, why; known = lambda: p.run["session"]
         else: hook("UserPromptSubmit", prompt="Go on.")
         if what == "done": hook("Stop", last_assistant_message="I wrote the changelog and fixed four broken links."); known = lambda: p.ended
         elif what == "at its limit": hook("StopFailure", error="rate_limit", last_assistant_message="You've hit your session limit \u00b7 resets " + (datetime.datetime.now() + datetime.timedelta(hours=2)).strftime("%-I:%M%p").lower()); known = lambda: p.ended

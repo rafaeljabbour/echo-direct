@@ -96,7 +96,7 @@ asked = []                                                  # the questions for 
 used = []                                                   # the numbers that were said last (numbers_for)
 counting = threading.Lock(); echo = {"start": "-", "count": 0}       # what goes with each request to the Echo: post
 room = threading.Lock()                                             # one question in the room at a time
-state = {"wrong": 0, "locked": 0, "last": None, "nobody": 0, "told": None, "question": None, "doing": 0, "lately": 0, "server": None, "renews": True, "tried": None, "later": 0, "apart": 300, "old": False, "unsaid": None, "over": 0, "shown": None, "tell": 0}      # wrong numbers in a row; until when a voice may allow nothing; whose words were kept last; when a question last went unanswered; the tools the Echo was told of; the agent's question that the room has now; doing, lately: under_way; server: the door for the agents; renews, tried, later, apart: renew; old: Desk.handle; unsaid: not_given; over: until when a "deny" may mean a question that nobody answered by voice and that is over; shown, tell: glance
+state = {"wrong": 0, "locked": 0, "last": None, "nobody": 0, "told": None, "question": None, "doing": 0, "lately": 0, "server": None, "renews": True, "tried": None, "later": 0, "apart": 300, "old": False, "unsaid": None, "over": 0, "shown": None, "tell": 0, "woke": 0}      # wrong numbers in a row; until when a voice may allow nothing; whose words were kept last; when a question last went unanswered; the tools the Echo was told of; the agent's question that the room has now; doing, lately: under_way; server: the door for the agents; renews, tried, later, apart: renew; old: Desk.handle; unsaid: not_given; over: until when a "deny" may mean a question that nobody answered by voice and that is over; shown, tell: glance; woke: when this computer last did, as far as ahead saw it
 
 
 def log(*words): sys.stderr.write(" ".join([time.strftime("%H:%M:%S"), "desk:", *map(str, words)]) + "\n"); sys.stderr.flush()
@@ -112,7 +112,7 @@ def load(path):
     for name, p in new["projects"].items():                 # (in the file by name, as people write it; here by the folder: Project)
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 _.-]{0,79}", name): sys.exit(f"desk: a project's name is letters and digits, at most 80: {name!r}")
         p = {"tool": next(iter(TOOLS)), **(p if isinstance(p, dict) else {"path": p})}; project = Project.of(p["path"])
-        if p["tool"] not in tasks(): sys.exit(f"desk: {name}: no such tool, there are {', '.join(tasks())}")
+        if p["tool"] not in TOOLS: sys.exit(f"desk: {name}: no such tool, there are {', '.join(TOOLS)}")
         if project not in its: its[project] = p; own[project] = None if letters(name) in map(letters, project.names()) else name
     new["projects"] = its; new["news"] = {whom(e): e for e in new["news"] if e.get("tell") in TELL}; CONF.update(new)
     for project in list(Project.known.values()): project.own = own.get(project)
@@ -166,7 +166,7 @@ def changed(path):
 #   install  how its events come to the desk: which file that stands in, and how it is put in there and taken out (Handlers, OwnFile)
 #   read     its message, as what it tells and whose it is.  What: ("asks", kind, command, and for a "question" the one with its choices, or None when it is no such one), ("works",),
 #            and with its prompt where one begins a turn, ("pauses",): its turn is over and its own agents bring it the next one, ("done", its last words, one of
-#            LEFT or None, the prompts it has set a time for), ("ends", and why when its user did not end it): it works no longer and did not finish, or None;
+#            LEFT or None, the prompts it has set a time for), ("ends", and why when its user did not end it, and when its limit ends where that is why and it says so): it works no longer and did not finish, or None;
 #            Whose: "cwd"; "session"; "agent", where it is one that the session started; "writes", the file that grows while it works; "unasked", why no words may be handed to it, as it may do all without asking (UNASKED), or None
 #   answer   allow, deny or the place of a choice, in its form; no decision: {} and the tool asks at its screen, as without us
 #   more     what its hook answers when its turn is over, so that it goes on with these words instead of stopping
@@ -187,9 +187,14 @@ RESETS = re.compile(r"You've hit your [\w' ]{1,40}limit · (?:your \w+ limit )?r
 
 
 def back_at(shown):
-    """Until when, if the sentence that Claude Code SHOWS at a limit is one of those that say it: a day and a time, made anew here, and nothing else of it.  A date or anything unknown: nothing"""
+    """Until when, if the sentence that Claude Code SHOWS at a limit is one of those that say it: a day and a time, made anew here, and nothing else of it.  A date or anything unknown: nothing.
+    And that as a moment, by this computer's clock: the next one, or one that was a few minutes ago"""
     m = RESETS.fullmatch(shown.strip()); day, hour, minute, half = m.groups() if m else [None] * 4
-    return f" until {time.strftime('%A', time.strptime(day, '%a')) + ', ' if day else ''}{hour}{':' + minute if minute and minute != '00' else ''} {half.upper()}" if m else ""
+    if not m: return "", None
+    late = datetime.datetime.now() - datetime.timedelta(minutes=5); day = day and time.strptime(day, "%a"); at = late.replace(hour=int(hour) % 12 + 12 * (half == "pm"), minute=int(minute or 0), second=0, microsecond=0)
+    if day: at += datetime.timedelta((day.tm_wday - at.weekday()) % 7)
+    at = late + (at - late) % datetime.timedelta(7 if day else 1)
+    return f" until {time.strftime('%A', day) + ', ' if day else ''}{hour}{':' + minute if minute and minute != '00' else ''} {half.upper()}", at.timestamp()
 
 
 PAUSES = "subagent", "workflow", "cloud session"            # what of Stop's "background_tasks" is the agent's own work, done by others.  All else there can run for days: a server, a watcher, an idle teammate
@@ -209,7 +214,8 @@ def hook_event(j):
     if event == "Stop":                                     # (Stop input, Claude Code: what still runs, and the times that are set)
         runs_, times = ([x if isinstance(x, dict) else {} for x in j.get(k) or []] for k in ("background_tasks", "session_crons"))
         return ("pauses",) if any(x.get("type") in PAUSES for x in runs_) else ("done", j.get("last_assistant_message") or "", "runs" if runs_ else "time" if times else None, [str(x.get("prompt") or "") for x in times])
-    if event == "StopFailure": return "ends", STOPPED.get(str(j.get("error")), "there was an error") + (back_at(str(j.get("last_assistant_message"))) if j.get("error") == "rate_limit" else "")
+    if event == "StopFailure":
+        until, at = back_at(str(j.get("last_assistant_message"))) if j.get("error") == "rate_limit" else ("", None); return "ends", STOPPED.get(str(j.get("error")), "there was an error") + until, at
     if event in ("Interrupt", "SessionEnd"): return ("ends",)
     tool, given = j.get("tool_name"), j.get("tool_input") if isinstance(j.get("tool_input"), dict) else {}
     if event == "PostToolUse" and tool == "AskUserQuestion": return ("works",)      # its question is answered, wherever
@@ -1008,6 +1014,8 @@ def told(tree, tool, session, cwd, what, writes, unasked):
     """What a session at a screen told of itself: it works, pauses, is done, or ended.  (lock held)"""
     project = tree.project; kind = what[0]; busy = kind not in ("done", "ends"); x = project.sessions[session]; x.tree = tree; project.told = now = time.time()
     if kind != "asks": log(f"{project}: one {kind}"); x.at_screen.clear()
+    limited.pop(session, None)
+    if session and kind == "ends" and what[2:] and what[2]: limited[session] = {"at": max(what[2], now), "looked": False}
     set_ = [t for y in left_by(session) for t in y.times]
     by_time = x.last and x.by_time and (kind != "works" or not what[1:] or x.last[0] == "pauses") or kind == "works" and what[1:] and what[1][:900] in set_      # this turn was begun by the clock (a long prompt is cut in the list of times), and is until its user says something
     for y in left_by(session): y.times = None
@@ -1136,7 +1144,10 @@ def look_ahead():
 
 
 def ahead():
-    while True: time.sleep(CONF["look_s"]); look_ahead()
+    while True:
+        began = time.time(); time.sleep(CONF["look_s"])
+        if time.time() - began > CONF["look_s"] + 30: state["woke"] = time.time()      # (the computer slept)
+        look_ahead(); look_after()
 
 
 def says_left(): return [t for t in CONF["hooks"] or TOOLS if "left" in TOOLS[t]]
@@ -1186,6 +1197,38 @@ def sessions_now():
         for s, (t, a) in known.items():                     # not in the list: it has ended without a word, unless it began just now, or belongs to a profile that is not the list's
             if its is None or a.at > began - 5 or not plain(a.writes).startswith(home): out.append(by_hooks(t, s, a))
     return out
+
+
+# Claude Code goes on by itself once its limit is over, in a session that stayed open, and often does not (code.claude.com/docs/en/interactive-mode, "Wait for a usage limit to reset").  One that did
+# is heard of: what it goes on with passes UserPromptSubmit, as that page says of a hook that blocks it.  One that did not stands idle in the tool's own list.  Anything else is not known, and nothing is said
+limited = {}                                                # by session, until anything is heard of it again: when the limit that it stopped at ends, as its tool said, and whether that was looked at.  It is lost when the desk starts anew
+
+
+def over(x):
+    """X, one of those, had its time to go on by itself, on a computer that was awake.  (Claude Code takes up to two minutes, and after a limit that it hits again up to six: read in its program, 2.1.358)"""
+    return max(x["at"], state["woke"]) + 8 * CONF["look_s"] < time.time()
+
+
+def not_gone_on(its):
+    """(lock held) Those of ITS (sessions_now) that have not gone on though their limit is over: (where, session)"""
+    return [(t, s) for t, s, how, _ in its if how == "idle" and s in limited and over(limited[s])]
+
+
+def still_there(trees):
+    """That the agents in TREES, one for each, have not gone on"""
+    names = sorted({str(t.project) for t in trees}); many = len(trees) > 1
+    return f"The limit is over. The agent{'s' * many} in {' and '.join(filter(None, [', '.join(names[:-1]), names[-1]]))} {'have' if many else 'has'} not gone on."
+
+
+def look_after():
+    """Some minutes after a limit is over it is looked once who has not gone on, and the room hears it in one sentence"""
+    with lock: due = [x for x in limited.values() if over(x) and not x["looked"]]
+    if not due: return
+    its = sessions_now()
+    with lock:
+        for x in due: x["looked"] = True
+        trees = [t for t, s in not_gone_on(its) if any(limited[s] is x for x in due) and wanted(t, True)]; words = trees and still_there(trees)
+    if words and away(): say(words)
 
 
 def standing(its):
@@ -1348,6 +1391,7 @@ def agents():
         if state["question"]: lines.append(f"The {agent_in(state['question']['tree'])} asked the user a question and waits for the answer in words.")
         lines += [f"The {agent_in(p.tree(), at)} works on a task given by voice, since {p.run['since']}." for p in those("run")]
         if state["unsaid"]: lines.append(state["unsaid"]); state["unsaid"] = None
+        late = [t for t, _ in not_gone_on(its)]; lines += [still_there(late)] if late else []
         past = {p: p.ended for p in sorted(those("ended"), key=lambda p: p.ended[0])[-5:] if p not in now}; idle = {t.project: "idle" for t, _, how, _ in its if how == "idle" and t.project not in now and t.project not in past}
         alike = [(place(t, at), how, wants) for t, _, how, wants in its if how != "idle" or t.project in idle]
         lines += [(f"The agent in {where}" if alike.count(x) == 1 else f"{alike.count(x)} agents in {where}") + (", " if "," in where else " ") + SAYS[how][alike.count(x) > 1] + wants + "." for x in dict.fromkeys(alike) for where, how, wants in [x]]
@@ -1433,6 +1477,8 @@ def work(a):
         if tree: others = {s: t for s, t in others.items() if t is tree}; run = run if tree is own else None
         n = len(others) + bool(run)
         if tree not in (None, own) and (fresh or not n): return f"{'A new agent starts' if fresh else f'No agent works in {tree} now, and a new one starts'} in the project's own folder only. Ask the user whether to hand the task to {project}.", True
+        its = CONF["projects"][project]["tool"]
+        if (fresh or not n) and not tasks([its]): return f"{TOOLS[its]['name']} cannot be started by voice. Its agent in {project} gets a task only while it works. Nothing was handed over.", True
         if run and fresh: return f"The agent in {project} works already. The user can wait until it is done, or have it stopped.", True
         if fresh or not n: to, tree = None, own
         elif n > 1 and not tree and len(at) > 1: return f"{n} agents work in {project}: {', '.join(sorted(map(str, at)))}. Ask the user which one is meant, or whether a new agent shall do it beside them (fresh).", True
@@ -1805,6 +1851,7 @@ def project_in(folder, tool, listed={}):
 
 def edits(p):
     """What its user has to know of a project that a voice may hand tasks to"""
+    if not tasks([p["tool"]]): return f"  {TOOLS[p['tool']]['name']} cannot be started by voice. While its agent works there, a voice can hand it a task, which it gets when it stops."
     return f"  An agent started by voice changes files only if your own settings let it. For {TOOLS[p['tool']]['name']}: {TOOLS[p['tool']]['edits'](p['path'])}"
 
 
@@ -1887,8 +1934,8 @@ def remove(args):
 
 def its_agent(args):
     """The coding tool that works in the folders to be added: the one that is connected here.  Of several nobody guesses"""
-    can = tasks(CONF["hooks"]) or tasks()                   # (only one connected that no voice can start: it still gets tasks while it works, whichever stands here)
-    if args.tool or len(can) == 1 or CONF["hooks"] and not tasks(CONF["hooks"]): return args.tool or can[0]
+    can = tasks(CONF["hooks"]) or list(CONF["hooks"]) or tasks()      # (one that no voice can start still gets tasks while it works)
+    if args.tool or len(can) == 1: return args.tool or can[0]
     try: said = input(f"Whose agent works there? {' or '.join(can)}: ").strip().lower()
     except EOFError: said = ""                              # (nobody at the keyboard: yes)
     return said if said in can else sys.exit("\ndesk: say whose agent works there: " + " or ".join(f"--tool {t}" for t in can))
@@ -1924,7 +1971,7 @@ if __name__ == "__main__":
     ap.add_argument("command", nargs="?", default="run", choices=["run", "connect", "remove", "say", "ask", "work", "try"])
     ap.add_argument("what", nargs="*", help="connect: the Echo's address, with the code of its page in DESK_CODE, where nobody else on this computer can read it. say: a sentence. ask: a question, and choices. work: the folders of projects, or off")
     ap.add_argument("--hooks", action="append", default=[], metavar="TOOL=FILE", help="connect, remove: another settings file for a tool's hooks, such as one project's")
-    ap.add_argument("--tool", choices=tasks(), help="work: whose agent works there (default: the one that is connected here)")
+    ap.add_argument("--tool", choices=list(TOOLS), help="work: whose agent works there (default: the one that is connected here)")
     ap.add_argument("--wait", type=int, metavar="SECONDS", help="ask: how long an answer is waited for (default: wait_s of the settings)")
     args = ap.parse_intermixed_args(); args.config, args.at = os.path.abspath(args.config), os.getcwd(); args.hooks = ["=".join([tool, os.path.abspath(file)]) for tool, _, file in (h.partition("=") for h in args.hooks)]
     if args.command in ("connect", "remove"): os.chdir(os.path.dirname(ME))      # (Windows starts what it finds in the folder it is in before what is on the PATH, and the line is pasted in a project)

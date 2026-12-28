@@ -500,6 +500,11 @@ desk.json.dump = lambda o, f, **k: (note(f), j(o, f, **k)); shutil._USE_CP_SENDF
             lent_ = about; about = lambda: lent_()[0]["description"]; has_work = lambda: "work" in [t_["name"] for t_ in lent_()]; assert "shop" in lent_()[0]["_meta"]["echo-direct/names"] == sorted(json.load(open(conf))["projects"]), lent_()
             on_ = about(); assert has_work() and "Where you have no tool work, " in on_ and ".echo-desk/desk work" in on_ and len(on_.encode()) <= 600, on_; run("work", "off"); echo.until(lambda: not has_work(), "the tools without work", 10); assert about() == on_
             yield "without tasks by voice the AI knows from the desk how they are switched on, in words that are true with them, too: they are the same on every computer"
+            put(look_s=1); up(); echo.until(there, "the desk at the Echo"); quiet(); echo.seen.clear(); its(("l1", "/home/dev/till", idle), ("l2", "/home/dev/quay", idle), ("l3", "/home/dev/dock", busy))
+            for s, d in ("l1", "till"), ("l2", "quay"), ("l3", "dock"): tells("StopFailure", s, f"/home/dev/{d}", error="rate_limit", last_assistant_message=f"You've hit your session limit · resets {time.strftime('%I:%M%p').lstrip('0').lower()}")
+            over = "The limit is over. The agents in quay and till have not gone on."; assert heard("limit is over", 25) == over and over in now()[0] and SECRET not in over
+            tells("UserPromptSubmit", "l1", "/home/dev/till"); assert "The limit is over. The agent in quay has not gone on." in now()[0]; time.sleep(3); assert len([s for s in echo.said() if "limit is over" in s]) == 1, echo.said()
+            yield "some minutes after a limit is over: the room hears once which agents have not gone on, and not of one that works again; who asks later is told it of those that still rest"
         elif part == "pressed":
             # Yes or No pressed at the screen while the room is asked: no hook tells of it (seen with Claude Code 2.1.358, tests/desk_real_setup.py)
             os.mkdir(at("home", ".git")); connected(cwd=at("home")); put(wait_s=40, voice_may_allow=["pytest", "make"]); up(); echo.until(there, "the desk at the Echo"); listing = at("pretend") + "-now.json"

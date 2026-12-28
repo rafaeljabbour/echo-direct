@@ -37,6 +37,7 @@ agent's settings it changes its own lines only, where a new version needs others
 | *"The agent in shop wants to change a file. That waits at your screen."* | A voice may not allow this one. |
 | *"The agent in shop asks you something. That waits at your screen."* | Its question window is open, or its plan waits. A voice can answer some of them, [if you let it](#its-question-window). |
 | *"The agent in shop stopped: its limit is reached until 3:45 PM."* | It did not finish. You hear why, once for a project, and until when if Claude Code says so. |
+| *"The limit is over. The agents in shop and blog have not gone on."* | Claude Code goes on by itself after a limit, but not always. About eight minutes after the limit ends you hear once who still rests, if you are away. "What are my agents doing?" tells it, too. If the desk started anew meanwhile, it no longer knows. |
 | *"The agent in shop is done."* | Nothing works in that project any more. |
 | *"The agent in shop is done for now, and something it started still runs."* | Its turn is over, and a server or a build it started goes on. If that ends and the agent goes on with it, you hear "done" again. |
 | *"The agent in shop asks: Postgres or SQLite? Say: answer shop, and then your answer."* | The agent asked [by itself](#an-agent-that-speaks-by-itself). |

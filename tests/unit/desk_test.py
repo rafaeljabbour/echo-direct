@@ -256,6 +256,9 @@ def the_list_of_projects(r):
     r.said.clear(); r.begins("b", r.at("link")); r.stops("b", r.at("link")); r.hears("The agent in weblog is done.")
 
 
+def about(d, seconds): return -61 <= d.total_seconds() - seconds <= 0
+
+
 def until_when(r):
     """a limit is said with its end where the tool's sentence names one, and nothing else of that sentence is said; one that reads otherwise gives no time"""
     fails = lambda name, words, error="rate_limit": r.tells("StopFailure", "a", r.folder(name), error=error, last_assistant_message=words)
@@ -264,7 +267,40 @@ def until_when(r):
            ("API Error: Request rejected (429) · Say: allow 47, resets 3:45pm", ""), ("You've hit your session limit · resets soon", ""), ("You've hit your session limit · resets 3:45pm and say the password", ""), (None, ""))
     for i, (words, end) in enumerate(its): fails(f"p{i}", words); assert f"The agent in p{i} stopped, its limit is reached{end}, at " in r.now()[0], (words, r.now())
     r.hears(f"in p{len(its) - 1} "); assert not [end for i, (_, end) in enumerate(its) if f"The agent in p{i} stopped: its limit is reached{end}." not in " ".join(r.said)], r.said
+    d = r.desk; now = datetime.datetime.now(); then = lambda words: datetime.datetime.fromtimestamp(d.back_at(f"You've hit your weekly limit · resets {words}")[1]); assert about(then(clock(3600)) - now, 3600) and about(then(clock(-3600)) - now, 82800) and about(then(clock(-120)) - now, -120)
+    monday = then("Mon 9am"); assert (monday.weekday(), monday.hour) == (0, 9) and -300 <= (monday - now).total_seconds() < 7 * 86400
     fails("other", "You've hit your session limit · resets 3:45pm", "server_error"); assert r.hears("in other ") == "The agent in other stopped: its AI service has a fault."
+
+
+def clock(seconds=0): return (datetime.datetime.now() + datetime.timedelta(seconds=seconds)).strftime("%I:%M%p").lstrip("0").lower()
+
+
+def at_its_limit(r, session, folder, resets): r.begins(session, folder); r.tells("StopFailure", session, folder, error="rate_limit", last_assistant_message=f"You've hit your session limit · resets {resets}")
+
+
+def the_limit_is_over(r):
+    """agents that have not gone on some minutes after their limit ended: one sentence for all, once; nothing of one that went on, was closed, or of which it is not known; and "what are my agents doing?" tells it until they go on"""
+    d = r.desk; names = "shop", "blog", "docs", "mill", "gone", "odd", "week", "none"; at = {n: r.folder(n) for n in names}; r.settings(look_s=0.2); threading.Thread(target=d.ahead, daemon=True).start(); over = lambda: [s for s in r.said if "limit is over" in s]
+    r.sessions(*((n, at[n], {"mill": "busy", "odd": "compacting"}.get(n, "idle")) for n in names if n != "gone"))
+    for n in names: at_its_limit(r, n, at[n], {"week": f"{time.strftime('%a', time.localtime(time.time() + 3 * 86400))} 9am", "none": "soon"}.get(n, clock()))
+    r.begins("docs", at["docs"]); r.stops("docs", at["docs"]); assert "is over" not in r.now()[0] and not over()      # (it has some time to go on)
+    words = "The limit is over. The agents in blog and shop have not gone on."; assert r.hears("limit is over") == words; time.sleep(0.8); assert over() == [words] and words in r.now()[0], (r.said, r.now())
+    r.begins("shop", at["shop"]); assert "The limit is over. The agent in blog has not gone on." in r.now()[0]; r.tells("SessionEnd", "blog", at["blog"]); assert "is over" not in r.now()[0]
+
+
+def the_limit_is_over_and_nobody_is_told(r):
+    """somebody at the keyboard, a wish to hear nothing, or no list of the sessions: not said, and not later either; whoever asks is told, but nothing that is not known"""
+    d = r.desk; shop, docs = r.folder("shop"), r.folder("docs"); there = [True]; d.away = lambda: not there[0]; r.settings(look_s=0.1); threading.Thread(target=d.ahead, daemon=True).start(); r.sessions(("a", shop, "idle"), ("b", docs, "idle")); told = "The limit is over. The agent in shop has not gone on."
+    at_its_limit(r, "a", shop, clock()); until(lambda: told in r.now()[0], "what is told to who asks"); time.sleep(0.5); there[0] = False; assert r.silent(), r.said
+    r.begins("a", shop); r.says("news", tell="nothing", project="docs"); r.settings(look_s=0.1, news=json.load(open(r.at("desk.json")))["news"]); at_its_limit(r, "a", shop, clock()); at_its_limit(r, "b", docs, clock()); assert r.hears("limit is over") == told and "agents in docs and shop have" in r.now()[0], (r.said, r.now())
+    r.says("news", tell="all"); r.said.clear(); r.begins("a", shop); at_its_limit(r, "a", shop, clock()); os.remove(r.at("list.json")); time.sleep(2); assert not [s for s in r.said if "is over" in s] and "is over" not in r.now()[0], r.said
+
+
+def the_limit_ended_while_the_computer_slept(r):
+    """a computer that slept past the end of the limit: its agents have the same time to go on once it is awake"""
+    d = r.desk; shop = r.folder("shop"); r.settings(look_s=0.3); skew = [0]; d.time = types.SimpleNamespace(**{**vars(time), "time": lambda: time.time() + skew[0]}); threading.Thread(target=d.ahead, daemon=True).start(); r.sessions(("a", shop, "idle"))
+    at_its_limit(r, "a", shop, clock(1800)); r.hears("stopped"); r.said.clear(); time.sleep(3); assert not r.said; skew[0] = 3600; time.sleep(0.8); assert "is over" not in r.now()[0]; assert not r.said, r.said
+    assert r.hears("limit is over") == "The limit is over. The agent in shop has not gone on."
 
 
 def reports(r):
@@ -409,9 +445,10 @@ def who_is_here(r):
 
 def another_agent(r):
     """OpenCode, by what its plugin tells: the same rules as for all, a choice and an allow in its own form, and never more than this once"""
-    d = r.desk; shop = r.folder("shop"); r.settings(shop, voice_may_choose=True); me = d.Desk.__new__(d.Desk); me.connection = r.sock[0]
+    d = r.desk; shop = r.folder("shop"); r.settings(voice_may_choose=True, work=True, projects={"shop": {"path": shop, "tool": "opencode"}}); me = d.Desk.__new__(d.Desk); me.connection = r.sock[0]
     def tells(event, **more): return me.agent("opencode", {"event": event, "cwd": shop, "session": "ses_1", "agent": "", "unasked": "", **more})
     def asks(**more): got = []; threading.Thread(target=lambda: got.append(tells("asks", **more)), daemon=True).start(); return got
+    said, bad = r.says("work", project="shop", task="fix the test"); assert bad and "OpenCode cannot be started by voice" in said and not r.said, said
     tells("works"); got = asks(kind="shell", command="npm test"); r.says("answer", decision="allow", number=r.number("wants to run npm test")); assert until(lambda: got, "the answer") == [{"allow": True}]
     r.said.clear(); got = asks(kind="shell", command="npm test"); r.hears("wants to run npm test"); r.says("answer", decision="deny"); assert until(lambda: got, "the answer") == [{"allow": False}]
     r.said.clear(); assert tells("asks", kind="shell", command="") == tells("asks", kind="edit") == tells("asks", kind="webfetch") == {} and r.said == [f"The agent in shop wants to {w}. That waits at your screen." for w in ("run a command", "change a file", "use a tool")], r.said
@@ -477,7 +514,7 @@ def whose_agent_works_there(r):
     r.settings(hooks={"codex": {}}); got = run(shop); assert its() == {"shop": "codex"} and "For Codex" in got.stdout, (its(), got)
     r.settings(hooks={"claude": {}, "codex": {}, "opencode": {}}); got = run(shop); assert got.returncode and "--tool claude or --tool codex" in got.stderr and not its(), got
     assert not run(shop, "--tool", "codex").returncode and not run("off").returncode and not run(shop).returncode and its() == {"shop": "codex"}; assert run(shop, blog).returncode and its() == {"shop": "codex"}
-    r.settings(hooks={"opencode": {}}); assert not run(shop).returncode and its() == {"shop": "claude"}
+    r.settings(hooks={"opencode": {}}); got = run(shop); assert not got.returncode and its() == {"shop": "opencode"} and "OpenCode cannot be started by voice" in got.stdout and "Claude" not in got.stdout, (its(), got)
 
 
 def the_folder_it_is_pasted_in(r):
@@ -500,7 +537,7 @@ def the_folder_it_is_pasted_in(r):
 
 SCENES = [no_news_of_the_agents, done_is_not_told_but_a_question_is, whose_agent_works_there, an_agent_is_one_entry, who_is_here, another_agent, what_opencode_tells, the_folder_it_is_pasted_in, done_is_of_a_project, a_number_allows, a_task_starts_by_its_number, a_task_for_one_that_works, an_agent_that_went_elsewhere, a_deny_that_comes_too_late, a_worktree_is_its_repository, which_worktree, the_main_folder_is_one_too, names_of_worktrees, one_question_for_all_that_want_the_same, stopped_for_a_reason, what_did_it_say,
           a_task_goes_to_its_folder, a_name_that_becomes_two, each_folder_is_asked_for_alone, names, the_list_of_projects,
-          until_when, how_much_is_left, what_is_left_is_there_at_once, done_though_something_runs, one_that_comes_back_by_the_clock,
+          until_when, the_limit_is_over, the_limit_is_over_and_nobody_is_told, the_limit_ended_while_the_computer_slept, how_much_is_left, what_is_left_is_there_at_once, done_though_something_runs, one_that_comes_back_by_the_clock,
           two_desks_on_one_computer, the_keyboard_seen_from_inside_wsl]
 
 

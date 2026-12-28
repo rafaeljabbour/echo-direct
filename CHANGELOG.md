@@ -2,6 +2,13 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-28 — "The limit is over. The agents in shop and blog have not gone on."
+
+- **You hear when your agents stay idle after a limit.** Claude Code is meant to go on by itself then, and often does not. About eight minutes after the limit ends the Echo names those that have not, once and in one sentence, while you are away from the keyboard and want to hear of them. All went on: nothing. "What are my agents doing?" tells it, too.
+- **Only what is known is said**: nothing of an agent that was closed or whose state is not clear, nor after the desk started anew. Nothing is started for you.
+- **`desk work` with only OpenCode connected no longer sets the project up for Claude Code.** It says what is possible there: a task while its agent works, none that starts it.
+- Tried with pretend agents and a pretend Echo, not with a real limit.
+
 ## 2026-12-28 — A room with its lights on is not "dim"
 
 - **"How bright is it in my room?" is answered for a home now.** Everything under 100 lux was called dim, and the AI was told that a lit room has 300, as an office has: with all lights on it said "dim", then "lit, though fairly dim". A living room in the evening has 50 to 150.

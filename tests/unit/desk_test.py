@@ -304,7 +304,7 @@ def how_much_is_left(r):
 
 def what_is_left_is_there_at_once(r):
     """how much is left is told at once with its age, and looked for again meanwhile; while agents work it is kept fresh when somebody asked lately and nobody is at the computer; and what is too old, or of a limit that began anew, is not told"""
-    d = r.desk; shop = r.folder("shop"); r.settings(shop); row, prints, asked = reports(r); there = [False]; d.away = lambda: not there[0]
+    d = r.desk; shop = r.folder("shop"); r.settings(shop, settle_s=60); row, prints, asked = reports(r); there = [False]; d.away = lambda: not there[0]      # (settle_s: "done" is not said in the middle of it, which counts as work, too)
     its = lambda: d.left_lately["claude"]; over = lambda: until(lambda: its()["look"]["done"].is_set(), "the look"); older = lambda s: [x.update(at=x["at"] - s) for x in {id(x): x for x in (its()["look"], its()["last"])}.values()]
     says = lambda: r.says("limits")[0].partition("\n")[0]; prints(row("session", 38, time.time() + 7200)); r.begins("a", shop); d.look_ahead(); assert not asked()      # (nobody ever asked)
     assert says().startswith("Claude Code, looked up just now: 62% of the session limit is left") and len(asked()) == 1
@@ -315,7 +315,7 @@ def what_is_left_is_there_at_once(r):
     older(400); [setattr(p, "told", p.told - 500) for p in d.Project.known.values()]; assert ahead(2)      # (nothing worked since)
     r.begins("a", shop); there[0] = True; assert ahead(2); there[0] = False; assert ahead(3) and ahead(3)      # (somebody at the computer; nobody; and not again at once)
     older(400); r.stops("a", shop); assert ahead(4); older(400); [setattr(p, "told", p.told - 500) for p in d.Project.known.values()]; assert ahead(4)      # (once after the last one stopped)
-    r.begins("a", shop); its()["asked"] -= 3 * 86400; assert ahead(4); its()["asked"] = time.time(); r.settings(shop, hooks={"codex": {}}); assert ahead(4); r.settings(shop)      # (nobody asked for days; and not of a tool that is not connected any more)
+    r.begins("a", shop); its()["asked"] -= 3 * 86400; assert ahead(4); its()["asked"] = time.time(); r.settings(shop, settle_s=60, hooks={"codex": {}}); assert ahead(4); r.settings(shop, settle_s=60)      # (nobody asked for days; and not of a tool that is not connected any more)
     older(300); prints(row("session", 70, time.time() + 7200)); assert says().startswith("Claude Code, looked up just now: 30%")      # (over ten minutes old, and an agent works: waited for)
     older(420); os.remove(r.at("usage.json")); says(); over(); assert says().startswith("Claude Code, looked up 7 minutes ago: 30%"), says()      # (a look that brought nothing takes nothing away)
     its()["last"]["its"] = [("the session limit", 70, time.time() - 5)]; assert says().startswith("Claude Code: how much is left is not known.")

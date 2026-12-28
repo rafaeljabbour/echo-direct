@@ -5,7 +5,8 @@ noticed before."""
 import math, os, re, statistics, sys, time, signal
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from fake_direct_early import heard, numbered
-from fake_direct_faults import SPEECH, Echo, now, play, text, use
+from fake_direct_faults import DROPPED, SPEECH, Echo, now, play, text, use
+from webclient import SLOW
 
 asked_for = lambda request: [m["content"] for m in request["messages"] if m["role"] == "user" and type(m["content"]) is str][-1]
 told = lambda echo: [a for a in echo.asked() if type(a["messages"][-1]["content"]) is list]       # the AI is told what its tool did
@@ -100,6 +101,37 @@ def called_again(port):
     finally: echo.proc.kill()
 
 
+def same_words(port):
+    """Something faint in the room after the pause at which the words were found out, 12 dB under the talker, and nobody says more: the whole request has the same words"""
+    echo = Echo(port, later(1, text("Fine."))); n = [0]; words = lambda *w: (n.__setitem__(0, 0), setattr(echo, "hear", lambda: (setattr(echo, "words", w[min(n[0], len(w) - 1)]), n.__setitem__(0, n[0] + 1), time.sleep(0.3))))
+    def talker(peak): echo.sound(lambda i: peak * math.sin(i * 0.15))
+    def said_with_more():
+        """a second of the talker, and once the AI is asked at the pause something faint for 0.2 s: when the first sound came, counted from when the whole request was sent to be written down"""
+        echo.idle(); echo.seen.clear(); was = sounds(echo); talker(0); echo.proc.send_signal(signal.SIGUSR1); time.sleep(0.3)
+        talker(9000); time.sleep(1); talker(0); echo.until(echo.asked, "the AI asked at the pause"); talker(2250); time.sleep(0.2); talker(0)
+        echo.until(lambda: sounds(echo) > was, "the first sound"); at = now(); time.sleep(0.5); assert len(heard(echo)) == 2 and sounds(echo) == was + 1, (len(heard(echo)), sounds(echo))
+        return at - heard(echo)[1][3]
+    try:
+        timers = lambda: len(echo.page()["timers"]); before = timers(); words("Do it.", "do it"); took = said_with_more(); asked = [asked_for(a) for a in echo.asked()]
+        assert asked == ["Do it."] and len(echo.said()) == 1 and DROPPED not in echo.log() and took < 0.3 + 0.25 * SLOW, (asked, echo.said(), took)
+        yield f"something faint after the pause, and the same words: the answer that was begun is the answer, {1000 * (took - 0.3):.0f} ms after the words were there again"
+        words("Words 1.", "Words 2."); said_with_more(); asked = [asked_for(a) for a in echo.asked()]
+        assert asked == ["Words 1.", "Words 2."] and n[0] == 2 and echo.log().count(DROPPED) == 1, (asked, n)       # (and one first sound: said_with_more)
+        yield "other words: the answer that was begun is dropped unheard, and the request is asked with the words that were just found out"
+        echo.brain = later(1, lambda j: text("Done.") if type(j["messages"][-1]["content"]) is list else use("set_timer", seconds=600)); words("Set it."); said_with_more()
+        assert len(told(echo)) == 1 and len(echo.asked()) == 2 and timers() == before + 1 and echo.log().count(DROPPED) == 1, ([asked_for(a) for a in echo.asked()], timers(), before)
+        yield "a tool that changes something, and the same words: it runs once"
+        echo.brain = later(1, text("Quokka.")); words("Do it."); echo.hear = lambda: len(heard(echo)) > 1 and time.sleep(2); echo.idle(); echo.seen.clear(); was, spoke = sounds(echo), echo.log().count("-> speaking")
+        talker(0); echo.proc.send_signal(signal.SIGUSR1); time.sleep(0.3); talker(9000); time.sleep(1); talker(0); echo.until(echo.asked, "the AI asked at the pause"); talker(2250); time.sleep(0.2); talker(0)
+        echo.until(lambda: len(heard(echo)) > 1, "the words asked for again"); echo.button(); time.sleep(2.5)
+        assert sounds(echo) == was and echo.log().count("-> speaking") == spoke and len(echo.asked()) == 1 and len(heard(echo)) == 2, echo.log()[-1500:]
+        echo.brain = later(0.1, text("Fine.")); words("And now?"); echo.seen.clear(); say(echo, 1); time.sleep(0.5); [m] = [a["messages"] for a in echo.asked()]
+        assert "Quokka." not in str(m) and m[-1]["content"] == "And now?" and timers() == before + 1, m
+        yield "the button while the words are found out again: nothing is heard, and nothing of it is remembered"
+    except BaseException: print(echo.log()[-3000:]); raise
+    finally: echo.proc.kill()
+
+
 def first_sound(port):
     """The answer's text is there half a second after the words, and its voice needs 1.1 s more: until there is something to play the microphone is open, so
     a pause of 1.6 s is none"""
@@ -149,4 +181,4 @@ def plain(port):
     finally: echo.proc.kill()
 
 
-if __name__ == "__main__": play([goes_on, tool_once, tool_dropped, called_again, first_sound, tv, plain], 26960)
+if __name__ == "__main__": play([goes_on, tool_once, tool_dropped, called_again, same_words, first_sound, tv, plain], 26960)

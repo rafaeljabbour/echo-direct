@@ -520,6 +520,39 @@ static int words_go(unsigned run, const char *text)
     screen_words(SCREEN_WORDS_HEARD, text);
     return 1;
 }
+/* A and B are the same words: speech to text ends them with a full stop or without, and begins them with a capital or not */
+static int same_words(const char *a, const char *b)
+{
+    for (;; a++, b++) {
+        while (*a && !(*a & 0x80) && !isalnum((unsigned char)*a)) a++;
+        while (*b && !(*b & 0x80) && !isalnum((unsigned char)*b)) b++;
+        if (tolower((unsigned char)*a) != tolower((unsigned char)*b)) return 0;
+        if (!*a) return 1;
+    }
+}
+static void no_count(const char *how) { LOGT(LOG_REQUESTS, "direct: the words found out at the pause do not count: something was heard after it (%s)\n", how); }
+/* Something was heard after the pause at which the answer was begun (HOW), softly: a last word, or the room, which it is every eighth time.  So the words of the
+ * whole request are found out, and where they are the same the answer that was begun is its answer: 1.  Else `draft` has them, of all that was recorded, for the
+ * worker that takes the request.  core_lock held, but not meanwhile */
+static int heard_again(const char *how)
+{
+    struct buf pcm = { 0 }; char text[WORDS_MAX]; int used = draft.used; const long long began = limit_now();
+    put(&pcm, mic.p, mic.n); core_mic_off(); if (core_state() == LISTENING) core_set_state(THINKING);      /* (as the worker takes a request) */
+    pthread_mutex_unlock(&core_lock);
+    const enum trouble t = pcm.bad ? T_CUT : hear((const int16_t *)pcm.p, pcm.n / 2, text, sizeof text, &used);
+    const int same = !t && same_words(text, unsure.words);
+    if (same) {
+        LOGT(LOG_REQUESTS, "direct: something was heard after the pause (%s), and the whole request has the same words: the answer that was begun stays\n", how);
+        run_pace.heard += limit_now() - began; run_pace.thought += limit_now() - began;       /* (the words' part of the wait) */
+    } else {
+        if (t != T_CUT) no_count(how);
+        if (!t) snprintf(draft.text, sizeof draft.text, "%s", text);
+        draft.t = t; draft.used = used; draft.n = pcm.n / 2;
+    }
+    buf_free(&pcm);
+    pthread_mutex_lock(&core_lock);
+    return same && unsure.run == run_gen && job == JOB_ANSWER;
+}
 /* The pause ends the request as it would have without the answer (listen_on), so never sooner.  This is the last look at what was said since it was begun */
 int run_sure(void)
 {
@@ -532,7 +565,7 @@ int run_sure(void)
     }
     char how[120]; int go = unsure.run == run_gen && job == JOB_ANSWER && early_good();
     early_on = 0;
-    if (go && !hushed((const int16_t *)mic.p, draft.n, mic.n / 2, how)) go = 0;      /* a last word said softly since: the worker takes the request, and finds its words out anew */
+    if (go && !hushed((const int16_t *)mic.p, draft.n, mic.n / 2, how)) go = heard_again(how);      /* perhaps a last word said softly since */
     if (go) { job = JOB_NONE; run_pace.last = last_word; buf_free(&mic); core_mic_off(); if (core_state() == LISTENING) core_set_state(THINKING); go = words_go(unsure.run, unsure.words); }      /* (as the worker takes a request) */
     if (!go && unsure.run == run_gen) stop_set(&stop_run, 1);      /* (what is under way for it ends: the AI, the voice) */
     pthread_mutex_unlock(&core_lock);
@@ -873,7 +906,7 @@ static void *worker(void *arg)
         run_pace.late = late > 1000;
         if (quiet) near.n = 0; else if (!follow) peers_heard(&near);
         char how[120];
-        if (known && !hushed((const int16_t *)pcm.p, draft.n, pcm.n / 2, how)) { known = 0; LOGT(LOG_REQUESTS, "direct: the words found out at the pause do not count: something was heard after it (%s)\n", how); }
+        if (known && draft.n < pcm.n / 2 && !hushed((const int16_t *)pcm.p, draft.n, pcm.n / 2, how)) { known = 0; no_count(how); }       /* (not those of all of it: heard_again) */
         wordless = 0;
         if (what == JOB_ANSWER) { answer(run, (const int16_t *)pcm.p, pcm.n / 2, word, known, follow); early_drop(); speaker = 0; }
         if (wordless) { pthread_mutex_lock(&core_lock); cut_goes(run); pthread_mutex_unlock(&core_lock); }

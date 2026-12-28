@@ -2,6 +2,12 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-28 — A faint sound after your last word costs no second question
+
+- **A faint sound just after you finish no longer makes the Echo ask the AI a second time.** The Echo begins the answer at your first pause. When it then heard something soft, a breath or the room, it threw that answer away and asked again: about one request in eight, two seconds later on a real Echo, and paid for twice. Now it has your words written down once more, and when they are the same, the answer it had begun is the one you hear.
+- A last word said softly is still heard, and a timer or a lamp is still set only once.
+- Tried with a pretend Echo, not yet on a real one.
+
 ## 2026-12-28 — Lamps at the first try
 
 - **The AI now knows how Home Assistant wants to be asked, and which devices are in which room.** For "turn off the lights in the kitchen" it mostly asked in a way that failed first, which cost about a second, and "and the bedroom, too" could end in "I couldn't find a bedroom light". Home Assistant says how it is done, and the Echo now passes that on. So does any other connected service that says it.

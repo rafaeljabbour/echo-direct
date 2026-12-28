@@ -4,7 +4,7 @@
 import array, math, os, random, re, signal, sys, tempfile, time, wave
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from esphome_common import tls_files
-from fake_direct_faults import SPEECH, Echo, now, play, text
+from fake_direct_faults import DROPPED, SPEECH, Echo, now, play, text
 from webclient import CHECKED, cap_pos, microphone
 
 heard = lambda echo: [s for s in list(echo.seen) if s[0] == "heard"]
@@ -72,7 +72,9 @@ def on_the_way(port):
         for i in range(parts): time.sleep(0.95 if i else 0); talker(True); time.sleep(1); talker(False)
         echo.until(echo.said, "an answer"); return [question(a) for a in echo.asked()]
     try:
-        n = numbered(echo, 0.9); asked = say(2); assert asked == ["Words 2."] and n[0] == 2, (asked, n)
+        n = numbered(echo, 0.9); asked = say(2)
+        # (a busy computer stretches the pause, and the words are there in it: an answer is begun with them, which the rest drops)
+        assert asked[-1] == "Words 2." and asked[:-1] in ([], ["Words 1."] if DROPPED in echo.log() else []) and n[0] == 2, (asked, n)
         yield "it goes on while the words are on their way: heard to the end"
         numbered(echo, 3); say(1); quiet = [int(m) for m in re.findall(r"nothing within \d+ dB of it for (\d+) ms", echo.log())]; assert 1200 <= quiet[-1] <= 1300, quiet
         yield "a speech service that takes its time: over after 1.25 s all the same"

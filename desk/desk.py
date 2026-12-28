@@ -1031,10 +1031,11 @@ def not_given(w, why):
 # ---------------------------------------------------------------- what the speaker's AI can do here (MCP)
 
 def tools():
-    trees = [t for p in CONF["projects"] for t in p.busy_trees() if len(p.busy_trees()) > 1]; names = sorted(map(str, [*CONF["projects"], *trees])); which = {"type": "string", "enum": names, "description": "The project" + (", or one of its worktrees" if trees else "")}
+    # The words of a tool are the same whatever the settings: of several computers it is one tool only then (direct_mcp.c shared)
+    trees = [t for p in CONF["projects"] for t in p.busy_trees() if len(p.busy_trees()) > 1]; names = sorted(map(str, [*CONF["projects"], *trees])); which = {"type": "string", "enum": names, "description": "The project, or one of its worktrees"}
     out = [{"name": "agents", "title": "Coding agents", "description": "The coding agents on the user's computer: which of them wait for the user and what for, which work, and which finished lately. "
-                                             "For \"what are my agents doing?\" and \"is anything waiting for me?\"."
-                                             + ("" if CONF["work"] and names else " No task can be handed to them by voice yet. When the user wants that (\"ask shop to fix the test\"), tell them how it is switched on: in a terminal on that computer, .echo-desk/desk work, and then the project's folder."), "inputSchema": {"type": "object", "properties": {}},
+                                             "For \"what are my agents doing?\" and \"is anything waiting for me?\". "
+                                             "Where you have no tool work, no task can be handed to them by voice yet. When the user wants that (\"ask shop to fix the test\"), tell them how it is switched on: in a terminal on that computer, .echo-desk/desk work, and then the project's folder.", "inputSchema": {"type": "object", "properties": {}},
             **({"_meta": {"echo-direct/names": names}} if names else {}),        # what a voice may call by name: the speaker's ears are told
             "outputSchema": {"type": "object", "properties": {"projects": {"type": "array", "items": {"type": "object", "properties": {
                 "project": {"type": "string"}, "state": {"type": "string", "enum": [*STATES, "done", "stopped"]}, "waits": {"type": "boolean"}}, "required": ["project", "state", "waits"]}}}, "required": ["projects"]}},
@@ -1043,7 +1044,7 @@ def tools():
             "inputSchema": {"type": "object", "properties": {"decision": {"type": "string", "enum": ["allow", "deny"]}, "number": {"type": "integer", "description": "For allow: the number the user said"},
                                                              "which": {"type": "integer", "description": "For deny, when several wait: its place in the list of agents, from 1"}}, "required": ["decision"]}},
            {"name": "reply", "description": "Passes the user's words on to a coding agent that asked them a question aloud: for \"answer shop: the second one\" or \"tell shop yes, use Postgres\". Only when the user says so now, and only their own words. "
-                                            "It allows nothing and starts nothing. You do not know the question" + (": the tool said has the speaker say it again." if CONF["read_back"] else "."),
+                                            "It allows nothing and starts nothing. You do not know the question: where you have the tool said, it has the speaker say it again.",
             "inputSchema": {"type": "object", "properties": {"words": {"type": "string", "maxLength": 300, "description": "The answer, word for word as the user said it"},
                                                              "project": {"type": "string", "description": "The project, when the user names one"}}, "required": ["words"]}}]
     if any("left" in TOOLS[t] for t in CONF["hooks"] or TOOLS): out.append(

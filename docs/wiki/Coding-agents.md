@@ -77,8 +77,8 @@ agent's settings it changes its own lines only, where a new version needs others
 Paste a line on each: a PC and a laptop, or Windows and WSL. You talk to them as to one.
 
 - **What you say reaches the right computer by itself**: a number the one that said it, an answer the one that asked, a task the one that has the project.
-- **Where two could be meant, nothing happens and you are asked which one**, for example when both have a project called "shop", or both wait and you
-  say only "deny". Say its name as the Echo's page shows it.
+- **Where two could be meant, nothing happens and you are asked which one**, for example when both have a project called "shop", or the Echo spoke for both in
+  the last half hour and you say only "deny" or "what did it say?". Say its name as the Echo's page shows it.
 - **"What are my agents doing?"** tells of all of them.
 - An Echo connects at most four programs and services. An agent on a server outside your home cannot reach the Echo.
 

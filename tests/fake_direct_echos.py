@@ -174,6 +174,8 @@ def main():
         d_ = use(a, "set_volume", echo="K\u00fcche", how="to", amount=33, scale="percent"); assert d_["volume"] == 33, d_; d_ = use(a, "set_volume", how="up_by", amount=0, scale="percent"); assert d_["volume"] != 33, d_
         loud = lambda e: e.page.state()["volume"]; mine = loud(a); d_ = use(a, "set_volume", echo="K\u00fcche", how="to", amount=10, scale="percent", seconds=4); assert d_["goes_back_at"] and loud(b) == 10 and loud(a) == mine, d_; until(lambda: loud(b) == 33, "it goes back there", 10)
         d_ = use(a, "set_volume", echo="K\u00fcche"); assert "how is" in d_["error"], d_
+        quiet_ = lambda e: next(s for s in e.page.state()["settings"] if s["name"] == "do_not_disturb"); d_ = use(a, "change_setting", echo="K\u00fcche", setting="do_not_disturb", to="on", seconds=600); assert d_["is"] == "on" and d_["until"] and quiet_(b).get("until") and not quiet_(a)["value"], d_
+        assert use(a, "change_setting", echo="K\u00fcche", setting="do_not_disturb", to="off") == {"is": "off"} and not quiet_(b)["value"]
         fast = lambda e: json.loads(e.page.call("GET", "/api/direct")[2])["speed"]; d_ = use(a, "set_speed", echo="K\u00fcche", how="slower"); assert d_ == {"speed_percent": 85} and (fast(a), fast(b)) == (100, 85), (d_, fast(a), fast(b))
         d_ = use(a, "set_speed", echo="K\u00fcche", how="normal"); assert d_ == {"speed_percent": 100} == {"speed_percent": fast(b)}, d_
         d_ = use(a, "cancel_timer", echo="K\u00fcche", number=0); assert "error" not in d_ and not timers(b), d_

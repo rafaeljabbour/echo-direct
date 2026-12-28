@@ -26,8 +26,8 @@ int  plans_cancel(int number);                      /* 0: all of them.  How many
 #define PLANS_SNOOZE_MIN 9                          /* as clock radios have it since the 1950s */
 int  plans_ring(int minutes, time_t *then);         /* all that rings here stops; MINUTES: it rings again so much later, THEN.  How many there were */
 /* Until when something is to be, for a tool with "at" and "seconds" as set_reminder has them: *UNTIL, 0 where A gives neither, and in *ASKED whether that is just what
- * was asked for (direct_call.h as_asked).  NULL, or why not.  plans_when: a time as the AIs are told it */
-const char *plans_until(const struct json *j, int a, time_t *until, int *asked);
+ * was asked for (direct_call.h as_asked); *AWHILE: it was a length of time.  NULL, or why not.  plans_when: a time as the AIs are told it */
+const char *plans_until(const struct json *j, int a, time_t *until, int *awhile, int *asked);
 void plans_when(struct buf *b, time_t t);
 void plans_now(struct buf *b);                      /* "It is Friday, 25 December 2026, 15:12 (EST)." */
 #endif

@@ -150,6 +150,9 @@ We have not tried this on phones here; it is from ntfy's documentation.
 
 For once: "speak quietly until seven", "be quiet for an hour". Then the volume goes back by itself, unless somebody changed it meanwhile. Timers and alarms ring as loud as before.
 
+**Do not disturb**: "leave me alone until tomorrow at eight", "don't tell me about the agents for an hour", and "you may talk again". The Overview shows until when. Timers, alarms and reminders still come.
+"No beep until seven" does the same for the wake sound.
+
 ### Phone calls
 
 Switch on **Features** > **Phone calls over Bluetooth**, say "let my phone connect" and pick the Echo in the phone's Bluetooth settings (a phone paired before has to be paired again). Say "remember that Mum's number is …" once, then "call Mum": the phone dials, and you talk through the Echo until "hang up".
@@ -409,7 +412,7 @@ The page says **Not trusted** when a server of yours made its `https://` certifi
 
 ## A server of your own needs room
 
-With every question go about 3,800 tokens of instructions and tools, more with [connections](#connections). Many servers start with less room: Ollama takes [4,096](https://docs.ollama.com/context-length) on
+With every question go about 4,000 tokens of instructions and tools, more with [connections](#connections). Many servers start with less room: Ollama takes [4,096](https://docs.ollama.com/context-length) on
 a computer with less than 24 GB of graphics memory, and with many models then answers without its instructions or tools, and does not say so.
 
 If **Test** says **Too little room**, give the model 16,000 tokens or more. It then needs more memory.

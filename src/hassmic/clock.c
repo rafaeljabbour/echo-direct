@@ -93,6 +93,13 @@ static int clock_source(void)
 #endif
 }
 
+long long clock_put(struct clock_look *l)
+{
+    struct timespec m; const time_t now = time(NULL); clock_gettime(CLOCK_MONOTONIC, &m);
+    const long long by = l->wall ? (long long)(now - l->wall) - ((long long)m.tv_sec - l->up) : 0;
+    l->wall = now; l->up = m.tv_sec;
+    return by > -2 && by < 2 ? 0 : by;
+}
 int clock_synced(void) { return clock_source() != 0; }
 int clock_ha(void) { return clock_source() == 1; }
 

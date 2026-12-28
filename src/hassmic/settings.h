@@ -51,6 +51,8 @@ const struct setting *settings_at(int i);
 const struct setting *settings_find(const char *name);
 int  settings_min(const struct setting *s);                     /* S_INT: s->min, or below 0 where the speaker gain goes down */
 int  settings_max(const struct setting *s);                     /* S_INT: s->max, or less where this Echo has less */
+/* Not NULL: S can be changed by voice (direct_tools.c change_setting), and this says what it does, to the AIs and, in direct mode, on the page */
+const char *settings_said(const struct setting *s);
 int  settings_get(const struct setting *s);                     /* S_CHOICE: the index */
 int  settings_choices(const struct setting *s, const char *const **names);   /* S_CHOICE: count and the value names */
 /* Set from text ("on"/"off"/"1"/"0", a number, a choice's value name).  0 ok, -1 unknown or out of range: err says why.
@@ -75,10 +77,13 @@ int  settings_apply_text(const char *text, char *err, size_t errsz);
 void settings_night_tick(void);
 int  settings_night_active(void);
 int  settings_night_minute(void);       /* the Echo's local time, minutes since midnight, -1 while its clock is not set */
-/* The volume V as of now, until the time UNTIL: then it is what it was before, or the night's, unless somebody changed it meanwhile.  Finished timers ring by the volume
- * from before, a restart changes nothing.  UNTIL 0: for good.  -1: it is V, but for good, as it is a Bluetooth speaker's.  core_lock held for both */
-int  settings_volume_until(int v, time_t until);
-time_t settings_volume_end(void);       /* when the volume goes back by itself; 0: it does not */
+/* The setting S (one with settings_said) as of now, until the time UNTIL: then it is what it was before, a switch the other way, or the night's, unless somebody changed it
+ * meanwhile.  A restart changes nothing.  AWHILE: a length of time was asked for, which stays as long when the clock is put right.  UNTIL 0: for good.  As settings_set */
+int  settings_set_until(const struct setting *s, const char *value, time_t until, int awhile, char *err, size_t errsz);
+/* The same for the volume.  Finished timers ring by the one from before.  -1: it is V, but for good, as it is a Bluetooth speaker's */
+int  settings_volume_until(int v, time_t until, int awhile);
+time_t settings_end(const struct setting *s, char *then, size_t cap);     /* when S goes back by itself, and to what (THEN may be NULL); 0: it does not */
+size_t settings_value(const struct setting *s, char *out, size_t cap);    /* as text, as settings_set takes it */
 void settings_night_day_volume(int v);  /* the volume by day moved while night mode has it lower */
 int  settings_night_volume(int *night, int *day);   /* state/night's, for the first look at the volume; no lock needed.  0, -1: none */
 #endif

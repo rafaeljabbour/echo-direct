@@ -99,6 +99,10 @@ function directWords(on) {
   if (on) {
     directWas = { help: {}, sub: {}, pages: {}, layout: { ...LAYOUT } };
     for (const [k, help] of Object.entries(DIRECT_HELP)) if (HELP[k]) { directWas.help[k] = HELP[k]; HELP[k] = { ...HELP[k], help }; }
+    for (const { name } of state.settings.filter((s) => s.about)) {      // what a voice can change, until some time too: when that is over
+      directWas.help[name] = directWas.help[name] || HELP[name];
+      HELP[name] = { ...HELP[name], status: () => { const end = homeEnd(name); return end && h('p', { class: 'help' }, end); } };
+    }
     HELP.speech_language.status = undefined;              // how Home Assistant's time zone was read
     const found = HELP.online_updates.status; HELP.online_updates.status = () => found() || updStatus();
     for (const [k, t] of Object.entries(DIRECT_SUB)) { directWas.sub[k] = SUB[k]; SUB[k] = t; }

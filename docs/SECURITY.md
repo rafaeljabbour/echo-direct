@@ -982,7 +982,7 @@ is in a calendar. Such text can ask the AI for something, and an AI may do it. A
 not to; that is no limit. The limit is in the tools (`direct_tools.c` `tools_run`):
 
 - Once such text came back in a question, the AI can no longer keep or forget a note, set a routine or give one other
-  words, set or change anything that comes again by itself, change where speech is processed, start a live conversation, make a call, open a Drop In to another of your Echos, let a new Bluetooth device pair, or use the tools of another connected service than the one the text came
+  words, set or change anything that comes again by itself, change a setting (Do not disturb, the wake sound), change where speech is processed, start a live conversation, make a call, open a Drop In to another of your Echos, let a new Bluetooth device pair, or use the tools of another connected service than the one the text came
   from. It is told to ask the user to say it again. What it asked for together with the reading is still done, since
   it could not have seen the text yet.
 - What is over in a moment stays open: a timer, music, the volume, an announcement on your other Echos. So such text could at worst have them say something.

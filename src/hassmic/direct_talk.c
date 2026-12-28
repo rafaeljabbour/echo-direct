@@ -29,7 +29,7 @@ static void expire(void) { if (turns && mono() - turn_at > patience(FORGET_S) / 
  * what was asked of it may be the text's words as well.  And what a tool measured ("now"): an AI that finds the number here says it once more, however long ago it was
  * read (2026-12-27, "how bright is it in my room now?").  That the tool was used stays, with GONE in the place of what it told (told_then).  To be freed; NULL: no
  * memory, or not what tools_did writes */
-#define GONE "not kept. Things change by hand as well: for whatever is asked now, use the tool again"
+#define GONE "left out here, as things change by hand as well. Use the tool again and it is told anew: for whatever is asked now, also to have it said again"
 static char *did_kept(const char *did)
 {
     struct buf all = { 0 }, kept = { 0 }; struct json j = { 0 };

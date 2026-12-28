@@ -7,6 +7,12 @@ What changed for people using the Echo, newest first. Details and measurements a
 - **An Echo that runs the original changes over on its own settings page**, and Home Assistant installs it: [three steps](docs/start.md#from-echo-dot-assist). Tried with a pretend Echo on the original's software and our real release at GitHub, not on a real Echo.
 - Once changed over, the page no longer warns about a server and a key of your own when they are this project's.
 
+## 2026-12-28 — "Say that again", "and now?"
+
+- **"Say that again" after "What did docs do?" reads it again.** In about a third of the tries the Echo said that the text was gone.
+- **"And now?" after "How much time is left?" or "What is playing?" is looked up anew**, not answered from what was so before.
+- Found by 26 whole conversations that are now a test. The first was right in 8 of 8 tries with the real Claude Haiku and a pretend Echo.
+
 ## 2026-12-28 — Your projects' names are heard right
 
 - **"What did docs do?" is heard right with nothing set up.** It could come through as "what do dogs do?" until you had listed your projects with `desk work`. Now the service that hears you is told the name of every project where a coding agent waits, works or was heard of in the last 12 hours.

@@ -1568,7 +1568,7 @@ def answer(a):
                     return f"The {agent_in(w['tree'])} gets it when it stops.", False
                 why = start(w["project"], w["settings"], w["task"], w["session"])
                 return (f"Not started: {why}.", True) if why else (f"Started: the agent in {w['project']}." + ("" if wanted(p.tree(), False) else " The speaker does not say when it is done, as the user wished."), False)
-            if w["question"]: w["decision"] = w["numbers"].index(number); w["answered"].set(); return f"The {agent_in(w['tree'])} gets that choice. The speaker itself says which one. Add nothing.", False
+            if w["question"]: w["decision"] = w["numbers"].index(number); w["answered"].set(); return f"The {agent_in(w['tree'])} gets that choice. The speaker itself says which one, right after your answer.", False
         w["decision"] = a["decision"]; w["answered"].set()
         return f"{'Allowed, this once' if a['decision'] == 'allow' else 'Denied'}: the agent in {place(w['tree'])}, {w['wants'].replace('wants to', 'to', 1)}.", False
 
@@ -1613,7 +1613,7 @@ def work(a):
     words = f"{whom}: {task}{'' if task[-1] in '.!?' else '.'}{may} Say: start {number}, or forget it."; whole = len(words.encode()) <= LONGEST
     if whole and say(words):
         w["aloud"] = time.time()
-        return "The speaker itself now says aloud what it understood, and a number. Nothing has started. When the user says the number, use answer with allow and that number. Do not repeat the task, and do not guess a number.", False
+        return f"Nothing has started. Right after your answer the speaker itself says aloud what it understood, and a number. Your answer only leads over to it: Here is what I understood for {place(tree, at)}. When the user says the number, use answer with allow and that number. Do not repeat the task, and do not guess a number.", False      # (not that it says so now: `said`)
     with lock: project.task = None if project.task is w else project.task
     if not whole: return "That is too long to be said back whole. Ask the user to say the task shorter.", True
     return "The speaker cannot say it back now: it is on do not disturb, or off. So nothing can be started by voice.", True

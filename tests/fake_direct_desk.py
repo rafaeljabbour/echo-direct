@@ -886,7 +886,7 @@ desk.json.dump = lambda o, f, **k: (note(f), j(o, f, **k)); shutil._USE_CP_SENDF
 
             # 5. Work by voice: switched on for the projects the user names, and then only with the number
             assert echo.browser.call("POST", "/api/direct", b"test connection-0")[0] == 200; echo.until(lambda: lent() == ["agents", "answer", "limits", "news", "reply", "said", "stop", "work"], "the Echo reading the tools anew", 20)
-            q = ask("Ask shop to fix the failing test.", "I understood"); number = int(re.search(r"start (\d+)", q).group(1))
+            q = ask("Ask shop to fix the failing test.", "in shop, I understood"); number = int(re.search(r"start (\d+)", q).group(1))
             assert q == f"For the agent in shop, I understood: fix the failing test. It changes files only if your settings let it. Say: start {number}, or forget it." and "Say: start" not in json.dumps(echo.asked()) and not started(), q
             assert "not the number" in tool("answer", decision="allow", number=number + 1 if number < 99 else 10)[0] and not started()
             assert tool("answer", decision="allow", number=number)[0] == "Started: the agent in shop."; allow(heard("wants to run npm test")); words = heard("The agent in shop is done", 20)

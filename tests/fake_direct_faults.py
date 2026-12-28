@@ -185,6 +185,9 @@ def done(port):
         echo.brain = lambda service, j: text("Fine."); asked, _ = echo.ask("What is running?")
         assert used(asked[0], "set_timer") == 2 and timers() == ["egg", "tea"] and "Too late" not in str(asked), asked[0]["messages"]
         yield "the button after a tool: the next question knows of it too"
+        echo.brain = script; script[:] = [use("set_timer", seconds=800, label="rice"), text("")]; ends = lambda: echo.log().count(" -> idle"); n = ends(); echo.begin("And the rice."); echo.until(lambda: ends() > n and len(timers()) == 3, "the end without an answer")
+        echo.brain = lambda service, j: text("Fine."); asked, _ = echo.ask("Is it set?"); assert asked[0]["messages"][-2]["content"] == "(there was nothing to add)", asked[0]["messages"]
+        yield "an AI that has nothing to add after its tool: the next question does not take it for interrupted"
         echo.brain = lambda service, j: text("Six times louder.") if j.get("tool_choice") == {"type": "none"} else use("set_volume", how="up_by", amount=1, scale="percent")
         asked, words = echo.ask("Louder and louder."); assert len(asked) == 7 and words == "Six times louder." and asked[-1]["tools"], (len(asked), words)
         yield "an AI that uses tools without end: it has to answer after six times, and does"

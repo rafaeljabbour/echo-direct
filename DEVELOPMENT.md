@@ -420,9 +420,11 @@ minutes (`nightly.yml` lives three). `MONTH_SEED` mixes the days differently.
 follow-ups, coding agents, what it cannot do) to pretend Echos in a pretend home, with a real AI, and counts what happened there, not what was answered: right, wrong, and
 "said done but was not" by itself. Before a release, with each AI: `EVERYDAY_SERVICE=anthropic EVERYDAY_KEY=... .venv/bin/python tests/everyday.py`
 (or `--ais <file>` for several, see its head; `--tries`, `--jobs`, names of requests or groups). A few minutes and a few cents; the table is
-`build/everyday/everyday.md`, every failure in full in `everyday.log`. Without an AI (`tests/run.py everyday everyday-agents`) a pretend one proves the tool itself.
+`build/everyday/everyday.md`, every failure in full in `everyday.log`. Without an AI (`tests/run.py everyday everyday-agents everyday-talks everyday-agents-talks`) a pretend one proves the tool itself.
 A new request is one entry in the JSON file: what is said, what a right AI does, and what must be there afterwards.
 The group `"coding agents"` has the real `desk/desk.py` beside the Echo, with agents that work, ask, are done or stopped: `tests/everyday.py "coding agents"`.
+The groups `"conversations"` and `"conversations with agents"` are whole conversations of three to five turns: pronouns, corrections, an answer that comes too late. Between the turns things
+happen (`"hand"`: a lamp switched by hand, an agent that asks, `"later"`: minutes that pass) and can be checked (`"want"`). `everyday.log` has a failed one turn by turn, with what the Echo told the AI beside the words.
 
 **No firmware in CI.** `make STUBS=1` links against stand-ins for the stock libraries, built from
 `devices/<codename>/stubs/*.syms`: the functions our binaries take from each library, plus the symbols of the

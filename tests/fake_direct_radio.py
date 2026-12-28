@@ -535,6 +535,7 @@ def sounds(e):
     assert do("sound sea") == 200 and do("sound whale") == 400 and do("sound") == 400; d = until(lambda: (lambda d: d if d["state"] == "playing" else None)(get()), "it plays"); assert d["sound"] == "sea" and d["station"] is None and d["podcast"] is None, d
     a = e.tool("Pink noise for an hour.", action="play", search="pink noise", kind="sound", minutes=60); assert a == {"sound": "pink noise", "stops_in_minutes": 60, "playing": True}, a; assert 3500 < get()["stops_in"] <= 3600, get()
     a = e.tool("What's playing?", "music", do="now"); assert a == {"sound": "pink noise", "stops_in_minutes": 60}, a; assert "do is" in e.tool("What is this?", "music", do="what")["error"] and get()["state"] == "playing"
+    past = json.dumps(json.loads(next(s[2] for s in seen if ran(s)))["messages"]); assert "for whatever is asked now, use the tool again" in past, past      # (what played then is looked up anew)
     assert "error" in e.tool("Whales for a minute.", action="play", search="whales", kind="sound", minutes=1); assert 3500 < get()["stops_in"], get(); assert do("stop") == 200 and get()["stops_in"] == 0
     print("ok   page: the sounds, one played; the time left; a stop ends the sleep timer too")
 

@@ -217,16 +217,16 @@ def main(part):
     def lends(request): return [t for t in request["tools"] if "__" in t["name"]]
     size = lambda request: len(json.dumps(lends(request), separators=(",", ":")).encode())
     class lent_by:
-        """Another program with a code, as many as wanted: the test sees all that reaches it (`got`), and it says what the test likes.  It works on each request beside its wait, as a desk does.  no: it refuses.  slow: seconds that an answer takes.  more: tools beside a desk's.  words: other descriptions of its tools.  before: what it does before it answers.  asleep: it does not wait at the Echo"""
+        """Another program with a code, as many as wanted: the test sees all that reaches it (`got`), and it says what the test likes.  It works on each request beside its wait, as a desk does.  no: it refuses.  slow: seconds that an answer takes.  more: tools beside a desk's.  words: other descriptions of its tools.  before: what it does before it answers.  asleep: it does not wait at the Echo.  cut: how often its wait was"""
         def __init__(self, title, more=None):
-            self.got, self.no, self.slow, self.more, self.words, self.before, self.lists, self.asleep, k, nonce = [], False, 0, more or [], {}, lambda: None, 0, False, desk_py.key_of(code()), os.urandom(16).hex(); desk_py.CONF["speaker"] = {"url": f"http://{HOME}:{PORT + 1}/mcp"}
+            self.got, self.no, self.slow, self.more, self.words, self.before, self.lists, self.asleep, self.cut, k, nonce = [], False, 0, more or [], {}, lambda: None, 0, False, 0, desk_py.key_of(code()), os.urandom(16).hex(); desk_py.CONF["speaker"] = {"url": f"http://{HOME}:{PORT + 1}/mcp"}
             desk_py.speaker("connect", {"title": title}, k, nonce=nonce); self.key = hashlib.blake2b(b"hassmic program key 1\n" + nonce.encode(), key=k, digest_size=32).digest(); threading.Thread(target=self.waits, daemon=True).start()
         def say(self, words): assert not desk_py.speaker("tools/call", {"name": "say", "arguments": {"message": words}}, self.key)["isError"]
         def waits(self):
             while True:
                 while self.asleep: time.sleep(0.05)
                 try: asked_ = desk_py.speaker("wait", {"renews": True}, self.key, 40)["requests"]
-                except (OSError, ValueError): time.sleep(0.2); continue
+                except (OSError, ValueError): self.cut += 1; time.sleep(0.2); continue
                 for m in asked_: threading.Thread(target=self.answers, args=(m,), daemon=True).start()
         def answers(self, m):
             if m["method"] == "tools/list": out = {"tools": [{**t, "description": self.words.get(t["name"], t["description"])} for t in desk_py.tools() + self.more]}; self.lists += 1
@@ -638,10 +638,14 @@ desk.json.dump = lambda o, f, **k: (note(f), j(o, f, **k)); shutil._USE_CP_SENDF
             yield "where all but the one asleep are quick, that one costs five seconds"
             picks.first = lambda: None; t, asked = voice("light", scene=2); lent_ = [t_["name"] for t_ in lends(asked)]; assert t == {"from": "Tablet", "result": "Yes."} and slow[1].got[-1] == ("light", {"scene": 2}) and its_tools(asked)["light"]["input_schema"]["properties"]["scene"]["enum"] == [1, 12, 2], (t, its_tools(asked)["light"])
             assert [x for x in lent_ if x.endswith("__hello")] == ["mini__hello", "tablet__hello"], lent_
-            slow_ = [socket.create_connection((HOME, PORT + 1), 5) for _ in range(6)]; time.sleep(0.7); assert Browser(PORT + 1).hello
+            slow_ = [socket.create_connection((HOME, PORT + 1), 5) for _ in range(6)]; time.sleep(0.3); assert Browser(PORT + 1).hello
             for s_ in slow_: s_.sendall(b"GET /api/hello HTTP/1.1\r\nHost: echo\r\n\r\n")
             got_ = [s_.recv(12) for s_ in slow_]; assert got_ == [b"HTTP/1.1 200"] * 6, got_; [s_.close() for s_ in slow_]
             yield "where the page's places run out, a computer that waits gives way and comes again, and no request that is still on its way"
+            time.sleep(1); cut = [p.cut for p in slow]; slow_ = []
+            for _ in range(14): slow_.append(socket.create_connection((HOME, PORT + 1), 5)); time.sleep(0.5)
+            assert [p.cut for p in slow] == cut, (cut, [p.cut for p in slow]); [s_.close() for s_ in slow_]
+            yield "connections that say nothing do not push out the computers that wait"
             yield "a list of numbers is told as it is written, each once; a tool of the same name with other words is another tool, and nobody's words stand for somebody else's tool"
         elif part == "live":
             # The AI of a live conversation (fake_direct_live.py's provider) gets the list of tools once, and the programs come, go and change meanwhile
@@ -674,12 +678,17 @@ desk.json.dump = lambda o, f, **k: (note(f), j(o, f, **k)); shutil._USE_CP_SENDF
             lent_, does, bye = talk(); t, got = does("tablet__agents"); assert got == [[("agents", {})], []] and "2" not in json.dumps(lent_["tablet__light"]["parametersJsonSchema"]["properties"]["scene"]["enum"]), (t, got, lent_["tablet__light"])
             pc.asleep = False; up_("Tablet", "PC"); assert does("tablet__agents")[1] == [[("agents", {})]] * 2 and does("tablet__light", scene=1)[1] == [[("light", {"scene": 1})], []] and does("tablet__light", scene=2)[1] == [[], [("light", {"scene": 2})]]
             yield "one that slept when the conversation began wakes up: it is asked, too, and the other goes on"
-            pc.asleep = True; echo.until(lambda: len(echo.page()["there"]) == 1, "the PC asleep", 45); t, got = does("tablet__light", scene=2); assert got == [[], []] and "not" in t["error"], (t, got); assert does("tablet__light", scene=1)[1] == [[("light", {"scene": 1})], []]; bye(); pc.asleep = False; up_("Tablet", "PC")
-            yield "one goes to sleep in the middle: what was for it is not done and nobody else gets it; the other goes on"
+            pc.asleep = True; echo.until(lambda: len(echo.page()["there"]) == 1, "the PC asleep", 45); t, got = does("tablet__light", scene=2); assert got == [[], []] and "not" in t["error"], (t, got)
+            for at_ in "pc", "the laptop": t, got = does("tablet__reply", project="docs", words="yes", at=at_); assert got == [[], []] and "Ask the user" in t["error"], (at_, t, got)
+            assert does("tablet__reply", words="yes", at="Tablet")[1] == [[("reply", {"words": "yes"})], []] and does("tablet__light", scene=1)[1] == [[("light", {"scene": 1})], []]; bye(); pc.asleep = False; up_("Tablet", "PC")
+            yield "one goes to sleep in the middle: what was for it is not done and nobody else gets it, however the AI writes its name; the other goes on"
             hi = [{"name": "hello", "description": "Says hello.", "inputSchema": {"type": "object", "properties": {}}}]; titles = ["Studio computer number 1", "Studio computer number 2"]; all_ += [lent_by(t, hi) for t in titles]; up_("Tablet", "PC", *titles); lent_, does, bye = talk(); one, two = [n for n in lent_ if n.endswith("__hello")]
             assert does(one)[1] == [[], [], [("hello", {})], []]; echo.page(); assert echo.browser.call("POST", "/api/direct", b"serve forget " + titles[0].encode())[0] == 200; up_("Tablet", "PC", titles[1]); time.sleep(0.5)
             t, got = does(one); assert got == [[]] * 4 and "ask again" in t["error"], (t, got); assert does(two)[1] == [[], [], [], [("hello", {})]]; bye()
             yield "one is disconnected: another whose tools would now have its names gets nothing under them, and goes on under its own"
+            for t_ in "PC", titles[1]: assert echo.browser.call("POST", "/api/direct", b"serve forget " + t_.encode())[0] == 200
+            more_ = ["Den 4", "Den", "den"]; all_ += [lent_by(t, hi) for t in more_]; up_("Tablet", *more_); lent_, does, bye = talk(); its = sorted(n.split("__")[0] for n in lent_ if n.endswith("__hello")); bye(); assert len(its) == len({*its}) == 3, its
+            yield "names that are alike without their capitals, and one that is written like the number that tells them apart: each has its own"
         elif part == "card":
             connected(); assert echo.browser.call("POST", "/api/set", b"screen_text=on\n")[0] == 200; put(settle_s=1, look_s=2); up(); echo.until(there, "the desk at the Echo"); quiet(); echo.seen.clear()
             line = lambda: (re.findall(r"(?<![a-z])nt ([^\n]*)\n", told()) or [None])[-1]; clock = lambda what, timeout=14: echo.until(lambda: line() == what, f"{what!r} under the clock, not {line()!r}", timeout)

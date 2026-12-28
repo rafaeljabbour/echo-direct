@@ -9,7 +9,7 @@ What changed for people using the Echo, newest first. Details and measurements a
 
 ## 2026-12-27 — Several computers, one long conversation
 
-- **In a live conversation your words reach the computer they are meant for**, also when another one is connected, disconnected or changes its tools meanwhile. Until now such a program could get words that were for another. If it cannot be known, you are asked.
+- **In a live conversation your words reach the computer they are meant for**, also when another one is connected, disconnected or changes its tools meanwhile. Until now such a program could get words that were for another. If it cannot be known, you are asked: also when you name one that sleeps, instead of the words going to the one that is awake.
 - **The settings page opens without a pause while several computers are connected.** Some of its parts, and now and then a computer's request, had to come a second time.
 - Tried with pretend computers and a pretend live service, not on a real Echo.
 

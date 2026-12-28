@@ -21,11 +21,11 @@ while "slowly" in task: time.sleep(0.1)
 print(json.dumps({"type": "result", "result": "It is fixed.", "is_error": False}))
 """
 
-OPENCODE = """import plugin from "./echo-desk.mjs"          // OpenCode 2 as its plugins see it.  The plan: [[what happens, its data], or how long to wait, ...]
+OPENCODE = """import plugin from "./echo-desk.mjs"          // OpenCode 2 as its plugins see it.  The plan: [[what happens, its data], or how long to wait, ...]; look: how long a look at a session takes, or that of each one
 const plan = JSON.parse(process.argv[2]), hooks = {}, queue = [], { directory, look } = JSON.parse(process.argv[3]), wait = (ms) => new Promise((f) => setTimeout(f, ms)); let more = () => {}
 await plugin.setup({
   location: { directory }, tool: { hook: async (name, f) => { hooks[name] = f } }, permission: { reply: () => {} }, agent: { get: async () => ({ data: { permissions: [] } }) },
-  session: { get: async () => { await wait(look); return { agent: "build", location: { directory } } } },
+  session: { get: async () => { await wait(look.shift?.() ?? (look.length === 0 ? 0 : look)); return { agent: "build", location: { directory } } } },
   event: { async *subscribe() { for (;;) { while (queue.length) yield queue.shift(); await new Promise((f) => (more = f)) } } },
 })
 for (const x of plan) if (typeof x === "number") await wait(x); else if (hooks[x[0]]) hooks[x[0]](x[1]); else { queue.push({ type: x[0], data: x[1] }); more() }
@@ -413,10 +413,10 @@ def what_opencode_tells(r):
     call = lambda **more: ["execute.before", {"tool": "shell", "id": "c", "input": {"command": "git status", **more}}]
     def last(what, *plan, **more): got = window(*plan, **more); assert got[-1]["event"] == "done", got; what.append(got[-1]["unasked"])
     def told(what, **more): got = window(call(**more), asked, 1500); what.append(next(x["command"] for x in got if x["event"] == "asks"))
-    tries = {"a program, late": (last, (asked, 700, allowed, 300), {}), "a program, and slow looks": (last, (asked, 50, allowed, 1500), {"look": 450}), "a person": (last, (asked, 3600, allowed, 300), {}),
+    tries = {"a program, late": (last, (asked, 700, allowed, 300), {}), "a program, and slow looks": (last, (asked, 50, allowed, 1500), {"look": 450}), "a program, while it looks": (last, (asked, 500, allowed, 1500), {"look": [0, 700, 0, 0]}), "a person": (last, (asked, 3600, allowed, 300), {}),
              "alone": (told, (), {"timeout": 9000, "background": False}), "with more": (told, (), {"env": {"A": "1"}})}
     got = {name: [] for name in tries}; all_ = [threading.Thread(target=lambda name=name, f=f, plan=plan, more=more: f(got[name], *plan, **more)) for name, (f, plan, more) in tries.items()]; [t.start() for t in all_]; [t.join() for t in all_]
-    assert got == {"a program, late": ["maybe"], "a program, and slow looks": ["maybe"], "a person": [""], "alone": ["git status"], "with more": [""]}, got
+    assert got == {"a program, late": ["maybe"], "a program, and slow looks": ["maybe"], "a program, while it looks": ["maybe"], "a person": [""], "alone": ["git status"], "with more": [""]}, got
 
 
 def the_folder_it_is_pasted_in(r):

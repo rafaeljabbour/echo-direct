@@ -429,7 +429,7 @@ static void prefix(int i, char *out, size_t cap)
     while (n && out[n - 1] == '_') n--;
     out[n] = 0;
     if (!n || isdigit((unsigned char)out[0])) snprintf(out, cap, "service_%d", i + 1);      /* (Gemini wants a letter first) */
-    for (int k = 0; k < i; k++) { char other[32]; prefix(k, other, sizeof other); if (!strcmp(other, out)) { snprintf(out + strlen(out), cap - strlen(out), "_%d", i + 1); break; } }
+    for (int k = 0; k < i; k++) { char other[32]; prefix(k, other, sizeof other); if (!strcmp(other, out)) { snprintf(out + strlen(out), cap - strlen(out), "_%d", i + 1); k = -1; } }      /* (from the first one on again: "Desk 3" may have that name) */
 }
 static int taken(const char *ai, int ci, int ti)
 {
@@ -830,7 +830,7 @@ static unsigned meant(const struct one *u, int n, int lost, const char *goes, co
         for (int i = 0; i < n; i++) if (held_heard(u[i].l.url + strlen(HELD_URL), "", 1)) is |= 1u << i;
         if (is) return is;
     }
-    if (lost && at[0] && named < 0) return 0;
+    if (at[0] && named < 0 && (lost || !is)) return 0;      /* (a name that none of them has: one that sleeps, was renamed, or as the AI put it.  Not for the one that is left) */
     if (!is) is = named >= 0 ? 1u << named : lost ? 0 : up;       /* (only one that is there) */
     return !(is & (is - 1)) ? is : named >= 0 && is >> named & 1 ? 1u << named : 0;
 }

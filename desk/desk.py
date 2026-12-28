@@ -317,7 +317,8 @@ function desk(cwd, it) {
   async function asked(id, session, what, reply) {
     const mine = { session, at: Date.now() }; asks.set(id, mine); await new Promise((f) => setTimeout(f, AT_ONCE)); await last
     if (mine.over) return
-    if (what.kind !== "question") waited.add(await root(session))
+    const its = await root(session); if (mine.over) return
+    if (what.kind !== "question") waited.add(its)
     const who = await whose(session); if (mine.over) return
     mine.hook = hook({ event: "asks", ...who, ...what }); const got = await mine.hook.answer
     if (!mine.over) await reply(got)                        // (OpenCode itself refuses an answer to what is over)

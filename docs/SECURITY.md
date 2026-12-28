@@ -1103,13 +1103,18 @@ both. The Echo never goes to the computer.
   new random number of each side, the event and the answer. **On a computer that several people use**, another user's
   program can still take the desk's port before the desk does. It learns nothing and can allow nothing, for the desk's proof names its port, and the desk takes another
   port when it starts and writes that into `desk.json`. Until then your agent asks at your screen, as without the desk. A program that runs as you can read the key, as it can read all that is yours.
+- **OpenCode** gets a small file among its plugins, which runs inside OpenCode and starts that same command: it opens no port, has no key in it, and listens to
+  nothing else. It answers OpenCode with "once" or "reject", never "always", and only the question that was asked: OpenCode refuses an answer to one that is over.
+  A command is told to the desk only where the whole of it is one command in the project's folder; anything else a voice cannot allow.
+  OpenCode's `--auto` is a mode of its window, which the file cannot see. So a task by voice is handed only to a session where
+  a question has stood for a person, for 0.4 seconds at least, and to none any more once something was allowed there sooner than that. Somebody who switches a window over in between is noticed at the next question.
 - **A voice** can allow only a command on your own list, once, and start a task only in a project you named, each
   with a number that the Echo said aloud a moment before. That number is never given to an AI, so nothing an AI
   read can allow or start anything. Three wrong numbers end it for ten minutes. Whoever hears the number can say it.
 - **A task for an agent that works already** reaches that agent when it stops, also one that you started at your screen: before
   28 December 2026 a voice could not add to that one. The same number starts it, only in a project you named and while tasks by voice are on. The agent
   is told that the words were spoken in the room. It has the permissions that this session has, and those can be wider than the ones a task by voice starts
-  with, if you allowed more there. An agent that does everything without asking (Claude Code's `bypassPermissions`) gets nothing this way, one in any other mode does, and one that works in another folder by then gets nothing either; the desk looks again
+  with, if you allowed more there. An agent that does everything without asking (Claude Code's `bypassPermissions`; an OpenCode whose rules allow every command) gets nothing this way, one in any other mode does, and one that works in another folder by then gets nothing either; the desk looks again
   at the moment it hands the words over. They wait in the desk's memory for half an hour at most, and `desk work off` drops them.
 - **"What are my agents doing?"** The desk then starts `claude agents --json` on the computer and takes three things of each
   session: its id, its state and its folder. The AI that answers you gets the state and the project's name, letters and
@@ -1130,10 +1135,10 @@ both. The Echo never goes to the computer.
   They cannot allow a command, start a task or change a setting: the desk keeps them apart from what waits for a
   number. An AI that something it read talked into it could pass on words of its own while a question stands. What
   an agent makes of words is up to it, so its own permission settings are the limit, as they are for all it reads.
-- **Claude Code's own question window** is another matter: it has no mark for who answered, and the agent takes the
+- **The question window of Claude Code or OpenCode** is another matter: it has no mark for who answered, and the agent takes the
   answer as its user's own choice. That can be "yes, delete it", and where your settings ask for nothing else it may be
   the only thing that is asked. So a voice cannot answer it until you set `voice_may_choose`. Then it picks one of the
-  choices that Claude Code gave, never words of its own, and with a number (only the choices' names are read, not what is written under them): each choice has one, new each time, said
+  choices that the agent gave, never words of its own, and with a number (only the choices' names are read, not what is written under them): each choice has one, new each time, said
   aloud and given to no AI. A television, or an AI that something it read talked into it, does not have it, and
   three wrong ones end it as above. The Echo says aloud which choice was made. **A guest who hears the numbers can
   choose**, and the agent will not know.

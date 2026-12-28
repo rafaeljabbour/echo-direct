@@ -204,7 +204,7 @@ With **Check HTTPS certificates** off, media and Music Assistant take any certif
 | `tests/fake_direct_connect.py` | the connections |
 | `tests/fake_direct_serve.py` | other programs |
 | `tests/fake_direct_hostile.py` | somebody in the home network who means harm: every path without a login, broken requests, slow connections |
-| `tests/fake_direct_desk.py` | coding agents: the desk, set up by the page's line, between a stand-in agent and the Echo (`tests/desk_real_claude.py` is the same with the real Claude Code, and costs a few cents; `tests/desk_real_setup.py` pastes the line on this computer for real, and has the real Claude Code ask in its question window, with a stand-in for its AI, at no cost) |
+| `tests/fake_direct_desk.py` | coding agents: the desk, set up by the page's line, between a stand-in agent and the Echo (`tests/desk_real_claude.py` is the same with the real Claude Code, and costs a few cents; `tests/desk_real_opencode.py` with the real OpenCode and a stand-in for its AI, for nothing; `tests/desk_real_setup.py` pastes the line on this computer for real, and has the real Claude Code ask in its question window, with a stand-in for its AI, at no cost) |
 | `tests/unit/desk_test.py` | the desk's rules without an Echo, in some seconds: what the agents tell goes in, what the room hears comes out. A new rule is tested here |
 | `tests/fake_direct_page.py` | what the Overview shows and does |
 | `tests/fake_direct_update.py` | a new version from the settings page |

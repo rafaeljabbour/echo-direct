@@ -237,6 +237,7 @@ async function serveOff() {
 // ---------------------------------------------------------------- a coding agent on a computer (desk/): its program connects itself, and comes to the Echo for what is asked of it
 
 const agentHow = () => h('a', { href: 'https://github.com/rafaeljabbour/echo-direct/blob/main/docs/wiki/Coding-agents.md', target: '_blank', rel: 'noopener' }, 'What it can do');
+const agentNames = 'Claude Code, Codex or OpenCode';      // those of the table in desk/desk.py (tests/unit/desk_test.py)
 // What is pasted on the computer, [where, the line]: it fetches the program of this Echo's own version (SRC) and runs it with a code that works once
 const agentLines = (src, at, code) => [
   ['On Windows, in PowerShell', `powershell -NoProfile -c "& ([scriptblock]::Create((irm ${src}/desk/connect.ps1))) ${src} ${at} ${code}"`],
@@ -245,7 +246,7 @@ const agentRow = () => { const all = dir.programs || [], here = all.filter((n) =
   h('div', { class: 'row-t' }, h('div', { class: 'row-label' }, 'Coding agents'),
     all.length ? h('div', { class: 'row-val' }, [here.length ? `Connected: ${here.join(', ')}` : '', away.length ? `Off or away now: ${away.join(', ')}` : ''].filter(Boolean).join('. ')) : null,
     old.length && src ? h('p', { class: 'help' }, `The program on ${old.join(' and ')} is older than this Echo and does not update itself. Press “Connect another…” and paste the line there once more.`) : null,
-    h('p', { class: 'help' }, 'Claude Code or Codex on your computer asks in this room when it needs you, says when it is done, and takes a task by voice. ', agentHow(),
+    h('p', { class: 'help' }, `${agentNames} on your computer asks in this room when it needs you, says when it is done, and takes a task by voice. `, agentHow(),
       src ? null : ' This Echo runs a version that is not published, so it has no line to connect one.')),
   h('div', { class: 'ctl btns' }, all.map((name) => dirBtn(`agent off ${name}`, all.length > 1 ? `Disconnect ${name}…` : 'Disconnect…', () => agentOff(name), { 'aria-label': `Disconnect ${name}` })),
     src ? dirBtn('agent on', all.length ? 'Connect another…' : 'Connect a coding agent…', agentOn) : null)); };

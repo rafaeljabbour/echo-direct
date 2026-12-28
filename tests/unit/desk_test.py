@@ -347,7 +347,47 @@ def the_keyboard_seen_from_inside_wsl(r):
     d.touched.update(last=d.touched["last"] - 100, asked=d.touched["asked"] - 10); idle[0] = None; assert all_at_once() == [True] * 8 and len(asked) == 4
 
 
-SCENES = [done_is_of_a_project, a_number_allows, a_task_starts_by_its_number, a_task_for_one_that_works, an_agent_that_went_elsewhere, a_deny_that_comes_too_late, a_worktree_is_its_repository, which_worktree, the_main_folder_is_one_too, names_of_worktrees, one_question_for_all_that_want_the_same, stopped_for_a_reason, what_did_it_say,
+def an_agent_is_one_entry(r):
+    """what is written for Claude Code and Codex is as it always was, to the letter, beside what the user has there; and the page names each agent of the table"""
+    d = r.desk; d.ME, d.CONF["file"], d.console = "/h/.echo-desk/desk.py", "/h/.echo-desk/desk.json", lambda: "/usr/bin/python3"
+    claude = lambda s: {"type": "command", "command": "/usr/bin/python3", "args": ["-I", d.ME, "-c", d.CONF["file"], "hook", "claude"], "timeout": s}; codex = lambda s: {"type": "command", "command": f'"/usr/bin/python3" -I "{d.ME}" -c "{d.CONF["file"]}" hook codex', "timeout": s}
+    mine = {"model": "m", "hooks": {"Stop": [{"hooks": [{"type": "command", "command": "mine"}]}], "PreToolUse": []}, "z": 1}
+    for tool, group, events in (("claude", claude, {"PermissionRequest": 36, "PostToolUse": 5, "UserPromptSubmit": 5, "Stop": 10, "StopFailure": 5, "Interrupt": 3, "SessionEnd": 3}), ("codex", codex, {"PermissionRequest": 36, "UserPromptSubmit": 5, "Stop": 10, "Interrupt": 3, "SessionEnd": 3})):
+        ours = {e: {**({"matcher": "AskUserQuestion"} if e == "PostToolUse" else {}), "hooks": [group(s)]} for e, s in events.items()}; its = d.TOOLS[tool]["install"]; path = r.at(tool + ".json")
+        want = {"model": "m", "hooks": {"Stop": [*mine["hooks"]["Stop"], ours["Stop"]], "PreToolUse": [], **{e: [g] for e, g in ours.items() if e != "Stop"}}, "z": 1}
+        d.write(path, its.changed(mine, True)); assert open(path).read() == json.dumps(want, indent=2) + "\n", tool
+        assert d.written_as(tool, path)["form"] == d.sum_of(json.dumps(ours).encode()) and its.changed(want, False) == mine and its.changed(its.changed({}, True), False) == {}, tool
+    its, path = d.TOOLS["opencode"]["install"], r.at("plugins", "echo-desk.js"); d.planned("opencode", path, True)(); text = open(path, encoding="utf-8").read()
+    assert text == its.wanted() and '["/usr/bin/python3", "-I", "/h/.echo-desk/desk.py", "-c", "/h/.echo-desk/desk.json", "hook", "opencode"]' in text and d.planned("opencode", path, True) is None; d.planned("opencode", path, False)(); assert os.listdir(r.at("plugins")) == []
+    names = [t["name"] for t in d.TOOLS.values()]; page = open(os.path.join(ROOT, "web", "direct_connect.js"), encoding="utf-8").read()
+    assert f"const agentNames = '{', '.join(names[:-1])} or {names[-1]}';" in page, names
+
+
+def who_is_here(r):
+    """what is not on the computer is neither shown nor written; an OpenCode 1 is left as it is, and the user is told why; tasks are for those that have a way for them"""
+    d = r.desk; shown = []; d.print = lambda *a, **k: shown.append(a[0]); args = types.SimpleNamespace(hooks=[]); its = set(); d.shutil = types.SimpleNamespace(which=lambda p, **k: p if p in its else None)
+    says = lambda words: d.CONF["tools"].update(opencode={"command": [sys.executable, "-c", f"print({words!r})"]})
+    assert d.tools_here(args) == {} and not shown; its.add("claude"); assert list(d.tools_here(args)) == ["claude"] and not shown
+    its.add("opencode"); says("1.19.6"); assert list(d.tools_here(args)) == ["claude"] and shown == ["  OpenCode: left as it is. The desk needs OpenCode 2, and here is 1.19."], shown
+    says("opencode v2.6.7"); assert list(d.tools_here(args)) == ["claude", "opencode"] and len(shown) == 1; assert d.tasks() == ["claude", "codex"] and d.tasks(["opencode"]) == []
+
+
+def another_agent(r):
+    """OpenCode, by what its plugin tells: the same rules as for all, a choice and an allow in its own form, and never more than this once"""
+    d = r.desk; shop = r.folder("shop"); r.settings(shop, voice_may_choose=True); me = d.Desk.__new__(d.Desk); me.connection = r.sock[0]
+    def tells(event, **more): return me.agent("opencode", {"event": event, "cwd": shop, "session": "ses_1", "agent": "", "unasked": "", **more})
+    def asks(**more): got = []; threading.Thread(target=lambda: got.append(tells("asks", **more)), daemon=True).start(); return got
+    tells("works"); got = asks(kind="shell", command="npm test"); r.says("answer", decision="allow", number=r.number("wants to run npm test")); assert until(lambda: got, "the answer") == [{"allow": True}]
+    r.said.clear(); got = asks(kind="shell", command="npm test"); r.hears("wants to run npm test"); r.says("answer", decision="deny"); assert until(lambda: got, "the answer") == [{"allow": False}]
+    r.said.clear(); assert tells("asks", kind="shell", command="") == tells("asks", kind="edit") == tells("asks", kind="webfetch") == {} and r.said == [f"The agent in shop wants to {w}. That waits at your screen." for w in ("run a command", "change a file", "use a tool")], r.said
+    tells("works"); r.said.clear(); got = asks(kind="question", question=["Which one?", ["Postgres", "SQLite"]]); n = int(re.search(r"For SQLite: take (\d+)", r.hears("Which one?")).group(1)); r.says("answer", decision="allow", number=n); assert until(lambda: got, "the answer") == [{"choice": 1}]
+    r.said.clear(); r.says("work", project="shop", task="also update the README"); r.says("answer", decision="allow", number=r.number("When the agent in shop stops")); assert "also update the README" in tells("done", said="Done.")["more"]
+    r.said.clear(); tells("done", pauses=True); assert r.silent(); tells("works"); tells("ends", why="provider.rate-limit"); assert r.hears("stopped") == "The agent in shop stopped: its limit is reached."
+    r.said.clear()
+    for unasked, why in ("all", "it does everything without asking"), ("maybe", "it has asked nobody yet"): tells("works", unasked=unasked); assert why in r.says("work", project="shop", task="also update the README")[0] and not r.said
+
+
+SCENES = [an_agent_is_one_entry, who_is_here, another_agent, done_is_of_a_project, a_number_allows, a_task_starts_by_its_number, a_task_for_one_that_works, an_agent_that_went_elsewhere, a_deny_that_comes_too_late, a_worktree_is_its_repository, which_worktree, the_main_folder_is_one_too, names_of_worktrees, one_question_for_all_that_want_the_same, stopped_for_a_reason, what_did_it_say,
           a_task_goes_to_its_folder, a_name_that_becomes_two, each_folder_is_asked_for_alone, names, the_list_of_projects,
           until_when, how_much_is_left, done_though_something_runs, one_that_comes_back_by_the_clock,
           two_desks_on_one_computer, the_keyboard_seen_from_inside_wsl]

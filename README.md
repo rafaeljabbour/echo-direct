@@ -9,7 +9,7 @@
 - **"Ask shop to fix the failing test."** It says the task back, and at your "start 31" the agent goes to work. You first name [the projects](docs/wiki/Coding-agents.md#tasks-by-voice) it may do this in.
 - **It speaks up when one is stuck.** "The agent in shop wants to run npm test. Say: allow 47, or deny." You say "Alexa, allow 47".
 
-Works with Claude Code. Codex is built in, but nobody has run it yet: [tell me](https://github.com/rafaeljabbour/echo-direct/discussions) if you do. [How it works](docs/wiki/Coding-agents.md), and [a skill](https://github.com/rafaeljabbour/agents-on-alexa) that teaches your agent when to speak up.
+Works with Claude Code and OpenCode 2. Codex is built in, but nobody has run it yet: [tell me](https://github.com/rafaeljabbour/echo-direct/discussions) if you do. [How it works](docs/wiki/Coding-agents.md), and [a skill](https://github.com/rafaeljabbour/agents-on-alexa) that teaches your agent when to speak up.
 
 **What it takes:** an Echo [from this list](#supported-echos) that you unlock yourself, and a key for an AI. Gemini's free one will do. A Claude or ChatGPT plan alone is not a key.
 

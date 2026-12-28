@@ -2,6 +2,14 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-27 — OpenCode asks in the room, too
+
+- **OpenCode 2 works like Claude Code:** it asks out loud, you say "allow 47" or "deny", you hear when it is done or stopped, and "tell shop to also update the README" reaches it when it stops, once it has asked you something. Several windows at once are told apart.
+- **To get it, paste a new line** from **AI > Coding agents**, also on a computer that is connected already. It shows the one file that it adds, and asks first. Without OpenCode on the computer nothing changes.
+- **OpenCode asks before nearly nothing as it comes.** [One line in its settings](docs/wiki/Coding-agents.md#opencode) make it ask before each command. Until then you only hear that it is done.
+- **Not yet:** starting OpenCode by voice, and how much of a limit is left. An OpenCode 1 is left as it is.
+- Tried with the real OpenCode 2.6.7 on Linux with a stand-in for its AI and a pretend Echo, not on Windows or macOS, and not with its desktop app.
+
 ## 2026-12-27 — A reminder that repeats keeps its words
 
 - **After reading a calendar, a web page or a connected service, your AI can no longer change or delete a reminder or an alarm that comes again by itself.** Such a text could have had it say something else every day, ring at another time, or be gone. Say it by itself, and it is done as before. Connected programs cannot do that, either.

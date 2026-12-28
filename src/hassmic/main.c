@@ -3325,6 +3325,7 @@ static void alarm_wakes_now(void);
 static atomic_llong ring_music_until;                           /* mono_ms the tone is held back until, 0: it is not */
 static int nringing, timer_ring_s = 60, timer_stop_any;         /* lock held */
 static atomic_llong alarm_until;                                /* mono_ms the ring ends; LLONG_MAX: until stopped */
+static atomic_llong ring_for;                                   /* ms a ring not heard yet is to have once it can be; 0: heard, or it ends by itself */
 static long long ring_said_at;                                  /* lock held: when what core_ring_says began is over */
 /* lock held: when a ring that begins now ends, after S seconds of it; 0: never */
 static long long ring_end(int s) { long long now = mono_ms(); return s ? (ring_said_at > now ? ring_said_at : now) + s * 1000LL : LLONG_MAX; }
@@ -3478,6 +3479,8 @@ static void ring_begin(const char *id, const char *name, unsigned total, int wak
     ringing[i].wakes = wakes_s > 0;
     long long until = ring_end(wakes_s ? wakes_s : timer_ring_s);
     if (!atomic_load(&alarm_on) || until > atomic_load(&alarm_until)) atomic_store(&alarm_until, until);
+    const long long own = (wakes_s ? wakes_s : timer_ring_s) * 1000LL;
+    if (!atomic_load(&alarm_on) || own > atomic_load(&ring_for)) atomic_store(&ring_for, own);
     atomic_store(&ring_music_until, music ? mono_ms() + RING_MUSIC_MS : 0);
     alarm_wakes_now();
     if (had && !music) mix_apply();
@@ -3992,6 +3995,8 @@ static void *earcon_thread(void *arg)
               ring_sound = r; play_earcon_while(quiet ? quiet : pcm, n, rate, ring_go); free(quiet); sound_played((enum sound)r); usleep(300000); continue; } }
         int pv = atomic_exchange(&preview, 0) && !atomic_load(&alarm_on);   /* none during a ring, nor after it */
         if (atomic_load(&alarm_on) || pv) {             /* timer finished: its sound, or a triple blip every 1.2 s, until the ring time */
+            const long long due = atomic_load(&ring_for);    /* (the ring time begins when the ring can be heard: not under a pipeline) */
+            if (!pv && due && atomic_load(&busy) && !atomic_load(&ring_music_until) && mono_ms() + due > atomic_load(&alarm_until)) atomic_store(&alarm_until, mono_ms() + due);
             if (!pv && mono_ms() > atomic_load(&alarm_until)) {
                 pthread_mutex_lock(&core_lock);
                 if (mono_ms() > atomic_load(&alarm_until)) {        /* not a timer that just came */
@@ -4005,6 +4010,7 @@ static void *earcon_thread(void *arg)
                 if (ts != TIMER_SOUND_BEEP && !sound_get(timer_sounds[ts], &pcm, &n, &rate)) { pcm = beep; n = N; rate = RATE; }  /* gone: the blip */
                 short *quiet = scaled(pcm, n, ring_q16());
                 if (pv) { atomic_store(&preview_until, mono_ms() + PREVIEW_MS); atomic_store(&earcon_sounding, 1); sound_start(); }
+                else atomic_store(&ring_for, 0);
                 if (pcm != beep) play_earcon_while(quiet ? quiet : pcm, n, rate, pv ? preview_go : alarm_go);
                 else for (int k = 0; k < 3; k++) play_earcon(quiet ? quiet : beep, N, RATE);
                 free(quiet);
@@ -4360,7 +4366,7 @@ static void alarm_wakes_now(void)
     if (own && core_volume() < low) { snprintf(t, sizeof t, "%d\n", core_volume()); statefile_write(own_volume_path(), 0644, t, strlen(t)); }
     atomic_store(&ring_floor, low);
     atomic_store(&alarm_wakes, on ? mono_ms() : 0);
-    if (!on && was == ALARM_LEVEL && nringing) atomic_store(&alarm_until, ring_end(timer_ring_s));     /* the timers go on, for their time */
+    if (!on && was == ALARM_LEVEL && nringing) { atomic_store(&alarm_until, ring_end(timer_ring_s)); atomic_store(&ring_for, timer_ring_s * 1000LL); }     /* the timers go on, for their time */
     mix_apply();
     if (!low && own) unlink(own_volume_path());
     LOGT(LOG_MUSIC, "volume: %d, mixer at %d (%s)\n", core_volume(), mix_target(), on ? "an alarm rings" : low ? "a timer rings" : "the ring is over");

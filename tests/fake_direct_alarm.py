@@ -114,6 +114,22 @@ def named(port):
     finally: gate.set(); wait.set(); e.proc.kill()
 
 
+def held(port):
+    """A timer that ends while an answer is read that is longer than its ring: it rings when that is over"""
+    script = Script(); e = Clock(port, script, config="timer_sound=alarm\n")
+    def voice(h):
+        out = bytes(48000 * 10)
+        try: h.send_response(200); h.send_header("Content-Length", str(len(out))); h.end_headers(); h.wfile.write(out)
+        except OSError: pass
+    try:
+        e.plan(); e.voice = voice; script[:] = [use("set_timer", seconds=4), text("A long story.")]; e.begin("A timer, and a story.")
+        e.until(e.rings, "the timer's time"); assert "speaking -> idle" not in e.log(), "the answer was over before the timer was"
+        e.until(e.loud, "the ring's sound", 25); log = e.log(); assert log.index("speaking -> idle") < log.index("until stopped, peak") and e.ended() == 0, log[-2000:]; e.until(e.ended, "its end")
+        yield "a timer that ends in a long answer rings once it can be heard, for its time"
+    except BaseException: print(e.log()[-3000:]); raise
+    finally: e.proc.kill()
+
+
 def snooze(port):
     """By voice and on the page"""
     script = Script(); e = Clock(port, script, config="timer_stop_any=on\n")
@@ -651,4 +667,4 @@ def until_done(port):
     finally: e.proc.kill()
 
 
-if __name__ == "__main__": play([rings, quiet, low, named, snooze, change, repeats, missed, clocks, busy, talk, stepped, radio, nowhere, mute, hush, breaks, others, ring, skip, shown, until, nights, alone, put_right, by_hand, which, in_the_night, until_done], 26800)
+if __name__ == "__main__": play([rings, quiet, low, named, held, snooze, change, repeats, missed, clocks, busy, talk, stepped, radio, nowhere, mute, hush, breaks, others, ring, skip, shown, until, nights, alone, put_right, by_hand, which, in_the_night, until_done], 26800)

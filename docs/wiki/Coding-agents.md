@@ -68,8 +68,12 @@ agent's settings it changes its own lines only, where a new version needs others
 
 *"62% of the session limit is left, it starts anew at 3:45 PM."*
 
-- **Only when you ask.** The desk then starts `claude -p "/usage"`, Claude Code's own report. That uses nothing of the limit and takes
-  about eight seconds. If it takes longer, the Echo says so, and has it when you ask again in half a minute. For five minutes you get the same answer again, with the time it is from.
+- **The first time takes a few seconds, then it is there at once.** The desk starts `claude -p "/usage"`, Claude Code's own report, which uses nothing of the limit
+  and takes three to eight seconds. If it takes longer, the Echo says so, and has it when you ask again in half a minute.
+- **You hear how old it is**: *"Looked up 7 minutes ago."* It is ten minutes old at most while your agents work, and an hour at most while they rest. Is it older than
+  five minutes, a new one is on its way: ask again in half a minute. What you use on another computer or on claude.ai meanwhile is not in it.
+- **Never asked, never looked up.** For two days after you asked, the desk looks again by itself, every five minutes at most: only while agents work and once
+  after they stop, and only while you are away from the computer. On a Linux that is not inside WSL it cannot tell whether you are away.
 - **"Not known"** means that Claude Code did not say: it is signed in with an API key or not at all, it is older than about September 2026, or it was asked
   too often. Nothing is guessed. `/usage` in Claude Code shows it, too.
 - **Codex and OpenCode** do not tell the desk.

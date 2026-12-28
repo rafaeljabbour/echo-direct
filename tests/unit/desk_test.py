@@ -267,10 +267,9 @@ def until_when(r):
     fails("other", "You've hit your session limit · resets 3:45pm", "server_error"); assert r.hears("in other ") == "The agent in other stopped: its AI service has a fault."
 
 
-def how_much_is_left(r):
-    """how much of a limit is left: asked for only when somebody asks, without hooks and in the desk's own folder, not again within minutes, and what is not said in the documented form is not known"""
-    d = r.desk; r.settings(r.folder("shop")); at = lambda s: time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime(s))
-    row = lambda kind, percent, resets, of=None: {"kind": kind, "group": "session" if kind == "session" else "weekly", "percent": percent, "resets_at": resets, "scope": of and {"model": {"display_name": of}, "surface": None}, "severity": "normal", "is_active": bool(of)}
+def reports(r):
+    """A plan's limits, as Claude Code reports them: a row of them, what it prints from now on (and the desk has asked nothing yet), and how it was asked so far"""
+    row = lambda kind, percent, resets, of=None: {"kind": kind, "group": "session" if kind == "session" else "weekly", "percent": percent, "resets_at": resets and time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime(resets)), "scope": of and {"model": {"display_name": of}, "surface": None}, "severity": "normal", "is_active": bool(of)}
     def asked():
         try: return [json.loads(line) for line in open(r.at("asked.txt"))]
         except OSError: return []
@@ -278,16 +277,21 @@ def how_much_is_left(r):
         """What `claude -p "/usage"` prints: SDKAssistantMessage with SDKUsageReport (code.claude.com/docs/en/agent-sdk/typescript), as 2.1.358 printed it with a real login"""
         lines = {"type": "system", "subtype": "init"}, {"type": "assistant", "message": {"content": [{"type": "text", "text": "Current session: 17% used"}]}, **(report or {"usage_report": {"session": {"total_cost_usd": 0}, "rate_limits": {"limits": list(limits), "extra_usage": {"is_enabled": False}}}})}, {"type": "result", "result": "Current session: 17% used"}
         with open(r.at("usage.json"), "w") as f: f.write("\n".join(map(json.dumps, lines)))
-        d.left_lately.clear()
-    soon, later = time.time() + 7200, time.time() + 3 * 86400; prints(row("session", 38, at(soon)), row("weekly_all", 80.4, at(later)), row("weekly_scoped", 5, None, "Fable <5>"), row("monthly_new", 100, at(time.time() - 600))); assert not asked() and "limits" in [t["name"] for t in d.tools()]
+    return row, prints, asked
+
+
+def how_much_is_left(r):
+    """how much of a limit is left: asked for only when somebody asks, without hooks and in the desk's own folder, not again within minutes, and what is not said in the documented form is not known"""
+    d = r.desk; r.settings(r.folder("shop")); row, prints_, asked = reports(r); prints = lambda *a, **k: (prints_(*a, **k), d.left_lately.clear())
+    soon, later = time.time() + 7200, time.time() + 3 * 86400; prints(row("session", 38, soon), row("weekly_all", 80.4, later), row("weekly_scoped", 5, None, "Fable <5>"), row("monthly_new", 100, time.time() - 600)); assert not asked() and "limits" in [t["name"] for t in d.tools()]
     r.now(); time.sleep(1.2); assert not asked()            # (nobody asked)
     got = []; ts = [threading.Thread(target=lambda: got.append(r.says("limits"))) for _ in range(3)]; [t.start() for t in ts]; [t.join() for t in ts]; said, bad = got[0]; assert got == [got[0]] * 3 and len(asked()) == 1 and not bad, (got, asked())
     assert f": 62% of the session limit is left, it starts anew {d.when(soon)}; 19% of the weekly limit is left, it starts anew on {time.strftime('%A', time.localtime(later))} at " in said and "; 95% of the weekly limit for Fable 5 is left; 0% of another limit is left." in said and "Codex: how much is left is not known" in said, said
     its = asked()[0]; assert its["settings"] == {"disableAllHooks": True} and os.path.realpath(its["cwd"]) == os.path.realpath(r.tmp) and "--no-session-persistence" in its["args"]
-    lately = lambda: d.left_lately["claude"]; lately()["at"] -= 200; r.says("limits"); assert len(asked()) == 1; lately()["at"] -= 101; r.says("limits"); assert len(asked()) == 2
+    lately = lambda: d.left_lately["claude"]["look"]; lately()["at"] -= 200; r.says("limits"); assert len(asked()) == 1; lately()["at"] -= 3500; r.says("limits"); assert len(asked()) == 2      # (over an hour old)
     r.sessions(("usage", r.tmp, "busy")); assert r.now()[0].startswith("No agent waits or works"), r.now()      # (Claude Code lists the desk's own look as a session)
     lately().update(at=time.time() - 9, its=[("the session limit", 100, time.time() - 5)]); r.says("limits"); assert len(asked()) == 3      # (it has started anew since)
-    open(r.at("takes-long"), "w").close(); prints(row("session", 38, at(soon))); d.ANSWER_S = 1; began = time.time(); said = r.says("limits")[0]; assert time.time() - began < 3 and "Claude Code is still looking" in said and "%" not in said, said      # (longer than the Echo waits: it goes on, and the next question has it)
+    open(r.at("takes-long"), "w").close(); prints(row("session", 38, soon)); d.ANSWER_S = 1; began = time.time(); said = r.says("limits")[0]; assert time.time() - began < 3 and "Claude Code is still looking" in said and "%" not in said, said      # (longer than the Echo waits: it goes on, and the next question has it)
     os.remove(r.at("takes-long")); d.ANSWER_S = 12; assert "62% of the session limit is left" in r.says("limits")[0] and len(asked()) == 4
     unknown = "Claude Code: how much is left is not known."
     for i, bad in enumerate([dict(x=1), dict(usage_report={"session": {}, "rate_limits": None}), dict(usage_report={"session": {}, "rate_limits": {"limits": None}}), dict(usage_report={"limits": []}), dict(usage_report={"rate_limits": {"limits": [row("session", "38", None)]}}), dict(usage_report={"rate_limits": {"limits": [row("session", 138, None)]}})]):
@@ -296,6 +300,26 @@ def how_much_is_left(r):
     os.remove(r.at("usage.json")); d.left_lately.clear(); assert unknown in r.says("limits")[0]; r.settings(hooks={"codex": {}}); assert "limits" not in [t["name"] for t in d.tools()] and not r.said
     t = lambda *of: time.mktime((*of, 0, 0, 0, -1)); now = datetime.datetime(2026, 12, 30, 12, 0); said = lambda *of: d.when(t(*of) - 0.2, now)      # (a Wednesday)
     assert [said(2026, 12, 30, 15, 45), said(2026, 12, 31, 0, 0), said(2027, 1, 5, 9, 5), said(2027, 1, 6, 12, 0), said(2026, 12, 30, 11, 0), d.when(None)] == ["at 3:45 PM", "on Thursday at 12 AM", "on Tuesday at 9:05 AM", "on January 6 at 12 PM", None, None]
+
+
+def what_is_left_is_there_at_once(r):
+    """how much is left is told at once with its age, and looked for again meanwhile; while agents work it is kept fresh when somebody asked lately and nobody is at the computer; and what is too old, or of a limit that began anew, is not told"""
+    d = r.desk; shop = r.folder("shop"); r.settings(shop); row, prints, asked = reports(r); there = [False]; d.away = lambda: not there[0]
+    its = lambda: d.left_lately["claude"]; over = lambda: until(lambda: its()["look"]["done"].is_set(), "the look"); older = lambda s: [x.update(at=x["at"] - s) for x in {id(x): x for x in (its()["look"], its()["last"])}.values()]
+    says = lambda: r.says("limits")[0].partition("\n")[0]; prints(row("session", 38, time.time() + 7200)); r.begins("a", shop); d.look_ahead(); assert not asked()      # (nobody ever asked)
+    assert says().startswith("Claude Code, looked up just now: 62% of the session limit is left") and len(asked()) == 1
+    r.stops("a", shop); older(420); prints(row("session", 50, time.time() + 7200)); open(r.at("takes-long"), "w").close(); began = time.time()      # (it takes long: nobody waits for it)
+    assert says().startswith("Claude Code, looked up 7 minutes ago: 62% of the session limit is left") and time.time() - began < 1; assert says().startswith("Claude Code, looked up 7 minutes ago: 62%"); until(lambda: len(asked()) == 2, "the look anew")
+    os.remove(r.at("takes-long")); over(); assert says().startswith("Claude Code, looked up just now: 50%") and len(asked()) == 2
+    ahead = lambda n: (d.look_ahead(), over(), len(asked()) == n)[2]
+    older(400); [setattr(p, "told", p.told - 500) for p in d.Project.known.values()]; assert ahead(2)      # (nothing worked since)
+    r.begins("a", shop); there[0] = True; assert ahead(2); there[0] = False; assert ahead(3) and ahead(3)      # (somebody at the computer; nobody; and not again at once)
+    older(400); r.stops("a", shop); assert ahead(4); older(400); [setattr(p, "told", p.told - 500) for p in d.Project.known.values()]; assert ahead(4)      # (once after the last one stopped)
+    r.begins("a", shop); its()["asked"] -= 3 * 86400; assert ahead(4); its()["asked"] = time.time(); r.settings(shop, hooks={"codex": {}}); assert ahead(4); r.settings(shop)      # (nobody asked for days; and not of a tool that is not connected any more)
+    older(300); prints(row("session", 70, time.time() + 7200)); assert says().startswith("Claude Code, looked up just now: 30%")      # (over ten minutes old, and an agent works: waited for)
+    older(420); os.remove(r.at("usage.json")); says(); over(); assert says().startswith("Claude Code, looked up 7 minutes ago: 30%"), says()      # (a look that brought nothing takes nothing away)
+    its()["last"]["its"] = [("the session limit", 70, time.time() - 5)]; assert says().startswith("Claude Code: how much is left is not known.")
+    assert not r.said
 
 
 SERVER, HELPER, LOOP = {"id": "1", "type": "shell", "status": "running", "command": "npm run dev"}, {"id": "2", "type": "subagent", "status": "running"}, {"id": "3", "schedule": "*/5 * * * *", "recurring": True, "prompt": "check the build"}
@@ -439,7 +463,7 @@ def the_folder_it_is_pasted_in(r):
 
 SCENES = [an_agent_is_one_entry, who_is_here, another_agent, what_opencode_tells, the_folder_it_is_pasted_in, done_is_of_a_project, a_number_allows, a_task_starts_by_its_number, a_task_for_one_that_works, an_agent_that_went_elsewhere, a_deny_that_comes_too_late, a_worktree_is_its_repository, which_worktree, the_main_folder_is_one_too, names_of_worktrees, one_question_for_all_that_want_the_same, stopped_for_a_reason, what_did_it_say,
           a_task_goes_to_its_folder, a_name_that_becomes_two, each_folder_is_asked_for_alone, names, the_list_of_projects,
-          until_when, how_much_is_left, done_though_something_runs, one_that_comes_back_by_the_clock,
+          until_when, how_much_is_left, what_is_left_is_there_at_once, done_though_something_runs, one_that_comes_back_by_the_clock,
           two_desks_on_one_computer, the_keyboard_seen_from_inside_wsl]
 
 

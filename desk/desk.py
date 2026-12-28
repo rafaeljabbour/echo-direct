@@ -1047,16 +1047,50 @@ def listed(tool):
     own = real(os.path.dirname(CONF["file"])); return printed(tool, argv, read, LIST_S, "list of the sessions")
 
 
-LEFT_S, ANSWER_S, ANEW_S = 60, 12, 300                      # the limits: so long they may take (about 8 s with a login, 2.1.358); so long somebody who asked waits for them, as the Echo gives an answer up after 15 (CALL_S in
-                                                            # direct_mcp.c); and so long they are not looked for again, also when nothing came: asking too often is refused for a while
-left_lately = {}                                            # by tool: when that was last looked for ("at"), whether it is over ("done"), and what came ("its")
+LEFT_S, ANSWER_S = 60, 12                                   # the limits: so long they may take (3 to 8 s with a login, 2.1.358); and so long somebody who asked waits for them, as the Echo gives an answer up after 15 (CALL_S in direct_mcp.c)
+ANEW_S, WORKED_S, STILL_S, WANTED_S = 300, 600, 3600, 172800      # so long they are not looked for again, also when nothing came: asking too often is refused for a while; so old they are told at once, while agents work here and
+                                                            # while none did since (others may use the plan elsewhere; Claude Code shows its last ones for an hour, too: code.claude.com/docs/en/costs); and so long after a question they are kept fresh
+left_lately = {}                                            # by tool, once somebody asked: when that was ("asked"), the last look ("look": when it began, whether it is over, and what came) and the last one that brought something ("last")
 
 
-def look_left(tool, look):
-    """How much of its limits is left, by TOOL itself, into LOOK"""
+def look_left(tool, look, its):
+    """How much of its limits is left, by TOOL itself, into LOOK, one of ITS"""
     argv, one, _ = TOOLS[tool]["left"]
-    try: look["its"] = printed(tool, argv(), lambda text: next(filter(None, (one(json.loads(line)) for line in text.splitlines() if line.startswith("{"))), None), LEFT_S, "limits")
+    try:
+        look["its"] = printed(tool, argv(), lambda text: next(filter(None, (one(json.loads(line)) for line in text.splitlines() if line.startswith("{"))), None), LEFT_S, "limits")
+        if look["its"]: its["last"] = look
     finally: look["done"].set()
+
+
+def look_anew(tool):
+    """(lock held) TOOL's limits are looked for again, in the background, unless that was a short while ago.  (Who asks meanwhile waits for the same look)"""
+    its = left_lately[tool]; look = its["look"]; now = time.time()
+    if look and (not look["done"].is_set() or now - look["at"] <= ANEW_S and not begun_anew(look)): return
+    look = its["look"] = {"at": now, "its": None, "done": threading.Event()}; threading.Thread(target=look_left, args=(tool, look, its), daemon=True).start()
+
+
+def begun_anew(look): return any(at and look["at"] < at < time.time() for *_, at in look["its"] or ())      # one of the limits has, since LOOK
+
+
+def worked_since(at): return any(p.run or p.working() or max(p.told, p.ended[0] if p.ended else 0) > at for p in list(Project.known.values()))      # (lock held) an agent did, here: the limits are others now
+
+
+def fresh(look): return bool(look) and not begun_anew(look) and time.time() - look["at"] <= (WORKED_S if worked_since(look["at"]) else STILL_S)      # (lock held) LOOK is told at once, with its age
+
+
+def look_ahead():
+    """Somebody who asked how much is left asks again, so it is there by then: looked for when it has changed, that is while agents work and once after, and only while nobody is
+    at the computer.  Where nobody asks, it is never looked for"""
+    with lock: due = [t for t in says_left() if t in left_lately and time.time() - left_lately[t]["asked"] < WANTED_S and time.time() - left_lately[t]["look"]["at"] > ANEW_S and (worked_since(left_lately[t]["look"]["at"]) or begun_anew(left_lately[t]["look"]))]
+    if due and away():
+        with lock: [look_anew(t) for t in due]
+
+
+def ahead():
+    while True: time.sleep(CONF["look_s"]); look_ahead()
+
+
+def says_left(): return [t for t in CONF["hooks"] or TOOLS if "left" in TOOLS[t]]
 
 
 def when(at, now=None):
@@ -1069,19 +1103,19 @@ def when(at, now=None):
 
 def limits():
     """The tool `limits`: how much of a plan is left, of each coding tool that says so.  Only what it said itself: nothing is reckoned from the past, and what did not come is
-    not known.  What takes longer than an answer may is there for the next one"""
+    not known.  What is fresh enough is told at once, with its age; what takes longer than an answer may is there for the next one"""
     out = []; until = time.time() + ANSWER_S
     for tool in [t for t in TOOLS if t in CONF["hooks"]] or TOOLS:
-        name = TOOLS[tool]["name"]; now = time.time()
+        name = TOOLS[tool]["name"]
         if "left" not in TOOLS[tool]: out.append(f"{name}: how much is left is not known. It does not tell the desk."); continue
-        with lock:                                          # (who asks meanwhile waits for the same look)
-            look = left_lately.get(tool)
-            if not look or look["done"].is_set() and (now - look["at"] > ANEW_S or any(at and look["at"] < at < now for *_, at in look["its"] or ())):      # (or one has started anew since)
-                look = left_lately[tool] = {"at": now, "its": None, "done": threading.Event()}; threading.Thread(target=look_left, args=(tool, look), daemon=True).start()
+        with lock:
+            its = left_lately.setdefault(tool, {"look": None, "last": None}); its["asked"] = time.time(); look_anew(tool)
+            look = its["last"] if fresh(its["last"]) else its["look"]
         if not look["done"].wait(max(0, until - time.time())): out.append(f"{name} is still looking how much is left. The user can ask again in half a minute."); continue
         if not look["its"]: out.append(f"{name}: how much is left is not known. The user can see it {TOOLS[tool]['left'][2]}."); continue
-        out.append(f"{name}, asked at {time.strftime('%H:%M', time.localtime(look['at']))}: " + "; ".join(f"{int(100 - used)}% of {limit} is left" + (f", it starts anew {when(at)}" if when(at) else "") for limit, used, at in look["its"]) + ".")
-    return "\n".join(out) + "\nSay only this, and guess nothing beyond it.", False
+        old = int((time.time() - look["at"]) / 60); ago = f"{old} minute{'s' * (old > 1)} ago" if old else "just now"
+        out.append(f"{name}, looked up {ago}: " + "; ".join(f"{int(100 - used)}% of {limit} is left" + (f", it starts anew {when(at)}" if when(at) else "") for limit, used, at in look["its"]) + ".")
+    return "\n".join(out) + "\nSay only this, and how old it is where it is not from just now, and guess nothing beyond it.", False
 
 
 def by_hooks(tree, s, a):
@@ -1225,8 +1259,8 @@ def tools():
                                             "It allows nothing and starts nothing. You do not know the question: where you have the tool said, it has the speaker say it again.",
             "inputSchema": {"type": "object", "properties": {"words": {"type": "string", "maxLength": 300, "description": "The answer, word for word as the user said it"},
                                                              "project": {"type": "string", "description": "The project, when the user names one"}}, "required": ["words"]}}]
-    if any("left" in TOOLS[t] for t in CONF["hooks"] or TOOLS): out.append(
-           {"name": "limits", "description": "How much of the limits of the user's plan their coding agents have left, and when each starts anew. For \"how much of my limit is left?\", only when the user asks it now. It takes up to ten seconds.", "inputSchema": {"type": "object", "properties": {}}})
+    if says_left(): out.append(
+           {"name": "limits", "description": "How much of the limits of the user's plan their coding agents have left, and when each starts anew. For \"how much of my limit is left?\", only when the user asks it now. It may be some minutes old, and says so; asked again half a minute later there is a newer one. The first time it takes up to ten seconds.", "inputSchema": {"type": "object", "properties": {}}})
     if CONF["work"] and names: out += [
            {"name": "work", "description": "Hands a task to the coding agent of one of the user's projects, in the user's own words, as one sentence: for \"ask shop to fix the failing test\" or \"tell the agent in blog to also update the README\". "
                                            "An agent that works there gets it when it stops. Nothing starts yet: the speaker itself says aloud what was understood, with a number, and the user starts it by saying that number (then use answer). Only when the user asks for it now.",
@@ -1576,7 +1610,7 @@ def serve():
         with changed(CONF["file"]) as conf: conf.pop("hook_key", None); conf["agents_key"] = secrets.token_hex(16)
         load(CONF["file"])
     server = state["server"] = door()
-    for work in server.serve_forever, settle, stay, hold, glance: threading.Thread(target=work, daemon=True).start()
+    for work in server.serve_forever, settle, stay, hold, glance, ahead: threading.Thread(target=work, daemon=True).start()
     log(f"listening on 127.0.0.1:{CONF['port']}, for the agents of {', '.join(TOOLS)} on this computer only; work by voice: {', '.join(map(str, CONF['projects'])) if CONF['work'] and CONF['projects'] else 'off'}")
     return server
 

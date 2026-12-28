@@ -2,6 +2,14 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-28 — "How much of my limit is left?", at once
+
+- **The answer is there at once, and says how old it is**: "looked up 7 minutes ago". Until now the Echo was silent for up to ten seconds whenever the last answer was over five minutes old.
+- **Only the first question still takes a few seconds**, as does one after a long rest, after a limit began anew, after the computer started, or while you and your agents have been at work at the computer for more than ten minutes.
+- **Once you have asked, your computer looks again by itself for two days**: every five minutes at most, only while agents work and once after they stop, and only while you are away from
+  the keyboard. If you never ask, it never looks. It uses nothing of your limit.
+- Tried on Windows with the real Claude Code 2.1.358: 3.5 seconds for the first answer of the computer, then none. The rest was tried with a pretend Claude Code; not on a real Echo, nor on macOS.
+
 ## 2026-12-28 — Plugins switched off and on again quickly stay on
 
 - **Switching plugins off and on again quickly no longer counts as a crash of the plugin.** Five times within ten

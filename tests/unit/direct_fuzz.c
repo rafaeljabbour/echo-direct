@@ -318,7 +318,7 @@ static void k_mcp(int which, char *arg)     /* ARG: a tool's arguments */
     if (json_parse(&a, arg, strlen(arg)) || json_type(&a, 0) != J_OBJ) { json_free(&a); json_parse(&a, "{}", 2); }
     JSON_EACH(&l, 0, t) if (n++ < 5) {
         int f = json_get(&l, t, "function"); json_str(&l, json_get(&l, f < 0 ? t : f, "name"), name, sizeof name);
-        if (mcp_run(name, &a, 0, &s, &b)) is_json("a tool's answer", &b, "", "");
+        if (mcp_run(name, &a, 0, &s, 0, &b)) is_json("a tool's answer", &b, "", "");
     }
     settle(); mcp_fresh(&(struct json){ 0 }); settle();
     json_free(&c); json_free(&l); json_free(&a); buf_free(&all);

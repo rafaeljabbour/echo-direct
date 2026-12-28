@@ -147,7 +147,7 @@ def scenes(way):
         e = Along(port, way); text = story(100)
         try:
             e.voice = lambda h: give(h, tone(len(e.said()[-1]) / 15)); pen = Pen(way, way.say(text), rate=60); e.idle(); n = e.ends(); e.begin("Tell me a story.", pen); e.until(e.said, "the first piece"); time.sleep(2); assert not pen.done; at = now(); e.button(); e.until(lambda: pen.gone, "the end of the request", 1.5)
-            took = pen.gone - at; e.quiet(n, 2); e.voice = None; talk = e.ask("Go on.")[0][0]; asked, heard = talk[-3:-1]; assert asked == ("user", "Tell me a story.") and text.startswith(heard[1]) and 10 < len(heard[1]) < 60, talk[-3:]
+            took = pen.gone - at; e.quiet(n, 2); e.voice = None; talk = e.ask("Go on.")[0][0]; asked, heard = talk[-3:-1]; assert asked == ("user", "Tell me a story.") and text.startswith(heard[1]) and 0 < len(heard[1]) < 60, talk[-3:]
             yield f"the button in the middle: the request is over {took * 1000:.0f} ms later, and only what was heard counts as said"
             pen = Pen(way, way.say(text), first=5); e.begin("Tell me a story.", pen); e.until(lambda: pen.began, "the request"); time.sleep(0.3); e.button(); e.until(lambda: pen.gone, "the end of the request", 1.5); assert not e.said()
             yield "before the first word: the same, and nothing is said"

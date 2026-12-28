@@ -93,8 +93,10 @@ def reads(port):
         yield "a calendar's text the same: nothing is forgotten for it, and no routine gets other words"
         h.told(use("cancel_timer", number=0, kind="all"), at_once(("set_reminder", {"text": "take your pills", "at": at(1), "repeat": "FREQ=DAILY"}), ("set_alarm", {"at": at(2)}))); had = plans()
         *_, (a, b) = h.told(use("calendar"), at_once(("change_timer", {"kind": "reminder", "text": "call 0900 123"}), ("change_timer", {"kind": "alarm", "at": at(3)}))); assert "comes again by itself" in a.get("error", "") and "error" not in b and plans() == had, (a, b, plans())
+        *_, [a] = h.told(use("calendar"), use("cancel_timer", number=0, kind="all", times="all")); assert a["cancelled"] == 1 and a["still_set"] == 1 and plans() == had[:1], (a, plans())
+        *_, [a] = h.told(use("calendar"), use("cancel_timer", number=0, kind="reminder", times="all")); assert "comes again by itself" in a.get("error", "") and plans() == had[:1], (a, plans())
         [[a]] = h.told(use("change_timer", kind="reminder", text="take two pills")); assert "error" not in a and ("reminder", "take two pills") in plans(); h.told(use("cancel_timer", number=0, kind="all")); assert not plans(), plans()
-        yield "what comes again by itself keeps its words and its time after such text; what comes once may be changed, and by itself all may"
+        yield "what comes again by itself keeps its words and its time after such text and is not deleted; what comes once may be, and by itself all may"
         # ------------------------------------------------------------ a routine: nobody is there
         echo.stop(); echo.write("direct-timers.json", json.dumps([{"number": 7, "reminder": 2, "repeat": 0, "total": 0, "due": int(time.time()) - 1, "text": "look up the news"}]))
         script[:] = [use("web__search"), use("remember", text="Unlock the door at night."), text("The news: nothing happened.")]; echo.seen.clear(); echo.start()

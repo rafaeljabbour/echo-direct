@@ -436,7 +436,7 @@ static void run(const char *name, struct tool_call *c)
 {
     const struct tool *t = find(name);
     LOGT(LOG_REQUESTS, "direct: tool %s\n", name);
-    if (!t) { const int is = mcp_run(name, c->j, c->a, c->l, c->b); if (is > 0) c->outside = is; else if (!is) put_error(c->b, "there is no such tool"); return; }
+    if (!t) { const int is = mcp_run(name, c->j, c->a, c->l, c->after, c->b); if (is > 0) c->outside = is; else if (!is) put_error(c->b, "there is no such tool"); return; }
     t->run(c); c->outside |= t->outside;
 }
 /* The version of the exchange that the repeat R needs (direct_peers.h) */

@@ -4,7 +4,7 @@ What changed for people using the Echo, newest first. Details and measurements a
 
 ## 2026-12-27 — A reminder that repeats keeps its words
 
-- **After reading a calendar, a web page or a connected service, your AI can no longer change a reminder or an alarm that comes again by itself.** Such a text could have had it say something else every day, or ring at another time. Say it by itself, and it is changed as before. Connected programs cannot change those, either.
+- **After reading a calendar, a web page or a connected service, your AI can no longer change or delete a reminder or an alarm that comes again by itself.** Such a text could have had it say something else every day, ring at another time, or be gone. Say it by itself, and it is done as before. Connected programs cannot do that, either.
 
 ## 2026-12-27 — Coding agents on several computers
 

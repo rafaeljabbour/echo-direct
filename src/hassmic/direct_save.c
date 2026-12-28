@@ -238,6 +238,7 @@ static int save(const char *text, int theirs, char *err, size_t cap)       /* TH
     static const char *const who[] = { "Listening", "Speaking" };
     /* An older page leaves out what it clears, and so does another Echo: only who says "partial" means that the rest stays.  Connections alone are that anyway */
     const int routes = json_get(&j, 0, "routes"), part = json_bool(&j, json_get(&j, 0, "partial"), 0) || (json_get(&j, 0, "connections") >= 0 && routes < 0);
+    if (part && ((json_get(&j, 0, "listen") >= 0) != (routes >= 0) || (json_get(&j, 0, "speak") >= 0) != (routes >= 0))) { snprintf(err, cap, "routes, listen and speak come together: their keys are kept as one"); goto out; }
     puts_(&b, "{\"version\":1"); put_pair(&b, "rev", rev); put_kept(&b, &j, part);
     if (conf_take(&j, 0, "zone", 1, v, sizeof v) || strspn(v, ZONE_SET) != strlen(v)) { snprintf(err, cap, "that is not a time zone"); goto out; }
     if (v[0]) put_pair(&b, "zone", v);

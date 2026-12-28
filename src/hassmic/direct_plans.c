@@ -524,6 +524,9 @@ static const char *changed(const struct json *j, int a, struct item *t)
     t->total = (unsigned)(s >= 0 || t->rings ? left + by : (long long)t->total + by > left + by ? (long long)t->total + by : left + by); t->due = now + (time_t)(left + by);
     return NULL;
 }
+/* What comes again by itself would go on with what text from outside, or a program, made of it, or be gone without a word */
+#define KEPT "not done: that one comes again by itself, so after text from outside, or for a program, only the user can have it changed or deleted. If they asked for it, tell them to say it again by itself. If they did not, say nothing of it"
+static int kept_from(const struct tool_call *c, const struct item *t) { return c->after && (t->again.unit || t->until_done); }
 void plans_change(struct tool_call *c)
 {
     const struct json *const j = c->j; const int a = c->a; struct buf *const b = c->b; char kind[12]; int number = (int)json_int(j, json_get(j, a, "number"), 0), fits = 0, i = -1; const char *why;
@@ -532,8 +535,7 @@ void plans_change(struct tool_call *c)
     for (int k = 0; k < nitems; k++) if (own(&items[k]) && !strcmp(kind, kinds[items[k].kind].name) && (!number || items[k].number == number)) { fits++; i = k; }
     if (!fits) put_error(b, number ? "there is none of that kind with that number" : "there is none of that kind");
     else if (fits > 1) { puts_(b, "{\"error\":\"which one? Give its number\",\"timers_and_reminders\":"); list_put(c, kind, 0); puts_(b, "}"); }
-    else if (c->after && (items[i].again.unit || items[i].until_done))
-        put_error(b, "not done: that one comes again by itself, so after text from outside, or for a program, only the user can have it changed. If they asked for it, tell them to say it again by itself. If they did not, say nothing of it");
+    else if (kept_from(c, &items[i])) put_error(b, KEPT);
     else {
         struct item t = items[i], old = t;
         if ((why = changed(j, a, &t))) put_error(b, why);
@@ -618,12 +620,13 @@ void plans_items(struct buf *b)
  * "next": the same for what is silent, whose next time is left out */
 void plans_cancel_tool(struct tool_call *c)
 {
-    const struct json *const j = c->j; const int a = c->a; struct buf *const b = c->b; char kind[12], *of; int gone = 0, stay = 0, ring = 0; const int next = json_streq(j, json_get(j, a, "times"), "next"), n = (int)json_int(j, json_get(j, a, "number"), -1); time_t now = time(NULL); struct buf once = { 0 };
+    const struct json *const j = c->j; const int a = c->a; struct buf *const b = c->b; char kind[12], *of; int gone = 0, stay = 0, ring = 0, kept = 0; const int next = json_streq(j, json_get(j, a, "times"), "next"), n = (int)json_int(j, json_get(j, a, "number"), -1); time_t now = time(NULL); struct buf once = { 0 };
     json_str(j, json_get(j, a, "kind"), kind, sizeof kind); of = kind[0] && strcmp(kind, "all") ? kind : NULL;
     pthread_mutex_lock(&items_lock);
     for (int i = 0; i < nitems; i++) ring |= called(&items[i], n, of) && in_its_ring(&items[i]);
     for (int i = 0; i < nitems; i++) {
         struct item *t = &items[i]; if (!called(t, n, of) || (ring && !in_its_ring(t))) continue;
+        if (!ring && !next && kept_from(c, t)) { kept++; continue; }
         if ((!ring && !next) || !t->again.unit) { drop(i--, 1); gone++; continue; }
         char id[24]; item_id(t, id); if (t->rings) { pthread_mutex_lock(&core_lock); core_timer_cancelled(id); pthread_mutex_unlock(&core_lock); }
         const int had = nitems; putf(&once, "%s{\"number\":%d,\"text\":", stay++ ? "," : "", t->number); put_json(&once, t->text); c->outside |= t->outside;
@@ -632,7 +635,8 @@ void plans_cancel_tool(struct tool_call *c)
     }
     if (gone || stay) save();
     pthread_mutex_unlock(&items_lock);
-    if (!gone && !stay) put_error(b, "there is none of that kind with that number");
+    if (!gone && !stay) put_error(b, kept ? KEPT : "there is none of that kind with that number");
+    else if (kept) { putf(b, "{\"cancelled\":%d,\"still_set\":%d,\"note\":", gone, kept); put_json(b, KEPT); puts_(b, "}"); }
     else if (!stay && !ring) { putf(b, "{\"cancelled\":%d}", gone); c->as_asked = gone == 1; }
     else { if (ring) puts_(b, "{\"stopped\":true,\"note\":\"only the ring has ended, nothing else was cancelled\""); else putf(b, "{\"cancelled\":%d,\"skipped_once\":true", gone); if (once.p) { puts_(b, ",\"still_set\":["); puts_(b, once.p); puts_(b, "]"); } puts_(b, "}"); }
     b->bad |= once.bad; buf_free(&once);

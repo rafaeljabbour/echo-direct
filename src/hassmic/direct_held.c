@@ -30,7 +30,7 @@
 
 enum { FREE, ASKED, TAKEN, ANSWERED, LEFT };      /* LEFT: taken by a program that is ours no more, so no answer will come */
 static struct ask { char name[64]; int id, state; const char *body; struct buf answer; } asks[ASKS];
-#define SAID 16
+#define SAID 64
 #define SAID_MS (30 * 60 * 1000)            /* after that nothing said to it is meant: the longest that a desk keeps something for an answer (desk/desk.py keep_s) */
 struct said { char text[304]; long long at; };       /* words of its that the Echo said, and when */
 static struct seat { char name[64]; unsigned turn; int waits, renews; long long seen; struct said said[SAID]; } seats[MCP_CONNS];     /* seen: when its last wait ended, 0 never.  said: the newest first */

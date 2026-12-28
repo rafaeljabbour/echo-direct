@@ -30,7 +30,8 @@ int  mcp_names(struct buf *b);
  * that of the program in whose words the Echo said it aloud (direct_held.h held_heard).  Where that leaves several, nobody guesses: the AI is told to ask, and says it with MCP_AT */
 #define MCP_GOES "echo-direct/goes-by"
 #define MCP_AT "at"
-/* runs NAME as tools_run does: 1, or 2: it is of a program that shares tools with others (direct_call.h `outside`); -1: the words are the Echo's own; 0: it is no tool of theirs */
-int  mcp_run(const char *name, const struct json *j, int args, const struct limit *l, struct buf *out);
+/* runs NAME as tools_run does: 1, or 2: it is of a program that shares tools with others (direct_call.h `outside`); -1: the words are the Echo's own; 0: it is no tool of theirs.
+ * AFTER: the question has read text from outside, so what several share is closed: looked at here, as whose a tool is can change while one of them answers */
+int  mcp_run(const char *name, const struct json *j, int args, const struct limit *l, int after, struct buf *out);
 unsigned mcp_version(void);                         /* another number after any change to what mcp_list gives */
 #endif

@@ -43,8 +43,9 @@ def every_setting(b, state, get):
     assert reads - keys(SETTINGS) == {"rev", "browser", "keep"}, f"SETTINGS above has no value for {reads - keys(SETTINGS)}"         # (these three are no settings)
     f = lambda n: open(os.path.join(state, n)).read(); ids = lambda: {x.split()[0] for x in f("direct-tried").splitlines()}
     def page(): p = subprocess.run(["node", "-e", SENDS, f"{ROOT}/web/direct.js"], input=json.dumps(get()), capture_output=True, text=True, env={**os.environ, "TZ": SETTINGS["zone"]}); assert not p.returncode, p.stderr; return json.loads(p.stdout)
+    send = lambda c: b.call("POST", "/api/direct", lambda n: b"save " + b.seal2(n, json.dumps(c).encode()).hex().encode())
     def save(c):
-        st, _, out = b.call("POST", "/api/direct", lambda n: b"save " + b.seal2(n, json.dumps(c).encode()).hex().encode()); assert st == 200, (c, out)
+        st, _, out = send(c); assert st == 200, (c, out)
         for _ in range(200):
             if '"trying"' not in json.dumps(get()): break
             time.sleep(0.05)
@@ -83,6 +84,7 @@ def every_setting(b, state, get):
     s = save({k: v for k, v in c.items() if k not in own}); assert not lost(new, s), lost(new, s)
     s = save({k: v for k, v in {**old, "rev": s["rev"]}.items() if k != "place"}); assert "place" not in s and "later" not in s and not lost({k: v for k, v in new.items() if k not in ("place", "later")}, s), s
     s = save({"rev": s["rev"], "partial": True, "place": "Bern"}); assert s["place"] == "Bern" and not lost({k: v for k, v in new.items() if k not in ("place", "later")}, s), s
+    for some in ({"routes": c["routes"]}, {"listen": c["listen"]}): r = send({"rev": s["rev"], "partial": True, **some}); assert r[0] == 400 and b"come together" in r[2], r
     print("ok   a page that does not know a setting keeps it; an older one still clears what it leaves out")
 
 

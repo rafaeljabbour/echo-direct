@@ -2,6 +2,10 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-28 — The wake word said again is heard
+
+- **If you say the wake word a second time while the Echo still listens, what follows is heard.** Said softly or from further away, the request could end a moment later, and the rest was lost. Tried on a PC, not on an Echo.
+
 ## 2026-12-28 — "Ask shop to fix the failing test" can really fix it
 
 - **A task by voice may change files without asking, if you allow that for the project.** Until now Claude Code refused it that, unless your own settings let it, so such a task often ended with nothing changed. With your yes it works in Claude Code's auto mode, where another AI checks commands. Just Enter means no: whoever is in the room and hears the number can start it.

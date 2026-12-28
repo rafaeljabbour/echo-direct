@@ -80,6 +80,22 @@ def tool_dropped(port):
     finally: echo.proc.kill()
 
 
+def called_again(port):
+    """The wake word again while the request is still open, too softly to count as the talker (SIGUSR1: no sound at all)"""
+    echo = Echo(port, later(0.5, text("Fine.")))
+    def talker(on): echo.sound(lambda i: 9000 * math.sin(i * 0.15) if on else 0)
+    try:
+        echo.stop()
+        with open(echo.f("config"), "a") as g: g.write("end_of_request=patient\n")     # (the end 2.5 s off)
+        echo.start(); numbered(echo, 0.1); echo.idle(); echo.seen.clear(); echo.proc.send_signal(signal.SIGUSR1); time.sleep(0.3)
+        talker(True); time.sleep(1); talker(False); time.sleep(1.7); echo.proc.send_signal(signal.SIGUSR1); time.sleep(1.7); talker(True); time.sleep(1); talker(False)
+        echo.until(echo.said, "an answer"); time.sleep(0.5); asked = [asked_for(a) for a in echo.asked()]
+        assert asked == ["Words 1.", "Words 2."] and len(echo.said()) == 1, (asked, echo.said())
+        yield "the wake word again just before the pause would have ended the request: it listens on, and what follows is part of it"
+    except BaseException: print(echo.log()[-3000:]); raise
+    finally: echo.proc.kill()
+
+
 def first_sound(port):
     """The answer's text is there half a second after the words, and its voice needs 1.1 s more: until there is something to play the microphone is open, so
     a pause of 1.6 s is none"""
@@ -129,4 +145,4 @@ def plain(port):
     finally: echo.proc.kill()
 
 
-if __name__ == "__main__": play([goes_on, tool_once, tool_dropped, first_sound, tv, plain], 26960)
+if __name__ == "__main__": play([goes_on, tool_once, tool_dropped, called_again, first_sound, tv, plain], 26960)

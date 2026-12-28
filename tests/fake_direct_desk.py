@@ -201,7 +201,7 @@ def main(part):
     lent = lambda: sorted(t["name"] for t in echo.page()["connections"][0].get("tools", []))
     def connected(keys="y\n", cwd=tmp):
         """After the first evening: the computer is connected, and the test stands between its desk and the Echo (Relay).  The code that was used"""
-        os.mkdir(at("home", ".echo-desk")); json.dump({"port": DESK}, open(conf, "w")); used = code(); shown = connected.shown = pasted(f"curl -fsSL {src}/desk/connect.sh | sh -s -- {src} {HOME}:{PORT + 1} {used}", keys, cwd=cwd); assert "Connected." in shown, shown
+        os.mkdir(at("home", ".echo-desk")); json.dump({"port": DESK, "voice_may_choose": False}, open(conf, "w")); used = code(); shown = connected.shown = pasted(f"curl -fsSL {src}/desk/connect.sh | sh -s -- {src} {HOME}:{PORT + 1} {used}", keys, cwd=cwd); assert "Connected." in shown, shown
         own({"stop": True}); echo.until(lambda: socket.socket().connect_ex(("127.0.0.1", DESK)), "the end of the desk in the background")
         put(lambda c: c["speaker"].update(url=f"http://{HOME}:{RELAY}/mcp", name="")); up(); echo.until(there, "the desk at the Echo"); return used
     # Several computers: the Echo's AI uses the tool PICK of theirs, whatever was said; TOLD: what it was told of it
@@ -248,8 +248,8 @@ def main(part):
             shown = pasted(line(), "n\n"); assert all(-1 < shown.find(f"{its} will tell the desk when it starts, asks, stops or ends") < shown.find(f"{its}: these lines are added") < shown.find("Go on? [y/N]") for its in ("Claude Code", "Codex")) and "Nothing was changed." in shown and not os.path.exists(conf) and json.load(open(at("claude", "settings.json"))) == mine and echo.page()["programs"] == [], shown
             shown = subprocess.run(["setsid", "sh", "-c", line()], env=env, cwd=tmp, capture_output=True, text=True, timeout=60).stderr; assert "Nothing was changed." in shown and not os.path.exists(conf), shown
             yield "it shows what it would change and asks once: no, or nobody at the keyboard, changes nothing"
-            used = code(); shown = pasted(f"curl -fsSL {src}/desk/connect.sh | sh -s -- {src} {HOME}:{PORT + 1} {used}", "y\n"); c = json.load(open(conf))
-            assert shown.count("[y/N]") == 1 and f"Connected. The Echo's page shows it: {name}." in shown and "has not reached" not in shown and "Traceback" not in shown, shown
+            used = code(); shown = pasted(f"curl -fsSL {src}/desk/connect.sh | sh -s -- {src} {HOME}:{PORT + 1} {used}", "y\n\n"); c = json.load(open(conf))
+            assert shown.count("[y/N]") == 2 and shown.find("anyone in the room can choose") < shown.find("May a voice in the room choose? [y/N]") and c["voice_may_choose"] is False and f"Connected. The Echo's page shows it: {name}." in shown and "has not reached" not in shown and "Traceback" not in shown, shown
             assert c["speaker"]["url"] == f"http://{HOME}:{PORT + 1}/mcp" and len(bytes.fromhex(c["speaker"]["key"])) == 32 and set(c["speaker"]) == {"url", "key", "name"} and c["work"] is False and os.stat(conf).st_mode & 0o777 == 0o600, c
             assert "token" not in c and c["speaker"]["name"] == "test-echo.local" and c["port"] == DESK and not [x for x in (c["speaker"]["key"], c["agents_key"]) if x in shown + open(at("claude", "settings.json")).read()], shown
             s = json.load(open(at("claude", "settings.json"))); args = ["-I", DESK_PY, "-c", conf, "hook", "claude"]
@@ -573,7 +573,7 @@ desk.json.dump = lambda o, f, **k: (note(f), j(o, f, **k)); shutil._USE_CP_SENDF
             connected(); run("work", "--tool", "claude", at("shop")); put(wait_s=40, settle_s=1); up(); echo.until(lambda: "work" in lent(), "the first desk's tools"); echo.brain = picks
             alone, asked = voice("agents"); one = size(asked); names = [t["name"] for t in lends(asked)]; assert alone == {"from": name, "result": "No agent waits or works, and none finished lately."} and "by its name in from" not in json.dumps(lends(asked)), (alone, asked)
             two = at("two", ".echo-desk", "desk.json"); [os.makedirs(at("two", d)) for d in (".echo-desk", "claude", "codex", "pretend", "web")]
-            json.dump({"port": DESK + 10, "wait_s": 40, "settle_s": 1, "work": True, "projects": {"web": at("two", "web")}}, open(two, "w")); env2 = dict(env, HOME=at("two"), WSL_DISTRO_NAME="Laptop", CLAUDE_CONFIG_DIR=at("two", "claude"), CODEX_HOME=at("two", "codex"), PRETEND=at("two", "pretend"))
+            json.dump({"port": DESK + 10, "voice_may_choose": False, "wait_s": 40, "settle_s": 1, "work": True, "projects": {"web": at("two", "web")}}, open(two, "w")); env2 = dict(env, HOME=at("two"), WSL_DISTRO_NAME="Laptop", CLAUDE_CONFIG_DIR=at("two", "claude"), CODEX_HOME=at("two", "codex"), PRETEND=at("two", "pretend"))
             shown = pasted(line(), "y\n", env2); assert "Connected." in shown, shown; other = name.replace("Ubuntu", "Laptop"); echo.until(lambda: [c["title"] for c in echo.page()["connections"] if c["up"] and c["tools"]] == [name, other], "both desks at the Echo")
             both, asked = voice("agents"); tools_ = its_tools(asked); assert [t["name"] for t in lends(asked)] == names and size(asked) < one + 1200, (names, size(asked), one)
             assert tools_["work"]["input_schema"]["properties"]["project"]["enum"] == ["shop", "web"] and tools_["answer"]["input_schema"]["properties"]["at"]["enum"] == [name, other] and "at" not in tools_["agents"]["input_schema"]["properties"], tools_

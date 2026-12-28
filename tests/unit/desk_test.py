@@ -572,7 +572,16 @@ def the_folder_it_is_pasted_in(r):
     asked = []; d.yes = lambda q: asked.append(q) or True; assert d.offered(["claude"], shop)[0] == "shop" and "shop" in asked[0]
 
 
-SCENES = [no_news_of_the_agents, done_is_not_told_but_a_question_is, one_started_by_voice_still_asks, a_wish_that_nobody_can_read, whose_agent_works_there, one_project_alone, an_agent_is_one_entry, who_is_here, another_agent, what_opencode_tells, the_folder_it_is_pasted_in, done_is_of_a_project, a_number_allows, a_task_starts_by_its_number, a_task_for_one_that_works, an_agent_that_went_elsewhere, a_deny_that_comes_too_late, a_worktree_is_its_repository, which_worktree, the_main_folder_is_one_too, names_of_worktrees, one_question_for_all_that_want_the_same, stopped_for_a_reason, what_did_it_say,
+def whether_a_voice_may_choose(r):
+    """connect asks once whether a voice may answer an agent's question window: Enter is no, yes is kept, a new paste does not ask again, and an agent whose window never comes here is no reason to ask"""
+    d = r.desk; asked, path = [], r.at("new.json"); d.print = lambda *a, **k: None; d.speaker = lambda *a, **k: {"isError": False}; d.background = lambda on: ""; d.desk = lambda *a, **k: {"read": True}; d.offered = lambda *a: None
+    def pasted(says, tool="claude"):
+        d.yes = lambda q: asked.append(q) or (says if "choose" in q else True); asked.clear(); os.environ["DESK_CODE"] = "c"
+        d.connect(types.SimpleNamespace(what=["127.0.0.1"], config=path, hooks=[f"{tool}={r.at(tool + '.json')}"], at=r.tmp, wait=0)); return len([q for q in asked if "choose" in q]), json.load(open(path)).get("voice_may_choose")
+    assert pasted(True, "codex") == (0, None) and pasted(False) == (1, False) and pasted(True) == (0, False); os.remove(path); assert pasted(True) == (1, True) and pasted(False) == (0, True)
+
+
+SCENES = [whether_a_voice_may_choose, no_news_of_the_agents, done_is_not_told_but_a_question_is, one_started_by_voice_still_asks, a_wish_that_nobody_can_read, whose_agent_works_there, one_project_alone, an_agent_is_one_entry, who_is_here, another_agent, what_opencode_tells, the_folder_it_is_pasted_in, done_is_of_a_project, a_number_allows, a_task_starts_by_its_number, a_task_for_one_that_works, an_agent_that_went_elsewhere, a_deny_that_comes_too_late, a_worktree_is_its_repository, which_worktree, the_main_folder_is_one_too, names_of_worktrees, one_question_for_all_that_want_the_same, stopped_for_a_reason, what_did_it_say,
           a_task_goes_to_its_folder, a_name_that_becomes_two, each_folder_is_asked_for_alone, names, the_list_of_projects,
           until_when, the_limit_is_over, the_limit_is_over_and_nobody_is_told, the_limit_ended_while_the_computer_slept, how_much_is_left, what_is_left_is_there_at_once, done_though_something_runs, one_that_comes_back_by_the_clock,
           two_desks_on_one_computer, the_keyboard_seen_from_inside_wsl]

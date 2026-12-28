@@ -1144,7 +1144,7 @@ both. The Echo never goes to the computer.
   an agent makes of words is up to it, so its own permission settings are the limit, as they are for all it reads.
 - **The question window of Claude Code or OpenCode** is another matter: it has no mark for who answered, and the agent takes the
   answer as its user's own choice. That can be "yes, delete it", and where your settings ask for nothing else it may be
-  the only thing that is asked. So a voice cannot answer it until you set `voice_may_choose`. Then it picks one of the
+  the only thing that is asked. So a voice cannot answer it until you say yes to that in the setup, or set `voice_may_choose`. Then it picks one of the
   choices that the agent gave, never words of its own, and with a number (only the choices' names are read, not what is written under them): each choice has one, new each time, said
   aloud and given to no AI. A television, or an AI that something it read talked into it, does not have it, and
   three wrong ones end it as above. The Echo says aloud which choice was made. **A guest who hears the numbers can

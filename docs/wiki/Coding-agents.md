@@ -6,7 +6,7 @@ you in the room when it is done or stuck, asks you there, and takes a task from 
 ## Setting it up
 
 1. On the computer where your coding agent runs, open the Echo's page: **AI** > **Coding agents** > **Connect a coding agent…**
-2. Paste the line it shows into a terminal there, and say yes. In the folder of a
+2. Paste the line it shows into a terminal there, and say yes. It asks once whether a voice may [choose](#its-question-window) where an agent asks you to. In the folder of a
    project (a Git repository) it also offers [tasks by voice](#tasks-by-voice) for that project. Just Enter means no.
 3. The Echo says *"Your coding agents can reach you here now."*, and its page shows **Connected** with the computer's name.
 
@@ -144,8 +144,8 @@ Your coding agent may ask before it runs them. To allow just these in Claude Cod
 
 ## Its question window
 
-Claude Code and OpenCode ask with a window of their own, and need no skill for that. To answer it by voice, set `"voice_may_choose": true`
-in [desk.json](#settings). Then the Echo says:
+Claude Code and OpenCode ask with a window of their own, and need no skill for that. The setup asks once whether a voice may answer it. To change that later, set `"voice_may_choose"` to `true` or `false`
+in [desk.json](#settings). With `true` the Echo says:
 
 *"The agent in shop asks: Which database? For Postgres, say: take 21. For SQLite: take 92."*
 
@@ -155,7 +155,7 @@ in [desk.json](#settings). Then the Echo says:
 - One question with two to four choices, short and without code. Several questions at once, several answers to one, and
   a plan stay at the screen.
 
-It is off at first because the agent takes the answer for yours: see [What a voice may do](#what-a-voice-may-do).
+Just Enter means no, because the agent takes the answer for yours: see [What a voice may do](#what-a-voice-may-do).
 
 ## Tasks by voice
 

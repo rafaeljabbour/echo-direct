@@ -177,8 +177,8 @@ def main(fetch_python):
     try:
         log("the line:", line()); shown = pasted(line(), "n\n", env); assert "Nothing was changed." in shown and not Echo.calls and not starts() and json.load(open(at("claude", "settings.json"))) == mine, shown
         yield "pasted, and answered with no: nothing is changed"
-        shown = pasted(line(), "y\n", env); log("what the terminal showed:\n" + shown); c = json.load(open(conf)); s = json.load(open(at("claude", "settings.json")))
-        assert shown.count("[y/N]") == 1 and f"Connected. The Echo's page shows it: {name}." in shown and "has not reached" not in shown and "Traceback" not in shown, shown
+        shown = pasted(line(), "y\n\n", env); log("what the terminal showed:\n" + shown); c = json.load(open(conf)); s = json.load(open(at("claude", "settings.json")))
+        assert shown.count("[y/N]") == 2 and f"Connected. The Echo's page shows it: {name}." in shown and "has not reached" not in shown and "Traceback" not in shown, shown
         assert ("no Python here" in shown) == fetch_python and bytes.fromhex(c["speaker"]["key"]) == Echo.keys[name] and set(c["speaker"]) == {"url", "key", "name"} and Echo.calls[0] == (name, "connect", {"title": name}) and "token" not in c and "listen" not in c, Echo.calls
         assert s["model"] == "m" and s["hooks"]["Stop"][0]["hooks"][0]["args"] == ["-I", os.path.join(own, "desk.py"), "-c", conf, "hook", "claude"] and "pythonw" not in s["hooks"]["Stop"][0]["hooks"][0]["command"] and json.load(open(at("claude", "settings.json.before-desk"))) == mine, s
         assert until(lambda: Echo.tools.get(name) == ["agents", "answer", "reply", "said"], "the Echo reading the desk's tools") and "Your coding agents can reach you here now." in Echo.said and desk({}) == {"read": True}

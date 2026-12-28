@@ -180,6 +180,7 @@ def changed(path):
 #            read: None, or a list of (which limit, percent used, when it starts anew or None); and where its user sees that
 #   edits    how its user lets it change files in a project (a folder) without being asked, to be told, never written by us
 #   needs    why the desk cannot go with the one that is on this computer, or None; without it any will do
+#   chooses  whether the question window it has of its own comes to the desk, so that a voice could answer there
 #   then     what its user has to do once it is installed, or nothing
 
 STOPPED = {"rate_limit": "its limit is reached", "billing_error": "there is no credit left, or a problem with the billing", "authentication_failed": "it has to sign in again", "oauth_org_not_allowed": "it has to sign in again",
@@ -470,7 +471,7 @@ def console():
 
 
 TOOLS = {
-    "claude": {"name": "Claude Code", "program": "claude", "read": hook_read, "answer": hook_answer, "more": hook_more, "argv": claude_argv, "line": claude_line, "widest": lambda: None, "now": (["agents", "--json"], claude_now), "left": (claude_left, claude_limits, "with /usage there"),
+    "claude": {"name": "Claude Code", "program": "claude", "chooses": True, "read": hook_read, "answer": hook_answer, "more": hook_more, "argv": claude_argv, "line": claude_line, "widest": lambda: None, "now": (["agents", "--json"], claude_now), "left": (claude_left, claude_limits, "with /usage there"),
                "edits": lambda folder: f'{{"permissions": {{"allow": ["Edit", "Write"]}}}} in {os.path.join(folder, ".claude", "settings.local.json")}',
                "install": Handlers(lambda: os.path.join(os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude"), "settings.json"),
                                    {"PermissionRequest": lambda: CONF["wait_s"] + 30, "PostToolUse": lambda: 5, "UserPromptSubmit": lambda: 5, "Stop": lambda: 10, "StopFailure": lambda: 5, "Interrupt": lambda: 3, "SessionEnd": lambda: 3},
@@ -483,7 +484,7 @@ TOOLS = {
                                   {"PermissionRequest": lambda: CONF["wait_s"] + 30, "UserPromptSubmit": lambda: 5, "Stop": lambda: 10, "Interrupt": lambda: 3, "SessionEnd": lambda: 3},
                                   lambda seconds: {"type": "command", "command": f'"{console()}" -I "{ME}" -c "{CONF["file"]}" hook codex', "timeout": seconds},
                                   lambda h: re.search(r'desk\.py" -c ".*" hook codex$', str(h.get("command", ""))))},
-    "opencode": {"name": "OpenCode", "program": "opencode", "read": opencode_read, "answer": lambda decision, j: {} if decision is None else {"choice": decision} if isinstance(decision, int) else {"allow": decision == "allow"}, "more": lambda words: {"more": words}, "widest": lambda: None, "needs": opencode_needs,
+    "opencode": {"name": "OpenCode", "program": "opencode", "chooses": True, "read": opencode_read, "answer": lambda decision, j: {} if decision is None else {"choice": decision} if isinstance(decision, int) else {"allow": decision == "allow"}, "more": lambda words: {"more": words}, "widest": lambda: None, "needs": opencode_needs,
                  "install": OwnFile(lambda: os.path.join(os.environ.get("OPENCODE_CONFIG_DIR") or os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "opencode"), "plugins", "echo-desk.js"),
                                     lambda: OPENCODE.replace("%s", json.dumps([console(), "-I", ME, "-c", CONF["file"], "hook", "opencode"]), 1))},
 }
@@ -1916,6 +1917,12 @@ def offered(tools, folder):
     return project_in(root, tasks(tools)[0]) if yes(f"Tasks by voice for {project_of(root)}? [y/N] ") else None
 
 
+def may_choose():
+    """Whether a voice may answer where an agent asks its user to choose (asks): asked once, and what is answered stays in the settings"""
+    print("\nSometimes an agent asks you to choose: \"Which database?\" The Echo can read out the choices, each with a number, and you say yours.\nThen anyone in the room can choose for you. A choice can also be \"yes, delete it\", and the agent takes it for yours.")
+    return yes("May a voice in the room choose? [y/N] ")
+
+
 def connect(args):
     """All of the setup, from the line that the Echo's page gives: what changes is shown, asked for once, and done"""
     at, code = (args.what + [os.environ.pop("DESK_CODE", ""), ""])[:2]; source = re.sub(r"/[^/]*$", "", os.environ.pop("DESK_SOURCE", "")); at = re.sub(r"^\w+://|/.*$", "", at); at = at if ":" in at else at + ":28931"
@@ -1937,6 +1944,7 @@ def connect(args):
     print(f"  A small program, the desk, runs without a window and starts with the computer. It lies in {os.path.dirname(path)}")
     files = {tool: (file, planned(tool, file, True)) for tool, file in here.items()}
     if not yes("\nGo on? [y/N] "): sys.exit("\nNothing was changed.")
+    if "voice_may_choose" not in conf and any(TOOLS[t].get("chooses") for t in files): conf["voice_may_choose"] = may_choose()
     mine_ = None if conf["projects"] else offered(files, args.at)
     try:                                                    # the key: made of the code and of what this request alone has, here and at the Echo.  It is not sent
         mine = secrets.token_hex(16); told = speaker("connect", {"title": name}, key_of(code), nonce=mine)

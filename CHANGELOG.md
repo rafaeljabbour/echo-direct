@@ -5,6 +5,7 @@ What changed for people using the Echo, newest first. Details and measurements a
 ## 2026-12-28 — You hear what your coding agent really does
 
 - **The README, the wiki and the setup now lead with what always comes**: that an agent is done, that it stopped and why, and "what did it do?". Claude Code starts in auto mode since 2.1.283 and hardly asks before a command, so "wants to run npm test" comes last. [What still asks, and how to be asked](docs/wiki/Coding-agents.md#claude-code).
+- **The setup asks whether a voice may choose where an agent asks you to**, such as "Postgres or SQLite?". Just Enter means no: whoever is in the room could choose then. It is asked once. If your computer is connected already, a new line asks it, or [change it by hand](docs/wiki/Coding-agents.md#its-question-window).
 
 ## 2026-12-28 — The way ends at your coding agents, not at "why is the sky blue?"
 

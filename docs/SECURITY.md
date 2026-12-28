@@ -1118,6 +1118,11 @@ both. The Echo never goes to the computer.
 - **A voice** can allow only a command on your own list, once, and start a task only in a project you named, each
   with a number that the Echo said aloud a moment before. That number is never given to an AI, so nothing an AI
   read can allow or start anything. Three wrong numbers end it for ten minutes. Whoever hears the number can say it.
+- **What a task by voice may do.** The agent starts with your own permission settings: what would ask at a screen is refused, but for a command on your list. It gets more only in a project
+  where you said yes to that, which is asked once for each and is no by default: then Claude Code starts with `--permission-mode auto`. It changes files in the project without asking, an AI of
+  Claude Code checks commands and the rest, and it may push with git. **So whoever is in the room and hears the number can have files changed and commands run there**, and so can somebody who
+  controls the Echo. That check can be wrong. Where auto mode is turned off or the model has none, Claude Code starts in the mode that asks (tried with 2.1.358), never in a wider one.
+  Its `bypassPermissions` is forbidden to every task by voice, whatever your settings say. Until 28 December 2026 no task got more than your settings.
 - **A task for an agent that works already** reaches that agent when it stops, also one that you started at your screen: before
   28 December 2026 a voice could not add to that one. The same number starts it, only in a project you named and while tasks by voice are on. The agent
   is told that the words were spoken in the room. It has the permissions that this session has, and those can be wider than the ones a task by voice starts
@@ -1143,7 +1148,7 @@ both. The Echo never goes to the computer.
   question stands. The words go to that agent alone, marked as said by somebody in the room and as no permission.
   They cannot allow a command, start a task or change a setting: the desk keeps them apart from what waits for a
   number. An AI that something it read talked into it could pass on words of its own while a question stands. What
-  an agent makes of words is up to it, so its own permission settings are the limit, as they are for all it reads.
+  an agent makes of words is up to it, so its own permission settings and mode are the limit, as they are for all it reads.
 - **The question window of Claude Code or OpenCode** is another matter: it has no mark for who answered, and the agent takes the
   answer as its user's own choice. That can be "yes, delete it", and where your settings ask for nothing else it may be
   the only thing that is asked. So a voice cannot answer it until you say yes to that in the setup, or set `voice_may_choose`. Then it picks one of the

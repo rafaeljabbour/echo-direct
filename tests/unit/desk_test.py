@@ -16,7 +16,7 @@ if "/usage" in sys.argv:
     while os.path.exists(os.path.join(here, "takes-long")): time.sleep(0.05)
     print(open(os.path.join(here, "usage.json")).read()); sys.exit()
 task = sys.stdin.read(); json.dump({"cwd": os.getcwd(), "args": sys.argv[1:], "task": task}, open(os.path.join(here, "started.new"), "w")); os.replace(os.path.join(here, "started.new"), os.path.join(here, "started.json"))
-print(json.dumps({"type": "system", "subtype": "init", "session_id": "voice", "permissionMode": "default"}), flush=True)
+print(json.dumps({"type": "system", "subtype": "init", "session_id": "voice", "permissionMode": "auto" if "auto" in sys.argv and not os.path.exists(os.path.join(here, "no-auto")) else "default"}), flush=True)
 while "slowly" in task: time.sleep(0.1)
 print(json.dumps({"type": "result", "result": "It is fixed.", "is_error": False}))
 """
@@ -109,7 +109,7 @@ def a_number_allows(r):
 
 def a_task_starts_by_its_number(r):
     """a task is said back and starts with its number, in its project's folder and the session that rests there; "deny" forgets it"""
-    shop = r.folder("shop"); r.settings(shop); r.begins("a", shop); r.stops("a", shop); r.says("work", project="Shop", task="fix the test"); n = r.number("For the agent in shop, I understood: fix the test. Say: start")
+    shop = r.folder("shop"); r.settings(shop); r.begins("a", shop); r.stops("a", shop); r.says("work", project="Shop", task="fix the test"); n = r.number("For the agent in shop, I understood: fix the test. It changes files only if your settings let it. Say: start")
     assert r.says("answer", decision="deny")[0].startswith("Forgotten") and r.says("answer", decision="allow", number=n)[1]; r.said.clear()
     r.says("work", project="shop", task="fix the test"); assert r.says("answer", decision="allow", number=r.number("I understood"))[0].startswith("Started: the agent in shop"); its = r.started()
     assert os.path.realpath(its["cwd"]) == os.path.realpath(shop) and its["args"][-2:] == ["--resume", "a"] and its["task"] == "fix the test", its; r.hears("The agent in shop is done.")
@@ -249,13 +249,41 @@ def names(r):
 def the_list_of_projects(r):
     """`desk work` keeps two folders of one name, each once, beside a list that was there; a link to a folder is that folder"""
     client, server, blog = r.folder("client", "app"), r.folder("server", "app"), r.folder("blog"); r.settings({"app": client, "weblog": blog}, hooks={"claude": {}})
-    work = lambda *a: subprocess.run([sys.executable, os.path.join(ROOT, "desk", "desk.py"), "-c", r.at("desk.json"), "work", *a], capture_output=True, text=True, timeout=30); out = work(server); its = lambda: {n: p["path"] for n, p in json.load(open(r.at("desk.json")))["projects"].items()}
+    work = lambda *a: subprocess.run([sys.executable, os.path.join(ROOT, "desk", "desk.py"), "-c", r.at("desk.json"), "work", *a], input="", capture_output=True, text=True, timeout=30); out = work(server); its = lambda: {n: p["path"] for n, p in json.load(open(r.at("desk.json")))["projects"].items()}
     assert its() == {"app": client, "weblog": blog, "server app": server} and f"client app: {client}" in out.stdout and f"server app: {server}" in out.stdout and f"weblog: {blog}" in out.stdout, (its(), out)
     work(server, blog, client); assert len(its()) == 3, its()
     r.desk.load(r.at("desk.json")); r.begins("b", os.path.join(blog, "src")); r.stops("b", os.path.join(blog, "src")); r.hears("The agent in weblog is done.")
     try: os.symlink(blog, r.at("link"))
     except OSError: return                                  # (Windows asks for a right of its own for that)
     r.said.clear(); r.begins("b", r.at("link")); r.stops("b", r.at("link")); r.hears("The agent in weblog is done.")
+
+
+def a_task_that_may_work_without_asking(r):
+    """only a clear yes for its project starts a task in Claude Code's auto mode, a new one and one that goes on; else the room hears what holds before it starts, and after a yes that Claude Code did not take"""
+    shop = r.folder("shop"); wide = ["--permission-mode", "auto"]
+    def task(**kept):
+        """What the room hears before, what the agent is started with, and what the room hears then.  KEPT: what stands with the project"""
+        r.settings(projects={"shop": {"path": shop, "tool": "claude", **kept}}, work=True); r.said.clear(); r.says("work", project="shop", task="fix the test"); before = r.hears("I understood"); r.says("answer", decision="allow", number=r.number("I understood"))
+        args = r.started()["args"]; assert "bypassPermissions" not in args and json.load(open(args[args.index("--settings") + 1])) == {"permissions": {"disableBypassPermissionsMode": "disable"}}; return before, args, r.hears("is done")
+    narrow = "fix the test. It changes files only if your settings let it. Say: start"
+    for kept in {}, {"auto_mode": False}, {"auto_mode": "no"}: before, args, after = task(**kept); assert narrow in before and "--permission-mode" not in args and after == "The agent in shop is done.", (kept, before, args, after)
+    before, args, after = task(auto_mode=True); assert "fix the test. Say: start" in before and args[-4:] == ["--resume", "voice", *wide] and after == "The agent in shop is done.", (before, args, after)
+    r.desk.Project.of(shop).goes_on = None; _, args, _ = task(auto_mode=True); assert args[-2:] == wide and "--resume" not in args, args
+    open(r.at("no-auto"), "w").close(); assert task(auto_mode=True)[2] == "The agent in shop is done. It was not in its auto mode, so it could change files only if your settings let it."
+    r.settings(projects={"shop": {"path": shop, "tool": "codex", "auto_mode": True}}, work=True); r.said.clear(); r.says("work", project="shop", task="fix the test"); assert narrow in r.hears("I understood")      # (a tool without such a mode)
+
+
+def whether_a_task_may_work_without_asking(r):
+    """`desk work` and connect ask once for each project whether tasks may change files there: Enter is no, nobody there is no answer, and the same command changes it"""
+    d, shop, blog = r.desk, r.folder("shop"), r.folder("blog"); r.settings(shop, hooks={"claude": {}, "codex": {}}); kept = lambda: {n: p.get("auto_mode") for n, p in json.load(open(r.at("desk.json")))["projects"].items()}
+    def work(*a, says=""): return subprocess.run([sys.executable, os.path.join(ROOT, "desk", "desk.py"), "-c", r.at("desk.json"), "work", *a], input=says, capture_output=True, text=True, timeout=30).stdout
+    ask = "May tasks by voice change files in shop without asking? [y/N]"; out = work(shop); assert ask in out and "Whoever is in the room and hears the number can start that." in out and kept() == {"shop": None}, out      # (in the list already, from before there was the question)
+    assert ask in work(shop, says="\n") and kept() == {"shop": False} and ask not in work(shop, says="y\n") and kept() == {"shop": False}
+    out = work(shop, "--auto-mode", "yes"); assert ask not in out and "shop, without asking (auto mode)" in out and "--auto-mode no" in out and kept() == {"shop": True}, out; work(shop); assert kept() == {"shop": True}
+    work(shop, "--auto-mode", "no"); assert kept() == {"shop": False}; out = work("--tool", "claude", shop, blog, says="y\n"); assert "in blog without" in out and ask not in out and kept() == {"shop": False, "blog": True}, out
+    lib = r.folder("lib"); assert "May tasks" not in work("--tool", "codex", lib) and work("--tool", "codex", lib, "--auto-mode", "yes") == "" and kept()["lib"] is None
+    d.print = lambda *a, **k: None
+    for says, its in (True, {"auto_mode": True}), (False, {"auto_mode": False}), (None, {}): d.yes = lambda q: says if "without asking" in q else True; assert d.offered(["claude"], shop) == ("shop", {"path": shop, "tool": "claude", **its})
 
 
 def about(d, seconds): return -61 <= d.total_seconds() - seconds <= 0
@@ -603,7 +631,7 @@ def codex_has_its_own_reviewer(r):
     finally: os.path.isfile = isfile
 
 
-SCENES = [codex_has_its_own_reviewer, whether_a_voice_may_choose, no_news_of_the_agents, done_is_not_told_but_a_question_is, one_started_by_voice_still_asks, a_wish_that_nobody_can_read, whose_agent_works_there, one_project_alone, an_agent_is_one_entry, who_is_here, another_agent, what_opencode_tells, the_folder_it_is_pasted_in, done_is_of_a_project, a_number_allows, a_task_starts_by_its_number, a_task_for_one_that_works, an_agent_that_went_elsewhere, a_deny_that_comes_too_late, a_worktree_is_its_repository, which_worktree, the_main_folder_is_one_too, names_of_worktrees, one_question_for_all_that_want_the_same, stopped_for_a_reason, what_did_it_say,
+SCENES = [a_task_that_may_work_without_asking, whether_a_task_may_work_without_asking, codex_has_its_own_reviewer, whether_a_voice_may_choose, no_news_of_the_agents, done_is_not_told_but_a_question_is, one_started_by_voice_still_asks, a_wish_that_nobody_can_read, whose_agent_works_there, one_project_alone, an_agent_is_one_entry, who_is_here, another_agent, what_opencode_tells, the_folder_it_is_pasted_in, done_is_of_a_project, a_number_allows, a_task_starts_by_its_number, a_task_for_one_that_works, an_agent_that_went_elsewhere, a_deny_that_comes_too_late, a_worktree_is_its_repository, which_worktree, the_main_folder_is_one_too, names_of_worktrees, one_question_for_all_that_want_the_same, stopped_for_a_reason, what_did_it_say,
           a_task_goes_to_its_folder, a_name_that_becomes_two, each_folder_is_asked_for_alone, names, the_list_of_projects,
           until_when, the_limit_is_over, the_limit_is_over_and_nobody_is_told, the_limit_ended_while_the_computer_slept, how_much_is_left, what_is_left_is_there_at_once, done_though_something_runs, one_that_comes_back_by_the_clock,
           two_desks_on_one_computer, the_keyboard_seen_from_inside_wsl]

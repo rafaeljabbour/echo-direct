@@ -14,7 +14,8 @@ and starts with the computer.  After that, with `desk` in ~/.echo-desk:
 
     desk say "..."  for an agent: the Echo says it.  0: said
     desk ask "..." [choice ...]     for an agent: the Echo asks it, and the answer's words are printed.  0: answered.  The other codes: OUTCOMES
-    desk work DIR   lets a voice hand tasks to the agent of that project (off until then); "work off" ends it
+    desk work DIR   lets a voice hand tasks to the agent of that project (off until then); "work off" ends it.  Asks once whether such a task may
+                    work there without asking, too; --auto-mode yes or no changes that
     desk remove     takes all of it off this computer again
 
 It keeps itself at the version of the Echo, which says with its answers which release it is and the checksum of that release's desk.py: renew.
@@ -24,8 +25,8 @@ The speaker knows no coding tool, and desk knows of the speaker only its tool "s
 A voice has no name on it.  So nothing is allowed and no task starts without the number that the speaker said aloud a moment before:
 it is made anew each time and no AI is ever given it, so neither a text that an AI read nor a TV in the next room has it.  What a voice may allow is the
 user's own short list (voice_may_allow), matched against the whole command.  A task goes only to a project the user listed, said back
-first, and the agent then runs with the user's own permission settings: desk passes nothing that widens them, and forbids the mode that
-asks nothing.  Where an agent works there already, the task is that one's, when it stops: no second one is started beside it by itself (work).
+first, and the agent then runs with the user's own permission settings.  Desk passes one thing that widens them, only for a project where
+the user said yes to it: the tool's own mode that works without asking and has a check of its own (TOOLS, auto).  The mode that asks and checks nothing is forbidden.  Where an agent works there already, the task is that one's, when it stops: no second one is started beside it by itself (work).
 What an agent wrote never goes to the speaker's AI: the speaker reads a sentence or two of it aloud itself.  The answer to
 `desk ask` needs no number, for it is words to that agent and nothing else: it never touches what waits to be allowed or started (reply_to).
 A choice in the coding tool's own question window does need one: the agent takes it for its user's own (asks, voice_may_choose).
@@ -173,6 +174,8 @@ def changed(path):
 #   more     what its hook answers when its turn is over, so that it goes on with these words instead of stopping
 #   argv     where a voice can start it with a task (then also line and edits): its documented way without a screen: a new session, or one that goes on.  The task comes on standard input, never on the command line
 #   line     one line of what it prints then: the session, whether it would ask nothing ("unasked"), its last words, whether it failed, how often it was refused
+#   auto     where it has a mode that works without asking and is checked by the tool itself: what starts a task in it, new or going on, and what its user has to know before
+#            saying yes to that for a project ("auto_mode" there).  Then line says whether it was in it ("auto"), where that was wanted
 #   widest   why a task may not start as its settings are, or None
 #   now      its own list of its sessions, where it has one: what the program is started with for it, and how one session of it is read: a state of STATES, and what is
 #            waited for.  Without one, what the hooks told has to do (sessions_now)
@@ -246,7 +249,9 @@ def hook_more(words):
 
 def claude_line(j, run):
     """claude -p --output-format stream-json (code.claude.com/docs/en/headless)"""
-    if j.get("type") == "system" and j.get("subtype") == "init": run["session"], run["unasked"] = j.get("session_id"), j.get("permissionMode") == "bypassPermissions"
+    if j.get("type") == "system" and j.get("subtype") == "init":
+        run["session"], run["unasked"] = j.get("session_id"), j.get("permissionMode") == "bypassPermissions"
+        if run["auto"] is not None: run["auto"] = j.get("permissionMode") == "auto"      # (where it is turned off, or the model has none, it starts in "default" and says so only here.  Tried, 2.1.358)
     if j.get("type") == "result": run["said"], run["error"], run["refused"] = j.get("result") or "", bool(j.get("is_error")), len(j.get("permission_denials") or [])
 
 
@@ -490,7 +495,9 @@ def console():
 
 
 TOOLS = {
-    "claude": {"name": "Claude Code", "program": "claude", "chooses": True, "read": hook_read, "answer": hook_answer, "more": hook_more, "argv": claude_argv, "line": claude_line, "widest": lambda: None, "now": (["agents", "--json"], claude_now), "left": (claude_left, claude_limits, "with /usage there"),
+    "claude": {"name": "Claude Code", "program": "claude", "chooses": True, "read": hook_read, "answer": hook_answer, "more": hook_more, "argv": claude_argv, "line": claude_line, "widest": lambda: None,
+               "auto": (["--permission-mode", "auto"], "In its auto mode, Claude Code changes files in the project by itself. Another AI checks the rest, such as commands. It may also push with git."),
+               "now": (["agents", "--json"], claude_now), "left": (claude_left, claude_limits, "with /usage there"),
                "edits": lambda folder: f'{{"permissions": {{"allow": ["Edit", "Write"]}}}} in {os.path.join(folder, ".claude", "settings.local.json")}',
                "install": Handlers(lambda: os.path.join(os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude"), "settings.json"),
                                    {"PermissionRequest": lambda: CONF["wait_s"] + 30, "PostToolUse": lambda: 5, "UserPromptSubmit": lambda: 5, "Stop": lambda: 10, "StopFailure": lambda: 5, "Interrupt": lambda: 3, "SessionEnd": lambda: 3},
@@ -1328,14 +1335,19 @@ def glance():
 
 # ---------------------------------------------------------------- work by voice
 
+def auto(p):
+    """What starts the agent of P, a project of the settings, in the mode that works without asking: nothing, unless its user said yes to that and the tool has one"""
+    return TOOLS[p["tool"]]["auto"][0] if p.get("auto_mode") is True and "auto" in TOOLS[p["tool"]] else []
+
+
 def start(project, task, session):
     """The agent of PROJECT gets TASK, in its own way without a screen.  Why not, or None"""
     p = CONF["projects"][project]; tool = TOOLS[p["tool"]]; why = tool["widest"]()
     if why: return why
     try:
-        proc = without_screen(p["tool"], tool["argv"](session), project.folder, stdin=subprocess.PIPE)
+        proc = without_screen(p["tool"], tool["argv"](session) + auto(p), project.folder, stdin=subprocess.PIPE)
     except OSError as e: log(f"could not start the agent in {project}: {e}"); return "its program could not be started on the computer"
-    run = project.run = {"project": project, "tool": p["tool"], "proc": proc, "session": session, "since": time.strftime("%H:%M"), "said": "", "error": False, "refused": 0, "stopped": False}
+    run = project.run = {"project": project, "tool": p["tool"], "proc": proc, "session": session, "since": time.strftime("%H:%M"), "said": "", "error": False, "refused": 0, "stopped": False, "auto": False if auto(p) else None}      # (auto: whether it is in that mode, where it shall be)
     project.goes_on = None
     try: proc.stdin.write(task); proc.stdin.close()
     except OSError: pass
@@ -1358,7 +1370,8 @@ def follow(run):
     log(f"ended: {project}, {'stopped' if run['stopped'] else 'an error' if bad else 'done'}, refused {run['refused']}")
     with lock: w = project.kept.pop(run["session"], None)
     if w: not_given(w, "it was stopped" if run["stopped"] else "it had ended")
-    if not run["stopped"] and wanted(project.tree(), bad): say(f"The agent in {project} {'stopped with an error' if bad else 'is done'}." + ("" if bad else in_short(run["said"])) + (f" It was refused {run['refused']} {'thing' if run['refused'] == 1 else 'things'} that nobody could allow by voice." if run["refused"] else ""))
+    if not run["stopped"] and wanted(project.tree(), bad): say(f"The agent in {project} {'stopped with an error' if bad else 'is done'}." + ("" if bad else in_short(run["said"])) + (f" It was refused {run['refused']} {'thing' if run['refused'] == 1 else 'things'} that nobody could allow by voice." if run["refused"] else "")
+                                                           + (" It was not in its auto mode, so it could change files only if your settings let it." if run["auto"] is False else ""))
 
 
 def halt(run):
@@ -1560,13 +1573,14 @@ def work(a):
             if not run and not its: return f"An agent works in {place(tree, at)} that cannot be told anything: it was started before this computer was connected. The user can wait, start it anew, or ask for a new agent beside it (fresh).", True
             why = its and asks_nothing(its.tool, its.unasked)
             if why: return f"The {agent} can be told nothing by voice: {why}.", True
+        narrow = "" if to or auto(CONF["projects"][project]) else " It changes files only if your settings let it."      # (one that works already has what its session has)
         there = {*project.working()}; session, tool = project.goes_on or (None, None)
         if fresh or tool != CONF["projects"][project]["tool"]: session = None
         w = project.task = {"kind": "task", "project": project, "tree": tree, "only_there": named or len(at) > 1, "name": place(tree, at) if to else str(project), "task": task, "session": session, "to": to, "there": there, "since": time.time(), "until": time.time() + CONF["wait_s"], "numbers": []}
     [number] = numbers_for(w)
     log(f"a task for {project}: {len(task)} letters, said back")
     whom = f"When the {agent} stops, it gets" if to else f"For {'the' if session else 'one more' if n else 'a new'} agent in {project}, I understood"
-    if say(f"{whom}: {task}{'' if task[-1] in '.!?' else '.'} Say: start {number}, or forget it."):
+    if say(f"{whom}: {task}{'' if task[-1] in '.!?' else '.'}{narrow} Say: start {number}, or forget it."):
         w["aloud"] = time.time()
         return "The speaker itself now says aloud what it understood, and a number. Nothing has started. When the user says the number, use answer with allow and that number. Do not repeat the task, and do not guess a number.", False
     with lock: project.task = None if project.task is w else project.task
@@ -1911,9 +1925,9 @@ def tools_here(args):
 
 
 def yes(question):
-    """The one question before anything changes.  Nobody at the keyboard: no"""
+    """The one question before anything changes.  Nobody at the keyboard: no, but nobody has answered: None"""
     try: return input(question).strip().lower().startswith("y")
-    except EOFError: return False
+    except EOFError: return None
 
 
 def project_in(folder, tool, listed={}):
@@ -1927,8 +1941,22 @@ def project_in(folder, tool, listed={}):
 
 def edits(p):
     """What its user has to know of a project that a voice may hand tasks to"""
-    if not tasks([p["tool"]]): return f"  {TOOLS[p['tool']]['name']} cannot be started by voice. While its agent works there, a voice can hand it a task, which it gets when it stops."
-    return f"  An agent started by voice changes files only if your own settings let it. For {TOOLS[p['tool']]['name']}: {TOOLS[p['tool']]['edits'](p['path'])}"
+    tool = TOOLS[p["tool"]]; change = f'{os.path.join(os.path.dirname(CONF["file"]), "desk")} work "{p["path"]}" --auto-mode '
+    if not tasks([p["tool"]]): return f"  {tool['name']} cannot be started by voice. While its agent works there, a voice can hand it a task, which it gets when it stops."
+    if auto(p): return f"  An agent started by voice changes files there without asking, in {tool['name']}'s auto mode. To end that:  {change}no"
+    return f"  An agent started by voice changes files only if your own settings let it. For {tool['name']}: {tool['edits'](p['path'])}" + (f"\n  Or let it work without asking, in its auto mode:  {change}yes" if "auto" in tool else "")
+
+
+def may_work_unasked(project, tool):
+    """Whether a task by voice may work in PROJECT without asking, as far as TOOL has a mode for that: True, False, or None, when nobody answered or it has none"""
+    if "auto" not in TOOLS[tool]: return None
+    print(f"\nA task by voice changes files in {project} only if your own settings let it, unless you say yes here.\n{TOOLS[tool]['auto'][1]}\nWhoever is in the room and hears the number can start that.")
+    return yes(f"May tasks by voice change files in {project} without asking? [y/N] ")
+
+
+def kept_of(p, may):
+    """P, as a project stands in the settings, with the answer to that question.  None: it stays open"""
+    return p if may is None else {**p, "auto_mode": may}
 
 
 def offered(tools, folder):
@@ -1936,7 +1964,8 @@ def offered(tools, folder):
     root, _ = root_of(folder)
     if not tasks(tools) or not os.path.exists(os.path.join(root, ".git")) or plain(os.path.realpath(root)) == plain(os.path.realpath(os.path.expanduser("~"))) or not re.match(r"[A-Za-z0-9]", project_of(root).last): return None
     print(f"\nYou are in the project {project_of(root)}. A voice can hand tasks to the agent there, if you want: said back first, and started only with a number that the Echo says.\nWhoever is in the room can do that.")
-    return project_in(root, tasks(tools)[0]) if yes(f"Tasks by voice for {project_of(root)}? [y/N] ") else None
+    if not yes(f"Tasks by voice for {project_of(root)}? [y/N] "): return None
+    name, p = project_in(root, tasks(tools)[0]); return name, kept_of(p, may_work_unasked(project_of(root), p["tool"]))
 
 
 def may_choose():
@@ -1966,7 +1995,7 @@ def connect(args):
     print(f"  A small program, the desk, runs without a window and starts with the computer. It lies in {os.path.dirname(path)}")
     files = {tool: (file, planned(tool, file, True)) for tool, file in here.items()}
     if not yes("\nGo on? [y/N] "): sys.exit("\nNothing was changed.")
-    if "voice_may_choose" not in conf and any(TOOLS[t].get("chooses") for t in files): conf["voice_may_choose"] = may_choose()
+    if "voice_may_choose" not in conf and any(TOOLS[t].get("chooses") for t in files): conf["voice_may_choose"] = bool(may_choose())
     mine_ = None if conf["projects"] else offered(files, args.at)
     try:                                                    # the key: made of the code and of what this request alone has, here and at the Echo.  It is not sent
         mine = secrets.token_hex(16); told = speaker("connect", {"title": name}, key_of(code), nonce=mine)
@@ -2026,14 +2055,22 @@ def its_agent(args):
 
 
 def work_setting(args):
-    """Which projects a voice may hand tasks to: folders are added and it is on; "off" switches it off; nothing shows it"""
+    """Which projects a voice may hand tasks to: folders are added and it is on; "off" switches it off; nothing shows it.
+    Whether they may work without asking there is asked once for each, and --auto-mode says it at once"""
     load(args.config); of = lambda folder: Project.of(os.path.abspath(folder)); there = {} if args.tool else {p: its["tool"] for p, its in CONF["projects"].items()}      # (one that is listed already keeps its own)
     tool = its_agent(args) if any(of(f) not in there for f in args.what if f != "off") else None      # (asked before the settings are held)
+    folders = {of(f): f for f in args.what if f != "off"}; may = {}
+    if args.auto_mode and not folders: sys.exit("desk: --auto-mode goes with a project's folder")
+    for project, folder in folders.items():
+        its = there.get(project, tool); project_in(folder, its)      # (or it ends here, before anything is asked)
+        if args.auto_mode and "auto" not in TOOLS[its]: sys.exit(f"desk: {TOOLS[its]['name']} has no auto mode that the desk can use")
+        may[project] = args.auto_mode == "yes" if args.auto_mode else None if "auto_mode" in CONF["projects"].get(project, {}) else may_work_unasked(project, its)
     with changed(args.config) if args.what else contextlib.nullcontext() as conf:      # (the desk reads it anew, and tells the Echo: stay, tell)
         for folder in args.what:
             if folder == "off": conf["work"] = False; continue
-            its = conf.setdefault("projects", {}); name, p = project_in(folder, there.get(of(folder), tool), its); its[name] = p; conf["work"] = True
-    load(args.config); print(f"Work by voice is {'on' if CONF['work'] and CONF['projects'] else 'off'}." + "".join(f"\n  {project}: {its['path']}" for project, its in CONF["projects"].items()))
+            its = conf.setdefault("projects", {}); name, p = project_in(folder, there.get(of(folder), tool), its)
+            p = its[name] = kept_of({**(its[name] if isinstance(its.get(name), dict) else {}), **p}, may[of(folder)]); conf["work"] = True
+    load(args.config); print(f"Work by voice is {'on' if CONF['work'] and CONF['projects'] else 'off'}." + "".join(f"\n  {project}: {its['path']}{', without asking (auto mode)' if auto(its) else ''}" for project, its in CONF["projects"].items()))
     if args.what and args.what[-1] != "off": print(edits(p))
 
 
@@ -2056,6 +2093,7 @@ if __name__ == "__main__":
     ap.add_argument("what", nargs="*", help="connect: the Echo's address, with the code of its page in DESK_CODE, where nobody else on this computer can read it. say: a sentence. ask: a question, and choices. work: the folders of projects, or off")
     ap.add_argument("--hooks", action="append", default=[], metavar="TOOL=FILE", help="connect, remove: another settings file for a tool's hooks, such as one project's")
     ap.add_argument("--tool", choices=list(TOOLS), help="work: whose agent works there (default: the one that is connected here)")
+    ap.add_argument("--auto-mode", choices=["yes", "no"], help="work: whether tasks by voice may change files in these folders without asking, in the auto mode of the coding tool (default: asked once for each)")
     ap.add_argument("--wait", type=int, metavar="SECONDS", help="ask: how long an answer is waited for (default: wait_s of the settings)")
     args = ap.parse_intermixed_args(); args.config, args.at = os.path.abspath(args.config), os.getcwd(); args.hooks = ["=".join([tool, os.path.abspath(file)]) for tool, _, file in (h.partition("=") for h in args.hooks)]
     if args.command in ("connect", "remove"): os.chdir(os.path.dirname(ME))      # (Windows starts what it finds in the folder it is in before what is on the PATH, and the line is pasted in a project)

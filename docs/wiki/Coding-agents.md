@@ -172,12 +172,26 @@ names.
 one you mean. That also goes for a folder you did not name, once an agent works there, and for two worktrees with the same name. For a name of your own, change it under `projects` in
 [desk.json](#settings).
 
-- **The agent runs with your own permission settings, and never with more.** What they allow without asking, it does. A
-  command on [your list](#settings) is asked for in the room. Anything else is refused, and the Echo tells you so at the end.
-- **So it changes files only if your settings let it.** For Claude Code that is, for example,
+- **The agent runs with your own permission settings, and with more only where you said yes to [auto mode](#may-it-change-files-without-asking).** What
+  they allow without asking, it does. A command on [your list](#settings) is asked for in the room. Anything else is refused, and the Echo tells you so at the end.
+- **So without that yes it changes files only if your settings let it**, and the Echo says so before it starts. For Claude Code that is, for example,
   `{"permissions": {"allow": ["Edit", "Write"]}}` in the project's `.claude/settings.local.json`. For Codex, by its
   documentation, it is `sandbox_mode = "workspace-write"` in its `config.toml`; without it Codex only reads.
 - It goes on where the project's agent was. Say "anew" for a new one. One task for each project at a time.
+
+### May it change files without asking?
+
+For Claude Code, the setup and `desk work` ask this once for each project. Just Enter means no. With a yes, a task by voice runs in Claude Code's
+[auto mode](https://code.claude.com/docs/en/permission-modes), as an agent at your screen usually does:
+
+- **It changes files in the project by itself.** Another AI checks the rest, such as commands, and refuses what it finds dangerous. It may also push with git.
+- **Whoever is in the room and hears the number can start that.** Say yes only where you could live with what a guest asks for.
+- **To change it:** `~/.echo-desk/desk work ~/code/shop --auto-mode no`, or `yes`. Or set `"auto_mode"` to `true` or `false` in that project's part of [desk.json](#settings).
+  A project you listed before 28 December 2026 counts as no. `desk work` with its folder asks you.
+- **Where Claude Code does not start in auto mode**, it asks as usual, and nobody is there to answer. That is so where your organization turned it off or the
+  model has none. It never gets more instead, and the Echo says at the end: *"It was not in its auto mode, so it could change files only if your settings let it."*
+- **A Claude Code from before there was auto mode** stops with an error at once. Update it, or say no.
+- **Not for Codex or OpenCode.**
 
 ### A task for an agent that works
 
@@ -214,7 +228,7 @@ A voice has no name on it: a guest, a child or the television can say "allow". S
 - **Only your Echo can ask the computer for anything.** The two share a key from the moment you paste the line. It
   is never sent, and the computer drops every answer that does not prove it. On a laptop in another network nothing
   happens, and at home it is there again within a minute.
-- **Whoever hears the number can say it.** Keep your permission settings narrow, and switch tasks by voice off when you
+- **Whoever hears the number can say it.** Keep your permission settings narrow, say yes to auto mode only where that is fine, and switch tasks by voice off when you
   have guests.
 
 How it is protected, and what leaves the house: [Security](../SECURITY.md#coding-agents).
@@ -246,7 +260,7 @@ VS Code: another AI checks what it does, instead of you. So what you mostly hear
   It is told to ask you fewer questions, too.
 - **You want to be asked before it runs a command?** Start it with `claude --permission-mode default`, or press Shift+Tab in it. Then you hear "wants to run npm test".
 - **You set another mode yourself?** That one stays.
-- **An agent started by voice** is not in auto mode unless your settings say so: see [Tasks by voice](#tasks-by-voice).
+- **An agent started by voice** is in auto mode only if you said yes to that for its project, or your own settings start it so: see [Tasks by voice](#tasks-by-voice).
 
 ## OpenCode
 
@@ -292,7 +306,7 @@ a task while it works, let it ask before it runs a command. In `~/.config/openco
 - **A project has a longer name than before**, such as "client app". The desk knows of another folder called `app`: see [Tasks by voice](#tasks-by-voice).
 - **The Echo says that the number is wrong.** Say it again as you heard it. After the third wrong one, answer at your
   screen, or wait ten minutes.
-- **The agent started by voice changed nothing.** Your settings ask before a file is changed: see [Tasks by voice](#tasks-by-voice).
+- **The agent started by voice changed nothing.** Your settings ask before a file is changed, and nobody is at the screen: see [May it change files without asking?](#may-it-change-files-without-asking)
 - What the desk did is in `.echo-desk/desk.log`.
 
 ## Which coding agents

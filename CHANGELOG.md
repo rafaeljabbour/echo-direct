@@ -2,6 +2,13 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-28 — "Ask shop to fix the failing test" can really fix it
+
+- **A task by voice may change files without asking, if you allow that for the project.** Until now Claude Code refused it that, unless your own settings let it, so such a task often ended with nothing changed. With your yes it works in Claude Code's auto mode, where another AI checks commands. Just Enter means no: whoever is in the room and hears the number can start it.
+- The setup asks this once for each project. For one you listed already, run `~/.echo-desk/desk work <its folder>`. [More](docs/wiki/Coding-agents.md#may-it-change-files-without-asking)
+- **Without that yes you hear it before the task starts**: "It changes files only if your settings let it."
+- Tried with pretend agents, and with the real Claude Code against a pretend AI. Not for Codex or OpenCode.
+
 ## 2026-12-28 — You hear what your coding agent really does
 
 - **The README, the wiki and the setup now lead with what always comes**: that an agent is done, that it stopped and why, and "what did it do?". Claude Code starts in auto mode since 2.1.283 and hardly asks before a command, so "wants to run npm test" comes last. [What still asks, and how to be asked](docs/wiki/Coding-agents.md#claude-code).

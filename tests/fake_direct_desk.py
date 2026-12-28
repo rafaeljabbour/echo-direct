@@ -459,9 +459,9 @@ desk.json.dump = lambda o, f, **k: (note(f), j(o, f, **k)); shutil._USE_CP_SENDF
             yield "with say_what_was_done, the first sentence goes after \"is done\" where it is short and fit to be said; without it, as before"
         elif part == "now":
             # pasted in a project, and yes to tasks there
-            os.mkdir(at("shop", ".git")); connected("y\ny\n", at("shop")); c = json.load(open(conf)); shown = connected.shown
-            assert c["work"] is True and c["projects"] == {"shop": {"path": at("shop"), "tool": "claude"}} and shown.count("[y/N]") == 2 and f'in {at("shop", ".claude", "settings.local.json")}' in shown and not os.path.exists(at("shop", ".claude")), (shown, c)
-            yield "the line is pasted in a project, and yes to tasks by voice there: it is listed, and the setting for edits is shown, not written"
+            os.mkdir(at("shop", ".git")); connected("y\ny\n\n", at("shop")); c = json.load(open(conf)); shown = connected.shown
+            assert c["work"] is True and c["projects"] == {"shop": {"path": at("shop"), "tool": "claude", "auto_mode": False}} and shown.count("[y/N]") == 3 and f'in {at("shop", ".claude", "settings.local.json")}' in shown and not os.path.exists(at("shop", ".claude")), (shown, c)
+            yield "the line is pasted in a project, and yes to tasks by voice there: it is listed, just Enter to changing files without asking is no, and the setting for edits is shown, not written"
             put(wait_s=2); up(); echo.until(there, "the desk at the Echo"); listing = at("pretend") + "-now.json"
             def its(*sessions):
                 """What `claude agents --json` prints from now on (code.claude.com/docs/en/agent-view, List sessions as JSON; seen so with 2.1.358)"""
@@ -848,7 +848,7 @@ desk.json.dump = lambda o, f, **k: (note(f), j(o, f, **k)); shutil._USE_CP_SENDF
             # 5. Work by voice: switched on for the projects the user names, and then only with the number
             assert echo.browser.call("POST", "/api/direct", b"test connection-0")[0] == 200; echo.until(lambda: lent() == ["agents", "answer", "limits", "news", "reply", "said", "stop", "work"], "the Echo reading the tools anew", 20)
             q = ask("Ask shop to fix the failing test.", "I understood"); number = int(re.search(r"start (\d+)", q).group(1))
-            assert q == f"For the agent in shop, I understood: fix the failing test. Say: start {number}, or forget it." and "Say: start" not in json.dumps(echo.asked()) and not started(), q
+            assert q == f"For the agent in shop, I understood: fix the failing test. It changes files only if your settings let it. Say: start {number}, or forget it." and "Say: start" not in json.dumps(echo.asked()) and not started(), q
             assert "not the number" in tool("answer", decision="allow", number=number + 1 if number < 99 else 10)[0] and not started()
             assert tool("answer", decision="allow", number=number)[0] == "Started: the agent in shop."; allow(heard("wants to run npm test")); words = heard("The agent in shop is done", 20)
             [s] = started(); narrow = s["args"][s["args"].index("--settings") + 1]

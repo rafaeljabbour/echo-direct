@@ -24,13 +24,17 @@ print(json.dumps({"type": "result", "result": "It is fixed.", "is_error": False}
 """
 
 OPENCODE = """import plugin from "./echo-desk.mjs"          // OpenCode 2 as its plugins see it.  The plan: [[what happens, its data], or how long to wait, ...]; look: how long a look at a session takes, or that of each one
-const plan = JSON.parse(process.argv[2]), hooks = {}, queue = [], { directory, look } = JSON.parse(process.argv[3]), wait = (ms) => new Promise((f) => setTimeout(f, ms)); let more = () => {}
+import { readFileSync } from "node:fs"
+const plan = JSON.parse(process.argv[2]), hooks = {}, queue = [], { directory, look, hears } = JSON.parse(process.argv[3]), wait = (ms) => new Promise((f) => setTimeout(f, ms)); let more = () => {}
 await plugin.setup({
   location: { directory }, tool: { hook: async (name, f) => { hooks[name] = f } }, permission: { reply: () => {} }, agent: { get: async () => ({ data: { permissions: [] } }) },
   session: { get: async () => { await wait(look.shift?.() ?? (look.length === 0 ? 0 : look)); return { agent: "build", location: { directory } } } },
   event: { async *subscribe() { for (;;) { while (queue.length) yield queue.shift(); await new Promise((f) => (more = f)) } } },
 })
-for (const x of plan) if (typeof x === "number") await wait(x); else if (hooks[x[0]]) hooks[x[0]](x[1]); else { queue.push({ type: x[0], data: x[1] }); more() }
+let clock = 0; Date.now = () => clock                          // the plugin's clock goes by the plan, however long a wait really takes: who answered how soon
+for (const x of plan) if (typeof x === "number") { await wait(x); clock += x } else if (hooks[x[0]]) hooks[x[0]](x[1]); else { queue.push({ type: x[0], data: x[1] }); more() }
+const there = (event) => readFileSync(process.argv[4], "utf8").split("\\n").slice(0, -1).some((line) => line.includes(`"event":"${event}"`))
+while (!hears.every(there)) await wait(20)                     // the window closes once the desk was told: each message is a program that has to start
 process.exit()
 """
 
@@ -374,6 +378,11 @@ def the_room_hears_when_tasks_may_do_more(r):
     r.desk.say = lambda w: False; put(**its("shop", "blog", n=4)); assert words.format("blog") in r.now()[0] and words.format("blog") not in r.now()[0]
 
 
+def still_clock(r):
+    """The desk's clock from here on: it stands until the scene puts it on, by on[0] seconds (under 30 at once, or the desk takes it that the computer slept)"""
+    on, t, m = [0], time.time(), time.monotonic(); r.desk.time = types.SimpleNamespace(**{**vars(time), "time": lambda: t + on[0], "monotonic": lambda: m + on[0]}); return on
+
+
 def about(d, seconds): return -61 <= d.total_seconds() - seconds <= 0
 
 
@@ -400,18 +409,23 @@ def the_limit_is_over(r):
     """agents that have not gone on some minutes after their limit ended: one sentence for all, once; nothing of one that went on, was closed, or of which it is not known; and "what are my agents doing?" tells it until they go on"""
     d = r.desk; names = "shop", "blog", "docs", "mill", "gone", "odd", "week", "none"; at = {n: r.folder(n) for n in names}; r.settings(look_s=0.2); threading.Thread(target=d.ahead, daemon=True).start(); over = lambda: [s for s in r.said if "limit is over" in s]
     r.sessions(*((n, at[n], {"mill": "busy", "odd": "compacting"}.get(n, "idle")) for n in names if n != "gone"))
-    for n in names: at_its_limit(r, n, at[n], {"week": f"{time.strftime('%a', time.localtime(time.time() + 3 * 86400))} 9am", "none": "soon"}.get(n, clock()))
+    on = still_clock(r)      # (all reach it at the same moment, as they do: a limit that is over already ends when its own message comes, and the one look may fall between two)
+    for n in names: at_its_limit(r, n, at[n], {"week": f"{time.strftime('%a', time.localtime(time.time() + 3 * 86400))} 9am", "none": "soon"}.get(n, clock(-60)))
     r.begins("docs", at["docs"]); r.stops("docs", at["docs"]); assert "is over" not in r.now()[0] and not over()      # (it has some time to go on)
-    words = "The limit is over. The agents in blog and shop have not gone on."; assert r.hears("limit is over") == words; time.sleep(0.8); assert over() == [words] and words in r.now()[0], (r.said, r.now())
+    on[0] = 3; words = "The limit is over. The agents in blog and shop have not gone on."; assert r.hears("limit is over") == words, r.said
+    assert over() == [words] and all(x["looked"] for s, x in d.limited.items() if s != "week") and words in r.now()[0], (r.said, r.now())      # (once: none is left to be looked at)
     r.begins("shop", at["shop"]); assert "The limit is over. The agent in blog has not gone on." in r.now()[0]; r.tells("SessionEnd", "blog", at["blog"]); assert "is over" not in r.now()[0]
 
 
 def the_limit_is_over_and_nobody_is_told(r):
     """somebody at the keyboard, a wish to hear nothing, or no list of the sessions: not said, and not later either; whoever asks is told, but nothing that is not known"""
-    d = r.desk; shop, docs = r.folder("shop"), r.folder("docs"); there = [True]; d.away = lambda: not there[0]; r.settings(look_s=0.1); threading.Thread(target=d.ahead, daemon=True).start(); r.sessions(("a", shop, "idle"), ("b", docs, "idle")); told = "The limit is over. The agent in shop has not gone on."
-    at_its_limit(r, "a", shop, clock()); until(lambda: told in r.now()[0], "what is told to who asks"); time.sleep(0.5); there[0] = False; assert r.silent(), r.said
-    r.begins("a", shop); r.says("news", tell="nothing", project="docs"); r.settings(look_s=0.1, news=json.load(open(r.at("desk.json")))["news"]); at_its_limit(r, "a", shop, clock()); at_its_limit(r, "b", docs, clock()); assert r.hears("limit is over") == told and "agents in docs and shop have" in r.now()[0], (r.said, r.now())
-    r.says("news", tell="all"); r.said.clear(); r.begins("a", shop); at_its_limit(r, "a", shop, clock()); os.remove(r.at("list.json")); time.sleep(2); assert not [s for s in r.said if "is over" in s] and "is over" not in r.now()[0], r.said
+    d = r.desk; shop, docs = r.folder("shop"), r.folder("docs"); there = [True]; d.away = lambda: not there[0]; r.settings(look_s=0.1); on = still_clock(r); was, looks = d.look_after, []; d.look_after = lambda: looks.append(was()); over = lambda: [s for s in r.said if "is over" in s]; threading.Thread(target=d.ahead, daemon=True).start(); r.sessions(("a", shop, "idle"), ("b", docs, "idle")); told = "The limit is over. The agent in shop has not gone on."
+    def looked(session):
+        """the desk has looked after SESSION's limit, and has said what it had to say of it"""
+        until(lambda: d.limited[session]["looked"], "the look"); n = len(looks); until(lambda: len(looks) > n, "its end")
+    at_its_limit(r, "a", shop, clock(-60)); on[0] += 2; until(lambda: told in r.now()[0], "what is told to who asks"); looked("a"); there[0] = False; time.sleep(0.5); assert not over(), r.said
+    r.begins("a", shop); r.says("news", tell="nothing", project="docs"); r.settings(look_s=0.1, news=json.load(open(r.at("desk.json")))["news"]); at_its_limit(r, "a", shop, clock(-60)); at_its_limit(r, "b", docs, clock(-60)); on[0] += 2; assert r.hears("limit is over") == told and "agents in docs and shop have" in r.now()[0], (r.said, r.now())
+    r.says("news", tell="all"); r.said.clear(); r.begins("a", shop); at_its_limit(r, "a", shop, clock(-60)); os.remove(r.at("list.json")); on[0] += 2; looked("a"); assert not over() and "is over" not in r.now()[0], r.said
 
 
 def the_limit_ended_while_the_computer_slept(r):
@@ -458,19 +472,19 @@ def how_much_is_left(r):
 
 def what_is_left_is_there_at_once(r):
     """how much is left is told at once with its age, and looked for again meanwhile; while agents work it is kept fresh when somebody asked lately and nobody is at the computer; and what is too old, or of a limit that began anew, is not told"""
-    d = r.desk; shop = r.folder("shop"); r.settings(shop, settle_s=60); row, prints, asked = reports(r); prints({"type": "result"}); r.begins("a", shop); d.away = lambda: True; says_ = r.says("limits"); d.left_lately["claude"]["look"]["at"] -= 400; d.look_ahead(); assert len(asked()) == 1 and "not known" in says_[0], says_; d.left_lately.clear(); os.remove(r.at("asked.txt"))      # (none ever came: not looked for again)
-    there = [False]; d.away = lambda: not there[0]      # (settle_s: "done" is not said in the middle of it, which counts as work, too)
+    d = r.desk; shop = r.folder("shop"); r.settings(shop, settle_s=3600); row, prints, asked = reports(r); prints({"type": "result"}); r.begins("a", shop); d.away = lambda: True; says_ = r.says("limits"); d.left_lately["claude"]["look"]["at"] -= 400; d.look_ahead(); assert len(asked()) == 1 and "not known" in says_[0], says_; d.left_lately.clear(); os.remove(r.at("asked.txt"))      # (none ever came: not looked for again)
+    there = [False]; d.away = lambda: not there[0]      # (settle_s: "done" is not said in the middle of it, which counts as work, too: also not once the scene puts "told" back by 500)
     its = lambda: d.left_lately["claude"]; over = lambda: until(lambda: its()["look"]["done"].is_set(), "the look"); older = lambda s: [x.update(at=x["at"] - s) for x in {id(x): x for x in (its()["look"], its()["last"])}.values()]
     says = lambda: r.says("limits")[0].partition("\n")[0]; prints(row("session", 38, time.time() + 7200)); r.begins("a", shop); d.look_ahead(); assert not asked()      # (nobody ever asked)
     assert says().startswith("Claude Code, looked up just now: 62% of the session limit is left") and len(asked()) == 1
-    r.stops("a", shop); older(420); prints(row("session", 50, time.time() + 7200)); open(r.at("takes-long"), "w").close(); began = time.time()      # (it takes long: nobody waits for it)
-    assert says().startswith("Claude Code, looked up 7 minutes ago: 62% of the session limit is left") and time.time() - began < 1; assert says().startswith("Claude Code, looked up 7 minutes ago: 62%"); until(lambda: len(asked()) == 2, "the look anew")
+    r.stops("a", shop); older(420); prints(row("session", 50, time.time() + 7200)); open(r.at("takes-long"), "w").close()      # (it takes long: nobody waits for it, or the next one would say "still looking")
+    assert says().startswith("Claude Code, looked up 7 minutes ago: 62% of the session limit is left"); assert says().startswith("Claude Code, looked up 7 minutes ago: 62%"); until(lambda: len(asked()) == 2, "the look anew")
     os.remove(r.at("takes-long")); over(); assert says().startswith("Claude Code, looked up just now: 50%") and len(asked()) == 2
     ahead = lambda n: (d.look_ahead(), over(), len(asked()) == n)[2]
     older(400); [setattr(p, "told", p.told - 500) for p in d.Project.known.values()]; assert ahead(2)      # (nothing worked since)
     r.begins("a", shop); there[0] = True; assert ahead(2); there[0] = False; assert ahead(3) and ahead(3)      # (somebody at the computer; nobody; and not again at once)
     older(400); r.stops("a", shop); assert ahead(4); older(400); [setattr(p, "told", p.told - 500) for p in d.Project.known.values()]; assert ahead(4)      # (once after the last one stopped)
-    r.begins("a", shop); its()["asked"] -= 3 * 86400; assert ahead(4); its()["asked"] = time.time(); r.settings(shop, settle_s=60, hooks={"codex": {}}); assert ahead(4); r.settings(shop, settle_s=60)      # (nobody asked for days; and not of a tool that is not connected any more)
+    r.begins("a", shop); its()["asked"] -= 3 * 86400; assert ahead(4); its()["asked"] = time.time(); r.settings(shop, settle_s=3600, hooks={"codex": {}}); assert ahead(4); r.settings(shop, settle_s=3600)      # (nobody asked for days; and not of a tool that is not connected any more)
     older(300); prints(row("session", 70, time.time() + 7200)); assert says().startswith("Claude Code, looked up just now: 30%")      # (over ten minutes old, and an agent works: waited for)
     older(420); os.remove(r.at("usage.json")); says(); over(); assert says().startswith("Claude Code, looked up 7 minutes ago: 30%"), says()      # (a look that brought nothing takes nothing away)
     its()["last"]["its"] = [("the session limit", 70, time.time() - 5)]; assert says().startswith("Claude Code: how much is left is not known.")
@@ -481,7 +495,7 @@ def one_project_alone(r):
     """asked about one project, the AI gets what is so of that one and nothing of the others, in words and on the card; what waits keeps its place among all; a name heard wrong gets the names there are"""
     shop, docs, blog, api = map(r.folder, ("shop", "docs", "blog", "api")); r.settings(blog); r.begins("s", shop); r.begins("p", api); r.tells("StopFailure", "p", api, error="rate_limit"); r.begins("b", blog)
     r.sessions(("s", shop, "busy"), ("b", blog, "busy")); r.says("work", project="blog", task="also the README"); r.says("answer", decision="allow", number=r.number("When the agent in blog stops, it gets"))
-    got = r.wants("d", docs, "npm test"); r.number("docs wants to run npm test")
+    still_clock(r); got = r.wants("d", docs, "npm test"); r.number("docs wants to run npm test")      # (the question stays in the room for as long as the scene takes)
     def asked(**a): its = r.desk.mcp({"id": 1, "method": "tools/call", "params": {"name": "agents", "arguments": a}})[1]["result"]; return its["content"][0]["text"], [x["project"] for x in its.get("structuredContent", {}).get("projects", [])], its["isError"]
     said, card, bad = asked(project="blog"); assert said == "2. The agent in blog gets a task from the user when it stops: also the README\nThe agent in blog works." and card == ["blog"] and not bad, (said, card)
     said, card, _ = asked(project="Shop"); assert said == "The agent in shop works." and card == ["shop"], (said, card)
@@ -546,7 +560,7 @@ def the_keyboard_seen_from_inside_wsl(r):
             return subprocess.CompletedProcess(argv, 0, b"%d\r\n" % idle[0])
     d.subprocess = Pretend(); d.in_windows = lambda: "powershell.exe"; d.os = type("Linux", (), {"name": "posix"}); d.sys = type("Linux", (), {"platform": "linux"})
     def all_at_once(): got = []; ts = [threading.Thread(target=lambda: got.append(d.away())) for _ in range(8)]; [t.start() for t in ts]; [t.join() for t in ts]; return got
-    began = time.time(); assert all_at_once() == [False] * 8 and len(asked) == 1 and time.time() - began < 1 and "GetLastInputInfo" in asked[0][-1]
+    still_clock(r); assert all_at_once() == [False] * 8 and len(asked) == 1 and "GetLastInputInfo" in asked[0][-1]
     d.touched["asked"] -= 10; assert d.away() is False and len(asked) == 1      # (touched five seconds ago: that is all there is to know)
     d.touched["last"] -= 100; idle[0] = 90000; assert all_at_once() == [True] * 8 and len(asked) == 2
     d.touched["asked"] -= 10; idle[0] = 100; assert d.away() is False and len(asked) == 3
@@ -606,14 +620,14 @@ def what_opencode_tells(r):
     d = r.desk; tells = [sys.executable, "-c", "import sys, time; j = sys.stdin.read(); open(sys.argv[1], 'a').write(j + '\\n'); time.sleep(20 if '\"asks\"' in j else 0)"]
     with open(r.at("opencode.mjs"), "w") as f: f.write(OPENCODE)
     with open(r.at("echo-desk.mjs"), "w", encoding="utf-8") as f: f.write(d.OPENCODE.replace("%s", json.dumps(tells)[:-1] + ", process.argv[4]]", 1))
-    def window(*plan, look=0):
-        out = tempfile.mktemp(dir=r.tmp); end = [["session.execution.succeeded", {"sessionID": "ses_a"}], 2500]
-        subprocess.run([node, r.at("opencode.mjs"), json.dumps([*plan, *end]), json.dumps({"directory": r.tmp, "look": look}), out], timeout=30, check=True)
+    def window(*plan, look=0, hears=("done",)):
+        out = tempfile.mktemp(dir=r.tmp); end = [["session.execution.succeeded", {"sessionID": "ses_a"}]]; open(out, "w").close()
+        subprocess.run([node, r.at("opencode.mjs"), json.dumps([*plan, *end]), json.dumps({"directory": r.tmp, "look": look, "hears": hears}), out], timeout=120, check=True)
         with open(out) as f: return [json.loads(x) for x in f]
     asked = ["permission.asked", {"id": "p", "sessionID": "ses_a", "action": "shell", "resources": ["git status"], "source": {"id": "c"}}]; allowed = ["permission.replied", {"sessionID": "ses_a", "requestID": "p", "reply": "once"}]
     call = lambda **more: ["execute.before", {"tool": "shell", "id": "c", "input": {"command": "git status", **more}}]
     def last(what, *plan, **more): got = window(*plan, **more); assert got[-1]["event"] == "done", got; what.append(got[-1]["unasked"])
-    def told(what, **more): got = window(call(**more), asked, 1500); what.append(next(x["command"] for x in got if x["event"] == "asks"))
+    def told(what, **more): got = window(call(**more), asked, hears=("asks", "done")); what.append(next(x["command"] for x in got if x["event"] == "asks"))
     tries = {"a program, late": (last, (asked, 700, allowed, 300), {}), "a program, and slow looks": (last, (asked, 50, allowed, 1500), {"look": 450}), "a program, while it looks": (last, (asked, 500, allowed, 1500), {"look": [0, 700, 0, 0]}), "a person": (last, (asked, 3600, allowed, 300), {}),
              "alone": (told, (), {"timeout": 9000, "background": False}), "with more": (told, (), {"env": {"A": "1"}})}
     got = {name: [] for name in tries}; all_ = [threading.Thread(target=lambda name=name, f=f, plan=plan, more=more: f(got[name], *plan, **more)) for name, (f, plan, more) in tries.items()]; [t.start() for t in all_]; [t.join() for t in all_]

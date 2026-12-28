@@ -826,7 +826,7 @@ desk.json.dump = lambda o, f, **k: (note(f), j(o, f, **k)); shutil._USE_CP_SENDF
             echo.idle(); echo.seen.clear(); answers = []; asked = hook("PermissionRequest", answers, tool_name="Bash", tool_input={"command": "npm test", "description": "Run the test suite"})
             q = heard("wants to"); number = int(re.search(r"allow (\d+)", q).group(1)); assert q == f"The agent in shop wants to run npm test. Say: allow {number}, or deny.", q
             said, bad = tool("answer", decision="allow", number=number + 1 if number < 99 else 10); assert bad and not answers and "not the number" in said, (answers, said)
-            echo.ask("What was that?"); kept = json.dumps(echo.asked()); assert "wants to run npm test. Say: allow ##, or deny." in kept and str(number) not in re.findall(r"allow (\d+)", kept), kept[-1500:]
+            echo.ask("What was that?"); kept = json.dumps([r["messages"] for r in echo.asked()]); assert "wants to run npm test. Say: allow ##, or deny." in kept and str(number) not in re.findall(r"allow (\d+)", kept), kept[-1500:]
             said = ask(f"Allow {number}."); asked.join(10); assert answers == [ALLOW] and said.startswith("Allowed, this once"), (answers, said)
             assert f"Say: allow {number}" not in json.dumps(echo.asked()), "the sentence with the number, which was only said aloud, is in what the AI was sent"
             yield "a command on the user's list: asked in the room, a wrong number allows nothing, the right one does; the AI never has the number before, not when it looks up what the Echo said either"

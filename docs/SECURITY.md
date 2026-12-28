@@ -1128,7 +1128,7 @@ both. The Echo never goes to the computer.
   runs as you can still write it into `desk.json`.** While the desk runs, the room then hears that tasks may now change files there; if the desk was stopped meanwhile, only before the next task.
   Its `bypassPermissions` is forbidden to every task by voice, whatever your settings say. Until 28 December 2026 no task got more than your settings.
 - **What an agent gets is what the room could hear.** From the words that the AI passes on, signs that nobody sees or says are taken out: hidden letters, little pictures, signs of code, more than two marks on one letter. A task with a web address is refused.
-  That is done before a task is said back, and the agent gets the same text. Letters of a script that the Echo's voice cannot read are not noticed.
+  That is done before a task is said back, and the agent gets the same text. Letters of a script that the Echo's voice cannot read are not noticed. Some voices are AIs themselves (Gemini, OpenAI Realtime): the words of a task could perhaps talk such a voice into leaving some of them out. That was not tried, and nothing here would notice it.
 - **A task for an agent that works already** is said back with "It works by what you set at the screen", for the desk does not look what that is. It reaches that agent when it stops, also one that you started at your screen: before
   28 December 2026 a voice could not add to that one. The same number starts it, only in a project you named and while tasks by voice are on. The agent
   is told that the words were spoken in the room. It has the permissions that this session has, and those can be wider than the ones a task by voice starts

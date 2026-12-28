@@ -917,8 +917,8 @@ def tell_soon():
 
 
 def answered(w, words, sock):
-    """(room held) The room hears WORDS, and W waits for its answer.  False: it could not be said"""
-    if not say(words): return False
+    """(room held) The room hears WORDS, and W waits for its answer.  False: it could not be said, or not whole: nobody answers what they heard a part of"""
+    if len(words.encode()) > LONGEST or not say(words): return False
     w["aloud"] = time.time(); tell_soon()
     while not w["answered"].wait(0.5) and time.time() < w["until"] and not gone(sock, w): pass
     if not w["answered"].is_set() and not gone(sock, w):

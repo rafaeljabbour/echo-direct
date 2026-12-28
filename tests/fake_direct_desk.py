@@ -903,7 +903,7 @@ desk.json.dump = lambda o, f, **k: (note(f), j(o, f, **k)); shutil._USE_CP_SENDF
             tells("UserPromptSubmit", "k1", "/home/dev/night", transcript_path=writes); tells("UserPromptSubmit", "k2", "/home/dev/night"); tells("Stop", "k2", "/home/dev/night")
             a1, a2 = [], []; h1 = hook("PermissionRequest", a1, cwd="/home/dev/attic", session="n1", **bash("npm test")); heard("The agent in attic wants to run npm test")
             h2 = hook("PermissionRequest", a2, cwd="/home/dev/barn", session="n2", **bash("pytest"))
-            while h1.is_alive() or h2.is_alive(): os.utime(writes); time.sleep(0.3)      # k1 says nothing for long, but goes on writing
+            while h1.is_alive() or h2.is_alive(): os.utime(writes, (time.time(),) * 2); time.sleep(0.3)      # k1 says nothing for long, but goes on writing (by the test's clock: the kernel does not know run.py --at's)
             assert a1 == [{}] and a2 == [{}] and not [s for s in echo.said() if "barn" in s] and not dones(), (a1, a2, echo.said())
             yield "nobody answers: the question is left to the screen, and the one behind it is not said to an empty room"
             assert heard("The agent in night is done.", 8) and "night: one is silent for long" in open(at("desk.log")).read()

@@ -267,15 +267,16 @@ def main():
         d_ = announce(a, "Bathroom"); assert d_["said_at"] == [] and "no such Echo" in d_["error"], d_
         # (an Echo has no clock of its own: switched on, it has an old time until it is told the right one.  tests/clockstep.c)
         n = len(between); assert announce(a, "K\u00fcche")["said_at"] == ["K\u00fcche"]; once = [x for x, *_ in between[n:] if post(PORTS["echo-b"], x)[0] == 403]; assert once
+        real = dict(b.env)                                  # (with the preload it came with: run.py --at has a clock of its own there)
         step = os.path.join(b.dir, "step"); open(step, "wb").write(struct.pack("q", -1000)); b.stop(); b.env.update(LD_PRELOAD=f"{ROOT}/build/clockstep.so", CLOCKSTEP=step); b.start(ARB)
         with open(step, "r+b") as g: g.write(struct.pack("q", 0))
-        del b.env["LD_PRELOAD"], b.env["CLOCKSTEP"]; together(a, b); assert announce(a, "K\u00fcche")["said_at"] == ["K\u00fcche"]; again = [post(PORTS["echo-b"], x)[0] for x in once]; assert again == [403] * len(once), again
+        b.env = dict(real); together(a, b); assert announce(a, "K\u00fcche")["said_at"] == ["K\u00fcche"]; again = [post(PORTS["echo-b"], x)[0] for x in once]; assert again == [403] * len(once), again
         print("ok   switched on with an old time and then told the right one: an Echo takes what another sends, and not what it was sent before")
         # (somebody records what is sent, and answers as the time server right after a restart: by the clock it is new then)
         n = len(between); assert announce(a, "K\u00fcche")["said_at"] == ["K\u00fcche"]; once = [x for x, *_ in between[n:] if post(PORTS["echo-b"], x)[0] == 403]; assert once; quiet(b)
         open(step, "wb").write(struct.pack("q", -20)); b.stop(); b.env.update(LD_PRELOAD=f"{ROOT}/build/clockstep.so", CLOCKSTEP=step); b.start(ARB); together(a, b); n = len(spoken(b)); assert [post(PORTS["echo-b"], x)[0] for x in once] == [200] * len(once)
         time.sleep(2); assert len(spoken(b)) == n, spoken(b)[n:]; assert announce(a, "K\u00fcche")["said_at"] == ["K\u00fcche"]; until(lambda: spoken(b), "what is sent now")
-        b.stop(); del b.env["LD_PRELOAD"], b.env["CLOCKSTEP"]; b.start(ARB); together(a, b)
+        b.stop(); b.env = dict(real); b.start(ARB); together(a, b)
         print("ok   a recorded request, sent again after a restart with the clock put back: nothing is done, and what the other Echo sends now is")
         n = len(between); assert announce(a, "K\u00fcche")["said_at"] == ["K\u00fcche"]; once = [x for x, *_ in between[n:] if post(PORTS["echo-b"], x)[0] == 403]; assert once          # (what is taken once only, sent again)
         b.stop(); d_ = announce(a, "K\u00fcche"); assert d_["said_at"] == [] and d_["not_said_at"][0]["echo"] == "K\u00fcche" and d_["not_said_at"][0]["why"], d_

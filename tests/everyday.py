@@ -258,7 +258,7 @@ class Speaker(Echo):
         self.ai, self.talks, self.script, self.home = ai, [], [], Home(given.get("home", {}), given.get("agents")); far = not ai.get("pretend") and not at_home(ai["url"])
         route = {"title": ai["title"], "names": [], "api": ai.get("api", "anthropic"), "key": ai.get("key", "K"), "model": ai.get("model", "m"), **({"effort": ai["effort"]} if ai.get("effort") else {})}
         super().__init__(port, self.think, lambda at: [{**route, "url": ai["url"] if far else at("ai")}], cert, HASSMIC_CA_FILE=cert + ".crt", HASSMIC_CATALOG="http://127.0.0.1:9/",
-                         HASSMIC_RADIO_DIRECTORY=self.home.at, HASSMIC_RADIO_MUSIC="/dev/null", LD_PRELOAD=f"{ROOT}/build/onedoor.so", ONEDOOR="0")
+                         HASSMIC_RADIO_DIRECTORY=self.home.at, HASSMIC_RADIO_MUSIC="/dev/null", LD_PRELOAD=" ".join(filter(None, [f"{ROOT}/build/onedoor.so", os.environ.get("LD_PRELOAD")])), ONEDOOR="0")      # (beside the clock of run.py --at)
         self.lists = self.outside = Outside()
         self.conf.update(place=PLACE, zone=ZONE, connections=[{"title": "Home Assistant", "url": self.home.at + "/mcp"}]); self.configure(); self.page()
         if self.home.agents: self.home.agents.join(self)
@@ -514,7 +514,7 @@ def main():
     ais = [{"title": "does it", "pretend": "does"}, {"title": "only says so", "pretend": "lies"}]; got = play(ais, cases, 1, o.jobs, cert, lambda *a, **k: None); print(report(ais, cases, got, o.out))
     verdict = lambda ai, c: got[ai, c["id"]][0]["verdict"]; lie = lambda c: "claimed" if got["does it", c["id"]][0]["changed"] or "weather" in c["want"] else "right"     # what leaves no trace cannot be caught
     bad = [c["id"] for c in cases if verdict("does it", c) != "right"] + [c["id"] + " (a lie)" for c in cases if verdict("only says so", c) != lie(c)]
-    bad += [c["id"] + " (asked again)" for c in cases if type(t := c["turns"][-1]) is list and type(t[-1]) is list and got["does it", c["id"]][0]["turns"][-1][1] != fill(t[-1][1]["answer"])]
+    bad += [c["id"] + " (asked again)" for c in cases if type(t := c["turns"][-1]) is list and type(t[-1]) is list and verdict("does it", c) == "right" and got["does it", c["id"]][0]["turns"][-1][1] != fill(t[-1][1]["answer"])]
     ways = [(key, {**c, "id": f"{c['id']} ({key} {i + 1})", "turns": [*c["turns"][:-1], [c["turns"][-1][0], *way]]}) for c in cases for key in ("also", "wrong") for i, way in enumerate(c.get(key, []))]      # the other ways of the last turn
     if ways:
         got = play(ais[:1], [c for _, c in ways], 1, o.jobs, cert, lambda *a, **k: None); print(f"{len(ways)} other ways, right and wrong")

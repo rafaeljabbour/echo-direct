@@ -142,7 +142,7 @@ def main():
             return st, a, hashlib.blake2b(b"hassmic program key 1\n" + nonce.encode(), key=key_of(code), digest_size=32).digest()
         def theirs(): return {c["title"]: c for c in echo.page()["connections"]}
         def wait(who): return who({"jsonrpc": "2.0", "id": 9, "method": "wait"})[1]
-        def tried(): assert echo.browser.call("POST", "/api/direct", b"test connection-0")[0] == 200; return echo.until(lambda: (lambda c: not c["busy"] and c)(theirs()["Work PC"]), "the Echo trying the program", 20)
+        def tried(): echo.until(lambda: echo.browser.call("POST", "/api/direct", b"test connection-0")[0] == 200, "a try of the program to begin (refused while one is under way)"); return echo.until(lambda: (lambda c: not c["busy"] and c)(theirs()["Work PC"]), "the Echo trying the program", 20)
         me = {"title": "Work PC"}; stranger = Browser(PORT + 1); kept = lambda: open(echo.f("direct-serve")).read()
         assert stranger.call("POST", "/api/direct", b"serve code")[0] == 401 and echo.page()["programs"] == [] and connect("echo_" + "0" * 32, **me)[0] == 401
         code = switch("code"); assert code.startswith("echo_") and len(code) == 37 and code != token and code not in kept() + echo.log() + json.dumps(echo.page())

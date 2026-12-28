@@ -2,6 +2,11 @@
 
 What changed for people using the Echo, newest first. Details and measurements are in [PLAN.md](PLAN.md).
 
+## 2026-12-28 — A room with its lights on is not "dim"
+
+- **"How bright is it in my room?" is answered for a home now.** Everything under 100 lux was called dim, and the AI was told that a lit room has 300, as an office has: with all lights on it said "dim", then "lit, though fairly dim". A living room in the evening has 50 to 150.
+- Measured on a real Echo 2 (80 lux) and a real Echo Show 8 (102) with the lights on; the new answers were tried with the real Claude, not yet on an Echo.
+
 ## 2026-12-28 — "How much of my limit is left?", at once
 
 - **The answer is there at once, and says how old it is**: "looked up 7 minutes ago". Until now the Echo was silent for up to ten seconds whenever the last answer was over five minutes old.

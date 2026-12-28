@@ -134,7 +134,9 @@ static void switched_off(struct buf *b, const char *setting, const char *more)
     puts_(b, "{\"state\":\"switched off"); puts_(b, more); puts_(b, "\",\"to_switch_on\":\""); puts_(b, setting); puts_(b, ", under Senses on the AI page of the speaker's settings page\"}");
 }
 static const char *wifi_word(int dbm) { return dbm >= -65 ? "good" : dbm >= -75 ? "fair" : "weak"; }
-static const char *light_word(float lux) { return lux < 5 ? "dark" : lux < 100 ? "dim" : lux < 1000 ? "lit" : "bright as daylight"; }
+/* For a home, not an office (300 to 500 lux): with all its lights on, a room had 80 lux at an Echo 2 and 102 at an Echo Show 8 beside it (2026-12-27).  The AI is given
+ * no other scale: with two that differed it said "dim", and "lit", of the same room */
+static const char *light_word(float lux) { return lux < 5 ? "dark" : lux < 25 ? "dim" : lux < 400 ? "lit, as with the lights on" : lux < 1000 ? "very bright" : "bright as daylight"; }
 static void forget_off(void) { if (!core_sound(-1)) nheard = 0; }       /* mu; switched off: what was heard goes too */
 
 static void room_motion(struct buf *b, int w, int muted)

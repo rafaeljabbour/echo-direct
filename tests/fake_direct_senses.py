@@ -48,7 +48,7 @@ def main():
     write("direct.json", json.dumps({"listen": {"url": at("stt"), "key": "K-stt"}, "speak": {"url": at("tts"), "key": "K-tts"},
                                      "routes": [{"title": "Haiku", "names": [], "api": "anthropic", "url": at("claude"), "key": "K-claude", "model": "m"}]}))
     write("cap.raw", microphone(array.array("h", (int(9000 * math.sin(i * 0.15) * (0.6 + 0.4 * math.sin(i * 0.002))) if i < 24000 else 0 for i in range(64000)))), "wb")
-    write("temp", "21.4"); write("lux", "120"); write("wireless", "Inter-| sta-|\n face |\n wlan0: 0000    0.  199.    0.  0 0 0 0 0 0\n")
+    write("temp", "21.4"); write("lux", "93"); write("wireless", "Inter-| sta-|\n face |\n wlan0: 0000    0.  199.    0.  0 0 0 0 0 0\n")
     walking, done = threading.Event(), threading.Event()
     def radio():                                            # the level of what the Wi-Fi receives: steady, or somebody walks through
         n = 0
@@ -70,9 +70,9 @@ def main():
             return json.loads(two[1]["messages"][-1]["content"][0]["content"]), {t["name"]: t["description"] for t in two[0]["tools"]}
         a, tools = use("room_sense", {})
         assert "room_light" not in tools and "Motion is not presence" in tools["room_sense"], tools.keys()
-        assert a["light"] == {"lux": 120, "looks": "lit"} and a["wifi_signal"] == {"dbm": -57, "is": "good"}, a
+        assert a["light"] == {"lux": 93, "looks": "lit, as with the lights on"} and a["wifi_signal"] == {"dbm": -57, "is": "good"}, a
         write("lux", "7"); b, _ = use("room_sense", {}); past = json.dumps([json.loads(s[2]) for s in seen if s[0] == "messages"][0]["messages"])
-        assert b["light"] == {"lux": 7, "looks": "dim"} and "room_sense" in past and "at that moment only" in past and "120" not in past, past; write("lux", "120")
+        assert b["light"] == {"lux": 7, "looks": "dim"} and "room_sense" in past and "at that moment only" in past and "93" not in past, past; write("lux", "93")
         print("ok   what was measured is not in the conversation any more when it is asked for again: it is measured anew")
         for k, name in (("wifi_motion", "Wi-Fi motion"), ("sounds", "Sound detection"), ("temperature", "Temperature")):
             assert a[k]["state"] == "switched off" and a[k]["to_switch_on"].startswith(name), (k, a)
@@ -87,7 +87,7 @@ def main():
         get = lambda: json.loads(b.call("GET", "/api/sense")[2]); phone = lambda: json.loads(b.call("GET", "/api/phone")[2])
         save = lambda url: post(lambda c: b"save " + b.seal2(c, json.dumps({"phone": url}).encode()).hex().encode())
         switch = lambda name, v="on": b.call("POST", "/api/set", f"{name}={v}\n".encode())
-        d = get(); assert d["running"] and d["light"]["lux"] == 120 and d["wifi"]["dbm"] == -57 and phone() == {"set": False, "goes_to": "", "rings": False, "last": None} and not d["sound"]["on"], d
+        d = get(); assert d["running"] and d["light"]["lux"] == 93 and d["wifi"]["dbm"] == -57 and phone() == {"set": False, "goes_to": "", "rings": False, "last": None} and not d["sound"]["on"], d
         assert post(b"test")[0] == 400
         for bad in ("ftp://x/topic", "https://ntfy.sh", "https://ntfy.sh/", "https://a:b@ntfy.sh/topic", "https://ntfy.sh/a b", "https:///topic", "https://ntfy.sh/" + "t" * 500): assert save(bad)[0] == 400, bad
         assert post(b"save " + json.dumps({"phone": at("topic-x")}).encode().hex().encode())[0] == 400 and not os.path.exists(f("direct-phone")), "unsealed: taken"

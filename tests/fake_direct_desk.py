@@ -709,7 +709,7 @@ desk.json.dump = lambda o, f, **k: (note(f), j(o, f, **k)); shutil._USE_CP_SENDF
             def told(by=name):
                 """the kinds that an AI hears of with a question that is asked now; and nothing else is there"""
                 quiet(); asked, _ = echo.ask("Well?"); m = re.fullmatch(r"\(The speaker as of now: volume \d+ percent, nothing plays(?:, do_not_disturb is on)?\.(.*)\)", asked[0].now[0]); assert m, asked[0].now
-                its = re.findall(rf' (?:\d+ seconds?|1 minute) ago "{re.escape(by)}" had this speaker ask the user ([\w ]+), and waits for the answer\.', m[1]); assert len(its) == m[1].count("ago"), m[1]; return sorted(next(k for k, words in SORTS.items() if words == w) for w in its)
+                its = re.findall(rf' (?:Just now|1 minute ago) "{re.escape(by)}" had this speaker ask the user ([\w ]+), and waits for the answer\.', m[1]); assert len(its) == m[1].count(" had this speaker"), m[1]; return sorted(next(k for k, words in SORTS.items() if words == w) for w in its)
             soon = lambda want, what: echo.until(lambda: told() == want, lambda: f"{what}: {want}, not {told()}", 20); assert told() == []
             def cli(*a, cwd="shop"): return subprocess.Popen([sys.executable, DESK_PY, "-c", conf, *a], env=env, cwd=at(cwd), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
             if part == "asked":
